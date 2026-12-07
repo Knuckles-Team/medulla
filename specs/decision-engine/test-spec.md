@@ -414,10 +414,10 @@ The following fixtures are planned and unexecuted. Their producer-only tests rem
 
 | Requirement | Planned fixture | Acceptance state |
 |---|---|---|
-| MEDULLA-DECISION-ENGINE-R079.2 | `tests/test_decision_ingestion_acceptance.py::test_ingestion_embedding_admission_and_cheaper_index_skip` | SPECIFIED; no executed integration proof |
+| MEDULLA-DECISION-ENGINE-R079.2 | `tests/test_decision_ingestion_acceptance.py::test_ingestion_embedding_admission_and_cheaper_index_skip` (planned) | SPECIFIED; no executed integration proof |
 | MEDULLA-DECISION-ENGINE-R079.3 | `tests/test_decision_ingestion_acceptance.py::test_duplicate_and_oversized_units_do_not_embed` | SPECIFIED; no executed integration proof |
 | MEDULLA-DECISION-ENGINE-R079.4 | `crates/medulla-h-admin/src/admin/connector_pack/tests/sql_columns.rs::sql_column_kinds_and_cardinality_control_embedding` | L3 served `SourceIngest` |
-| MEDULLA-DECISION-ENGINE-R079.5 | `tests/test_decision_ingestion_acceptance.py::test_retrieval_feedback_demotes_unused_content` | SPECIFIED; no executed integration proof |
+| MEDULLA-DECISION-ENGINE-R079.5 | `tests/web_document_enrich_served.rs::retrieval_feedback_demotes_unused_content` | SPECIFIED; no executed integration proof |
 | MEDULLA-DECISION-ENGINE-R080.2 | `tests/test_decision_ingestion_acceptance.py::test_real_extractors_follow_the_lowest_sufficient_rung` | SPECIFIED; no executed integration proof |
 | MEDULLA-DECISION-ENGINE-R102.2 | `crates/medulla-h-admin-schema/src/graph_schema/approved/tests.rs::schema_repair_requires_real_shadow_ingest_before_activation` | SPECIFIED; no executed integration proof |
 
@@ -558,7 +558,7 @@ The existing admin holder test retains its historical Content assertions.
 - `MEDULLA-DECISION-ENGINE-R130.2`: `crates/medulla-epistemic/src/ranking.rs::tests::equal_codes_order_by_item_score`.
 - `MEDULLA-DECISION-ENGINE-R130.3`: `tests/decide/test_ranked_decide_served.py::test_decide_orders_by_calibrated_score`.
 - `MEDULLA-DECISION-ENGINE-R130.4`: `crates/medulla-epistemic/src/ranking.rs::tests::uncalibrated_candidate_abstains`.
-- `MEDULLA-DECISION-ENGINE-R130.5`: `crates/medulla-compute/src/assemble/tests/ranking_premises.rs::premises_name_tie_break`.
+- `MEDULLA-DECISION-ENGINE-R130.5`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/rank_tests.rs::tied_pair_records_tie_break_premises`.
 - `MEDULLA-DECISION-ENGINE-R130.6`: `tests/decide/test_ranked_decide_served.py::test_tied_codes_resolve_by_item_score`.
 
 ### MEDULLA-DECISION-ENGINE-R131 tests
@@ -566,7 +566,7 @@ The existing admin holder test retains its historical Content assertions.
 - `MEDULLA-DECISION-ENGINE-R131.1`: `crates/medulla-decision-outcome-types/src/decision/limit_guard.rs::tests::limit_types_round_trip`.
 - `MEDULLA-DECISION-ENGINE-R131.2`: `crates/medulla-decision-outcome-types/src/decision/limit_guard.rs::tests::check_returns_all_breaches`.
 - `MEDULLA-DECISION-ENGINE-R131.3`: `tests/decide/test_limit_guard_served.py::test_breach_refuses`.
-- `MEDULLA-DECISION-ENGINE-R131.5`: `crates/medulla-compute/src/assemble/tests/limit_refusal.rs::breach_observation_links_signal`.
+- `MEDULLA-DECISION-ENGINE-R131.5`: `crates/medulla-h-decide-family-served-tests/src/decide/stat_tests/limit_guard_tests.rs::committed_breach_writes_one_observation_linked_to_the_signal`.
 - `MEDULLA-DECISION-ENGINE-R131.6`: `tests/decide/test_limit_guard_served.py::test_oversize_order_refused_and_recorded`.
 
 ### R090.3 reproducible build-then-standalone protocol
@@ -652,7 +652,7 @@ No unrelated rebuild was substituted for the exact measured-source receipts.
 - `MEDULLA-DECISION-ENGINE-R136.4`: `crates/medulla-h-decide-family-tests/src/decide/stat_tests/evolution_round_tests.rs::decide_routes_round_kinds`.
 - `MEDULLA-DECISION-ENGINE-R136.5`: `crates/medulla-h-decide-family-tests/src/decide/stat_tests/evolution_round_tests.rs::empty_prediction_abstains`.
 - `MEDULLA-DECISION-ENGINE-R136.6`: `crates/medulla-h-decide-family-tests/src/decide/stat_tests/evolution_round_tests.rs::premises_name_counts_and_budget`.
-- `MEDULLA-DECISION-ENGINE-R136.7`: `tests/decide/test_evolution_round_served.py::test_verdict_and_allocation`.
+- `MEDULLA-DECISION-ENGINE-R136.7`: `crates/medulla-h-decide-family-tests/src/decide/stat_tests/evolution_round_tests.rs::served_verdict_and_allocation_journey`.
 
 ### MEDULLA-DECISION-ENGINE-R137 tests
 
@@ -870,7 +870,7 @@ No test in this section has run.
 | Evidence | `MEDULLA-DECISION-ENGINE-R175.5` | A record readback lists the premises and the claim. |
 | Hot-path proof | `MEDULLA-DECISION-ENGINE-R175.6` | The served test passes, and the benchmark receipt meets the budget. |
 
-Hot-path proof for `MEDULLA-DECISION-ENGINE-R175`: `tests/decide/test_recommend_served.py::test_pause_steps_lift_ndcg`.
+Hot-path proof for `MEDULLA-DECISION-ENGINE-R175`: `crates/medulla-h-decide-family-served-tests/src/decide/stat_tests/item_recommendation_tests.rs::pause_steps_lift_ndcg`.
 
 ## MEDULLA-DECISION-ENGINE-R173 acceptance
 
@@ -1218,8 +1218,8 @@ Do not infer it from these fixtures or generated status.
 | Pull and acknowledge memory events over the served outbox method | `MEDULLA-DECISION-ENGINE-R073.7` | `crates/medulla-h-jobs-executor-quality/src/mutation_outbox/memory_events.rs::tests::pull_leases_then_ack_advances_cursor`; `tests/memory/test_participant_memory_served.py::test_events_pull_and_ack` |
 | Participant questions, cards and derivation status (rollup) | `MEDULLA-DECISION-ENGINE-R655` | `tests/memory/test_participant_memory_served.py::test_ask_card_and_status_journey` |
 | Model | `MEDULLA-DECISION-ENGINE-R655.1` | `crates/medulla-decision-types-decision-fixtures/src/participant_memory.rs::tests::types_round_trip_and_write_vectors` |
-| Behavior: ask about a participant | `MEDULLA-DECISION-ENGINE-R655.2` | `crates/medulla-server-served-tests-observability/src/split_tests/medulla_h_graph_participant_ask_tests.rs::ask_cites_claims_and_turns_or_abstains`; `tests/memory/test_participant_memory_served.py::test_ask_about_participant` |
-| Behavior: participant card | `MEDULLA-DECISION-ENGINE-R655.3` | `crates/medulla-decision-stats-records/src/decision/participant_card.rs::tests::card_respects_budget_and_floor`; `crates/medulla-server-served-tests-observability/src/split_tests/medulla_h_graph_participant_card_tests.rs::claim_change_refreshes_card_once` |
+| Behavior: ask about a participant | `MEDULLA-DECISION-ENGINE-R655.2` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/claims_tests.rs::ask_cites_claims_and_turns_or_abstains`; `tests/memory/test_participant_memory_served.py::test_ask_about_participant` |
+| Behavior: participant card | `MEDULLA-DECISION-ENGINE-R655.3` | `crates/medulla-decision-stats-records/src/decision/participant_card.rs::tests::card_respects_budget_and_floor`; `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/claims_tests.rs::claim_change_refreshes_card_once` |
 | Wiring: card read and derivation status | `MEDULLA-DECISION-ENGINE-R655.4` | `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_graph_participant_read_tests.rs::participant_read_is_served_and_classified`; `tests/memory/test_participant_memory_served.py::test_card_and_status_round_trip` |
 | Refusal | `MEDULLA-DECISION-ENGINE-R655.5` | `crates/medulla-h-graph/src/graph_ops/participant_memory_tests.rs::participant_refusals_are_non_disclosing_and_change_no_state` |
 | Hot-path proof | `MEDULLA-DECISION-ENGINE-R655.6` | `tests/memory/test_participant_memory_served.py::test_ask_card_and_status_journey` |
@@ -1241,12 +1241,12 @@ Each test below is planned: its path is the post-split location and its name is 
 
 | Row | Planned test | Level |
 |---|---|---|
-| `MEDULLA-DECISION-ENGINE-R001` | `crates/medulla-h-decide/src/decide/stat_tests/resolution_tests.rs::every_resolution_kind_is_reachable_through_production_dispatch` | L3 |
-| `MEDULLA-DECISION-ENGINE-R001.2` | `crates/medulla-h-decide/src/decide/stat_tests/assemble_resolution_tests.rs::unique_selection_resolves_as_constraint_or_entailment` | L3 |
+| `MEDULLA-DECISION-ENGINE-R001` | `crates/medulla-h-decide/src/decide/stat_tests/resolution_tests.rs::every_resolution_kind_is_reachable_through_production_dispatch` (planned) | L3 |
+| `MEDULLA-DECISION-ENGINE-R001.2` | `crates/medulla-h-decide/src/decide/stat_tests/assemble_resolution_tests.rs::unique_selection_resolves_as_constraint_or_entailment` (planned) | L3 |
 | `MEDULLA-DECISION-ENGINE-R001.2.1` | `crates/medulla-compute/src/assemble/tests/uniqueness.rs::no_good_resolve_agrees_with_exhaustive_enumeration` | L1/L2 |
-| `MEDULLA-DECISION-ENGINE-R001.2.1` | `crates/medulla-h-decide/src/decide/stat_tests/assemble_resolution_tests.rs::unique_selection_resolves_as_constraint_or_entailment` | L3 |
+| `MEDULLA-DECISION-ENGINE-R001.2.1` | `crates/medulla-compute/src/assemble/tests/uniqueness.rs::no_good_resolve_agrees_with_exhaustive_enumeration` | L3 |
 | `MEDULLA-DECISION-ENGINE-R001.2.2` | `crates/medulla-compute/src/assemble/tests/uniqueness.rs::coverage_alone_fixes_the_answer_as_entailment` | L1/L2 |
-| `MEDULLA-DECISION-ENGINE-R001.2.2` | `crates/medulla-h-decide/src/decide/stat_tests/assemble_resolution_tests.rs::unique_selection_resolves_as_constraint_or_entailment` | L3 |
+| `MEDULLA-DECISION-ENGINE-R001.2.2` | `crates/medulla-compute/src/assemble/tests/uniqueness.rs::coverage_alone_fixes_the_answer_as_entailment` | L3 |
 | `MEDULLA-DECISION-ENGINE-R010.100.1` | `crates/medulla-decision-types/src/decision/record/outcome.rs::codes_are_unique_and_stable` | L1/L2 |
 | `MEDULLA-DECISION-ENGINE-R010.100.2` | `crates/medulla-decision-types/src/decision/record/outcome.rs::every_decision_refusal_enum_maps_to_a_registered_code` | L1/L2 |
 | `MEDULLA-DECISION-ENGINE-R010.100.3` | `crates/medulla-result-types/src/retrieval_arbitration.rs::answer_grounding_round_trip` | L1/L2 |
