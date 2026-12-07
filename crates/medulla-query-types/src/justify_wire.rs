@@ -67,10 +67,8 @@ mod tests {
             claim_id: "claim-arith".to_string(),
             proof: Proof {
                 premises: vec![
-                    "e93dff0d1076b537cd1bd659d14bb77d5fd47db13204a227cb3cd66e81dd454c"
-                        .to_string(),
-                    "1511aab37e728b0c911083b592a1aef35e9cd146bd097a6545a358764cd37e46"
-                        .to_string(),
+                    "e93dff0d1076b537cd1bd659d14bb77d5fd47db13204a227cb3cd66e81dd454c".to_string(),
+                    "1511aab37e728b0c911083b592a1aef35e9cd146bd097a6545a358764cd37e46".to_string(),
                 ],
                 generation: "gen-1".to_string(),
                 rule_digests: Vec::new(),

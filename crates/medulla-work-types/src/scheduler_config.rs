@@ -1539,10 +1539,7 @@ mod tests {
         let prover_high = ReasoningKnobs::from_lookup(|k| {
             (k == "MEDULLA_REASONING_PROVER_MAX_STEPS").then(|| "1000001".into())
         });
-        assert_eq!(
-            prover_high.unwrap_err().knob,
-            "reasoning.prover_max_steps"
-        );
+        assert_eq!(prover_high.unwrap_err().knob, "reasoning.prover_max_steps");
     }
 
     // spec: MEDULLA-ORCH-VOCAB-R003.6.1
