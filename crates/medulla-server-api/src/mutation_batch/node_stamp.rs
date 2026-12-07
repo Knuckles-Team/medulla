@@ -45,40 +45,88 @@ pub struct NodeWriter<'a> {
     pub owner: OwnerStamp,
 }
 
+/// A created node's property map, in the one key order every stamped blob is encoded in.
+type Properties = std::collections::BTreeMap<String, Value>;
+
 /// The stamped blob, or `None` when it needs no stamp (both keys are already present) or does
 /// not decode as a property map (an undecodable blob is refused elsewhere, never masked here).
 fn stamped(blob: &[u8], writer: &NodeWriter<'_>, principal: &str) -> Option<Vec<u8>> {
-    let mut map: std::collections::BTreeMap<String, Value> =
-        medulla_types::msgpack::decode_property_object(blob)
-            .ok()?
-            .into_iter()
-            .collect();
-    let mut changed = false;
+    let mut map: Properties = medulla_types::msgpack::decode_property_object(blob)
+        .ok()?
+        .into_iter()
+        .collect();
+    stamp_properties(&mut map, writer, principal)
+        .then(|| rmp_serde::to_vec_named(&map).ok())
+        .flatten()
+}
+
+/// Give a created node the writer's tenant when it names none, and its owner under the
+/// writer's [`OwnerStamp`] rule; whether anything was added.
+fn stamp_properties(map: &mut Properties, writer: &NodeWriter<'_>, principal: &str) -> bool {
     let had_tenant = map.contains_key(NODE_TENANT_PROPERTY);
     if !had_tenant {
         map.insert(
             NODE_TENANT_PROPERTY.to_owned(),
             Value::String(writer.tenant.to_owned()),
         );
-        changed = true;
     }
-    #[cfg(feature = "security")]
+    let owned = stamp_owner(map, writer, had_tenant, principal);
+    owned || !had_tenant
+}
+
+/// Name the writer as the owner of a node that names none, under its [`OwnerStamp`] rule.
+#[cfg(feature = "security")]
+fn stamp_owner(
+    map: &mut Properties,
+    writer: &NodeWriter<'_>,
+    had_tenant: bool,
+    principal: &str,
+) -> bool {
     let owns = match writer.owner {
         OwnerStamp::Always => true,
         OwnerStamp::WithTenant => !had_tenant,
         OwnerStamp::Never => false,
     };
-    #[cfg(feature = "security")]
-    if owns && !map.contains_key(RLS_OWNER_KEY) && !map.contains_key(RLS_OWNER_ID_KEY) {
-        map.insert(
-            RLS_OWNER_ID_KEY.to_owned(),
-            Value::String(principal.to_owned()),
-        );
-        changed = true;
+    if !owns || map.contains_key(RLS_OWNER_KEY) || map.contains_key(RLS_OWNER_ID_KEY) {
+        return false;
     }
-    changed
-        .then(|| rmp_serde::to_vec_named(&map).ok())
-        .flatten()
+    map.insert(
+        RLS_OWNER_ID_KEY.to_owned(),
+        Value::String(principal.to_owned()),
+    );
+    true
+}
+
+/// Without the `security` feature there is no owner vocabulary, so there is no owner to stamp.
+#[cfg(not(feature = "security"))]
+fn stamp_owner(
+    _map: &mut Properties,
+    _writer: &NodeWriter<'_>,
+    _had_tenant: bool,
+    _principal: &str,
+) -> bool {
+    false
+}
+
+/// Refuse a created node that names an owner other than its writer.
+#[cfg(feature = "security")]
+fn refuse_foreign_owner(map: &Properties, node_id: &str, principal: &str) -> Result<(), String> {
+    if map
+        .get(RLS_OWNER_ID_KEY)
+        .and_then(Value::as_str)
+        .is_some_and(|owner| owner != principal)
+    {
+        return Err(format!(
+            "ACCESS_DENIED: node '{node_id}' names an owner other than its writer's"
+        ));
+    }
+    Ok(())
+}
+
+/// Without the `security` feature no node carries an owner, so none is foreign.
+#[cfg(not(feature = "security"))]
+fn refuse_foreign_owner(_map: &Properties, _node_id: &str, _principal: &str) -> Result<(), String> {
+    Ok(())
 }
 
 fn stamp_blob(blob: &mut Vec<u8>, writer: &NodeWriter<'_>, principal: &str) {
@@ -173,11 +221,7 @@ pub fn stamp_staged_nodes(
     base_ids: &std::collections::HashSet<String>,
     writer: &NodeWriter<'_>,
 ) -> Result<(), String> {
-    // The principal is consumed only by the owner stamp and the foreign-owner refusal,
-    // which ride the `security` feature; the engine-internal pass-through runs in every build.
-    #[cfg_attr(not(feature = "security"), allow(unused_variables))]
-    let Some(principal) = writer.principal
-    else {
+    let Some(principal) = writer.principal else {
         return Ok(());
     };
     for node_id in staged.node_ids() {
@@ -187,19 +231,11 @@ pub fn stamp_staged_nodes(
         let Some(blob) = staged.get_node_properties(&node_id) else {
             continue;
         };
-        let Ok(mut map) = medulla_types::msgpack::decode_property_object(&blob) else {
+        let Ok(map) = medulla_types::msgpack::decode_property_object(&blob) else {
             continue;
         };
-        #[cfg(feature = "security")]
-        if map
-            .get(RLS_OWNER_ID_KEY)
-            .and_then(Value::as_str)
-            .is_some_and(|owner| owner != principal)
-        {
-            return Err(format!(
-                "ACCESS_DENIED: node '{node_id}' names an owner other than its writer's"
-            ));
-        }
+        let mut map: Properties = map.into_iter().collect();
+        refuse_foreign_owner(&map, &node_id, principal)?;
         if map
             .get(NODE_TENANT_PROPERTY)
             .and_then(Value::as_str)
@@ -209,29 +245,7 @@ pub fn stamp_staged_nodes(
                 "ACCESS_DENIED: node '{node_id}' names a tenant other than its writer's"
             ));
         }
-        let mut changed = false;
-        let had_tenant = map.contains_key(NODE_TENANT_PROPERTY);
-        if !had_tenant {
-            map.insert(
-                NODE_TENANT_PROPERTY.to_owned(),
-                Value::String(writer.tenant.to_owned()),
-            );
-            changed = true;
-        }
-        #[cfg(feature = "security")]
-        let owns = match writer.owner {
-            OwnerStamp::Always => true,
-            OwnerStamp::WithTenant => !had_tenant,
-            OwnerStamp::Never => false,
-        };
-        #[cfg(feature = "security")]
-        if owns && !map.contains_key(RLS_OWNER_KEY) && !map.contains_key(RLS_OWNER_ID_KEY) {
-            map.insert(
-                RLS_OWNER_ID_KEY.to_owned(),
-                Value::String(principal.to_owned()),
-            );
-            changed = true;
-        }
+        let changed = stamp_properties(&mut map, writer, principal);
         if changed {
             let stamped = rmp_serde::to_vec_named(&map).map_err(|error| error.to_string())?;
             staged.put_node(node_id, stamped);
