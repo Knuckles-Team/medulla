@@ -88,6 +88,7 @@ async fn a_crashed_import_is_deleted_by_the_recovery_pass() {
         "cas:sha256:00",
         "half-",
         "crash",
+        "bundle-import-recovery-served",
         vec![TARGET.to_string()],
         STARTED_MS,
     );
