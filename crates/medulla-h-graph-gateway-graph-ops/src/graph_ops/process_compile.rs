@@ -33,7 +33,7 @@ use medulla_protocol_types_result_contract::result_contract::coordination::{
     ProcessCompile, ProcessModelExport, ProcessModelImport,
 };
 use medulla_server_api_knob_config::knob_config::knobs;
-use medulla_types::process_exchange::ProcessDocumentFormat;
+use medulla_types::process_exchange::{ProcessDocumentFormat, ProcessExchangeError};
 use medulla_types::process_import::{
     CanonicalWorkflow, ImportError, ProcessCompiled, ProcessModelExported, ProcessModelImported,
     ProcessSourceSystem, PROCESS_EXPORT_NOT_DEPLOYABLE, PROCESS_IMPORT_UNKNOWN_MODEL,
