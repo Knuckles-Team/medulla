@@ -9,6 +9,7 @@
 //! `seed score x decay ^ hop`. Hits dedupe by id, keep the best path, and the
 //! list truncates to `k`. The walk writes nothing.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use medulla_ingestion_types::ingestion_wire::HopFilter;
@@ -167,6 +168,56 @@ fn better(candidate: &ExpandedHit, held: &ExpandedHit) -> bool {
         .is_gt()
 }
 
+/// Worker-scoped walk scratch (MEDULLA-EDGEVDB-ABSORPTION-R002): the per-walk
+/// containers of [`expand_hops`] live in one pool per thread and are cleared
+/// when a walk begins, so the steady-state hot path allocates no visit
+/// container per query. `generation` is the monotonic walk stamp: every walk
+/// clears the containers for its own stamp, so no walk can observe another's
+/// state, and concurrent walks (one pool per worker) are race-free.
+struct WalkScratch {
+    /// The stamp of the walk the empty containers were cleared for.
+    generation: u64,
+    /// Best hit per id, accumulated across hops (the walk's result map).
+    best: HashMap<String, ExpandedHit>,
+    /// Seed score per id, for the hop decay base.
+    seed_scores: HashMap<String, f32>,
+    /// Hits found in the current hop, deduped best-first.
+    found: HashMap<String, ExpandedHit>,
+    /// The frontier the next hop expands.
+    frontier: Vec<String>,
+}
+
+impl WalkScratch {
+    fn new() -> Self {
+        Self {
+            generation: 0,
+            best: HashMap::new(),
+            seed_scores: HashMap::new(),
+            found: HashMap::new(),
+            frontier: Vec::new(),
+        }
+    }
+
+    /// Begin a walk: clear the pooled containers (retaining their capacity —
+    /// no per-query container allocation in steady state) and advance the
+    /// monotonic generation stamp.
+    fn begin(&mut self) {
+        self.best.clear();
+        self.seed_scores.clear();
+        self.found.clear();
+        self.frontier.clear();
+        self.generation = self.generation.wrapping_add(1);
+        if self.generation == 0 {
+            self.generation = 1;
+        }
+    }
+}
+
+thread_local! {
+    /// The worker-scoped walk pool: one per hot path per thread.
+    static WALK_SCRATCH: RefCell<WalkScratch> = RefCell::new(WalkScratch::new());
+}
+
 /// Breadth-first neighbour expansion of `seeds` (id, fused score) by `hops`.
 ///
 /// With `hops == 0` the seeds come back ranked and truncated to `k`. The
@@ -182,35 +233,77 @@ pub fn expand_hops(
     k: usize,
     scope: &HopScope<'_>,
 ) -> Vec<ExpandedHit> {
-    let mut best: HashMap<String, ExpandedHit> = HashMap::new();
-    let mut frontier: Vec<String> = Vec::new();
+    // The walk runs on the worker-scoped scratch. A walk nested inside another
+    // (or a thread-local being destroyed) cannot borrow the pool and runs on
+    // local containers with identical behaviour. The borrow is consumed inside
+    // the closure: a `RefMut` cannot outlive `try_with`, so the walk runs
+    // within it.
+    let pooled = WALK_SCRATCH.try_with(|cell| match cell.try_borrow_mut() {
+        Ok(mut scratch) => {
+            scratch.begin();
+            Some(walk(
+                core,
+                seeds,
+                hops,
+                fanout,
+                decay,
+                k,
+                scope,
+                &mut scratch,
+            ))
+        }
+        Err(_) => None,
+    });
+    match pooled {
+        Ok(Some(result)) => result,
+        _ => {
+            let mut local = WalkScratch::new();
+            local.begin();
+            walk(core, seeds, hops, fanout, decay, k, scope, &mut local)
+        }
+    }
+}
+
+// The pooled walk scratch is the one argument R002 added; the rest are the
+// graph-walk contract.
+#[allow(clippy::too_many_arguments)]
+fn walk(
+    core: &GraphCore,
+    seeds: &[(String, f32)],
+    hops: u32,
+    fanout: usize,
+    decay: f64,
+    k: usize,
+    scope: &HopScope<'_>,
+    scratch: &mut WalkScratch,
+) -> Vec<ExpandedHit> {
     for (id, score) in seeds {
         let hit = ExpandedHit {
             id: id.clone(),
             score: *score,
             path: vec![id.clone()],
         };
-        if !best.contains_key(id) {
-            frontier.push(id.clone());
+        if !scratch.best.contains_key(id) {
+            scratch.frontier.push(id.clone());
         }
-        if best.get(id).is_none_or(|held| better(&hit, held)) {
-            best.insert(id.clone(), hit);
+        if scratch.best.get(id).is_none_or(|held| better(&hit, held)) {
+            scratch.best.insert(id.clone(), hit);
         }
     }
-    let seed_scores: HashMap<String, f32> = best
-        .iter()
-        .map(|(id, hit)| (id.clone(), hit.score))
-        .collect();
+    scratch
+        .seed_scores
+        .extend(scratch.best.iter().map(|(id, hit)| (id.clone(), hit.score)));
 
     for hop in 1..=hops {
-        frontier.sort();
-        let batch = core.get_neighbors_batch(frontier.clone());
-        let mut found: HashMap<String, ExpandedHit> = HashMap::new();
+        scratch.frontier.sort();
+        let batch = core.get_neighbors_batch(scratch.frontier.clone());
+        scratch.found.clear();
         for (from, neighbours) in batch {
-            let Some(parent) = best.get(&from).cloned() else {
+            let Some(parent) = scratch.best.get(&from).cloned() else {
                 continue;
             };
-            let root_score = seed_scores
+            let root_score = scratch
+                .seed_scores
                 .get(parent.path.first().unwrap_or(&from))
                 .copied()
                 .unwrap_or(parent.score);
@@ -234,26 +327,31 @@ pub fn expand_hops(
                     score,
                     path,
                 };
-                if best.get(&n).is_some_and(|held| !better(&hit, held)) {
+                if scratch.best.get(&n).is_some_and(|held| !better(&hit, held)) {
                     continue;
                 }
-                if found.get(&n).is_none_or(|held| better(&hit, held)) {
-                    found.insert(n, hit);
+                if scratch.found.get(&n).is_none_or(|held| better(&hit, held)) {
+                    scratch.found.insert(n, hit);
                 }
             }
         }
-        if found.is_empty() {
+        if scratch.found.is_empty() {
             break;
         }
-        frontier = found
-            .keys()
-            .filter(|id| !best.contains_key(*id))
-            .cloned()
-            .collect();
-        best.extend(found);
+        scratch.frontier.clear();
+        scratch.frontier.extend(
+            scratch
+                .found
+                .keys()
+                .filter(|id| !scratch.best.contains_key(*id))
+                .cloned(),
+        );
+        scratch.best.extend(scratch.found.drain());
     }
 
-    let mut out: Vec<ExpandedHit> = best.into_values().collect();
+    // The result container is the walk's output: drain the pooled map (its
+    // capacity is retained for the next walk) into a fresh vector.
+    let mut out: Vec<ExpandedHit> = scratch.best.drain().map(|(_, hit)| hit).collect();
     out.sort_by(|a, b| {
         b.score
             .partial_cmp(&a.score)
@@ -337,5 +435,178 @@ mod tests {
         );
         assert_eq!(dup.iter().filter(|h| h.id == "a").count(), 1);
         assert!((dup.iter().find(|h| h.id == "a").unwrap().score - 0.9).abs() < 1e-6);
+    }
+
+    /// The pre-change path, verbatim: per-query containers, no pooling. Kept
+    /// here (test-only) as the invariance oracle for the pooled walk.
+    fn expand_hops_reference(
+        core: &GraphCore,
+        seeds: &[(String, f32)],
+        hops: u32,
+        fanout: usize,
+        decay: f64,
+        k: usize,
+        scope: &HopScope<'_>,
+    ) -> Vec<ExpandedHit> {
+        let mut best: HashMap<String, ExpandedHit> = HashMap::new();
+        let mut frontier: Vec<String> = Vec::new();
+        for (id, score) in seeds {
+            let hit = ExpandedHit {
+                id: id.clone(),
+                score: *score,
+                path: vec![id.clone()],
+            };
+            if !best.contains_key(id) {
+                frontier.push(id.clone());
+            }
+            if best.get(id).is_none_or(|held| better(&hit, held)) {
+                best.insert(id.clone(), hit);
+            }
+        }
+        let seed_scores: HashMap<String, f32> = best
+            .iter()
+            .map(|(id, hit)| (id.clone(), hit.score))
+            .collect();
+
+        for hop in 1..=hops {
+            frontier.sort();
+            let batch = core.get_neighbors_batch(frontier.clone());
+            let mut found: HashMap<String, ExpandedHit> = HashMap::new();
+            for (from, neighbours) in batch {
+                let Some(parent) = best.get(&from).cloned() else {
+                    continue;
+                };
+                let root_score = seed_scores
+                    .get(parent.path.first().unwrap_or(&from))
+                    .copied()
+                    .unwrap_or(parent.score);
+                let mut weighted: Vec<(f64, String)> = neighbours
+                    .into_iter()
+                    .filter(|n| scope.admits(core, &from, n))
+                    .map(|n| (edge_weight(core, &from, &n), n))
+                    .collect();
+                weighted.sort_by(|a, b| {
+                    b.0.partial_cmp(&a.0)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                        .then_with(|| a.1.cmp(&b.1))
+                });
+                weighted.truncate(fanout);
+                let score = (f64::from(root_score) * decay.powi(hop as i32)) as f32;
+                for (_, n) in weighted {
+                    let mut path = parent.path.clone();
+                    path.push(n.clone());
+                    let hit = ExpandedHit {
+                        id: n.clone(),
+                        score,
+                        path,
+                    };
+                    if best.get(&n).is_some_and(|held| !better(&hit, held)) {
+                        continue;
+                    }
+                    if found.get(&n).is_none_or(|held| better(&hit, held)) {
+                        found.insert(n, hit);
+                    }
+                }
+            }
+            if found.is_empty() {
+                break;
+            }
+            frontier = found
+                .keys()
+                .filter(|id| !best.contains_key(*id))
+                .cloned()
+                .collect();
+            best.extend(found);
+        }
+
+        let mut out: Vec<ExpandedHit> = best.into_values().collect();
+        out.sort_by(|a, b| {
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        out.truncate(k);
+        out
+    }
+
+    // spec: MEDULLA-EDGEVDB-ABSORPTION-R002
+    #[test]
+    fn pooled_scratch_preserves_expand_results() {
+        // A fixture with fan-out cuts, weight ties and multi-hop reach.
+        let core = graph(&[
+            ("s", "a", 0.9),
+            ("s", "b", 0.9),
+            ("s", "c", 0.5),
+            ("s", "d", 0.1),
+            ("a", "z", 1.0),
+            ("b", "z", 1.0),
+            ("c", "z", 0.2),
+            ("z", "w", 1.0),
+        ]);
+        let seeds = vec![("s".to_string(), 1.0_f32), ("a".to_string(), 0.9_f32)];
+        let scope = HopScope::unrestricted();
+
+        // Invariance: the pooled walk is identical to the pre-change
+        // per-query-container path — results, ordering and paths.
+        for (hops, fanout, decay, k) in [
+            (0u32, 2usize, 0.5f64, 10usize),
+            (1, 2, 0.5, 10),
+            (2, 32, 0.5, 50),
+            (3, 1, 0.7, 20),
+            (4, 4, 0.3, 8),
+        ] {
+            let pooled = expand_hops(&core, &seeds, hops, fanout, decay, k, &scope);
+            let reference = expand_hops_reference(&core, &seeds, hops, fanout, decay, k, &scope);
+            assert_eq!(pooled, reference, "hops={hops} fanout={fanout}");
+        }
+
+        // Pool reuse: a repeated walk through one pool is identical, the
+        // pooled containers keep their capacity (the steady state allocates no
+        // visit container per query), and the walk stamp advances by one.
+        let _ = expand_hops(&core, &seeds, 2, 32, 0.5, 50, &scope);
+        let caps = WALK_SCRATCH.with(|cell| {
+            let scratch = cell.borrow();
+            (
+                scratch.best.capacity(),
+                scratch.seed_scores.capacity(),
+                scratch.found.capacity(),
+                scratch.frontier.capacity(),
+                scratch.generation,
+            )
+        });
+        let again = expand_hops(&core, &seeds, 2, 32, 0.5, 50, &scope);
+        assert_eq!(
+            again,
+            expand_hops_reference(&core, &seeds, 2, 32, 0.5, 50, &scope)
+        );
+        let caps_after = WALK_SCRATCH.with(|cell| {
+            let scratch = cell.borrow();
+            (
+                scratch.best.capacity(),
+                scratch.seed_scores.capacity(),
+                scratch.found.capacity(),
+                scratch.frontier.capacity(),
+                scratch.generation,
+            )
+        });
+        assert_eq!(caps_after.0, caps.0, "best container reallocates");
+        assert_eq!(caps_after.1, caps.1, "seed_scores container reallocates");
+        assert_eq!(caps_after.2, caps.2, "found container reallocates");
+        assert_eq!(caps_after.3, caps.3, "frontier container reallocates");
+        assert_eq!(caps_after.4, caps.4 + 1, "walk stamp did not advance");
+
+        // Concurrent walks: each thread runs its own pool; every walk agrees
+        // with the sequential result.
+        let expected = expand_hops(&core, &seeds, 3, 8, 0.5, 20, &scope);
+        std::thread::scope(|threads| {
+            for _ in 0..4 {
+                threads.spawn(|| {
+                    for _ in 0..8 {
+                        assert_eq!(expand_hops(&core, &seeds, 3, 8, 0.5, 20, &scope), expected);
+                    }
+                });
+            }
+        });
     }
 }
