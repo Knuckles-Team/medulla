@@ -1134,6 +1134,12 @@ mod tests {
     /// a method); the COMPLEMENT (every other mutating method) must fall ENTIRELY
     /// into [`NON_GATEWAY_COORDINATED`] or [`OPEN_NOT_JUSTIFIED`] -- an undocumented name in
     /// the complement is a hard test failure (a silent skip), not a warning.
+    //
+    // Runs under the `jobs` feature only: the ledger's jobs entries -- and the routing they
+    // document -- are gated on that feature exactly like this crate's dispatch, while the
+    // policy surface lists the jobs methods unconditionally. Without the feature the eight
+    // jobs methods are undocumented by construction, not by omission.
+    #[cfg(feature = "jobs")]
     #[test]
     fn gateway_routed_set_matches_mutating_policy_surface() {
         use std::collections::BTreeSet;
