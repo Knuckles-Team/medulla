@@ -63,6 +63,26 @@ fn security_state_dir() -> &'static str {
         .as_str()
 }
 
+/// The authority configuration every integration-test process shares, as the
+/// (name, value) pairs the process-wide latches are bound from. The child-server
+/// fixtures (native_hosting_gramps, wire_listeners_one_store) build the child's
+/// environment from these same constants: the test process's own environment is
+/// never written (MEDULLA-CONTRACT-R076), and a child server that resolves its
+/// authority policy from the environment receives exactly what the in-process
+/// latches were bound from.
+pub fn authority_config() -> Vec<(&'static str, String)> {
+    vec![
+        ("MEDULLA_REQUIRE_OIDC", "false".to_string()),
+        ("MEDULLA_AUDIENCE", TEST_AUDIENCE.to_string()),
+        ("MEDULLA_TENANT", TEST_TENANT.to_string()),
+        ("MEDULLA_POLICY_VERSION", TEST_POLICY_VERSION.to_string()),
+        (
+            "MEDULLA_SECURITY_STATE_DIR",
+            security_state_dir().to_string(),
+        ),
+    ]
+}
+
 /// Configure the request-context policy and signer registry exactly once per process.
 ///
 /// The server latches the policy once (`auth::request_context_policy`, a `OnceLock`),
@@ -85,18 +105,17 @@ fn configure_authority_once() {
     // Every process-wide latch below is bound ONCE, here, from one constant lookup the way the
     // server's composition binds it from its configuration: the process environment is never
     // written, and a latch that another module already resolved keeps its value.
+    let config = authority_config();
     let ambient = |name: &str| -> Option<String> {
         match name {
-            "MEDULLA_REQUIRE_OIDC" => Some("false".to_string()),
-            "MEDULLA_AUDIENCE" => Some(TEST_AUDIENCE.to_string()),
-            "MEDULLA_TENANT" => Some(TEST_TENANT.to_string()),
-            "MEDULLA_POLICY_VERSION" => Some(TEST_POLICY_VERSION.to_string()),
             // The one text embedder and reranker every module of this binary shares.
             "MEDULLA_UQL_TEXT_EMBEDDER" => Some("hash".to_string()),
             "MEDULLA_RETRIEVAL_RERANKER_MODEL" => Some("builtin:lexical-overlap".to_string()),
-            "MEDULLA_SECURITY_STATE_DIR" => Some(security_state_dir().to_string()),
             "MEDULLA_SIGNER_KEYS_JSON" => Some(signer_keys_json()),
-            _ => None,
+            _ => config
+                .iter()
+                .find(|(bound, _)| *bound == name)
+                .map(|(_, value)| value.clone()),
         }
     };
     medulla_server_auth::auth::bind_require_oidc_from(&ambient);

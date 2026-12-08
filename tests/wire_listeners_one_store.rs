@@ -104,7 +104,19 @@ async fn s3_unsigned_put(addr: &str) -> String {
         "PUT /bucket/key HTTP/1.1\r\nHost: {host}\r\nContent-Length: 1\r\nConnection: close\r\n\r\nx"
     );
     stream.write_all(request.as_bytes()).await.expect("put");
-    String::from_utf8_lossy(&read_some(&mut stream).await).into_owned()
+    // The listener writes the head and the body as two writes and then closes the
+    // connection: read to EOF so the reply is captured whole. A single read can
+    // return the head while the body is still in flight, dropping the AccessDenied
+    // XML the assertion below looks for.
+    let mut buf = Vec::new();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        stream.read_to_end(&mut buf),
+    )
+    .await
+    .expect("listener answers")
+    .expect("read");
+    String::from_utf8_lossy(&buf).into_owned()
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R860.5
@@ -263,17 +275,12 @@ mod one_store {
                 .env(medulla_wire_msg::s3::S3_SECRET_KEY_ENV, S3_SECRET)
                 .stdout(log.try_clone().expect("log handle"))
                 .stderr(log);
-            for name in [
-                "MEDULLA_REQUIRE_OIDC",
-                "MEDULLA_AUDIENCE",
-                "MEDULLA_TENANT",
-                "MEDULLA_POLICY_VERSION",
-                "MEDULLA_SECURITY_STATE_DIR",
-            ] {
-                command.env(
-                    name,
-                    std::env::var(name).expect("authority env is configured"),
-                );
+            // The child server resolves its authority policy from the environment; it
+            // gets the values from the same injected constants the in-process latches
+            // bind from. The test process's own environment is never read or written
+            // (MEDULLA-CONTRACT-R076).
+            for (name, value) in common::authority_config() {
+                command.env(name, value);
             }
             std::fs::create_dir_all(dir.join("persist")).expect("persist dir");
             let child = command.spawn().expect("spawn medulla-server");

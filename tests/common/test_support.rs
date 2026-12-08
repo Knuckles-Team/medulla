@@ -330,6 +330,33 @@ pub fn durable_state(auth_secret: &str, isolation: IsolationLayer) -> SharedStat
     state_with(auth_secret, isolation, persist_dir, persistence)
 }
 
+/// A durable state over a store opened WITHOUT an encryption key — the posture the
+/// fail-closed transaction seal pins: a backend that carries no key has no
+/// transaction-recovery cipher, so the durable commit refuses. [`durable_state`]
+/// is keyed through `test_at_rest_config()` (R076.1: the key is injected, never
+/// placed in the environment), so its store always carries the cipher; a test that
+/// pins the keyless refusal builds its state here instead. The store is created
+/// empty and never reopened under a key, so no encryption canary is crossed.
+#[cfg(feature = "redb")]
+#[allow(dead_code)]
+pub fn unkeyed_durable_state(auth_secret: &str, isolation: IsolationLayer) -> SharedState {
+    let dir = fresh_dir("medulla-unkeyed-durable");
+    let dir_s = dir.to_string_lossy().into_owned();
+    let backend: SharedPersistence = std::sync::Arc::new(
+        medulla_persistence::redb_backend::RedbBackend::open(dir_s.clone(), 4096)
+            .expect("open unkeyed redb backend"),
+    );
+    state_with(auth_secret, isolation, Some(dir_s), Some(backend))
+}
+
+/// The `redb`-off fallback: no durable gateway exists, so the state carries no
+/// persistence at all — the same keyless posture [`durable_state`] yields there.
+#[cfg(not(feature = "redb"))]
+#[allow(dead_code)]
+pub fn unkeyed_durable_state(auth_secret: &str, isolation: IsolationLayer) -> SharedState {
+    state_with(auth_secret, isolation, None, None)
+}
+
 /// A restarted engine on `persist_dir` in read-through mode
 /// (MEDULLA-DURABLE-KERNEL-R086.8): the catalog is recovered and the durable
 /// read-through attached the way `src/main.rs` does at boot, and nothing is
