@@ -3,14 +3,15 @@
 
 use std::path::PathBuf;
 
-use medulla_document::fragment::{BlockKind, CaptionTarget, Fragment, ReadDocument};
+#[cfg(all(feature = "reader-pdf", feature = "reader-ooxml"))]
+use medulla_document::fragment::ReadDocument;
+use medulla_document::fragment::{BlockKind, CaptionTarget, Fragment};
 // The visual-unit assertions live in the pdf+docx test at the foot of this file, and
 // the encrypted-refusal assertions live in one module per reader format. Each gate
 // mirrors the features of the tests that use the item — a mismatch fails the build
 // under that feature, loudly, in both directions.
 #[cfg(all(feature = "reader-pdf", feature = "reader-ooxml"))]
 use medulla_document::fragment::{visual_unit_id, VisualKind};
-use medulla_document::readers::{text_registry, ReaderLimits, READER_CORRUPT, READER_TOO_LARGE};
 #[cfg(any(
     feature = "reader-pdf",
     feature = "reader-ooxml",
@@ -19,6 +20,7 @@ use medulla_document::readers::{text_registry, ReaderLimits, READER_CORRUPT, REA
     feature = "reader-epub"
 ))]
 use medulla_document::readers::READER_ENCRYPTED;
+use medulla_document::readers::{text_registry, ReaderLimits, READER_CORRUPT, READER_TOO_LARGE};
 
 fn fixture(name: &str) -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
