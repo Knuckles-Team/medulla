@@ -518,7 +518,7 @@ pub(super) fn validate_program_result_privacy(
 /// is left to the bounded decode that follows; this check only names the one
 /// field it owns.
 #[cfg(feature = "program-optimization")]
-pub(super) fn check_program_optimizer_name(request_msgpack: &[u8]) -> Result<(), String> {
+pub fn check_program_optimizer_name(request_msgpack: &[u8]) -> Result<(), String> {
     use medulla_decision_types::decision::program::PROGRAM_OPTIMIZER_UNKNOWN;
     let Ok(raw) = medulla_types::msgpack::decode_bounded::<serde_json::Value>(
         request_msgpack,
@@ -552,7 +552,7 @@ pub(super) fn check_program_optimizer_name(request_msgpack: &[u8]) -> Result<(),
 /// The corpus is the one the job will run over, so a request that names a score
 /// source is checked after the server filled it.
 #[cfg(feature = "program-optimization")]
-pub(super) fn check_program_request(request: &OptimizationRequest) -> Result<(), String> {
+pub fn check_program_request(request: &OptimizationRequest) -> Result<(), String> {
     use medulla_decision_types::decision::program::{
         EVAL_SET_NOT_INDEPENDENT, FRONT_EVAL_TOO_SMALL, FRONT_SCORE_LENGTH,
         PROGRAM_BUDGET_EXCEEDED, PROGRAM_HELDOUT_MISSING,

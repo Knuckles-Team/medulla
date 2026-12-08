@@ -54,57 +54,47 @@ use std::sync::{Arc, OnceLock};
 use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_jobs::model::InputSnapshotHandle;
-use medulla_jobs::store::{JobStore, SubmitSpec};
-use medulla_types_contract::contract::Nonce;
-use medulla_types_contract::schedule_machine::ScheduleEvent;
+use medulla_jobs::store::JobStore;
 use medulla_work_types::jobs::JobKind;
-use medulla_work_types::jobs::JobOp;
-use medulla_work_types::jobs::SubmitJobSpec;
 
 #[cfg(feature = "program-optimization")]
-use medulla_modality::{OpaqueRef, PolicyEnvelope};
+use medulla_modality::OpaqueRef;
 #[cfg(feature = "program-optimization")]
 use medulla_program::ProgramRevisionIdentity;
 
-use medulla_protocol_types::mutation_batch::MutationBatch;
-use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
-/// The engine build that ran a job (CONCEPT:INT-P2-1 lineage): the engine release
-/// version from `medulla-version`.
-const CODE_VERSION: &str = medulla_version::VERSION;
-/// Stable runtime/feature contract recorded in result reproducibility lineage.
-const ENV_VERSION: &str = "eg-jobs-v1";
 const MAX_JOB_INPUT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_JOB_INPUT_ITEMS: usize = 1_000_000;
-#[cfg(feature = "raft")]
-const JOB_PUBLICATION_PLAN_VERSION: u16 = 1;
-#[cfg(feature = "raft")]
-const MAX_JOB_PUBLICATION_PLAN_BYTES: usize = 16 * 1024 * 1024;
 mod data_plane_write;
 mod dataset_profile;
 pub mod downtime_complete;
 mod executor_analytical;
 pub mod executor_claim;
-mod executor_profile;
+pub mod executor_profile;
 #[cfg(feature = "program-optimization")]
 mod executor_program;
 mod executor_quality;
+mod executor_query_log;
 mod executor_usage_cluster;
 pub mod helpers;
+#[cfg(feature = "knowledge-batch")]
+pub mod native_validation;
 pub mod prelude_jobs;
 pub mod prelude_server;
 pub mod prelude_std;
+pub mod publication;
 pub mod sensitive_claims;
 // The program-optimization handler, its result governance and its typed
 // results are built only behind program optimization.
 #[cfg(feature = "program-optimization")]
-mod program_validation;
+pub mod program_validation;
+pub mod results_association;
+#[cfg(feature = "program-optimization")]
+pub mod results_program;
 #[cfg(feature = "program-optimization")]
 pub mod score_source;
-mod worker_validation;
+pub mod worker_validation;
 /// The tenant and actor of every downtime job.
 const DOWNTIME_TENANT: &str = "__engine__";
 const DOWNTIME_ACTOR: &str = "engine:downtime";
@@ -115,14 +105,21 @@ pub use downtime_complete::downtime_output_result;
 use executor_analytical::*;
 #[cfg(feature = "jobs")]
 use executor_claim::*;
-use executor_profile::{check_profile_submit, execute_profile_claim, ProfileTarget};
+use executor_profile::{execute_profile_claim, ProfileTarget};
 #[cfg(feature = "program-optimization")]
 use executor_program::*;
 use executor_quality::{execute_quality_claim, QualityTarget};
+use executor_query_log::*;
 use executor_usage_cluster::*;
 use helpers::*;
+#[cfg(feature = "knowledge-batch")]
+use native_validation::*;
 #[cfg(feature = "program-optimization")]
 use program_validation::*;
+use publication::*;
+use results_association::*;
+#[cfg(feature = "program-optimization")]
+use results_program::*;
 use worker_validation::*;
 
 /// Classify a job-store refusal: a lifecycle transition the job's state forbids

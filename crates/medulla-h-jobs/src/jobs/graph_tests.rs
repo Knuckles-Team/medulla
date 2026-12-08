@@ -897,6 +897,7 @@ mod colocated_executor_tests {
 #[cfg(test)]
 mod association_result_tests {
     use super::*;
+    use medulla_h_jobs_executor_quality::jobs::results_association::typed_association_result;
     use sha2::{Digest, Sha256};
 
     // spec: MEDULLA-DURABLE-KERNEL-R082.5

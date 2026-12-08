@@ -296,7 +296,8 @@ fn handle_submit_fails_closed_before_using_kind() {
 /// (MEDULLA-DECISION-ENGINE-R813.3).
 #[test]
 fn score_source_reads_only_the_projection() {
-    const SCORE_SOURCE: &str = include_str!("jobs/score_source.rs");
+    const SCORE_SOURCE: &str =
+        include_str!("../../medulla-h-jobs-executor-quality/src/jobs/score_source.rs");
     assert!(
         SCORE_SOURCE.contains("authority.project_core(&core)"),
         "program_score_rows must read through GraphReadAuthority::project_core"

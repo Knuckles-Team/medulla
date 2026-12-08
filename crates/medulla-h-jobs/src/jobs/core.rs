@@ -63,42 +63,6 @@ fn claim_pacing_from_knobs() -> medulla_jobs::ClaimPacing {
     }
 }
 
-pub(super) fn reproducibility_manifest(
-    snapshot: &InputSnapshotHandle,
-    algorithm: &AlgoVersion,
-    policy: &JobPolicy,
-) -> ReproducibilityManifest {
-    let mut manifest = ReproducibilityManifest::default();
-    manifest.input_dataset_ref.clone_from(&snapshot.dataset_ref);
-    manifest
-        .input_content_digest
-        .clone_from(&snapshot.content_digest);
-    manifest.input_snapshot_version = snapshot.version;
-    manifest.algorithm_ref = format!("{}:{}", algorithm.family, algorithm.algorithm);
-    manifest.params_digest.clone_from(&algorithm.params_digest);
-    manifest
-        .implementation_version
-        .clone_from(&algorithm.code_version);
-    manifest
-        .environment_version
-        .clone_from(&algorithm.env_version);
-    manifest
-        .policy_fingerprint
-        .clone_from(&policy.policy_fingerprint);
-    manifest
-}
-
-pub(super) fn parse_algorithm(name: &str) -> Result<Algorithm, String> {
-    match name.to_ascii_lowercase().as_str() {
-        "apriori" => Ok(Algorithm::Apriori),
-        "fpgrowth" | "fp-growth" | "fp_growth" => Ok(Algorithm::FpGrowth),
-        "eclat" => Ok(Algorithm::Eclat),
-        other => Err(format!(
-            "unknown MineAssociate job algorithm '{other}' (expected apriori|fpgrowth|eclat)"
-        )),
-    }
-}
-
 pub(super) fn owned_job(
     store: &JobStore,
     authority: &CarrierAuthority,

@@ -43,7 +43,7 @@ pub fn fail_attempt(
         .map_err(|error| error.to_string())
 }
 
-pub(super) async fn execute_claim(
+pub async fn execute_claim(
     state: &Arc<RwLock<ServerState>>,
     store: &Arc<JobStore>,
     claim: WorkerClaim,

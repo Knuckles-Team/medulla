@@ -3,7 +3,7 @@
 use super::prelude_jobs::*;
 use super::prelude_std::*;
 
-pub(super) fn typed_result_from_wire(result: JobResult) -> TypedJobResult {
+pub fn typed_result_from_wire(result: JobResult) -> TypedJobResult {
     TypedJobResult {
         schema_version: result.schema_version,
         dataset_ref: result.dataset_ref,
@@ -42,7 +42,7 @@ pub(super) fn typed_result_from_wire(result: JobResult) -> TypedJobResult {
     }
 }
 
-pub(super) fn is_opaque_result_ref(value: &str) -> bool {
+pub fn is_opaque_result_ref(value: &str) -> bool {
     let mut parts = value.split(':');
     let scheme = parts.next();
     let namespace = parts.next();
@@ -118,7 +118,7 @@ pub(super) fn association_rule_id_from_row(
 /// The only shipped remote kernel is association mining. Fail closed on extra
 /// free-text fields so a compromised worker cannot use result rows as a durable
 /// PII, prompt, endpoint, or local-path channel.
-pub(super) fn validate_remote_result_privacy(result: &TypedJobResult) -> Result<(), String> {
+pub fn validate_remote_result_privacy(result: &TypedJobResult) -> Result<(), String> {
     let expected = std::collections::BTreeSet::from([
         "id",
         "kind",

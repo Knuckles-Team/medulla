@@ -31,9 +31,22 @@ fn unknown_graph(req_id: u64, graph: &str) -> Response {
     Response::err(req_id, format!("INVALID_ARGUMENT: unknown graph '{graph}'"))
 }
 
+/// Bounded-decode one program optimization request.
+pub fn decode_optimization_request(request_msgpack: &[u8]) -> Option<OptimizationRequest> {
+    medulla_types::msgpack::decode_bounded(
+        request_msgpack,
+        medulla_types::msgpack::MsgpackLimits::new(
+            super::MAX_JOB_INPUT_BYTES,
+            super::MAX_JOB_INPUT_ITEMS,
+            medulla_types::msgpack::DEFAULT_MAX_DEPTH,
+        ),
+    )
+    .ok()
+}
+
 /// Read the caller's visible score rows when the request names a score source;
 /// `None` for every other submit.
-pub(super) async fn program_score_rows(
+pub async fn program_score_rows(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     verified: &VerifiedRequestContext,

@@ -47,7 +47,7 @@
 //! deterministic claim batch without recomputing or discarding the staged result.
 
 use medulla_kernel::lock_recovery::{LockRecovery, WriteRecovery};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 use tokio::sync::RwLock;
 
@@ -60,11 +60,6 @@ use medulla_work_types::jobs::JobKind;
 use medulla_work_types::jobs::JobOp;
 use medulla_work_types::jobs::SubmitJobSpec;
 
-#[cfg(feature = "program-optimization")]
-use medulla_modality::{OpaqueRef, PolicyEnvelope};
-#[cfg(feature = "program-optimization")]
-use medulla_program::ProgramRevisionIdentity;
-
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
@@ -75,8 +70,6 @@ use medulla_server_api_knob_config::carrier::CarrierAuthority;
 const CODE_VERSION: &str = medulla_version::VERSION;
 /// Stable runtime/feature contract recorded in result reproducibility lineage.
 const ENV_VERSION: &str = "eg-jobs-v1";
-const MAX_JOB_INPUT_BYTES: usize = 16 * 1024 * 1024;
-const MAX_JOB_INPUT_ITEMS: usize = 1_000_000;
 #[cfg(feature = "raft")]
 const JOB_PUBLICATION_PLAN_VERSION: u16 = 1;
 #[cfg(feature = "raft")]
@@ -87,16 +80,10 @@ mod association_hash_tests;
 mod core;
 mod downtime_worker;
 mod executor_loop;
-mod executor_query_log;
 #[cfg(test)]
 mod graph_tests;
 mod host_capabilities;
-#[cfg(feature = "knowledge-batch")]
-mod native_validation;
 mod publication;
-mod results_association;
-#[cfg(feature = "program-optimization")]
-mod results_program;
 mod schedule_tick;
 mod schedules;
 pub use schedules::schedule_node_operation;
@@ -288,39 +275,29 @@ impl medulla_server_ops::api::ingest::JobsApi for JobsSeam {
 }
 
 /// Jobs handler behaviour installed on the seam registry's `jobs` slot.
-use core::{
-    compile_job_batch, job_record, job_response, job_store, owned_job, parse_algorithm,
-    reproducibility_manifest,
-};
-use executor_analytical::*;
-#[cfg(feature = "jobs")]
-use executor_claim::*;
+use core::{compile_job_batch, job_record, job_response, job_store, owned_job};
 use executor_loop::*;
+#[cfg(feature = "jobs")]
+use medulla_h_jobs_executor_quality::jobs::executor_claim::*;
+use medulla_h_jobs_executor_quality::jobs::executor_profile::check_profile_submit;
+use medulla_h_jobs_executor_quality::jobs::helpers::*;
 #[cfg(feature = "program-optimization")]
-use executor_program::*;
-use executor_query_log::*;
-use executor_usage_cluster::*;
-use helpers::*;
-#[cfg(feature = "knowledge-batch")]
-use native_validation::*;
+use medulla_h_jobs_executor_quality::jobs::program_validation::*;
+use medulla_h_jobs_executor_quality::jobs::publication::publish_staged_result;
 #[cfg(feature = "program-optimization")]
-use program_validation::*;
+use medulla_h_jobs_executor_quality::jobs::score_source;
+use medulla_h_jobs_executor_quality::jobs::worker_validation::*;
 #[cfg(feature = "raft")]
 use publication::prepare_consensus_job_publication;
-use publication::publish_staged_result;
 #[cfg(feature = "raft")]
 pub use publication::{
     apply_consensus_job_publication_commit, apply_consensus_job_publication_finalize,
     build_job_publication_commands, decode_prepared_job_publication,
     validate_job_publication_commit, PreparedJobPublication,
 };
-use results_association::*;
-#[cfg(feature = "program-optimization")]
-use results_program::*;
 use submit::*;
 use worker_publish::*;
 use worker_requests::*;
-use worker_validation::*;
 /// Classify a job-store refusal: a lifecycle transition the job's state forbids
 /// is a conflict, an unknown job is invalid input, and a store fault is internal.
 pub(super) fn job_refusal(error: &medulla_jobs::JobError) -> String {
@@ -868,82 +845,6 @@ async fn handle_submit(
         (spec, score_rows),
     )
     .await
-}
-#[cfg(feature = "program-optimization")]
-fn staged_program_promotion(
-    job: &medulla_jobs::AnalyticsJob,
-) -> Result<Option<ProgramRevisionIdentity>, String> {
-    let output = job
-        .output
-        .as_ref()
-        .ok_or_else(|| "program publication has no staged result".to_string())?;
-    let mut selected = false;
-    let mut identity = None;
-    for row in &output.rows {
-        let row_selected = row
-            .get("selected")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
-        let value = row
-            .get("promotion_identity")
-            .cloned()
-            .unwrap_or(serde_json::Value::Null);
-        if !row_selected {
-            if !value.is_null() {
-                return Err(
-                    "program promotion identity is attached to an unselected row".to_string(),
-                );
-            }
-            continue;
-        }
-        if selected {
-            return Err("program result has multiple selected rows".to_string());
-        }
-        selected = true;
-        if value.is_null() {
-            return Err("selected program row is missing promotion identity".to_string());
-        }
-        identity = Some(staged_program_identity(row, value)?);
-    }
-    Ok(identity)
-}
-#[cfg(feature = "program-optimization")]
-fn staged_program_identity(
-    row: &BTreeMap<String, serde_json::Value>,
-    value: serde_json::Value,
-) -> Result<ProgramRevisionIdentity, String> {
-    let parsed: ProgramRevisionIdentity = serde_json::from_value(value)
-        .map_err(|error| format!("program promotion identity is invalid: {error}"))?;
-    parsed
-        .validate()
-        .map_err(|error| format!("program promotion identity is invalid: {error}"))?;
-    if row.get("id").and_then(serde_json::Value::as_str) != Some(parsed.candidate_ref.as_str())
-        || row.get("program_ref").and_then(serde_json::Value::as_str)
-            != Some(parsed.program_ref.as_str())
-    {
-        return Err("program promotion identity does not match its selected row".to_string());
-    }
-    let row_policy = row
-        .get("policy")
-        .cloned()
-        .ok_or_else(|| "selected program row is missing policy binding".to_string())?;
-    let row_policy: PolicyEnvelope = serde_json::from_value(row_policy)
-        .map_err(|error| format!("selected program policy binding is invalid: {error}"))?;
-    let row_tool_policy_ref = row
-        .get("tool_policy_ref")
-        .and_then(serde_json::Value::as_str);
-    let row_model_profile_ref = row
-        .get("model_profile_ref")
-        .and_then(serde_json::Value::as_str);
-    if row_policy != parsed.policy
-        || row_tool_policy_ref != parsed.tool_policy_ref.as_ref().map(OpaqueRef::as_str)
-        || row_model_profile_ref != parsed.model_profile_ref.as_ref().map(OpaqueRef::as_str)
-    {
-        return Err(
-            "program promotion identity does not match its policy/model bindings".to_string(),
-        );
-    }
-    Ok(parsed)
 }
 /// What a governed submit binds besides its kind: the admitting policy, the
 /// declared purpose, and the worker capabilities the job requires (a job kind

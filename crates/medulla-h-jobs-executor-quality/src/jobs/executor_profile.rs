@@ -101,7 +101,7 @@ impl Default for ProfileConfig {
 
 /// Why a column could not be profiled; renders as `CODE: detail`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct ProfileRefusal {
+pub struct ProfileRefusal {
     pub code: &'static str,
     pub detail: String,
 }
@@ -123,7 +123,7 @@ fn unsupported(detail: impl Into<String>) -> ProfileRefusal {
 /// dataset must be a table of the caller's own tenant store or a table of an attached SQL
 /// source the caller owns (`PROFILE_FORBIDDEN` otherwise), and an attached source must take
 /// a pushed aggregate or a sample (`PROFILE_UNSUPPORTED` otherwise). Nothing is written.
-pub(super) async fn check_profile_submit(
+pub async fn check_profile_submit(
     state: &Arc<RwLock<ServerState>>,
     authority: &CarrierAuthority,
     dataset: &str,

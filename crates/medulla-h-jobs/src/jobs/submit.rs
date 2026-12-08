@@ -533,20 +533,6 @@ pub(super) fn submit_job_analytical(
     ))
 }
 
-/// Bounded-decode one program optimization request.
-#[cfg(feature = "program-optimization")]
-pub(super) fn decode_optimization_request(request_msgpack: &[u8]) -> Option<OptimizationRequest> {
-    medulla_types::msgpack::decode_bounded(
-        request_msgpack,
-        medulla_types::msgpack::MsgpackLimits::new(
-            MAX_JOB_INPUT_BYTES,
-            MAX_JOB_INPUT_ITEMS,
-            medulla_types::msgpack::DEFAULT_MAX_DEPTH,
-        ),
-    )
-    .ok()
-}
-
 /// MEDULLA-DECISION-ENGINE-R813.2/R813.3: when the request names a score source,
 /// its corpus is built from the score rows the server read for the caller, through
 /// `corpus_from_scores`. The client carries the corpus header only (reference
@@ -637,7 +623,11 @@ pub(super) fn submit_job_program_optimize(
     if let Err(error) = check_program_optimizer_name(&request_msgpack) {
         return Err(Box::new(Response::err(req_id, error)));
     }
-    let Some(mut request) = decode_optimization_request(&request_msgpack) else {
+    let Some(mut request) =
+        medulla_h_jobs_executor_quality::jobs::score_source::decode_optimization_request(
+            &request_msgpack,
+        )
+    else {
         return Err(Box::new(Response::err(
             req_id,
             "program optimization request failed bounded decoding",
