@@ -18,10 +18,12 @@ use super::checkpoint::{current_checkpoint_from_tables, GenerationCoordinates};
 use super::door::store_file_name;
 use super::persist::persist_stage_artifact_with_lease;
 use super::reconciliation::{compare_source_revision, validate_sql_source_revision};
-use super::rows::BoundCodeRows;
+use super::rows::{BoundCodeRows, DIGEST_PART};
 use super::semantic_source_reconciliation_machine::SemanticSourceReconciliationEvent;
 use super::stage::stage_intent_outbox;
-use super::{ExistingTenantOwnerOpen, OperationAttribution, SemanticCodeStore};
+use super::{
+    ExistingTenantOwnerOpen, OperationAttribution, SemanticCodeStore, SEMANTIC_BINDING_STATE_TOPIC,
+};
 use crate::test_scope_grant::TestScopeVerifier;
 use crate::test_scope_grant::TEST_PRINCIPAL;
 use crate::test_scope_grant::TEST_PROOF;
@@ -2845,28 +2847,28 @@ fn s6_generation_two_demotes_the_previous_live_binding_in_one_write() {
 
 /// A binding whose generation two is fully proved for S6 and whose live
 /// generation one is still served, with the S6 lease topic subscribed.
-pub(super) struct S6Fixture {
-    pub(super) activation_artifact: SemanticGenerationArtifact,
-    pub(super) ann_stage_key: String,
-    pub(super) codes: SemanticCodeStore,
-    pub(super) consumer: &'static str,
-    pub(super) dir: std::path::PathBuf,
-    pub(super) generation_one_bytes: Vec<u8>,
-    pub(super) generation_one_live: SemanticBinding,
-    pub(super) generation_two: SemanticBinding,
-    pub(super) image: medulla_semantic_index::semantic::SemanticGenerationImage,
-    pub(super) lexical_checkpoint: SemanticGenerationCheckpoint,
-    pub(super) pointer_one: SemanticActivePointer,
-    pub(super) pointer_one_bytes: Vec<u8>,
-    pub(super) revision_two: &'static str,
-    pub(super) s6_checkpoint: SemanticGenerationCheckpoint,
-    pub(super) s6_stage_key: String,
-    pub(super) s6_transition: SemanticStageTransition,
+pub(crate) struct S6Fixture {
+    pub(crate) activation_artifact: SemanticGenerationArtifact,
+    pub(crate) ann_stage_key: String,
+    pub(crate) codes: SemanticCodeStore,
+    pub(crate) consumer: &'static str,
+    pub(crate) dir: std::path::PathBuf,
+    pub(crate) generation_one_bytes: Vec<u8>,
+    pub(crate) generation_one_live: SemanticBinding,
+    pub(crate) generation_two: SemanticBinding,
+    pub(crate) image: medulla_semantic_index::semantic::SemanticGenerationImage,
+    pub(crate) lexical_checkpoint: SemanticGenerationCheckpoint,
+    pub(crate) pointer_one: SemanticActivePointer,
+    pub(crate) pointer_one_bytes: Vec<u8>,
+    pub(crate) revision_two: &'static str,
+    pub(crate) s6_checkpoint: SemanticGenerationCheckpoint,
+    pub(crate) s6_stage_key: String,
+    pub(crate) s6_transition: SemanticStageTransition,
 }
 
 /// Seed [`S6Fixture`]: every durable proof S6 finalization of generation two
 /// reads, beside a live generation one and its active pointer.
-pub(super) fn seeded_s6_publication(tag: &str) -> S6Fixture {
+pub(crate) fn seeded_s6_publication(tag: &str) -> S6Fixture {
     let dir = tmp_dir(tag);
     let codes = open_store(&dir);
     let revision_one =
@@ -3311,6 +3313,99 @@ pub(super) fn seeded_s6_publication(tag: &str) -> S6Fixture {
         s6_stage_key,
         s6_transition,
     }
+}
+
+/// Test-only corruption port (MEDULLA-EDGEVDB-ABSORPTION-R003): writes one
+/// generation's five image parts through the store's own serving-scope door,
+/// beside a digest row that does not describe their content — the corruption
+/// a torn or drifted write leaves behind. This is the corruption-injection
+/// pattern of the S6 branch tests, kept here so the production write-door
+/// scan reads only production code.
+pub(crate) fn corrupt_generation_image_for_test(
+    codes: &SemanticCodeStore,
+    tag: &str,
+    generation: u64,
+    image: &medulla_semantic_index::semantic::SemanticGenerationImage,
+) {
+    let digest = SemanticDigest::from_bytes([91; 32]);
+    let batch_id = format!("semantic-index:r003-corrupt:{tag}");
+    let subject = format!("generation:{generation}");
+    codes
+        .door
+        .commit_metadata_fenced(
+            |version| {
+                codes.metadata_batch(
+                    codes.door.owner(),
+                    version,
+                    MetadataMutation {
+                        batch_id: &batch_id,
+                        event_type: "semantic_r003_corruption_seed",
+                        subject: &subject,
+                        mutation_digest: digest,
+                    },
+                    Vec::new(),
+                    12,
+                )
+            },
+            digest,
+            12,
+            None,
+            |_, rows| {
+                let mut bound = BoundCodeRows::new(
+                    rows.open_table(ANN_CODES).unwrap(),
+                    &codes.tenant,
+                    &codes.binding,
+                    generation,
+                );
+                for (part, bytes) in [
+                    ("meta", image.index.codes.meta.as_slice()),
+                    ("codes", image.index.codes.codes.as_slice()),
+                    ("refine", image.index.codes.refine.as_slice()),
+                    ("ids", image.index.ids.as_slice()),
+                    ("manifest", image.manifest.as_slice()),
+                ] {
+                    bound.put_part(part, bytes).unwrap();
+                }
+                // A digest row that does not describe the content: the
+                // generation-digest check refuses this generation.
+                bound
+                    .insert(
+                        (
+                            codes.tenant.as_str(),
+                            codes.binding.as_str(),
+                            generation,
+                            DIGEST_PART,
+                        ),
+                        "0".repeat(64).as_bytes(),
+                    )
+                    .unwrap();
+                Ok(())
+            },
+        )
+        .unwrap();
+}
+
+/// Test-only audit port (MEDULLA-EDGEVDB-ABSORPTION-R003): subscribes one
+/// consumer to this binding's binding-state topic and claims every pending
+/// engine event on it — the audit trail the corruption trigger and the
+/// binding lifecycle publish.
+pub(crate) fn claim_binding_state_events_for_test(
+    codes: &SemanticCodeStore,
+    consumer: &str,
+    budget: &mut medulla_transaction::OutboxClaimBudget,
+) -> Vec<medulla_mutation_types::mutation_scope::MutationOutboxRecord> {
+    codes
+        .door
+        .outbox_subscribe(consumer, SEMANTIC_BINDING_STATE_TOPIC)
+        .unwrap();
+    codes
+        .door
+        .outbox_claim(consumer, budget)
+        .unwrap()
+        .claims
+        .into_iter()
+        .map(|lease| lease.record)
+        .collect()
 }
 
 #[test]

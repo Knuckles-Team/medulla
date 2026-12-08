@@ -1,8 +1,9 @@
 //! The serving reads: the live generation the active pointer names, and one
 //! generation's ANN image. They write nothing and create no authority.
 
+use super::activation::image_digest;
 use super::record::{decode_valid, row_bytes};
-use super::rows::{read_part, PARTS};
+use super::rows::{read_part, DIGEST_PART, PARTS};
 use super::{corrupt, kernel_error, refused, SemanticCodeError, SemanticCodeStore};
 use medulla_index_types::{
     semantic_index::SemanticActivePointer, semantic_index::SemanticBinding,
@@ -96,7 +97,7 @@ impl SemanticCodeStore {
             parts.insert(part, bytes);
         }
         let mut take = |name: &str| parts.remove(name).unwrap_or_default();
-        Ok(Some(SemanticGenerationImage {
+        let image = SemanticGenerationImage {
             index: medulla_semantic_index::semantic_ann::AnnIndexImage {
                 codes: medulla_ann::durable_codes::AnnCodeArtifact {
                     meta: take("meta"),
@@ -106,7 +107,31 @@ impl SemanticCodeStore {
                 ids: take("ids"),
             },
             manifest: take("manifest"),
-        }))
+        };
+        // MEDULLA-EDGEVDB-ABSORPTION-R003: the generation-digest check.
+        // Activation stored this generation's content digest beside its parts;
+        // a read about to serve re-verifies it and refuses a generation whose
+        // stored content no longer describes itself, so a corrupt derived
+        // image is never served. A generation with rows but no digest row does
+        // not describe itself either: same refusal.
+        let stored = row_bytes(codes.get((
+            self.tenant.as_str(),
+            self.binding.as_str(),
+            generation,
+            DIGEST_PART,
+        )))?
+        .ok_or_else(|| {
+            corrupt(&format!(
+                "semantic generation {generation} has image rows but no digest row"
+            ))
+        })?;
+        let recomputed = image_digest(&image);
+        if stored != recomputed.as_bytes() {
+            return Err(corrupt(&format!(
+                "semantic generation {generation} image digest does not describe its content"
+            )));
+        }
+        Ok(Some(image))
     }
 }
 
