@@ -122,6 +122,7 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 - [`MEDULLA-BRANCH-MERGE`](branch-merge/spec.md) — agent branching, three-way merge, and epistemic conflict resolution.
 - [`MEDULLA-OBJECT-STORAGE-BACKEND`](object-storage-backend/spec.md) — object-storage-native durable store and comparative cost gate.
 - [`MEDULLA-WORLD-VIEW`](world-view-ontology/spec.md) — world-view spatial ontology and facts: the spatial vocabulary, the derived layout with stored overrides, and the served spatial query.
+- [`MEDULLA-GEOSPATIAL`](geospatial-world-model/spec.md) — geospatial world model: the real-world ontology rollup for geospatial connectors — assets of movement, the WGS84 fix/track/prediction record, geospatial events, and the observed-vs-estimated honesty flag.
 - [`MEDULLA-UNIFIED-DATA-PLANE`](unified-data-plane/spec.md) — Medulla attached-source, dialect and app-admission owner contract
 - [`MEDULLA-DECISION-ENGINE`](decision-engine/spec.md) — governed decision and calibration engine contract.
 - [`MEDULLA-DURABLE-KERNEL`](durable-graph-kernel/spec.md) — durable graph state and recovery contract.
@@ -132,6 +133,7 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 - [`MEDULLA-CQ-CONN`](connector-competency/spec.md) — per-connector competency questions.
 - [`MEDULLA-CQ-ORCH`](orchestration-competency/spec.md) — ontology-driven orchestration competency questions.
 - [`MEDULLA-CQ-DOC`](document-competency/spec.md) — document ingestion competency questions on a public-domain corpus.
+- [`MEDULLA-CQ-RESEARCH`](research-competency/spec.md) — research-evidence competency questions: claim status, themes, predictions and machine-checked proofs over an ingested corpus.
 - [`MEDULLA-INGEST-WORKER`](ingest-worker/spec.md) — durable ingest queue policy, lanes, and metrics.
 - [`MEDULLA-CONTRACT`](public-engine-contract-and-release/spec.md) — public engine contract and release proof.
 - [`MEDULLA-REPO-INGEST`](repository-index-and-ingestion/spec.md) — repository indexing and governed ingestion.
@@ -147,3 +149,5 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 - [`MEDULLA-INCREMENTAL-VIEWS`](incremental-views/spec.md) — incremental view maintenance for plan views, SQL views and the ontology closure.
 - [`MEDULLA-CLUSTER`](clustering-kernel/spec.md) — one clustering kernel for centroid training: seeded mini-batch updates, run state machine, drift-triggered refresh and a build that never stalls the engine.
 - [`MEDULLA-OBSERVE`](engine-observability/spec.md) — engine observability: task registry, runtime introspection, explicit runtime state machines, progress proofs, readiness, trace correlation and profiling.
+- [`MEDULLA-LEAN-JUSTIFICATION`](lean-justification-engine/spec.md) — Lean-backed machine-checked justification for claims.
+- [`MEDULLA-EDGEVDB-ABSORPTION`](edgevdb-absorption/spec.md) — EDGEVDB comparative-absorption program: HNSW construction diversity, pooled hot-path scratch, corruption-triggered derived-index rebuild, and binding do-not-absorb guardrails.

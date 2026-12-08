@@ -1,0 +1,43 @@
+[package]
+name = "medulla-prover"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: the prover-backend port, its one Lean adapter, and the decidability dispatch for machine-checked claim justification"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_prover"
+path = "src/lib.rs"
+
+# MEDULLA-LEAN-JUSTIFICATION-R001: layer 5 (query/reasoning), beside
+# `medulla-reasoner`. It may depend only on lower layers. The budget family
+# (`StepMeter`/`DerivationBudget`/`BudgetExhausted`) is the ONE derivation-step
+# counter family (MEDULLA-FEDERATED-QUERY-R001-R003); the prover meters backend
+# work through it and adds no second counter. `owl` is the feature that carries
+# the budget family, so it is enabled here exactly as `medulla-h-sparql` enables
+# it.
+[dependencies]
+medulla-types = { path = "../medulla-types" }
+medulla-reasoner = { path = "../medulla-reasoner", features = ["owl"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Digest conventions shared with the proof receipts (`ProofReceipt::
+# artifact_digest`: 64 lower-case hex characters); the same versions the
+# workspace already links.
+sha2 = "0.10"
+hex = "0.4"
+# The door transport's HTTP client (MEDULLA-LEAN-JUSTIFICATION-R001): the
+# adapter POSTs the connector's `lean_check` call to the configured arbora-
+# door endpoint. A plain required dependency, not an optional seam: the
+# default build already links ureq (the workspace's HTTP-client lineage),
+# and the crate ships its adapter unconditionally.
+ureq = "3.4.2"
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+# The crate ships its port, adapter and dispatch unconditionally; there are no
+# optional seams. `test-support` is a no-op alias kept for workspace symmetry
+# with the sibling crates (it enables nothing here).
+test-support = []

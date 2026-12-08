@@ -21,6 +21,7 @@ async-trait = { version = "0.1" }
 hex = "0.4"
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph" }
+medulla-jobs = { path = "../medulla-jobs", optional = true }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["decide"] }
@@ -58,6 +59,7 @@ medulla-reasoner = { path = "../medulla-reasoner" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
+medulla-prover = { path = "../medulla-prover" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-blob = { path = "../medulla-server-blob", features = ["kv"] }
 medulla-server-mutation = { path = "../medulla-server-mutation" }
@@ -74,7 +76,7 @@ medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-res
 test-support = ["medulla-server-auth/test-support", "medulla-agent-types/test-support", "medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-decision-types/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-raft/test-support", "medulla-server-api/test-support", "medulla-store/test-support", "medulla-types/test-support", "medulla-work-types/test-support", "medulla-persistence-records/test-support", "medulla-server-ops/test-support", "medulla-server-blob/test-support", "medulla-server-mutation/test-support", "medulla-agent-types-agent-graph/test-support"]
 blob = ["redb", "shacl", "medulla-protocol-types/blob", "medulla-raft/blob", "medulla-server-api/blob", "medulla-server-blob/blob", "medulla-types/blob", "server"]
 compute-dist = ["raft", "medulla-persistence/compute-dist", "medulla-protocol-types/compute-dist", "medulla-raft/compute-dist", "medulla-server-api/compute-dist", "medulla-server-ops/compute-dist", "medulla-store/compute-dist", "medulla-types/compute-dist", "server"]
-jobs = ["medulla-agent-types/jobs", "medulla-persistence/jobs", "medulla-protocol-types/jobs", "medulla-raft/jobs", "medulla-server-api/jobs", "medulla-server-mutation/jobs", "medulla-server-ops/jobs", "medulla-types/jobs", "medulla-work-types/jobs", "epistemic", "query", "redb", "server"]
+jobs = ["dep:medulla-jobs", "medulla-agent-types/jobs", "medulla-persistence/jobs", "medulla-protocol-types/jobs", "medulla-raft/jobs", "medulla-server-api/jobs", "medulla-server-mutation/jobs", "medulla-server-ops/jobs", "medulla-types/jobs", "medulla-work-types/jobs", "epistemic", "query", "redb", "server"]
 kv = ["redb", "medulla-kernel/kv", "medulla-persistence/kv", "medulla-protocol-types/kv", "medulla-raft/kv", "medulla-server-api/kv", "medulla-server-blob/kv", "medulla-server-mutation/kv", "medulla-types/kv", "server"]
 matview = ["streaming", "medulla-server-ops/matview", "medulla-persistence/matview", "medulla-protocol-types/matview", "medulla-raft/matview", "medulla-server-api/matview", "medulla-server-cdc/matview", "medulla-store/matview", "medulla-types/matview", "query", "redb", "server"]
 owl = ["dep:medulla-rdf", "medulla-rdf/owl", "medulla-persistence/owl", "medulla-protocol-types/owl", "medulla-raft/owl", "medulla-reasoner/owl", "medulla-server-api/owl", "medulla-server-cdc/owl", "medulla-server-ops/owl", "medulla-types/owl", "rdf", "server", "sparql"]

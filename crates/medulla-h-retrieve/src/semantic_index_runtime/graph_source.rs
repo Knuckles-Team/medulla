@@ -89,7 +89,7 @@ pub fn pin_pending_binding(
         binding.binding_id, replacement.binding_digest
     );
     service
-        .rebase_pending_binding_operation(
+        .rebase_binding_operation(
             binding.generation,
             &replacement,
             now_ms,

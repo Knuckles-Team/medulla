@@ -61,6 +61,15 @@ const NON_ROW_SCOPED_JOB_KINDS: &[(&str, &str)] = &[
          is only probed for presence by id)",
     ),
     (
+        "Dispatch",
+        "carries one engine-internal Method as nested MessagePack; the served \
+         Submit refuses this kind outright (MEDULLA-PLACEMENT-R790.2: only the \
+         engine's own actors enqueue it), and the runner dispatches the method \
+         under the job's own recorded authority -- any row access at execution \
+         time is the originator's, gated at dispatch; the submit handler reads \
+         no node/edge property from `core`",
+    ),
+    (
         "MineAssociate",
         "mines only the `transactions` field the CALLER supplied inline in \
          the request; `handle_submit`'s JobKind::MineAssociate arm hashes \
@@ -117,6 +126,7 @@ fn every_job_kind_is_classified_and_matches_the_live_guard() {
     // `medulla_server::access::read_rls_coverage_tests`'s UNDOCUMENTED gate.
     let shipped: &[&str] = &[
         "DatasetProfile",
+        "Dispatch",
         "MineAssociate",
         "ProgramOptimize",
         "QualityEvaluate",

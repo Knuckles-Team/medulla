@@ -52,6 +52,10 @@ medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
+# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
+# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
+# out of the method-codec WASM closure; every native target keeps it.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 

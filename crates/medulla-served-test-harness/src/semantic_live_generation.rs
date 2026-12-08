@@ -26,6 +26,7 @@ use medulla_index_types::semantic_index::{
 };
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_auth::auth::{compute_verified_envelope_token, VerifiedEnvelopeParams};
 
 /// The consumer the helper claims its leases as.
@@ -82,7 +83,12 @@ impl<'a> Driver<'a> {
         label: &str,
         op: SemanticIndexOp,
     ) -> T {
-        let response = match self.target {
+        ok(label, self.respond(label, op).await)
+    }
+
+    /// One op's response, refused or not.
+    async fn respond(&self, label: &str, op: SemanticIndexOp) -> Response {
+        match self.target {
             Target::Served(served) => {
                 served
                     .call_on(
@@ -99,8 +105,7 @@ impl<'a> Driver<'a> {
                 )
                 .await
             }
-        };
-        ok(label, response)
+        }
     }
 
     async fn binding(&self) -> SemanticBinding {
@@ -484,4 +489,87 @@ pub async fn pin_signed_binding(
     .expect("the pin task runs")
     .expect("the pending binding is pinned to the observed revision");
     pinned.map_or(current, |head| head.generation)
+}
+
+/// Subscribe `consumer` to the binding's stage queues and claim every lease of `stage` it can
+/// take, for `lease_ms`, as an external worker calls the wire op `ClaimStageLeases`. The leases
+/// come back in the order the outbox handed them out.
+pub async fn claim_stage_leases_as(
+    served: &Served,
+    binding_id: &str,
+    consumer: &str,
+    stage: SemanticStage,
+    lease_ms: u64,
+) -> Vec<SemanticStageLeaseEntry> {
+    let driver = Driver::served(served, binding_id);
+    let _: serde_json::Value = driver
+        .dispatch(
+            "SubscribeStageConsumer",
+            SemanticIndexOp::SubscribeStageConsumer {
+                tenant_id: TENANT.to_string(),
+                binding_id: binding_id.to_string(),
+                consumer: consumer.to_string(),
+            },
+        )
+        .await;
+    let page: SemanticStageLeasePage = driver
+        .dispatch(
+            "ClaimStageLeases",
+            SemanticIndexOp::ClaimStageLeases {
+                tenant_id: TENANT.to_string(),
+                binding_id: binding_id.to_string(),
+                consumer: consumer.to_string(),
+                queue_class: stage.queue_class(),
+                limit: 256,
+                lease_ms,
+            },
+        )
+        .await;
+    page.entries
+        .into_iter()
+        .filter(|entry| entry.intent.stage == stage)
+        .collect()
+}
+
+/// Complete the S2 stage of `entry` through the wire op `CompleteStage`, as an external worker
+/// does, and return the response whether it succeeded or was refused.
+pub async fn complete_projection_as(
+    served: &Served,
+    binding_id: &str,
+    entry: &SemanticStageLeaseEntry,
+) -> Response {
+    let driver = Driver::served(served, binding_id);
+    let service = driver.service().await;
+    let intent = entry.intent.clone();
+    let built = tokio::task::spawn_blocking(move || {
+        service.build_engine_stage(
+            &intent,
+            EngineStageInput::Projection {
+                source_text_digest: intent.input_digest,
+            },
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("system clock")
+                .as_millis() as u64,
+        )
+    })
+    .await
+    .expect("the build task runs")
+    .expect("the S2 stage builds");
+    let EngineStageArtifact::Stage(artifact) = built.artifact else {
+        panic!("S2 completes with a stage artifact");
+    };
+    driver
+        .respond(
+            "CompleteStage",
+            SemanticIndexOp::CompleteStage {
+                tenant_id: TENANT.to_string(),
+                binding_id: binding_id.to_string(),
+                lease: Box::new(entry.lease.clone()),
+                transition: Box::new(built.transition),
+                artifact: Box::new(artifact),
+                successor: built.successor.map(Box::new),
+            },
+        )
+        .await
 }

@@ -384,6 +384,7 @@ Hot-path proof for `MEDULLA-DURABLE-KERNEL-R101`: `tests/scheduler/test_downtime
 | S3-compatible object API | `MEDULLA-DURABLE-KERNEL-R860.4` | `tests/s3_roundtrip.rs::put_get_list_delete` |
 | Listener refusals | `MEDULLA-DURABLE-KERNEL-R860.5` | `tests/wire_listeners_one_store.rs::unauthenticated_sessions_refuse` |
 | Hot-path proof: one store behind four protocols | `MEDULLA-DURABLE-KERNEL-R860.6` | `tests/wire_listeners_one_store.rs::write_each_protocol_read_native` |
+| Native TCP TLS listener crypto posture | `MEDULLA-DURABLE-KERNEL-R860.7` | `crates/medulla-server/src/transport/tests.rs::the_tls_listener_prefers_post_quantum_hybrid_key_exchange` and `crates/medulla-server/src/transport/tests.rs::the_tls_listener_handshakes_with_a_client` |
 | Lifecycle replay and listing survive a patch upgrade (rollup) | `MEDULLA-DURABLE-KERNEL-R861` | Rollup: satisfied when the test of every child passes. |
 | Lifecycle replay compares the stored identity | `MEDULLA-DURABLE-KERNEL-R861.1` | `crates/medulla-server-store-tests/src/split_tests/mutation_batch_lifecycle.rs::lifecycle_replay_compares_identity_not_recompiled_bytes` |
 | Graph listing survives a restart and a patch upgrade | `MEDULLA-DURABLE-KERNEL-R861.2` | `tests/test_upgrade_store_listing.py::test_reopened_store_lists_graphs_for_the_stored_policy` |
@@ -722,6 +723,7 @@ Each entry names a test that does not exist yet. The path is the exact post-spli
 | `MEDULLA-DURABLE-KERNEL-R861.2` | `tests/protocol_method_routing.rs::list_graphs_after_restart_uses_catalog_record` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R860.3` | `tests/resp_roundtrip.rs::set_get_maps_to_kv_methods` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R860.4` | `tests/s3_roundtrip.rs::put_get_list_delete` (planned) |
+| `MEDULLA-DURABLE-KERNEL-R880` | `crates/medulla-raft/src/raft/network.rs::wire_limit_tests::an_ecdh_handshake_round_trips_and_a_v1_peer_still_connects` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R101`, `MEDULLA-DURABLE-KERNEL-R101.6` | `tests/scheduler/test_downtime_scheduler_served.py::test_idle_window_runs_priority_jobs_and_preempts` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R866` | Retired; see MEDULLA-DURABLE-KERNEL-R072. |
 | `MEDULLA-DURABLE-KERNEL-R871` | `tests/test_agent_loop_batch_served.py::test_batch_commits_once_and_refuses_oversize`, `tests/test_agent_loop_batch_served.py::test_batch_with_a_denied_inner_operation_writes_nothing`, `crates/medulla-core/src/batch_apply.rs::tests::replay_applies_the_same_state_as_the_live_run`, `crates/medulla-core/src/batch_apply.rs::tests::size_and_blob_checks_refuse_before_anything_runs`, `crates/medulla-core/src/batch_apply.rs::tests::a_read_fault_on_replay_is_a_replay_divergence`, `crates/medulla-server-api-knob-config/src/knob_config.rs::tests::batch_max_operations_knob_bounds`, bench group `decide/agent_loop` in `benches/decide_budgets.rs` |

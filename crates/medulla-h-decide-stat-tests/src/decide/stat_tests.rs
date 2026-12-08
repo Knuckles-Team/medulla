@@ -1110,3 +1110,5 @@ mod autonomy_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod trajectory_join_tests;
+// MEDULLA-DECISION-ENGINE-R172.7, R172.8: the served capability_designation family.
+mod capability_designation_tests;

@@ -1,6 +1,7 @@
 # MEDULLA-CONTRACT — Public engine contract and release
 
 Component: Public contract and release
+Part: eg.contract — Public contract and release
 
 ## Outcome
 

@@ -212,3 +212,13 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T201 MEDULLA-CONTRACT-R075.9 The shared validator builds without a second compiler cache and with temporary files on disk.
 - [ ] T203 MEDULLA-CONTRACT-R076.1 Tests inject engine configuration through the composition and never mutate the process environment.
 - [ ] T204 MEDULLA-CONTRACT-R076 Tests never mutate the process environment: engine configuration is injected at composition.
+- [ ] T205 [US1] MEDULLA-CONTRACT-R062.6 Name classification (c) in the R062 rollup: a real lifecycle whose in-memory representation becomes typestate while its stored and wire representation stays the enum, byte-identical
+- [ ] T206 [US1] MEDULLA-CONTRACT-R063.2 The idiom-conversion program policy: phantom-marker typestate on the `OwnerDomain` idiom, enum-on-disk/wire with a total tested mapping pair, `compile_fail` doctest convention, leaf-first wave order 0 to 6, newtype first
+- [ ] T207 [US1] MEDULLA-CONTRACT-R063.2.1 Every graph-name string site becomes the `GraphName` newtype in `medulla-types`
+- [ ] T208 [US1] MEDULLA-CONTRACT-R063.2.2 Every tenant string site becomes the `TenantId` newtype in `medulla-types`
+- [ ] T209 [US1] MEDULLA-CONTRACT-R063.2.3 Every scope-key string site becomes the `ScopeKey` newtype in `medulla-types`, shaped on `OwnerRowScope`
+- [ ] T210 [US1] MEDULLA-CONTRACT-R063.2.4 One canonical digest type in `medulla-types`, bridged to the byte-form `SemanticDigest` and `Digest256`
+- [ ] T211 [US1] MEDULLA-CONTRACT-R063.2.5 Raw digest string sites convert to the canonical digest type in the decision family: `medulla-decision-types`, `medulla-decision-policy-types`, `medulla-decision-statistical-types`, `medulla-decision-program-types`
+- [ ] T212 [US1] MEDULLA-CONTRACT-R063.2.6 Raw digest string sites convert in the engine-core and store family: `medulla-agent-types`, `medulla-index-types`, `medulla-types`, `medulla-server-blob`, `medulla-work-types`
+- [ ] T213 [US1] MEDULLA-CONTRACT-R063.2.7 Raw digest string sites convert in the decide-handler family and every remaining default-built crate, closing the census surface
+- [ ] T215 [US5] MEDULLA-CONTRACT-R069.4 The WASM closure is gated out of the unified set.

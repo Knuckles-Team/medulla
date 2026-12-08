@@ -7,7 +7,7 @@ The capability comparison that motivates these questions is in [`../ingest-worke
 - Entry point: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:692` routes `SourceIngest`.
 - Entry point: `crates/medulla-h-ingest-transcript/src/source_ingestion.rs:367` (`prepare`) normalizes document records.
 - Caller: `crates/medulla-h-ingest/src/source_ingestion/documents.rs:276` (`normalize_record`) chunks and decomposes document text.
-- Data store: `crates/medulla-h-ingest-repository/src/source_ingestion/facts.rs:725` (`admit_facts`) writes admitted facts.
+- Data store: `crates/medulla-h-ingest-source/src/source_ingestion/facts.rs:725` (`admit_facts`) writes admitted facts.
 - Existing row: `MEDULLA-TYPED-PACKS-R103` imports the fixture ontology.
 - Existing row: `MEDULLA-INGEST-WORKER-R920`, `MEDULLA-INGEST-WORKER-R921`, `MEDULLA-INGEST-WORKER-R922`, `MEDULLA-INGEST-WORKER-R002`, `MEDULLA-INGEST-WORKER-R605` are the capabilities under test.
 - Existing row: `MEDULLA-UNIFIED-DATA-PLANE-R030` and `MEDULLA-FEDERATED-QUERY-R653` are the identity and retrieval capabilities under test.

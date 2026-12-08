@@ -27,6 +27,10 @@ medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-har
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-identity-types = { path = "../medulla-identity-types" }
+# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
+# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
+# out of the method-codec WASM closure; every native target keeps it.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]

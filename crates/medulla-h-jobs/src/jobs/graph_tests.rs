@@ -243,6 +243,23 @@ mod mine_associate_submission_tests {
             _ => panic!("expected association job"),
         }
     }
+
+    // spec: MEDULLA-PLACEMENT-R790.2
+    #[test]
+    fn a_dispatch_kind_is_refused_by_the_served_submit_path() {
+        let response = govern(JobKind::Dispatch {
+            graph: "any-graph".into(),
+            method_msgpack: Vec::new(),
+        })
+        .expect_err("the served Submit refuses the engine-internal dispatch kind");
+        assert_eq!(response.id, 82);
+        assert_eq!(response.error.as_deref(), Some("INVALID_ARGUMENT"));
+        assert_eq!(
+            response.error_detail.as_deref(),
+            Some("dispatch jobs are engine-internal and cannot be submitted")
+        );
+        assert!(response.result.is_none());
+    }
 }
 
 // MEDULLA-DURABLE-KERNEL-R082.1: a submitted MineAssociate job completes on the
@@ -784,6 +801,9 @@ mod colocated_executor_tests {
                 "worker_execution_failed",
                 "downtime_budget_exhausted",
                 "downtime_body_missing",
+                // MEDULLA-IDENTITY-R761.1: the typed codes of an authority verdict.
+                "JOB_AUTHORITY_REVOKED",
+                "JOB_AUTHORITY_NARROWED",
             ]
         );
 
@@ -890,6 +910,624 @@ mod colocated_executor_tests {
         // A code outside the closed set is refused before any write.
         assert!(fail_attempt(&store, &job.job_id, "worker-ref", 1, "lease_lost", t2).is_err());
         assert!(fail_attempt(&store, &job.job_id, "worker-ref", 1, secret_label, t2).is_err());
+    }
+
+    /// A job submitted straight to the store with one authority record (or none, for a
+    /// housekeeping job): the served Submit path records exactly this shape (the submitter's
+    /// opaque persistence id as the originator). The job carries `max_attempts` attempts, so
+    /// any retryable failure would show.
+    fn submitted_job(
+        store: &medulla_jobs::store::JobStore,
+        kind: JobKind,
+        authority: Option<medulla_jobs::JobAuthority>,
+        housekeeping: bool,
+        graph_ref: &str,
+        max_attempts: u32,
+    ) -> medulla_jobs::AnalyticsJob {
+        let payload = rmp_serde::to_vec_named(&kind).unwrap();
+        let digest = "e".repeat(64);
+        let (tenant, actor) = authority
+            .as_ref()
+            .map_or((String::new(), String::new()), |authority| {
+                (authority.tenant.clone(), authority.originator.clone())
+            });
+        store
+            .submit(medulla_jobs::store::SubmitSpec {
+                input_snapshot: medulla_jobs::model::InputSnapshotHandle::new(graph_ref, 1)
+                    .with_dataset(format!("eg:job_input:{digest}"), digest.clone()),
+                policy: medulla_jobs::model::JobPolicy {
+                    tenant,
+                    actor,
+                    purpose: "runner-authority".to_string(),
+                    authority,
+                    housekeeping,
+                    ..medulla_jobs::model::JobPolicy::default()
+                },
+                algo: medulla_jobs::model::AlgoVersion {
+                    family: "mining.association".to_string(),
+                    algorithm: "fpgrowth".to_string(),
+                    params_digest: "params".to_string(),
+                    code_version: "test".to_string(),
+                    env_version: "test".to_string(),
+                },
+                input_payload: Some(payload),
+                max_attempts,
+                backoff_ms: 1_000,
+            })
+            .unwrap()
+    }
+
+    /// One dispatch job's kind: a single engine-internal method writing `node_id`.
+    fn dispatch_kind(node_id: &str) -> JobKind {
+        let properties = rmp_serde::to_vec_named(&serde_json::json!({
+            "name": format!("dispatched:{node_id}")
+        }))
+        .unwrap();
+        JobKind::Dispatch {
+            graph: GRAPH.to_string(),
+            method_msgpack: rmp_serde::to_vec_named(&Method::AddNode {
+                node_id: node_id.to_string(),
+                properties_msgpack: properties,
+            })
+            .unwrap(),
+        }
+    }
+
+    /// The full colocated harness: a state with the graph resident and a persistence
+    /// backend (the job's publication commits through it), and a fresh job store the test
+    /// claims from by hand.
+    async fn harness_state_with_graph() -> (
+        tempfile::TempDir,
+        Arc<RwLock<ServerState>>,
+        std::sync::Arc<medulla_jobs::store::JobStore>,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut server = medulla_server::seams_install::new_state_for_test(
+            SECRET,
+            ServerState::test_isolation(ISSUER),
+        );
+        server.persist_dir = Some(dir.path().to_string_lossy().into_owned());
+        let backend =
+            RedbBackend::open(dir.path().join("graphs").to_string_lossy().into_owned(), 64)
+                .unwrap();
+        server.persistence = Some(Arc::new(backend));
+        let state = Arc::new(RwLock::new(server));
+        let created = call(
+            &state,
+            1,
+            Method::CreateGraph {
+                graph_name: GRAPH.into(),
+                graph_type: GraphType::Global,
+            },
+        )
+        .await;
+        assert!(created.error.is_none(), "{:?}", created.error);
+        let store = super::super::core::open_job_store(dir.path()).expect("job store opens");
+        (dir, state, store)
+    }
+
+    // spec: MEDULLA-IDENTITY-R761.1
+    #[tokio::test]
+    async fn the_runner_mints_a_job_whose_wire_originator_stands_its_record() {
+        use medulla_h_jobs_executor_quality::jobs::executor_claim::execute_claim;
+        use medulla_h_jobs_executor_quality::jobs::job_authority::{gate, JobAuthorityGate};
+        use medulla_jobs::model::JobState;
+        use medulla_jobs::store::TenantJobQuota;
+
+        let (_dir, state, store) = harness_state_with_graph().await;
+
+        // The originator every served Submit records: the submitter's opaque persistence id.
+        let originator = format!("principal:sha256:{}", "ab".repeat(32));
+        let job = submitted_job(
+            &store,
+            JobKind::MineAssociate {
+                transactions: vec![vec!["item-a".to_string(), "item-b".to_string()]],
+                min_support: 0.5,
+                min_confidence: 0.5,
+                algorithm: "fpgrowth".to_string(),
+            },
+            Some(medulla_jobs::JobAuthority {
+                originator: originator.clone(),
+                tenant: TENANT.to_string(),
+                scopes: vec!["work:submit".to_string()],
+                delegation: vec![],
+            }),
+            false,
+            &medulla_h_jobs_executor_quality::jobs::helpers::native_opaque_ref("graph", GRAPH),
+            3,
+        );
+
+        let claim = store
+            .claim_next(
+                "worker-ref",
+                &[],
+                medulla_h_jobs_executor_quality::jobs::helpers::unix_ms(),
+                60_000,
+                TenantJobQuota::default(),
+            )
+            .unwrap()
+            .expect("the job is claimed");
+        assert_eq!(claim.job.job_id, job.job_id);
+        // The gate admits the claim: an opaque persistence id has no standing identity to
+        // lose, so the recorded authority is the originator's whole authority.
+        assert!(matches!(
+            gate(&state, &claim.job).await,
+            JobAuthorityGate::Run
+        ));
+        // The whole path then runs the job to success under the record.
+        execute_claim(&state, &store, claim).await.unwrap();
+        let ended = store.get(&job.job_id).unwrap();
+        assert!(
+            matches!(ended.state, JobState::Succeeded { .. }),
+            "the job succeeded under its recorded authority: {:?}",
+            ended.state
+        );
+    }
+
+    // spec: MEDULLA-IDENTITY-R761.1
+    #[cfg(feature = "security")]
+    #[tokio::test]
+    async fn a_revoked_originator_fails_the_job_with_a_typed_code() {
+        use medulla_h_jobs_executor_quality::jobs::executor_claim::execute_claim;
+        use medulla_jobs::model::JobState;
+        use medulla_jobs::store::TenantJobQuota;
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut server = medulla_server::seams_install::new_state_for_test(
+            SECRET,
+            ServerState::test_isolation(ISSUER),
+        );
+        server.persist_dir = Some(dir.path().to_string_lossy().into_owned());
+        let state = Arc::new(RwLock::new(server));
+        let store = super::super::core::open_job_store(dir.path()).expect("job store opens");
+
+        // A concrete engine identity the isolation plane never registered: the re-check
+        // reads the agent registry and finds no standing identity behind the record. The
+        // snapshot's graph ref is never resolved: the gate ends the job before any execution.
+        let job = submitted_job(
+            &store,
+            JobKind::MineAssociate {
+                transactions: vec![vec!["item-a".to_string(), "item-b".to_string()]],
+                min_support: 0.5,
+                min_confidence: 0.5,
+                algorithm: "fpgrowth".to_string(),
+            },
+            Some(medulla_jobs::JobAuthority {
+                originator: "service:ghost".to_string(),
+                tenant: "tenant-r761-revoked".to_string(),
+                scopes: vec!["work:submit".to_string()],
+                delegation: vec![],
+            }),
+            false,
+            "eg:graph:r761-1",
+            3,
+        );
+
+        let claim = store
+            .claim_next(
+                "worker-ref",
+                &[],
+                medulla_h_jobs_executor_quality::jobs::helpers::unix_ms(),
+                60_000,
+                TenantJobQuota::default(),
+            )
+            .unwrap()
+            .expect("the job is claimed");
+        assert_eq!(claim.job.job_id, job.job_id);
+        execute_claim(&state, &store, claim).await.unwrap();
+
+        let ended = store.get(&job.job_id).unwrap();
+        let JobState::Failed { reason, .. } = &ended.state else {
+            panic!(
+                "a revoked originator ends the job failed: {:?}",
+                ended.state
+            );
+        };
+        assert_eq!(reason, "JOB_AUTHORITY_REVOKED");
+        // The verdict is terminal: the job never enters backoff, however many attempts it
+        // had left (the record left three).
+        assert!(
+            store
+                .claim_next(
+                    "worker-ref",
+                    &[],
+                    medulla_h_jobs_executor_quality::jobs::helpers::unix_ms() + 10_000,
+                    60_000,
+                    TenantJobQuota::default(),
+                )
+                .unwrap()
+                .is_none(),
+            "a revoked job is never claimed again"
+        );
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.2
+    #[tokio::test]
+    async fn a_job_runs_as_its_originator_and_a_housekeeping_job_as_the_maintenance_principal() {
+        use medulla_h_jobs_executor_quality::jobs::executor_claim::execute_claim;
+        use medulla_jobs::model::JobState;
+        use medulla_jobs::store::TenantJobQuota;
+
+        let (_dir, state, store) = harness_state_with_graph().await;
+        let graph_ref = medulla_h_jobs_executor_quality::jobs::helpers::native_opaque_ref("graph", GRAPH);
+
+        // The originator: a registered identity holding the one scope the method needs. The
+        // dispatch runs under the record and nothing else.
+        let dispatched_node = "dispatched-under-originator";
+        let originator_job = submitted_job(
+            &store,
+            dispatch_kind(dispatched_node),
+            Some(medulla_jobs::JobAuthority {
+                originator: ISSUER.to_string(),
+                tenant: TENANT.to_string(),
+                scopes: vec!["node:write".to_string()],
+                delegation: vec![],
+            }),
+            false,
+            &graph_ref,
+            3,
+        );
+        let claim = store
+            .claim_next(
+                "worker-ref",
+                &[],
+                medulla_h_jobs_executor_quality::jobs::helpers::unix_ms(),
+                60_000,
+                TenantJobQuota::default(),
+            )
+            .unwrap()
+            .expect("the originator job is claimed");
+        assert_eq!(claim.job.job_id, originator_job.job_id);
+        execute_claim(&state, &store, claim).await.unwrap();
+        let ended = store.get(&originator_job.job_id).unwrap();
+        assert!(
+            matches!(ended.state, JobState::Succeeded { .. }),
+            "the dispatch job succeeded under its recorded authority: {:?}",
+            ended.state
+        );
+        // The dispatched method ran under the originator's authority: its write landed.
+        let s = state.read().await;
+        let entry = s.registry.get(GRAPH).expect("the graph is resident");
+        assert!(
+            entry.core.get_node_properties(dispatched_node).is_some(),
+            "the dispatched method wrote the node under the originator's authority"
+        );
+        drop(s);
+
+        // The housekeeping job: no originator record, the marker instead. It runs as the
+        // engine maintenance principal (MEDULLA-IDENTITY-R760.3) carrying the maintenance
+        // grant catalogue (MEDULLA-PLACEMENT-R790.3) — the coarse KG pair and nothing else.
+        // The principal holds no RBAC grant on the user graph and the row rule refuses its
+        // writes outside its own rows, so the dispatch still refuses fail-closed and the
+        // attempt ends under the runner's execution code, never as an identity verdict.
+        let housekeeping_node = "housekeeping-node";
+        let housekeeping_job = submitted_job(
+            &store,
+            dispatch_kind(housekeeping_node),
+            None,
+            true,
+            &graph_ref,
+            1,
+        );
+        let claim = store
+            .claim_next(
+                "worker-ref",
+                &[],
+                medulla_h_jobs_executor_quality::jobs::helpers::unix_ms(),
+                60_000,
+                TenantJobQuota::default(),
+            )
+            .unwrap()
+            .expect("the housekeeping job is claimed");
+        assert_eq!(claim.job.job_id, housekeeping_job.job_id);
+        execute_claim(&state, &store, claim).await.unwrap();
+        let ended = store.get(&housekeeping_job.job_id).unwrap();
+        let JobState::Failed { reason, .. } = &ended.state else {
+            panic!(
+                "the housekeeping job ends failed under the runner's execution code: {:?}",
+                ended.state
+            );
+        };
+        assert_eq!(reason, "worker_execution_failed");
+        let s = state.read().await;
+        let entry = s.registry.get(GRAPH).expect("the graph is resident");
+        assert!(
+            entry.core.get_node_properties(housekeeping_node).is_none(),
+            "the maintenance principal's refused dispatch wrote nothing"
+        );
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[test]
+    fn every_background_actor_runs_as_a_job_with_its_originator() {
+        use medulla_jobs::actor_authority::{
+            actor_authority, BUNDLE_IMPORT_RECOVERY_SCOPES, PAPER_INTAKE_SCOPES,
+            PLANNER_PROMOTION_SCOPES, SCHEDULE_TICK_SCOPES,
+        };
+        use medulla_jobs::model::InputSnapshotHandle;
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+        use medulla_server_api::carrier::CarrierAuthority;
+
+        // ---- The Schedule-tick row ----
+        //
+        // The tick submits the fired window under the scheduler service's own context with
+        // the owner named on the spec (`schedule_tick.rs`); the served Submit path
+        // substitutes the schedule owner's captured record for the scheduler's: the
+        // originator is the owner and the scope set is exactly the tick's row, with no
+        // delegation. The substitution is the scheduler's alone — every other submitter's
+        // record still captures the submitter's own held set.
+        let owner = format!("principal:sha256:{}", "a".repeat(64));
+        let scheduler_context = VerifiedRequestContext::verified_for_test(
+            super::super::submit::SCHEDULER_SERVICE_ACTOR,
+        );
+        let scheduler = CarrierAuthority::from_verified(&scheduler_context)
+            .expect("the scheduler service holds a verified carrier");
+        assert_eq!(
+            scheduler.agent_id(),
+            super::super::submit::SCHEDULER_SERVICE_ACTOR
+        );
+        let build_for = |spec: SubmitJobSpec| super::super::submit::SubmitBuild {
+            spec,
+            input_snapshot: InputSnapshotHandle::new(GRAPH, 1),
+            algorithm_family: "mining.association".to_string(),
+            algorithm: "fpgrowth".to_string(),
+            params_digest: "params".to_string(),
+            input_payload: Vec::new(),
+            policy_fingerprint: "policy-fingerprint".to_string(),
+        };
+        let tick_spec = SubmitJobSpec {
+            graph: GRAPH.to_string(),
+            tenant: "tenant-tick".to_string(),
+            actor: owner.clone(),
+            purpose: "schedule:paper_intake".to_string(),
+            priority: 0,
+            deadline_unix_ms: None,
+            quota_cpu_ms: None,
+            memory_bytes: None,
+            io_bytes: None,
+            output_bytes: None,
+            worker_pool: String::new(),
+            worker_region: String::new(),
+            required_capabilities: Vec::new(),
+            max_attempts: 1,
+            backoff_ms: 0,
+            kind: JobKind::MineAssociate {
+                transactions: Vec::new(),
+                min_support: 0.01,
+                min_confidence: 0.5,
+                algorithm: "fpgrowth".to_string(),
+            },
+        };
+        let submitted = super::super::submit::build_submit_spec(&scheduler, build_for(tick_spec));
+        let record = submitted
+            .policy
+            .authority
+            .expect("the tick's job records the schedule owner's authority");
+        assert_eq!(
+            record.originator, owner,
+            "the record names the schedule owner"
+        );
+        assert_eq!(
+            record.tenant,
+            medulla_server_api::carrier::tenant_scope_of("tenant-tick")
+        );
+        let mut tick_scopes: Vec<String> = SCHEDULE_TICK_SCOPES
+            .iter()
+            .map(|scope| (*scope).to_string())
+            .collect();
+        tick_scopes.sort();
+        assert_eq!(
+            record.scopes, tick_scopes,
+            "the record holds the tick's row set"
+        );
+        assert!(record.delegation.is_empty(), "the owner is not delegated");
+        assert_eq!(
+            submitted.policy.actor, owner,
+            "the owner owns the fired job"
+        );
+
+        // The substitution does not leak: a plain submitter naming someone else in the
+        // spec still records its own held set.
+        let plain_context = VerifiedRequestContext::verified_for_test("agent:plain");
+        let plain = CarrierAuthority::from_verified(&plain_context)
+            .expect("the plain submitter holds a carrier");
+        let plain_spec = SubmitJobSpec {
+            graph: GRAPH.to_string(),
+            tenant: "tenant-tick".to_string(),
+            actor: "agent:other".to_string(),
+            purpose: "manual".to_string(),
+            priority: 0,
+            deadline_unix_ms: None,
+            quota_cpu_ms: None,
+            memory_bytes: None,
+            io_bytes: None,
+            output_bytes: None,
+            worker_pool: String::new(),
+            worker_region: String::new(),
+            required_capabilities: Vec::new(),
+            max_attempts: 1,
+            backoff_ms: 0,
+            kind: JobKind::MineAssociate {
+                transactions: Vec::new(),
+                min_support: 0.01,
+                min_confidence: 0.5,
+                algorithm: "fpgrowth".to_string(),
+            },
+        };
+        let plain_submitted =
+            super::super::submit::build_submit_spec(&plain, build_for(plain_spec));
+        let plain_record = plain_submitted
+            .policy
+            .authority
+            .expect("the plain submitter's job records its own authority");
+        assert_eq!(
+            plain_record.originator,
+            plain.actor_scope(),
+            "a plain submitter never records the spec's actor"
+        );
+        let mut held = plain.scopes().to_vec();
+        held.sort();
+        assert_eq!(
+            plain_record.scopes, held,
+            "the plain record holds the full held set"
+        );
+
+        // ---- The Paper-intake row ----
+        //
+        // The registration (medulla-server) acts under the registered identity the
+        // recorded owner persists to: the originator is that identity and the scope set is
+        // exactly the two scopes its two calls need. The record captures and the runner's
+        // mint gives the identity its own context — principal and agent id the originator,
+        // the runner kept as the acting host.
+        let intake = actor_authority(
+            medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR,
+            "tenant-intake",
+            PAPER_INTAKE_SCOPES,
+        )
+        .expect("the paper intake row captures");
+        assert_eq!(intake.scopes.len(), 2, "the row holds its two scopes");
+        let intake_context = VerifiedRequestContext::acting_for_job(
+            &intake,
+            medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR,
+        );
+        assert_eq!(
+            intake_context.principal(),
+            medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR
+        );
+        assert_eq!(intake_context.agent_id(), intake_context.principal());
+        assert_eq!(intake_context.tenant(), "tenant-intake");
+        assert_eq!(intake_context.claims().scopes, intake.scopes);
+        assert_eq!(
+            intake_context.claims().delegation,
+            vec![
+                medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR.to_string(),
+                medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR.to_string()
+            ]
+        );
+        assert_eq!(
+            intake_context
+                .acting_host()
+                .map(|host| host.principal.as_str()),
+            Some(medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR)
+        );
+
+        // ---- The Planner-promotion row ----
+        //
+        // The promotion runs as the principal that enabled the planner policy evolution —
+        // the downtime job's own originator — under the record captured for it: the served
+        // calls carry the originator as principal and agent id, the policy-evolution scopes
+        // of the shared registry (the one source the actor's own constant reads), and the
+        // planner actor as the acting host. No fixed service actor is minted.
+        let evolution_originator = "agent:evolution-enabler";
+        let planner_authority = actor_authority(
+            evolution_originator,
+            "tenant-planner",
+            PLANNER_PROMOTION_SCOPES,
+        )
+        .expect("the planner row captures");
+        let mut registry_scopes: Vec<String> = PLANNER_PROMOTION_SCOPES
+            .iter()
+            .map(|scope| (*scope).to_string())
+            .collect();
+        registry_scopes.sort();
+        assert_eq!(
+            planner_authority.scopes, registry_scopes,
+            "the record holds the sorted row set"
+        );
+        let mut actor_scopes: Vec<String> = medulla_server::planner_promotion::PLANNER_SCOPES
+            .iter()
+            .map(|scope| (*scope).to_string())
+            .collect();
+        actor_scopes.sort();
+        assert_eq!(
+            planner_authority.scopes, actor_scopes,
+            "the actor's own constant reads the one registry source"
+        );
+        let planner_context = VerifiedRequestContext::acting_for_job(
+            &planner_authority,
+            medulla_server::planner_promotion::PLANNER_ACTOR,
+        );
+        assert_eq!(
+            planner_context.principal(),
+            evolution_originator,
+            "the served calls run as the originator, never as the planner actor"
+        );
+        assert_eq!(planner_context.agent_id(), evolution_originator);
+        assert_eq!(planner_context.tenant(), "tenant-planner");
+        assert_eq!(planner_context.claims().scopes, planner_authority.scopes);
+        assert_eq!(
+            planner_context.claims().delegation,
+            vec![
+                medulla_server::planner_promotion::PLANNER_ACTOR.to_string(),
+                evolution_originator.to_string()
+            ]
+        );
+        assert_eq!(
+            planner_context
+                .acting_host()
+                .map(|host| host.principal.as_str()),
+            Some(medulla_server::planner_promotion::PLANNER_ACTOR)
+        );
+
+        // ---- The Bundle-import-recovery row ----
+        //
+        // The recovery acts as the importer whose import never finished: the principal the
+        // production writer records on the BundleImport record is the originator, and a
+        // record written before the field landed names no originator — the pass leaves it
+        // alone. The captured record holds the row's scope set and the mint gives the
+        // importer its own context with the recovery runner as acting host.
+        let importer = "agent:importer";
+        let import = medulla_types::knowledge_bundle::ImportRecord::begin(
+            "tenant-bundle",
+            importer,
+            "cas:sha256:aa",
+            "copy-",
+            "k",
+            vec!["copy-g".to_string()],
+            1_000,
+        );
+        let node = import.node_operation("agent:importer");
+        let stored =
+            medulla_types::knowledge_bundle::ImportRecord::from_properties(&node["properties"])
+                .expect("the stored record holds the principal");
+        assert_eq!(
+            stored.principal, importer,
+            "the record carries the originator"
+        );
+        let mut legacy = serde_json::to_value(&import).unwrap();
+        legacy
+            .as_object_mut()
+            .expect("the record is an object")
+            .remove("principal");
+        let legacy: medulla_types::knowledge_bundle::ImportRecord =
+            serde_json::from_value(legacy).unwrap();
+        assert!(
+            legacy.principal.is_empty(),
+            "a record written before the field landed names no originator"
+        );
+        let recovery_authority = actor_authority(
+            &stored.principal,
+            &stored.tenant_id,
+            BUNDLE_IMPORT_RECOVERY_SCOPES,
+        )
+        .expect("the bundle row captures");
+        let recovery_context =
+            VerifiedRequestContext::acting_for_job(&recovery_authority, "engine:bundle-recovery");
+        assert_eq!(recovery_context.principal(), importer);
+        assert_eq!(recovery_context.agent_id(), importer);
+        assert_eq!(recovery_context.tenant(), "tenant-bundle");
+        assert_eq!(recovery_context.claims().scopes, recovery_authority.scopes);
+        assert!(recovery_authority.scopes.contains(&"kg:write".to_string()));
+        assert_eq!(
+            recovery_context.claims().delegation,
+            vec!["engine:bundle-recovery".to_string(), importer.to_string()]
+        );
+        assert_eq!(
+            recovery_context
+                .acting_host()
+                .map(|host| host.principal.as_str()),
+            Some("engine:bundle-recovery")
+        );
     }
 }
 

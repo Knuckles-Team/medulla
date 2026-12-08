@@ -34,6 +34,23 @@ pub async fn try_handle(
             question,
         ));
     }
+    // MEDULLA-LEAN-JUSTIFICATION-R002/R003: machine-check one claim through
+    // the engine's one justification source; a pure read, writes nothing.
+    #[cfg(feature = "epistemic")]
+    if let Method::JustifyClaim {
+        claim_id,
+        content,
+        generation,
+    } = &method
+    {
+        return Ok(crate::rdf::justification::handle_justify_claim(
+            req_id,
+            claim_id,
+            content,
+            generation.as_deref(),
+            &core,
+        ));
+    }
     // MEDULLA-CQ-XSRC-R011: the caller's own foreign catalog and the graph's rows; writes nothing.
     #[cfg(feature = "federation")]
     if let Method::SupplyChainImpact { roots, contracts } = &method {

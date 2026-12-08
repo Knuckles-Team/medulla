@@ -27,3 +27,19 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T022 [US2] MEDULLA-SCM-R014 Served git export of wants and haves
 - [ ] T023 MEDULLA-SCM-R851 Served git ref listing
 - [ ] T024 [US2] MEDULLA-SCM-R007.1 Read a principal's path grants.
+- [ ] T024 [US2] MEDULLA-SCM-R006.1 Embeddings follow the changeset
+- [ ] T025 [US2] MEDULLA-SCM-R006.2 Code graph footprint is bounded by source size
+- [ ] T026 [US6] MEDULLA-SCM-R015 Gates run inside the engine (rollup)
+- [ ] T027 [US6] MEDULLA-SCM-R015.1 Gate definitions are graph records
+- [ ] T028 [US6] MEDULLA-SCM-R015.2 Native gates run over the graph
+- [ ] T029 [US6] MEDULLA-SCM-R015.3 Affected-gate selection from the code graph
+- [ ] T030 [US6] MEDULLA-SCM-R015.4 A verdict is reused on identical inputs
+- [ ] T031 [US6] MEDULLA-SCM-R015.5 Gate runs fit a declared compute and parallelism budget
+- [ ] T032 [US6] MEDULLA-SCM-R015.6 One task state machine for gate runs and every background service
+- [ ] T033 [US6] MEDULLA-SCM-R015.7 Tool gates get a sparse working tree
+- [ ] T034 [US6] MEDULLA-SCM-R015.8 Landing mode per branch: gates before or after landing
+- [ ] T035 [US6] MEDULLA-SCM-R015.9 Hot-path proof: one changeset, selected gates, reused verdicts
+- [ ] T036 [US7] MEDULLA-SCM-R016 Builds and releases start from a changeset (rollup)
+- [ ] T037 [US7] MEDULLA-SCM-R016.1 A build is a gate with artifact outputs
+- [ ] T038 [US7] MEDULLA-SCM-R016.2 A release tags through the mirror and publishes on public CI
+- [ ] T039 [US7] MEDULLA-SCM-R016.3 The published artifact matches the engine build

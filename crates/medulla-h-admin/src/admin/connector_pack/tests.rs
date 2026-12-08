@@ -34,6 +34,7 @@ use medulla_server_auth::auth::dispatch_test_on_heap;
 mod admin;
 mod concept_lineage;
 mod content_model;
+mod contract;
 mod embedding_set;
 mod external_schema;
 mod model_input_capabilities;
@@ -797,6 +798,7 @@ pub(in crate::admin) async fn seed_server_only_import(
         release: None,
         release_evidence: None,
         conformance: None,
+        proof_justifications: Vec::new(),
     };
     match store.commit_connector_pack(plan).unwrap() {
         PackImportResult::Imported { receipt } => *receipt,

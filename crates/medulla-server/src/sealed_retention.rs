@@ -4,8 +4,17 @@
 //! that same op, issued by the engine: this sweep finds every sealed record whose
 //! class has a configured retention and whose `sealed_at_property` is older than it,
 //! and commits a `RetireSealedRecord` for it through the native WorkItem kernel. The
-//! tombstone is audited like any other retirement; it names the engine as the actor
-//! and the retention as the reason.
+//! tombstone is audited like any other retirement; it names the originator and the
+//! retention as the reason.
+//!
+//! The sweep no longer mints a service actor (MEDULLA-PLACEMENT-R790.3, the
+//! Sealed-record-expiry row): the originator is the operator that installed the
+//! sealed retention policy, named at install by `MEDULLA_SEALED_RETENTION_INSTALLER`.
+//! The anonymous local engine runs the sweep under its own local identity; a secured
+//! engine runs it under the installing operator's principal, and the retirement is
+//! stamped with that operator's fingerprint. A secured engine whose install names no
+//! operator refuses the sweep with `SEALED_RETENTION_NO_ORIGINATOR`, never falling
+//! back to a standing identity.
 //!
 //! Every field of the request is derived from the record and the policy — the
 //! retirement instant is the record's expiry instant, not the sweep's clock — so a
@@ -31,8 +40,10 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
 
-/// The actor every policy retirement is attributed to.
-pub const RETENTION_ACTOR: &str = "engine:sealed-retention";
+/// The principal of the engine's own local identity, which the anonymous engine's
+/// sweep runs under — the same principal [`medulla_server_api_knob_config::authority_context::
+/// VerifiedRequestContext::anonymous_local`] mints.
+const ANONYMOUS_LOCAL_PRINCIPAL: &str = "anonymous";
 /// Default sweep interval, seconds.
 const DEFAULT_SWEEP_SECS: u64 = 3_600;
 
@@ -87,7 +98,38 @@ pub fn sweep_interval_secs() -> u64 {
     )
 }
 
-/// The retirement a policy owes one stored row at `now_ms`, if any.
+/// The operator that installed the sealed retention policy, named at install by
+/// `MEDULLA_SEALED_RETENTION_INSTALLER`. An install that names no operator names
+/// no originator.
+fn installer() -> Option<String> {
+    std::env::var("MEDULLA_SEALED_RETENTION_INSTALLER")
+        .ok()
+        .map(|installer| installer.trim().to_string())
+        .filter(|installer| !installer.is_empty())
+}
+
+/// The principal the sweep runs as (MEDULLA-PLACEMENT-R790.3, the
+/// Sealed-record-expiry row): the anonymous local engine runs under its own
+/// local identity; a secured engine runs under the operator that installed the
+/// policy, named at install. A secured engine whose install names no operator
+/// answers the typed refusal, never a standing service identity.
+fn sweep_originator(anonymous: bool, installer: Option<&str>) -> Result<String, String> {
+    if anonymous {
+        return Ok(ANONYMOUS_LOCAL_PRINCIPAL.to_string());
+    }
+    let originator = installer.unwrap_or_default();
+    if originator.trim().is_empty() {
+        return Err(
+            "SEALED_RETENTION_NO_ORIGINATOR: the secured engine's sealed retention install names no installing operator; the sweep is refused"
+                .to_string(),
+        );
+    }
+    Ok(originator.to_string())
+}
+
+/// The retirement a policy owes one stored row at `now_ms`, if any. `retired_by`
+/// is the originator's fingerprint the sweep stamps once per sweep, the way the
+/// dispatch path stamps the verified caller.
 pub fn due_retirement(
     tenant: &str,
     graph: &str,
@@ -95,6 +137,7 @@ pub fn due_retirement(
     row: &serde_json::Map<String, serde_json::Value>,
     policy: &[Retention],
     now_ms: u64,
+    retired_by: &str,
 ) -> Option<RetireSealedRecordRequest> {
     let class = sealed_record_class(row)?;
     let retention = policy.iter().find(|entry| entry.class.name == class.name)?;
@@ -110,39 +153,55 @@ pub fn due_retirement(
             class.name, retention.retention_ms
         ),
         retired_at_ms: expires.max(1),
-        retired_by: RETENTION_ACTOR.to_string(),
+        retired_by: retired_by.to_string(),
     })
 }
 
-/// Every retirement a policy owes one graph at `now_ms`.
+/// Every retirement a policy owes one graph at `now_ms`, stamped for `retired_by`.
 pub fn due_in_graph(
     tenant: &str,
     graph: &str,
     core: &GraphCore,
     policy: &[Retention],
     now_ms: u64,
+    retired_by: &str,
 ) -> Vec<RetireSealedRecordRequest> {
     core.get_nodes()
         .into_iter()
         .filter_map(|(node_id, blob)| {
             let row = medulla_types::msgpack::decode_property_object(&blob).ok()?;
-            due_retirement(tenant, graph, &node_id, &row, policy, now_ms)
+            due_retirement(tenant, graph, &node_id, &row, policy, now_ms, retired_by)
         })
         .collect()
 }
 
 /// Retire every expired sealed record in every resident graph, through the owning
-/// op. Returns how many were retired; a failed retirement is logged and retried on
-/// the next sweep.
+/// op, as the originator the sweep runs under (MEDULLA-PLACEMENT-R790.3, the
+/// Sealed-record-expiry row): the installing operator of a secured engine, its
+/// own local identity on the anonymous engine. Returns how many were retired; a
+/// failed retirement is logged and retried on the next sweep.
 pub async fn expire_sealed_records(
     state: &Arc<RwLock<ServerState>>,
     policy: &[Retention],
     now_ms: u64,
 ) -> u64 {
+    expire_sealed_records_with_installer(state, policy, now_ms, installer().as_deref()).await
+}
+
+/// The sweep with the installing operator injected, the way the production
+/// entry point reads it from `MEDULLA_SEALED_RETENTION_INSTALLER`. A secured
+/// engine whose install names no operator retires nothing and refuses the
+/// sweep; the anonymous engine runs under its own local identity.
+pub async fn expire_sealed_records_with_installer(
+    state: &Arc<RwLock<ServerState>>,
+    policy: &[Retention],
+    now_ms: u64,
+    installer: Option<&str>,
+) -> u64 {
     if policy.is_empty() {
         return 0;
     }
-    let (graphs, persistence) = {
+    let (graphs, persistence, anonymous) = {
         let state = state.read().await;
         let graphs: Vec<(String, Arc<GraphCore>)> = state
             .registry
@@ -150,24 +209,42 @@ pub async fn expire_sealed_records(
             .iter()
             .map(|entry| (entry.name.clone(), entry.core.clone()))
             .collect();
-        (graphs, state.persistence.clone())
+        (graphs, state.persistence.clone(), state.local_anonymous)
+    };
+    let originator = match sweep_originator(anonymous, installer) {
+        Ok(originator) => originator,
+        Err(error) => {
+            tracing::warn!(%error, "sealed record expiry refused for this sweep");
+            return 0;
+        }
+    };
+    let retired_by = match medulla_server_api::batch_compile::principal_fingerprint(&originator) {
+        Ok(retired_by) => retired_by,
+        Err(error) => {
+            tracing::warn!(%error, "sealed record expiry has no retired-by stamp; the sweep is refused");
+            return 0;
+        }
     };
     let tenant = std::env::var("MEDULLA_TENANT").ok();
     let mut retired = 0;
     for (graph, core) in graphs {
         let tenant = tenant.as_deref().unwrap_or(&graph);
-        for request in due_in_graph(tenant, &graph, &core, policy, now_ms) {
-            retired += u64::from(retire(persistence.as_ref(), &core, &graph, request).await);
+        for request in due_in_graph(tenant, &graph, &core, policy, now_ms, &retired_by) {
+            retired +=
+                u64::from(retire(persistence.as_ref(), &core, &graph, &originator, request).await);
         }
     }
     retired
 }
 
-/// Commit one policy retirement through the native WorkItem kernel.
+/// Commit one policy retirement through the native WorkItem kernel, as `originator`:
+/// the commit's caller is the originator, so the batch's audit rows and the
+/// retirement's `retired_by` stamp name the originator, never a service actor.
 async fn retire(
     persistence: Option<&Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
     core: &Arc<GraphCore>,
     graph: &str,
+    originator: &str,
     request: RetireSealedRecordRequest,
 ) -> bool {
     let key = request.idempotency_key.clone();
@@ -178,7 +255,7 @@ async fn retire(
             core,
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 0,
-                principal: Some(RETENTION_ACTOR),
+                principal: Some(originator),
             },
             Some(&key),
             graph,

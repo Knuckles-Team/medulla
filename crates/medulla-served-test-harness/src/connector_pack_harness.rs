@@ -451,14 +451,34 @@ impl Served {
         }
     }
 
-    /// Register `agent_id` as a regular (non-System) identity holding only the ingest graph's
-    /// read grant, so the row rules decide what its reads return.
+    /// Register `agent_id` as a regular (non-System) identity with no team and no role, as the
+    /// request boundary registers a principal it has not seen (`admit_sandbox_agent`): it holds
+    /// no grant, so the row rules and the graph check decide what its reads return. A test that
+    /// needs the identity to read the ingest graph grants it explicitly with
+    /// [`Self::grant_graph_read`].
     pub async fn register_reader(&self, agent_id: &str) {
+        self.state.write().await.isolation.register_agent(
+            medulla_identity_core_types::acl::AgentIdentity {
+                agent_id: agent_id.to_string(),
+                role: medulla_identity_core_types::acl::AgentRole::Agent,
+                teams: Vec::new(),
+                roles: Vec::new(),
+            },
+        );
+    }
+
+    /// Grant the registered `agent_id` a role holding the ingest graph's `Read` grant, the way an
+    /// operator provisions access: an explicit role and grant, then the role on the identity.
+    pub async fn grant_graph_read(&self, agent_id: &str) {
         use medulla_identity_core_types::acl::{
-            AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+            Grant, GrantEffect, RbacAction, ResourceSelector, Role,
         };
         let role = format!("graph-reader-{agent_id}");
         let mut state = self.state.write().await;
+        let mut identity = state
+            .isolation
+            .get_identity(agent_id)
+            .expect("the reader is registered before it is granted");
         state.isolation.add_role(Role::new(&role));
         state.isolation.add_grant(Grant {
             role: role.clone(),
@@ -466,12 +486,8 @@ impl Served {
             action: RbacAction::Read,
             effect: GrantEffect::Allow,
         });
-        state.isolation.register_agent(AgentIdentity {
-            agent_id: agent_id.to_string(),
-            role: AgentRole::Agent,
-            teams: Vec::new(),
-            roles: vec![role],
-        });
+        identity.roles.push(role);
+        state.isolation.register_agent(identity);
     }
 
     /// Register `agent_id` as a regular (non-System) identity holding the ingest graph's

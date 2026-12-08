@@ -18,6 +18,7 @@ medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-version = { path = "../medulla-version" }
 hex = "0.4"
 medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-jobs = { path = "../medulla-jobs", optional = true }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
@@ -70,7 +71,7 @@ medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-res
 test-support = ["medulla-server-auth/test-support", "medulla-agent-types/test-support", "medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-types/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-source-types/test-support", "medulla-source-types-machine/test-support", "medulla-work-types/test-support", "medulla-persistence-records/test-support", "medulla-server-ops/test-support", "medulla-server-blob/test-support", "medulla-exec/test-support", "medulla-federation/test-support", "medulla-h-admin-schema/test-support"]
 blob = ["redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-server-blob/blob", "medulla-types/blob", "server", "medulla-h-admin-schema/blob"]
 compute-dist = ["raft", "medulla-persistence/compute-dist", "medulla-protocol-types/compute-dist", "medulla-server-api/compute-dist", "medulla-server-ops/compute-dist", "medulla-types/compute-dist", "server", "medulla-h-admin-schema/compute-dist"]
-jobs = ["medulla-agent-types/jobs", "medulla-persistence/jobs", "medulla-protocol-types/jobs", "medulla-server-api/jobs", "medulla-server-ops/jobs", "medulla-types/jobs", "medulla-work-types/jobs", "epistemic", "query", "redb", "server", "medulla-h-admin-schema/jobs"]
+jobs = ["dep:medulla-jobs", "medulla-agent-types/jobs", "medulla-persistence/jobs", "medulla-protocol-types/jobs", "medulla-server-api/jobs", "medulla-server-ops/jobs", "medulla-types/jobs", "medulla-work-types/jobs", "epistemic", "query", "redb", "server", "medulla-h-admin-schema/jobs"]
 kv = ["redb", "medulla-kernel/kv", "medulla-persistence/kv", "medulla-protocol-types/kv", "medulla-server-api/kv", "medulla-server-blob/kv", "medulla-types/kv", "server", "medulla-h-admin-schema/kv"]
 matview = ["streaming", "medulla-server-ops/matview", "medulla-persistence/matview", "medulla-protocol-types/matview", "medulla-server-api/matview", "medulla-server-cdc/matview", "medulla-types/matview", "query", "redb", "server", "medulla-h-admin-schema/matview"]
 owl = ["dep:medulla-rdf", "medulla-rdf/owl", "medulla-exec/owl", "medulla-persistence/owl", "medulla-protocol-types/owl", "medulla-reasoner/owl", "medulla-server-api/owl", "medulla-server-cdc/owl", "medulla-server-ops/owl", "medulla-types/owl", "medulla-query-types/owl", "rdf", "server", "sparql", "medulla-h-admin-schema/owl"]

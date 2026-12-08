@@ -834,6 +834,13 @@ pub fn open_isolation_layer(
     .with_governed_clock(std::sync::Arc::new(
         medulla_kernel::kernel::dispatch_support::EngineClock,
     ));
+    // MEDULLA-IDENTITY-R760.3: housekeeping runs as the one engine maintenance principal,
+    // registered at boot and never System. The first-run identity bootstrap owns the first
+    // identity of an empty store, so the registration waits for it to close; the row rule
+    // and the write refusal match the principal by name either way.
+    if let Err(error) = isolation.register_maintenance_identity() {
+        exit_with(error, 1);
+    }
     if anonymous {
         isolation
             .try_register_agent(medulla_identity_core_types::acl::AgentIdentity {

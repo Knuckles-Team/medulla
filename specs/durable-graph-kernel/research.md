@@ -333,3 +333,9 @@ profile serves well inside the budget, so a latency bound in that test measured 
 The p99 is now measured by `benches/safe_eviction_cold_read.rs` (served `GetNodeProperties` over an evicted
 node, process CPU time per read, non-zero exit past 5 ms). The journey test keeps scope, acknowledgment,
 residency, backend outcome, durable cold reads and the restart read.
+
+## R064.1 measured: the SHACL-SPARQL check stays interactive (MEDULLA-DURABLE-KERNEL-R064.1)
+
+- Measurement (release build, `crates/medulla-shacl/benches/sparql_constraint_latency.rs`, build host, 2026-12-07): a machine description of about ten thousand triples (211,080 bytes of Turtle) validates against the two `sh:sparql` constraints in **430.7 ms** and conforms — within the 1 s bound.
+- The bound holds because the basic graph pattern is matched through the graph's subject, predicate and object indexes, narrowed by the variables the focus node and earlier patterns already bind: the cost follows the triples the pattern reaches from the focus node, not the size of the data graph. The reports are those of the unindexed evaluation — the same results for the same inputs.
+- No CI job runs this bench (`cargo test` does not run benches); the bench is the row's verification and asserts the bound itself.

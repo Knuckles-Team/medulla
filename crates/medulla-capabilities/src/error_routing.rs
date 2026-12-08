@@ -71,6 +71,26 @@ const METHOD_PREFIXES: &[(&str, &[&str])] = &[
     ("LiveArtifact", &["LIVE_ARTIFACT_"]),
     // MEDULLA-FEDERATED-QUERY-R608.4.
     ("CausalVerify", &["CAUSAL_"]),
+    // MEDULLA-LEAN-JUSTIFICATION-R002/R004: the justification pass and the
+    // prover backend refuse with their own typed codes; an unknown claim
+    // refuses CLAIM_NOT_FOUND like every claims surface. R001/R007: the
+    // connector's own tool-level refusals pass through to the caller
+    // unchanged, so their codes belong to this method's contract too.
+    (
+        "JustifyClaim",
+        &[
+            "CLAIM_NOT_DECIDABLE",
+            "CLAIM_NOT_FOUND",
+            "PROVER_",
+            "PROOF_",
+            "DECLARATION_NEEDS_FILE",
+            "DECLARATION_INVALID",
+            "FILE_NOT_FOUND",
+            "PROJECT_NOT_FOUND",
+            "PATH_OUTSIDE_WORKSPACE",
+            "TOO_MANY_DECLARATIONS",
+        ],
+    ),
     // MEDULLA-CLUSTER-R001.3: k-means refuses with the clustering kernel's typed codes.
     ("DsKMeans", &["CLUSTERING_"]),
     // MEDULLA-FEDERATED-QUERY-R708.4.
@@ -606,6 +626,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SEMANTIC_WORKER_STAGE_FAILED",
             "SEMANTIC_WORKER_STAGE_TIMEOUT",
             "SEMANTIC_WORKER_BACKPRESSURE",
+            "SEMANTIC_WORKER_GENERATION_SUPERSEDED",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R039.2.5/R039.2.6: the served chunk encoding and

@@ -1,10 +1,13 @@
 //! The boot registration of the paper intake schedule (MEDULLA-REPO-INGEST-R006.6).
 //!
-//! The schedule `paper_intake` is a `Schedule` node of the commons graph written under the engine
-//! service principal. Its interval is the knob `paper_intake.interval` seconds, aligned to UTC
-//! (an interval that divides the day fires on the same wall-clock boundaries every day). The
-//! schedule tick of `medulla-h-jobs` fires it: each firing enqueues one `paper_intake` task on
-//! the ingest queue. Registering again with the same interval writes nothing.
+//! The schedule `paper_intake` is a `Schedule` node of the commons graph written under the
+//! registration's own originator-captured authority (MEDULLA-PLACEMENT-R790.3): the owner
+//! recorded on the schedule is the originator the row names, and the registration acts under
+//! the captured record the way the job runner mints a job's context. Its interval is the knob
+//! `paper_intake.interval` seconds, aligned to UTC (an interval that divides the day fires on
+//! the same wall-clock boundaries every day). The schedule tick of `medulla-h-jobs` fires it:
+//! each firing enqueues one `paper_intake` task on the ingest queue. Registering again with
+//! the same interval writes nothing.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -74,8 +77,12 @@ pub async fn register(state: &Arc<RwLock<ServerState>>) -> Result<bool, String> 
     let context = if anonymous {
         VerifiedRequestContext::anonymous_local(Some(key))
     } else {
-        // A registered service identity holding read and write on the commons graph alone, and
-        // exactly the two scopes its two calls need: it is not `System` and holds no admin scope.
+        // MEDULLA-PLACEMENT-R790.3: the registration acts under the schedule's own
+        // originator-captured authority — the registered identity the recorded owner
+        // persists to, holding exactly the two scopes its two calls need — minted the
+        // way the job runner mints a job's context. No fixed service actor is minted:
+        // the grant below keeps provisioning the identity's exact-graph rights, and
+        // the record is captured here from the classification table's row.
         #[cfg(feature = "security")]
         medulla_server_api_knob_config::service_grant::ServiceGraphGrant {
             actor: PAPER_INTAKE_ACTOR,
@@ -88,16 +95,14 @@ pub async fn register(state: &Arc<RwLock<ServerState>>) -> Result<bool, String> 
                 .isolation,
             COMMONS_GRAPH,
         )?;
-        let service = VerifiedRequestContext::authenticated_fixed_service_actor(
-            &server,
-            PAPER_INTAKE_SERVICE,
-            &["node:read", "node:write"],
-        )?;
-        VerifiedRequestContext::from_verified_claims_with_nonce(
-            service.claims().clone(),
-            key,
-            Some(medulla_types_contract::contract::Nonce::minted()),
+        let tenant = server.request_policy()?.expected_tenant.clone();
+        let authority = medulla_jobs::actor_authority::actor_authority(
+            PAPER_INTAKE_ACTOR,
+            &tenant,
+            medulla_jobs::actor_authority::PAPER_INTAKE_SCOPES,
         )
+        .map_err(|error| format!("the paper intake authority was not captured: {error:?}"))?;
+        VerifiedRequestContext::acting_for_job(&authority, PAPER_INTAKE_ACTOR)
     };
     let owner = CarrierAuthority::from_verified(&context)?
         .actor_scope()

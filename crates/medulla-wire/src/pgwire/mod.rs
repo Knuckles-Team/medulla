@@ -90,6 +90,12 @@ mod replication;
 
 pub use auth::{derive_pg_password, password_verifier, PgWireAuthMode, PGWIRE_AUTH_ENV};
 pub use plan_cache::plan_cache_hits;
+// The TLS stack the pgwire listener itself uses, re-exported so the mTLS wire
+// proof (tests/pgwire_roundtrip.rs) can build its client connector on the
+// exact same rustls/tokio-rustls -- both sides of the handshake then share
+// one TLS implementation. (Re-exported under its own name, never as `tokio`:
+// a binding of that name would shadow the tokio crate for this module.)
+pub use pgwire::tokio::tokio_rustls;
 
 /// Env var: when set (and the binary is built `--features pgwire`), the pgwire
 /// listener binds this address (e.g. `127.0.0.1:5433`). Unset → no listener.
@@ -1677,14 +1683,21 @@ impl QueryParser for EngineQueryParser {
         _client: &C,
         sql: &str,
         _types: &[Option<Type>],
-    ) -> PgWireResult<Self::Statement>
+    ) -> PgWireResult<Option<Self::Statement>>
     where
         C: ClientInfo + Unpin + Send + Sync,
     {
-        Ok(PreparedStatement {
+        // pgwire 0.43's contract: an empty query yields `Ok(None)` and is stored
+        // as an empty statement (it binds/describes/executes as an
+        // `EmptyQueryResponse`, like PostgreSQL). Syntactically empty queries
+        // (semicolons, whitespace) are filtered upstream and never arrive here.
+        if sql.trim().is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(PreparedStatement {
             sql: sql.to_owned(),
             param_count: count_params(sql),
-        })
+        }))
     }
 
     fn get_parameter_types(&self, stmt: &Self::Statement) -> PgWireResult<Vec<Type>> {
@@ -1876,9 +1889,20 @@ impl ExtendedQueryHandler for EngineBackend {
     {
         use futures::SinkExt as _;
         use pgwire::api::store::PortalStore as _;
-        let stmt = StoredStatement::parse(client, &message, self.query_parser()).await?;
-        self.prepared_names.lock().insert(stmt.id.clone());
-        client.portal_store().put_statement(Arc::new(stmt));
+        // Mirror the 0.43 trait default exactly (an empty query is stored as an
+        // empty statement, like PostgreSQL) plus the R035.6 recording of named
+        // statements for `DISCARD ALL`.
+        let name = message
+            .name
+            .clone()
+            .unwrap_or_else(|| pgwire::api::DEFAULT_NAME.to_owned());
+        match StoredStatement::parse(client, &message, self.query_parser()).await? {
+            Some(stmt) => {
+                self.prepared_names.lock().insert(stmt.id.clone());
+                client.portal_store().put_statement(Arc::new(stmt));
+            }
+            None => client.portal_store().put_empty_statement(&name),
+        }
         client
             .send(pgwire::messages::PgWireBackendMessage::ParseComplete(
                 pgwire::messages::extendedquery::ParseComplete::new(),

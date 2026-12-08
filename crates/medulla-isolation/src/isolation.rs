@@ -177,8 +177,10 @@ mod elevation_admin;
 pub use elevation_admin::ElevationError;
 mod identity_admin;
 mod identity_query;
+// MEDULLA-IDENTITY-R760.3: the one engine maintenance principal housekeeping runs as.
 #[cfg(feature = "security")]
 mod identity_store_admin;
+pub mod maintenance;
 #[cfg(feature = "security")]
 mod resource_access;
 #[cfg(feature = "security")]

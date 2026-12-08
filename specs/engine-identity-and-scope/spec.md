@@ -2,6 +2,9 @@
 
 **Owner:** Medulla (native Rust) · Cross-repo IDs: Arbora (`ARBORA-IDENTITY-R014`, `ARBORA-IDENTITY-R019.3`, `ARBORA-IDENTITY-R026.2`, `ARBORA-IDENTITY-R029.6`, `ARBORA-IDENTITY-R651`, `ARBORA-IDENTITY-R652`).
 
+Component: engine identity, mode and scope authority
+Part: eg.identity — Engine identity, mode and scope authority
+
 ## Outcome and boundary
 
 An operator can configure several trusted identity issuers, modify engine roles, and transition identity modes without losing administrative access or allowing an unverified caller to widen authority. Clients can discover the exact engine scope registry from the public contract. A contributor can implement and test every requirement from this directory and a fresh public checkout.
