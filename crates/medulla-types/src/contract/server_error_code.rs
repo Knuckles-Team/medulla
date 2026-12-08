@@ -1189,6 +1189,57 @@ closed_error_codes! {
         ProofReceiptInvalid => "PROOF_RECEIPT_INVALID",
         /// A `pass` proof receipt whose proof still holds an unfinished step (MEDULLA-DECISION-ENGINE-R652.10).
         ProofSorryPresent => "PROOF_SORRY_PRESENT",
+        /// A claim's content is not a formalization the prover backend admits
+        /// — a testimony record, an empirical measurement, or unformalized
+        /// natural language (MEDULLA-LEAN-JUSTIFICATION-R002). The claim's
+        /// evidence class is left unchanged.
+        ClaimNotDecidable => "CLAIM_NOT_DECIDABLE",
+        /// Prover backend work exhausted the `reasoning.prover_max_steps`
+        /// derivation budget; the pass returns a partial proof, never a
+        /// silent full proof (MEDULLA-LEAN-JUSTIFICATION-R004).
+        ProverBudgetExceeded => "PROVER_BUDGET_EXCEEDED",
+        /// The prover backend is unavailable: the door endpoint or the
+        /// toolchain pin is absent, the door is unreachable, the connector
+        /// refused its toolchain (`TOOLCHAIN_MISMATCH`, `TOOLCHAIN_MISSING`)
+        /// or the check timed out (`CHECK_TIMEOUT`); prior justification
+        /// state is served unchanged (MEDULLA-LEAN-JUSTIFICATION-R001/R004).
+        ProverUnavailable => "PROVER_UNAVAILABLE",
+        /// A claimed proof digest does not verify against the check the
+        /// backend reported — the pack payload verification's actual digest
+        /// mismatch (MEDULLA-LEAN-JUSTIFICATION-R005). Reserved for it: a
+        /// `sorry`-marked proof travels as its failing receipt, never refused
+        /// with this code (MEDULLA-LEAN-JUSTIFICATION-R007 rule 5).
+        ProofDigestMismatch => "PROOF_DIGEST_MISMATCH",
+        /// A read whose serving generation differs from the generation the
+        /// proof was checked under refuses this code, and never silently
+        /// drops the claim to unproven (MEDULLA-LEAN-JUSTIFICATION-R003;
+        /// MEDULLA-FEDERATED-QUERY-R006).
+        ProofGenerationStale => "PROOF_GENERATION_STALE",
+        /// The lean-mcp connector's own tool-level refusal, passed through to
+        /// the caller unchanged — never a prover refusal code and never a
+        /// result (MEDULLA-LEAN-JUSTIFICATION-R001/R007; CONN-LEAN-MCP-R001):
+        /// the declaration needs the file that holds it.
+        DeclarationNeedsFile => "DECLARATION_NEEDS_FILE",
+        /// The connector's tool-level refusal passed through unchanged
+        /// (MEDULLA-LEAN-JUSTIFICATION-R001; CONN-LEAN-MCP-R001): the
+        /// declaration is not a plain name.
+        DeclarationInvalid => "DECLARATION_INVALID",
+        /// The connector's tool-level refusal passed through unchanged
+        /// (MEDULLA-LEAN-JUSTIFICATION-R001; CONN-LEAN-MCP-R001): the file
+        /// does not exist.
+        FileNotFound => "FILE_NOT_FOUND",
+        /// The connector's tool-level refusal passed through unchanged
+        /// (MEDULLA-LEAN-JUSTIFICATION-R001; CONN-LEAN-MCP-R001): the project
+        /// does not exist.
+        ProjectNotFound => "PROJECT_NOT_FOUND",
+        /// The connector's tool-level refusal passed through unchanged
+        /// (MEDULLA-LEAN-JUSTIFICATION-R001; CONN-LEAN-MCP-R001): the path is
+        /// outside the connector's workspace.
+        PathOutsideWorkspace => "PATH_OUTSIDE_WORKSPACE",
+        /// The connector's tool-level refusal passed through unchanged
+        /// (MEDULLA-LEAN-JUSTIFICATION-R001; CONN-LEAN-MCP-R001): the scope
+        /// holds too many theorems to audit.
+        TooManyDeclarations => "TOO_MANY_DECLARATIONS",
         ArtifactSealViolation => "ARTIFACT_SEAL_VIOLATION",
         LoopNotFound => "LOOP_NOT_FOUND",
         LoopStateUnknown => "LOOP_STATE_UNKNOWN",

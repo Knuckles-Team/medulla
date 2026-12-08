@@ -54,15 +54,22 @@ impl fmt::Display for BudgetExhausted {
 impl std::error::Error for BudgetExhausted {}
 
 /// Counts derivation steps and refuses the first one past the limit.
+///
+/// The ONE derivation-step counter family (MEDULLA-FEDERATED-QUERY-R001/R003):
+/// the EL⁺/RL completion meters its derived facts through it, and the prover
+/// backend meters its kernel invocations through it (MEDULLA-LEAN-JUSTIFICATION-
+/// R004) — no second counter, no second budget type. Public since R004
+/// (lane deviation D-B): the family is reused across crates, not re-implemented.
 #[derive(Clone, Debug, Default)]
-pub(super) struct StepMeter {
+pub struct StepMeter {
     steps: u64,
     limit: Option<u64>,
     refused: bool,
 }
 
 impl StepMeter {
-    fn limited(budget: DerivationBudget) -> Self {
+    /// A meter bounded by `budget`: the first step past the limit is refused.
+    pub fn limited(budget: DerivationBudget) -> Self {
         Self {
             limit: Some(budget.max_steps),
             ..Self::default()
@@ -71,7 +78,7 @@ impl StepMeter {
 
     /// Charge one derivation step. `false` means the budget is spent: the caller must
     /// not add the fact, and the classification reports [`BudgetExhausted`].
-    pub(super) fn charge(&mut self) -> bool {
+    pub fn charge(&mut self) -> bool {
         // An interrupted completion (EH-536) stops exactly like a spent one; its
         // caller installed the probe and discards the result.
         if self.limit.is_some_and(|limit| self.steps >= limit)
@@ -86,7 +93,7 @@ impl StepMeter {
 
     /// The budget refused a step: the completion must stop, since every later new
     /// fact would be refused too.
-    pub(super) fn exhausted(&self) -> bool {
+    pub fn exhausted(&self) -> bool {
         self.refused
     }
 }

@@ -124,6 +124,26 @@ pub enum PackWarningCode {
     // An external term no declared mapping covers; it is reported and never added as a
     // platform term (MEDULLA-TYPED-PACKS-R097.2.7.2).
     ExternalTermUnmapped,
+    // A proof payload's digests do not verify against the registered prover
+    // backend; the payload is refused and the pack imports without that
+    // justification (MEDULLA-LEAN-JUSTIFICATION-R005). Reserved for actual
+    // digest mismatches — a non-passing receipt never launders into this
+    // code (MEDULLA-LEAN-JUSTIFICATION-R007 rule 5).
+    ProofDigestMismatch,
+    // The connector's check answered, but its receipt is not a passing,
+    // sorry-free receipt (a failing verdict, a `sorry` marker or a malformed
+    // receipt): the payload stays unverified and the pack imports without
+    // that justification (MEDULLA-LEAN-JUSTIFICATION-R005/R007 rule 5).
+    ProofNotProven,
+    // The registered prover backend could not verify a proof payload
+    // (absent or mismatched toolchain, crash, timeout): the payload stays
+    // unverified and the pack imports without that justification
+    // (MEDULLA-LEAN-JUSTIFICATION-R005).
+    ProverUnavailable,
+    // The prover backend work for a proof payload exhausted the derivation
+    // budget; the payload stays unverified and the pack imports without that
+    // justification (MEDULLA-LEAN-JUSTIFICATION-R005).
+    ProverBudgetExceeded,
 }
 
 /// One rejection, attributed to the entry that caused it where possible.
@@ -148,6 +168,23 @@ pub struct PackWarning {
     #[serde(default)]
     pub uri: Option<String>,
     pub detail: String,
+}
+
+/// One verified proof payload the import recorded (MEDULLA-LEAN-
+/// JUSTIFICATION-R005): a pack ontology individual whose claimed theorem-
+/// statement and toolchain digests verified against the registered prover
+/// backend at import. Only verified payloads are recorded; an unverified
+/// payload never becomes a `PROVEN` justification.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct PackProofJustification {
+    /// The IRI of the claim the payload justifies.
+    pub claim_iri: String,
+    /// The verified theorem-statement digest (lowercase-hex SHA-256).
+    pub theorem_digest: String,
+    /// The verified toolchain digest (lowercase-hex SHA-256).
+    pub toolchain_digest: String,
 }
 
 /// What an import did to each entry, counted.
@@ -237,6 +274,11 @@ pub struct PackImportReceipt {
     pub committed_version: u64,
     pub counts: PackDispositionCounts,
     pub warnings: BoundedVec<PackWarning, 256>,
+    /// The proof payloads whose digests verified against the registered prover
+    /// backend at import (MEDULLA-LEAN-JUSTIFICATION-R005); empty when the pack
+    /// carries none. Refused payloads are named by their warning code instead.
+    #[serde(default)]
+    pub proof_justifications: Vec<PackProofJustification>,
     pub projection: PackProjectionState,
     /// SHA-256 of the shapes compiled from the pack's object-model declarations;
     /// absent when the pack declares none (MEDULLA-TYPED-PACKS-R650.5).
