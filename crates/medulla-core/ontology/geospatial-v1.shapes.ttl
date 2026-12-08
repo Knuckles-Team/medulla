@@ -1,0 +1,119 @@
+@prefix : <https://knuckles-team.github.io/ontology/core#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# Geospatial world-model ABox shapes (spec MEDULLA-GEOSPATIAL-R002): the records
+# geospatial connectors ingest under the geospatial module. sh:class checks the
+# value's asserted rdf:type (no subclass closure), so it is used only where the
+# connector asserts that exact class; places are checked by node kind. The
+# honesty rule is structural: a :Fix carries its coordinates and its :observedAt
+# time, and :estimateKind says how the fact was held — an estimated fact is
+# never shape-valid as an observed one.
+
+:FixShape a sh:NodeShape ;
+    sh:description "A fix is one observed position: WGS84 latitude and longitude, the time the source reports, and at most one sequence place in its track." ;
+    sh:name "Fix Shape" ;
+    sh:property [ sh:datatype xsd:decimal ;
+            sh:maxCount 1 ;
+            sh:message "A fix must carry exactly one geoLatitude." ;
+            sh:minCount 1 ;
+            sh:path :geoLatitude ],
+        [ sh:datatype xsd:decimal ;
+            sh:maxCount 1 ;
+            sh:message "A fix must carry exactly one geoLongitude." ;
+            sh:minCount 1 ;
+            sh:path :geoLongitude ],
+        [ sh:datatype xsd:dateTime ;
+            sh:maxCount 1 ;
+            sh:message "A fix must carry exactly one observedAt time — the time its source reports." ;
+            sh:minCount 1 ;
+            sh:path :observedAt ],
+        [ sh:datatype xsd:integer ;
+            sh:maxCount 1 ;
+            sh:message "fixSequence is a single integer place in the track." ;
+            sh:path :fixSequence ],
+        [ sh:datatype xsd:decimal ;
+            sh:maxCount 1 ;
+            sh:message "courseOverGround is a single decimal degree value." ;
+            sh:path :courseOverGround ],
+        [ sh:datatype xsd:decimal ;
+            sh:maxCount 1 ;
+            sh:message "speedOverGround is a single decimal value in the unit the source names." ;
+            sh:path :speedOverGround ] ;
+    sh:targetClass :Fix .
+
+:TrackShape a sh:NodeShape ;
+    sh:description "A track names the asset it records and holds at least one ordered fix." ;
+    sh:name "Track Shape" ;
+    sh:property [ sh:class :Fix ;
+            sh:minCount 1 ;
+            sh:message "A track must hold at least one fix." ;
+            sh:path :hasFix ] ;
+    sh:targetClass :Track .
+
+:PredictionShape a sh:NodeShape ;
+    sh:description "A prediction names what it forecasts; a forecast cone is a prediction of the storm center's swept area." ;
+    sh:name "Prediction Shape" ;
+    sh:property [ sh:message "A prediction must name what it is predicted for (an asset or event center IRI)." ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:IRI ;
+            sh:path :predictedFor ] ;
+    sh:targetClass :Prediction ;
+    sh:targetClass :ForecastCone .
+
+:CoverageVolumeShape a sh:NodeShape ;
+    sh:description "A coverage volume names the camera whose reach it estimates." ;
+    sh:name "Coverage Volume Shape" ;
+    sh:property [ sh:class :Camera ;
+            sh:maxCount 1 ;
+            sh:message "A coverage volume estimates at most one camera." ;
+            sh:minCount 1 ;
+            sh:path :ofCamera ],
+        [ sh:message "A coverage volume must carry its estimateKind — coarse-estimate geometries are estimated, never observed." ;
+            sh:minCount 1 ;
+            sh:path :estimateKind ] ;
+    sh:targetClass :CoverageVolume .
+
+:AssetMarkShape a sh:NodeShape ;
+    sh:description "A tracked asset carries at most one registration mark and at most one operator; marks are source literals, operators are organizations." ;
+    sh:name "Asset Mark Shape" ;
+    sh:property [ sh:datatype xsd:string ;
+            sh:maxCount 1 ;
+            sh:message "An asset carries at most one registeredMark per source." ;
+            sh:path :registeredMark ],
+        [ sh:message "operatedBy names an organization, never a natural person." ;
+            sh:maxCount 1 ;
+            sh:nodeKind sh:IRI ;
+            sh:path :operatedBy ],
+        [ sh:message "basedAt names a place, never a second asset." ;
+            sh:maxCount 1 ;
+            sh:nodeKind sh:IRI ;
+            sh:path :basedAt ] ;
+    sh:targetClass :Aircraft ;
+    sh:targetClass :Vessel ;
+    sh:targetClass :SpaceObject ;
+    sh:targetClass :GroundStation .
+
+:GeospatialEventShape a sh:NodeShape ;
+    sh:description "A geospatial event happened at a place and reports at most one magnitude in the scale its source names." ;
+    sh:name "Geospatial Event Shape" ;
+    sh:property [ sh:message "A geospatial event must say where it occurredAt (a Place IRI)." ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:IRI ;
+            sh:path :occurredAt ],
+        [ sh:datatype xsd:decimal ;
+            sh:maxCount 1 ;
+            sh:message "eventMagnitude is a single decimal value; the scale is a source literal." ;
+            sh:path :eventMagnitude ] ;
+    sh:targetClass :EarthquakeEvent ;
+    sh:targetClass :WildfireEvent ;
+    sh:targetClass :SpaceLaunchEvent ;
+    sh:targetClass :CycloneAdvisoryEvent .
+
+:EstimateKindShape a sh:NodeShape ;
+    sh:description "The honesty flag takes exactly one of the three declared kinds." ;
+    sh:name "Estimate Kind Shape" ;
+    sh:property [ sh:in ( "observed" "estimated" "derived" ) ;
+            sh:message "estimateKind is observed, estimated or derived." ;
+            sh:path :estimateKind ] ;
+    sh:targetSubjectsOf :estimateKind .
