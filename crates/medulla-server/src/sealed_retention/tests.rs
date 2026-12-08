@@ -34,8 +34,16 @@ fn an_expired_record_owes_a_deterministic_retirement() {
     let policy = parse_policy("AnalysisSnapshot=1000").unwrap();
     let retired_by =
         medulla_server_api::batch_compile::principal_fingerprint("operator:install").unwrap();
-    let due = due_retirement("t", "g", "snap", &snapshot(500), &policy, 1_500, &retired_by)
-        .unwrap();
+    let due = due_retirement(
+        "t",
+        "g",
+        "snap",
+        &snapshot(500),
+        &policy,
+        1_500,
+        &retired_by,
+    )
+    .unwrap();
     assert_eq!(due.digest, "sha256:ab");
     assert_eq!(
         due.retired_at_ms, 1_500,
@@ -48,8 +56,16 @@ fn an_expired_record_owes_a_deterministic_retirement() {
     assert_eq!(due.idempotency_key, "sealed-retention:g:snap:sha256:ab");
     assert!(due.reason.starts_with("expired: AnalysisSnapshot"));
     due.validate().unwrap();
-    let later = due_retirement("t", "g", "snap", &snapshot(500), &policy, 9_999, &retired_by)
-        .unwrap();
+    let later = due_retirement(
+        "t",
+        "g",
+        "snap",
+        &snapshot(500),
+        &policy,
+        9_999,
+        &retired_by,
+    )
+    .unwrap();
     assert_eq!(later, due, "a later sweep replays the same request");
 }
 
@@ -94,7 +110,10 @@ fn the_sweep_runs_as_the_installing_operator_or_the_local_owner_and_never_as_a_s
     // A secured engine whose install names no operator refuses with the typed
     // code; it never falls back to a standing service identity.
     let refusal = sweep_originator(false, None).unwrap_err();
-    assert!(refusal.contains("SEALED_RETENTION_NO_ORIGINATOR"), "{refusal}");
+    assert!(
+        refusal.contains("SEALED_RETENTION_NO_ORIGINATOR"),
+        "{refusal}"
+    );
     assert!(sweep_originator(false, Some("   ")).is_err());
     // The retired-by stamp is the originator's fingerprint — the same stamp the
     // dispatch path derives from the verified caller — and it is deterministic,

@@ -461,7 +461,7 @@ pub(in crate::dispatch::router) async fn boot_delivery_candidates(
                 .assignments
                 .iter()
                 .any(|assignment| assignment.state == AssignmentState::Running))
-                .then_some(delivery)
+            .then_some(delivery)
         })
         .collect()
 }

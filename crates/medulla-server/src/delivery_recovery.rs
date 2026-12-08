@@ -31,10 +31,7 @@ static CALLS: AtomicU64 = AtomicU64::new(0);
 /// row's scope set, with [`DELIVERY_RECOVERY_ACTOR`] as the acting host. No fixed service
 /// actor is minted and no standing grant is provisioned.
 #[cfg(feature = "jobs")]
-fn originator_context(
-    originator: &str,
-    tenant: &str,
-) -> Result<VerifiedRequestContext, String> {
+fn originator_context(originator: &str, tenant: &str) -> Result<VerifiedRequestContext, String> {
     if originator.trim().is_empty() {
         return Err(
             "DELIVERY_RECOVERY_NO_ORIGINATOR: the delivery record names no sender; the recovery is refused"
@@ -58,10 +55,7 @@ fn originator_context(
 /// back to a service actor (MEDULLA-PLACEMENT-R790.3), so every step is refused with a
 /// typed code.
 #[cfg(not(feature = "jobs"))]
-fn originator_context(
-    _originator: &str,
-    _tenant: &str,
-) -> Result<VerifiedRequestContext, String> {
+fn originator_context(_originator: &str, _tenant: &str) -> Result<VerifiedRequestContext, String> {
     Err(
         "DELIVERY_RECOVERY_NO_JOB_AUTHORITY: this build carries no job authority (the \"jobs\" feature is off); the recovery is refused"
             .to_string(),
@@ -160,6 +154,7 @@ pub fn spawn(state: Arc<RwLock<ServerState>>) {
 mod tests {
     use super::*;
 
+    // spec: MEDULLA-IDENTITY-R760
     // spec: MEDULLA-PLACEMENT-R790.3
     #[test]
     fn the_delivery_recovery_acts_as_the_records_sender_and_never_as_a_service_actor() {
@@ -179,8 +174,8 @@ mod tests {
             vec!["lane:read".to_string(), "node:write".to_string()],
             "the record holds the sorted row set"
         );
-        let context = originator_context(sender, "tenant-delivery")
-            .expect("the sender's context mints");
+        let context =
+            originator_context(sender, "tenant-delivery").expect("the sender's context mints");
         assert_eq!(context.principal(), sender);
         assert_eq!(context.agent_id(), sender);
         assert_eq!(context.tenant(), "tenant-delivery");
@@ -190,9 +185,7 @@ mod tests {
             vec![DELIVERY_RECOVERY_ACTOR.to_string(), sender.to_string()]
         );
         assert_eq!(
-            context
-                .acting_host()
-                .map(|host| host.principal.as_str()),
+            context.acting_host().map(|host| host.principal.as_str()),
             Some(DELIVERY_RECOVERY_ACTOR)
         );
         // A record that names no sender names no originator: the mint answers the

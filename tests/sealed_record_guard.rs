@@ -257,9 +257,7 @@ async fn retirement_is_the_owning_op_and_leaves_an_audited_tombstone() {
 /// left to do. A secured sweep whose install names no operator retires nothing.
 #[tokio::test]
 async fn retention_policy_expires_records_through_the_owning_op() {
-    use medulla_server::sealed_retention::{
-        expire_sealed_records_with_installer, parse_policy,
-    };
+    use medulla_server::sealed_retention::{expire_sealed_records_with_installer, parse_policy};
 
     let mut served = Served::new();
     let mut young = snapshot("{}");
@@ -272,8 +270,13 @@ async fn retention_policy_expires_records_through_the_owning_op() {
     }
     let policy = parse_policy("AnalysisSnapshot=500").unwrap();
     assert_eq!(
-        expire_sealed_records_with_installer(&served.state, &policy, 5_000, Some("operator:install"))
-            .await,
+        expire_sealed_records_with_installer(
+            &served.state,
+            &policy,
+            5_000,
+            Some("operator:install")
+        )
+        .await,
         1
     );
     let tombstone = served.props("old").await.expect("tombstone");
@@ -287,8 +290,13 @@ async fn retention_policy_expires_records_through_the_owning_op() {
     assert_eq!(tombstone["retired_at_ms"], 1_500);
     assert_eq!(served.props("young").await, Some(young));
     assert_eq!(
-        expire_sealed_records_with_installer(&served.state, &policy, 5_000, Some("operator:install"))
-            .await,
+        expire_sealed_records_with_installer(
+            &served.state,
+            &policy,
+            5_000,
+            Some("operator:install")
+        )
+        .await,
         0
     );
     // A second expired record proves the refusal: a secured sweep whose install
@@ -304,7 +312,10 @@ async fn retention_policy_expires_records_through_the_owning_op() {
         "the installer-less sweep refuses"
     );
     assert_eq!(
-        served.props("later").await.map(|row| row["type"].as_str().unwrap_or_default().to_string()),
+        served
+            .props("later")
+            .await
+            .map(|row| row["type"].as_str().unwrap_or_default().to_string()),
         Some("AnalysisSnapshot".to_string()),
         "the refused sweep left the record in place"
     );

@@ -218,22 +218,20 @@ pub async fn expire_sealed_records_with_installer(
             return 0;
         }
     };
-    let retired_by =
-        match medulla_server_api::batch_compile::principal_fingerprint(&originator) {
-            Ok(retired_by) => retired_by,
-            Err(error) => {
-                tracing::warn!(%error, "sealed record expiry has no retired-by stamp; the sweep is refused");
-                return 0;
-            }
-        };
+    let retired_by = match medulla_server_api::batch_compile::principal_fingerprint(&originator) {
+        Ok(retired_by) => retired_by,
+        Err(error) => {
+            tracing::warn!(%error, "sealed record expiry has no retired-by stamp; the sweep is refused");
+            return 0;
+        }
+    };
     let tenant = std::env::var("MEDULLA_TENANT").ok();
     let mut retired = 0;
     for (graph, core) in graphs {
         let tenant = tenant.as_deref().unwrap_or(&graph);
         for request in due_in_graph(tenant, &graph, &core, policy, now_ms, &retired_by) {
-            retired += u64::from(
-                retire(persistence.as_ref(), &core, &graph, &originator, request).await,
-            );
+            retired +=
+                u64::from(retire(persistence.as_ref(), &core, &graph, &originator, request).await);
         }
     }
     retired
