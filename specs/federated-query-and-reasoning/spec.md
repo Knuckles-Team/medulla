@@ -1,5 +1,7 @@
 # MEDULLA-FEDERATED-QUERY — Federated query, search, and reasoning
 
+Part: eg.query — Query and Reasoning
+
 | Field | Value |
 |---|---|
 | Stable ID | `federated-query-and-reasoning` |
