@@ -138,9 +138,10 @@ where
     // served read: it runs no live reasoning and stays within the node budget of
     // `query.interactive_node_budget`. A caller-declared `analytical` class is honoured: the plan
     // runs under the analytical budget, as outside a transaction (no interactive node meter; the result-row and traversal bounds still apply).
-    let max_nodes =
-        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().query_interactive_node_budget)
-            .unwrap_or(usize::MAX);
+    let max_nodes = usize::try_from(
+        medulla_server_api_knob_config::knob_config::knobs().query_interactive_node_budget,
+    )
+    .unwrap_or(usize::MAX);
     let finish = move |plan: &medulla_query_types::wire::Plan,
                        plan_ctx: &medulla_exec::exec::PlanCtx| {
         let bounded = plan_ctx.clone().with_budget(medulla_exec::budget::Budget {

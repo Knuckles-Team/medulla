@@ -22,11 +22,11 @@ use medulla_server_api::state::TextEmbedderOverride;
 use medulla_server_ops::api::query_txn::query_support::{
     pin_embedding_space, state_text_encoder_identity, HASH_ENCODER_ID, TEXT_ENCODER_REVISION,
 };
+use medulla_types::tenant_identity::tenant_scope_of;
 use medulla_types_contract::bookmark_query::{
     BookmarkQueryLimitPolicy, BookmarkSearchResult, BookmarkSemanticSearchRequest,
 };
 use medulla_types_contract::introspect::{IntrospectPage, IntrospectSection};
-use medulla_types::tenant_identity::tenant_scope_of;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
