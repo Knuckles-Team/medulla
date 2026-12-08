@@ -1234,6 +1234,9 @@ mod colocated_executor_tests {
             actor_authority, BUNDLE_IMPORT_RECOVERY_SCOPES, PAPER_INTAKE_SCOPES,
             PLANNER_PROMOTION_SCOPES, SCHEDULE_TICK_SCOPES,
         };
+        use medulla_jobs::model::InputSnapshotHandle;
+        use medulla_server_api::authority_context::VerifiedRequestContext;
+        use medulla_server_api::carrier::CarrierAuthority;
 
         // ---- The Schedule-tick row ----
         //

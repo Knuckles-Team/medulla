@@ -1250,7 +1250,7 @@ mod tests {
         assert_eq!(context.agent_id(), "engine-root");
         assert_eq!(context.tenant(), policy.expected_tenant);
         assert_eq!(context.claims().scopes, vec!["kg:read", "kg:write"]);
-        assert_eq!(context.claims().delegation, Vec::new());
+        assert!(context.claims().delegation.is_empty());
         assert!(context.acting_host().is_none());
         assert_eq!(
             context.idempotency_key(),
