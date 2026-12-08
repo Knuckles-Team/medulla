@@ -626,6 +626,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SEMANTIC_WORKER_STAGE_FAILED",
             "SEMANTIC_WORKER_STAGE_TIMEOUT",
             "SEMANTIC_WORKER_BACKPRESSURE",
+            "SEMANTIC_WORKER_GENERATION_SUPERSEDED",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R039.2.5/R039.2.6: the served chunk encoding and

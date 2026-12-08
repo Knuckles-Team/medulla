@@ -500,6 +500,129 @@ async fn tls_prepare_keeps_missing_material_errors_private() {
     assert!(!error.to_string().contains(&missing_text));
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R860.7
+#[cfg(feature = "server-tls")]
+#[test]
+fn the_tls_listener_prefers_post_quantum_hybrid_key_exchange() {
+    let provider = super::tls::tls_provider();
+    let groups = &provider.kx_groups;
+    let first = groups
+        .first()
+        .expect("the listener provider offers key exchange groups");
+    assert!(
+        first.name() == rustls::NamedGroup::X25519MLKEM768,
+        "the ML-KEM hybrid group leads the listener's key exchange"
+    );
+    assert!(
+        groups
+            .iter()
+            .skip(1)
+            .any(|group| group.name() == rustls::NamedGroup::X25519),
+        "classical key exchange follows for a peer without the hybrid group"
+    );
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R860.7
+#[cfg(feature = "server-tls")]
+#[tokio::test(flavor = "current_thread")]
+async fn the_tls_listener_handshakes_with_a_client() {
+    use rustls::pki_types::pem::PemObject;
+    use std::io::Write;
+
+    // The fixture identity is generated here: a self-signed certificate for
+    // the loopback listener, so no private material is ever committed.
+    let mut params = rcgen::CertificateParams::new(vec!["localhost".to_string()])
+        .expect("certificate parameters");
+    // The fixture identity is an end-entity certificate, not a CA: webpki
+    // refuses a CA certificate presented as the server leaf
+    // (CaUsedAsEndEntity), and the same self-signed certificate serves as
+    // the client's trust anchor, which webpki does not require to be a CA.
+    params.is_ca = rcgen::IsCa::ExplicitNoCa;
+    params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ServerAuth];
+    let key_pair = rcgen::KeyPair::generate().expect("generate fixture key");
+    let certificate = params
+        .self_signed(&key_pair)
+        .expect("self-sign fixture certificate");
+
+    let mut cert_file = tempfile::NamedTempFile::new().expect("create fixture certificate file");
+    cert_file
+        .write_all(certificate.pem().as_bytes())
+        .expect("write fixture certificate");
+    // The listener refuses a key broader than the owner; NamedTempFile is 0600.
+    let mut key_file = tempfile::NamedTempFile::new().expect("create fixture key file");
+    key_file
+        .write_all(key_pair.serialize_pem().as_bytes())
+        .expect("write fixture key");
+
+    let prepared = prepare_tcp_tls(TcpTlsConfig {
+        cert_path: cert_file.path().to_string_lossy().into_owned(),
+        key_path: key_file.path().to_string_lossy().into_owned(),
+        client_ca_path: None,
+    })
+    .await
+    .expect("prepared TLS identity");
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind loopback listener");
+    let address = listener.local_addr().expect("listener address");
+    let server = tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (stream, _) = listener.accept().await.expect("accept");
+        let mut tls = prepared
+            .acceptor
+            .accept(stream)
+            .await
+            .expect("server handshake");
+        let mut byte = [0u8; 1];
+        tls.read_exact(&mut byte).await.expect("read client byte");
+        tls.write_all(&byte).await.expect("write server byte");
+    });
+
+    let mut roots = rustls::RootCertStore::empty();
+    roots
+        .add(
+            rustls::pki_types::CertificateDer::from_pem_slice(certificate.pem().as_bytes())
+                .expect("fixture certificate DER"),
+        )
+        .expect("trust fixture certificate");
+    let client_config = rustls::ClientConfig::builder_with_provider(super::tls::tls_provider())
+        .with_safe_default_protocol_versions()
+        .expect("client protocol versions")
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let connector = tokio_rustls::TlsConnector::from(Arc::new(client_config));
+    let stream = tokio::net::TcpStream::connect(address)
+        .await
+        .expect("connect");
+    let server_name = rustls::pki_types::ServerName::try_from("localhost").expect("server name");
+    let mut client = connector
+        .connect(server_name, stream)
+        .await
+        .expect("client handshake");
+
+    // The handshake completed under the listener's provider: the ML-KEM
+    // hybrid group was negotiated, not a classical one.
+    let (_io, connection) = client.get_ref();
+    let negotiated = connection
+        .negotiated_key_exchange_group()
+        .map(|group| group.name());
+    assert!(
+        negotiated == Some(rustls::NamedGroup::X25519MLKEM768),
+        "the post-quantum hybrid group is negotiated when the peer supports it"
+    );
+
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    client.write_all(&[7u8]).await.expect("write client byte");
+    let mut echoed = [0u8; 1];
+    client
+        .read_exact(&mut echoed)
+        .await
+        .expect("read server byte");
+    assert_eq!(echoed, [7u8]);
+    server.await.expect("server task");
+}
+
 #[test]
 fn per_connection_limit_is_bounded_and_positive() {
     // CONCEPT:MEDULLA-KG.backend.framed-response — the per-connection in-flight cap auto-sizes from cores
