@@ -22,8 +22,11 @@ pub const ENGINE_S6_WORKER: &str = "engine-s6";
 /// How long the worker holds an S6 lease.
 const S6_LEASE_MS: u64 = 60_000;
 
-/// The most stage leases one run inspects.
+/// The most stage leases one claim of the S6 worker takes.
 const S6_CLAIM_LIMIT: u32 = 16;
+
+/// The most claims one run makes while it walks past the copies of earlier stages.
+const S6_CLAIM_ROUNDS: u32 = 1024;
 
 impl SemanticIndexService {
     /// Install the S6 worker's durable subscriptions. Idempotent; call it before S5 can publish
@@ -43,33 +46,43 @@ impl SemanticIndexService {
         now_ms: u64,
     ) -> Result<Option<u64>, SemanticCodeError> {
         self.subscribe_s6_worker()?;
-        let mut budget = OutboxClaimBudget::new(S6_CLAIM_LIMIT, S6_LEASE_MS, now_ms)
-            .map_err(SemanticCodeError::Refused)?;
         let class = SemanticStage::ReconcileAndActivate.queue_class();
-        let claimed = self
-            .store
-            .claim_stage_class(ENGINE_S6_WORKER, class, &mut budget)?;
-        for lease in claimed.claims {
-            // The lease is read without the predecessor proof first: a lease of another stage is
-            // this consumer's copy of work a stage worker completed on its own consumer, so it is
-            // acknowledged and skipped whatever its progress is (MEDULLA-FEDERATED-QUERY-R756.7).
-            let parsed = self
+        // The consumer holds a copy of every slow-heavy stage lease of the generation (S4 and S5
+        // of each entity, then S6), and one claim returns only the head of the ordered queue. The
+        // copies are acknowledged and skipped round by round until the S6 lease is reached; each
+        // round acknowledges at least one lease, so the walk ends when the queue is empty.
+        for _ in 0..S6_CLAIM_ROUNDS {
+            let mut budget = OutboxClaimBudget::new(S6_CLAIM_LIMIT, S6_LEASE_MS, now_ms)
+                .map_err(SemanticCodeError::Refused)?;
+            let claimed = self
                 .store
-                .parse_stage_lease(&lease, &lease.consumer, now_ms)?;
-            if parsed.stage != SemanticStage::ReconcileAndActivate
-                || !matches!(parsed.scope, SemanticStageScope::Generation)
-            {
-                self.store.ack_stage_lease(&lease, now_ms)?;
-                continue;
+                .claim_stage_class(ENGINE_S6_WORKER, class, &mut budget)?;
+            if claimed.claims.is_empty() {
+                return Ok(None);
             }
-            let intent = self.validate_stage_lease(&lease, &lease.consumer, now_ms)?;
-            return match self.activate_intent(&lease, &intent, space, now_ms) {
-                Ok(()) => Ok(Some(intent.generation)),
-                Err(error) => {
-                    let _ = self.store.release_stage_lease(&lease);
-                    Err(error)
+            for lease in claimed.claims {
+                // The lease is read without the predecessor proof first: a lease of another
+                // stage is this consumer's copy of work a stage worker completed on its own
+                // consumer, so it is acknowledged and skipped whatever its progress is
+                // (MEDULLA-FEDERATED-QUERY-R756.7).
+                let parsed = self
+                    .store
+                    .parse_stage_lease(&lease, &lease.consumer, now_ms)?;
+                if parsed.stage != SemanticStage::ReconcileAndActivate
+                    || !matches!(parsed.scope, SemanticStageScope::Generation)
+                {
+                    self.store.ack_stage_lease(&lease, now_ms)?;
+                    continue;
                 }
-            };
+                let intent = self.validate_stage_lease(&lease, &lease.consumer, now_ms)?;
+                return match self.activate_intent(&lease, &intent, space, now_ms) {
+                    Ok(()) => Ok(Some(intent.generation)),
+                    Err(error) => {
+                        let _ = self.store.release_stage_lease(&lease);
+                        Err(error)
+                    }
+                };
+            }
         }
         Ok(None)
     }

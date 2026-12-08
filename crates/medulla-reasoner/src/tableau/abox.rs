@@ -17,27 +17,48 @@
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use oxrdf::{NamedOrBlankNode, Term, Triple};
 
+use super::decision_cache::DecisionCache;
+use super::engine::TableauReasoner;
 use super::module::{concept_symbols, Module, ModuleIndex};
 use super::{build_tbox, parse_dl_ontology, Completion, Dl, DlOntology, RoleInfo};
 use crate::owl::{BudgetExhausted, DerivationBudget};
 
 /// Search steps charged across every branch of one decision (shared by the clones of a
 /// completion graph).
-#[derive(Debug, Default)]
 pub(super) struct SearchBudget {
     used: Cell<u64>,
     limit: Option<u64>,
     exhausted: Cell<bool>,
+    /// The decisions of the reasoner instance this search runs for.
+    cache: Arc<DecisionCache>,
+}
+
+impl Default for SearchBudget {
+    /// An unlimited search that remembers nothing: for the decisions that are not worth
+    /// keeping (a probe, a model rebuilt for one question).
+    fn default() -> Self {
+        Self::unlimited(Arc::new(DecisionCache::new(0)))
+    }
 }
 
 impl SearchBudget {
-    fn limited(budget: DerivationBudget) -> Self {
+    pub(super) fn unlimited(cache: Arc<DecisionCache>) -> Self {
+        Self {
+            used: Cell::new(0),
+            limit: None,
+            exhausted: Cell::new(false),
+            cache,
+        }
+    }
+
+    fn limited(budget: DerivationBudget, cache: Arc<DecisionCache>) -> Self {
         Self {
             limit: Some(budget.max_steps()),
-            ..Self::default()
+            ..Self::unlimited(cache)
         }
     }
 
@@ -72,16 +93,7 @@ impl SearchBudget {
     }
 }
 
-/// **Ontology consistency within a search budget** (TBox + ABox). `Err` when the
-/// tableau needed more than `budget` search steps; no verdict is implied then.
-pub fn is_consistent_within(
-    ont: &DlOntology,
-    budget: DerivationBudget,
-) -> Result<bool, BudgetExhausted> {
-    inconsistency_within(ont, budget).map(|witness| witness.is_none())
-}
-
-/// Why [`check_pack_ontology`] refused a document set.
+/// Why [`super::TableauReasoner::check_pack_ontology`] refused a document set.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BoundedCheckRefusal {
     /// A named class is unsatisfiable (`witness` is its IRI), or the individual
@@ -96,7 +108,11 @@ pub enum BoundedCheckRefusal {
 /// import G14, EH-355 ruling (c)): the EL⁺/RL classification (no unsatisfiable named
 /// class) and then the full-ABox tableau, each within `max_steps` deterministic steps —
 /// the same verdict on every host.
-pub fn check_pack_ontology(triples: &[Triple], max_steps: u64) -> Result<(), BoundedCheckRefusal> {
+pub(super) fn check_pack_ontology(
+    reasoner: &TableauReasoner,
+    triples: &[Triple],
+    max_steps: u64,
+) -> Result<(), BoundedCheckRefusal> {
     if explicit_subclass_pairs_exceed(triples, max_steps) {
         return Err(BoundedCheckRefusal::BudgetExceeded { steps: max_steps });
     }
@@ -107,7 +123,11 @@ pub fn check_pack_ontology(triples: &[Triple], max_steps: u64) -> Result<(), Bou
         .map_err(exceeded)?;
     let witness = match classification.unsatisfiable.first() {
         Some(class) => Some(class.clone()),
-        None => inconsistency_within(&parse_dl_ontology(triples), budget).map_err(exceeded)?,
+        None => {
+            let ontology = parse_dl_ontology(triples);
+            let prepared = reasoner.prepare(&ontology);
+            inconsistency_within(budget, &reasoner.cache, &prepared).map_err(exceeded)?
+        }
     };
     match witness {
         Some(witness) => Err(BoundedCheckRefusal::Inconsistent { witness }),
@@ -177,12 +197,13 @@ fn reachable_pairs_exceed<'a>(
 
 /// The first inconsistent ABox component's least individual (`owl:Thing` for an
 /// unsatisfiable TBox with no ABox), within the budget.
-fn inconsistency_within(
-    ont: &DlOntology,
+pub(super) fn inconsistency_within(
     budget: DerivationBudget,
+    cache: &Arc<DecisionCache>,
+    prepared: &Prepared,
 ) -> Result<Option<String>, BudgetExhausted> {
-    let meter = Rc::new(SearchBudget::limited(budget));
-    let witness = first_inconsistency(ont, &meter);
+    let meter = Rc::new(SearchBudget::limited(budget, Arc::clone(cache)));
+    let witness = first_inconsistency(&meter, prepared);
     if meter.exhausted.get() {
         return Err(BudgetExhausted {
             max_steps: budget.max_steps(),
@@ -191,33 +212,14 @@ fn inconsistency_within(
     Ok(witness)
 }
 
-/// [`is_consistent_within`] over a parsed triple set: the full-ABox check run where
-/// schema enters a graph (pack import, schema attach).
-pub fn abox_consistency_within(
-    triples: &[Triple],
-    budget: DerivationBudget,
-) -> Result<bool, BudgetExhausted> {
-    is_consistent_within(&parse_dl_ontology(triples), budget)
-}
-
-/// The witness of an inconsistent triple set within the budget: the least individual of the first
-/// inconsistent ABox component, `owl:Thing` for an unsatisfiable TBox, `None` when the set has a
-/// model. `Err` when the tableau needed more than `budget` steps.
-pub fn inconsistency_witness_within(
-    triples: &[Triple],
-    budget: DerivationBudget,
-) -> Result<Option<String>, BudgetExhausted> {
-    inconsistency_within(&parse_dl_ontology(triples), budget)
-}
-
 /// Every group of interacting individuals must be consistent; stops at the first that
 /// is not (or when the budget is spent).
-pub(super) fn consistent_with(ont: &DlOntology, meter: &Rc<SearchBudget>) -> bool {
-    first_inconsistency(ont, meter).is_none()
+pub(super) fn consistent_with(meter: &Rc<SearchBudget>, prepared: &Prepared) -> bool {
+    first_inconsistency(meter, prepared).is_none()
 }
 
-fn first_inconsistency(ont: &DlOntology, meter: &Rc<SearchBudget>) -> Option<String> {
-    let index = AboxIndex::build(ont);
+fn first_inconsistency(meter: &Rc<SearchBudget>, prepared: &Prepared) -> Option<String> {
+    let index = &prepared.index;
     if index.parts.is_empty() {
         // No ABox: one anonymous `⊤` node detects a globally unsatisfiable TBox, which is
         // an entailment over the empty signature and so lives in its module.
@@ -225,8 +227,8 @@ fn first_inconsistency(ont: &DlOntology, meter: &Rc<SearchBudget>) -> Option<Str
         let consistent = decide(&tbox.tbox, &BTreeSet::new(), meter).consistent;
         return (!consistent).then(|| "<http://www.w3.org/2002/07/owl#Thing>".to_string());
     }
-    index
-        .partition()
+    prepared
+        .groups
         .iter()
         .find(|group| {
             !Verdict::decide(
@@ -252,7 +254,7 @@ pub(super) struct Component {
 /// ABox is.
 #[cfg(test)]
 pub(super) fn components(ont: &DlOntology) -> Vec<Component> {
-    let index = AboxIndex::build(ont);
+    let index = AboxIndex::build(ont, Arc::new(ModuleIndex::build(ont)));
     index
         .partition()
         .iter()
@@ -284,7 +286,7 @@ struct Part {
 struct Group {
     members: Vec<usize>,
     individuals: BTreeSet<String>,
-    module: Rc<Module>,
+    module: Arc<Module>,
 }
 
 /// The locality index of the TBox and the ABox cut into [`Part`]s.
@@ -295,16 +297,31 @@ struct Group {
 /// assertions or through the TBox module their signature selects — are decided together;
 /// every other part of the ABox, and every TBox axiom that is local to the group's
 /// signature, is left out of the decision (inseparability of a locality module).
-struct AboxIndex<'a> {
-    tbox: ModuleIndex<'a>,
+pub(super) struct AboxIndex {
+    tbox: Arc<ModuleIndex>,
     parts: Vec<Part>,
     /// Name → the parts that mention it.
     owners: HashMap<String, Vec<usize>>,
 }
 
-impl<'a> AboxIndex<'a> {
-    fn build(ont: &'a DlOntology) -> Self {
-        let tbox = ModuleIndex::build(ont);
+/// The ABox of one ontology cut into parts and grouped, over a shared TBox index: what a
+/// decision needs besides the budget. It depends only on the ontology's content, so a
+/// reasoner builds it once per immutable core and every later call reuses it.
+pub(super) struct Prepared {
+    index: AboxIndex,
+    groups: Vec<Group>,
+}
+
+impl Prepared {
+    pub(super) fn build(ont: &DlOntology, tbox: Arc<ModuleIndex>) -> Self {
+        let index = AboxIndex::build(ont, tbox);
+        let groups = index.partition();
+        Self { index, groups }
+    }
+}
+
+impl AboxIndex {
+    fn build(ont: &DlOntology, tbox: Arc<ModuleIndex>) -> Self {
         let parts = parts(ont);
         let mut owners: HashMap<String, Vec<usize>> = HashMap::new();
         for (id, part) in parts.iter().enumerate() {
@@ -696,7 +713,7 @@ impl Verdict {
             }
             let key = super::decision_cache::digest(&[tbox, &assertions_digest(&piece)]);
             let decided = std::cell::OnceCell::new();
-            let consistent = match super::decision_cache::consistency(&key) {
+            let consistent = match meter.cache.consistency(&key) {
                 Some((consistent, steps)) => {
                     meter.replay(steps);
                     consistent
@@ -707,7 +724,9 @@ impl Verdict {
                     let consistent = model.consistent;
                     if !meter.exhausted.get() {
                         let steps = meter.steps() - before;
-                        super::decision_cache::store_consistency(key.clone(), consistent, steps);
+                        meter
+                            .cache
+                            .store_consistency(key.clone(), consistent, steps);
                     }
                     let _ = decided.set(model);
                     consistent
@@ -895,7 +914,9 @@ pub(super) fn classify_instances_for(
     ont: &DlOntology,
     target_classes: &BTreeSet<String>,
 ) -> BTreeMap<String, BTreeSet<String>> {
-    classify_with_consistency(ont, target_classes).0
+    let prepared = Prepared::build(ont, Arc::new(ModuleIndex::build(ont)));
+    let cache = Arc::new(DecisionCache::new(0));
+    classify_with_consistency(ont, target_classes, &cache, &prepared).0
 }
 
 /// [`classify_instances_for`] and the consistency of the whole ontology, from the same
@@ -903,15 +924,17 @@ pub(super) fn classify_instances_for(
 pub(super) fn classify_with_consistency(
     ont: &DlOntology,
     target_classes: &BTreeSet<String>,
+    cache: &Arc<DecisionCache>,
+    prepared: &Prepared,
 ) -> (BTreeMap<String, BTreeSet<String>>, bool) {
-    let meter = Rc::default();
-    let index = AboxIndex::build(ont);
-    let mut decided: Vec<(Group, Verdict)> = Vec::new();
-    for group in index.partition() {
+    let meter = Rc::new(SearchBudget::unlimited(Arc::clone(cache)));
+    let index = &prepared.index;
+    let mut decided: Vec<(&Group, Verdict)> = Vec::new();
+    for group in &prepared.groups {
         let verdict = Verdict::decide(
-            &index.ontology(&group),
+            &index.ontology(group),
             group.module.digest(),
-            index.independent(&group),
+            index.independent(group),
             &meter,
         );
         if !verdict.consistent {
@@ -987,7 +1010,7 @@ pub(super) fn classify_with_consistency(
                 let asked_names: Vec<&str> = decided_for.iter().map(|name| name.as_str()).collect();
                 let entailed_key =
                     super::decision_cache::digest(&[&piece.key, class, &asked_names.join("\u{1}")]);
-                let entailed: Vec<&String> = match super::decision_cache::entailed(&entailed_key) {
+                let entailed: Vec<&String> = match meter.cache.entailed(&entailed_key) {
                     Some((names, steps)) => {
                         meter.replay(steps);
                         decided_for
@@ -1012,7 +1035,7 @@ pub(super) fn classify_with_consistency(
                             &mut entailed,
                         );
                         if !meter.exhausted.get() {
-                            super::decision_cache::store_entailed(
+                            meter.cache.store_entailed(
                                 entailed_key,
                                 entailed.iter().map(|name| (*name).clone()).collect(),
                                 meter.steps() - before,
@@ -1114,22 +1137,22 @@ mod tests {
             .unwrap()
         };
         let clean = ttl("ex:A rdfs:subClassOf ex:B . ex:x a ex:A .");
-        assert_eq!(check_pack_ontology(&clean, 10_000), Ok(()));
+        assert_eq!(super::super::check_pack_ontology(&clean, 10_000), Ok(()));
 
         let unsat = ttl("ex:A rdfs:subClassOf ex:B, ex:C . ex:B owl:disjointWith ex:C .");
         assert_eq!(
-            check_pack_ontology(&unsat, 10_000),
+            super::super::check_pack_ontology(&unsat, 10_000),
             Err(BoundedCheckRefusal::Inconsistent { witness: ind("A") })
         );
 
         let abox = ttl("ex:B owl:disjointWith ex:C . ex:y a ex:B, ex:C . ex:x a ex:B .");
         assert_eq!(
-            check_pack_ontology(&abox, 10_000),
+            super::super::check_pack_ontology(&abox, 10_000),
             Err(BoundedCheckRefusal::Inconsistent { witness: ind("y") })
         );
 
         assert_eq!(
-            check_pack_ontology(&clean, 1),
+            super::super::check_pack_ontology(&clean, 1),
             Err(BoundedCheckRefusal::BudgetExceeded { steps: 1 })
         );
     }
@@ -1144,7 +1167,7 @@ mod tests {
         assert!(explicit_subclass_pairs_exceed(&chain, 209));
         assert!(!explicit_subclass_pairs_exceed(&chain, 210));
         assert_eq!(
-            check_pack_ontology(&chain, 209),
+            super::super::check_pack_ontology(&chain, 209),
             Err(BoundedCheckRefusal::BudgetExceeded { steps: 209 })
         );
 
@@ -1235,10 +1258,11 @@ mod tests {
             ont.abox_types
                 .push((ind(&format!("i{i}")), atom(&format!("P{i}"))));
         }
-        let exhausted = is_consistent_within(&ont, DerivationBudget::new(3)).unwrap_err();
+        let exhausted =
+            super::super::is_consistent_within(&ont, DerivationBudget::new(3)).unwrap_err();
         assert_eq!(exhausted, BudgetExhausted { max_steps: 3 });
         assert_eq!(
-            is_consistent_within(&ont, DerivationBudget::new(1_000_000)),
+            super::super::is_consistent_within(&ont, DerivationBudget::new(1_000_000)),
             Ok(true)
         );
     }

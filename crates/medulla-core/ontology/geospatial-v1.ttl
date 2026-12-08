@@ -1,0 +1,256 @@
+@prefix : <https://knuckles-team.github.io/ontology/core#> .
+@prefix bfo: <http://purl.obolibrary.org/obo/BFO_> .
+@prefix geo: <http://www.w3.org/2003/01/geo/wgs84_pos#> .
+@prefix sosa: <http://www.w3.org/ns/sosa/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+# Geospatial world model — the real-world rollup module (spec MEDULLA-GEOSPATIAL).
+#
+# A THIN native TBox under the core BFO layer for the real world as seen through
+# public live sources: aircraft, vessels, space objects, ground stations, public
+# cameras, airports, corridors, airspace and bundled static infrastructure; the
+# motion record of those assets (:Fix, :Track, :Prediction, :ForecastCone,
+# :CoverageVolume); and the geospatial event classes (:EarthquakeEvent,
+# :WildfireEvent, :SpaceLaunchEvent, :CycloneAdvisoryEvent) that the generic
+# :Event does not name. Every geospatial connector maps its streams onto these
+# classes (or onto the environment/life/nutrition classes for weather, wildlife
+# and observations they already own) through the connector's `ontology_class`
+# hints — never by declaring a second copy of a domain class here.
+#
+# Space is WGS84 (EPSG:4326): :geoLatitude/:geoLongitude/:geoAltitudeMetres map
+# to the W3C Basic Geo vocabulary (wgs84_pos) and :Fix maps to a SOSA
+# Observation. This is EARTH space, not the city space of worldview-v1
+# (MEDULLA-WORLD-VIEW): that module owns the ecosystem's own x/z city layout
+# (District, Building, Room, Street, CityPresence); this module owns latitude,
+# longitude and altitude. The two never declare the same local name, and neither
+# re-declares a property of the other.
+#
+# Ownership boundaries: weather systems and weather observations stay in
+# environment-v1 (:WeatherSystem, :WeatherEvent); organisms and observations of
+# them stay in life-v1; the geopolitical :Region/:Country stay where they are
+# declared. This module adds only what no existing module names: the motion and
+# orbit record of vehicles and space objects, public observation cameras and
+# their coverage, real-world places of movement (airport, corridor, airspace),
+# the bundled static infrastructure of the public grid, and the seismic,
+# wildfire, launch and storm-advisory events.
+#
+# Ethics boundary (mirrors the source projects' line): this module models
+# EVENTS, ASSETS, INFRASTRUCTURE and SYSTEMS. It declares no class and no
+# property that tracks a natural person; :Person never appears as a domain or
+# range here. People are not a query type of the geospatial world model.
+
+<https://knuckles-team.github.io/ontology/geospatial> a owl:Ontology ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/geospatial/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Geospatial World Model"@en ;
+    rdfs:comment "The real-world geospatial vocabulary: vehicles and space objects, public cameras and their coverage, places of movement, bundled static infrastructure, the WGS84 fix/track/prediction record and the seismic, wildfire, launch and storm-advisory events; BFO-placed, mapped to WGS84 and SOSA, and the rollup target every geospatial connector maps onto."@en .
+
+# ── Assets of movement and observation ───────────────────────────────────────────
+
+:Aircraft a owl:Class ;
+    rdfs:label "Aircraft"@en ;
+    rdfs:comment "A machine that flies through the atmosphere, tracked from live transponder feeds. Carries its :registeredMark (tail number or registration), its :operatedBy carrier and its :hasTrack of :Fix positions. skos mapping to Wikidata aircraft."@en ;
+    rdfs:subClassOf bfo:0000004 ;
+    skos:closeMatch <http://www.wikidata.org/entity/Q11173> .
+
+:Vessel a owl:Class ;
+    rdfs:label "Vessel"@en ;
+    rdfs:comment "A marine craft tracked from AIS shore-network feeds. Carries its :registeredMark (MMSI, with IMO as a secondary mark), its :operatedBy operator and its :hasTrack of :Fix positions."@en ;
+    rdfs:subClassOf bfo:0000004 .
+
+:SpaceObject a owl:Class ;
+    rdfs:label "Space Object"@en ;
+    rdfs:comment "An object in orbit — a satellite, a space station, a rocket body, catalogued debris. Tracked from element sets propagated natively; its :registeredMark is the catalog object name or NORAD id, its :operatedBy is the owning operator or agency."@en ;
+    rdfs:subClassOf bfo:0000004 .
+
+:GroundStation a owl:Class ;
+    rdfs:label "Ground Station"@en ;
+    rdfs:comment "A fixed earth-side station serving space objects — a telemetry, tracking or command site, or a satellite internet ground terminal."@en ;
+    rdfs:subClassOf bfo:0000004 .
+
+:Camera a owl:Class ;
+    rdfs:label "Camera"@en ;
+    rdfs:comment "A public observation camera — a traffic or city camera published by a public authority. Its reach is a :CoverageVolume estimate; its frames and catalog are source data, never asserted facts about people. The camera poses of coarse-estimate sources are flagged :estimateKind estimated."@en ;
+    rdfs:subClassOf bfo:0000004 .
+
+:Datacenter a owl:Class ;
+    rdfs:label "Datacenter"@en ;
+    rdfs:comment "A bundled static-infrastructure site: a building-scale computing facility. Bundled catalog facts, refreshed on source cadence, each carrying its :sourceRef and license terms."@en ;
+    rdfs:subClassOf bfo:0000004 .
+
+:Dam a owl:Class ;
+    rdfs:label "Dam"@en ;
+    rdfs:comment "A bundled static-infrastructure site: a barrier holding back a water body."@en ;
+    rdfs:subClassOf bfo:0000004 .
+
+:SubmarineCable a owl:Class ;
+    rdfs:label "Submarine Cable"@en ;
+    rdfs:comment "A bundled static-infrastructure line: a submarine telecommunications cable, with its landing points as :Place facts."@en ;
+    rdfs:subClassOf bfo:0000004 .
+
+# ── Places of movement ──────────────────────────────────────────────────────────
+
+:Airport a owl:Class ;
+    rdfs:label "Airport"@en ;
+    rdfs:comment "An airport or airfield — a :Place of movement with ICAO/IATA identifiers carried as source literals. Aircraft :basedAt an airport; flights :occurredAt or :occurredIn its airspace."@en ;
+    rdfs:subClassOf :Place .
+
+:Corridor a owl:Class ;
+    rdfs:label "Corridor"@en ;
+    rdfs:comment "A linear place of movement — an airway, a shipping lane, a rail corridor, a named route. A :Track may follow a :Corridor."@en ;
+    rdfs:subClassOf :Place .
+
+:Airspace a owl:Class ;
+    rdfs:label "Airspace"@en ;
+    rdfs:comment "A defined volume of sky above a region — controlled airspace, a special-use area, a flight-information region. Published boundaries are source facts with their own license terms."@en ;
+    rdfs:subClassOf :Place .
+
+# ── The motion record ────────────────────────────────────────────────────────────
+
+:Fix a owl:Class ;
+    rdfs:label "Fix"@en ;
+    rdfs:comment "One observed position of one asset at one time, from one source: WGS84 coordinates, an optional instantaneous state (course, speed), the :observedAt time the source reports, and the source itself. A SOSA-style sampled Observation; consecutive :Fix of one asset form its :Track. Raw fixes live in a configurable window; derived aggregates outlive the window (MEDULLA-GEOSPATIAL-R005)."@en ;
+    rdfs:subClassOf :Observation ;
+    skos:closeMatch sosa:Observation .
+
+:Track a owl:Class ;
+    rdfs:label "Track"@en ;
+    rdfs:comment "The ordered record of one asset's :Fix over time — its trail. An information artifact (BFO:GenericallyDependentContinuant) that depends on the asset it records; the sequence order is :fixSequence, never arrival order. Dead-reckoned gaps are stored as :estimateKind estimated fixes, never as observed ones."@en ;
+    rdfs:subClassOf bfo:0000031 .
+
+:Prediction a owl:Class ;
+    rdfs:label "Prediction"@en ;
+    rdfs:comment "A propagated or forecast position of an asset — an SGP4-propagated satellite position, a forecast cyclone point, a projected aircraft position. Recorded as a bi-temporal fact under the engine's :TemporalFact pattern (event time and transaction time), with the method that produced it named; a prediction is a claim, kept distinct from the :Fix record."@en ;
+    rdfs:subClassOf bfo:0000031 .
+
+:ForecastCone a owl:Class ;
+    rdfs:label "Forecast Cone"@en ;
+    rdfs:comment "The probabilistic track cone of a storm advisory: the area swept by the forecast center positions over the advisory horizon. A :Prediction shaped as a region, issued by the warning center as :operatedBy."@en ;
+    rdfs:subClassOf :Prediction .
+
+:CoverageVolume a owl:Class ;
+    rdfs:label "Coverage Volume"@en ;
+    rdfs:comment "The estimated reach of a :Camera or sensor — a viewshed volume or coverage region. Always :estimateKind estimated for coarse-estimate sources, with the estimate method named; the geometry is computed natively from the camera's declared pose (MEDULLA-GEOSPATIAL domain maths stay in the engine)."@en ;
+    rdfs:subClassOf bfo:0000031 .
+
+# ── Geospatial events ────────────────────────────────────────────────────────────
+
+:EarthquakeEvent a owl:Class ;
+    rdfs:label "Earthquake Event"@en ;
+    rdfs:comment "A seismic event as reported by a geological survey feed: magnitude (:eventMagnitude), depth and origin time, with the epicenter as its :occurredAt :Place. Distinct from a :WeatherEvent, which environment-v1 owns."@en ;
+    rdfs:subClassOf :Event .
+
+:WildfireEvent a owl:Class ;
+    rdfs:label "Wildfire Event"@en ;
+    rdfs:comment "An active fire or wildfire from a thermal-analysis feed, with its incident page as a linked source fact. Perimeters are :estimateKind estimated polygons where the source says so."@en ;
+    rdfs:subClassOf :Event .
+
+:SpaceLaunchEvent a owl:Class ;
+    rdfs:label "Space Launch Event"@en ;
+    rdfs:comment "A launch from a spaceport feed: the launch event with its vehicle, pad and target orbit as source facts."@en ;
+    rdfs:subClassOf :Event .
+
+:CycloneAdvisoryEvent a owl:Class ;
+    rdfs:label "Cyclone Advisory Event"@en ;
+    rdfs:comment "One issued storm advisory from a warning center — position, intensity, forecast track points and the :ForecastCone. The storm system itself is environment-v1's :WeatherSystem; this class records the advisory, not the system."@en ;
+    rdfs:subClassOf :Event .
+
+# ── Coordinates and motion properties ────────────────────────────────────────────
+
+:geoLatitude a owl:DatatypeProperty ;
+    rdfs:label "geo latitude"@en ;
+    rdfs:comment "WGS84 latitude in decimal degrees (-90..90) of a :Fix. Distinct from worldview-v1's city :positionX; this is Earth space."@en ;
+    rdfs:domain :Fix ;
+    rdfs:range xsd:decimal ;
+    skos:exactMatch geo:lat .
+
+:geoLongitude a owl:DatatypeProperty ;
+    rdfs:label "geo longitude"@en ;
+    rdfs:comment "WGS84 longitude in decimal degrees (-180..180) of a :Fix."@en ;
+    rdfs:domain :Fix ;
+    rdfs:range xsd:decimal ;
+    skos:exactMatch geo:long .
+
+:geoAltitudeMetres a owl:DatatypeProperty ;
+    rdfs:label "geo altitude metres"@en ;
+    rdfs:comment "Altitude above the reference surface in metres (the source names the datum: barometric, geometric or above-ground) of a :Fix."@en ;
+    rdfs:domain :Fix ;
+    rdfs:range xsd:decimal ;
+    skos:exactMatch geo:alt .
+
+:courseOverGround a owl:DatatypeProperty ;
+    rdfs:label "course over ground"@en ;
+    rdfs:comment "The direction of motion in degrees (0..360, true north) reported with a :Fix."@en ;
+    rdfs:domain :Fix ;
+    rdfs:range xsd:decimal .
+
+:speedOverGround a owl:DatatypeProperty ;
+    rdfs:label "speed over ground"@en ;
+    rdfs:comment "The speed of motion in the unit the source names (metres per second, knots) reported with a :Fix."@en ;
+    rdfs:domain :Fix ;
+    rdfs:range xsd:decimal .
+
+:fixSequence a owl:DatatypeProperty ;
+    rdfs:label "fix sequence"@en ;
+    rdfs:comment "The position of a :Fix in its :Track's order — the track's own sequence, never ingestion arrival order."@en ;
+    rdfs:domain :Fix ;
+    rdfs:range xsd:integer .
+
+:hasTrack a owl:ObjectProperty ;
+    rdfs:label "has track"@en ;
+    rdfs:comment "Links an asset to its :Track of :Fix positions."@en ;
+    rdfs:domain bfo:0000004 ;
+    rdfs:range :Track .
+
+:hasFix a owl:ObjectProperty ;
+    rdfs:label "has fix"@en ;
+    rdfs:comment "Links a :Track to one of its ordered :Fix."@en ;
+    rdfs:domain :Track ;
+    rdfs:range :Fix .
+
+:predictedFor a owl:ObjectProperty ;
+    rdfs:label "predicted for"@en ;
+    rdfs:comment "Links a :Prediction to the asset or event center it forecasts."@en ;
+    rdfs:domain :Prediction ;
+    rdfs:range bfo:0000001 .
+
+:ofCamera a owl:ObjectProperty ;
+    rdfs:label "of camera"@en ;
+    rdfs:comment "Links a :CoverageVolume to the :Camera whose reach it estimates."@en ;
+    rdfs:domain :CoverageVolume ;
+    rdfs:range :Camera .
+
+:registeredMark a owl:DatatypeProperty ;
+    rdfs:label "registered mark"@en ;
+    rdfs:comment "The catalog mark of an asset: an aircraft tail number or registration, a vessel MMSI (IMO carried as a secondary mark), a space-object catalog name or NORAD id. One mark per asset per source; the source names which mark it is."@en ;
+    rdfs:domain bfo:0000004 ;
+    rdfs:range xsd:string .
+
+:operatedBy a owl:ObjectProperty ;
+    rdfs:label "operated by"@en ;
+    rdfs:comment "Links an asset, a coverage estimate or an advisory to the organization that operates, owns or issues it — a carrier, an agency, a warning center. Aligned to :createdBy for assets; organizations stay :Organization facts, never :Person individuals."@en ;
+    rdfs:domain bfo:0000004 ;
+    rdfs:range bfo:0000001 .
+
+:basedAt a owl:ObjectProperty ;
+    rdfs:label "based at"@en ;
+    rdfs:comment "Links an asset to the :Place it is based at or calls at — an airport, a home port, a ground station site."@en ;
+    rdfs:domain bfo:0000004 ;
+    rdfs:range :Place .
+
+:eventMagnitude a owl:DatatypeProperty ;
+    rdfs:label "event magnitude"@en ;
+    rdfs:comment "The magnitude or intensity value a geospatial :Event reports, in the scale the source names (moment magnitude, alert level, category). The scale is a source literal, never asserted here."@en ;
+    rdfs:domain :Event ;
+    rdfs:range xsd:decimal .
+
+:estimateKind a owl:DatatypeProperty ;
+    rdfs:label "estimate kind"@en ;
+    rdfs:comment "How a fact came to be held: \"observed\" (a source reported it), \"estimated\" (a coarse-estimate source or a derived geometry, with the method named) or \"derived\" (computed from other stored facts). The honesty flag every geospatial envelope serves; observed facts are never relabelled estimated, and estimated facts are never served as observed (MEDULLA-GEOSPATIAL-R002)."@en ;
+    rdfs:domain bfo:0000001 ;
+    rdfs:range xsd:string .

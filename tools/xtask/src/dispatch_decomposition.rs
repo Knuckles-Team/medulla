@@ -624,14 +624,20 @@ mod tests {
 
     #[test]
     fn graph_router_call_removal_fails_closed() {
+        // spec: MEDULLA-CONTRACT-R007
         let mut parts = parts();
         let target = "crates/medulla-server-graph/src/dispatch/graph_pipeline/graph_dispatch.rs";
-        let text = parts[target].replacen(
-            "route_graph_op_method(routing, method).await",
-            "removed_route_graph_op_method(routing, method).await",
-            1,
-        );
+        // The post-split call site wraps the call in `hop(|| ...)`, so the call
+        // expression is `route_graph_op_method(routing, method)` inside
+        // `match hop(|| ...).await {`. The anchor is the current call shape: a
+        // fixture that matches nothing mutates nothing and the gate wrongly
+        // returns Ok, proving no coverage. The assert below keeps that rot loud.
+        let call = "route_graph_op_method(routing, method)";
+        assert!(parts[target].contains(call), "fixture target absent");
+        let text =
+            parts[target].replacen(call, "removed_route_graph_op_method(routing, method)", 1);
         parts.insert(target.to_string(), text);
+        // spec: MEDULLA-CONTRACT-R007
         assert!(check_inventory(&parts)
             .unwrap_err()
             .contains("route_graph_op_method call missing"));
@@ -666,14 +672,21 @@ mod tests {
 
     #[test]
     fn post_lock_router_order_swap_fails_closed() {
+        // spec: MEDULLA-CONTRACT-R017
         let root = workspace_root();
         let mut parts = parts();
+        // Each post-lock router is wrapped in `hop(|| ...)`; the order the gate
+        // guards is the order of the inner calls (change envelopes, then native
+        // stores, then authority surfaces). The anchors are the current call
+        // shapes; `swapped` fails loudly when a fixture matches nothing, so the
+        // mutation can never silently become a no-op.
         let text = swapped(
             &parts[NATIVE_ROUTES],
-            "route_change_envelope_ops(ctx, method).await",
-            "route_native_store_ops(ctx, method).await",
+            "route_change_envelope_ops(ctx, method)",
+            "route_native_store_ops(ctx, method)",
         );
         parts.insert(NATIVE_ROUTES.to_string(), text);
+        // spec: MEDULLA-CONTRACT-R017
         assert!(check_routing_and_coalescing(&root, &parts)
             .unwrap_err()
             .contains("post-lock graph router order changed"));

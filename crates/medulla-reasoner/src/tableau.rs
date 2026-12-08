@@ -64,17 +64,18 @@ use crate::owl::{disjoint, iri, parse_rdf_list, parse_rdf_list_mapped, term_key,
 mod abox;
 mod absorption;
 mod decision_cache;
+mod engine;
 mod module;
 mod search;
 mod store;
 mod terminology;
-pub use abox::{
-    abox_consistency_within, check_pack_ontology, inconsistency_witness_within,
-    is_consistent_within, BoundedCheckRefusal,
-};
+pub use abox::BoundedCheckRefusal;
 use abox::{classify_instances_for, classify_with_consistency};
 use absorption::{build_tbox, deterministic_consequences, Tbox};
-pub use decision_cache::set_decision_cache_capacity;
+pub use engine::{
+    abox_consistency_within, check_pack_ontology, inconsistency_witness_within,
+    is_consistent_within, CoreBuilds, ReasonerConfig, TableauReasoner,
+};
 pub use terminology::reason_dl_terminology;
 
 // ── OWL / RDF(S) vocabulary IRIs used by the DL parser ───────────────────────
@@ -1343,7 +1344,7 @@ fn concept_sat(ont: &DlOntology, extra: Vec<Dl>) -> bool {
 /// same/different constraints). With an empty ABox it probes a single anonymous `⊤`
 /// node (detects a globally-unsatisfiable TBox). `true` ⇒ consistent.
 pub fn is_consistent(ont: &DlOntology) -> bool {
-    abox::consistent_with(ont, &Rc::default())
+    TableauReasoner::process().is_consistent(ont)
 }
 
 /// **Concept subsumption** (CONCEPT:MEDULLA-KG.ontology.concept-2): does `sub ⊑ sup` hold w.r.t. the TBox?
@@ -1374,7 +1375,7 @@ pub fn is_instance(ont: &DlOntology, ind: &str, class: &str) -> bool {
 /// A ⊑ B }` for every named class `A` (reflexive, includes `owl:Thing`, and
 /// `owl:Nothing` for an unsatisfiable class). O(n²) subsumption tests over the signature.
 pub fn classify_dl(ont: &DlOntology) -> BTreeMap<String, BTreeSet<String>> {
-    classify_among(ont, &ont.classes)
+    classify_among(&module::ModuleIndex::build(ont), &ont.classes)
 }
 
 /// The subsumers of each class in `classes` among `classes` (reflexive, with `owl:Thing`
@@ -1385,10 +1386,9 @@ pub fn classify_dl(ont: &DlOntology) -> BTreeMap<String, BTreeSet<String>> {
 /// the module's signature ([`module`]), so only those candidates are tested, on the
 /// module rather than on the whole TBox.
 fn classify_among(
-    ont: &DlOntology,
+    index: &module::ModuleIndex,
     classes: &BTreeSet<String>,
 ) -> BTreeMap<String, BTreeSet<String>> {
-    let index = module::ModuleIndex::build(ont);
     let thing = iri(OWL_THING);
     let nothing = iri(OWL_NOTHING);
     let mut out = BTreeMap::new();
@@ -1471,8 +1471,11 @@ fn tableau_instance_targets(ont: &DlOntology) -> BTreeSet<String> {
     targets
 }
 
-fn classify_relevant_dl(ont: &DlOntology) -> BTreeMap<String, BTreeSet<String>> {
-    classify_among(ont, &tableau_relevant_classes(ont))
+fn classify_relevant_dl(
+    ont: &DlOntology,
+    index: &module::ModuleIndex,
+) -> BTreeMap<String, BTreeSet<String>> {
+    classify_among(index, &tableau_relevant_classes(ont))
 }
 
 // ── The engine picker: EL⁺/RL fast path vs. tableau ──────────────────────────
@@ -1542,22 +1545,25 @@ pub(crate) fn needs_tableau(triples: &[Triple]) -> bool {
 /// [`crate::owl`]. Correctness-preserving: both engines agree on the EL/RL fragment, and
 /// the tableau is complete on the rest.
 pub fn reason_dl(triples: &[Triple]) -> DlReasoningResult {
-    if needs_tableau(triples) {
-        reason_hybrid_ontology(triples, parse_dl_ontology(triples))
-    } else {
-        reason_el_rl_ontology(triples)
-    }
+    TableauReasoner::process().reason_dl(triples)
 }
 
-fn reason_hybrid_ontology(triples: &[Triple], ontology: DlOntology) -> DlReasoningResult {
+fn reason_hybrid_ontology(
+    cache: &std::sync::Arc<decision_cache::DecisionCache>,
+    triples: &[Triple],
+    ontology: &DlOntology,
+    index: &module::ModuleIndex,
+    prepared: &abox::Prepared,
+) -> DlReasoningResult {
     // Mixed ontologies must retain every EL/RL consequence. Running only the tableau
     // would discard inverse/symmetric/property-chain semantics that it does not implement.
     let mut rl = crate::owl::Reasoner::from_triples(triples);
     let rl = rl.classify();
     let mut subsumers = rl.subsumers;
-    merge_relevant_dl_subsumers(&mut subsumers, classify_relevant_dl(&ontology));
-    let targets = tableau_instance_targets(&ontology);
-    let (instances, tableau_consistent) = classify_with_consistency(&ontology, &targets);
+    merge_relevant_dl_subsumers(&mut subsumers, classify_relevant_dl(ontology, index));
+    let targets = tableau_instance_targets(ontology);
+    let (instances, tableau_consistent) =
+        classify_with_consistency(ontology, &targets, cache, prepared);
     let consistent = rl.consistent && tableau_consistent;
     DlReasoningResult {
         engine: DlEngine::Hybrid,

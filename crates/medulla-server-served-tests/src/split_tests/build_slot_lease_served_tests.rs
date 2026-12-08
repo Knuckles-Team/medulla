@@ -142,6 +142,9 @@ async fn two_lanes_one_slot_queue_grant_and_expire_in_order() {
         served.register_writer(principal).await;
     }
     served.register_reader("reader").await;
+    // The harness registers a reader without grants; the status reads below need the
+    // graph's Read grant, which the harness now provisions explicitly.
+    served.grant_graph_read("reader").await;
     // The operator registers the host's pool: two slots, one reserved.
     let cell = CapacityCell {
         cell_id: CELL.to_string(),

@@ -4030,6 +4030,8 @@ components:
       - "tests/test_finance_pine_companion.py"
       - "tests/test_finance_signal_models.py"
       - "tests/test_fleet_catalog_client.py"
+      - "tests/test_geospatial_ontology.py"
+      - "tests/test_geospatial_shapes.py"
       - "tests/test_wire_mirror_state_words.py"
       - "tests/test_wire_mirror_control_lease_status.py"
       - "tests/test_generated_connector_pack_catalog.py"

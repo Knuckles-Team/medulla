@@ -8,7 +8,9 @@
 //! Pull request mode (the default) keeps a pull request to what it changed, with each package's
 //! default features: clippy and nextest run on the packages that own a changed file, and the
 //! packages that depend on one of those directly (normal, dev or build edge) are compile-checked
-//! only, marked `{checkonly}`; the root facade is left to main. A change
+//! only, marked `{checkonly}`; the root facade is left to main. A package whose entire code and
+//! test surface sits behind non-default features ([`PR_FEATURE_PACKAGES`]) instead gets the
+//! feature profile that compiles it, so its run is not empty. A change
 //! to a workspace-wide input (`Cargo.lock`, the root manifest, the toolchain or `.cargo/`) is one
 //! compile check of the whole workspace. The deeper checks run on main and nightly.
 //!
@@ -57,6 +59,12 @@ const SERIAL_PACKAGES: [&str; 1] = ["medulla-storage"];
 /// Tested only by their own job, as in the main workspace sweep: medulla-tts-piper needs a real
 /// onnxruntime under --all-features (job `tts-piper-inference`).
 const OWN_JOB_PACKAGES: [&str; 1] = ["medulla-tts-piper"];
+/// Packages whose entire code and test surface sits behind non-default features: with default
+/// features the lib compiles to an empty crate, a default-feature nextest run discovers zero
+/// tests, and nextest refuses the empty run (`error: no tests to run`). PR mode gives them the
+/// feature profile that compiles their code and tests — the closure the facade's `full` already
+/// builds on CI, minus the optional heavy backends (medulla-reasoner's `gpu-cuda` pulls cudarc).
+const PR_FEATURE_PACKAGES: [(&str, &str); 1] = [("medulla-reasoner", "--features owl-dl")];
 
 pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let list = args.iter().any(|a| a == "--list");
@@ -391,7 +399,9 @@ pub fn pyo3_features(packages: &[&str]) -> String {
 
 /// Pull request runs: each package with its default features, in as few invocations as
 /// possible, so clippy, nextest and the dependents' check share one compiled graph. The full
-/// feature profiles of [`commands`] run on main and nightly. The root facade is left out of a
+/// feature profiles of [`commands`] run on main and nightly, and the packages of
+/// [`PR_FEATURE_PACKAGES`] get their feature profile on their own line, because a
+/// default-feature run of one of them discovers zero tests. The root facade is left out of a
 /// pull request's dependents (it depends on nearly everything); it is checked when its own
 /// sources change and on every push to main.
 pub fn pr_commands(selected: &[String]) -> Vec<String> {
@@ -410,11 +420,18 @@ pub fn pr_commands(selected: &[String]) -> Vec<String> {
     let parallel: Vec<&str> = selected
         .iter()
         .copied()
-        .filter(|n| !SERIAL_PACKAGES.contains(n))
+        .filter(|n| {
+            !SERIAL_PACKAGES.contains(n) && !PR_FEATURE_PACKAGES.iter().any(|(p, _)| p == n)
+        })
         .collect();
     let mut runs = Vec::new();
     if !parallel.is_empty() {
         runs.push(format!("{{tool}} {}", flags(&parallel)));
+    }
+    for (name, profile) in PR_FEATURE_PACKAGES {
+        if selected.contains(&name) {
+            runs.push(format!("{{tool}} -p {name} {profile}"));
+        }
     }
     for name in selected.iter().filter(|n| SERIAL_PACKAGES.contains(n)) {
         runs.push(format!("{{tool}} -p {name} {{serial}}"));
@@ -620,6 +637,32 @@ mod tests {
             ]
         );
         assert!(pr_commands(&[]).is_empty());
+    }
+
+    // spec: MEDULLA-CONTRACT-R053.7
+    #[test]
+    fn pr_mode_gives_an_all_features_gated_package_its_feature_profile() {
+        // medulla-reasoner's lib is empty and every one of its tests sits behind a non-default
+        // feature, so a default-feature nextest run discovers zero tests and nextest refuses the
+        // empty run ("no tests to run"). The pull-request leg must carry the profile that
+        // compiles the crate's code and tests instead, on its own line.
+        let selected: Vec<String> = ["medulla-reasoner", "medulla-types"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(
+            pr_commands(&selected),
+            [
+                "{tool} -p medulla-types".to_string(),
+                "{tool} -p medulla-reasoner --features owl-dl".to_string(),
+            ]
+        );
+        // alone it is still one line, with the profile
+        let only = vec!["medulla-reasoner".to_string()];
+        assert_eq!(
+            pr_commands(&only),
+            ["{tool} -p medulla-reasoner --features owl-dl".to_string()]
+        );
     }
 
     #[test]

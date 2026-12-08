@@ -1,0 +1,64 @@
+# MEDULLA-GEOSPATIAL test spec
+
+Governing spec: [spec.md](spec.md).
+
+## Positive tests
+
+- `tests/test_geospatial_ontology.py::test_module_is_registered_in_the_catalog`
+  — the module file and its shapes ship, the catalog loads the module, and
+  the module map resolves the IRI. Bound: `MEDULLA-GEOSPATIAL-R001`.
+- `tests/test_geospatial_ontology.py::test_every_class_exists_with_a_label_and_comment`
+  — all twenty classes are declared with a label and a comment. Bound:
+  `MEDULLA-GEOSPATIAL-R001`.
+- `tests/test_geospatial_ontology.py::test_classes_are_placed_under_the_core_hierarchy`
+  — every class carries its asserted core or BFO parent. Bound:
+  `MEDULLA-GEOSPATIAL-R001`.
+- `tests/test_geospatial_ontology.py::test_coordinates_map_to_wgs84_and_observations_to_sosa`
+  — the coordinate properties exact-match WGS84; `Fix` close-matches
+  `sosa:Observation`. Bound: `MEDULLA-GEOSPATIAL-R001`.
+- `tests/test_geospatial_ontology.py::test_property_domains_and_ranges_hold`
+  — every property carries its asserted domain and range. Bound:
+  `MEDULLA-GEOSPATIAL-R001`.
+- `tests/test_geospatial_ontology.py::test_no_parallel_city_or_weather_model`
+  — the module re-declares neither city nor weather classes, and `District`
+  and `WeatherEvent` keep exactly one declaring module each. Bound:
+  `MEDULLA-GEOSPATIAL-R001`.
+- `tests/test_geospatial_ontology.py::test_the_module_never_tracks_a_person`
+  — no class subclasses `:Person`, and no property has `:Person` as domain
+  or range. Bound: `MEDULLA-GEOSPATIAL-R001`.
+- `tests/test_geospatial_shapes.py::test_shapes_target_the_geospatial_classes`
+  — every targeted class is a geospatial class; the six record classes are
+  targeted. Bound: `MEDULLA-GEOSPATIAL-R002`.
+- `tests/test_geospatial_shapes.py::test_a_fix_shape_requires_its_coordinates_and_time`
+  — the fix shape's required paths are `geoLatitude`, `geoLongitude` and
+  `observedAt`. Bound: `MEDULLA-GEOSPATIAL-R002`.
+- `tests/test_geospatial_shapes.py::test_estimate_flag_is_shape_checked_with_three_kinds`
+  — `estimateKind` is targeted and allows exactly `observed`, `estimated`,
+  `derived`. Bound: `MEDULLA-GEOSPATIAL-R002`.
+
+## Negative and boundary cases
+
+- A class name colliding with an existing core local name is refused by the
+  core-closed gate at load time (`test_no_local_name_repeats_across_core_namespaces`).
+- A class that reaches no `bfo:0000001` through core classes is refused by
+  the core-closed gate (`test_every_core_class_reaches_the_root`).
+- A fix shape-valid without `estimateKind` on an estimated geometry is
+  refused by the coverage-volume shape.
+- An empty track (zero fixes in a window) is valid and derives empty, not
+  an error (R005 edge case).
+
+## Planned engine tests (rows R003–R005)
+
+- `tests/test_geospatial_served.py::test_spatial_query_serves_the_world_and_refuses_unknown_tenants`
+  (planned) — seeded world answers bbox, proximity, track and rollup reads
+  with the full envelope; as-of replay returns the recorded state; unknown
+  tenant, unknown layer and out-of-window reads refuse with typed reasons;
+  no write on read. Bound: `MEDULLA-GEOSPATIAL-R003`.
+- `tests/test_geospatial_resolution.py::test_two_feeds_resolve_to_one_identity_and_conflicts_refuse`
+  (planned) — two feeds for one mark resolve to one identity with two
+  evidence records; a conflicting mark refuses naming both claims. Bound:
+  `MEDULLA-GEOSPATIAL-R004`.
+- `tests/test_geospatial_retention.py::test_window_roll_keeps_derived_aggregates`
+  (planned) — after a window roll, raw fixes outside the window are gone,
+  derived aggregates remain, and the window change is a stored fact with
+  its reason. Bound: `MEDULLA-GEOSPATIAL-R005`.

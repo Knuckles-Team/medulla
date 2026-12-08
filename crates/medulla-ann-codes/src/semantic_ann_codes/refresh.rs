@@ -351,14 +351,18 @@ impl SemanticCodeStore {
 }
 
 impl SemanticCodeStore {
-    /// Pin an unbuilt generation to the source revision observed at S1 admission
-    /// (MEDULLA-FEDERATED-QUERY-R756.2). A graph-sourced binding is authored before any of its
-    /// source exists, so its head names the revision of the authoring instant; the first
-    /// admission observes a newer epoch of the same authority. The replacement is the next
-    /// generation at that revision, installed as the head exactly as a refresh installs one,
-    /// but with no predecessor to supersede: the replaced generation is `Pending`, so it
-    /// has no progress, no pointer and no stage. A `Live` head is refreshed, never rebased.
-    pub(crate) fn rebase_pending_binding_operation(
+    /// Move the binding head to the next generation, pinned to the source revision observed at
+    /// S1 admission (MEDULLA-FEDERATED-QUERY-R756.2). A graph-sourced binding is authored before
+    /// any of its source exists, so its first head names the revision of the authoring instant and
+    /// the first admission observes a newer epoch of the same authority. A `Live` head moves the
+    /// same way when a later admission observes a newer epoch (the source changed after it was
+    /// indexed). The replacement is the next generation at the observed revision, installed as the
+    /// head exactly as a refresh installs one, but with no per-entity predecessor to supersede:
+    /// the new generation re-admits every entity of the source at the observed revision, so an
+    /// entity that existed and a new entity enter one generation the same way. The replaced
+    /// generation keeps serving through its active pointer until the replacement activates. A
+    /// head that is neither `Pending` nor `Live` is never rebased.
+    pub(crate) fn rebase_binding_operation(
         &self,
         expected_generation: u64,
         replacement: &SemanticBinding,
@@ -399,11 +403,16 @@ impl SemanticCodeStore {
         let current = self
             .read_binding()?
             .ok_or_else(|| refused("semantic rebase has no durable binding"))?;
-        if (current.generation, current.durable_state)
-            != (expected_generation, SemanticBindingState::Pending)
+        if current.generation != expected_generation
+            || !matches!(
+                current.durable_state,
+                SemanticBindingState::Pending
+                    | SemanticBindingState::Building
+                    | SemanticBindingState::Live
+            )
         {
             return Err(refused(
-                "semantic rebase requires the expected pending generation",
+                "semantic rebase requires the expected pending, building or live generation",
             ));
         }
         if replacement.durable_state != SemanticBindingState::Pending
