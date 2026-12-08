@@ -235,9 +235,11 @@ fn verify_payload(
         Ok(check) => check,
         Err(failure) => return Err(ProofPayloadFailure::from(failure)),
     };
-    // The claimed theorem-statement digest verifies against the SHA-256 of
-    // the statement the payload names.
-    if check.theorem_digest != theorem_digest(&payload.theorem_statement) {
+    // The claimed theorem-statement digest verifies against the SHA-256 the
+    // check bound: the backend binds the statement the payload names, so
+    // the claim and the bound digest are the two sides of one comparison —
+    // a payload claiming another statement's digest refuses here.
+    if payload.theorem_digest != check.theorem_digest {
         return Err(ProofPayloadFailure::Refusal(
             ProverRefusal::digest_mismatch(),
         ));
