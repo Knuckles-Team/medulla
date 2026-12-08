@@ -40,6 +40,13 @@ The request envelope and signed body are distinct. The codec canonicalizes only 
 
 Checked against `.specify/memory/constitution.md`: this plan waives no principle. A change that would is recorded under Complexity Tracking before it lands.
 
+### Amendments
+
+#### 2026-12-07: the idiom-conversion program joins the R063 family (wave-0)
+
+- The owner directed the investigation of the medulla ecosystem's state machines and their conversion to the typestate pattern, and more broadly adherence to type-driven correctness idioms — newtype, builder/typestate-builder, RAII/guard, marker types + `PhantomData`, sealed traits, extension traits — so invalid states are unrepresentable. The 2026-12 idiom census and the owner's approval of all five decision points file the program in this spec as `MEDULLA-CONTRACT-R062.6` (classification (c): typestate in-memory, enum-on-disk/wire, byte-identical), `MEDULLA-CONTRACT-R063.2` (policy: phantom markers on the `OwnerDomain` idiom with no macros and no distinct state structs; the enum-on-disk/wire boundary with a total tested mapping pair; the `compile_fail` doctest convention; the leaf-first wave order 0 to 6; newtype first) and `MEDULLA-CONTRACT-R063.2.1` to `.7` (the wave-1 newtype rows). No new spec directory is created; waves 2 to 6 file their rows when their wave starts.
+- Clarification, recorded without a constitution amendment: Article XXXI (#7) requires that tests cover every legal transition and the refusal of every illegal one; it does not require the refusal tests to be runtime tests. A `compile_fail` rustdoc doctest — the repository's existing convention, 8 sites today, zero `trybuild` — is a test (`cargo test --doc`) and satisfies the refusal half for a converted machine; the source-scanning refusal tests (`no_writer_sets_state_outside_apply`) are retired per machine as it converts. The org constitution is not amended.
+
 ## Project Structure
 
 Existing paths only: `crates/` (one crate per subsystem; owners in the architecture map under Phase 1), the root package `src/`, the Python package `medulla/`, `clients/go/`, `clients/js/`, `scripts/` and `.github/workflows/`.
