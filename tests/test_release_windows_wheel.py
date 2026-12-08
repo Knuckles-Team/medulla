@@ -1,9 +1,11 @@
-"""MEDULLA-CONTRACT-R070.1 and R070.3: every release ships a Windows wheel."""
+"""MEDULLA-CONTRACT-R070.1, R070.3 and R070.4: every release ships a complete set."""
 
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -40,15 +42,10 @@ def test_the_release_gate_refuses_a_publish_without_a_windows_wheel() -> None:
     with pytest.raises(ValueError, match="macos-aarch64"):
         recovery.check_wheel_set([LINUX_X86, LINUX_ARM, WINDOWS], require_macos=True)
 
-    # The workflow publish path names the same gate, before the source archive.
+    # The workflow publish path names the same gate before anything publishes;
+    # the source archive itself publishes in publish-sdist (R070.4).
     steps = WORKFLOW["jobs"]["verify-pypi"]["steps"]
-    names = [step.get("name", "") for step in steps]
-    gate = next(
-        i
-        for i, step in enumerate(steps)
-        if "xtask verify-release-wheels" in step.get("run", "")
-    )
-    assert gate < names.index("Publish the source distribution to PyPI")
+    assert any("xtask verify-release-wheels" in step.get("run", "") for step in steps)
     # The gate and the xtask module agree: macOS stays optional while its leg is.
     macos = next(
         leg
@@ -88,3 +85,93 @@ def test_the_wheel_smoke_step_asserts_the_version_and_the_windows_server_binary(
     assert "EXPECTED_VERSION" in script
     assert "medulla/_bin/medulla-server.exe" in script
     assert "*-windows-*" in script
+
+
+def _artifact_set(directory: Path) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts/check_release_artifact_set.py"),
+            str(directory),
+        ],
+        capture_output=True,
+    )
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R070.4")
+def test_the_release_set_guard_fails_when_a_platform_wheel_or_the_sdist_is_absent() -> (
+    None
+):
+    # The guard runs after the wheel matrix whatever the legs concluded: a
+    # failed leg skips every downstream check but cannot skip this one, and it
+    # runs on tags and dispatches alike (3.3.4/3.3.5 shipped partial sets).
+    guard = WORKFLOW["jobs"]["verify-release-set"]
+    assert guard["needs"] == ["build", "build-x86", "build-sdist"]
+    assert guard["if"].startswith("!cancelled()")
+    assert "workflow_dispatch" in guard["if"]
+    staged = [
+        step
+        for step in guard["steps"]
+        if step.get("uses", "").startswith("actions/download-artifact@")
+    ]
+    assert len(staged) == 2
+    assert all(step.get("continue-on-error") is True for step in staged)
+    gate = next(
+        step
+        for step in guard["steps"]
+        if "check_release_artifact_set.py" in step.get("run", "")
+    )
+    assert gate["run"] == "python scripts/check_release_artifact_set.py dist"
+
+    # The sdist publishes on its own chain, after the wheel producers, so one
+    # failed leg no longer withholds it — and never source-only-first.
+    sdist = WORKFLOW["jobs"]["publish-sdist"]
+    assert sdist["needs"] == ["build", "build-x86", "build-sdist"]
+    assert "github.event_name == 'push'" in sdist["if"]
+    published = next(
+        step
+        for step in sdist["steps"]
+        if step.get("uses") == "./.github/actions/publish-distribution"
+    )
+    assert published["with"]["pattern"] == "dist/*.tar.gz"
+    assert "publish-sdist" in WORKFLOW["jobs"]["verify-pypi"]["needs"]
+    assert not any(
+        step.get("uses") == "./.github/actions/publish-distribution"
+        for step in WORKFLOW["jobs"]["verify-pypi"]["steps"]
+    )
+
+    # The gate's own behaviour, run on the real script: known-bad inputs fail
+    # and name the gap; an empty universe fails; the complete set passes.
+    with tempfile.TemporaryDirectory() as directory:
+        dist = Path(directory) / "dist"
+        dist.mkdir()
+        for name in (LINUX_X86, LINUX_ARM, WINDOWS, MACOS):
+            (dist / name).write_bytes(b"wheel")
+        (dist / "medulla-3.3.6.tar.gz").write_bytes(b"sdist")
+        complete = _artifact_set(dist)
+        assert complete.returncode == 0, complete.stderr.decode()
+        assert "release artifact set complete" in complete.stdout.decode()
+        assert "checked 5 artifact(s)" in complete.stdout.decode()
+
+        (dist / WINDOWS).unlink()
+        refused = _artifact_set(dist)
+        assert refused.returncode != 0
+        error = refused.stderr.decode()
+        assert "RELEASE_WHEEL_SET_INCOMPLETE" in error
+        assert "windows-x86_64" in error
+
+        (dist / WINDOWS).write_bytes(b"wheel")
+        (dist / "medulla-3.3.6.tar.gz").unlink()
+        no_sdist = _artifact_set(dist)
+        assert no_sdist.returncode != 0
+        assert "no source archive" in no_sdist.stderr.decode()
+
+        empty = Path(directory) / "empty"
+        empty.mkdir()
+        blank = _artifact_set(empty)
+        assert blank.returncode != 0
+        assert "RELEASE_ARTIFACT_SET_EMPTY" in blank.stderr.decode()
+
+        gone = _artifact_set(Path(directory) / "absent")
+        assert gone.returncode != 0
+        assert "RELEASE_ARTIFACT_SET_EMPTY" in gone.stderr.decode()

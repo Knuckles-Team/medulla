@@ -53,7 +53,13 @@ class ReleasePublication(unittest.TestCase):
         self.assertEqual(jobs["publish-x86"]["needs"], "build-x86")
         self.assertEqual(
             jobs["verify-pypi"]["needs"],
-            ["build", "publish-x86", "build-sdist", "release-fixed-point"],
+            [
+                "build",
+                "publish-x86",
+                "build-sdist",
+                "release-fixed-point",
+                "publish-sdist",
+            ],
         )
 
     def test_source_archive_is_validated_before_upload(self):
@@ -89,8 +95,10 @@ class ReleasePublication(unittest.TestCase):
             for index, step in enumerate(steps)
             if "xtask sdist-completeness" in step.get("run", "")
         )
-        # The archive is validated in build-sdist; it is published last, by
-        # the verifier, once every required wheel exists.
+        # The archive is validated in build-sdist; it is published after every
+        # required wheel exists, by publish-sdist on the wheel producers'
+        # chain — not behind the fixed point whose skip left 3.3.4/3.3.5
+        # without an sdist, and never source-only-first.
         self.assertFalse(
             any(
                 step.get("uses") == "./.github/actions/publish-distribution"
@@ -100,9 +108,19 @@ class ReleasePublication(unittest.TestCase):
         self.assertLess(validate, len(steps))
         verify = self.workflow["jobs"]["verify-pypi"]
         self.assertIn("build-sdist", verify["needs"])
+        self.assertIn("publish-sdist", verify["needs"])
+        self.assertFalse(
+            any(
+                step.get("uses") == "./.github/actions/publish-distribution"
+                for step in verify["steps"]
+            )
+        )
+        publisher = self.workflow["jobs"]["publish-sdist"]
+        for needed in ("build", "build-x86", "build-sdist"):
+            self.assertIn(needed, publisher["needs"])
         publish = next(
             step
-            for step in verify["steps"]
+            for step in publisher["steps"]
             if step.get("uses") == "./.github/actions/publish-distribution"
         )
         self.assertEqual(publish["with"]["pattern"], "dist/*.tar.gz")
@@ -148,7 +166,7 @@ class ReleasePublication(unittest.TestCase):
 
     def _assert_publish_jobs_use_same_run_artifacts(self):
         jobs = self.workflow["jobs"]
-        for name in ("publish-x86", "verify-pypi"):
+        for name in ("publish-x86", "verify-pypi", "publish-sdist"):
             self.assertIn("github.event_name == 'push'", jobs[name]["if"])
             for step in jobs[name]["steps"]:
                 if step.get("uses", "").startswith("actions/download-artifact@"):

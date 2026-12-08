@@ -19,10 +19,18 @@ medulla_build_release_server() {
         return 0
     fi
     (
-        # The fat-LTO, one-codegen-unit link outgrows the hosted ARM64 Linux and
-        # macOS runners; those targets link with thin LTO and parallel codegen.
+        # The fat-LTO, one-codegen-unit link outgrows the hosted ARM64 Linux,
+        # macOS and Windows runners; those targets link with thin LTO and
+        # parallel codegen. EVIDENCED (MEDULLA-CONTRACT-R070.4): the nightly
+        # wheel-cache windows leg died at the fat-LTO link with "rustc-LLVM
+        # ERROR: out of memory" after about three hours (main CI run
+        # 47901908382, job 146916861561, exit 0xc000001d), and the v3.3.5
+        # release cancelled the same link at its cap, so 3.3.4 and 3.3.5
+        # shipped no Windows wheel. Every workflow builds the server through
+        # this one script for its target, both passes alike, so the bound
+        # cannot desynchronise a reproducibility pair.
         case "$target" in
-            aarch64-unknown-linux-gnu | *-apple-darwin)
+            aarch64-unknown-linux-gnu | *-apple-darwin | *-windows-*)
                 export CARGO_PROFILE_RELEASE_SERVER_LTO=thin
                 export CARGO_PROFILE_RELEASE_SERVER_CODEGEN_UNITS=16
                 ;;
