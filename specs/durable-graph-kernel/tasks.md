@@ -327,3 +327,4 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T335 [US6] MEDULLA-DURABLE-KERNEL-R083.9.7 Evidence: rendition and promotion counters, stats and trace
 - [ ] T336 [US6] MEDULLA-DURABLE-KERNEL-R083.9.8 Hot-path proof: two renditions, one report and one promotion over the served listener
 - [ ] T337 [US6] MEDULLA-DURABLE-KERNEL-R042.8 Mixed-precision promotion benchmark
+- [ ] T339 [US1] MEDULLA-DURABLE-KERNEL-R043.100.5 One read-only method answers the live-graph latency and layout limits from engine config.

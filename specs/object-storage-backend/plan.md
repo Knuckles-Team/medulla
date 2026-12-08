@@ -57,6 +57,17 @@ No unknowns that block planning; no research.md.
 
 ## Phase 1: Design
 
+Design answers:
+
+- **Owner.** Medulla, sole owner. Backend spec and object layout in `crates/medulla-storage` (`src/backend_spec.rs`, `src/object/rows.rs`); `ObjectStoreBackend` in `crates/medulla-persistence`; bootstrap selection in `crates/medulla-server/src/server_startup.rs`; fetch and archive in `crates/medulla-storage-recovery/src/object/fetch.rs`; graph copy in `crates/medulla-persistence-ops`.
+- **Cohesion.** One declared, typed backend under the existing multi-raft consensus, placement and resharding authorities: one layout registry, one S3 client, no writer authority beyond Raft.
+- **Dependency direction.** `medulla-persistence` and `medulla-server` point down to `medulla-storage`; the persistence object-store crate stays below the consensus layer. No second engine.
+- **Interface depth.** The backend is chosen by the declared setting at bootstrap, not per call; commit-before-ack over immutable versioned segments is one path all writes share.
+- **Special cases.** `local` or no setting opens the redb store unchanged; a mis-declared store is refused before any effect; the local store remains the default; the comparative cost gate counts cross-shard federation actions a single-store harness cannot express.
+- **State.** Immutable versioned segments in the object store hold the durable state; every storage operation has a measured cost across releases.
+- **Environment.** The backend setting is supplied by Arbora and the deployment, not read inside the engine crates; cost-gate numbers come from the nightly bench harness, not from configuration.
+
+
 1. **Compare-and-set manifest publish, not a second consensus layer.** Object-store conditional writes give the atomic publish. Raft stays the authority for anything cross-node.
 2. **Bounded re-fetch for a cold open.** A cold node fetches the current version's closure and skips full history; history stays reachable by version.
 3. **One S3 client.** Object access reuses the `object_store` trait the blob and cold-tier code already use.

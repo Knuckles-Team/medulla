@@ -10,11 +10,11 @@ Proof levels follow the integration proof standard of `specs/decision-engine/tes
 - `crates/medulla-storage-recovery/tests/object_reads.rs::versioned_reads_and_corruption_refusal`. Reads at three
   versions each equal that version's write set. A corrupted segment refuses with a typed error
   that names the version. Earlier versions stay readable. *(MEDULLA-OBJECT-STORAGE-BACKEND-R002)*
-- `crates/medulla-persistence-object-store-backend/src/object_store_backend/tests.rs::commit_before_ack_and_partial_publish`. A commit acks
+- `crates/medulla-persistence/src/object_store_backend/tests.rs::commit_before_ack_and_partial_publish`. A commit acks
   only after the manifest publish. An interrupted publish reopens the graph at the prior whole
   version. A concurrent CAS loss yields exactly one head.
   *(MEDULLA-OBJECT-STORAGE-BACKEND-R003)*
-- `crates/medulla-persistence-object-store-backend/src/object_store_backend/tests.rs::two_nodes_read_identical_state`. Two
+- `crates/medulla-persistence/src/object_store_backend/tests.rs::two_nodes_read_identical_state`. Two
   backends over one root read identical state, and a commit by either is read by the other.
   *(MEDULLA-OBJECT-STORAGE-BACKEND-R004)*
 - `tests/test_object_storage_shared_root.py::test_multi_node_cold_open_and_rejoin`. Two engines open the
@@ -27,7 +27,7 @@ Proof levels follow the integration proof standard of `specs/decision-engine/tes
 - `crates/medulla-storage/tests/object_archive.rs::overlap_and_digest_refuse`. An overlapping range refuses with `ARCHIVE_RANGE_OVERLAP`. A digest mismatch refuses with `ARCHIVE_DIGEST_MISMATCH`. *(MEDULLA-OBJECT-STORAGE-BACKEND-R006)*
 - `tests/test_graph_copy_served.py::test_digest_mismatch_leaves_destination_empty`. A corrupted batch refuses and leaves the destination empty; a clean copy reads from the root. *(MEDULLA-OBJECT-STORAGE-BACKEND-R003.2)*
 - `tests/test_object_storage_reads.py::test_cold_open_from_root`. A second engine with an empty local directory on the same root reads all 100 nodes. `::test_corrupt_segment_refuses_open`: a corrupted segment stops the open with `OBJECT_SEGMENT_DIGEST_MISMATCH`. *(MEDULLA-OBJECT-STORAGE-BACKEND-R002.1)*
-- `crates/medulla-persistence-object-store-backend/src/object_store_backend/tests.rs::client_resolves_secret_refs_from_the_environment`. Secret references resolve from named environment variables; an unset variable, a plain-http non-loopback endpoint and an outside-database scheme each refuse by name before any request. *(MEDULLA-OBJECT-STORAGE-BACKEND-R002.2)*
+- `crates/medulla-persistence/src/object_store_backend/tests.rs::client_resolves_secret_refs_from_the_environment`. Secret references resolve from named environment variables; an unset variable, a plain-http non-loopback endpoint and an outside-database scheme each refuse by name before any request. *(MEDULLA-OBJECT-STORAGE-BACKEND-R002.2)*
 - `tests/test_loopback_object_store.py::test_conditional_puts_and_listing` and `src/operator_command.rs::tests::layouts_verb_prints_every_pinned_digest`. The loopback store honours create-only and ETag-matched puts and prefix listing; the layouts verb prints every pinned digest. *(MEDULLA-OBJECT-STORAGE-BACKEND-R002.3)*
 - `tests/test_object_storage_commits.py::test_ack_follows_head_update`. A kill between segment upload and `HEAD` update keeps acked writes and drops the unacked write. *(MEDULLA-OBJECT-STORAGE-BACKEND-R003.1)*
 
@@ -66,7 +66,7 @@ Each row's acceptance test binds its ID where the test lands. The lines below re
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002` — `crates/medulla-storage-recovery/tests/object_reads.rs::versioned_reads_and_corruption_refusal` (planned, L2)
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002` — `crates/medulla-store-apply-tests-development-lane/src/restore_round_trip_tests.rs::a_restore_round_trip_carries_every_graph_scoped_table` (L2)
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.1` — `tests/test_object_storage_reads.py::test_cold_open_from_root` and `::test_corrupt_segment_refuses_open` (planned, L4)
-- `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.2` — `crates/medulla-persistence-object-store-backend/src/object_store_backend/tests.rs::client_resolves_secret_refs_from_the_environment` (existing, L1)
+- `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.2` — `crates/medulla-persistence/src/object_store_backend/tests.rs::client_resolves_secret_refs_from_the_environment` (existing, L1)
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.3` — `tests/test_loopback_object_store.py::test_conditional_puts_and_listing` (existing, L1); `src/operator_command.rs::tests::layouts_verb_prints_every_pinned_digest` (existing, L1)
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.4` — `crates/medulla-persistence-object-store-backend/src/object_store_backend/tests.rs::open_from_env_refuses_before_the_listener` (planned, L1)
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.5` — `crates/medulla-persistence/tests/object_store_restore.rs::restore_materializes_head_into_an_empty_local_store` (planned, L3)
@@ -74,7 +74,7 @@ Each row's acceptance test binds its ID where the test lands. The lines below re
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R003.1` — `tests/test_object_storage_commits.py::test_ack_follows_head_update` (planned, L4)
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R003.2` — `tests/test_graph_copy_served.py::test_digest_mismatch_leaves_destination_empty` (planned, L4); `benches/graph_copy.rs` (planned, L6)
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R003.3` — `crates/medulla-persistence-object-store-backend/src/object_store_backend/tests.rs::first_commit_bootstraps_head_and_later_commits_publish` (planned, L3)
-- `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R004` — `crates/medulla-persistence-object-store-backend/src/object_store_backend/tests.rs::two_nodes_read_identical_state` (L3)
+- `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R004` — `crates/medulla-persistence/src/object_store_backend/tests.rs::two_nodes_read_identical_state` (L3)
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R004.1` — `tests/test_object_storage_shared_root.py::test_multi_node_cold_open_and_rejoin` (planned, L4)
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R005` — `tests/test_comparative_cost_gate.py::test_regression_guard_and_claim_eligibility` (planned, L4)
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R006` — `crates/medulla-storage/tests/object_archive.rs::overlap_and_digest_refuse` (planned, L2)

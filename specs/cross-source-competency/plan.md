@@ -58,6 +58,17 @@ No unknowns that block planning; no research.md. Which connected sources exist o
 
 ## Phase 1: Design
 
+Design answers:
+
+- **Owner.** Medulla. Source selection and the authority resolution live in `crates/medulla-virtual-graph` (`src/source_selection.rs`, `src/supply_chain_impact.rs`); report shapes in `crates/medulla-source-types-machine` (`src/supply_chain_report.rs`); served dispatch in `crates/medulla-h-query` (`src/query/dispatch.rs`). The `vg:SourceAuthority` vocabulary is owned by specs/source-authority.
+- **Cohesion.** One class-only selection path: every competency question resolves through `select_sources_with`, and one answer family per question, so all reports share the same authority resolution and abstention.
+- **Dependency direction.** `medulla-h-query` and the report builders point down into `medulla-virtual-graph` and `medulla-source-types-machine`; no kernel crate depends on a handler.
+- **Interface depth.** Few entry points: `select_sources_with` for selection and the served competency answer. A new question family adds a case to the existing dispatch, not a new method.
+- **Special cases.** An unconnected rank-1 source abstains as `Unconnected`; a fallback needs `vg:allowFallback`; a subclass declaration serves its subclasses through entailment; effective only while its mapping is approved.
+- **State.** The graph holds all state: source connections, authority links and approved mappings. Selection and report building keep nothing between calls.
+- **Environment.** Authority rank and fallback are graph data, not environment knobs; the plan reads no environment variable.
+
+
 The rules below bind every row.
 
 1. **Reuse, never a second planner.** Source selection is `select_sources_with`; the served consumer is the handler family of `MEDULLA-SRC-AUTH-R004.6.1`.
