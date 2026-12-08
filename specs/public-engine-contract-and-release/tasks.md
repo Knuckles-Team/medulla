@@ -218,3 +218,6 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T212 [US1] MEDULLA-CONTRACT-R063.2.6 Raw digest string sites convert in the engine-core and store family: `medulla-agent-types`, `medulla-index-types`, `medulla-types`, `medulla-server-blob`, `medulla-work-types`
 - [ ] T213 [US1] MEDULLA-CONTRACT-R063.2.7 Raw digest string sites convert in the decide-handler family and every remaining default-built crate, closing the census surface
 - [ ] T215 [US5] MEDULLA-CONTRACT-R069.4 The WASM closure is gated out of the unified set.
+- [ ] T216 MEDULLA-CONTRACT-R077.1 The pin is an exact stable the accelerator supports, and every referencing surface moves with it
+- [ ] T217 MEDULLA-CONTRACT-R077.2 The migration lands with every build surface green
+- [ ] T218 MEDULLA-CONTRACT-R077 The tracked Rust toolchain is one reviewed standard channel every build surface reads (rollup)
