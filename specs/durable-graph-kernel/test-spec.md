@@ -384,6 +384,7 @@ Hot-path proof for `MEDULLA-DURABLE-KERNEL-R101`: `tests/scheduler/test_downtime
 | S3-compatible object API | `MEDULLA-DURABLE-KERNEL-R860.4` | `tests/s3_roundtrip.rs::put_get_list_delete` |
 | Listener refusals | `MEDULLA-DURABLE-KERNEL-R860.5` | `tests/wire_listeners_one_store.rs::unauthenticated_sessions_refuse` |
 | Hot-path proof: one store behind four protocols | `MEDULLA-DURABLE-KERNEL-R860.6` | `tests/wire_listeners_one_store.rs::write_each_protocol_read_native` |
+| Native TCP TLS listener crypto posture | `MEDULLA-DURABLE-KERNEL-R860.7` | `crates/medulla-server/src/transport/tests.rs::the_tls_listener_prefers_post_quantum_hybrid_key_exchange` and `crates/medulla-server/src/transport/tests.rs::the_tls_listener_handshakes_with_a_client` |
 | Lifecycle replay and listing survive a patch upgrade (rollup) | `MEDULLA-DURABLE-KERNEL-R861` | Rollup: satisfied when the test of every child passes. |
 | Lifecycle replay compares the stored identity | `MEDULLA-DURABLE-KERNEL-R861.1` | `crates/medulla-server-store-tests/src/split_tests/mutation_batch_lifecycle.rs::lifecycle_replay_compares_identity_not_recompiled_bytes` |
 | Graph listing survives a restart and a patch upgrade | `MEDULLA-DURABLE-KERNEL-R861.2` | `tests/test_upgrade_store_listing.py::test_reopened_store_lists_graphs_for_the_stored_policy` |
