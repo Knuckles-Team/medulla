@@ -77,7 +77,7 @@ mod tests {
     fn a_foreign_tenant_row_is_not_a_target_of_the_served_tenant() {
         let dir = tempfile::tempdir().unwrap();
         let persist = dir.path().to_string_lossy().into_owned();
-        let state = medulla_server_api::state::ServerState::new_for_test(
+        let mut state = medulla_server_api::state::ServerState::new_for_test(
             "unit-test-secret",
             medulla_server_api::state::ServerState::test_isolation("unit-agent"),
         );
