@@ -72,6 +72,7 @@ hashbrown-582f2526e08bb6a0 = { package = "hashbrown", version = "0.14.5", defaul
 hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17.1", features = ["serde"] }
 hashbrown-986da7b5efc2b80e = { package = "hashbrown", version = "0.16.1", features = ["rayon", "serde"] }
 hmac = { version = "0.13.0", default-features = false, features = ["zeroize"] }
+http = { version = "1.5.0" }
 httparse = { version = "1.10.1" }
 hybrid-array = { version = "0.4.15", default-features = false, features = ["alloc", "subtle", "zeroize"] }
 hyper = { version = "1.12.0", features = ["client", "http1", "http2"] }
@@ -220,6 +221,7 @@ hashbrown-582f2526e08bb6a0 = { package = "hashbrown", version = "0.14.5", defaul
 hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17.1", features = ["serde"] }
 hashbrown-986da7b5efc2b80e = { package = "hashbrown", version = "0.16.1", features = ["rayon", "serde"] }
 hmac = { version = "0.13.0", default-features = false, features = ["zeroize"] }
+http = { version = "1.5.0" }
 httparse = { version = "1.10.1" }
 hybrid-array = { version = "0.4.15", default-features = false, features = ["alloc", "subtle", "zeroize"] }
 hyper = { version = "1.12.0", features = ["client", "http1", "http2"] }

@@ -798,6 +798,7 @@ pub(in crate::admin) async fn seed_server_only_import(
         release: None,
         release_evidence: None,
         conformance: None,
+        proof_justifications: Vec::new(),
     };
     match store.commit_connector_pack(plan).unwrap() {
         PackImportResult::Imported { receipt } => *receipt,

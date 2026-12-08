@@ -53,6 +53,7 @@ medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-reasoner = { path = "../medulla-reasoner" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
+medulla-prover = { path = "../medulla-prover" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-blob = { path = "../medulla-server-blob", features = ["kv"] }
 medulla-server-mutation = { path = "../medulla-server-mutation" }

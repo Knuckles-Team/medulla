@@ -61,6 +61,9 @@ pub mod retrieval;
 pub mod retrieval_round;
 // MEDULLA-FEDERATED-QUERY-R081.103.1 — viewport query wire types.
 pub mod evidence_class;
+// MEDULLA-FEDERATED-QUERY-R006 — the one proof shape; R003 of
+// MEDULLA-LEAN-JUSTIFICATION binds checked proofs through it.
+pub mod proof;
 pub mod unified_row;
 pub mod viewport;
 // RF-RULING-004 — bounded scalar/collection primitives shared by kernel DTOs.

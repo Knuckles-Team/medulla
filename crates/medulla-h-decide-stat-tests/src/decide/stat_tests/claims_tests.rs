@@ -79,7 +79,7 @@ fn evidence(
 
 fn proof_receipt() -> ProofReceipt {
     ProofReceipt {
-        checker_id: "kernel-checker".to_string(),
+        checker_id: "lean4".to_string(),
         toolchain_version: "1.2.3".to_string(),
         declaration: "Mathlib.Foo.bar".to_string(),
         artifact_digest: "ab".repeat(32),
@@ -943,7 +943,7 @@ async fn proven_claims_lists_checked_claims_with_axioms_and_isolates_tenants() {
     );
     assert_eq!(all.claims[2].axioms, ["Foo.axiom"]);
     assert_eq!(all.claims[0].axioms, standard);
-    assert_eq!(all.claims[0].checker_id, "kernel-checker");
+    assert_eq!(all.claims[0].checker_id, "lean4");
 
     // The axiom filter keeps the rows whose receipt names the axiom.
     let foo: ProvenClaimsResult = writer(&h, proven_op(Some("Foo.axiom"), None))
