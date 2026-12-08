@@ -54,6 +54,12 @@ pub enum WatchModel {
 pub struct ImpactWatchSpec {
     #[serde(skip)]
     pub id: String,
+    /// The writer of the watch node, its `_owner_id` (MEDULLA-PLACEMENT-R790.3,
+    /// the Impact-watch row): the originator the writeback runs as. The gateway
+    /// write stamps the writing caller's agent id; a watch stamped by no writer
+    /// names no originator and its runs are refused, never run as a service actor.
+    #[serde(rename = "_owner_id")]
+    pub owner_id: Option<String>,
     pub seed_labels: Vec<String>,
     pub relationship: Option<String>,
     pub direction: WatchDirection,
@@ -70,6 +76,7 @@ impl Default for ImpactWatchSpec {
     fn default() -> Self {
         Self {
             id: String::new(),
+            owner_id: None,
             seed_labels: Vec::new(),
             relationship: None,
             direction: WatchDirection::In,

@@ -342,12 +342,25 @@ impl DowntimeBody for PlannerEvolutionBody {
             .ok_or_else(|| "UNAVAILABLE: the engine has stopped".to_string())?;
         let store = medulla_exec::learned_cost::PlanRecordStore::global();
         let receipts = run_planner_evolution(store, min);
+        // The promotion runs as the principal that enabled the planner policy evolution:
+        // the downtime job's own originator, recorded on the job (MEDULLA-PLACEMENT-R790.3).
+        let (originator, tenant) = match &input.job.policy.authority {
+            Some(record) => (record.originator.clone(), record.tenant.clone()),
+            None => (
+                input.job.policy.actor.clone(),
+                input.job.policy.tenant.clone(),
+            ),
+        };
         // The worker runs a step on a blocking thread, so waiting here never stalls the
         // runtime's own workers.
         let promotion =
             self.runtime
                 .block_on(crate::planner_promotion::promote_on_shadow_evidence(
-                    &state, store, min,
+                    &state,
+                    store,
+                    min,
+                    &originator,
+                    &tenant,
                 ))?;
         let output = serde_json::json!({ "receipts": receipts, "promotion": promotion });
         let result = medulla_h_jobs::jobs::downtime_output_result(input.job, &output)?;

@@ -19,9 +19,11 @@
 //! after that commit, on the Agent Library's own handle.
 //!
 //! * A replayed row, or one whose revision is not newer than the stored
-//!   offset, writes nothing: the envelope's idempotency key names the consumer,
-//!   tenant, agent and revision, so a retried commit replays, and a row behind
-//!   the offset is acknowledged without a commit.
+//!   offset, writes nothing: the projection commits as the row's performing
+//!   actor under a fresh dispatch nonce (MEDULLA-PLACEMENT-R790.3), and the
+//!   envelope's offset cursor -- `expected_previous` the stored offset -- is
+//!   the replay guard, so a retried commit converges on the same revision and
+//!   a row behind the offset is acknowledged without a commit.
 //! * A newer revision replaces the older revision's triples in one commit.
 //! * A retired entry removes its triples.
 //! * A crash between the commit and the acknowledgement redelivers the row,
@@ -500,6 +502,10 @@ pub mod worker {
         lease: &MutationOutboxLease,
         stream: Stream,
     ) -> Result<Option<OutboxRejectReason>, String> {
+        // The originator of the row: the authenticated caller the gateway
+        // recorded on the outbox event (`performing_actor`). Every projection
+        // of the row commits as that principal (MEDULLA-PLACEMENT-R790.3).
+        let mut originator = String::new();
         // The row's subject: an agent for the entry stream, a component for the
         // component stream. A row from another tenant is never read.
         let (event, component) = match stream {
@@ -512,6 +518,7 @@ pub mod worker {
                 if event.validate().is_err() || event.entry.tenant_id != tenant {
                     return Ok(Some(OutboxRejectReason::InvalidEvent));
                 }
+                originator = event.performing_actor.clone();
                 (Some(event), None)
             }
             Stream::Components => {
@@ -523,6 +530,7 @@ pub mod worker {
                 if event.validate().is_err() || event.component.tenant_id != tenant {
                     return Ok(Some(OutboxRejectReason::InvalidEvent));
                 }
+                originator = event.performing_actor.clone();
                 (None, Some(event.component))
             }
         };
@@ -544,7 +552,7 @@ pub mod worker {
             stream.consumer(),
             cursor_partition(&agent_id)
         );
-        let context = service_context(anonymous, &server, session.clone())?;
+        let context = service_context(anonymous, &server, &originator, session.clone())?;
         // The service holds exactly this tenant graph, which must be resident
         // before its offset can be read.
         #[cfg(feature = "security")]
@@ -587,7 +595,12 @@ pub mod worker {
         let ProjectionStep::Commit { revision, .. } = step else {
             return Ok(None);
         };
-        let commit_context = service_context(anonymous, &server, format!("{session}:{revision}"))?;
+        let commit_context = service_context(
+            anonymous,
+            &server,
+            &originator,
+            format!("{session}:{revision}"),
+        )?;
         let request = Request {
             id: 0,
             graph,
@@ -702,26 +715,67 @@ pub mod worker {
         }
     }
 
-    /// The service context the worker reads and commits under; its
-    /// idempotency key is `key`, so a retried commit replays.
+    /// The context one projection write of the row commits under
+    /// (MEDULLA-PLACEMENT-R790.3, the Agent Library row): the projection acts
+    /// as the authenticated caller the gateway recorded on the outbox event
+    /// (`performing_actor`), holding exactly the row's scope set — minted the
+    /// way the job runner mints a job's context. A row that names no actor is
+    /// refused with a typed code, never run as a service actor. The anonymous
+    /// local owner runs under its own identity; each secured dispatch gets a
+    /// fresh nonce, and the offset cursor's `expected_previous` refuses a
+    /// re-delivered revision, so a retry converges on the same revision
+    /// instead of writing twice.
     fn service_context(
         anonymous: bool,
         server: &medulla_server_api::server_context::ServerContext,
+        originator: &str,
         key: String,
     ) -> Result<VerifiedRequestContext, String> {
         if anonymous {
             return Ok(VerifiedRequestContext::anonymous_local(Some(key)));
         }
-        let service = VerifiedRequestContext::authenticated_fixed_service_actor(
-            server,
-            PROJECTION_SERVICE,
-            &["ingest:write", "ingest:read"],
-        )?;
-        Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
-            service.claims().clone(),
-            key,
-            Some(medulla_types::contract::Nonce::minted()),
+        originator_context(server, originator)
+    }
+
+    #[cfg(feature = "jobs")]
+    fn originator_context(
+        server: &medulla_server_api::server_context::ServerContext,
+        originator: &str,
+    ) -> Result<VerifiedRequestContext, String> {
+        if originator.trim().is_empty() {
+            return Err(
+                "AGENT_LIBRARY_NO_ORIGINATOR: the outbox event names no performing actor; its projection is refused"
+                    .to_string(),
+            );
+        }
+        let tenant = server.request_policy()?.expected_tenant.clone();
+        let authority = medulla_jobs::actor_authority::actor_authority(
+            originator,
+            &tenant,
+            medulla_jobs::actor_authority::AGENT_LIBRARY_PROJECTION_SCOPES,
+        )
+        .map_err(|error| {
+            format!("the agent library projection authority was not captured: {error:?}")
+        })?;
+        Ok(VerifiedRequestContext::acting_for_job(
+            &authority,
+            &format!("service:{PROJECTION_SERVICE}"),
         ))
+    }
+
+    /// The fail-closed answer of a build that carries no job authority: without
+    /// the `jobs` feature there is no captured originator record to mint from,
+    /// and a projection never falls back to a service actor (MEDULLA-
+    /// PLACEMENT-R790.3), so every write is refused with a typed code.
+    #[cfg(not(feature = "jobs"))]
+    fn originator_context(
+        _server: &medulla_server_api::server_context::ServerContext,
+        _originator: &str,
+    ) -> Result<VerifiedRequestContext, String> {
+        Err(
+            "AGENT_LIBRARY_NO_JOB_AUTHORITY: this build carries no job authority (the \"jobs\" feature is off); the projection is refused"
+                .to_string(),
+        )
     }
 
     async fn resolve(
@@ -963,5 +1017,71 @@ mod tests {
             plan_component_step(&retired, None, None),
             ProjectionStep::Skip
         );
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[cfg(feature = "jobs")]
+    #[test]
+    fn the_projection_commits_as_the_performing_actor_with_the_rows_scope_set() {
+        use medulla_jobs::actor_authority::{actor_authority, AGENT_LIBRARY_PROJECTION_SCOPES};
+        use medulla_server_api::authority_context::VerifiedRequestContext;
+
+        // The registry set is the classification table's Agent Library row.
+        assert_eq!(
+            AGENT_LIBRARY_PROJECTION_SCOPES,
+            &["ingest:write", "ingest:read"]
+        );
+
+        // The originator record is the outbox event's `performing_actor` —
+        // the authenticated caller the gateway recorded on the mutation.
+        let authority = actor_authority(
+            "agent:builder",
+            "tenant-library",
+            AGENT_LIBRARY_PROJECTION_SCOPES,
+        )
+        .expect("the performing actor's record captures");
+        assert_eq!(authority.originator, "agent:builder");
+        assert_eq!(authority.tenant, "tenant-library");
+        let mut row_scopes: Vec<String> = AGENT_LIBRARY_PROJECTION_SCOPES
+            .iter()
+            .map(|scope| (*scope).to_string())
+            .collect();
+        row_scopes.sort();
+        assert_eq!(
+            authority.scopes, row_scopes,
+            "the record holds the row's set"
+        );
+
+        // The runner's mint gives the performing actor its own context:
+        // principal and agent id the actor, the record's tenant and scopes,
+        // the projection service as acting host and first delegation link.
+        let runner = "service:agent-library-projection";
+        let context = VerifiedRequestContext::acting_for_job(&authority, runner);
+        assert_eq!(context.agent_id(), context.principal());
+        assert_eq!(context.agent_id(), "agent:builder");
+        assert_eq!(context.tenant(), "tenant-library");
+        assert_eq!(context.claims().scopes, authority.scopes);
+        assert_eq!(
+            context.claims().delegation,
+            vec![runner.to_string(), "agent:builder".to_string()]
+        );
+        assert_eq!(
+            context.acting_host().map(|host| host.principal.as_str()),
+            Some(runner)
+        );
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[cfg(feature = "jobs")]
+    #[test]
+    fn a_row_with_no_performing_actor_names_no_originator() {
+        // The record refuses an empty originator rather than fabricating an
+        // actor; the mint answers the typed refusal instead of running.
+        assert!(medulla_jobs::actor_authority::actor_authority(
+            "",
+            "tenant-library",
+            medulla_jobs::actor_authority::AGENT_LIBRARY_PROJECTION_SCOPES
+        )
+        .is_err());
     }
 }

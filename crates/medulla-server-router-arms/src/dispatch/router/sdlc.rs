@@ -278,8 +278,8 @@ pub async fn dispatch_sdlc_methods(
 }
 
 /// Recover the deliveries of `graph` whose assignment lease lapsed (MEDULLA-SDLC-R019.13), once
-/// at engine start, under the verified context of the engine's service actor. Answers how many
-/// deliveries changed.
+/// at engine start, under the verified context the boot pass mints for the delivery's sender
+/// (MEDULLA-PLACEMENT-R790.3). Answers how many deliveries changed.
 pub async fn recover_deliveries_at_boot(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
@@ -292,6 +292,16 @@ pub async fn recover_deliveries_at_boot(
         verified,
     };
     delivery::recover_at_boot(state, target).await
+}
+
+/// The boot pass's discovery read (MEDULLA-PLACEMENT-R790.3, the Delivery-recovery row):
+/// the delivery records of `graph` that hold a running assignment, by sender. The pass
+/// recovers each sender's deliveries under that sender's own captured authority.
+pub async fn boot_delivery_candidates(
+    state: &Arc<RwLock<ServerState>>,
+    graph: &str,
+) -> Vec<medulla_source_types::delivery::Delivery> {
+    delivery::boot_delivery_candidates(state, graph).await
 }
 
 struct SdlcTarget<'a> {
