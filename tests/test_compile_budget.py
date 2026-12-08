@@ -1,4 +1,4 @@
-"""MEDULLA-CONTRACT-R076.2: the compile budget script reads a cargo timings report."""
+"""MEDULLA-CONTRACT-R077.2: the compile budget script reads a cargo timings report."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def _report(*units: tuple[str, float]) -> str:
     return f"<script>\nconst UNIT_DATA = {json.dumps(data)};\n</script>\n"
 
 
-# spec: MEDULLA-CONTRACT-R076.2
+# spec: MEDULLA-CONTRACT-R077.2
 def test_a_unit_over_sixty_seconds_fails_and_sixty_passes() -> None:
     budget = _load()
     slow = _report(("medulla-store", 61.0), ("serde", 300.0), ("medulla-kernel", 12.0))

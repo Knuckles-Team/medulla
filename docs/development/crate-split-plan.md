@@ -6,11 +6,11 @@ Status: parked. This document and the branch that carries it hand the unfinished
 
 Every workspace crate is a bounded unit of work: a change to it rebuilds and re-tests only its own domain, in minutes.
 
-The rule is `MEDULLA-CONTRACT-R076` (rows `.1` to `.3`), which supersedes the 25,000-line figure of `MEDULLA-CONTRACT-R067`:
+The rule is `MEDULLA-CONTRACT-R077` (rows `.1` to `.3`), which supersedes the 25,000-line figure of `MEDULLA-CONTRACT-R067`:
 
 - **Cap: 15,000 lines of Rust per crate.** The count is physical lines (`wc -l`) of every `.rs` file under the crate's `src/`. Tests that live inside `src/` count; `tests/`, `benches/` and `examples/` do not. Test crates count like any other crate.
 - No allow-list, no baseline file, no per-crate override and no environment switch.
-- Measured compile time: 60 seconds of self-compile time per crate at the dev profile (`MEDULLA-CONTRACT-R076.2`, `scripts/check_compile_budget.py`). Line count alone does not predict compile time, so a split also has to keep each unit under that budget.
+- Measured compile time: 60 seconds of self-compile time per crate at the dev profile (`MEDULLA-CONTRACT-R077.2`, `scripts/check_compile_budget.py`). Line count alone does not predict compile time, so a split also has to keep each unit under that budget.
 - All splits land together, as one change, and only then does `cargo xtask crate-size-budget` become an enforced gate (`MEDULLA-CONTRACT-R067.14`). The maintainers decided that the decomposition lands all-or-nothing: per-crate pull requests cannot go green while the remaining crates are this large, and each step conflicts with the next. This branch is therefore a parking place, not a merge candidate.
 - Layering stays as `MEDULLA-CONTRACT-R056.11` and `MEDULLA-SDLC-R021.1` state: a new crate sits in the same `[[tool.pipelines_hooks.coupling.cargo_layers]]` entry of `pyproject.toml` as the crate it comes from and depends only downward. No cycles.
 - Behavior does not change. A move changes only where an item is declared.
@@ -48,9 +48,9 @@ On this branch (absorbed from `split/compile-budget`, seven more first-level spl
 | `medulla-graph-algos` | `medulla-graph-community` (graph, components, Louvain, Leiden; the facade re-exports the public names) | 3,745 |
 | `medulla-h-ingest-repository` | `medulla-h-ingest-source` | 4,121 |
 
-Those seven crates are now under the cap. The same branch also carries the compile-time work the cap belongs to: dev and test profiles at `opt-level = 0` for workspace crates and 1 for dependencies (`MEDULLA-CONTRACT-R073`, `tools/xtask/src/build_profiles.rs`, `tests/test_dev_profile_opt_level.py`), the compile-budget script (`scripts/check_compile_budget.py`, `tests/test_compile_budget.py`) and the spec rows MEDULLA-CONTRACT-R073 and MEDULLA-CONTRACT-R076.
+Those seven crates are now under the cap. The same branch also carries the compile-time work the cap belongs to: dev and test profiles at `opt-level = 0` for workspace crates and 1 for dependencies (`MEDULLA-CONTRACT-R073`, `tools/xtask/src/build_profiles.rs`, `tests/test_dev_profile_opt_level.py`), the compile-budget script (`scripts/check_compile_budget.py`, `tests/test_compile_budget.py`) and the spec rows MEDULLA-CONTRACT-R073 and MEDULLA-CONTRACT-R077.
 
-`MEDULLA-CONTRACT-R076.3` named 46 crates over 15,000 lines when it was filed. Seven are now below it (the table above), leaving 39. The review found one crate over the cap that the filing missed: `medulla-rdf` at 15,143 lines; it is row 40 below.
+`MEDULLA-CONTRACT-R077.3` named 46 crates over 15,000 lines when it was filed. Seven are now below it (the table above), leaving 39. The review found one crate over the cap that the filing missed: `medulla-rdf` at 15,143 lines; it is row 40 below.
 
 Nine of the crates split on this branch are still over the cap after their first cut (`medulla-table-store`, `medulla-transaction`, `medulla-storage`, `medulla-graph-core`, `medulla-core`, `medulla-numeric`, `medulla-protocol-types`, `medulla-identity-core-types`, `medulla-raft`): the absorbed `split/compile-budget` cuts (`table-scope`, `occ`, `neighborhood`, `vocabulary`, `business`) and the honest-partial first cuts moved less than the filed partitions planned. Section 3.3 re-measures them and records their second boundaries; rows 11/13/14/15 of the filed table were never cut as filed, and the second boundaries complete their intent where it still fits.
 
@@ -743,7 +743,7 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 
 #### 40. `medulla-rdf`: 15,143 lines
 
-Missed by the MEDULLA-CONTRACT-R076.3 filing; added by the review. Measured now: 15,143 lines.
+Missed by the MEDULLA-CONTRACT-R077.3 filing; added by the review. Measured now: 15,143 lines.
 
 - 51 crates depend on it.
 - Proposed cut: move 12,506 lines to a new crate `medulla-rdf-sparql` (provisional name) that sits **below** `medulla-rdf` (`medulla-rdf` depends on it). `medulla-rdf` keeps its name, its `lib.rs` and the remaining 2,637 lines.
@@ -796,14 +796,14 @@ Land the whole set as one fast-forward and only then flip the gate (section 6). 
 
 ## 5. Mechanical steps per split
 
-Do the same sequence for each crate, and commit each split as its own commit on the one branch (message: `refactor(<crate>): split <what> into <new crate>`, with the `Spec: MEDULLA-CONTRACT-R076.3` trailer in the same paragraph as the body, and the lines moved and the line count left in the crate in the body).
+Do the same sequence for each crate, and commit each split as its own commit on the one branch (message: `refactor(<crate>): split <what> into <new crate>`, with the `Spec: MEDULLA-CONTRACT-R077.3` trailer in the same paragraph as the body, and the lines moved and the line count left in the crate in the body).
 
 1. **Resolve upward references first**, inside the crate, before moving anything: move the referenced item down into a leaf module of the lower side, or move the using module to the upper side, or invert the dependency through a trait defined in the lower side. Keep this a separate commit so the move itself is a pure `git mv`. Compile (`cargo check -p <crate> --all-features --all-targets`) after it.
 2. **Create the crate**: `crates/<new>/Cargo.toml` and `src/lib.rs`. Copy the package metadata, edition, lints and `[features]` conventions from a neighbour that was split earlier (for example `crates/medulla-edge-index/Cargo.toml`). Keep the header sentence in `lib.rs`: "Budget: 15,000 lines of Rust".
 3. **Move the files with `git mv`**, with their inline tests and their `tests/` files. `// spec: <ROW-ID>` comments travel with the test they annotate; do not edit them. Make moved items `pub` where the other side imports them. Declare the modules in the new `lib.rs`.
 4. **Dependencies**: start the new crate's `[dependencies]` from the original's, then delete what it does not use. The lower crate must not depend on the upper one. The upper crate gains a dependency on the lower. Feature flags the moved code uses are declared on the new crate and forwarded from the original (and from the facade's `full` feature set in the root `Cargo.toml` where the original was forwarded).
 5. **Workspace membership**: add `crates/<new>` to `[workspace] members` in the root `Cargo.toml` and, if the facade or any crate lists the original as a path dependency, add the new one beside it. Add the crate to the same `[[tool.pipelines_hooks.coupling.cargo_layers]]` entry in `pyproject.toml` as its origin. Do not edit `crates/medulla-workspace-hack` or `Cargo.lock` by hand: regenerate both (`cargo xtask workspace-hack` with the pinned `cargo-hakari`, then `cargo update -w --offline` or the repository's lock refresh).
-6. **Re-exports**: the rule is none. Every importer names the new crate; no re-export keeps the old path (`MEDULLA-CONTRACT-R076.3`). The one exception is where a consumer cannot reasonably change, and `medulla-graph-algos` shows the form: the facade re-exports the public names of the moved modules while importers of module paths name the new crate.
+6. **Re-exports**: the rule is none. Every importer names the new crate; no re-export keeps the old path (`MEDULLA-CONTRACT-R077.3`). The one exception is where a consumer cannot reasonably change, and `medulla-graph-algos` shows the form: the facade re-exports the public names of the moved modules while importers of module paths name the new crate.
 7. **Update every importer**: find them with `grep -rn 'medulla_<origin>::<moved_module>'` over `crates/`, `src/`, `tests/`, `benches/`, `examples/` and `tools/`, including grouped `use medulla_x::{a, b}` lists, and add the new crate to each importer's `Cargo.toml` (normal or dev dependency, whichever it used).
 8. **Move the tests with the code**: unit tests inside moved modules move with them. Integration tests under `crates/<origin>/tests/` that exercise only moved items move to `crates/<new>/tests/`. A test that needs both halves stays with the upper crate. Test helpers that another crate's tests import need a `test-support` feature on the crate that owns them; test seams in production code compile under `cfg(any(test, feature = "test-support"))`.
 9. **Spec paths**: every row in `specs/**` that names a moved path (`crates/<origin>/src/<module>...`, in `requirements.md`, `test-spec.md`, `tasks.md`, `plan.md`, `contracts/`, `evidence/`) is rewritten to the new path in the same commit. Find them with `git grep -n 'crates/<origin>/src/<module>' -- specs tests scripts docs`. The test name after `::` does not change. Check that every moved test still carries its `// spec:` comment and that its spec row still resolves (pre-commit `spec`, `check-public-specs`).
@@ -822,14 +822,14 @@ Before the single landing, over the whole workspace:
 - The compile budget: `cargo build --timings --tests --all-features -p <crates>` on a host with a warm dependency cache, then `python scripts/check_compile_budget.py <timing-report>.html`. No workspace unit may take more than 60 seconds.
 - The pre-commit hooks as the commit runs them. `pre-commit run --files ...` does not run the `always_run` hooks with `pass_filenames: false`, and several of the gates below are exactly those.
 
-The final flip, one change after every crate is under the cap (`MEDULLA-CONTRACT-R067.14`, `MEDULLA-CONTRACT-R076.1`):
+The final flip, one change after every crate is under the cap (`MEDULLA-CONTRACT-R067.14`, `MEDULLA-CONTRACT-R077.1`):
 
 - `BUDGET_LINES` becomes `15_000` in `tools/xtask/src/crate_size_budget.rs`, with the summary and unit tests (`a_crate_of_15001_lines_fails_and_15000_passes`) updated, and the check registers with `standalone: false`.
 - `.config/pre-commit.yaml`: the `crate-size-budget` hook runs at stage `pre-push` and its name says 15,000.
 - `.specify/memory/constitution.md`, Article R-IV: drop the words "once the crate split lands".
 - `tests/test_crate_split_budget.py`: `BUDGET_LINES = 15_000`.
 - Every `lib.rs` header: "Budget: 15,000 lines of Rust".
-- The status of the MEDULLA-CONTRACT-R067 and MEDULLA-CONTRACT-R076 rows is computed from the test bindings; do not hand-edit a status.
+- The status of the MEDULLA-CONTRACT-R067 and MEDULLA-CONTRACT-R077 rows is computed from the test bindings; do not hand-edit a status.
 
 ## 7. Known traps
 
