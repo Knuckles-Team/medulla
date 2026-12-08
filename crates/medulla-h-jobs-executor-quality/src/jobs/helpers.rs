@@ -1,6 +1,8 @@
 //! Private implementation module for the analytics job handler.
 
-pub(super) fn native_opaque_ref(namespace: &str, value: &str) -> String {
+use super::prelude_jobs::*;
+
+pub fn native_opaque_ref(namespace: &str, value: &str) -> String {
     use sha2::{Digest, Sha256};
     format!(
         "eg:{namespace}:{}",
@@ -8,7 +10,7 @@ pub(super) fn native_opaque_ref(namespace: &str, value: &str) -> String {
     )
 }
 
-pub(super) fn opaque_placement_value(namespace: &str, value: &str) -> String {
+pub fn opaque_placement_value(namespace: &str, value: &str) -> String {
     let value = value.trim();
     if value.is_empty() {
         return String::new();
@@ -31,7 +33,7 @@ pub fn opaque_worker_capability(value: &str) -> String {
     opaque_placement_value("job_capability", value)
 }
 
-pub(super) fn result_quality(
+pub fn result_quality(
     job: &medulla_jobs::AnalyticsJob,
 ) -> (f64, Option<medulla_jobs::CalibrationInput>) {
     let Some(output) = &job.output else {
@@ -74,6 +76,42 @@ pub(super) fn result_quality(
     )
 }
 
-pub(super) fn unix_ms() -> i64 {
+pub fn unix_ms() -> i64 {
     medulla_kernel::kernel::dispatch_support::authoritative_now_ms() as i64
+}
+
+pub fn reproducibility_manifest(
+    snapshot: &InputSnapshotHandle,
+    algorithm: &AlgoVersion,
+    policy: &JobPolicy,
+) -> ReproducibilityManifest {
+    let mut manifest = ReproducibilityManifest::default();
+    manifest.input_dataset_ref.clone_from(&snapshot.dataset_ref);
+    manifest
+        .input_content_digest
+        .clone_from(&snapshot.content_digest);
+    manifest.input_snapshot_version = snapshot.version;
+    manifest.algorithm_ref = format!("{}:{}", algorithm.family, algorithm.algorithm);
+    manifest.params_digest.clone_from(&algorithm.params_digest);
+    manifest
+        .implementation_version
+        .clone_from(&algorithm.code_version);
+    manifest
+        .environment_version
+        .clone_from(&algorithm.env_version);
+    manifest
+        .policy_fingerprint
+        .clone_from(&policy.policy_fingerprint);
+    manifest
+}
+
+pub fn parse_algorithm(name: &str) -> Result<Algorithm, String> {
+    match name.to_ascii_lowercase().as_str() {
+        "apriori" => Ok(Algorithm::Apriori),
+        "fpgrowth" | "fp-growth" | "fp_growth" => Ok(Algorithm::FpGrowth),
+        "eclat" => Ok(Algorithm::Eclat),
+        other => Err(format!(
+            "unknown MineAssociate job algorithm '{other}' (expected apriori|fpgrowth|eclat)"
+        )),
+    }
 }

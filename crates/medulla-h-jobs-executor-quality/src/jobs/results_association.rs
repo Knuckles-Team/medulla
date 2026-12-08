@@ -1,10 +1,10 @@
 //! Private implementation module for the analytics job handler.
 
+use super::prelude_jobs::*;
+use super::prelude_std::*;
 use super::*;
-use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
-use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 
-pub(super) fn typed_association_result(
+pub fn typed_association_result(
     job: &medulla_jobs::AnalyticsJob,
     rules: &[association::LabeledRule],
 ) -> Result<TypedJobResult, String> {

@@ -6,6 +6,12 @@ use super::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_server::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
+#[cfg(all(feature = "raft", feature = "program-optimization"))]
+use medulla_h_jobs_executor_quality::jobs::publication::staged_program_promotion;
+#[cfg(feature = "raft")]
+use medulla_h_jobs_executor_quality::jobs::publication::{
+    commit_publication_write, publication_result, PublicationWrite,
+};
 #[cfg(feature = "raft")]
 #[cfg(test)]
 use medulla_mutation_types::mutation_scope::MutationSurface;
@@ -190,26 +196,6 @@ impl FinalizeJobPublication {
         }
         Ok(())
     }
-}
-
-pub(super) fn publication_result(
-    claim_id: &str,
-    dataset_ref: &str,
-    promotion_identity: Option<serde_json::Value>,
-) -> ResultPayload {
-    let mut result = serde_json::Map::new();
-    result.insert(
-        "claim_id".to_string(),
-        serde_json::Value::String(claim_id.to_string()),
-    );
-    result.insert(
-        "dataset_ref".to_string(),
-        serde_json::Value::String(dataset_ref.to_string()),
-    );
-    if let Some(identity) = promotion_identity {
-        result.insert("promotion_identity".to_string(), identity);
-    }
-    ResultPayload::Json(serde_json::Value::Object(result))
 }
 
 /// Validate the target group's exact durable receipt against the publication
@@ -513,155 +499,6 @@ pub async fn apply_consensus_job_publication_finalize(
     job_result_payload::<
         medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerPublish,
     >(&job)
-}
-
-/// One analytics publication's durable graph write: where it commits, who it
-/// is attributed to, the claimed methods and the result they record.
-struct PublicationWrite<'a> {
-    persistence: Option<&'a Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
-    core: &'a Arc<medulla_graph_core::graph::GraphCore>,
-    origin: medulla_server_mutation::mutation_batch::CommitOrigin<'a>,
-    target_graph: &'a str,
-    batch_id: &'a str,
-    methods: Vec<Method>,
-    result: &'a ResultPayload,
-    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
-    /// The agent the job runs for; every node the write adds is owned by it.
-    owner: Option<&'a str>,
-    #[cfg(feature = "program-optimization")]
-    promotion: Option<&'a ProgramRevisionIdentity>,
-}
-
-/// Mark every node `methods` adds as owned by `owner`, the agent the job ran for: a node
-/// written on a caller's behalf carries that caller's owner, so its row-level rules treat it as
-/// the caller's own row.
-fn stamp_owner(methods: &mut [Method], owner: &str) -> Result<(), String> {
-    for method in methods {
-        if let Method::AddNode {
-            properties_msgpack, ..
-        } = method
-        {
-            let mut properties = medulla_types::msgpack::decode_property_object(properties_msgpack)
-                .map_err(|error| format!("job node properties are not decodable: {error:?}"))?;
-            properties
-                .entry("_owner".to_string())
-                .or_insert_with(|| serde_json::Value::String(owner.to_string()));
-            *properties_msgpack =
-                rmp_serde::to_vec_named(&properties).map_err(|error| error.to_string())?;
-        }
-    }
-    Ok(())
-}
-
-/// Commit a publication as a program promotion when it carries a revision
-/// identity, otherwise as an ordinary internal graph write. Both the routed
-/// consensus apply and the local staged publication commit through here.
-async fn commit_publication_write(
-    mut write: PublicationWrite<'_>,
-) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
-    if let Some(owner) = write.owner {
-        stamp_owner(&mut write.methods, owner)?;
-    }
-    #[cfg(feature = "program-optimization")]
-    if let Some(identity) = write.promotion {
-        return medulla_server_mutation::mutation_batch::commit_program_promotion(
-            medulla_server_mutation::mutation_batch::ProgramPromotionRequest::new(
-                write.persistence,
-                write.core,
-                write.origin,
-                write.target_graph,
-                write.batch_id,
-                write.methods,
-                write.result,
-            )
-            .with_identity(identity)
-            .with_owner(write.owner)
-            .with_attempt_nonce(write.attempt_nonce),
-        )
-        .await;
-    }
-    medulla_server_mutation::mutation_batch::commit_internal_graph_methods(
-        medulla_server_mutation::mutation_batch::InternalGraphCommitRequest::new(
-            write.persistence,
-            write.core,
-            write.origin,
-            write.target_graph,
-            write.batch_id,
-            write.methods,
-            write.result,
-        )
-        .with_attempt_nonce(write.attempt_nonce),
-    )
-    .await
-}
-
-pub(super) async fn publish_staged_result(
-    state: &Arc<RwLock<ServerState>>,
-    store: &JobStore,
-    job: medulla_jobs::AnalyticsJob,
-    worker_ref: &str,
-    epoch: u64,
-) -> Result<(), String> {
-    let (target_graph, _target_graph_type, core) =
-        resolve_core_ref(state, &job.input_snapshot.graph)
-            .await
-            .ok_or_else(|| "analytics target graph is unavailable".to_string())?;
-    let persistence = state.read().await.persistence.clone();
-    let (confidence, calibration) = result_quality(&job);
-    let plan = medulla_jobs::plan_result_claim(&job, confidence, calibration)?;
-    let coordinator = format!("{}\0{}", job.result_ref(), job.job_id);
-    let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
-        "job-result",
-        &target_graph,
-        &coordinator,
-    );
-    let dataset_ref = job
-        .output
-        .as_ref()
-        .map(|output| output.dataset_ref.clone())
-        .unwrap_or_default();
-    let staged_owner = job
-        .output
-        .as_ref()
-        .and_then(|output| output.owner_agent.clone());
-    #[cfg(feature = "program-optimization")]
-    let promotion_identity = staged_program_promotion(&job)?;
-    #[cfg(feature = "program-optimization")]
-    let promotion_value = promotion_identity
-        .as_ref()
-        .map(serde_json::to_value)
-        .transpose()
-        .map_err(|error| error.to_string())?;
-    let result = publication_result(
-        &plan.claim_id,
-        &dataset_ref,
-        #[cfg(feature = "program-optimization")]
-        promotion_value,
-        #[cfg(not(feature = "program-optimization"))]
-        None,
-    );
-    commit_publication_write(PublicationWrite {
-        persistence: persistence.as_ref(),
-        core: &core,
-        origin: medulla_server_mutation::mutation_batch::CommitOrigin {
-            request_id: 0,
-            principal: Some(&job.policy.actor),
-        },
-        target_graph: &target_graph,
-        batch_id: &batch_id,
-        methods: plan.methods,
-        result: &result,
-        attempt_nonce: None,
-        owner: staged_owner.as_deref(),
-        #[cfg(feature = "program-optimization")]
-        promotion: promotion_identity.as_ref(),
-    })
-    .await?;
-    let completed = store
-        .complete_publication_fenced(&job.job_id, worker_ref, epoch, unix_ms())
-        .map_err(|error| error.to_string())?;
-    let _ = completed;
-    Ok(())
 }
 
 #[cfg(all(test, feature = "raft"))]
