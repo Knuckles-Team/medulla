@@ -353,6 +353,17 @@ pub enum JobKind {
         #[serde(default)]
         agent: String,
     },
+    /// One engine-internal method as a durable job (MEDULLA-PLACEMENT-R790.2): the graph it
+    /// runs against and the method's MessagePack. The served Submit refuses this kind —
+    /// only the engine's own actors enqueue it — and the one job runner dispatches it under
+    /// the job's recorded authority (`VerifiedRequestContext::acting_for_job`), or under the
+    /// engine maintenance principal for a housekeeping job (MEDULLA-IDENTITY-R760.3).
+    Dispatch {
+        graph: String,
+        #[cfg_attr(feature = "contract-schema", schemars(with = "Vec<u8>"))]
+        #[serde(with = "serde_bytes")]
+        method_msgpack: Vec<u8>,
+    },
     /// Governed graph-native program compilation. The nested MessagePack is a
     /// versioned `medulla_program::OptimizationRequest`; `medulla-types` remains the bottom
     /// of the crate DAG and the server decodes/rebinds it at the verified boundary.

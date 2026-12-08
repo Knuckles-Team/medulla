@@ -62,7 +62,7 @@ pub mod test_rendezvous;
 #[cfg(feature = "security")]
 pub mod audit;
 
-#[cfg(any(feature = "security", feature = "raft"))]
+#[cfg(any(feature = "security", feature = "raft", feature = "at-rest"))]
 pub mod crypto;
 
 // EH-558: sealed record rows are create-only for every generic writer, in every mode.

@@ -1,13 +1,21 @@
-//! Governed multimodal evidence citation resolution.
+//! Governed multimodal evidence citation resolution, and the research-verdict
+//! mapping (MEDULLA-LEAN-JUSTIFICATION-R006).
 //!
 //! Evidence-bearing graph nodes store one complete `evidence_locus` property. The
 //! resolver never synthesizes identity, source, policy, or derivation fields from
 //! raw node metadata; malformed or incomplete loci are absent from the citation
 //! graph.
+//!
+//! The verdict mapping is one total, additive function from the research
+//! verdict taxonomy to the epistemic layer's evidence class: PROVEN
+//! (`EvidenceClass::Proof`) is granted only by a verified proof (R003/R005),
+//! never by a verdict; a contradiction enters as evidence and a proposal only
+//! (the R034 authority), never as an automatic retraction.
 
 use std::collections::{HashSet, VecDeque};
 
 use medulla_modality::EvidenceLocus;
+use medulla_types::evidence_class::EvidenceClass;
 use serde::{Deserialize, Serialize};
 
 use crate::adapter::BeliefGraph;
@@ -73,6 +81,69 @@ pub fn justification_citations(
     graph: &JustificationGraph,
 ) -> Vec<EvidenceCitation> {
     evidence_citations(bg, &graph.root.claim)
+}
+
+/// The research verdict taxonomy (MEDULLA-LEAN-JUSTIFICATION-R006): the
+/// verdicts a research claim carries, each mapping to exactly one evidence
+/// class through [`verdict_evidence_class`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ResearchVerdict {
+    /// An established finding: converged, replicated empirical support.
+    Established,
+    /// An active research frontier: provisional, still moving.
+    ActiveFrontier,
+    /// A finding that has not been replicated.
+    Unreplicated,
+    /// Excluded by a conservation law: an empirical constraint, not a proof.
+    ExcludedByConservation,
+    /// A non-falsifiable statement: no empirical evidence can decide it.
+    NonFalsifiable,
+    /// A conjecture.
+    Conjecture,
+    /// A prediction.
+    Prediction,
+}
+
+impl ResearchVerdict {
+    /// Every verdict the taxonomy defines — the mapping's total domain.
+    pub const ALL: [Self; 7] = [
+        Self::Established,
+        Self::ActiveFrontier,
+        Self::Unreplicated,
+        Self::ExcludedByConservation,
+        Self::NonFalsifiable,
+        Self::Conjecture,
+        Self::Prediction,
+    ];
+}
+
+/// One total, additive mapping from the research verdict taxonomy to the
+/// epistemic layer's evidence class (MEDULLA-LEAN-JUSTIFICATION-R006):
+/// every verdict maps to exactly one class, and the mapping is the ONE
+/// verdict-class surface — no second mapping, no second class type.
+///
+/// Total: every verdict in [`ResearchVerdict::ALL`] has a class.
+/// Additive: `PROVEN` (`EvidenceClass::Proof`) is granted only by a verified
+/// proof (R003/R005) — the mapping NEVER grants it; the prover never upgrades
+/// testimony, empirical, or contested classes through a verdict; and a missing
+/// proof never downgrades a claim to false or to any refuted class (the
+/// codomain is exactly the empirical and claim classes — `EvidenceClass` has
+/// no refuted variant, and the mapping never leaves those two).
+pub fn verdict_evidence_class(verdict: ResearchVerdict) -> EvidenceClass {
+    match verdict {
+        // An established finding and a conservation exclusion rest on
+        // converged empirical constraint: the empirical class.
+        ResearchVerdict::Established | ResearchVerdict::ExcludedByConservation => {
+            EvidenceClass::Observation
+        }
+        // Everything else is a claim: frontier activity, unreplicated
+        // findings, non-falsifiable statements, conjectures, predictions.
+        ResearchVerdict::ActiveFrontier
+        | ResearchVerdict::Unreplicated
+        | ResearchVerdict::NonFalsifiable
+        | ResearchVerdict::Conjecture
+        | ResearchVerdict::Prediction => EvidenceClass::Claim,
+    }
 }
 
 #[cfg(test)]
@@ -162,5 +233,86 @@ mod tests {
             [("evidence-1", "claim-1", EdgeKind::Supports)],
         );
         assert!(evidence_citations(&graph, "claim-1").is_empty());
+    }
+
+    // spec: MEDULLA-LEAN-JUSTIFICATION-R006
+    #[test]
+    fn verdict_mapping_is_total_and_additive() {
+        // TOTAL: every verdict maps to exactly one class.
+        let expected = [
+            (ResearchVerdict::Established, EvidenceClass::Observation),
+            (ResearchVerdict::ActiveFrontier, EvidenceClass::Claim),
+            (ResearchVerdict::Unreplicated, EvidenceClass::Claim),
+            (
+                ResearchVerdict::ExcludedByConservation,
+                EvidenceClass::Observation,
+            ),
+            (ResearchVerdict::NonFalsifiable, EvidenceClass::Claim),
+            (ResearchVerdict::Conjecture, EvidenceClass::Claim),
+            (ResearchVerdict::Prediction, EvidenceClass::Claim),
+        ];
+        assert_eq!(ResearchVerdict::ALL.len(), expected.len());
+        for (verdict, class) in expected {
+            assert_eq!(verdict_evidence_class(verdict), class);
+        }
+
+        // PROVEN is granted only by a verified proof (R003/R005): the mapping
+        // never grants the proof class, and its codomain never leaves the
+        // empirical and claim classes — a missing proof never downgrades a
+        // claim to false or to any refuted class (EvidenceClass has no
+        // refuted variant).
+        for verdict in ResearchVerdict::ALL {
+            let class = verdict_evidence_class(verdict);
+            assert_ne!(class, EvidenceClass::Proof);
+            assert!(matches!(
+                class,
+                EvidenceClass::Observation | EvidenceClass::Claim
+            ));
+        }
+
+        // ADDITIVE: a testimony-class claim with no proof stays testimony.
+        // Under the existing weakest-class composition (belief revision's
+        // `.max()` over the evidence classes), no verdict's class strengthens
+        // a Claim-class claim: the mapped class joins the evidence, the
+        // weakest class is unchanged.
+        for verdict in ResearchVerdict::ALL {
+            assert_eq!(
+                EvidenceClass::Claim.max(verdict_evidence_class(verdict)),
+                EvidenceClass::Claim,
+                "a verdict never upgrades a testimony-class claim"
+            );
+        }
+
+        // CONTRADICTION: a proof that contradicts a recorded belief enters as
+        // evidence and a proposal only — the R034 authority is the ONE
+        // retraction surface, and a proposal never retracts.
+        #[cfg(feature = "epistemic-tms")]
+        {
+            // ev attacks x, x attacks c: a genuine contradiction over c's
+            // status — the shape a PROVEN proof contradicting a recorded
+            // belief enters as.
+            let bg = BeliefGraph::from_parts(
+                [("ev", 0.9), ("x", 0.5), ("c", 0.5)],
+                [
+                    ("ev", "x", EdgeKind::Attacks),
+                    ("x", "c", EdgeKind::Attacks),
+                ],
+            );
+            let policy = AuthorityPolicy::default();
+            assert!(crate::tms::is_skeptically_accepted(&bg, "c"));
+
+            // Resolving the contradiction is a read-only PROPOSAL: the
+            // minimal evidence set that would flip `c`, taken by immutable
+            // reference — never an automatic retraction.
+            let proposal = crate::query::what_evidence_would_change_this(&bg, "c", &policy)
+                .expect("a contradiction over c yields a minimal flip proposal");
+            assert!(!proposal.evidence_ids.is_empty());
+
+            // The graph is untouched: no automatic retraction ran.
+            assert!(
+                crate::tms::is_skeptically_accepted(&bg, "c"),
+                "a proposal must not retract: c is still grounded-accepted"
+            );
+        }
     }
 }

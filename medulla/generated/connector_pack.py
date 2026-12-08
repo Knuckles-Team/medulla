@@ -509,6 +509,7 @@ class PackImportReceipt(BaseModel):
     pack_digest: Digest256
     previous_pack_digest: Digest256 | None = None
     projection: PackProjectionState
+    proof_justifications: list[PackProofJustification] = Field(default_factory=list)
     record_id: str
     release: PackReleaseEvidence | None = None
     schema_version: Annotated[int, Field(ge=0, le=65535)]
@@ -576,6 +577,14 @@ class PackProducer(BaseModel):
 
     name: str
     version: str
+
+
+class PackProofJustification(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    claim_iri: str
+    theorem_digest: str
+    toolchain_digest: str
 
 
 class PackProjectionStateNone(BaseModel):
@@ -771,6 +780,10 @@ class PackWarningCode(str, Enum):
     DUPLICATE_SHAPE_IRI = "DUPLICATE_SHAPE_IRI"
     UNDECODABLE_RECORD_REPLACED = "UNDECODABLE_RECORD_REPLACED"
     EXTERNAL_TERM_UNMAPPED = "EXTERNAL_TERM_UNMAPPED"
+    PROOF_DIGEST_MISMATCH = "PROOF_DIGEST_MISMATCH"
+    PROOF_NOT_PROVEN = "PROOF_NOT_PROVEN"
+    PROVER_UNAVAILABLE = "PROVER_UNAVAILABLE"
+    PROVER_BUDGET_EXCEEDED = "PROVER_BUDGET_EXCEEDED"
 
 
 class PackWriteErrorCode(str, Enum):
@@ -993,6 +1006,7 @@ __all__ = [
     "PackMemberCounts",
     "PackModelFacts",
     "PackProducer",
+    "PackProofJustification",
     "PackProjectionState",
     "PackProjectionStateApplied",
     "PackProjectionStateFailed",

@@ -15,8 +15,9 @@
 //! 3. **Recompute** — a debounced sweep plans each affected watch over the graph's
 //!    current snapshot ([`plan::plan_watch`]: only the changed seeds' downstream
 //!    cone) and submits the resulting `MineRiskPropagation` writeback through the
-//!    ordinary dispatch path as the fixed service principal
-//!    `service:impact-watch` — the same authorization, durability, WAL replay and
+//!    ordinary dispatch path as the writer of the watch node, its `_owner_id`
+//!    (MEDULLA-PLACEMENT-R790.3, the Impact-watch row), with `service:impact-watch`
+//!    riding as the acting host — the same authorization, durability, WAL replay and
 //!    audit as any caller's write, never a bypass. Its assessments are
 //!    `:ImpactAssessment` nodes scoped by the watch id and stamped with the as-of
 //!    time and the run's provenance digest.
@@ -230,7 +231,7 @@ impl SweepReport {
     }
 }
 
-/// Submit one planned writeback as the watch service principal.
+/// Submit one planned writeback as the watch's writer, its `_owner_id`.
 async fn submit(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
@@ -256,8 +257,8 @@ async fn submit(
         )))
     } else {
         let server = state.read().await.context.clone();
-        service_context(&server, &watch.id, as_of_ms)
-            .map_err(|error| format!("service identity unavailable: {error}"))?
+        originator_context(&server, watch)
+            .map_err(|error| format!("writeback authority unavailable: {error}"))?
     };
     let request = medulla_protocol_types::protocol::Request {
         id: 0,
@@ -275,23 +276,52 @@ async fn submit(
     }
 }
 
-/// The service identity one watch run writes as; its operation key names the watch
-/// and the as-of time, so a retried run replays instead of writing twice.
-pub(crate) fn service_context(
+/// The context one watch run's writeback commits under (MEDULLA-PLACEMENT-
+/// R790.3, the Impact-watch row): the run acts as the writer of the watch node,
+/// its `_owner_id`, holding exactly the row's scope set — minted the way the job
+/// runner mints a job's context. A watch stamped by no writer names no
+/// originator and its runs are refused with a typed code, never run as a
+/// service actor. Each dispatch gets a fresh nonce and idempotency key; the
+/// writeback recomputes the impact region from the changed seeds, so a
+/// re-delivered run converges on the same values instead of writing twice.
+#[cfg(feature = "jobs")]
+pub(crate) fn originator_context(
     server: &medulla_server_api::server_context::ServerContext,
-    watch_id: &str,
-    as_of_ms: u64,
+    watch: &ImpactWatchSpec,
 ) -> Result<VerifiedRequestContext, String> {
-    let service = VerifiedRequestContext::authenticated_fixed_service_actor(
-        server,
-        WATCH_SERVICE,
-        &["mining:write"],
-    )?;
-    Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
-        service.claims().clone(),
-        format!("{WATCH_SERVICE}:{watch_id}:{as_of_ms}"),
-        Some(medulla_types::contract::Nonce::minted()),
+    let originator = watch.owner_id.as_deref().unwrap_or_default();
+    if originator.trim().is_empty() {
+        return Err(
+            "IMPACT_WATCH_NO_ORIGINATOR: the watch node names no writer; its writeback is refused"
+                .to_string(),
+        );
+    }
+    let tenant = server.request_policy()?.expected_tenant.clone();
+    let authority = medulla_jobs::actor_authority::actor_authority(
+        originator,
+        &tenant,
+        medulla_jobs::actor_authority::IMPACT_WATCH_SCOPES,
+    )
+    .map_err(|error| format!("the impact watch authority was not captured: {error:?}"))?;
+    Ok(VerifiedRequestContext::acting_for_job(
+        &authority,
+        grant::WATCH_ACTOR,
     ))
+}
+
+/// The fail-closed answer of a build that carries no job authority: without
+/// the `jobs` feature there is no captured originator record to mint from, and
+/// a watch writeback never falls back to a service actor (MEDULLA-PLACEMENT-
+/// R790.3), so every run is refused with a typed code.
+#[cfg(not(feature = "jobs"))]
+pub(crate) fn originator_context(
+    _server: &medulla_server_api::server_context::ServerContext,
+    _watch: &ImpactWatchSpec,
+) -> Result<VerifiedRequestContext, String> {
+    Err(
+        "IMPACT_WATCH_NO_JOB_AUTHORITY: this build carries no job authority (the \"jobs\" feature is off); the writeback is refused"
+            .to_string(),
+    )
 }
 
 /// Start the periodic sweep (only when the hub is active).
@@ -303,4 +333,76 @@ pub fn spawn(state: Arc<RwLock<ServerState>>, hub: Arc<ImpactWatchHub>) {
             hub.sweep_due(&state).await;
         }
     });
+}
+
+#[cfg(all(test, feature = "jobs"))]
+mod tests {
+    use super::*;
+    use medulla_jobs::actor_authority::{actor_authority, IMPACT_WATCH_SCOPES};
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[test]
+    fn the_watch_writeback_runs_as_its_writer_with_the_rows_scope_set() {
+        // The registry set is the classification table's Impact-watch row.
+        assert_eq!(IMPACT_WATCH_SCOPES, &["mining:write"]);
+
+        // The originator record is the watch node's `_owner_id`, the writer the
+        // gateway stamped when the operator declared the watch.
+        let watch: ImpactWatchSpec = serde_json::from_value(serde_json::json!({
+            "_owner_id": "agent:watch-writer",
+            "seed_labels": ["Machine"],
+        }))
+        .expect("a stamped watch node decodes");
+        assert_eq!(watch.owner_id.as_deref(), Some("agent:watch-writer"));
+
+        let authority = actor_authority("agent:watch-writer", "tenant-watch", IMPACT_WATCH_SCOPES)
+            .expect("the writer's record captures");
+        assert_eq!(authority.originator, "agent:watch-writer");
+        assert_eq!(authority.tenant, "tenant-watch");
+        let mut row_scopes: Vec<String> = IMPACT_WATCH_SCOPES
+            .iter()
+            .map(|scope| (*scope).to_string())
+            .collect();
+        row_scopes.sort();
+        assert_eq!(
+            authority.scopes, row_scopes,
+            "the record holds the row's set"
+        );
+
+        // The runner's mint gives the writer its own context: principal and
+        // agent id the writer, the record's tenant and scopes, the watch
+        // service as acting host and first delegation link.
+        let context = VerifiedRequestContext::acting_for_job(&authority, grant::WATCH_ACTOR);
+        assert_eq!(context.agent_id(), context.principal());
+        assert_eq!(context.agent_id(), "agent:watch-writer");
+        assert_eq!(context.tenant(), "tenant-watch");
+        assert_eq!(context.claims().scopes, authority.scopes);
+        assert_eq!(
+            context.claims().delegation,
+            vec![
+                grant::WATCH_ACTOR.to_string(),
+                "agent:watch-writer".to_string()
+            ]
+        );
+        assert_eq!(
+            context.acting_host().map(|host| host.principal.as_str()),
+            Some(grant::WATCH_ACTOR)
+        );
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[test]
+    fn a_watch_with_no_writer_names_no_originator_and_never_captures_one() {
+        // An unstamped watch node decodes with no owner; the record refuses an
+        // empty originator rather than fabricating a writer, and the typed
+        // refusal the mint answers is the fail-closed path the run reports.
+        let watch: ImpactWatchSpec =
+            serde_json::from_value(serde_json::json!({"seed_labels": ["Machine"]}))
+                .expect("an unstamped watch node decodes");
+        assert_eq!(watch.owner_id, None);
+        assert!(
+            actor_authority("", "tenant-watch", IMPACT_WATCH_SCOPES).is_err(),
+            "an empty originator never captures"
+        );
+    }
 }

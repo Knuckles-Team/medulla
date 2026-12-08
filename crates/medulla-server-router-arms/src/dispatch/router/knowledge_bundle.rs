@@ -91,6 +91,7 @@ pub async fn serve_bundle_import(
         // leader tick deletes the graphs it names.
         let record = ImportRecord::begin(
             verified.tenant(),
+            verified.principal(),
             &bundle_ref,
             &target_graph_prefix,
             verified.idempotency_key(),

@@ -5990,6 +5990,7 @@ dependencies = [
  "medulla-h-ingest-repository",
  "medulla-h-sparql",
  "medulla-isolation",
+ "medulla-jobs",
  "medulla-kernel",
  "medulla-mutation-types",
  "medulla-observe",
@@ -6045,12 +6046,14 @@ dependencies = [
  "medulla-graph-core",
  "medulla-identity-core-types",
  "medulla-isolation",
+ "medulla-jobs",
  "medulla-kernel",
  "medulla-mutation-types",
  "medulla-observe",
  "medulla-persistence",
  "medulla-persistence-records",
  "medulla-protocol-types",
+ "medulla-prover",
  "medulla-raft",
  "medulla-rdf",
  "medulla-reasoner",
@@ -7048,6 +7051,7 @@ dependencies = [
  "medulla-persistence-records",
  "medulla-plan",
  "medulla-protocol-types",
+ "medulla-prover",
  "medulla-query-cache",
  "medulla-query-types",
  "medulla-rdf",
@@ -7863,6 +7867,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "medulla-prover"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "medulla-reasoner",
+ "medulla-types",
+ "medulla-workspace-hack",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "ureq",
+]
+
+[[package]]
 name = "medulla-pyengine"
 version = "3.3.5"
 dependencies = [
@@ -8674,6 +8692,7 @@ dependencies = [
  "medulla-exec",
  "medulla-graph-core",
  "medulla-isolation",
+ "medulla-jobs",
  "medulla-kernel",
  "medulla-modality",
  "medulla-plan",
@@ -10471,6 +10490,7 @@ dependencies = [
  "hashbrown 0.16.1",
  "hashbrown 0.17.1",
  "hmac 0.13.0",
+ "http",
  "httparse",
  "hybrid-array",
  "hyper",

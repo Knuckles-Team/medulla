@@ -1,6 +1,7 @@
 # MEDULLA-DURABLE-KERNEL — Durable graph kernel
 
 **Owner:** Medulla · **ID:** `durable-graph-kernel`
+Part: eg.durable — Durable Kernel
 
 ## Purpose and boundary
 

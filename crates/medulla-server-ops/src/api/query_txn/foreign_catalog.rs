@@ -144,6 +144,10 @@ pub struct ForeignSourceCatalog {
 pub struct SqliteCaptureSource {
     /// The registering owner's scope (tenant and principal).
     pub owner_scope: String,
+    /// The agent id of the principal that registered the source (the catalog
+    /// entry's owner): the originator one poll commits as, never a service
+    /// actor (MEDULLA-PLACEMENT-R790.3, the Attached-poll row).
+    pub owner_agent: String,
     /// The source name within that owner.
     pub name: String,
     /// The database file.
@@ -896,6 +900,7 @@ impl ForeignSourceCatalog {
                     ..
                 } => Some(SqliteCaptureSource {
                     owner_scope: entry.key().owner_scope.clone(),
+                    owner_agent: entry.value().owner_agent.clone(),
                     name: entry.key().name.clone(),
                     path: path.clone(),
                     table: table.clone(),
