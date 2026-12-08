@@ -103,11 +103,27 @@ impl<T> Default for Slot<T> {
     }
 }
 
+/// Take the memo lock even after a holder panicked, and say so.
+///
+/// A poisoned lock means a build panicked while holding this memo's guard. The memo
+/// holds only finished immutable values, so the recovered state is at worst the
+/// pre-panic memo and the interrupted build is retried on the next call.
+/// `medulla-reasoner` sits below the root crate's `lock_recovery`, so it reports
+/// locally, like the derived-tensor CAS in `medulla-exec`.
+fn recover_memo<G>(locked: std::sync::LockResult<G>) -> G {
+    // Invariant `reporting-recovery`: docs/architecture/liveness_invariants.md.
+    #[allow(clippy::disallowed_methods)]
+    locked.unwrap_or_else(|poisoned| {
+        eprintln!(
+            "medulla-reasoner: recovered the poisoned tableau core memo lock; a previous \
+             holder panicked mid-build, so the interrupted build is retried on the next call."
+        );
+        poisoned.into_inner()
+    })
+}
+
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    // A poisoned lock means a build panicked; the memo holds only finished values.
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    recover_memo(mutex.lock())
 }
 
 impl<T> Slot<T> {
