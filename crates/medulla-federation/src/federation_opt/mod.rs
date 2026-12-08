@@ -44,6 +44,13 @@ mod tests;
 // accel stayed a private module of the moved partition; the origin re-exports
 // CopyKnobs from the new crate's federation_opt root instead of its module path.
 pub use medulla_federation_engine::federation_opt::CopyKnobs;
+// columns stayed a private module of the moved partition like accel; the origin
+// re-exports the federation_opt root's columns items so its own stay modules and
+// external callers resolve them unchanged.
+pub use medulla_federation_engine::federation_opt::{
+    sql_filter_support, ColumnPlan, ColumnPredicate, Comparison, ForeignRow, ForeignRows,
+    PushdownSupport,
+};
 // MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): budget, cache, session,
 // snapshot, stats and trace moved down into medulla-federation-engine; the
 // origin keeps re-exporting them so its own stay modules and external callers
