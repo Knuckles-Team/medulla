@@ -73,7 +73,9 @@ const METHOD_PREFIXES: &[(&str, &[&str])] = &[
     ("CausalVerify", &["CAUSAL_"]),
     // MEDULLA-LEAN-JUSTIFICATION-R002/R004: the justification pass and the
     // prover backend refuse with their own typed codes; an unknown claim
-    // refuses CLAIM_NOT_FOUND like every claims surface.
+    // refuses CLAIM_NOT_FOUND like every claims surface. R001/R007: the
+    // connector's own tool-level refusals pass through to the caller
+    // unchanged, so their codes belong to this method's contract too.
     (
         "JustifyClaim",
         &[
@@ -81,6 +83,12 @@ const METHOD_PREFIXES: &[(&str, &[&str])] = &[
             "CLAIM_NOT_FOUND",
             "PROVER_",
             "PROOF_",
+            "DECLARATION_NEEDS_FILE",
+            "DECLARATION_INVALID",
+            "FILE_NOT_FOUND",
+            "PROJECT_NOT_FOUND",
+            "PATH_OUTSIDE_WORKSPACE",
+            "TOO_MANY_DECLARATIONS",
         ],
     ),
     // MEDULLA-CLUSTER-R001.3: k-means refuses with the clustering kernel's typed codes.

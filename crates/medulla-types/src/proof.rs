@@ -39,6 +39,27 @@ pub struct Proof {
     pub rule_digests: Vec<String>,
 }
 
+/// The connector workspace's check target — the `lean_check` arguments the
+/// engine holds as references only (MEDULLA-LEAN-JUSTIFICATION-R001): the
+/// project directory, the file and the declaration. The connector resolves
+/// them and enforces its own workspace boundary; artifact ownership stays
+/// with the connector (engine-written Lean source inside the connector
+/// workspace violates ownership). `file` and `declaration` are empty when
+/// the check covers the whole project.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct CheckTarget {
+    /// The connector workspace's project directory.
+    pub project_dir: String,
+    /// The file the check covers, relative to the project; empty for the
+    /// whole project.
+    pub file: String,
+    /// The declaration the check covers; it needs `file`, and is empty for
+    /// every theorem the covered scope holds.
+    pub declaration: String,
+}
+
 /// The verdict of an external proof checker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
