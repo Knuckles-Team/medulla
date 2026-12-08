@@ -17,7 +17,13 @@ TRACKED_CHANNEL = tomllib.loads((ROOT / "rust-toolchain.toml").read_text())[
 
 
 def invoke_helper(
-    tmp_path: Path, *, lld: str = "22.1.2", flags: str = "remap", sdk: str = "15.5"
+    tmp_path: Path,
+    *,
+    # MEDULLA-CONTRACT-R077.1: mirrors the reviewed LLD literal in the
+    # preflight script; the probe workflow re-reviews it on every run.
+    lld: str = "23.1.5",
+    flags: str = "remap",
+    sdk: str = "15.5",
 ):
     tools = tmp_path / "tools"
     tools.mkdir()

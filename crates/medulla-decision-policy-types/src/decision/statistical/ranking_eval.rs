@@ -111,7 +111,7 @@ pub fn hex_digest(domain: &str, lines: impl IntoIterator<Item = String>) -> Stri
     hasher.update([0u8]);
     for line in lines {
         hasher.update(line.as_bytes());
-        hasher.update([b'\n']);
+        hasher.update(b"\n");
     }
     hasher
         .finalize()
