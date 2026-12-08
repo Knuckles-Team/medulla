@@ -106,7 +106,7 @@ Independent test: `tests/test_server_split_rollup.py::test_backbone_crates_exist
 - FR-012 Internal deploys build with `release-internal`; published profiles are unchanged (`MEDULLA-CONTRACT-R068`).
 - FR-013 A generated workspace-hack crate unifies dependency features (`MEDULLA-CONTRACT-R069`).
 - FR-014 Workspace crates compile at opt-level 0 in dev and test; dependencies stay optimized (`MEDULLA-CONTRACT-R073`).
-- FR-015 The build budget is a 15,000-line crate cap plus a measured 60-second dev-profile compile time per crate (`MEDULLA-CONTRACT-R076`).
+- FR-015 The build budget is a 15,000-line crate cap plus a measured 60-second dev-profile compile time per crate (`MEDULLA-CONTRACT-R077`).
 - FR-008 Crate layers are downward-only and the architecture map matches the source (`MEDULLA-CONTRACT-R056.2`, `MEDULLA-CONTRACT-R052.1`).
 
 ### Success criteria

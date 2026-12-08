@@ -185,10 +185,10 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T178 MEDULLA-CONTRACT-R073 Workspace crates compile at opt-level 0 in dev and test; dependencies stay optimized (rollup).
 - [ ] T179 MEDULLA-CONTRACT-R073.1 The dev and test profiles.
 - [ ] T180 MEDULLA-CONTRACT-R073.2 The build-profiles check enforces the opt-level split.
-- [ ] T203 MEDULLA-CONTRACT-R076 The build budget is compile time; the size cap is 15,000 lines (rollup).
-- [ ] T204 MEDULLA-CONTRACT-R076.1 The cap is 15,000 lines.
-- [ ] T205 MEDULLA-CONTRACT-R076.2 Every crate keeps its compile time inside the dev-profile budget, measured in the validator.
-- [ ] T206 MEDULLA-CONTRACT-R076.3 Every crate over the cap is split, tests with their code, on one branch.
+- [ ] T216 MEDULLA-CONTRACT-R077 The build budget is compile time; the size cap is 15,000 lines (rollup).
+- [ ] T217 MEDULLA-CONTRACT-R077.1 The cap is 15,000 lines.
+- [ ] T218 MEDULLA-CONTRACT-R077.2 Every crate keeps its compile time inside the dev-profile budget, measured in the validator.
+- [ ] T219 MEDULLA-CONTRACT-R077.3 Every crate over the cap is split, tests with their code, on one branch.
 - [ ] T181 MEDULLA-CONTRACT-R074 A full test build fits a 14 GiB laptop (rollup).
 - [ ] T182 MEDULLA-CONTRACT-R074.1 One integration-test binary per package: the rule and `medulla-engine`.
 - [ ] T183 MEDULLA-CONTRACT-R074.2 The plan package follows the one-binary rule.

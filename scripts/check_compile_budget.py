@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MEDULLA-CONTRACT-R076.2: fail when a workspace unit compiles over the budget.
+"""MEDULLA-CONTRACT-R077.2: fail when a workspace unit compiles over the budget.
 
 Reads the `UNIT_DATA` block of a `cargo build --timings` report and reports every
 workspace unit whose own duration exceeds `BUDGET_SECONDS`. The report is produced by
