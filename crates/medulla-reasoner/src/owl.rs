@@ -64,7 +64,7 @@ mod filler;
 mod fresh;
 mod retract;
 
-pub use budget::{BudgetExhausted, DerivationBudget};
+pub use budget::{BudgetExhausted, DerivationBudget, StepMeter};
 
 // ── OWL / RDFS / RDF vocabulary IRIs ─────────────────────────────────────────
 

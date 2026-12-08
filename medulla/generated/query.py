@@ -1383,6 +1383,55 @@ def decode_causal_verify(result: OpaqueResult) -> _models.CausalVerdict:
     return decode_result("CausalVerify", models().CausalVerdict, result)
 
 
+async def send_justify_claim(
+    client: Any,
+    params: dict[str, Any] | None = None,
+    graph: str | None = None,
+    *,
+    idempotency_key: str | None = None,
+) -> OpaqueResult:
+    """Send one engine-contract request.
+
+    Method:
+        JustifyClaim
+    Authorization:
+        reasoning:run
+    Durability:
+        None
+    Replay:
+        NotReplayable
+    Result:
+        ResultPayload::Raw
+    Errors:
+        - INVALID_ARGUMENT
+        - ACCESS_DENIED
+        - CLAIM_NOT_DECIDABLE
+        - DECLARATION_INVALID
+        - DECLARATION_NEEDS_FILE
+        - FILE_NOT_FOUND
+        - PATH_OUTSIDE_WORKSPACE
+        - PROJECT_NOT_FOUND
+        - PROOF_DIGEST_MISMATCH
+        - PROOF_GENERATION_STALE
+        - PROVER_BUDGET_EXCEEDED
+        - PROVER_UNAVAILABLE
+        - TOO_MANY_DECLARATIONS
+    """
+    models().MethodJustifyClaimParams.model_validate(params or {})
+    payload = await client._send(
+        "JustifyClaim",
+        params,
+        graph,
+        idempotency_key=idempotency_key,
+    )
+    return OpaqueResult("JustifyClaim", payload)
+
+
+def decode_justify_claim(result: OpaqueResult) -> _models.JustifyClaimResult:
+    """Validate this method's result against its contract model."""
+    return decode_result("JustifyClaim", models().JustifyClaimResult, result)
+
+
 async def send_rank_by_provenance(
     client: Any,
     params: dict[str, Any] | None = None,

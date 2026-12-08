@@ -217,3 +217,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T211 [US1] MEDULLA-CONTRACT-R063.2.5 Raw digest string sites convert to the canonical digest type in the decision family: `medulla-decision-types`, `medulla-decision-policy-types`, `medulla-decision-statistical-types`, `medulla-decision-program-types`
 - [ ] T212 [US1] MEDULLA-CONTRACT-R063.2.6 Raw digest string sites convert in the engine-core and store family: `medulla-agent-types`, `medulla-index-types`, `medulla-types`, `medulla-server-blob`, `medulla-work-types`
 - [ ] T213 [US1] MEDULLA-CONTRACT-R063.2.7 Raw digest string sites convert in the decide-handler family and every remaining default-built crate, closing the census surface
+- [ ] T215 [US5] MEDULLA-CONTRACT-R069.4 The WASM closure is gated out of the unified set.

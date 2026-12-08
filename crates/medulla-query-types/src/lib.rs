@@ -22,6 +22,9 @@ pub mod document_ops;
 pub mod fact_explanation;
 // MEDULLA-FEDERATED-QUERY-R086.100.1 — ordered n-ary inductive link prediction model.
 pub mod graphlearn_nary;
+// MEDULLA-LEAN-JUSTIFICATION-R002/R003 — the served justification wire types
+// (`Method::JustifyClaim`). Pure serde.
+pub mod justify_wire;
 // MEDULLA-FEDERATED-QUERY-R058.2.2.1 — the disclosed NL query result (executed UQL + rows).
 pub mod nl_query;
 // MEDULLA-FEDERATED-QUERY-R032.100 — the layer- and history-weighted impact result of a

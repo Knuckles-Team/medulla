@@ -436,6 +436,37 @@ macro_rules! __eg_method_chunk_5 {
         observations: Vec<std::collections::BTreeMap<String, f64>>,
     },
 
+    /// MEDULLA-LEAN-JUSTIFICATION-R002/R003 — machine-check one claim
+    /// through the engine's ONE justification source (the prover-backend
+    /// port, `medulla_prover`): `content` is the claim's formalized content
+    /// as the epistemic layer holds it. A reviewed theorem is dispatched to
+    /// the Lean 4 adapter, checked, and answered with the checked proof bound
+    /// as the R006 proof contract (`{claim_id, proof}` via
+    /// `ResultPayload::raw`); every other content shape (testimony, empirical
+    /// measurement, unformalized natural language) refuses
+    /// `CLAIM_NOT_DECIDABLE` WITHOUT a backend invocation, and the claim's
+    /// evidence class is left unchanged. A refusal is the typed
+    /// `Response::err` code (`CLAIM_NOT_DECIDABLE`, `PROVER_BUDGET_EXCEEDED`,
+    /// `PROVER_UNAVAILABLE`, `PROOF_DIGEST_MISMATCH`, `PROOF_GENERATION_STALE`)
+    /// — never a result and never a silent downgrade. `generation` is the
+    /// caller's asserted serving generation: when it differs from the
+    /// engine's current serving generation the request refuses
+    /// `PROOF_GENERATION_STALE` (the R006 refusal) before any backend work.
+    /// A pure read: nothing is written and no graph snapshot is read — the
+    /// serving generation is the engine's OCC write-version scalar. Gated
+    /// `epistemic` at the wire level; the HANDLER is gated behind the same
+    /// feature — same build-tier fallback convention as `CausalVerify`.
+    #[cfg(feature = "epistemic")]
+    JustifyClaim {
+        claim_id: String,
+        content: medulla_query_types::justify_wire::JustifyClaimContent,
+        /// The serving generation the caller asserts the claim was justified
+        /// under; absent checks fresh and binds the proof under the current
+        /// serving generation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        generation: Option<String>,
+    },
+
     /// EPI-P3-3 — provenance-aware retrieval ranking: order request-carried
     /// `candidates` by a weighted blend of similarity AND evidence quality/
     /// provenance (source reliability, corroboration, calibration precision,
