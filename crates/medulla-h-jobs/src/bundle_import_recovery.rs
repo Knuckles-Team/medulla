@@ -1,13 +1,15 @@
 //! The recovery pass of knowledge-bundle imports (MEDULLA-DURABLE-KERNEL-R877.3).
 //!
 //! An import writes one `BundleImport` record in the control graph in the `importing` state before
-//! it creates any target graph. Each graph it creates carries the import id on its durable
+//! it creates any target graph, naming the principal that imports on the record. Each graph it
+//! creates carries the import id on its durable
 //! registry row, so `check_graph_access` hides it from every read, and the import sets the record
 //! `ready` after the last step. A process that stopped in between leaves the record `importing`
 //! and the graphs marked: they stay hidden after a restart with no help from this pass, because
 //! the marker is loaded with the registry. This pass, run by the leader tick, finds such records
 //! and, for one whose lease has lapsed, deletes the graphs and
-//! records the import `aborted`. A live lease is never deleted, by any node. It is idempotent: a second pass finds the record `aborted` and
+//! records the import `aborted` — acting as the import's own recorded principal, the
+//! originator MEDULLA-PLACEMENT-R790.3 names for this actor. A live lease is never deleted, by any node. It is idempotent: a second pass finds the record `aborted` and
 //! does nothing. The clock is an input.
 
 use std::sync::Arc;
@@ -16,62 +18,52 @@ use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::access::importing;
-use medulla_types::contract::Nonce;
 use medulla_types::knowledge_bundle::{ImportRecord, ImportState, IMPORT_NODE_TYPE};
 use serde_json::Value;
 use tokio::sync::RwLock;
 
-/// The service principal that deletes the graphs of an import that never finished.
+/// The engine's own recovery name: the session key prefix and the `_owner` stamp of the
+/// `aborted` record.
 const SERVICE: &str = "bundle-recovery";
 
-/// A verified context for the recovery service over `graphs`: exact read and write grants on each,
-/// and the scope `DeleteGraph` requires.
-async fn service_context(
+/// The acting host the recovery's captured contexts record (MEDULLA-PLACEMENT-R790.3):
+/// the engine's own recovery actor, beside the import's originator as the principal.
+const RECOVERY_RUNNER: &str = "engine:bundle-recovery";
+
+/// A verified context for the recovery pass: the import's own recorded principal — the
+/// originator the Bundle-import-recovery row names — under the authority record captured
+/// for it, minted the way the job runner mints a job's context. No fixed service actor is
+/// minted and no standing grant is provisioned: the recovery acts as the importer whose
+/// import never finished, holding exactly the scopes the row gives it.
+async fn originator_context(
     state: &Arc<RwLock<ServerState>>,
-    graphs: &[String],
+    record: &ImportRecord,
     session: String,
 ) -> Result<VerifiedRequestContext, String> {
-    let (anonymous, server) = {
-        let s = state.read().await;
-        (s.local_anonymous, s.context.clone())
-    };
-    #[cfg(feature = "security")]
-    if !anonymous {
-        let mut guard = state.write().await;
-        for graph in graphs {
-            medulla_server_api::service_grant::ServiceGraphGrant {
-                actor: "service:bundle-recovery",
-                role_prefix: SERVICE,
-                unbootstrapped: "BUNDLE_RECOVERY_POLICY_UNBOOTSTRAPPED",
-            }
-            .ensure(&mut guard.isolation, graph)?;
-        }
-    }
-    #[cfg(not(feature = "security"))]
-    let _ = graphs;
+    let anonymous = state.read().await.local_anonymous;
     if anonymous {
         return Ok(VerifiedRequestContext::anonymous_local(Some(session)));
     }
-    let service = VerifiedRequestContext::authenticated_fixed_service_actor(
-        &server,
-        SERVICE,
-        &["kg:write", "graph:admin"],
-    )?;
-    Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
-        service.claims().clone(),
-        session,
-        Some(Nonce::minted()),
+    let authority = medulla_jobs::actor_authority::actor_authority(
+        &record.principal,
+        &record.tenant_id,
+        medulla_jobs::actor_authority::BUNDLE_IMPORT_RECOVERY_SCOPES,
+    )
+    .map_err(|error| format!("the bundle recovery authority was not captured: {error:?}"))?;
+    Ok(VerifiedRequestContext::acting_for_job(
+        &authority,
+        RECOVERY_RUNNER,
     ))
 }
 
 async fn dispatch(
     state: &Arc<RwLock<ServerState>>,
-    graphs: &[String],
+    record: &ImportRecord,
     request_graph: &str,
     session: String,
     method: Method,
 ) -> Result<(), String> {
-    let context = service_context(state, graphs, session).await?;
+    let context = originator_context(state, record, session).await?;
     let response = medulla_server_api::api::reentry::dispatch_verified_request(
         state,
         Request {
@@ -122,6 +114,16 @@ pub async fn recover_bundle_imports(
         if !record.lease_lapsed(now_ms) {
             continue;
         }
+        if record.principal.is_empty() {
+            // A record written before the principal field landed names no originator:
+            // an originator-caused actor never runs without one (MEDULLA-PLACEMENT-R790.3),
+            // so the pass leaves the record and its graphs alone.
+            eprintln!(
+                "BUNDLE_IMPORT_RECOVERY_NO_ORIGINATOR: import {} names no principal; left alone",
+                record.import_id
+            );
+            continue;
+        }
         let session = format!("{SERVICE}:{}", record.import_id);
         importing::within_import(record.import_id.clone(), async {
             for graph in record.graphs.iter().rev() {
@@ -131,7 +133,7 @@ pub async fn recover_bundle_imports(
                 }
                 dispatch(
                     state,
-                    &record.graphs,
+                    &record,
                     "__commons__",
                     session.clone(),
                     Method::DeleteGraph {
@@ -150,7 +152,7 @@ pub async fn recover_bundle_imports(
             .map_err(|error| format!("import record encoding failed: {error}"))?;
         dispatch(
             state,
-            &[control.to_string()],
+            &record,
             control,
             session,
             Method::BatchUpdate { operations_msgpack },

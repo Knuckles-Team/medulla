@@ -32,6 +32,12 @@ pub struct RetentionPolicy {
     age_ms: u64,
     batch: u32,
     holds: Vec<HoldCheck>,
+    /// The operator that installed this policy (MEDULLA-PLACEMENT-R790.3, the
+    /// Retention-cleanup row): the originator the cleanup steps run as. A
+    /// policy installed without one names no originator, and its steps are
+    /// refused with a typed code — never run as a service actor.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    principal: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -77,7 +83,27 @@ impl RetentionPolicy {
             age_ms,
             batch,
             holds,
+            principal: None,
         })
+    }
+
+    /// Name the operator that installed this policy (MEDULLA-PLACEMENT-
+    /// R790.3, the Retention-cleanup row): the cleanup steps then run as that
+    /// principal. A blank principal names nobody and is stored as `None`, so
+    /// the steps refuse with a typed code rather than fabricate an operator.
+    pub fn with_principal(mut self, principal: String) -> Self {
+        let trimmed = principal.trim();
+        self.principal = if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        };
+        self
+    }
+
+    /// The operator that installed this policy, when it names one.
+    pub fn principal(&self) -> Option<&str> {
+        self.principal.as_deref()
     }
 
     pub fn age_ms(&self) -> u64 {
@@ -99,12 +125,26 @@ struct RetentionPolicyWire {
     age_ms: u64,
     batch: u32,
     holds: Vec<HoldCheck>,
+    /// Optional since MEDULLA-PLACEMENT-R790.3: a policy installed before the
+    /// originator row carries no principal and decodes as `None`.
+    #[serde(default)]
+    principal: Option<String>,
 }
 
 impl<'de> Deserialize<'de> for RetentionPolicy {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = RetentionPolicyWire::deserialize(deserializer)?;
-        Self::new(wire.age_ms, wire.batch, wire.holds).map_err(serde::de::Error::custom)
+        let mut policy =
+            Self::new(wire.age_ms, wire.batch, wire.holds).map_err(serde::de::Error::custom)?;
+        policy.principal = wire.principal.and_then(|principal| {
+            let trimmed = principal.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        });
+        Ok(policy)
     }
 }
 
@@ -184,6 +224,51 @@ mod tests {
         assert_eq!(
             RetentionPolicyError::HoldCheckRequired.code(),
             RETENTION_HOLD_CHECK_REQUIRED
+        );
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[test]
+    fn a_policy_names_the_operator_that_installed_it() {
+        // The install JSON names the principal; it decodes onto the policy and
+        // rides the serialization back out.
+        let with_operator =
+            r#"{"age_ms":1,"batch":1,"holds":["legal_hold"],"principal":"operator:sha256:x"}"#;
+        let policy: RetentionPolicy = serde_json::from_str(with_operator).unwrap();
+        assert_eq!(policy.principal(), Some("operator:sha256:x"));
+        assert_eq!(serde_json::to_string(&policy).unwrap(), with_operator);
+        let packed = rmp_serde::to_vec_named(&policy).unwrap();
+        assert_eq!(
+            rmp_serde::from_slice::<RetentionPolicy>(&packed).unwrap(),
+            policy
+        );
+
+        // A policy installed before the originator row carries no principal:
+        // it decodes as None and serializes exactly as before, naming no
+        // originator for the cleanup to run as.
+        let legacy: RetentionPolicy = serde_json::from_str(GOLDEN).unwrap();
+        assert_eq!(legacy.principal(), None);
+        assert_eq!(serde_json::to_string(&legacy).unwrap(), GOLDEN);
+
+        // A blank principal names nobody: stored as None, so the steps refuse
+        // with a typed code rather than run as a service actor.
+        let blank: RetentionPolicy = serde_json::from_str(
+            r#"{"age_ms":1,"batch":1,"holds":["legal_hold"],"principal":"   "}"#,
+        )
+        .unwrap();
+        assert_eq!(blank.principal(), None);
+
+        // The builder trims, and refuses to fabricate an operator.
+        let built = RetentionPolicy::new(1, 1, vec![HoldCheck::LegalHold])
+            .unwrap()
+            .with_principal("  operator:sha256:x ".into());
+        assert_eq!(built.principal(), Some("operator:sha256:x"));
+        assert_eq!(
+            RetentionPolicy::new(1, 1, vec![HoldCheck::LegalHold])
+                .unwrap()
+                .with_principal(" ".into())
+                .principal(),
+            None
         );
     }
 }

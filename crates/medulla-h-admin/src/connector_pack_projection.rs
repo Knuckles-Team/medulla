@@ -15,8 +15,9 @@
 //!   so it never holds the stream (X10-R2).
 //! * A row that is not a pack import record is rejected as an invalid event.
 //!
-//! The worker runs under a fixed engine service identity; it is started once,
-//! after catalog recovery, and polls the deployment tenant's outbox.
+//! The pack projection commits as the principal that imported the pack, named
+//! on the import record (MEDULLA-PLACEMENT-R790.3); it is started once, after
+//! catalog recovery, and polls the deployment tenant's outbox.
 //!
 //! Native component revisions are drained by a second durable consumer on the
 //! component revision topic ([`worker::native`], MEDULLA-TYPED-PACKS-R002.12),
@@ -531,7 +532,7 @@ pub mod worker {
         let verified = if anonymous {
             VerifiedRequestContext::anonymous_local(Some(format!("{CONSUMER}:{key_tail}")))
         } else {
-            service_context(&server, &key_tail)?
+            originator_context(&server, &plan.importer)?
         };
         let context =
             medulla_persistence_records::agent_library::context::bind_agent_library_context(
@@ -643,14 +644,51 @@ pub mod worker {
         !due.is_empty()
     }
 
-    /// The engine service identity the worker projects under. Its operation
-    /// key is the record it projects, so a re-delivered row replays the
-    /// projection commit rather than writing a second one.
-    pub(super) fn service_context(
+    /// The context one projection write of `plan`'s head commits under
+    /// (MEDULLA-PLACEMENT-R790.3, the Connector-pack row): the projection acts
+    /// as the principal that imported the pack, named on the import record,
+    /// holding exactly the row's scope set — minted the way the job runner
+    /// mints a job's context. A record that names no importer is refused with
+    /// a typed code, never run as a service actor. Each dispatch gets a fresh
+    /// nonce and idempotency key; the projection re-reasons the composed core
+    /// corpus and completes the head, so a re-delivered row converges on the
+    /// same head instead of writing twice.
+    #[cfg(feature = "jobs")]
+    fn originator_context(
         server: &medulla_server_api::server_context::ServerContext,
-        record_id: &str,
+        importer: &str,
     ) -> Result<VerifiedRequestContext, String> {
-        service_context_for(server, CONSUMER, record_id)
+        if importer.trim().is_empty() {
+            return Err(
+                "CONNECTOR_PACK_NO_ORIGINATOR: the import record names no importer; its projection is refused"
+                    .to_string(),
+            );
+        }
+        let tenant = server.request_policy()?.expected_tenant.clone();
+        let authority = medulla_jobs::actor_authority::actor_authority(
+            importer,
+            &tenant,
+            medulla_jobs::actor_authority::CONNECTOR_PACK_PROJECTION_SCOPES,
+        )
+        .map_err(|error| {
+            format!("the connector pack projection authority was not captured: {error:?}")
+        })?;
+        Ok(VerifiedRequestContext::acting_for_job(&authority, CONSUMER))
+    }
+
+    /// The fail-closed answer of a build that carries no job authority: without
+    /// the `jobs` feature there is no captured originator record to mint from,
+    /// and a projection never falls back to a service actor (MEDULLA-
+    /// PLACEMENT-R790.3), so every write is refused with a typed code.
+    #[cfg(not(feature = "jobs"))]
+    fn originator_context(
+        _server: &medulla_server_api::server_context::ServerContext,
+        _importer: &str,
+    ) -> Result<VerifiedRequestContext, String> {
+        Err(
+            "CONNECTOR_PACK_NO_JOB_AUTHORITY: this build carries no job authority (the \"jobs\" feature is off); the projection is refused"
+                .to_string(),
+        )
     }
 
     /// The same service identity keyed for `consumer`'s own operations.
@@ -692,5 +730,70 @@ pub mod worker {
             trace_id: None,
             created_at_ms: 0,
         }
+    }
+}
+
+#[cfg(all(test, feature = "jobs", feature = "blob", feature = "shacl"))]
+mod tests {
+    use super::worker::CONSUMER;
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[test]
+    fn the_projection_commits_as_the_pack_importer_with_the_rows_scope_set() {
+        use medulla_jobs::actor_authority::{actor_authority, CONNECTOR_PACK_PROJECTION_SCOPES};
+        use medulla_server_api::authority_context::VerifiedRequestContext;
+
+        // The registry set is the classification table's Connector-pack row.
+        assert_eq!(CONNECTOR_PACK_PROJECTION_SCOPES, &["kg:read", "kg:write"]);
+
+        // The originator record is the import record's `importer` — the
+        // principal that imported the pack the projection projects.
+        let authority = actor_authority(
+            "agent:pack-importer",
+            "tenant-pack",
+            CONNECTOR_PACK_PROJECTION_SCOPES,
+        )
+        .expect("the importer's record captures");
+        assert_eq!(authority.originator, "agent:pack-importer");
+        assert_eq!(authority.tenant, "tenant-pack");
+        let mut row_scopes: Vec<String> = CONNECTOR_PACK_PROJECTION_SCOPES
+            .iter()
+            .map(|scope| (*scope).to_string())
+            .collect();
+        row_scopes.sort();
+        assert_eq!(
+            authority.scopes, row_scopes,
+            "the record holds the row's set"
+        );
+
+        // The runner's mint gives the importer its own context: principal and
+        // agent id the importer, the record's tenant and scopes, the
+        // projection consumer as acting host and first delegation link.
+        let context = VerifiedRequestContext::acting_for_job(&authority, CONSUMER);
+        assert_eq!(context.agent_id(), context.principal());
+        assert_eq!(context.agent_id(), "agent:pack-importer");
+        assert_eq!(context.tenant(), "tenant-pack");
+        assert_eq!(context.claims().scopes, authority.scopes);
+        assert_eq!(
+            context.claims().delegation,
+            vec![CONSUMER.to_string(), "agent:pack-importer".to_string()]
+        );
+        assert_eq!(
+            context.acting_host().map(|host| host.principal.as_str()),
+            Some(CONSUMER)
+        );
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[test]
+    fn a_record_with_no_importer_names_no_originator() {
+        // The record refuses an empty originator rather than fabricating an
+        // importer; the mint answers the typed refusal instead of running.
+        assert!(medulla_jobs::actor_authority::actor_authority(
+            "",
+            "tenant-pack",
+            medulla_jobs::actor_authority::CONNECTOR_PACK_PROJECTION_SCOPES
+        )
+        .is_err());
     }
 }

@@ -1227,6 +1227,12 @@ closed_error_codes! {
         EffectReceiptMismatch => "EFFECT_RECEIPT_MISMATCH",
         GraphShardFormatUpgradeRequired => "GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED",
         IngestJobInvalid => "INGEST_JOB_INVALID",
+        /// MEDULLA-IDENTITY-R761.1: a job's originator is no longer registered, or holds none of
+        /// the scopes the job's authority record names; the job ends failed under this code.
+        JobAuthorityRevoked => "JOB_AUTHORITY_REVOKED",
+        /// MEDULLA-IDENTITY-R761.1: the originator holds some but not all of the scopes the job's
+        /// authority record names; the job ends failed under this code.
+        JobAuthorityNarrowed => "JOB_AUTHORITY_NARROWED",
         IngestQueueFull => "INGEST_QUEUE_FULL",
         /// MEDULLA-INGEST-WORKER-R001.9: the reason of a dead-lettered ingest task whose attempts ran out.
         IngestRetriesExhausted => "INGEST_RETRIES_EXHAUSTED",
