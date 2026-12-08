@@ -19,8 +19,8 @@ use super::prelude_std::*;
 use super::*;
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::api::reentry::dispatch_verified_request;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// The runner identity recorded as the acting host of every dispatch context.
 const JOB_RUNNER: &str = "engine:job-runner";

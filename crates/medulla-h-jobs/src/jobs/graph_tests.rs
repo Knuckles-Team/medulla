@@ -1149,7 +1149,8 @@ mod colocated_executor_tests {
         use medulla_jobs::store::TenantJobQuota;
 
         let (_dir, state, store) = harness_state_with_graph().await;
-        let graph_ref = medulla_h_jobs_executor_quality::jobs::helpers::native_opaque_ref("graph", GRAPH);
+        let graph_ref =
+            medulla_h_jobs_executor_quality::jobs::helpers::native_opaque_ref("graph", GRAPH);
 
         // The originator: a registered identity holding the one scope the method needs. The
         // dispatch runs under the record and nothing else.
@@ -1245,8 +1246,8 @@ mod colocated_executor_tests {
             PLANNER_PROMOTION_SCOPES, SCHEDULE_TICK_SCOPES,
         };
         use medulla_jobs::model::InputSnapshotHandle;
-        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
         use medulla_server_api::carrier::CarrierAuthority;
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
         // ---- The Schedule-tick row ----
         //
