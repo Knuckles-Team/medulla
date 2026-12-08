@@ -8,9 +8,10 @@
 //! Pull request mode (the default) keeps a pull request to what it changed, with each package's
 //! default features: clippy and nextest run on the packages that own a changed file, and the
 //! packages that depend on one of those directly (normal, dev or build edge) are compile-checked
-//! only, marked `{checkonly}`; the root facade is left to main. A package whose entire code and
-//! test surface sits behind non-default features ([`PR_FEATURE_PACKAGES`]) instead gets the
-//! feature profile that compiles it, so its run is not empty. A change
+//! only, marked `{checkonly}`; the root facade is left to main. A package whose run a shared
+//! batch would compile against a feature set its own gates do not describe ([`PR_FEATURE_PACKAGES`])
+//! instead gets a feature profile on its own line, so the run compiles the package, its tests and
+//! its dependency consistently. A change
 //! to a workspace-wide input (`Cargo.lock`, the root manifest, the toolchain or `.cargo/`) is one
 //! compile check of the whole workspace. The deeper checks run on main and nightly.
 //!
@@ -59,12 +60,22 @@ const SERIAL_PACKAGES: [&str; 1] = ["medulla-storage"];
 /// Tested only by their own job, as in the main workspace sweep: medulla-tts-piper needs a real
 /// onnxruntime under --all-features (job `tts-piper-inference`).
 const OWN_JOB_PACKAGES: [&str; 1] = ["medulla-tts-piper"];
-/// Packages whose entire code and test surface sits behind non-default features: with default
-/// features the lib compiles to an empty crate, a default-feature nextest run discovers zero
-/// tests, and nextest refuses the empty run (`error: no tests to run`). PR mode gives them the
-/// feature profile that compiles their code and tests — the closure the facade's `full` already
-/// builds on CI, minus the optional heavy backends (medulla-reasoner's `gpu-cuda` pulls cudarc).
-const PR_FEATURE_PACKAGES: [(&str, &str); 1] = [("medulla-reasoner", "--features owl-dl")];
+/// Packages that need their own PR line and feature profile. Two shapes:
+/// - their entire code and test surface sits behind non-default features: with default features
+///   the lib compiles to an empty crate, a default-feature nextest run discovers zero tests, and
+///   nextest refuses the empty run (`error: no tests to run`). PR mode gives them the feature
+///   profile that compiles their code and tests — the closure the facade's `full` already builds
+///   on CI, minus the optional heavy backends (medulla-reasoner's `gpu-cuda` pulls cudarc).
+/// - their default-feature test surface pins what a minimal build serves (medulla-server-served-
+///   tests' gated-out assertions): in a shared batch their `medulla-server` dependency unifies to
+///   `full` through other packages' dev-deps, the methods the assertions expect absent are
+///   served, and the fixtures' security setup (gated on the package's own feature) stops matching
+///   the engine's. Its own `--all-features` line — main's per-package profile — compiles the
+///   crate, its fixtures and its dependency consistently.
+const PR_FEATURE_PACKAGES: [(&str, &str); 2] = [
+    ("medulla-reasoner", "--features owl-dl"),
+    ("medulla-server-served-tests", "--all-features"),
+];
 
 pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let list = args.iter().any(|a| a == "--list");
@@ -401,7 +412,8 @@ pub fn pyo3_features(packages: &[&str]) -> String {
 /// possible, so clippy, nextest and the dependents' check share one compiled graph. The full
 /// feature profiles of [`commands`] run on main and nightly, and the packages of
 /// [`PR_FEATURE_PACKAGES`] get their feature profile on their own line, because a
-/// default-feature run of one of them discovers zero tests. The root facade is left out of a
+/// default-feature run of one of them either discovers zero tests or contradicts its own
+/// feature-gated assertions. The root facade is left out of a
 /// pull request's dependents (it depends on nearly everything); it is checked when its own
 /// sources change and on every push to main.
 pub fn pr_commands(selected: &[String]) -> Vec<String> {
@@ -662,6 +674,27 @@ mod tests {
         assert_eq!(
             pr_commands(&only),
             ["{tool} -p medulla-reasoner --features owl-dl".to_string()]
+        );
+    }
+
+    // spec: MEDULLA-CONTRACT-R053.7
+    #[test]
+    fn pr_mode_gives_served_tests_its_own_all_features_line() {
+        // medulla-server-served-tests' default-feature test surface pins what a minimal build
+        // serves: its gated-out assertions hold only while the methods stay unbuilt. In a shared
+        // batch its medulla-server dependency unifies to `full` through other packages' dev-deps,
+        // the methods are served and those assertions fail. Its own --all-features line — main's
+        // per-package profile — compiles the crate, its fixtures and its dependency consistently.
+        let selected: Vec<String> = ["medulla-server-served-tests", "medulla-types"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(
+            pr_commands(&selected),
+            [
+                "{tool} -p medulla-types".to_string(),
+                "{tool} -p medulla-server-served-tests --all-features".to_string(),
+            ]
         );
     }
 
