@@ -1406,10 +1406,16 @@ async def send_justify_claim(
         - INVALID_ARGUMENT
         - ACCESS_DENIED
         - CLAIM_NOT_DECIDABLE
+        - DECLARATION_INVALID
+        - DECLARATION_NEEDS_FILE
+        - FILE_NOT_FOUND
+        - PATH_OUTSIDE_WORKSPACE
+        - PROJECT_NOT_FOUND
         - PROOF_DIGEST_MISMATCH
         - PROOF_GENERATION_STALE
         - PROVER_BUDGET_EXCEEDED
         - PROVER_UNAVAILABLE
+        - TOO_MANY_DECLARATIONS
     """
     models().MethodJustifyClaimParams.model_validate(params or {})
     payload = await client._send(

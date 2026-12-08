@@ -5,10 +5,14 @@
 //! request carries the claim's identity and formalized content, the dispatch
 //! refuses every non-formalized shape `CLAIM_NOT_DECIDABLE` without a backend
 //! invocation (the claim's evidence class is left unchanged), and a checked
-//! theorem is bound as the R006 proof contract (`{claim_id, proof}`) under
-//! the engine's serving generation. A refusal is the typed `Response::err`
-//! code — never a result and never a silent downgrade; a claim left
-//! unjustified keeps its prior state (R001/R004, plan decision D4).
+//! theorem answers with the connector's receipt riding the result
+//! (`{claim_id, receipt, proof}`) — the receipt always rides (R007 rule 1),
+//! and the R006 proof binds only from a passing, `sorry`-free receipt under
+//! the engine's serving generation (R003). A refusal is the typed
+//! `Response::err` code — never a result and never a silent downgrade — and
+//! the connector's own tool-level refusals pass through to the caller
+//! unchanged (R001); a claim left unjustified keeps its prior state
+//! (R001/R004, plan decision D4).
 //!
 //! The handler writes nothing: justification recording rides the existing
 //! epistemic claim-state surface (`Method::Claims`' proof receipt), which
@@ -89,50 +93,64 @@ pub fn handle_justify_claim(
     );
 
     match decision.outcome {
-        // The kernel checked the theorem: bind it as the R006 proof under
-        // the serving generation (R003). A partial check never binds — it
-        // fails closed with the code that accompanies every partial proof
-        // (R004, plan decision D4).
-        DispatchOutcome::Checked(check) => match bind_proof(&check, &serving) {
-            Ok(proof) => Response::ok(
-                req_id,
-                ResultPayload::of::<medulla_protocol_types::result_contract::query::JustifyClaim>(
-                    JustifyClaimResult {
-                        claim_id: claim_id.to_string(),
-                        proof,
-                    },
+        // The connector checked the theorem: its receipt rides the result
+        // (R007 rule 1 — a failing or `sorry` receipt surfaces for
+        // recording), and the R006 proof binds ONLY from a passing,
+        // `sorry`-free receipt under the serving generation (R003). A
+        // Checked result without a receipt cannot occur on the adapter's
+        // contract; were one ever, fail closed (defensive).
+        DispatchOutcome::Checked(check) => {
+            let proof = bind_proof(&check, &serving);
+            match check.receipt {
+                Some(receipt) => Response::ok(
+                    req_id,
+                    ResultPayload::of::<medulla_protocol_types::result_contract::query::JustifyClaim>(
+                        JustifyClaimResult {
+                            claim_id: claim_id.to_string(),
+                            receipt,
+                            proof,
+                        },
+                    ),
                 ),
-            ),
-            Err(refusal) => Response::err(req_id, refusal.to_string()),
-        },
+                None => Response::err(req_id, ProverRefusal::unavailable().to_string()),
+            }
+        }
         // R004: budget exhaustion fails closed with the typed code; the
-        // partial proof never binds and never surfaces — a refusal is never
-        // a result (D4), and the claim keeps its prior justification state.
+        // partial proof (statement digest, no receipt) never binds and
+        // never surfaces — a refusal is never a result (D4), and the claim
+        // keeps its prior justification state.
         DispatchOutcome::BudgetExhausted { refusal, .. } => {
             Response::err(req_id, refusal.to_string())
         }
         // Testimony, empirical measurement, unformalized natural language:
         // `CLAIM_NOT_DECIDABLE`, the class unchanged (R002/T-005). The
         // backend's own refusals keep their typed codes (`PROVER_UNAVAILABLE`,
-        // `PROOF_DIGEST_MISMATCH`) and the prior justification state is served
-        // unchanged (R001/R004).
+        // `PROOF_DIGEST_MISMATCH`) and the prior justification state is
+        // served unchanged (R001/R004).
         DispatchOutcome::NotDecidable(refusal) | DispatchOutcome::Refused(refusal) => {
             Response::err(req_id, refusal.to_string())
         }
+        // The connector's own tool-level refusal passes through to the
+        // caller unchanged (R001, T-013): its code and detail verbatim —
+        // never a prover refusal code and never a result. The codes are
+        // declared in the refusal registry and this method's family, so the
+        // wire carries them unchanged.
+        DispatchOutcome::ConnectorRefused(refusal) => Response::err(req_id, refusal.to_string()),
     }
 }
 
 /// The wire content into the dispatch pass's content shape — the one
-/// formalization the backend admits is the reviewed theorem; every other
-/// shape stays out of the prover path (R002).
+/// formalization the backend admits is the reviewed theorem plus the
+/// connector workspace's check target (held as references only, R001); every
+/// other shape stays out of the prover path (R002).
 fn claim_content_of(content: &JustifyClaimContent) -> ClaimContent {
     match content {
         JustifyClaimContent::Theorem {
             theorem_statement,
-            proof_artifact,
+            check_target,
         } => ClaimContent::Theorem {
             theorem_statement: theorem_statement.clone(),
-            proof_artifact: proof_artifact.clone(),
+            check_target: check_target.clone(),
         },
         JustifyClaimContent::Testimony => ClaimContent::Testimony,
         JustifyClaimContent::Measurement => ClaimContent::Measurement,
@@ -143,21 +161,32 @@ fn claim_content_of(content: &JustifyClaimContent) -> ClaimContent {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use medulla_types::proof::CheckTarget;
+
+    /// The check target the tests carry: connector workspace references,
+    /// passed through unchanged (R001).
+    fn target() -> CheckTarget {
+        CheckTarget {
+            project_dir: "/connector-workspace/lean".to_string(),
+            file: "Arith.lean".to_string(),
+            declaration: "arith_two_plus_two".to_string(),
+        }
+    }
 
     // spec: MEDULLA-LEAN-JUSTIFICATION-R003
     // The wire content maps onto the dispatch pass's content shape without
-    // loss: only the reviewed theorem reaches the backend; every other shape
-    // stays out of the prover path (R002).
+    // loss: only the reviewed theorem (with its check target) reaches the
+    // backend; every other shape stays out of the prover path (R002).
     #[test]
     fn wire_content_maps_onto_the_dispatch_content() {
         assert_eq!(
             claim_content_of(&JustifyClaimContent::Theorem {
                 theorem_statement: "2 + 2 = 4".to_string(),
-                proof_artifact: "rfl".to_string(),
+                check_target: target(),
             }),
             ClaimContent::Theorem {
                 theorem_statement: "2 + 2 = 4".to_string(),
-                proof_artifact: "rfl".to_string(),
+                check_target: target(),
             }
         );
         assert!(!claim_content_of(&JustifyClaimContent::Testimony).is_backend_admitted());
@@ -165,7 +194,7 @@ mod tests {
         assert!(!claim_content_of(&JustifyClaimContent::NaturalLanguage).is_backend_admitted());
         assert!(claim_content_of(&JustifyClaimContent::Theorem {
             theorem_statement: "2 + 2 = 4".to_string(),
-            proof_artifact: "rfl".to_string(),
+            check_target: target(),
         })
         .is_backend_admitted());
     }

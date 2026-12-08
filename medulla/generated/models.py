@@ -4231,11 +4231,19 @@ class JudgeCalibration(BaseModel):
     n: Annotated[int, Field(ge=0)]
 
 
+class CheckTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    declaration: str
+    file: str
+    project_dir: str
+
+
 class JustifyClaimContentTheorem(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     kind: Literal["theorem"]
-    proof_artifact: str
+    check_target: CheckTarget
     theorem_statement: str
 
 
@@ -4270,7 +4278,8 @@ class JustifyClaimResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     claim_id: str
-    proof: Proof
+    proof: Proof | None = None
+    receipt: ProofReceipt
 
 
 class Proof(BaseModel):

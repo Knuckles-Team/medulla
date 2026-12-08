@@ -14479,29 +14479,39 @@ class QueryClient:
         generation: str | None = None,
     ) -> dict[str, Any]:
         """MEDULLA-LEAN-JUSTIFICATION-R002/R003 — machine-check one claim
-        through the engine's ONE justification source (the prover backend).
+        through the engine's ONE justification source (the prover backend:
+        the lean-mcp client adapter — the engine never spawns the toolchain,
+        check execution is the connector's ``lean_check`` through the
+        configured door).
 
         ``content`` is the claim's formalized content: the one backend-admitted
         shape is the reviewed theorem ``{"kind": "theorem",
-        "theorem_statement": ..., "proof_artifact": ...}``; a testimony
-        (``{"kind": "testimony"}``), an empirical measurement
+        "theorem_statement": ..., "check_target": {"project_dir": ...,
+        "file": ..., "declaration": ...}}`` — the connector workspace's check
+        target, the ``lean_check`` arguments the engine holds as references
+        only; a testimony (``{"kind": "testimony"}``), an empirical measurement
         (``{"kind": "measurement"}``) or an unformalized natural-language
         statement (``{"kind": "natural_language"}``) is never sent to the
         backend and refuses ``CLAIM_NOT_DECIDABLE`` with the claim's evidence
         class unchanged.
 
-        A checked theorem answers ``{"claim_id": ..., "proof": {"premises":
-        [theorem-statement digest, toolchain digest], "generation": ...,
-        "rule_digests": []}}`` — the checked proof bound as the R006 proof
-        contract under the engine's serving generation. ``generation`` is the
-        caller's asserted serving generation: when it differs from the
-        engine's current one the request refuses ``PROOF_GENERATION_STALE``
-        before any backend work. Budget exhaustion refuses
-        ``PROVER_BUDGET_EXCEEDED``, an absent or mismatched toolchain
-        ``PROVER_UNAVAILABLE``, and a sorry-marked or digest-mismatched proof
-        ``PROOF_DIGEST_MISMATCH`` — a refusal is never a result, and a claim
-        left unjustified keeps its prior justification state. A pure read:
-        nothing is written."""
+        A checked theorem answers ``{"claim_id": ..., "receipt": {...},
+        "proof": {"premises": [theorem-statement digest, toolchain-version
+        string], "generation": ..., "rule_digests": []}}`` — the connector's
+        receipt always rides the result (a failing or ``sorry`` receipt
+        surfaces for recording), and the proof binds only from a passing,
+        sorry-free receipt as the R006 proof contract under the engine's
+        serving generation. ``generation`` is the caller's asserted serving
+        generation: when it differs from the engine's current one the request
+        refuses ``PROOF_GENERATION_STALE`` before any backend work. Budget
+        exhaustion refuses ``PROVER_BUDGET_EXCEEDED``; an absent pin or door
+        endpoint, an unreachable door, a connector toolchain refusal or a
+        check timeout refuse ``PROVER_UNAVAILABLE``; the connector's own
+        tool-level refusals pass through unchanged; a sorry-marked proof
+        travels as its failing receipt with the standing unproven, and
+        ``PROOF_DIGEST_MISMATCH`` stays reserved for actual digest mismatches
+        — a refusal is never a result, and a claim left unjustified keeps its
+        prior justification state. A pure read: nothing is written."""
         params: dict[str, Any] = {"claim_id": claim_id, "content": content}
         if generation is not None:
             params["generation"] = generation
