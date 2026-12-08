@@ -83,12 +83,15 @@ async fn a_crashed_import_is_deleted_by_the_recovery_pass() {
     .await;
 
     // What a crash leaves: the record says `importing`, the graph exists, and nothing finished.
+    // The record names the principal that imports — the verified caller that creates every
+    // graph the import names (the production writer records `verified.principal()`); the
+    // recovery acts as that principal, so the fixture names the agent that creates the graph.
     let record = ImportRecord::begin(
         common::TEST_TENANT,
+        common::TEST_AGENT,
         "cas:sha256:00",
         "half-",
         "crash",
-        "bundle-import-recovery-served",
         vec![TARGET.to_string()],
         STARTED_MS,
     );
