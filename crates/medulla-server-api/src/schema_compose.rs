@@ -974,7 +974,12 @@ ex:parent a owl:ReflexiveProperty .
         // account for 183 triples of that commit and +49 of the later edits (state-machines
         // +58, orchestration -7, software -2) by an rdflib per-file count; the rest is the
         // composed corpus's own count, not attributed to a file.
-        assert_eq!(composed.ontology.len(), 32_191);
+        // +1 (measured, 32_191 -> 32_192; MEDULLA-GEOSPATIAL-R001): the geospatial module
+        // joins the catalog's owl:imports list (5d9c686786), and the composed corpus counts
+        // one triple per import target. The module's own vocabulary is not a core spec, so
+        // none of its lines compose into the default corpus; the same train's dcterms:source
+        // -> dcterms:references re-citations are count-neutral predicate swaps.
+        assert_eq!(composed.ontology.len(), 32_192);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology
