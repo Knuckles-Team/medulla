@@ -50,10 +50,10 @@ use crate::test_scope_grant::TEST_PROOF;
 /// extra pair is a second write door, a missing pair is a table that no longer
 /// describes the code.
 ///
-/// The door's outbox wrappers carry the kernel method's own name, so the four
+/// The door's outbox wrappers carry the kernel method's own name, so the
 /// stage-port rows at the end record their only callers: another caller of
 /// outbox delivery is a finding, exactly as a direct kernel call would be.
-const WRITE_DOOR: [(&str, &str); 26] = [
+const WRITE_DOOR: [(&str, &str); 27] = [
     ("open", "MutationKernel"),
     ("open", "into_read_and_mutation_authority"),
     ("open_tenant", "MutationKernel"),
@@ -77,7 +77,11 @@ const WRITE_DOOR: [(&str, &str); 26] = [
     ("outbox_ack", "outbox_ack"),
     ("outbox_release", "outbox_release"),
     ("subscribe_stage_consumer", "outbox_subscribe"),
-    ("claim_stage_class", "outbox_claim"),
+    // The fenced claim carries the kernel call; the adapter above it adds no
+    // door. A superseded generation's dropped leases ack through the same
+    // stage-port door.
+    ("claim_stage_class_fenced", "outbox_claim"),
+    ("discard_superseded_lease", "outbox_ack"),
     ("ack_stage_lease", "outbox_ack"),
     ("release_stage_lease", "outbox_release"),
 ];
@@ -121,7 +125,7 @@ const MINT_PATH: [(&str, &[&str]); 3] = [
 const DURABLE_DOORS: [&str; 2] = ["commit_metadata_fenced", "replay_operation_if_recorded"];
 
 /// Every `pub` / `pub(crate)` function that reaches a durable door.
-const WRITING_ENTRY_POINTS: [&str; 13] = [
+const WRITING_ENTRY_POINTS: [&str; 15] = [
     "clear_source_reconciliation_checkpoint",
     "complete_generation_stage",
     "complete_stage",
@@ -129,9 +133,13 @@ const WRITING_ENTRY_POINTS: [&str; 13] = [
     "enqueue_reconciliation_tombstone",
     "enqueue_stage_intent",
     "finalize_generation",
+    "rebase_binding_operation",
     // MEDULLA-UNIFIED-DATA-PLANE-R040.4: the S4/S5 probe receipt and check record.
     "record_probe_measurement",
     "refresh_binding_operation_with_s1",
+    // MEDULLA-EDGEVDB-ABSORPTION-R003: the engine-facing corruption trigger
+    // re-enters a refused generation through the existing maintenance door.
+    "refuse_corrupt_generation_and_trigger_rebuild",
     "store_binding",
     "store_binding_operation",
     "transition_binding_operation",
