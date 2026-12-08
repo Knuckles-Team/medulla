@@ -64,3 +64,72 @@ pub fn read_targets(
         .collect();
     Ok((targets, foreign))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A row whose tenant the deployment does not serve is not a target of the pass and is
+    /// returned for the `tenant_foreign` refusal count; a deployment that names no served
+    /// tenant serves every row.
+    // spec: MEDULLA-FEDERATED-QUERY-R756.6
+    #[test]
+    fn a_foreign_tenant_row_is_not_a_target_of_the_served_tenant() {
+        let dir = tempfile::tempdir().unwrap();
+        let persist = dir.path().to_string_lossy().into_owned();
+        let mut state = medulla_server_api::state::ServerState::new_for_test(
+            "unit-test-secret",
+            medulla_server_api::state::ServerState::test_isolation("unit-agent"),
+        );
+        state.persist_dir = Some(persist.clone());
+        let selector = GraphTextPropertyRef {
+            graph_id: "unit-graph".to_string(),
+            type_id: "Bookmark".to_string(),
+            property_id: "text".to_string(),
+        };
+        let selector_json = serde_json::to_string(&selector).unwrap();
+        {
+            let store =
+                medulla_persistence::graph_source_binding_store::GraphSourceBindingStore::open(
+                    &persist,
+                )
+                .unwrap();
+            store.put("tenant-a", "binding-a", &selector_json).unwrap();
+            store.put("tenant-b", "binding-b", &selector_json).unwrap();
+        }
+
+        // The deployment names tenant-a: the tenant-b row is returned for the refusal count and
+        // is not a target of the pass.
+        let (targets, foreign) = read_targets(&state, Some("tenant-a")).unwrap();
+        assert_eq!(
+            foreign,
+            vec![TargetBinding {
+                tenant: "tenant-b".to_string(),
+                binding_id: "binding-b".to_string(),
+                selector,
+            }],
+            "the foreign row is returned for the tenant_foreign refusal"
+        );
+        assert_eq!(targets.len(), 1, "one graph is served");
+        assert_eq!(targets[0].graph, "unit-graph");
+        assert_eq!(
+            targets[0].bindings.len(),
+            1,
+            "only the served tenant is a target"
+        );
+        assert_eq!(targets[0].bindings[0].tenant, "tenant-a");
+
+        // A deployment that names no served tenant serves every row.
+        let (targets, foreign) = read_targets(&state, None).unwrap();
+        assert!(
+            foreign.is_empty(),
+            "no row is foreign without a served tenant"
+        );
+        let served: Vec<&str> = targets
+            .iter()
+            .flat_map(|target| target.bindings.iter())
+            .map(|binding| binding.tenant.as_str())
+            .collect();
+        assert_eq!(served, vec!["tenant-a", "tenant-b"]);
+    }
+}

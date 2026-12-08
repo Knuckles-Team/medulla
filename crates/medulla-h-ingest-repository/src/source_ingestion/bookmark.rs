@@ -82,6 +82,16 @@ fn entity(
         "Tool" => "usesTool",
         _ => "linksToDomain",
     };
+    // `AddEdge` appends a parallel edge, so a record written twice would hold each of its edges
+    // twice. The edge is identified by its endpoints and relationship: the same typed edge is
+    // removed first, so a re-ingest leaves exactly one (MEDULLA-MEDIA-VOCAB-R001.102.4). The removal and
+    // the add are methods of the one mutation the batch compiles into, so they commit together:
+    // a crash between them cannot leave a bookmark without its edges.
+    edges.push(Method::RemoveEdge {
+        source_id: bookmark_id.into(),
+        target_id: entity_id.clone(),
+        relationship: Some(relationship.to_string()),
+    });
     edges.push(Method::AddEdge {
         source_id: bookmark_id.into(),
         target_id: entity_id,
@@ -161,4 +171,95 @@ pub fn map_bookmark(
         entities,
         edges,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use medulla_graph_core::graph::GraphCore;
+
+    fn payload() -> serde_json::Value {
+        serde_json::json!({
+            "bookmark_id": "bm-a",
+            "record_key": "a",
+            "text": "a note",
+            "source_offset": 1,
+            "file_sha256": "f".repeat(64),
+            "export_revision": "export-1",
+            "vocabulary_revision": "vocabulary-1",
+            "vocabulary_sha256": "0".repeat(64),
+            "hashtags": ["rust"],
+            "mentions": ["bob"],
+            "tools": ["cargo"],
+            "urls": [],
+            "domains": [["a.example", "A Site"]],
+        })
+    }
+
+    /// Write one record's node, entity nodes and edges the way the commit applies them, in order.
+    fn apply(core: &GraphCore, mapping: &BookmarkMapping) {
+        core.add_node(mapping.node_id.clone(), Vec::new());
+        for (_, method) in &mapping.entities {
+            if let Method::AddNode {
+                node_id,
+                properties_msgpack,
+            } = method
+            {
+                core.add_node(node_id.clone(), properties_msgpack.clone());
+            }
+        }
+        for method in &mapping.edges {
+            match method {
+                Method::AddEdge {
+                    source_id,
+                    target_id,
+                    properties_msgpack,
+                } => core
+                    .add_edge(
+                        source_id.clone(),
+                        target_id.clone(),
+                        properties_msgpack.clone(),
+                    )
+                    .expect("the endpoints exist"),
+                Method::RemoveEdge {
+                    source_id,
+                    target_id,
+                    relationship,
+                } => core.remove_edge_scoped(
+                    source_id.clone(),
+                    target_id.clone(),
+                    relationship.as_deref(),
+                ),
+                other => panic!("a bookmark mapping writes only edges here: {other:?}"),
+            }
+        }
+    }
+
+    // spec: MEDULLA-MEDIA-VOCAB-R001.102.4
+    #[test]
+    fn a_record_written_twice_holds_each_edge_once() {
+        let core = GraphCore::new();
+        for _ in 0..3 {
+            let mapping = map_bookmark(&payload(), "bookmarks", "receipt-1", "digest-1")
+                .expect("the record maps");
+            apply(&core, &mapping);
+        }
+        // Four entity edges, however many times the same record is written.
+        assert_eq!(core.edge_count(), 4);
+        let mut relations: Vec<String> = core
+            .get_edges()
+            .into_iter()
+            .map(|(source, target, _)| format!("{source}>{target}"))
+            .collect();
+        relations.sort();
+        assert_eq!(
+            relations,
+            [
+                "bookmark:a>account:bob",
+                "bookmark:a>domain:a.example",
+                "bookmark:a>hashtag:rust",
+                "bookmark:a>tool:cargo",
+            ]
+        );
+    }
 }
