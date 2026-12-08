@@ -11,6 +11,10 @@ name: Release
 #         -> build (matrix leg)  -> folds that server, uploads its own wheel to PyPI
 #         -> build-x86           -> publish-x86 uploads the Linux x86_64 wheel
 #         -> build-sdist         -> uploads the source distribution
+#   build + build-x86 + build-sdist -> publish-sdist publishes the source
+#         archive (after every required wheel exists, on its own chain)
+#         -> verify-release-set fails the release when any expected platform
+#           wheel or the sdist is absent from the artifacts
 #   build + build-x86 -> server-image -> per-arch image from the Linux wheels, one multi-arch manifest
 #   every uploader -> verify-pypi (checks every expected file reached PyPI)
 #
@@ -24,7 +28,8 @@ name: Release
 # published by ci.yml on every main push.
 #
 # A manual dispatch builds every wheel (primary plus a byte-identical
-# reproduction pass) and the sdist, and publishes nothing.
+# reproduction pass) and the sdist, and publishes nothing; verify-release-set
+# proves the artifact set complete there too.
 # ─────────────────────────────────────────────────────────────────────────
 
 on:
@@ -697,13 +702,86 @@ jobs:
             "${IMAGE}@$(cat digests/x86_64)" "${IMAGE}@$(cat digests/aarch64)"
           docker buildx imagetools inspect "${IMAGE}:${version}"
 
+  # ── Release-set guard (MEDULLA-CONTRACT-R070.4): the artifact set IS the
+  # release. Runs after the wheel matrix whatever the legs concluded — the
+  # `!cancelled()` condition runs it after failed or skipped needs, the one
+  # shape a failed leg cannot skip past — on tags and on manual dispatches, and
+  # fails the release when any expected platform wheel (linux-x86_64,
+  # linux-aarch64, macos-aarch64, windows-x86_64) or the source archive is
+  # absent. 3.3.4 and 3.3.5 shipped without the Windows wheel and without the
+  # sdist because every downstream check sat behind a skipped chain.
+  verify-release-set:
+    timeout-minutes: 15
+    name: The release artifact set is complete
+    needs: [build, build-x86, build-sdist]
+    runs-on: ubuntu-latest
+    if: >-
+      !cancelled()
+      && github.repository == 'Knuckles-Team/medulla'
+      && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Staging swallows a missing artifact so the gate below names every gap
+      # from the files actually present, instead of the job dying on the first
+      # download step with an action error. The gate itself never passes an
+      # empty or incomplete universe.
+      - name: Stage the wheel artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: wheel-*
+          merge-multiple: true
+          path: dist
+      - name: Stage the source distribution artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: source-distribution
+          path: dist
+      - name: Require every expected platform wheel and the source archive
+        run: python scripts/check_release_artifact_set.py dist
+
+  # The source archive publishes after every required wheel exists — the wheel
+  # legs and publish-x86 above publish the moment their own checks pass — but on
+  # its own chain: build-sdist proved the sdist byte-identical, and the publish
+  # no longer rides behind release-fixed-point, whose skip (one failed wheel leg
+  # skips the server image, which skips the fixed point, which skips the
+  # verifier) is exactly what left 3.3.4 and 3.3.5 without an sdist. The sdist
+  # half of the fixed point is verified inside build-sdist itself.
+  publish-sdist:
+    timeout-minutes: 30
+    name: Publish source distribution to PyPI
+    needs: [build, build-x86, build-sdist]
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the source distribution artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: source-distribution
+          path: dist
+      - name: Publish the source distribution to PyPI
+        uses: ./.github/actions/publish-distribution
+        with:
+          pattern: dist/*.tar.gz
+          pypi-token: ${{ secrets.PYPI_API_TOKEN }}
+
   # Verification only: every upload above is independent and already done. This
   # job proves each expected file reached PyPI with the exact built bytes, and
   # fails (without undoing any upload) when a platform is missing.
   verify-pypi:
     timeout-minutes: 360
     name: Verify every distribution reached PyPI
-    needs: [build, publish-x86, build-sdist, release-fixed-point]
+    needs: [build, publish-x86, build-sdist, release-fixed-point, publish-sdist]
     runs-on: ubuntu-latest
     if: ${{ always() && needs.release-fixed-point.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     permissions:
@@ -739,18 +817,12 @@ jobs:
       # MEDULLA-CONTRACT-R070.1: the same set check as one named, tested gate.
       # A set without the Windows wheel refuses RELEASE_WHEEL_SET_INCOMPLETE and
       # nothing further publishes; the macOS wheel stays optional with its leg.
+      # The source archive itself publishes in publish-sdist, after every
+      # required wheel exists.
       - name: Refuse a release wheel set without every required platform
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/xtask-target
         run: cargo --locked xtask verify-release-wheels dist "${GITHUB_REF_NAME#v}"
-      # The source archive publishes last, after every required wheel exists.
-      # Published first, it made a version source-only on PyPI for hours, and
-      # an installer on a platform still waiting for its wheel built from source.
-      - name: Publish the source distribution to PyPI
-        uses: ./.github/actions/publish-distribution
-        with:
-          pattern: dist/*.tar.gz
-          pypi-token: ${{ secrets.PYPI_API_TOKEN }}
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version-file: '.python-version'

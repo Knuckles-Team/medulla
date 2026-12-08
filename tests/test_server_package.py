@@ -97,7 +97,7 @@ def test_folded_wheel_builds_the_server_per_target_and_folds_it_in() -> None:
     assert "--profile release-server --features full,ast-extended" in script
     assert "--bin medulla-server" in script
     assert "medulla-server.exe" in script
-    assert "aarch64-unknown-linux-gnu | *-apple-darwin)" in script
+    assert "aarch64-unknown-linux-gnu | *-apple-darwin | *-windows-*)" in script
     assert "CARGO_PROFILE_RELEASE_SERVER_LTO=thin" in script
     assert os.access(BUILD_SCRIPT, os.X_OK)
 
@@ -111,6 +111,7 @@ def test_release_builds_publish_and_verify_only_medulla() -> None:
         "publish-x86",
         "build-sdist",
         "release-fixed-point",
+        "publish-sdist",
     }
     verify = _script(jobs["verify-pypi"])
     assert "--package medulla " in verify
