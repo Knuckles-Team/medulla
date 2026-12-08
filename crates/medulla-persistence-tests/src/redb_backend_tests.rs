@@ -166,7 +166,12 @@ async fn redb_backend_outbox_subscription_is_durable_and_topic_bound() {
     let topic = "projection.backend";
     let batch = caller_outbox_batch(graph, "backend-outbox-batch");
 
-    let backend = RedbBackend::open(dir_s.clone(), 64).expect("open redb backend");
+    let backend = RedbBackend::open_with_crypto(
+        dir_s.clone(),
+        64,
+        &medulla_kernel::crypto::test_at_rest_config(),
+    )
+    .expect("open redb backend");
     PersistenceBackend::commit_mutation_batch(&backend, graph, &batch, None, 11)
         .await
         .expect("caller batch commits through the backend");
@@ -1135,7 +1140,12 @@ async fn txn_commit_persists_to_redb() {
     }
     drop(backend);
 
-    let backend2 = RedbBackend::open(dir_s.clone(), 64).expect("reopen redb backend");
+    let backend2 = RedbBackend::open_with_crypto(
+        dir_s.clone(),
+        64,
+        &medulla_kernel::crypto::test_at_rest_config(),
+    )
+    .expect("reopen redb backend");
     let state2 = new_state(Some(dir_s.clone()));
     backend2.load_all(&state2).await.unwrap();
     let core2 = {

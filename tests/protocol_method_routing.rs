@@ -500,7 +500,12 @@ async fn t16_parse_file_without_ast_feature_reports_disabled() {
 
 #[tokio::test]
 async fn t17_txn_begin_add_node_commit_fails_without_encryption_key() {
-    let state = state();
+    // The fail-closed seal needs a store WITHOUT the transaction-recovery cipher:
+    // the keyed durable_state always carries one (R076.1 injects the key, never
+    // sets it), so this test builds its state over an unkeyed store — the key is
+    // absent because nothing ever places it, not because an environment variable
+    // is unset.
+    let state = test_support::unkeyed_durable_state(SECRET, common::current_isolation());
     assert!(create_graph(&state, 1, "cx06-txn1").await.error.is_none());
 
     let begin = call(

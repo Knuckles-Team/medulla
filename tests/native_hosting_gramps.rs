@@ -127,17 +127,12 @@ impl RunningServer {
             .env("MEDULLA_BACKUP_ROOT", &backup_root)
             .stdout(log.try_clone().expect("log handle"))
             .stderr(log);
-        for name in [
-            "MEDULLA_REQUIRE_OIDC",
-            "MEDULLA_AUDIENCE",
-            "MEDULLA_TENANT",
-            "MEDULLA_POLICY_VERSION",
-            "MEDULLA_SECURITY_STATE_DIR",
-        ] {
-            command.env(
-                name,
-                std::env::var(name).expect("authority env is configured"),
-            );
+        // The child server resolves its authority policy from the environment; it gets
+        // the values from the same injected constants the in-process latches bind
+        // from. The test process's own environment is never read or written
+        // (MEDULLA-CONTRACT-R076).
+        for (name, value) in common::authority_config() {
+            command.env(name, value);
         }
         std::fs::create_dir_all(persist).expect("persist dir");
         let child = command.spawn().expect("spawn medulla-server");
