@@ -1509,5 +1509,7 @@ closed_error_codes! {
         SemanticWorkerStageTimeout => "SEMANTIC_WORKER_STAGE_TIMEOUT",
         /// A cap deferred stage worker work.
         SemanticWorkerBackpressure => "SEMANTIC_WORKER_BACKPRESSURE",
+        /// A stage lease of a generation the binding head has moved past was fenced and dropped.
+        SemanticWorkerGenerationSuperseded => "SEMANTIC_WORKER_GENERATION_SUPERSEDED",
     }
 }

@@ -570,13 +570,24 @@ Decisions and rejected options.
 - Decision: the generation is pinned to the revision observed at S1 admission. A `Pending` head older than the observed revision is replaced by the next generation at that revision, by the same head move a refresh makes, without a predecessor to supersede. The built-in binding is authored at the graph's current version.
 - Alternative refused: relabel the S1 page with the binding's older epoch. It would state a revision the source never had.
 - Alternative refused: loosen the identity check to accept any epoch of the authority. The identity names the revision the index was built from; accepting any epoch would let a stale index pass as current.
-- Open: a wakeup at a newer revision than a `Live` generation starts a new generation through `RefreshBinding`, which still requires a per-entity predecessor; a new entity has none. Tracked in the lane report.
+- Decision: a `Live` graph-sourced head that an admission finds behind the source is advanced to the next generation at the observed revision (`rebase_binding_operation`), and the page is admitted into it. One head move serves entities with and without a predecessor because the new generation admits every entity of the source.
+- Alternative refused: `RefreshBinding` per entity. It needs an exact retained receipt in the old generation, which a new entity lacks, and it would leave the unchanged entities out of the new generation.
+- Decision: a wakeup that arrives while the head is `Building` and names a newer revision than the pin supersedes that generation by the same head move: the next generation at the observed revision becomes the head and the page is admitted into it. A building generation whose entity text changed cannot finish as pinned (its S4 would refuse `source_changed`), so waiting for it to go live would wedge it. The worker records the move as the phase edges `Claiming + Superseded` and `Superseded + Advanced`.
+- Decision: the leases that remain for a superseded generation are fenced by generation where intents are claimed (`SemanticCodeStore::claim_stage_class_fenced`) and again at validation, with the typed code `SEMANTIC_WORKER_GENERATION_SUPERSEDED`; they are acknowledged, not released, so no retry and no ordered-queue gap follows.
+- Alternative refused: leave a changed wakeup pending until the building generation is live. The generation could not go live.
 
 ## Decision: the wake is signalled at the persistence commit (MEDULLA-FEDERATED-QUERY-R756.4)
 
 - Finding: the first design signalled from two functions of the mutation layer. The served source ingest commits through another path, so a bookmark written through it never woke the worker; the proof test saw one boot pass and nothing after.
 - Decision: signal after the durable commit in the redb backend's four batch-commit methods, the one place every write reaches. The signal is one coalescing permit, so signalling from the chokepoint costs nothing on a batch with no source-dirty intent.
 - Alternative refused: signal from each write path. A new path would silently not wake the index.
+
+## Decision: the engine stage worker owns the graph-sourced stages; SQL-sourced stays with the external worker (MEDULLA-FEDERATED-QUERY-R756, amendment)
+
+- Question: the rollup named every binding kind the served features use, graph-sourced and SQL-sourced, as a target of the engine worker. Can the engine also claim a SQL-sourced binding?
+- Finding: no. A SQL-sourced binding's source-dirty wakeups live in the SQL catalog kernel ledger, which has no consumer claim (`TableStore::mutation_outbox` is a read), and SQL commits through `TableStore` never signal the worker's wake: the signals exist only at the graph persistence commit chokepoint. A SQL-sourced binding is enumerable only by owner id, so the engine's target read would need a persist-dir scan to find one.
+- Decision: the engine stage worker owns the graph-sourced stages: every binding with a row in the owner table `graph_source_bindings` is woken by the graph's source-dirty outbox, admitted through the graph source read port, completed S1 to S5 under the one lease fence and handed to S6. SQL-sourced bindings are indexed by an external worker through the wire ops R756.7 preserves, and `sql_nearest` is served from the generation that worker completed. The engine's SQL-sourced stage path — a consumer claim over the SQL catalog outbox, admission through the SQL source read port and binding enumeration — is deferred to a future child of the rollup. This supersedes the rollup decision's sentence that a SQL-sourced binding is served by the engine worker too.
+- Alternative refused: build the SQL catalog claim, admission and enumeration inside this lane. It is a new subsystem, not a contained change to the worker, and the served SQL proof (R077.5) already drives the external worker path end to end.
 
 ## R756 stage worker: findings while binding the proofs
 
@@ -589,8 +600,21 @@ Decisions and rejected options.
 - A served SQL-sourced binding is pinned to the observed revision by the same production helper
   (`pin_pending_binding`) the worker calls, so the handler proof for R077.5 follows the worker's
   revision rule instead of a copy.
-- Known remaining: a wakeup at a newer revision than a live generation does not yet start a new
-  generation, because `RefreshBinding` needs a per-entity predecessor that a new entity lacks.
+- The S6 worker walks past the copies of earlier stages on its own consumer. The outbox gives one
+  claim at most a quarter of its budget (never below one lease), so one claim of 16 returned the
+  four S4 and S5 copies of two bookmarks and no S6 lease: the S6 stage ran once per generation after
+  S5 and found nothing, and a generation of two or more bookmarks never went live. The external
+  path hid it because each completion ran the S6 worker, which acknowledged the copies one stage at
+  a time. The worker now claims again until the S6 lease or an empty queue (bounded rounds).
+- A commit is durable before its rows are published to the live graph, and the wake is signalled at
+  the durable commit. A pass that read the live graph in between admitted the wakeup against the old
+  rows, acknowledged it, and the edit was never indexed. The worker compares the snapshot's version
+  with the durable version of the graph and leaves the wakeup unclaimed, with a bounded retry, while
+  the projection is behind.
+- A task spawned inside the worker (the per-target fan-out) does not see the engine clock a test
+  injects for its parent, so a restart on an advanced clock found every lease unexpired. The
+  fan-out carries the engine clock into each task (`carry_engine_clock_future`), and the in-flight
+  gauge is held by a guard so a cancelled worker never leaves a lease counted as worked.
 - Two bookmark relations proofs (`ingest_search_and_relations_share_one_snapshot`,
   `relations_hide_denied_edges_and_counts`) still fail after the semantic index is live. Both fail
   in the relations read, which does not use the semantic index: a re-ingest repeats the edge rows

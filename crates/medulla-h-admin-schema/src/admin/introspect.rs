@@ -320,6 +320,10 @@ fn indexes_page(cursor: Option<&str>, text_space: Option<(String, usize)>) -> In
             "refused": counts.refused,
             "lag_ms": counts.lag_ms,
             "in_flight": counts.in_flight,
+            "peak_in_flight": counts.peak_in_flight,
+            "max_claim": counts.max_claim,
+            "passes": counts.passes,
+            "backpressure": counts.backpressure,
         }));
     }
     IntrospectPage {

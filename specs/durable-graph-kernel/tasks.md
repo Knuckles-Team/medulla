@@ -229,6 +229,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T217 MEDULLA-DURABLE-KERNEL-R860.4 S3-compatible object API
 - [ ] T218 MEDULLA-DURABLE-KERNEL-R860.5 Listener refusals
 - [ ] T219 MEDULLA-DURABLE-KERNEL-R860.6 Hot-path proof: one store behind four protocols
+- [ ] T339 MEDULLA-DURABLE-KERNEL-R860.7 Native TCP TLS listener crypto posture
 - [ ] T220 [US2] MEDULLA-DURABLE-KERNEL-R028.5.1 Typed executable plan attachment
 - [ ] T221 [US2] MEDULLA-DURABLE-KERNEL-R028.5.2 Attachment is immutable once bound
 - [ ] T222 [US2] MEDULLA-DURABLE-KERNEL-R028.5.3 Attachment replay and recovery
@@ -327,3 +328,4 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T335 [US6] MEDULLA-DURABLE-KERNEL-R083.9.7 Evidence: rendition and promotion counters, stats and trace
 - [ ] T336 [US6] MEDULLA-DURABLE-KERNEL-R083.9.8 Hot-path proof: two renditions, one report and one promotion over the served listener
 - [ ] T337 [US6] MEDULLA-DURABLE-KERNEL-R042.8 Mixed-precision promotion benchmark
+- [ ] T340 MEDULLA-DURABLE-KERNEL-R880 PSK-authenticated X25519 raft transport handshake

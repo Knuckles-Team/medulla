@@ -343,8 +343,18 @@ mod tests {
         }
         check(&root).unwrap();
         let generated = generate(&root).unwrap();
+        // The floor is the bundled-module census, not a target: every `*-v1.ttl` under
+        // crates/medulla-core/ontology carrying an owl:Ontology header. The census is
+        // 56 on this tree (2026-12-07, origin/main 8d9d6c4ad4; reproduce with
+        // `ls crates/medulla-core/ontology/*-v1.ttl | wc -l`). The former floor of 58
+        // was written in 07315dbe2f against a 56-module tree and never held on any
+        // tree; no spec row demands it (MEDULLA-TYPED-PACKS-R818 asks that every
+        // bundled module record its source and lineage, with no count). The floor's
+        // job is to fail closed when the generated set shrinks -- a module that loses
+        // its file or its header drops out of `module_files` and below the floor --
+        // and a floor passes as the bundled set grows.
         assert!(
-            generated.len() >= 58,
+            generated.len() >= 56,
             "every bundled module is generated, found {}",
             generated.len()
         );

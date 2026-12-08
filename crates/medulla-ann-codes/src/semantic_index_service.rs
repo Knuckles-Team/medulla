@@ -651,9 +651,11 @@ impl SemanticIndexService {
         )
     }
 
-    /// Pin a pending, unbuilt generation to the source revision observed at S1 admission
-    /// (MEDULLA-FEDERATED-QUERY-R756.2): the next generation at that revision becomes the head.
-    pub fn rebase_pending_binding_operation(
+    /// Move the head to the next generation pinned to the source revision observed at S1
+    /// admission (MEDULLA-FEDERATED-QUERY-R756.2). The head is `Pending` (never built) or `Live`
+    /// (the source changed after it was indexed); the live generation keeps serving until the
+    /// replacement activates.
+    pub fn rebase_binding_operation(
         &self,
         expected_generation: u64,
         replacement: &SemanticBinding,
@@ -662,7 +664,7 @@ impl SemanticIndexService {
         idempotency_key: &str,
         nonce: Nonce,
     ) -> Result<SemanticMutationReceipt, SemanticCodeError> {
-        self.store.rebase_pending_binding_operation(
+        self.store.rebase_binding_operation(
             expected_generation,
             replacement,
             now_ms,

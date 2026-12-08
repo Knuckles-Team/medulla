@@ -1,60 +1,28 @@
-# MEDULLA-LEAN-JUSTIFICATION tasks
+# MEDULLA-LEAN-JUSTIFICATION — Implementation tasks
 
-Ordered implementation and verification. Each task names its row(s). [P] marks
-tasks that can proceed in parallel.
+Governing spec: [spec.md](spec.md). Design: [plan.md](plan.md). Rows: [requirements.md](requirements.md).
 
-## Phase 1 — backend port and dispatch
+Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task number and the row ID are required. `[P]` marks a task that may run in parallel. `[US1]` names the user story. Order tasks producer first.
 
-- [ ] T001 [P] [US1] `MEDULLA-LEAN-JUSTIFICATION-R001`: create crate
-      `crates/medulla-prover` with `src/port.rs` (`ProverBackend`,
-      `ProofCheck`, `ProverRefusal`, single-adapter registry). Bound test:
-      `port.rs::tests::exactly_one_backend_registers`.
-- [ ] T002 [P] [US1] `MEDULLA-LEAN-JUSTIFICATION-R001`: implement
-      `src/lean_adapter.rs` (elan toolchain, pinned digest, batched kernel
-      invocation, `PROVER_UNAVAILABLE` on missing/mismatched toolchain).
-      Bound test: `lean_adapter.rs::tests::missing_toolchain_refuses_unavailable`.
-- [ ] T003 [US2] `MEDULLA-LEAN-JUSTIFICATION-R002`: implement
-      `src/dispatch.rs` (pure decidability dispatch; testimony/empirical/
-      unformalized → `CLAIM_NOT_DECIDABLE`, evidence class unchanged). Bound
-      test: `dispatch.rs::tests::testimony_and_measurement_claims_refuse_not_decidable`.
-- [ ] T004 [P] [US2] `MEDULLA-LEAN-JUSTIFICATION-R002`, `-R004`: register
-      error codes (`CLAIM_NOT_DECIDABLE`, `PROVER_BUDGET_EXCEEDED`,
-      `PROVER_UNAVAILABLE`, `PROOF_DIGEST_MISMATCH`) in
-      `crates/medulla-capabilities/src/error_routing.rs`; add knob
-      `reasoning.prover_max_steps` in `scheduler_config.rs`.
+## Phase 1 — client adapter and transport seam
 
-## Phase 2 — proof binding and served surfaces
+- [ ] T001 [P] [US1] MEDULLA-LEAN-JUSTIFICATION-R001 keep the crate `crates/medulla-prover` with `src/port.rs` (`ProverBackend`, `ProofCheck`, `ProverRefusal`, single-adapter registry) and reshape `CheckRequest` to carry the connector workspace's check target (project directory, file, declaration). Bound test: `port.rs::tests::exactly_one_backend_registers`.
+- [ ] T002 [US1] MEDULLA-LEAN-JUSTIFICATION-R001 reshape `src/lean_adapter.rs` into the lean-mcp client adapter: a `LeanCheckTransport` port with the production door transport (JSON POST to `MEDULLA_LEAN_DOOR_URL`, receipt read-back) and a fake transport for unit tests; remove every elan/toolchain spawn path; enforce the pin (`MEDULLA_LEAN_TOOLCHAIN_PIN` against the receipt's trimmed `toolchain_version`) and the R001/R007 refusal mapping. Bound test: `lean_adapter.rs::tests::missing_toolchain_refuses_unavailable`.
+- [ ] T003 [US2] MEDULLA-LEAN-JUSTIFICATION-R002 keep `src/dispatch.rs` (pure decidability dispatch; testimony/empirical/unformalized content refuses `CLAIM_NOT_DECIDABLE`, evidence class unchanged); the admitted theorem content carries the check target. Bound test: `dispatch.rs::tests::testimony_and_measurement_claims_refuse_not_decidable`.
+- [ ] T004 [P] [US2] MEDULLA-LEAN-JUSTIFICATION-R002 keep the error codes (`CLAIM_NOT_DECIDABLE`, `PROVER_BUDGET_EXCEEDED`, `PROVER_UNAVAILABLE`, `PROOF_DIGEST_MISMATCH`) in `crates/medulla-capabilities/src/error_routing.rs`; keep the knob `reasoning.prover_max_steps` in `crates/medulla-work-types/src/scheduler_config.rs`.
 
-- [ ] T005 [US1] `MEDULLA-LEAN-JUSTIFICATION-R003`: bind checked proofs as
-      R006 `Proof{premises, generation, rule_digests}`; add the `PROVEN`
-      evidence-class variant in `crates/medulla-epistemic/src/evidence.rs`
-      (no parallel type).
-- [ ] T006 [US1] `MEDULLA-LEAN-JUSTIFICATION-R003`: serve `Method::JustifyClaim`
-      (new arm beside the R608 methods, recipe of R650.3) and confirm
-      `WITH PROOF` + `EpistemicStatus` return the bound proof unchanged;
-      stale generation refuses `PROOF_GENERATION_STALE`. Bound test:
-      `tests/reasoning/test_lean_justification_served.py::test_proven_claim_round_trips_through_with_proof_and_epistemic_status` (L4).
-- [ ] T007 [US2] `MEDULLA-LEAN-JUSTIFICATION-R004`: meter backend work through
-      the existing `StepMeter` family (no second counter); exhaustion →
-      `PROVER_BUDGET_EXCEEDED` + partial proof; crash/timeout →
-      `PROVER_UNAVAILABLE`; prior state served unchanged. Bound test:
-      `dispatch.rs::tests::exhausted_budget_returns_partial_proof`.
+## Phase 2 — the receipt seam and served surfaces
+
+- [ ] T005 [US1] MEDULLA-LEAN-JUSTIFICATION-R007 re-anchor `ProofReceipt`/`ProofVerdict` at `crates/medulla-types/src/proof.rs` with the re-export from `crates/medulla-decision-statistical-types/src/claims.rs`; add the checker-vocabulary pin (`PROOF_CHECKER_IDS = {"lean4"}`) to `ProofReceipt::check`. Bound test: `claims.rs::tests::proof_receipt_round_trips_and_refuses_invalid` extended with the `lean4-kernel` drift case (L1).
+- [ ] T006 [US1] MEDULLA-LEAN-JUSTIFICATION-R003 reshape `JustifyClaimResult` to `{claim_id, receipt, proof: Option<Proof>}`; bind `proof` only from a passing, sorry-free receipt (premises = theorem-statement digest + toolchain-version string); update the generated contract models in one series; confirm `WITH PROOF` and the claim-state standing surfaces return the bound proof unchanged; a stale generation refuses `PROOF_GENERATION_STALE`. Bound test: `tests/reasoning/test_lean_justification_served.py::test_proven_claim_round_trips_through_with_proof_and_epistemic_status` (L4) against a stub door — the connector's receipt, no fabricated axioms; a sorry receipt records as-is, standing `unproven`.
+- [ ] T007 [US2] MEDULLA-LEAN-JUSTIFICATION-R004 keep the metering through the existing `StepMeter` family (no second counter); exhaustion returns `PROVER_BUDGET_EXCEEDED` with a partial proof (statement digest, no receipt); `CHECK_TIMEOUT`, an absent door and a crash return `PROVER_UNAVAILABLE`; prior state served unchanged. Bound test: `dispatch.rs::tests::exhausted_budget_returns_partial_proof`.
 
 ## Phase 3 — pack import and verdict mapping
 
-- [ ] T008 [US1] `MEDULLA-LEAN-JUSTIFICATION-R005`: proof-payload individuals
-      in `ConnectorPack.Import`; digest verification at import through the
-      R001 backend; mismatch refuses the payload. Bound test:
-      `tests/packs/test_proof_payload_import.py::test_digest_mismatch_refuses_payload`.
-- [ ] T009 [US3] `MEDULLA-LEAN-JUSTIFICATION-R006`: total, additive
-      verdict-to-evidence-class mapping in `evidence.rs`; contradiction →
-      evidence + proposal only (R034 authority), never automatic retraction.
-      Bound test: `evidence.rs::tests::verdict_mapping_is_total_and_additive`.
+- [ ] T008 [US1] MEDULLA-LEAN-JUSTIFICATION-R005 proof-payload individuals in `ConnectorPack.Import` carry the connector check target (`projectDir`, `file`, `declaration` beside the existing properties); digest verification at import runs through the R001 connector adapter — the claimed toolchain digest against the SHA-256 of the receipt's trimmed toolchain-version string; a mismatch refuses the payload; a non-passing receipt is never recorded. Bound test: `tests/packs/test_proof_payload_import.py::test_digest_mismatch_refuses_payload`.
+- [ ] T009 [US3] MEDULLA-LEAN-JUSTIFICATION-R006 keep the total, additive verdict-to-evidence-class mapping in `crates/medulla-epistemic/src/evidence.rs`; contradiction enters as evidence plus a proposal only (`MEDULLA-DECISION-ENGINE-R034` authority), never automatic retraction. Bound test: `evidence.rs::tests::verdict_mapping_is_total_and_additive`.
 
 ## Verification
 
-- [ ] T010 [US1-US3] Run the repo gates (build, clippy, tests, no-duplicate-
-      authority check: one prover port, one adapter, one proof shape, one
-      budget counter family, one retraction authority). Confirm SC-001..SC-003.
-- [ ] T011 Open the landing PR with a `Spec: MEDULLA-LEAN-JUSTIFICATION-R001`
-      (and per-row) trailer and the bound tests above.
+- [ ] T010 [US1] MEDULLA-LEAN-JUSTIFICATION-R007 run the repo gates (build, clippy, tests, no-duplicate-authority check: one prover port, one client adapter, one receipt type, one proof shape, one budget counter family, one retraction authority, and the engine spawns no `lean` or `lake` process). Confirm SC-001 through SC-004.
+- [ ] T011 [US1] MEDULLA-LEAN-JUSTIFICATION-R003 open the landing PR with a `Spec:` trailer citing the delivered rows and the bound tests above.

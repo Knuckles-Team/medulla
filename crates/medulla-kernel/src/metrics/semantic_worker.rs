@@ -13,22 +13,29 @@ use super::KernelMetrics;
 pub const STAGES: [&str; 5] = ["S1", "S2", "S3", "S4", "S5"];
 
 /// The refusal codes the worker counts (MEDULLA-FEDERATED-QUERY-R756.1).
-pub const CODES: [&str; 6] = [
+pub const CODES: [&str; 7] = [
     "SEMANTIC_WORKER_NO_EMBEDDER",
     "SEMANTIC_WORKER_SOURCE_STALE",
     "SEMANTIC_WORKER_LEASE_LOST",
     "SEMANTIC_WORKER_STAGE_FAILED",
     "SEMANTIC_WORKER_STAGE_TIMEOUT",
     "SEMANTIC_WORKER_BACKPRESSURE",
+    "SEMANTIC_WORKER_GENERATION_SUPERSEDED",
 ];
 
 #[derive(Default)]
 struct Counts {
     claimed: [AtomicU64; 5],
     completed: [AtomicU64; 5],
-    refused: [AtomicU64; 6],
+    refused: [AtomicU64; 7],
     lag_ms: AtomicU64,
     in_flight: AtomicI64,
+    /// The most leases in flight at once since the process started.
+    peak_in_flight: AtomicI64,
+    /// The most leases one claim returned since the process started.
+    max_claim: AtomicU64,
+    /// Passes the worker has run since the process started.
+    passes: AtomicU64,
 }
 
 fn counts() -> &'static Counts {
@@ -51,6 +58,14 @@ pub struct SemanticWorkerSnapshot {
     pub lag_ms: u64,
     /// Leases claimed and not yet completed or released.
     pub in_flight: u64,
+    /// The most leases in flight at once.
+    pub peak_in_flight: u64,
+    /// The most leases one claim returned.
+    pub max_claim: u64,
+    /// Passes the worker has run.
+    pub passes: u64,
+    /// Passes and targets stopped at a cap and re-armed (`SEMANTIC_WORKER_BACKPRESSURE`).
+    pub backpressure: u64,
 }
 
 fn stage_index(stage: &str) -> Option<usize> {
@@ -68,12 +83,27 @@ pub fn snapshot() -> SemanticWorkerSnapshot {
         refused: sum(&counts.refused),
         lag_ms: counts.lag_ms.load(Ordering::Relaxed),
         in_flight: u64::try_from(counts.in_flight.load(Ordering::Relaxed)).unwrap_or(0),
+        peak_in_flight: u64::try_from(counts.peak_in_flight.load(Ordering::Relaxed)).unwrap_or(0),
+        max_claim: counts.max_claim.load(Ordering::Relaxed),
+        passes: counts.passes.load(Ordering::Relaxed),
+        backpressure: refused_count("SEMANTIC_WORKER_BACKPRESSURE"),
     }
 }
 
 /// Move the in-flight lease count by `delta` (a claim adds, a completion or release subtracts).
 pub fn add_in_flight(delta: i64) {
-    counts().in_flight.fetch_add(delta, Ordering::Relaxed);
+    let now = counts().in_flight.fetch_add(delta, Ordering::Relaxed) + delta;
+    counts().peak_in_flight.fetch_max(now, Ordering::Relaxed);
+}
+
+/// Record that one claim returned `leases` leases.
+pub fn record_claim(leases: u64) {
+    counts().max_claim.fetch_max(leases, Ordering::Relaxed);
+}
+
+/// Record that the worker finished one pass.
+pub fn record_pass() {
+    counts().passes.fetch_add(1, Ordering::Relaxed);
 }
 
 /// The refusals counted under `code` since the process started.
