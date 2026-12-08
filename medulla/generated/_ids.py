@@ -451,6 +451,7 @@ METHOD_IDS = frozenset(
         "CausalEstimate",
         "CausalCounterfactual",
         "CausalVerify",
+        "JustifyClaim",
         "RankByProvenance",
         "NlQuery",
         "NlQueryExplain",

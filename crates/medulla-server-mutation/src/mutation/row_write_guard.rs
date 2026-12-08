@@ -51,6 +51,14 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
             .isolation
             .writer_sees_row(caller, &node_id, &stored, shape, &assignments);
         if !sees || !tenant_admits_write(ctx, &stored) {
+            // MEDULLA-IDENTITY-R760.3: the maintenance principal's writes outside its own
+            // rows are refused ACCESS_DENIED, not as hidden nodes: housekeeping never
+            // writes a user row, and the refusal says so.
+            if medulla_isolation::isolation::maintenance::is_maintenance(caller) {
+                return Err(format!(
+                    "ACCESS_DENIED: engine:maintenance may not write the row '{node_id}'"
+                ));
+            }
             return Err(format!("INVALID_ARGUMENT: node '{node_id}' does not exist"));
         }
     }

@@ -71,6 +71,10 @@ pub struct ConnectorPackProjectionPlan {
     pub(crate) head: PackHeadRef,
     pub(crate) catalog: McpCatalogSnapshotBinding,
     pub record_id: String,
+    /// The principal that imported the pack, named on the import record (the
+    /// Connector-pack row of the classification table): the originator the
+    /// projection commits as (MEDULLA-PLACEMENT-R790.3).
+    pub importer: String,
     pub bodies: Vec<PackProjectionBody>,
     /// Held declarations pinned to the current tenant/head, never executable bindings.
     pub source_registrations: Vec<medulla_catalog_types::connector_pack::PackSourceRegistration>,
@@ -208,6 +212,7 @@ impl AgentLibraryStore {
             },
             catalog: head.head.catalog,
             record_id: head.head.record_id,
+            importer: record.importer.clone(),
             bodies,
             source_registrations,
             surface,
@@ -688,6 +693,7 @@ pub mod tests {
                 release: None,
                 release_evidence: None,
                 conformance: None,
+                proof_justifications: Vec::new(),
             })
             .unwrap()
         {
@@ -731,6 +737,7 @@ pub mod tests {
                 authorization_scope_digest: Digest256::from_bytes([3; 32]),
             },
             record_id: "pack-record-demo-7".into(),
+            importer: "agent:pack-importer".into(),
             bodies: Vec::new(),
             source_registrations: Vec::new(),
             surface: Vec::new(),

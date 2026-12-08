@@ -527,6 +527,12 @@ pub struct ImportRecord {
     pub import_id: String,
     /// The tenant that imports.
     pub tenant_id: String,
+    /// The principal that imports: the verified originator the recovery pass acts as
+    /// (MEDULLA-PLACEMENT-R790.3, the Bundle-import-recovery row). A record written
+    /// before the field landed reads as empty, and the recovery pass leaves it alone:
+    /// an originator-caused actor never runs without an originator.
+    #[serde(default)]
+    pub principal: String,
     /// The graphs this import created (graphs it skipped are not listed).
     pub graphs: Vec<String>,
     /// Where the import stands.
@@ -543,6 +549,7 @@ impl ImportRecord {
     /// A record for a new import in the `importing` state.
     pub fn begin(
         tenant_id: &str,
+        principal: &str,
         bundle_ref: &str,
         prefix: &str,
         idempotency_key: &str,
@@ -553,6 +560,7 @@ impl ImportRecord {
         Self {
             import_id: Digest256::sha256(seed.as_bytes()).to_hex(),
             tenant_id: tenant_id.to_string(),
+            principal: principal.to_string(),
             graphs,
             state: ImportState::Importing,
             started_ms,
@@ -704,6 +712,7 @@ mod tests {
     fn an_import_record_round_trips_and_goes_stale_only_while_importing() {
         let record = ImportRecord::begin(
             "t",
+            "principal:sha256:importer",
             "cas:sha256:aa",
             "copy-",
             "k",
@@ -725,7 +734,15 @@ mod tests {
         assert!(!record
             .with_state(ImportState::Aborted)
             .lease_lapsed(u64::MAX));
-        let other = ImportRecord::begin("t", "cas:sha256:aa", "copy-", "k2", vec![], 1_000);
+        let other = ImportRecord::begin(
+            "t",
+            "principal:sha256:importer",
+            "cas:sha256:aa",
+            "copy-",
+            "k2",
+            vec![],
+            1_000,
+        );
         assert_ne!(other.import_id, record.import_id);
     }
 }

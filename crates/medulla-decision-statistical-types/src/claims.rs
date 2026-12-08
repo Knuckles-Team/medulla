@@ -222,64 +222,14 @@ pub enum EvidenceChannel {
     Mined,
 }
 
-/// The verdict of an external proof checker.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub enum ProofVerdict {
-    Pass,
-    Fail,
-}
-
-/// Typed evidence that an external checker verified a formal declaration
-/// (MEDULLA-DECISION-ENGINE-R652.10). Medulla never runs the checker: a
-/// connector runs it and sends the receipt.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub struct ProofReceipt {
-    pub checker_id: String,
-    pub toolchain_version: String,
-    pub declaration: String,
-    /// SHA-256 of the checked artifact: 64 lower-case hex characters.
-    pub artifact_digest: String,
-    /// The axioms the proof depends on, sorted and deduplicated.
-    pub axioms: Vec<String>,
-    /// True when the proof holds an unfinished step.
-    pub has_sorry: bool,
-    pub verdict: ProofVerdict,
-}
-
-impl ProofReceipt {
-    /// Checks the receipt: every string field is non-empty, the digest is 64
-    /// lower-case hex characters, and a `pass` verdict never carries
-    /// `has_sorry`.
-    pub fn check(&self) -> Result<(), ServerErrorCode> {
-        let digest_ok = self.artifact_digest.len() == 64
-            && self
-                .artifact_digest
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-        if self.checker_id.is_empty()
-            || self.toolchain_version.is_empty()
-            || self.declaration.is_empty()
-            || !digest_ok
-        {
-            return Err(ServerErrorCode::ProofReceiptInvalid);
-        }
-        if self.verdict == ProofVerdict::Pass && self.has_sorry {
-            return Err(ServerErrorCode::ProofSorryPresent);
-        }
-        Ok(())
-    }
-
-    /// The receipt with `axioms` sorted and deduplicated.
-    pub fn normalised(mut self) -> Self {
-        self.axioms.sort();
-        self.axioms.dedup();
-        self
-    }
-}
+/// `ProofVerdict` and `ProofReceipt` are anchored beside the R006 proof
+/// contract at `crates/medulla-types/src/proof.rs` (MEDULLA-LEAN-JUSTIFICATION-
+/// R007 rule 2) and re-exported here so every existing import path keeps
+/// working: one receipt type, one anchor, no mirror — the justification
+/// wire carries the same type the evidence surface stores. The pinned
+/// checker vocabulary [`medulla_types::proof::PROOF_CHECKER_IDS`] is checked
+/// by [`ProofReceipt::check`] (MEDULLA-LEAN-JUSTIFICATION-R007 rule 3).
+pub use medulla_types::proof::{ProofReceipt, ProofVerdict};
 
 /// One piece of evidence for or against a claim.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -574,7 +524,7 @@ mod tests {
 
     fn sample_receipt() -> ProofReceipt {
         ProofReceipt {
-            checker_id: "kernel-checker".to_string(),
+            checker_id: "lean4".to_string(),
             toolchain_version: "1.2.3".to_string(),
             declaration: "Mathlib.Foo.bar".to_string(),
             artifact_digest: "ab".repeat(32),
@@ -620,7 +570,9 @@ mod tests {
         opposing.supports = false;
         assert_eq!(opposing.check(), Err(ServerErrorCode::ProofReceiptInvalid));
 
-        // A malformed receipt: an empty field or a bad digest.
+        // A malformed receipt: an empty field, a bad digest, or a checker
+        // outside the pinned vocabulary (MEDULLA-LEAN-JUSTIFICATION-R007
+        // rule 3: `lean4-kernel` drift refuses PROOF_RECEIPT_INVALID).
         for broken in [
             ProofReceipt {
                 checker_id: String::new(),
@@ -644,6 +596,12 @@ mod tests {
             },
             ProofReceipt {
                 artifact_digest: "zz".repeat(32),
+                ..sample_receipt()
+            },
+            // Q6 pin: a checker outside the closed vocabulary refuses the
+            // write even though every other field is well-formed.
+            ProofReceipt {
+                checker_id: "lean4-kernel".to_string(),
                 ..sample_receipt()
             },
         ] {

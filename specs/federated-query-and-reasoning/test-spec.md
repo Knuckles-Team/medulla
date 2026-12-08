@@ -605,7 +605,11 @@ Each row below names the test that proves it as `path::name`. State `exists` mea
 | MEDULLA-FEDERATED-QUERY-R010 | `crates/medulla-h-admin/src/graph_schema/world_model_tests.rs::full_corpus_stays_within_the_recorded_reasoning_budgets` | exists |
 | MEDULLA-FEDERATED-QUERY-R010.1 | `crates/medulla-reasoner/src/tableau/module.rs::tests::module_decisions_equal_whole_ontology_decisions` | L1 |
 | MEDULLA-FEDERATED-QUERY-R010.2 | `crates/medulla-reasoner/benches/tableau_latency.rs` | bench |
+| MEDULLA-FEDERATED-QUERY-R010.2 | `crates/medulla-reasoner/src/tableau/engine.rs::tests::repeated_calls_over_one_core_build_it_once` | L1 |
+| MEDULLA-FEDERATED-QUERY-R010.2 | `crates/medulla-reasoner/src/tableau/engine.rs::tests::an_abox_delta_reuses_the_tbox_module_index` | L1 |
 | MEDULLA-FEDERATED-QUERY-R010.3 | `crates/medulla-reasoner/src/tableau/module.rs::tests::a_warm_decision_cache_changes_no_answer` | L1 |
+| MEDULLA-FEDERATED-QUERY-R010.3 | `crates/medulla-reasoner/src/tableau/engine.rs::tests::each_reasoner_keeps_its_own_decisions_and_zero_disables_its_cache` | L1 |
+| MEDULLA-FEDERATED-QUERY-R010.3 | `crates/medulla-reasoner/src/tableau/engine.rs::tests::the_built_once_core_answers_alike_cold_and_warm` | L1 |
 | MEDULLA-FEDERATED-QUERY-R011 | `crates/medulla-server-api/src/schema_compose.rs::shipped_core_corpus_is_coherent_under_the_el_rl_reasoner` | exists |
 | MEDULLA-FEDERATED-QUERY-R012 | `crates/medulla-h-admin/src/graph_schema/world_model_tests.rs::a_taxon_is_never_an_organism` | exists |
 | MEDULLA-FEDERATED-QUERY-R013 | `crates/medulla-server-served-tests/src/tests/foreign_tenancy.rs::foreign_source_resolves_only_for_the_registering_principal` | exists |
