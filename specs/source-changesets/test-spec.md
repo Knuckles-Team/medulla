@@ -27,10 +27,10 @@
   verdicts read back byte-identically. An overwrite attempt is refused. *(MEDULLA-SCM-R008)*
 - `tests/test_scm_bisect.py::test_bisect_finds_culprit_and_replays_decision`. A seeded bisect names the
   seeded culprit. The recorded decision replays byte-identically. *(MEDULLA-SCM-R009)*
-- `crates/medulla-h-ingest/src/source_changeset/git.rs::tests::export_import_preserves_commit_and_tree_ids` (planned).
+- `crates/medulla-h-ingest-served/src/source_changeset/git.rs::tests::export_import_preserves_commit_and_tree_ids` (planned).
   Import of a generated linear history then `export_pack` preserves every commit id and tree id for both object
   formats, including one merge commit of two parents. `crates/medulla-compute-assemble/src/source_git_objects.rs::tests::pack_round_trips_and_ids_match_git_vectors`
-  (planned) pins the object ids and the delta reads. `crates/medulla-h-ingest/src/source_changeset/git.rs::tests::history_and_blame_follow_first_parent_through_a_merge` (planned) reads history and blame through a merge on the first-parent line. *(MEDULLA-SCM-R010)*
+  (planned) pins the object ids and the delta reads. `crates/medulla-h-ingest-served/src/source_changeset/git.rs::tests::history_and_blame_follow_first_parent_through_a_merge` (planned) reads history and blame through a merge on the first-parent line. *(MEDULLA-SCM-R010)*
 - `tests/simulation/source_changesets.rs::simulate_concurrent_accept_crash_and_replay`. Concurrent accepts with
   crash and replay hold every chain invariant. *(MEDULLA-SCM-R011)*
 - `tests/test_scm_provenance.py::test_changeset_links_to_run_trace` (planned). A delegated agent changeset reads
@@ -85,9 +85,9 @@ Each entry marked planned names a test or file that does not exist in the tree y
 |---|---|---|---|
 | `MEDULLA-SCM-R001` | `tests/test_scm_blob.py::test_blob_stored_once_and_read_by_digest` | L3 | planned |
 | `MEDULLA-SCM-R002` | `tests/test_scm_changeset.py::test_changeset_stores_only_changed_paths` | L3 | existing |
-| `MEDULLA-SCM-R002` | `crates/medulla-h-ingest/src/source_changeset.rs::tests::accept_stores_only_changed_paths_and_fills_old_blobs_from_the_parent` | L2 | existing |
-| `MEDULLA-SCM-R002` | `crates/medulla-h-ingest/src/source_changeset.rs::tests::accept_refuses_a_base_off_the_branch_and_an_overlapping_stale_base` | L2 | existing |
-| `MEDULLA-SCM-R002` | `crates/medulla-h-ingest/src/source_changeset.rs::tests::verify_submission_refuses_empty_invalid_and_missing_blobs` | L2 | existing |
+| `MEDULLA-SCM-R002` | `crates/medulla-h-ingest-served/src/source_changeset.rs::tests::accept_stores_only_changed_paths_and_fills_old_blobs_from_the_parent` | L2 | existing |
+| `MEDULLA-SCM-R002` | `crates/medulla-h-ingest-served/src/source_changeset.rs::tests::accept_refuses_a_base_off_the_branch_and_an_overlapping_stale_base` | L2 | existing |
+| `MEDULLA-SCM-R002` | `crates/medulla-h-ingest-served/src/source_changeset.rs::tests::verify_submission_refuses_empty_invalid_and_missing_blobs` | L2 | existing |
 | `MEDULLA-SCM-R002.1` | `crates/medulla-source-types/src/source_changeset.rs::tests::trailers_parse_and_render_round_trip` | L2 | existing |
 | `MEDULLA-SCM-R002.1` | `tests/test_scm_changeset.py::test_trailers_round_trip_through_git` | L3 | planned |
 | `MEDULLA-SCM-R003` | `tests/test_scm_accept.py::test_disjoint_writers_land_and_overlap_rebases_or_conflicts` | L3 | planned |
@@ -106,9 +106,9 @@ Each entry marked planned names a test or file that does not exist in the tree y
 | `MEDULLA-SCM-R007` | `crates/medulla-persistence-object-store-backend/src/branch_registry_store.rs::tests::both_false_grant_is_stored_as_deny` | L2 | planned |
 | `MEDULLA-SCM-R008` | `tests/test_scm_gate_verdict.py::test_verdict_records_are_sealed_and_read_back` | L3 | planned |
 | `MEDULLA-SCM-R009` | `tests/test_scm_bisect.py::test_bisect_finds_culprit_and_replays_decision` | L3 | planned |
-| `MEDULLA-SCM-R010` | `crates/medulla-h-ingest/src/source_changeset/git.rs::tests::export_import_preserves_commit_and_tree_ids`; `crates/medulla-compute-assemble/src/source_git_objects.rs::tests::pack_round_trips_and_ids_match_git_vectors` | L3 | planned |
+| `MEDULLA-SCM-R010` | `crates/medulla-h-ingest-served/src/source_changeset/git.rs::tests::export_import_preserves_commit_and_tree_ids`; `crates/medulla-compute-assemble/src/source_git_objects.rs::tests::pack_round_trips_and_ids_match_git_vectors` | L3 | planned |
 | `MEDULLA-SCM-R011` | `tests/simulation/source_changesets.rs::simulate_concurrent_accept_crash_and_replay` | L3 | planned |
-| `MEDULLA-SCM-R012` | `crates/medulla-h-ingest/src/source_changeset/provenance.rs::tests::agent_needs_a_visible_run_trace` | L2 | planned |
+| `MEDULLA-SCM-R012` | `crates/medulla-h-ingest-served/src/source_changeset/provenance.rs::tests::agent_needs_a_visible_run_trace` | L2 | planned |
 | `MEDULLA-SCM-R012` | `tests/test_scm_provenance.py::test_changeset_links_to_run_trace` | L3 | planned |
 | `MEDULLA-SCM-R013.3` | `crates/medulla-enrich/tests/symbol_edit_verify.rs::reparse_confirms_edit_and_untouched_symbols` | L2 | planned |
 | `MEDULLA-SCM-R013.4` | `tests/test_scm_symbol_edit_served.py::test_symbol_edit_lands_and_reindexes` | L4 | planned |
@@ -121,7 +121,7 @@ Each entry marked planned names a test or file that does not exist in the tree y
 | `MEDULLA-SCM-R014` | `tests/test_scm_git_export_pack.py::test_clone_matches_tree_hash_and_denied_path_refuses`; `crates/medulla-server-router/src/dispatch/router/git_export_pack.rs::tests::receipt_carries_a_blob_ref_not_hex`; `crates/medulla-source-types/src/source_changeset.rs::tests::gitlink_mode_valid_only_on_import` | L3 | planned |
 | `MEDULLA-SCM-R851` | `tests/test_scm_git_refs_list.py::test_refs_list_names_each_head_and_a_denied_path_refuses`; `crates/medulla-persistence-object-store-backend/src/branch_registry_store.rs::tests::live_branches_of_one_graph_exclude_deleted_and_foreign_rows` | L3 | planned |
 | `MEDULLA-SCM-R006.1` | `crates/medulla-h-ingest-repository/src/repository_index/changeset.rs::tests::only_changed_bodies_re_embed`; `tests/test_scm_embedding_freshness.py::test_pending_symbol_reads_as_pending_not_stale` | L3 | planned |
-| `MEDULLA-SCM-R006.2` | `benches/source_footprint.rs`; `crates/medulla-h-ingest/src/source_changeset/git.rs::tests::import_over_bound_refuses_before_write` | L2 | planned |
+| `MEDULLA-SCM-R006.2` | `benches/source_footprint.rs`; `crates/medulla-h-ingest-served/src/source_changeset/git.rs::tests::import_over_bound_refuses_before_write` | L2 | planned |
 | `MEDULLA-SCM-R015.1` | `crates/medulla-h-ingest/src/source_ingestion/gate_projection.rs::tests::hook_config_projects_one_definition_per_gate`; `tests/test_scm_gate_verdict.py::test_unknown_gate_refuses` | L3 | planned |
 | `MEDULLA-SCM-R015.2` | `tests/gates/native_parity.rs::shape_gate_and_script_agree_on_fixture_corpus` | L3 | planned |
 | `MEDULLA-SCM-R015.3` | `crates/medulla-h-ingest-repository/src/gate_select.rs::tests::change_in_a_dependency_selects_dependent_crate_tests`; `::tests::unselected_gate_records_not_applicable_with_reason` | L2 | planned |

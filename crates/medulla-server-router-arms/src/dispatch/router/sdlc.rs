@@ -1352,7 +1352,7 @@ async fn resolve_evidence(
             authority
                 .can_see_node(&blob, core.is_schema_node(&cited.record_id))
                 .then(|| {
-                    let (digest, _) = medulla_h_ingest::ingest_readback::observe(&blob);
+                    let (digest, _) = medulla_h_ingest_served::ingest_readback::observe(&blob);
                     (cited.record_id.clone(), digest.to_hex())
                 })
         })

@@ -16,9 +16,9 @@ pub struct SubmitSymbolEditFields {
 mod served {
     use super::*;
     use medulla_h_graph::graph_ops::branch as ops;
-    use medulla_h_ingest::source_changeset::ChunkStoreBlobs;
-    use medulla_h_ingest::source_symbol_edit::prepare;
-    use medulla_h_ingest::source_tree::read_tree;
+    use medulla_h_ingest_served::source_changeset::ChunkStoreBlobs;
+    use medulla_h_ingest_served::source_symbol_edit::prepare;
+    use medulla_h_ingest_served::source_tree::read_tree;
     use medulla_mutation_types::branch::BranchRef;
     use medulla_server_auth::access::path_grant;
     use medulla_server_blob::blob::BlobStateExt;

@@ -9,7 +9,7 @@
 
 use super::repository_index::commit_context;
 use super::*;
-use medulla_h_ingest::data_prep_declaration as prep;
+use medulla_h_ingest_served::data_prep_declaration as prep;
 use medulla_ingestion_types::data_prep_declaration::{
     DataPrepDeclarationReadRequest, DataPrepDeclareReceipt, DataPrepDeclareRequest,
 };

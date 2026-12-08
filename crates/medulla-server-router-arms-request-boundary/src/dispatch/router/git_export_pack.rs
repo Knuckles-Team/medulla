@@ -6,7 +6,7 @@
 //! wants and haves (git commit ids or branch commit ids), checks the caller's
 //! read grants on every path of the exported chain (one denied path refuses the
 //! whole request with `PATH_READ_DENIED`), and builds the pack with
-//! `medulla_h_ingest::source_changeset::git::export_pack_with_format`, the one
+//! `medulla_h_ingest_served::source_changeset::git::export_pack_with_format`, the one
 //! export function of MEDULLA-SCM-R010. Reads only.
 
 use super::*;
@@ -22,8 +22,8 @@ mod served {
     use super::*;
     use medulla_compute_assemble::source_tree::TreeChain;
     use medulla_h_graph::graph_ops::branch as ops;
-    use medulla_h_ingest::source_changeset::git::{export_pack_with_format, resolve_revs};
-    use medulla_h_ingest::source_changeset::ChunkStoreBlobs;
+    use medulla_h_ingest_served::source_changeset::git::{export_pack_with_format, resolve_revs};
+    use medulla_h_ingest_served::source_changeset::ChunkStoreBlobs;
     use medulla_mutation_types::branch::BranchRef;
     use medulla_server_auth::access::path_grant;
     use medulla_server_blob::blob::store::ChunkStore;

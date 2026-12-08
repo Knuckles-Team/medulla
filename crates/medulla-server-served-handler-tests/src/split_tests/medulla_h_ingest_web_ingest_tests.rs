@@ -2,7 +2,7 @@
 // vector to its Document, replays an enriched digest and supersedes an old one.
 
 use medulla_document::processing::ChunkSpan;
-use medulla_h_ingest::web_ingest::*;
+use medulla_h_ingest_served::web_ingest::*;
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types_machine::{
     source_ingestion::web_document::EnrichDocumentRequest,

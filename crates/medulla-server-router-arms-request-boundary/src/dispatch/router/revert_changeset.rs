@@ -20,7 +20,7 @@ mod served {
     use super::super::submit_changeset::{submit_changeset_with, SubmitChangesetFields};
     use super::*;
     use medulla_h_graph::graph_ops::branch as ops;
-    use medulla_h_ingest::source_revert::{plan_revert, RevertPlan, MAX_REVERT_WINDOW};
+    use medulla_h_ingest_served::source_revert::{plan_revert, RevertPlan, MAX_REVERT_WINDOW};
     use medulla_mutation_types::branch::BranchRef;
     use medulla_server_auth::access::path_grant;
     use medulla_server_blob::blob::BlobStateExt;

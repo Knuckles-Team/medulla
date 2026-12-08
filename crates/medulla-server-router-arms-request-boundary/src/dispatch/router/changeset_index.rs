@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_h_ingest::source_changeset::{BlobIo, ChunkStoreBlobs};
+use medulla_h_ingest_served::source_changeset::{BlobIo, ChunkStoreBlobs};
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;

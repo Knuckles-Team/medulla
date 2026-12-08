@@ -172,7 +172,7 @@ async fn enrich(
     ctx: GraphOpRouting<'_>,
     request: medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentRequest,
 ) -> Response {
-    use medulla_h_ingest::web_ingest as web;
+    use medulla_h_ingest_served::web_ingest as web;
     let req_id = ctx.req_id;
     let doc_id = request.document_id.clone();
     let properties = match ctx.core.get_node_properties(&doc_id) {
@@ -411,9 +411,9 @@ async fn enrich_alignment(
     ctx: GraphOpRouting<'_>,
     request: &medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentRequest,
     doc_id: &str,
-    document: medulla_h_ingest::web_ingest::HeldDocument,
+    document: medulla_h_ingest_served::web_ingest::HeldDocument,
 ) -> Response {
-    use medulla_h_ingest::web_ingest as web;
+    use medulla_h_ingest_served::web_ingest as web;
     let req_id = ctx.req_id;
     let Some(selection) = request.alignment.as_ref() else {
         return Response::err(
@@ -642,7 +642,7 @@ async fn select(
     ctx: GraphOpRouting<'_>,
     request: medulla_decision_outcome_types::decision::web_fetch_selection::SelectWebPagesRequest,
 ) -> Response {
-    use medulla_h_ingest::web_ingest as web;
+    use medulla_h_ingest_served::web_ingest as web;
     let documents: Vec<_> = ctx
         .core
         .get_nodes_by_label("Document", 0)

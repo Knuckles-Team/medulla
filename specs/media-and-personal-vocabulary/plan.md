@@ -37,7 +37,7 @@ crates/medulla-core/tests/media_vocab_a.rs, media_vocab_b.rs         existing
 crates/medulla-core/tests/fixtures/media_vocab/                      existing: 15 mapping and response pairs
 crates/medulla-rdf/tests/media_vocab_shapes.rs, media_vocab_cross_source.rs  existing
 crates/medulla-h-ingest-transcript/src/source_ingestion/media_tag.rs            new
-crates/medulla-h-ingest/src/meeting_transcript/                      new
+crates/medulla-h-ingest-served/src/meeting_transcript/                      new
 crates/medulla-h-ingest/src/paper_ingest/                            new
 crates/medulla-h-retrieve/src/bookmark.rs                            new
 crates/medulla-h-query/src/bookmark_relations.rs                     new

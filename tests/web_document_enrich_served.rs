@@ -707,13 +707,13 @@ async fn oversized_and_invalid_tree_run() {
     );
 
     // Anything but `Valid` refuses before `lower`.
-    assert!(medulla_h_ingest::web_ingest::check_tree(SectionTreeCheck::Valid).is_ok());
+    assert!(medulla_h_ingest_served::web_ingest::check_tree(SectionTreeCheck::Valid).is_ok());
     for check in [
         SectionTreeCheck::Overlap,
         SectionTreeCheck::Gap,
         SectionTreeCheck::OutOfBounds,
     ] {
-        let error = medulla_h_ingest::web_ingest::check_tree(check).unwrap_err();
+        let error = medulla_h_ingest_served::web_ingest::check_tree(check).unwrap_err();
         assert!(error.starts_with("SECTION_TREE_INVALID"), "{error}");
     }
 }

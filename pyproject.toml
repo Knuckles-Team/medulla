@@ -494,6 +494,7 @@ units = [
   "medulla-h-ingest-transcript",
   "medulla-h-ingest-repository",
   "medulla-h-ingest-source",
+  "medulla-h-ingest-served",
   "medulla-h-jobs",
   "medulla-h-jobs-executor-quality",
   "medulla-h-mining",
