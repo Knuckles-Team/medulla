@@ -13,9 +13,12 @@ use sha2::{Digest, Sha256};
 
 #[cfg(feature = "rdf")]
 use medulla_prover::proof_payload::{
-    ProofPayload, PROOF_PAYLOAD_ARTIFACT, PROOF_PAYLOAD_CLAIM, PROOF_PAYLOAD_CLASS,
-    PROOF_PAYLOAD_STATEMENT, PROOF_PAYLOAD_THEOREM_DIGEST, PROOF_PAYLOAD_TOOLCHAIN_DIGEST,
+    ProofPayload, PROOF_PAYLOAD_CLAIM, PROOF_PAYLOAD_CLASS, PROOF_PAYLOAD_DECLARATION,
+    PROOF_PAYLOAD_FILE, PROOF_PAYLOAD_PROJECT_DIR, PROOF_PAYLOAD_STATEMENT,
+    PROOF_PAYLOAD_THEOREM_DIGEST, PROOF_PAYLOAD_TOOLCHAIN_DIGEST,
 };
+#[cfg(feature = "rdf")]
+use medulla_types::proof::CheckTarget;
 
 use medulla_persistence_records::connector_pack::decode_schema_mappings;
 use medulla_persistence_records::connector_pack::CONNECTOR_DECLARATION_URI;
@@ -771,10 +774,14 @@ fn finish_validation(validator: &mut IndexValidator<'_>) {
 /// claim IRI ([`PROOF_PAYLOAD_CLAIM`]), the formalized theorem statement
 /// ([`PROOF_PAYLOAD_STATEMENT`]), the claimed theorem-statement digest
 /// ([`PROOF_PAYLOAD_THEOREM_DIGEST`]), the claimed toolchain digest
-/// ([`PROOF_PAYLOAD_TOOLCHAIN_DIGEST`]) and the checked-proof artifact
-/// reference ([`PROOF_PAYLOAD_ARTIFACT`]). An individual missing any of the
-/// five is a malformed proof payload, named by its own violation detail. An
-/// unparseable document declares nothing: the RDF validation reports it.
+/// ([`PROOF_PAYLOAD_TOOLCHAIN_DIGEST`]) and the connector workspace's check
+/// target — the project directory ([`PROOF_PAYLOAD_PROJECT_DIR`]), the file
+/// ([`PROOF_PAYLOAD_FILE`]) and the declaration
+/// ([`PROOF_PAYLOAD_DECLARATION`]) of the `lean_check` call (the engine holds
+/// them as references only, MEDULLA-LEAN-JUSTIFICATION-R001). An individual
+/// missing any of the six is a malformed proof payload, named by its own
+/// violation detail. An unparseable document declares nothing: the RDF
+/// validation reports it.
 #[cfg(feature = "rdf")]
 fn proof_payload_individuals(text: &str) -> (Vec<String>, Vec<ProofPayload>) {
     use medulla_rdf::oxrdf::{NamedOrBlankNode, Term};
@@ -823,20 +830,24 @@ fn proof_payload_individuals(text: &str) -> (Vec<String>, Vec<ProofPayload>) {
             text_of(PROOF_PAYLOAD_STATEMENT),
             text_of(PROOF_PAYLOAD_THEOREM_DIGEST),
             text_of(PROOF_PAYLOAD_TOOLCHAIN_DIGEST),
-            text_of(PROOF_PAYLOAD_ARTIFACT),
+            text_of(PROOF_PAYLOAD_PROJECT_DIR),
+            text_of(PROOF_PAYLOAD_FILE),
+            text_of(PROOF_PAYLOAD_DECLARATION),
         ];
         let missing: Vec<&str> = [
             PROOF_PAYLOAD_STATEMENT,
             PROOF_PAYLOAD_THEOREM_DIGEST,
             PROOF_PAYLOAD_TOOLCHAIN_DIGEST,
-            PROOF_PAYLOAD_ARTIFACT,
+            PROOF_PAYLOAD_PROJECT_DIR,
+            PROOF_PAYLOAD_FILE,
+            PROOF_PAYLOAD_DECLARATION,
         ]
         .into_iter()
         .zip(found.iter())
         .filter(|(_, value)| value.is_none())
         .map(|(property, _)| property)
         .collect();
-        if let [Some(theorem_statement), Some(theorem_digest), Some(toolchain_digest), Some(artifact_ref)] =
+        if let [Some(theorem_statement), Some(theorem_digest), Some(toolchain_digest), Some(project_dir), Some(file), Some(declaration)] =
             found
         {
             payloads.push(ProofPayload {
@@ -844,7 +855,11 @@ fn proof_payload_individuals(text: &str) -> (Vec<String>, Vec<ProofPayload>) {
                 theorem_statement,
                 theorem_digest,
                 toolchain_digest,
-                artifact_ref,
+                check_target: CheckTarget {
+                    project_dir,
+                    file,
+                    declaration,
+                },
             });
         } else {
             violations.push(format!(
@@ -857,13 +872,16 @@ fn proof_payload_individuals(text: &str) -> (Vec<String>, Vec<ProofPayload>) {
 }
 
 /// MEDULLA-LEAN-JUSTIFICATION-R005: verify the pack's proof payload
-/// individuals against the engine's ONE prover backend and record what
-/// verified. The whole batch rides one backend invocation
+/// individuals through the engine's ONE prover backend (the lean-mcp client
+/// adapter — the connector's `lean_check` through the configured door) and
+/// record what verified. The whole batch rides one backend invocation
 /// ([`medulla_prover::verify_proof_payloads`]), metered through the ONE
 /// derivation-step counter family with the knob-bounded step value (R004).
-/// A verified payload becomes a recorded proof justification; a refused
-/// payload is named by its typed refusal's own code and the pack imports
-/// without that justification.
+/// A payload whose digests verify and whose receipt is passing and
+/// `sorry`-free becomes a recorded proof justification; a payload that does
+/// not is named by its warning code — the typed refusal's own code, the
+/// connector's own refusal, or `PROOF_NOT_PROVEN` for a non-passing receipt
+/// (R007 rule 5) — and the pack imports without that justification.
 #[cfg(feature = "rdf")]
 fn verify_proof_payload_imports(validator: &mut IndexValidator<'_>) {
     if validator.proof_payloads.is_empty() {
@@ -881,24 +899,26 @@ fn verify_proof_payload_imports(validator: &mut IndexValidator<'_>) {
         // (fail closed, R001/D4).
         None => payloads
             .iter()
-            .map(|_| Err(medulla_prover::ProverRefusal::unavailable()))
+            .map(|_| {
+                Err(medulla_prover::ProofPayloadFailure::Refusal(
+                    medulla_prover::ProverRefusal::unavailable(),
+                ))
+            })
             .collect(),
     };
     for ((uri, payload), outcome) in pairs.into_iter().zip(outcomes) {
         match outcome {
-            Ok(verification) => validator.proof_justifications.push(
-                PackProofJustification {
-                    claim_iri: verification.claim_iri,
-                    theorem_digest: verification.theorem_digest,
-                    toolchain_digest: verification.toolchain_digest,
-                },
-            ),
-            Err(refusal) => validator.warnings.push(PackWarning {
-                code: proof_warning_code_of(&refusal),
+            Ok(verification) => validator.proof_justifications.push(PackProofJustification {
+                claim_iri: verification.claim_iri,
+                theorem_digest: verification.theorem_digest,
+                toolchain_digest: verification.toolchain_digest,
+            }),
+            Err(failure) => validator.warnings.push(PackWarning {
+                code: proof_warning_code_of(&failure),
                 uri: Some(uri),
                 detail: format!(
-                    "{}: proof payload for {} does not verify against the registered prover backend",
-                    refusal, payload.claim_iri
+                    "{}: proof payload for {} does not verify against the connector's check",
+                    failure, payload.claim_iri
                 )
                 .chars()
                 .take(1024)
@@ -908,18 +928,27 @@ fn verify_proof_payload_imports(validator: &mut IndexValidator<'_>) {
     }
 }
 
-/// The warning code one proof-payload refusal carries: the typed refusal's
-/// own code. The port's check contract binds the digest family, so the only
-/// refusals this route produces are the digest mismatch and the two
-/// fail-closed shapes; any other code the port defines cannot reach here.
+/// The warning code one proof-payload failure carries (MEDULLA-
+/// LEAN-JUSTIFICATION-R005/R007): the engine's typed refusal's own code; a
+/// connector's own tool-level refusal maps to `ProverUnavailable` — the
+/// warning channel is advisory, not a method error contract — with the
+/// connector's verbatim text riding the detail; a non-passing receipt maps
+/// to `ProofNotProven`, never the digest code (R007 rule 5); any other
+/// engine refusal is the digest mismatch, the only remaining typed shape.
 #[cfg(feature = "rdf")]
-fn proof_warning_code_of(refusal: &medulla_prover::ProverRefusal) -> PackWarningCode {
-    match refusal.code {
-        medulla_prover::ProverRefusalCode::ProverUnavailable => PackWarningCode::ProverUnavailable,
-        medulla_prover::ProverRefusalCode::ProverBudgetExceeded => {
-            PackWarningCode::ProverBudgetExceeded
-        }
-        _ => PackWarningCode::ProofDigestMismatch,
+fn proof_warning_code_of(failure: &medulla_prover::ProofPayloadFailure) -> PackWarningCode {
+    match failure {
+        medulla_prover::ProofPayloadFailure::Refusal(refusal) => match refusal.code {
+            medulla_prover::ProverRefusalCode::ProverUnavailable => {
+                PackWarningCode::ProverUnavailable
+            }
+            medulla_prover::ProverRefusalCode::ProverBudgetExceeded => {
+                PackWarningCode::ProverBudgetExceeded
+            }
+            _ => PackWarningCode::ProofDigestMismatch,
+        },
+        medulla_prover::ProofPayloadFailure::Connector(_) => PackWarningCode::ProverUnavailable,
+        medulla_prover::ProofPayloadFailure::ReceiptNotPassing => PackWarningCode::ProofNotProven,
     }
 }
 

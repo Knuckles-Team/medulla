@@ -126,8 +126,15 @@ pub enum PackWarningCode {
     ExternalTermUnmapped,
     // A proof payload's digests do not verify against the registered prover
     // backend; the payload is refused and the pack imports without that
-    // justification (MEDULLA-LEAN-JUSTIFICATION-R005).
+    // justification (MEDULLA-LEAN-JUSTIFICATION-R005). Reserved for actual
+    // digest mismatches — a non-passing receipt never launders into this
+    // code (MEDULLA-LEAN-JUSTIFICATION-R007 rule 5).
     ProofDigestMismatch,
+    // The connector's check answered, but its receipt is not a passing,
+    // sorry-free receipt (a failing verdict, a `sorry` marker or a malformed
+    // receipt): the payload stays unverified and the pack imports without
+    // that justification (MEDULLA-LEAN-JUSTIFICATION-R005/R007 rule 5).
+    ProofNotProven,
     // The registered prover backend could not verify a proof payload
     // (absent or mismatched toolchain, crash, timeout): the payload stays
     // unverified and the pack imports without that justification
