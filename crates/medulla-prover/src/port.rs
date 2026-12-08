@@ -3,15 +3,22 @@
 //! (MEDULLA-LEAN-JUSTIFICATION-R001).
 //!
 //! The engine gains exactly ONE prover-backend port with exactly ONE adapter
-//! (the Lean 4 backend, `lean_adapter`). [`ProverRegistry`] accepts exactly one
-//! registration: a second adapter never enters the engine. The port is
-//! check-only — it writes nothing at check time; justification recording is
-//! R003. Decidable formalized content is checked by the backend; everything
-//! else is refused with a typed code (`dispatch`).
+//! (the lean-mcp client adapter, `lean_adapter`): the engine never spawns the
+//! Lean toolchain — check execution is the connector's `lean_check` tool
+//! through the arbora door (CONN-LEAN-MCP-R001). [`ProverRegistry`] accepts
+//! exactly one registration: a second adapter never enters the engine. The
+//! port is check-only — it writes nothing at check time; justification
+//! recording is R003/R007. Decidable formalized content is checked by the
+//! backend; everything else is refused with a typed code (`dispatch`).
+//!
+//! The check result carries the connector's receipt verbatim
+//! ([`ProofCheck::receipt`]): a failing or `sorry` receipt rides the result
+//! for recording (R007 rule 5), and the R006 proof binds only from a
+//! passing, sorry-free receipt ([`bind_proof`]).
 
 use std::sync::{Arc, OnceLock};
 
-use medulla_types::proof::Proof;
+use medulla_types::proof::{CheckTarget, Proof, ProofReceipt, ProofVerdict};
 use serde::{Deserialize, Serialize};
 
 /// The typed reason a proof backend refused a check.
@@ -21,6 +28,8 @@ use serde::{Deserialize, Serialize};
 /// `medulla_capabilities::error_routing` (MEDULLA-LEAN-JUSTIFICATION-R002,
 /// -R004, and the R006 `PROOF_GENERATION_STALE` refusal). `BackendAlreadyRegistered`
 /// is the registry's own refusal of a second adapter and never reaches the wire.
+/// The connector's own tool-level refusals are NOT part of this closed
+/// vocabulary: they pass through as [`ConnectorRefusal`] (R001/T-013).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ProverRefusalCode {
     /// The claim's content is not a formalization the backend admits — a
@@ -33,14 +42,16 @@ pub enum ProverRefusalCode {
     /// silent full proof (R004).
     #[serde(rename = "PROVER_BUDGET_EXCEEDED")]
     ProverBudgetExceeded,
-    /// The backend is unavailable: the toolchain digest is absent or mismatched,
-    /// or the backend crashed or timed out. The prior justification state is
-    /// served unchanged (R001/R004).
+    /// The backend is unavailable: the door endpoint or the toolchain pin is
+    /// absent, the door is unreachable, the connector refused its toolchain
+    /// or the check timed out. The prior justification state is served
+    /// unchanged (R001/R004).
     #[serde(rename = "PROVER_UNAVAILABLE")]
     ProverUnavailable,
-    /// A proof's digest does not verify against the recorded toolchain — a
-    /// `sorry`-marked or mismatched proof. The justification is refused and no
-    /// surface reports it proven (R003/R005).
+    /// A claimed proof digest does not verify against the check the backend
+    /// reported — the pack payload verification's actual digest mismatch
+    /// (R005). Reserved for it: a `sorry`-marked proof travels as its
+    /// failing receipt, never refused with this code (R007 rule 5).
     #[serde(rename = "PROOF_DIGEST_MISMATCH")]
     ProofDigestMismatch,
     /// A stale serving generation — the R006 refusal. The claim is never
@@ -100,14 +111,15 @@ impl ProverRefusal {
         Self::new(ProverRefusalCode::ClaimNotDecidable)
     }
 
-    /// The backend is unavailable — absent/mismatched toolchain, crash, or
-    /// timeout (R001/R004).
+    /// The backend is unavailable — absent pin or door endpoint, unreachable
+    /// door, connector toolchain refusal or check timeout (R001/R004).
     pub const fn unavailable() -> Self {
         Self::new(ProverRefusalCode::ProverUnavailable)
     }
 
-    /// The proof digest does not verify against the recorded toolchain
-    /// (R003/R005).
+    /// A claimed proof digest does not verify against the check the backend
+    /// reported — the pack payload verification's actual digest mismatch
+    /// (R005; reserved for it by R007 rule 5).
     pub const fn digest_mismatch() -> Self {
         Self::new(ProverRefusalCode::ProofDigestMismatch)
     }
@@ -129,11 +141,83 @@ impl std::fmt::Display for ProverRefusal {
 
 impl std::error::Error for ProverRefusal {}
 
+/// The connector's own typed refusal, passed through unchanged
+/// (MEDULLA-LEAN-JUSTIFICATION-R001, T-013 / US2 scenario 4): the code and
+/// detail the `lean_check` tool refused with, verbatim — never a prover
+/// refusal code and never a result. The codes are declared in the engine's
+/// refusal registry and the `JustifyClaim` method family, so the served
+/// response carries them to the caller unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConnectorRefusal {
+    /// The connector's error code, verbatim (e.g. `FILE_NOT_FOUND`).
+    pub code: String,
+    /// The connector's human-readable detail, when it carried one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+impl ConnectorRefusal {
+    /// A connector refusal carrying its code and detail.
+    pub fn new(code: impl Into<String>, detail: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            detail: Some(detail.into()),
+        }
+    }
+
+    /// A connector refusal carrying only its code.
+    pub fn without_detail(code: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            detail: None,
+        }
+    }
+}
+
+impl std::fmt::Display for ConnectorRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.detail {
+            Some(detail) => write!(f, "{}: {detail}", self.code),
+            None => f.write_str(&self.code),
+        }
+    }
+}
+
+impl std::error::Error for ConnectorRefusal {}
+
+/// What one backend check ended with: the engine's typed refusal (the closed
+/// prover vocabulary), or the connector's own typed refusal passed through
+/// unchanged (MEDULLA-LEAN-JUSTIFICATION-R001). The two never mix: a
+/// connector refusal is never laundered into a prover code.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CheckFailure {
+    /// The engine's typed refusal.
+    Refusal(ProverRefusal),
+    /// The connector's own typed refusal, verbatim.
+    Connector(ConnectorRefusal),
+}
+
+impl std::fmt::Display for CheckFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Refusal(refusal) => refusal.fmt(f),
+            Self::Connector(refusal) => refusal.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for CheckFailure {}
+
 /// One formalized claim the justification pass asks the backend to check.
 ///
 /// `theorem_statement` is the backend-admitted formalization (a Lean theorem
-/// statement); `proof_artifact` references the checked proof artifact.
-/// `max_steps` is the knob-bounded derivation-step value
+/// statement, digested engine-side and never re-typed by the backend);
+/// `check_target` is the connector workspace's check target — the project
+/// directory, the file and the declaration, the `lean_check` arguments —
+/// which the engine holds as references only: artifact ownership stays with
+/// the connector, which resolves the target and enforces its own workspace
+/// boundary (R001). `max_steps` is the knob-bounded derivation-step value
 /// (`reasoning.prover_max_steps`) the backend work is metered against (R004).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CheckRequest {
@@ -141,8 +225,9 @@ pub struct CheckRequest {
     pub claim_id: String,
     /// The formalized theorem statement the backend admits and checks.
     pub theorem_statement: String,
-    /// A reference to the checked proof artifact.
-    pub proof_artifact: String,
+    /// The connector workspace's check target: the `lean_check` arguments,
+    /// held as references only.
+    pub check_target: CheckTarget,
     /// The knob-bounded derivation-step value the backend work is metered
     /// against (`reasoning.prover_max_steps`).
     pub max_steps: u64,
@@ -150,40 +235,46 @@ pub struct CheckRequest {
 
 /// The result of a checked proof.
 ///
-/// The theorem digest and toolchain digest the proof is bound to, the premises
-/// it rests on, and whether the check succeeded. `checked: false` is never
-/// presented as a full proof — exhaustion returns a partial proof, never a
-/// silent full proof (R004).
+/// The theorem digest the statement digests to (engine-computed, a pure
+/// function of the statement) and the connector's receipt verbatim: a pass,
+/// a failing verdict or a `sorry` marker are all receipts (R007 rule 5), and
+/// the receipt always rides the result so a failing or `sorry` receipt
+/// surfaces for recording. A budget-exhausted partial carries the statement
+/// digest and NO receipt — never a silent full proof (R004).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProofCheck {
     /// The digest of the theorem statement this proof checks.
     pub theorem_digest: String,
-    /// The digest of the toolchain that checked it.
-    pub toolchain_digest: String,
-    /// The premises the proof rests on.
-    pub premises: Vec<String>,
-    /// Whether the kernel check succeeded.
-    pub checked: bool,
+    /// The connector's receipt, verbatim. `None` only for a partial check
+    /// the budget exhausted before any backend invocation (R004).
+    pub receipt: Option<ProofReceipt>,
 }
 
 /// Bind a checked proof to its claim as the R006 proof contract
-/// (MEDULLA-FEDERATED-QUERY-R006; recorded per MEDULLA-LEAN-JUSTIFICATION-R003):
-/// each premise is the theorem-statement digest plus the toolchain digest,
-/// `generation` names the serving generation, and `rule_digests` is empty —
-/// the kernel check rests on the toolchain's standard axioms, not user
-/// derivation rules. The R006 shape is the one proof shape (created at its
-/// cited anchor `crates/medulla-types/src/proof.rs`); this binds through it,
-/// there is no second wire shape.
+/// (MEDULLA-FEDERATED-QUERY-R006; recorded per MEDULLA-LEAN-JUSTIFICATION-
+/// R003): each premise is the theorem-statement digest plus the
+/// toolchain-version string (record-normative — the SHA-256 of the
+/// `lean --version` output is the deployment pin, an operational control and
+/// not a stored field), `generation` names the serving generation, and
+/// `rule_digests` is empty — the kernel check rests on the receipt's axioms,
+/// not user derivation rules. The R006 shape is the one proof shape (created
+/// at its cited anchor `crates/medulla-types/src/proof.rs`); this binds
+/// through it, there is no second wire shape.
 ///
-/// A partial proof (`checked: false`) is never bound: it fails closed with
-/// `PROVER_BUDGET_EXCEEDED`, the code that accompanies every partial proof
-/// (R004, plan decision D4).
-pub fn bind_proof(check: &ProofCheck, generation: &str) -> Result<Proof, ProverRefusal> {
-    if !check.checked {
-        return Err(ProverRefusal::budget_exceeded());
+/// The proof binds ONLY from a passing, sorry-free receipt (R003/R007): a
+/// failing receipt, a `sorry` receipt, or a partial check with no receipt
+/// binds to `None` — the receipt itself still rides the result for
+/// recording, and no surface can report the claim proven from it.
+pub fn bind_proof(check: &ProofCheck, generation: &str) -> Option<Proof> {
+    let receipt = check.receipt.as_ref()?;
+    if receipt.verdict != ProofVerdict::Pass || receipt.has_sorry {
+        return None;
     }
-    Ok(Proof {
-        premises: vec![check.theorem_digest.clone(), check.toolchain_digest.clone()],
+    Some(Proof {
+        premises: vec![
+            check.theorem_digest.clone(),
+            receipt.toolchain_version.clone(),
+        ],
         generation: generation.to_string(),
         rule_digests: Vec::new(),
     })
@@ -191,19 +282,20 @@ pub fn bind_proof(check: &ProofCheck, generation: &str) -> Result<Proof, ProverR
 
 /// The prover-backend port (MEDULLA-LEAN-JUSTIFICATION-R001).
 ///
-/// Exactly ONE adapter implements it (the Lean 4 backend); [`ProverRegistry`]
-/// accepts exactly one registration. The port is check-only: it writes nothing,
-/// and justification recording is R003.
+/// Exactly ONE adapter implements it (the lean-mcp client adapter);
+/// [`ProverRegistry`] accepts exactly one registration. The port is
+/// check-only: it writes nothing, and justification recording is R003/R007.
 pub trait ProverBackend: Send + Sync {
-    /// Check one formalized claim: the kernel checks the theorem statement
-    /// against the proof artifact and returns the checked proof bound to the
-    /// theorem digest and toolchain digest, or a typed refusal.
-    fn check(&self, request: &CheckRequest) -> Result<ProofCheck, ProverRefusal>;
+    /// Check one formalized claim: the connector's `lean_check` runs through
+    /// the door and answers with the receipt, or a typed refusal — the
+    /// engine's own, or the connector's passed through unchanged.
+    fn check(&self, request: &CheckRequest) -> Result<ProofCheck, CheckFailure>;
 
-    /// Batched kernel invocation: check a batch of formalized claims in as few
-    /// kernel invocations as the backend can manage. The default checks each
-    /// request individually; the Lean adapter overrides it to batch.
-    fn check_batch(&self, requests: &[CheckRequest]) -> Vec<Result<ProofCheck, ProverRefusal>> {
+    /// Batched check: check a batch of formalized claims. The default checks
+    /// each request individually — the connector's tool checks one target
+    /// per call, so the batch is the individual calls; there is no second
+    /// invocation route.
+    fn check_batch(&self, requests: &[CheckRequest]) -> Vec<Result<ProofCheck, CheckFailure>> {
         requests.iter().map(|request| self.check(request)).collect()
     }
 }
@@ -254,9 +346,23 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    /// A test-only backend implementing the port. The checked-proof path is
-    /// exercised through this double in unit tests; the production registry
-    /// still refuses a second adapter. It counts how many checks reached it.
+    /// A well-formed receipt in the pinned checker vocabulary.
+    fn receipt(toolchain_version: &str, verdict: ProofVerdict) -> ProofReceipt {
+        ProofReceipt {
+            checker_id: "lean4".to_string(),
+            toolchain_version: toolchain_version.to_string(),
+            declaration: "Mathlib.Foo.bar".to_string(),
+            artifact_digest: "ab".repeat(32),
+            axioms: vec!["propext".to_string(), "Quot.sound".to_string()],
+            has_sorry: false,
+            verdict,
+        }
+    }
+
+    /// A test-only backend implementing the port. The receipt-bound check
+    /// path is exercised through this double in unit tests; the production
+    /// registry still refuses a second adapter. It counts how many checks
+    /// reached it.
     #[derive(Default)]
     struct TestBackend {
         checks: AtomicUsize,
@@ -275,13 +381,11 @@ mod tests {
     }
 
     impl ProverBackend for TestBackend {
-        fn check(&self, request: &CheckRequest) -> Result<ProofCheck, ProverRefusal> {
+        fn check(&self, request: &CheckRequest) -> Result<ProofCheck, CheckFailure> {
             self.checks.fetch_add(1, Ordering::SeqCst);
             Ok(ProofCheck {
                 theorem_digest: format!("digest-of:{}", request.theorem_statement),
-                toolchain_digest: "lean4-stable".to_string(),
-                premises: vec![request.claim_id.clone()],
-                checked: true,
+                receipt: Some(receipt("Lean 4.0.0-test", ProofVerdict::Pass)),
             })
         }
     }
@@ -325,33 +429,51 @@ mod tests {
 
     // spec: MEDULLA-LEAN-JUSTIFICATION-R003
     // A checked proof binds as the R006 shape: premises = theorem-statement
-    // digest + toolchain digest, generation = serving generation, and no
-    // derivation rules. A partial proof is never bound: it refuses with the
-    // code that accompanies every partial proof (R004/D4) — the claim is
-    // never silently dropped, and no surface can report it proven.
+    // digest + the toolchain-version string (record-normative), generation =
+    // serving generation, and no derivation rules. The binding rides ONLY a
+    // passing, sorry-free receipt: a failing receipt, a `sorry` receipt and a
+    // partial check with no receipt all bind to None — the receipt itself
+    // still rides the result for recording, and no surface can report the
+    // claim proven from them (R007 rule 5).
     #[test]
     fn a_checked_proof_binds_as_the_r006_shape() {
         let check = ProofCheck {
             theorem_digest: "e93dff0d1076b537cd1bd659d14bb77d5fd47db13204a227cb3cd66e81dd454c"
                 .to_string(),
-            toolchain_digest: "1511aab37e728b0c911083b592a1aef35e9cd146bd097a6545a358764cd37e46"
-                .to_string(),
-            premises: vec!["premises-the-backend-reported".to_string()],
-            checked: true,
+            receipt: Some(receipt("Lean 4.0.0-test", ProofVerdict::Pass)),
         };
-        let proof = bind_proof(&check, "gen-1").expect("a checked proof binds");
+        let proof = bind_proof(&check, "gen-1").expect("a passing receipt binds");
         assert_eq!(
             proof.premises,
-            vec![check.theorem_digest.clone(), check.toolchain_digest.clone()]
+            vec![check.theorem_digest.clone(), "Lean 4.0.0-test".to_string()]
         );
         assert_eq!(proof.generation, "gen-1");
         assert!(proof.rule_digests.is_empty());
 
-        let partial = ProofCheck {
-            checked: false,
+        // A failing receipt rides the result but never binds a proof.
+        let failing = ProofCheck {
+            receipt: Some(receipt("Lean 4.0.0-test", ProofVerdict::Fail)),
             ..check.clone()
         };
-        let refusal = bind_proof(&partial, "gen-1").expect_err("a partial proof is never bound");
-        assert_eq!(refusal.code, ProverRefusalCode::ProverBudgetExceeded);
+        assert!(bind_proof(&failing, "gen-1").is_none());
+
+        // A sorry receipt: verdict fail with the marker, never a proof.
+        let sorry = ProofCheck {
+            receipt: Some(ProofReceipt {
+                has_sorry: true,
+                verdict: ProofVerdict::Fail,
+                ..receipt("Lean 4.0.0-test", ProofVerdict::Fail)
+            }),
+            ..check.clone()
+        };
+        assert!(bind_proof(&sorry, "gen-1").is_none());
+
+        // A partial check (budget exhausted before any invocation): no
+        // receipt, no proof.
+        let partial = ProofCheck {
+            receipt: None,
+            ..check.clone()
+        };
+        assert!(bind_proof(&partial, "gen-1").is_none());
     }
 }

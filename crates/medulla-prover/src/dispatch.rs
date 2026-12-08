@@ -5,13 +5,14 @@
 //! evidence class the epistemic layer holds for it, and its formalized
 //! content — and dispatches ONLY claims whose content is a formalization
 //! admitted by the backend ([`ClaimContent::Theorem`]: a reviewed theorem
-//! statement plus its checked proof artifact reference). A claim whose
-//! content is an empirical measurement, a testimony record, or an
-//! unformalized natural-language statement is NEVER sent to the backend: the
-//! pass refuses it `CLAIM_NOT_DECIDABLE` and the claim's evidence class is
-//! left unchanged (T-005). Natural language may produce a previewed
-//! formalization candidate only; an unreviewed candidate is not decided
-//! (spec non-goal: natural-language extraction is never authority).
+//! statement plus the connector workspace's check target — the `lean_check`
+//! arguments, held as references only). A claim whose content is an
+//! empirical measurement, a testimony record, or an unformalized
+//! natural-language statement is NEVER sent to the backend: the pass
+//! refuses it `CLAIM_NOT_DECIDABLE` and the claim's evidence class is left
+//! unchanged (T-005). Natural language may produce a previewed formalization
+//! candidate only; an unreviewed candidate is not decided (spec non-goal:
+//! natural-language extraction is never authority).
 //!
 //! The decision is pure: no store, no clock, no writes — recording is R003.
 //! The backend is injected, so the bound tests exercise the checked-proof
@@ -20,9 +21,12 @@
 
 use medulla_reasoner::owl::{BudgetExhausted, DerivationBudget, StepMeter};
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types::proof::CheckTarget;
 
 use crate::lean_adapter::theorem_digest;
-use crate::port::{CheckRequest, ProofCheck, ProverBackend, ProverRefusal};
+use crate::port::{
+    CheckFailure, CheckRequest, ConnectorRefusal, ProofCheck, ProverBackend, ProverRefusal,
+};
 
 /// The claim's formalized content as the justification pass reads it from
 /// the epistemic layer (R002).
@@ -34,13 +38,15 @@ use crate::port::{CheckRequest, ProofCheck, ProverBackend, ProverRefusal};
 /// never decided (spec non-goal).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClaimContent {
-    /// A reviewed formalization the backend admits: a theorem statement
-    /// plus the reference to its checked proof artifact.
+    /// A reviewed formalization the backend admits: a theorem statement plus
+    /// the connector workspace's check target — the `lean_check` arguments
+    /// (the project directory, the file and the declaration), held as
+    /// references only (R001).
     Theorem {
         /// The formalized theorem statement the backend admits and checks.
         theorem_statement: String,
-        /// The reference to the checked proof artifact.
-        proof_artifact: String,
+        /// The connector workspace's check target the backend checks against.
+        check_target: CheckTarget,
     },
     /// A testimony record: never sent to the backend (R002/T-005).
     Testimony,
@@ -94,27 +100,36 @@ pub struct DispatchDecision {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DispatchOutcome {
     /// The content was a backend-admitted formalization and the backend
-    /// checked it: the proof bound to the theorem digest and the toolchain
-    /// digest (R001).
+    /// checked it: the check result carries the theorem digest and the
+    /// connector's receipt verbatim (R001) — a failing or `sorry` receipt
+    /// rides it (R007 rule 5), and the R006 proof binds only from a passing,
+    /// sorry-free receipt ([`crate::port::bind_proof`]).
     Checked(ProofCheck),
     /// The content was not a backend-admitted formalization (testimony,
     /// empirical measurement, unformalized natural language): the typed
     /// refusal `CLAIM_NOT_DECIDABLE`, the evidence class unchanged (R002).
     /// The carried refusal always carries the `CLAIM_NOT_DECIDABLE` code.
     NotDecidable(ProverRefusal),
-    /// The backend refused the check: the typed refusal it returned
-    /// (`PROVER_UNAVAILABLE` on an absent/mismatched toolchain, crash or
-    /// timeout; `PROOF_DIGEST_MISMATCH` on a sorry-marked or mismatched
-    /// proof). The claim keeps its prior evidence class and the engine
+    /// The backend refused the check with the engine's typed refusal
+    /// (`PROVER_UNAVAILABLE` on an absent pin or door endpoint, an
+    /// unreachable door, a connector toolchain refusal or a check timeout;
+    /// `PROOF_DIGEST_MISMATCH` on the payload verification's actual digest
+    /// mismatch). The claim keeps its prior evidence class and the engine
     /// serves prior justification state unchanged (R001/R004, D4).
     Refused(ProverRefusal),
+    /// The connector refused the check at tool level: its own typed error
+    /// passes through to the caller unchanged (R001, T-013 / US2 scenario 4)
+    /// — never a prover refusal code and never a result. The claim keeps its
+    /// prior evidence class.
+    ConnectorRefused(ConnectorRefusal),
     /// The metered backend work exhausted the derivation budget (R004):
     /// the typed refusal `PROVER_BUDGET_EXCEEDED`, the budget family's own
     /// exhaustion outcome, and the partial proof the work produced —
-    /// NEVER a silent full proof. The partial proof never binds
-    /// ([`crate::port::bind_proof`] refuses `checked: false`), the backend
-    /// was never invoked, the claim keeps its prior evidence class, and the
-    /// engine serves prior justification state unchanged (R004/D4).
+    /// NEVER a silent full proof. The partial proof carries the statement
+    /// digest and NO receipt ([`crate::port::bind_proof`] never binds it),
+    /// the backend was never invoked, the claim keeps its prior evidence
+    /// class, and the engine serves prior justification state unchanged
+    /// (R004/D4).
     BudgetExhausted {
         /// The typed refusal `PROVER_BUDGET_EXCEEDED`.
         refusal: ProverRefusal,
@@ -122,8 +137,8 @@ pub enum DispatchOutcome {
         /// (the reused [`BudgetExhausted`], no second budget type).
         budget: BudgetExhausted,
         /// The partial proof: the theorem-statement digest (a pure function
-        /// of the statement, R001's convention) with `checked: false` —
-        /// never presented as a full proof.
+        /// of the statement, R001's convention) with no receipt — never
+        /// presented as a full proof.
         partial: ProofCheck,
     },
 }
@@ -155,7 +170,7 @@ fn dispatch_outcome(
     match claim.content {
         ClaimContent::Theorem {
             theorem_statement,
-            proof_artifact,
+            check_target,
         } => {
             // R004: the backend work is metered through the ONE derivation-
             // step counter family (`StepMeter`/`DerivationBudget`, the
@@ -170,29 +185,30 @@ fn dispatch_outcome(
                 // Exhaustion fails closed (R004/D4): the typed refusal, the
                 // budget family's own exhaustion outcome, and the partial
                 // proof — never a silent full proof. The partial proof's
-                // theorem digest is a pure function of the statement; the
-                // toolchain digest is empty because no backend reported
-                // one, and it never binds (bind_proof refuses
-                // `checked: false`).
+                // theorem digest is a pure function of the statement; it
+                // carries NO receipt (no backend was invoked), and it never
+                // binds ([`crate::port::bind_proof`] binds only a passing,
+                // sorry-free receipt).
                 return DispatchOutcome::BudgetExhausted {
                     refusal: ProverRefusal::budget_exceeded(),
                     budget: BudgetExhausted { max_steps },
                     partial: ProofCheck {
                         theorem_digest: theorem_digest(theorem_statement),
-                        toolchain_digest: String::new(),
-                        premises: Vec::new(),
-                        checked: false,
+                        receipt: None,
                     },
                 };
             }
             match backend.check(&CheckRequest {
                 claim_id: claim.claim_id.to_string(),
                 theorem_statement: theorem_statement.clone(),
-                proof_artifact: proof_artifact.clone(),
+                check_target: check_target.clone(),
                 max_steps,
             }) {
-                Ok(proof) => DispatchOutcome::Checked(proof),
-                Err(refusal) => DispatchOutcome::Refused(refusal),
+                Ok(check) => DispatchOutcome::Checked(check),
+                Err(CheckFailure::Refusal(refusal)) => DispatchOutcome::Refused(refusal),
+                // The connector's own typed error passes through unchanged
+                // (R001/T-013) — never a prover code, never a result.
+                Err(CheckFailure::Connector(refusal)) => DispatchOutcome::ConnectorRefused(refusal),
             }
         }
         // Testimony, empirical measurement, unformalized natural language:
@@ -207,10 +223,34 @@ fn dispatch_outcome(
 mod tests {
     use super::*;
     use crate::port::ProverRefusalCode;
+    use medulla_types::proof::{ProofReceipt, ProofVerdict};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    /// A well-formed receipt in the pinned checker vocabulary.
+    fn receipt() -> ProofReceipt {
+        ProofReceipt {
+            checker_id: "lean4".to_string(),
+            toolchain_version: "Lean 4.0.0-test".to_string(),
+            declaration: "arith_two_plus_two".to_string(),
+            artifact_digest: "ab".repeat(32),
+            axioms: vec!["propext".to_string()],
+            has_sorry: false,
+            verdict: ProofVerdict::Pass,
+        }
+    }
+
+    /// The check target the tests carry: connector workspace references,
+    /// passed through unchanged.
+    fn target() -> CheckTarget {
+        CheckTarget {
+            project_dir: "/connector-workspace/lean".to_string(),
+            file: "Arith.lean".to_string(),
+            declaration: "arith_two_plus_two".to_string(),
+        }
+    }
+
     /// A test-only backend implementing the port: it counts how many checks
-    /// reached it and verifies every request. The checked-proof path is
+    /// reached it and verifies every request. The receipt-bound check path is
     /// exercised through this double in unit tests; the production registry
     /// still refuses a second adapter.
     #[derive(Default)]
@@ -231,13 +271,11 @@ mod tests {
     }
 
     impl ProverBackend for CountingBackend {
-        fn check(&self, request: &CheckRequest) -> Result<ProofCheck, ProverRefusal> {
+        fn check(&self, request: &CheckRequest) -> Result<ProofCheck, CheckFailure> {
             self.checks.fetch_add(1, Ordering::SeqCst);
             Ok(ProofCheck {
                 theorem_digest: format!("digest-of:{}", request.theorem_statement),
-                toolchain_digest: "lean4-stable".to_string(),
-                premises: vec![request.claim_id.clone()],
-                checked: true,
+                receipt: Some(receipt()),
             })
         }
     }
@@ -252,7 +290,7 @@ mod tests {
         let backend = CountingBackend::new();
         let arithmetic_content = ClaimContent::Theorem {
             theorem_statement: "2 + 2 = 4".to_string(),
-            proof_artifact: "rfl".to_string(),
+            check_target: target(),
         };
         let testimony_content = ClaimContent::Testimony;
         let measurement_content = ClaimContent::Measurement;
@@ -303,14 +341,16 @@ mod tests {
     // spec: MEDULLA-LEAN-JUSTIFICATION-R002
     // An unformalized natural-language statement is never decided: it
     // refuses CLAIM_NOT_DECIDABLE like the other non-formalized shapes, and
-    // a backend refusal (toolchain absent, proof mismatched) travels as the
-    // typed refusal with the class unchanged (R001/R004, D4).
+    // a backend refusal (pin or door absent, toolchain refusal, timeout)
+    // travels as the typed refusal with the class unchanged (R001/R004, D4).
+    // The connector's own tool-level refusal passes through unchanged
+    // (R001/T-013): never a prover code, never a result, class unchanged.
     #[test]
     fn natural_language_and_backend_refusals_keep_the_class() {
         struct RefusingBackend;
         impl ProverBackend for RefusingBackend {
-            fn check(&self, _request: &CheckRequest) -> Result<ProofCheck, ProverRefusal> {
-                Err(ProverRefusal::unavailable())
+            fn check(&self, _request: &CheckRequest) -> Result<ProofCheck, CheckFailure> {
+                Err(CheckFailure::Refusal(ProverRefusal::unavailable()))
             }
         }
 
@@ -326,7 +366,7 @@ mod tests {
 
         let arithmetic_content = ClaimContent::Theorem {
             theorem_statement: "2 + 2 = 4".to_string(),
-            proof_artifact: "rfl".to_string(),
+            check_target: target(),
         };
         let arithmetic = Claim {
             claim_id: "claim-arith",
@@ -341,14 +381,35 @@ mod tests {
             other => panic!("expected a typed backend refusal, got {other:?}"),
         }
         assert_eq!(refusal_decision.evidence_class, EvidenceClass::Proof);
+
+        // The connector's tool-level refusal passes through as the
+        // connector's own typed error — never a prover refusal code.
+        struct ConnectorRefusingBackend;
+        impl ProverBackend for ConnectorRefusingBackend {
+            fn check(&self, _request: &CheckRequest) -> Result<ProofCheck, CheckFailure> {
+                Err(CheckFailure::Connector(ConnectorRefusal::new(
+                    "FILE_NOT_FOUND",
+                    "the file does not exist",
+                )))
+            }
+        }
+        let connector_decision = dispatch(&ConnectorRefusingBackend, &arithmetic, 100);
+        match connector_decision.outcome {
+            DispatchOutcome::ConnectorRefused(refusal) => {
+                assert_eq!(refusal.code, "FILE_NOT_FOUND");
+                assert_eq!(refusal.detail.as_deref(), Some("the file does not exist"));
+            }
+            other => panic!("expected the connector's own refusal, got {other:?}"),
+        }
+        assert_eq!(connector_decision.evidence_class, EvidenceClass::Proof);
     }
 
     // spec: MEDULLA-LEAN-JUSTIFICATION-R004
     // proves T-007: the metered budget exhaustion fails closed with the typed
     // refusal PROVER_BUDGET_EXCEEDED and the partial proof the work produced
     // — never a silent full proof. The backend is never invoked, the partial
-    // proof carries the theorem-statement digest with `checked: false`, and
-    // the budget family's own exhaustion outcome names the spent limit. The
+    // proof carries the theorem-statement digest with NO receipt, and the
+    // budget family's own exhaustion outcome names the spent limit. The
     // metering rides the ONE StepMeter family (no second counter).
     #[test]
     fn exhausted_budget_returns_partial_proof() {
@@ -356,7 +417,7 @@ mod tests {
         let statement = "2 + 2 = 4";
         let content = ClaimContent::Theorem {
             theorem_statement: statement.to_string(),
-            proof_artifact: "rfl".to_string(),
+            check_target: target(),
         };
         let claim = Claim {
             claim_id: "claim-budget",
@@ -375,13 +436,14 @@ mod tests {
             } => {
                 assert_eq!(refusal.code, ProverRefusalCode::ProverBudgetExceeded);
                 assert_eq!(budget.max_steps, 0);
-                assert!(!partial.checked, "a partial proof is never a full proof");
+                assert!(
+                    partial.receipt.is_none(),
+                    "a partial proof carries no receipt"
+                );
                 assert_eq!(
                     partial.theorem_digest,
                     crate::lean_adapter::theorem_digest(statement)
                 );
-                assert!(partial.premises.is_empty());
-                assert!(partial.toolchain_digest.is_empty());
             }
             other => panic!("expected budget exhaustion, got {other:?}"),
         }
@@ -407,7 +469,7 @@ mod tests {
         let backend = CountingBackend::new();
         let content = ClaimContent::Theorem {
             theorem_statement: "2 + 2 = 4".to_string(),
-            proof_artifact: "rfl".to_string(),
+            check_target: target(),
         };
         for held in [
             EvidenceClass::Proof,
@@ -422,10 +484,9 @@ mod tests {
             let decision = dispatch(&backend, &claim, 0);
             assert_eq!(decision.evidence_class, held);
             if let DispatchOutcome::BudgetExhausted { partial, .. } = &decision.outcome {
-                // The partial proof never binds: it fails closed with the
-                // code that accompanies every partial proof (R004/D4).
-                let refusal = crate::port::bind_proof(partial, "gen-1").expect_err("never binds");
-                assert_eq!(refusal.code, ProverRefusalCode::ProverBudgetExceeded);
+                // The partial proof never binds: a receipt-less check never
+                // proves (R004/D4, R007 rule 1).
+                assert!(crate::port::bind_proof(partial, "gen-1").is_none());
             } else {
                 panic!("expected budget exhaustion, got {:?}", decision.outcome);
             }

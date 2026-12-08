@@ -1,546 +1,626 @@
-//! The one Lean 4 adapter for the prover-backend port
+//! The lean-mcp client adapter for the prover-backend port
 //! (MEDULLA-LEAN-JUSTIFICATION-R001).
 //!
-//! The adapter drives the elan toolchain (`leanprover/lean4:stable`) and is
-//! pinned by digest: the build pins the lowercase-hex SHA-256 of the
-//! trimmed `lean --version` output of the toolchain release it validated.
-//! The adapter fails closed when the pin is absent, when the toolchain is
-//! absent, or when the installed toolchain's digest does not match the pin —
-//! in every such case it refuses `PROVER_UNAVAILABLE` and the engine serves
-//! prior justification state unchanged (R001, plan decision D4).
+//! The engine never spawns the Lean toolchain — no elan, no `lean` or `lake`
+//! process ever runs inside the engine. Check execution is the lean-mcp
+//! connector's `lean_check` tool through the arbora door (CONN-LEAN-MCP-R001):
+//! the adapter holds the connector workspace's check-target references only
+//! (the project directory, the file and the declaration — the `lean_check`
+//! arguments) and passes them through unchanged; artifact ownership stays
+//! with the connector, which resolves the target and enforces its own
+//! workspace boundary.
 //!
-//! Kernel invocation is batched: [`LeanAdapter::check`] is a batch of one
-//! and [`ProverBackend::check_batch`] carries the whole batch through one
-//! generated Lean module and one kernel invocation — there is no second
-//! invocation route. A batch whose proofs the kernel rejects (an
-//! elaboration failure or a `sorry` marker: a sorry-marked proof is not a
-//! proof, R003) refuses `PROOF_DIGEST_MISMATCH`; a spawn failure, a crash,
-//! or a timeout refuses `PROVER_UNAVAILABLE`.
+//! Transport seam: the adapter executes checks through a [`LeanCheckTransport`]
+//! port. The production transport ([`DoorTransport`]) POSTs the `lean_check`
+//! call as JSON to the arbora-door endpoint configured by
+//! `MEDULLA_LEAN_DOOR_URL` (the deployment's one door to the fleet; the
+//! outbound-env precedent is `MEDULLA_OPENLINEAGE_URL`) and reads back the
+//! connector's receipt. Unit tests inject a fake transport; the served tests
+//! run a stub HTTP door returning canned receipts.
 //!
-//! The Lean toolchain is an out-of-band external prerequisite (spec:
-//! "external prerequisite"). Nothing in this module requires the toolchain
-//! to exist: every path refuses closed when it is absent, and the bound
-//! tests probe stubbed toolchain directories, never the host environment.
+//! Fail-closed mapping (R001/R004, R007 rule 6): with the pin variable
+//! `MEDULLA_LEAN_TOOLCHAIN_PIN` absent the adapter refuses every check
+//! `PROVER_UNAVAILABLE` without a door call; an absent or unreachable door
+//! endpoint, the connector's toolchain refusals (`TOOLCHAIN_MISMATCH`,
+//! `TOOLCHAIN_MISSING`) or a `CHECK_TIMEOUT` refuse `PROVER_UNAVAILABLE` and
+//! the prior justification state is served unchanged; the receipt's
+//! toolchain pin verifies as the SHA-256 of the trimmed `toolchain_version`
+//! string equalling the configured pin, and a mismatch refuses
+//! `PROVER_UNAVAILABLE`. The connector's tool-level refusals
+//! (`DECLARATION_NEEDS_FILE`, `DECLARATION_INVALID`, `FILE_NOT_FOUND`,
+//! `PROJECT_NOT_FOUND`, `PATH_OUTSIDE_WORKSPACE`, `TOO_MANY_DECLARATIONS`)
+//! pass through as the connector's own typed errors — never prover refusal
+//! codes and never results. A failing or `sorry` receipt is NOT a refusal:
+//! it rides the check result as its receipt (R007 rule 5), and the proof
+//! binds only from a passing, sorry-free receipt ([`crate::port::bind_proof`]).
 
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError};
-use std::thread;
+use std::sync::Arc;
 use std::time::Duration;
 
+use medulla_types::proof::ProofReceipt;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::port::{CheckRequest, ProofCheck, ProverBackend, ProverRefusal, ProverRefusalCode};
+use crate::port::{
+    CheckFailure, CheckRequest, ConnectorRefusal, ProofCheck, ProverBackend, ProverRefusal,
+    ProverRefusalCode,
+};
 
-/// The elan toolchain spec this adapter drives (MEDULLA-LEAN-JUSTIFICATION-R001).
-pub const LEAN_TOOLCHAIN_SPEC: &str = "leanprover/lean4:stable";
+/// The connector's toolchain refusals: the toolchain is absent or another
+/// than the pinned one. Mapped to `PROVER_UNAVAILABLE` (R007 rule 6).
+const TOOLCHAIN_REFUSALS: [&str; 2] = ["TOOLCHAIN_MISMATCH", "TOOLCHAIN_MISSING"];
 
-/// The elan toolchain directory-name prefix for [`LEAN_TOOLCHAIN_SPEC`]:
-/// elan names an installed toolchain directory after its spec with the `/`
-/// replaced, followed by the channel date or name.
-const TOOLCHAIN_DIR_PREFIX: &str = "leanprover--lean4---";
+/// The connector's timeout refusal: the run went past the connector's
+/// `LEAN_TIMEOUT_S` cap and was killed. Mapped to `PROVER_UNAVAILABLE`
+/// (R007 rule 6: the connector's time bound maps to the typed engine refusal;
+/// the engine's own bound stays the `StepMeter`/`prover_max_steps`
+/// orchestration discipline).
+const CHECK_TIMEOUT_CODE: &str = "CHECK_TIMEOUT";
 
-/// The wall-clock bound of one batched kernel invocation. On timeout the
-/// batch refuses `PROVER_UNAVAILABLE` and the kernel child is abandoned (it
-/// cannot outlive the engine's shutdown); a timeout never fabricates a proof
-/// (fail closed, R001/D4).
-const KERNEL_TIMEOUT: Duration = Duration::from_secs(120);
+/// The connector's tool-level refusals: they pass through to the caller as
+/// the connector's own typed errors — never prover refusal codes and never
+/// results (R001, T-013 / US2 scenario 4).
+const TOOL_LEVEL_REFUSALS: [&str; 6] = [
+    "DECLARATION_NEEDS_FILE",
+    "DECLARATION_INVALID",
+    "FILE_NOT_FOUND",
+    "PROJECT_NOT_FOUND",
+    "PATH_OUTSIDE_WORKSPACE",
+    "TOO_MANY_DECLARATIONS",
+];
 
-/// The Lean 4 backend adapter — the ONE implementor of [`ProverBackend`].
-///
-/// The registry ([`crate::port::ProverRegistry`]) accepts exactly this one
-/// adapter; a second backend registration is a build-time refusal.
+/// The `lean_check` call the transport carries to the door: the connector's
+/// own argument names — the project directory, the file and the declaration,
+/// and whether the build is requested. The engine always requests the build:
+/// the axiom audit needs the built module.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeanCheckCall {
+    /// The connector workspace's project directory.
+    pub project_dir: String,
+    /// The file the check covers, relative to the project; empty for the
+    /// whole project.
+    pub file: String,
+    /// The declaration the check covers; empty for every theorem the covered
+    /// scope holds.
+    pub declaration: String,
+    /// Whether the build is requested (always `true` from the engine).
+    pub build: bool,
+}
+
+/// The door's answer to one `lean_check` call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LeanCheckReply {
+    /// The connector answered with its receipt — a pass, a failing verdict
+    /// or a `sorry` marker are all receipts (R007 rule 5).
+    Receipt(ProofReceipt),
+    /// The connector refused the check: its own typed code and detail,
+    /// verbatim. The toolchain group and `CHECK_TIMEOUT` map to
+    /// `PROVER_UNAVAILABLE`; the tool-level group passes through (R001).
+    Refusal {
+        /// The connector's error code, verbatim.
+        code: String,
+        /// The connector's human-readable detail, when it carried one.
+        detail: Option<String>,
+    },
+}
+
+/// The transport seam (MEDULLA-LEAN-JUSTIFICATION-R001): one `lean_check`
+/// call per check. `Err` is the transport's own failure — the door could not
+/// be reached, answered a status carrying no typed refusal, or answered a
+/// body the engine cannot parse; every such failure refuses
+/// `PROVER_UNAVAILABLE` (R004: a backend crash, a transport failure or an
+/// absent door fails closed).
+pub trait LeanCheckTransport: Send + Sync {
+    /// Carry one `lean_check` call to the door and read the answer back.
+    fn lean_check(&self, call: &LeanCheckCall) -> Result<LeanCheckReply, String>;
+}
+
+/// The engine's dead-man switch on one door call: it exceeds the connector's
+/// own `LEAN_TIMEOUT_S` cap (default 600 s) so the connector's `CHECK_TIMEOUT`
+/// refusal reaches the engine and maps to `PROVER_UNAVAILABLE` before the
+/// engine's transport bound fires — the time bounds stay at their layers
+/// (R007 rule 6).
+const DOOR_CALL_TIMEOUT: Duration = Duration::from_secs(900);
+
+/// The production transport: POSTs the `lean_check` call as JSON to the
+/// arbora-door endpoint and reads the answer back. The wire contract the
+/// served tests pin: a 2xx answer carries the connector's seven-field
+/// receipt JSON; a non-2xx answer carries the refusal as the connector's own
+/// `CODE: detail` text (the `LeanRefusal` message shape). Any other outcome
+/// is a transport failure.
+pub struct DoorTransport {
+    endpoint: String,
+    agent: ureq::Agent,
+}
+
+impl DoorTransport {
+    /// The production door transport for one arbora-door endpoint.
+    pub fn new(endpoint: impl Into<String>) -> Self {
+        let agent = ureq::Agent::config_builder()
+            // The refusal envelope rides the response status; the transport
+            // reads it back itself instead of ureq raising on 4xx/5xx.
+            .http_status_as_error(false)
+            .timeout_connect(Some(Duration::from_secs(30)))
+            .timeout_global(Some(DOOR_CALL_TIMEOUT))
+            .build()
+            .new_agent();
+        Self {
+            endpoint: endpoint.into(),
+            agent,
+        }
+    }
+}
+
+impl LeanCheckTransport for DoorTransport {
+    fn lean_check(&self, call: &LeanCheckCall) -> Result<LeanCheckReply, String> {
+        let body = serde_json::to_string(call)
+            .map_err(|e| format!("the lean_check call could not be serialized: {e}"))?;
+        let mut response = self
+            .agent
+            .post(&self.endpoint)
+            .header("content-type", "application/json")
+            .send(&body)
+            .map_err(|e| format!("the door could not be reached: {e}"))?;
+        let status = response.status().as_u16();
+        let mut text = String::new();
+        let _ = response.body_mut().read_to_string(&mut text);
+        let text = text.trim();
+        if (200..300).contains(&status) {
+            let receipt: ProofReceipt = serde_json::from_str(text).map_err(|e| {
+                format!("the door answered with status {status} but no receipt: {e}")
+            })?;
+            return Ok(LeanCheckReply::Receipt(receipt));
+        }
+        // A non-2xx answer carries the connector's refusal as its own
+        // "CODE: detail" text (the LeanRefusal message shape).
+        match text.split_once(": ") {
+            Some((code, detail)) if !code.is_empty() => Ok(LeanCheckReply::Refusal {
+                code: code.to_string(),
+                detail: Some(detail.to_string()),
+            }),
+            None if !text.is_empty() => Ok(LeanCheckReply::Refusal {
+                code: text.to_string(),
+                detail: None,
+            }),
+            _ => Err(format!(
+                "the door refused the check without a typed code (status {status})"
+            )),
+        }
+    }
+}
+
+/// The Lean 4 adapter — the ONE implementor of [`ProverBackend`]
+/// (MEDULLA-LEAN-JUSTIFICATION-R001): a lean-mcp CLIENT adapter. The engine
+/// never spawns the toolchain; every check is the connector's `lean_check`
+/// through the door transport, and the receipt is the only thing the engine
+/// sees.
 pub struct LeanAdapter {
-    /// The build-time pin: the lowercase-hex SHA-256 of the trimmed
-    /// `lean --version` output of the toolchain release the build validated.
-    pinned_toolchain_digest: String,
-    /// The elan home the adapter probes (`ELAN_HOME`, else `HOME/.elan`).
-    elan_home: PathBuf,
+    /// The deployment toolchain pin: the lowercase-hex SHA-256 of the
+    /// trimmed `lean --version` output (`MEDULLA_LEAN_TOOLCHAIN_PIN`). An
+    /// operational control, not a stored field (R007): the adapter refuses
+    /// every check while it is absent.
+    toolchain_pin: String,
+    /// The door transport. `None` when the deployment configured no door
+    /// endpoint: every check refuses `PROVER_UNAVAILABLE` without a door
+    /// call (R001).
+    transport: Option<Arc<dyn LeanCheckTransport>>,
 }
 
 impl LeanAdapter {
-    /// The production adapter: the build-time-pinned toolchain digest and
-    /// the elan home from the environment (`ELAN_HOME`, else `HOME/.elan`;
-    /// with neither set the probe finds nothing and the adapter refuses
-    /// closed).
-    pub fn new(pinned_toolchain_digest: impl Into<String>) -> Self {
-        Self {
-            pinned_toolchain_digest: pinned_toolchain_digest.into(),
-            elan_home: default_elan_home(),
-        }
+    /// The production adapter: the pin from `MEDULLA_LEAN_TOOLCHAIN_PIN` and
+    /// the door transport from `MEDULLA_LEAN_DOOR_URL`. With either variable
+    /// absent the adapter refuses every check `PROVER_UNAVAILABLE` — the
+    /// engine never proves without a pin or a door (fail closed, R001/D4).
+    pub fn from_env() -> Self {
+        let pin = std::env::var(crate::LEAN_TOOLCHAIN_PIN_ENV).unwrap_or_default();
+        let transport = std::env::var(crate::LEAN_DOOR_URL_ENV)
+            .ok()
+            .filter(|url| !url.trim().is_empty())
+            .map(|url| Arc::new(DoorTransport::new(url.trim())) as Arc<dyn LeanCheckTransport>);
+        Self::new(pin, transport)
     }
 
-    /// An adapter bound to an explicit elan home (deployment override; this
-    /// is also how the bound tests probe stubbed toolchain directories
-    /// without touching the host environment).
-    pub fn with_elan_home(
-        pinned_toolchain_digest: impl Into<String>,
-        elan_home: impl Into<PathBuf>,
+    /// An adapter bound to an explicit pin and transport (deployment
+    /// override; this is also how the bound tests run a known decidable
+    /// claim through a fake transport without touching the host environment).
+    pub fn new(
+        toolchain_pin: impl Into<String>,
+        transport: Option<Arc<dyn LeanCheckTransport>>,
     ) -> Self {
         Self {
-            pinned_toolchain_digest: pinned_toolchain_digest.into(),
-            elan_home: elan_home.into(),
-        }
-    }
-
-    /// The elan toolchain spec this adapter drives.
-    pub const fn toolchain_spec(&self) -> &'static str {
-        LEAN_TOOLCHAIN_SPEC
-    }
-
-    /// Resolve and verify the toolchain. `Ok` carries the verified
-    /// toolchain digest; `Err` is always `PROVER_UNAVAILABLE` — the pin is
-    /// absent, the elan toolchain directory is absent, its `lean` binary is
-    /// missing, the version probe cannot run, or the installed digest does
-    /// not match the pin (R001/T-007).
-    fn toolchain_status(&self) -> Result<String, ProverRefusal> {
-        let pin = self.pinned_toolchain_digest.trim();
-        if pin.is_empty() {
-            return Err(ProverRefusal::with_detail(
-                ProverRefusalCode::ProverUnavailable,
-                "toolchain digest is absent",
-            ));
-        }
-        let toolchain_dir = self.toolchain_dir().ok_or_else(|| {
-            ProverRefusal::with_detail(
-                ProverRefusalCode::ProverUnavailable,
-                format!("elan toolchain {LEAN_TOOLCHAIN_SPEC} is absent"),
-            )
-        })?;
-        let lean_bin = toolchain_dir.join("bin").join("lean");
-        if !lean_bin.is_file() {
-            return Err(ProverRefusal::with_detail(
-                ProverRefusalCode::ProverUnavailable,
-                "elan toolchain has no lean binary",
-            ));
-        }
-        let output = Command::new(&lean_bin)
-            .arg("--version")
-            .output()
-            .map_err(|_| {
-                ProverRefusal::with_detail(
-                    ProverRefusalCode::ProverUnavailable,
-                    "toolchain version probe could not run",
-                )
-            })?;
-        if !output.status.success() {
-            return Err(ProverRefusal::with_detail(
-                ProverRefusalCode::ProverUnavailable,
-                "toolchain version probe failed",
-            ));
-        }
-        let installed = digest_of(String::from_utf8_lossy(&output.stdout).trim());
-        if !installed.eq_ignore_ascii_case(pin) {
-            return Err(ProverRefusal::with_detail(
-                ProverRefusalCode::ProverUnavailable,
-                "toolchain digest does not match the build-time pin",
-            ));
-        }
-        Ok(installed)
-    }
-
-    /// The installed elan toolchain directory: the greatest
-    /// `leanprover--lean4---*` directory under `<elan_home>/toolchains` (the
-    /// greatest name is the most recent channel date). `None` when the
-    /// toolchain is absent.
-    fn toolchain_dir(&self) -> Option<PathBuf> {
-        let entries = std::fs::read_dir(self.elan_home.join("toolchains")).ok()?;
-        let mut best: Option<PathBuf> = None;
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if !name.starts_with(TOOLCHAIN_DIR_PREFIX) || !entry.path().is_dir() {
-                continue;
-            }
-            if best
-                .as_ref()
-                .map_or(true, |current: &PathBuf| current < &entry.path())
-            {
-                best = Some(entry.path());
-            }
-        }
-        best
-    }
-
-    /// The batched kernel invocation: one generated Lean module carrying
-    /// every request, one kernel invocation, per-request results on success.
-    /// `Err` is the batch-level refusal every request inherits: a kernel
-    /// rejection of the batch's proofs is `PROOF_DIGEST_MISMATCH`; a spawn
-    /// failure, crash, or timeout is `PROVER_UNAVAILABLE` (D4).
-    fn kernel_batch(
-        &self,
-        toolchain_digest: &str,
-        requests: &[CheckRequest],
-    ) -> Result<Vec<Result<ProofCheck, ProverRefusal>>, ProverRefusal> {
-        let lean_bin = self
-            .toolchain_dir()
-            .ok_or_else(ProverRefusal::unavailable)?
-            .join("bin")
-            .join("lean");
-        let module_path = driver_module_path();
-        std::fs::write(&module_path, driver_module(requests)).map_err(|_| {
-            ProverRefusal::with_detail(
-                ProverRefusalCode::ProverUnavailable,
-                "could not stage the batched kernel module",
-            )
-        })?;
-        let outcome = run_kernel(&lean_bin, &module_path);
-        let _ = std::fs::remove_file(&module_path);
-        match outcome {
-            KernelOutcome::Verified => Ok(requests
-                .iter()
-                .map(|request| {
-                    let theorem_digest = digest_of(&request.theorem_statement);
-                    Ok(ProofCheck {
-                        theorem_digest: theorem_digest.clone(),
-                        toolchain_digest: toolchain_digest.to_string(),
-                        // R003 binding: each premise is the theorem-statement
-                        // digest plus the toolchain digest.
-                        premises: vec![theorem_digest, toolchain_digest.to_string()],
-                        checked: true,
-                    })
-                })
-                .collect()),
-            KernelOutcome::FailedChecks => Err(ProverRefusal::with_detail(
-                ProverRefusalCode::ProofDigestMismatch,
-                "the kernel rejected the batched proofs",
-            )),
-            KernelOutcome::Crash => Err(ProverRefusal::unavailable()),
-            KernelOutcome::Timeout => Err(ProverRefusal::with_detail(
-                ProverRefusalCode::ProverUnavailable,
-                "kernel invocation timed out",
-            )),
+            toolchain_pin: toolchain_pin.into(),
+            transport,
         }
     }
 }
 
 impl ProverBackend for LeanAdapter {
-    /// Check one formalized claim: a batch of one through the single
-    /// batched-kernel-invocation path (no second invocation route).
-    fn check(&self, request: &CheckRequest) -> Result<ProofCheck, ProverRefusal> {
-        match self
-            .check_batch(std::slice::from_ref(request))
-            .into_iter()
-            .next()
-        {
-            Some(result) => result,
-            None => Err(ProverRefusal::unavailable()),
+    /// Check one formalized claim: one `lean_check` call through the door.
+    /// The checks run in fail-closed order, each without a door call when
+    /// its precondition is absent: the pin first, then the door endpoint
+    /// (R001).
+    fn check(&self, request: &CheckRequest) -> Result<ProofCheck, CheckFailure> {
+        let pin = self.toolchain_pin.trim();
+        if pin.is_empty() {
+            return Err(CheckFailure::Refusal(ProverRefusal::with_detail(
+                ProverRefusalCode::ProverUnavailable,
+                "the toolchain pin is absent",
+            )));
         }
-    }
-
-    /// Check a batch in as few kernel invocations as the backend can manage:
-    /// the whole batch is one generated module and one kernel invocation.
-    /// An empty batch does no work. When the toolchain is absent or
-    /// mismatched, every request inherits the batch's `PROVER_UNAVAILABLE`
-    /// refusal without any kernel invocation (R001/T-007).
-    fn check_batch(&self, requests: &[CheckRequest]) -> Vec<Result<ProofCheck, ProverRefusal>> {
-        if requests.is_empty() {
-            return Vec::new();
-        }
-        let toolchain_digest = match self.toolchain_status() {
-            Ok(digest) => digest,
-            Err(refusal) => {
-                return requests.iter().map(|_| Err(refusal.clone())).collect();
-            }
+        let Some(transport) = self.transport.as_ref() else {
+            return Err(CheckFailure::Refusal(ProverRefusal::with_detail(
+                ProverRefusalCode::ProverUnavailable,
+                "the door endpoint is absent",
+            )));
         };
-        match self.kernel_batch(&toolchain_digest, requests) {
-            Ok(results) => results,
-            Err(refusal) => requests.iter().map(|_| Err(refusal.clone())).collect(),
+        let call = LeanCheckCall {
+            project_dir: request.check_target.project_dir.clone(),
+            file: request.check_target.file.clone(),
+            declaration: request.check_target.declaration.clone(),
+            build: true,
+        };
+        match transport.lean_check(&call) {
+            Err(detail) => Err(CheckFailure::Refusal(ProverRefusal::with_detail(
+                ProverRefusalCode::ProverUnavailable,
+                detail,
+            ))),
+            Ok(LeanCheckReply::Refusal { code, detail }) => {
+                let refusal_text = match &detail {
+                    Some(detail) => format!("{code}: {detail}"),
+                    None => code.clone(),
+                };
+                if TOOLCHAIN_REFUSALS.contains(&code.as_str()) || code == CHECK_TIMEOUT_CODE {
+                    // The connector's toolchain group and its timeout map to
+                    // the typed engine refusal (R007 rule 6).
+                    Err(CheckFailure::Refusal(ProverRefusal::with_detail(
+                        ProverRefusalCode::ProverUnavailable,
+                        format!("the connector refused the check: {refusal_text}"),
+                    )))
+                } else if TOOL_LEVEL_REFUSALS.contains(&code.as_str()) {
+                    // The connector's own typed error passes through
+                    // unchanged (R001/T-013) — never a prover code, never a
+                    // result.
+                    Err(CheckFailure::Connector(match detail {
+                        Some(detail) => ConnectorRefusal::new(code, detail),
+                        None => ConnectorRefusal::without_detail(code),
+                    }))
+                } else {
+                    // A code outside the connector's published vocabulary
+                    // cannot pass the wire gate unchanged; fail closed.
+                    Err(CheckFailure::Refusal(ProverRefusal::with_detail(
+                        ProverRefusalCode::ProverUnavailable,
+                        format!(
+                            "the connector refused the check with a code outside its published vocabulary: {refusal_text}"
+                        ),
+                    )))
+                }
+            }
+            Ok(LeanCheckReply::Receipt(receipt)) => {
+                // The receipt's toolchain pin verifies as the SHA-256 of the
+                // trimmed toolchain_version string equalling the configured
+                // pin (R001); a mismatch refuses PROVER_UNAVAILABLE.
+                if !toolchain_version_digest(&receipt.toolchain_version).eq_ignore_ascii_case(pin) {
+                    return Err(CheckFailure::Refusal(ProverRefusal::with_detail(
+                        ProverRefusalCode::ProverUnavailable,
+                        "the receipt's toolchain does not match the deployment pin",
+                    )));
+                }
+                // A failing or sorry receipt is NOT a refusal: it rides the
+                // result as its receipt (R007 rule 5); the proof binds only
+                // from a passing, sorry-free receipt.
+                Ok(ProofCheck {
+                    theorem_digest: theorem_digest(&request.theorem_statement),
+                    receipt: Some(receipt),
+                })
+            }
         }
-    }
-}
-
-/// The elan home the production adapter probes: `$ELAN_HOME`, else
-/// `$HOME/.elan`; with `HOME` unset the returned path does not exist, so the
-/// probe finds nothing and the adapter refuses closed.
-fn default_elan_home() -> PathBuf {
-    if let Some(elan_home) = std::env::var_os("ELAN_HOME") {
-        return PathBuf::from(elan_home);
-    }
-    match std::env::var_os("HOME") {
-        Some(home) => PathBuf::from(home).join(".elan"),
-        None => PathBuf::from(".elan"),
     }
 }
 
 /// The lowercase-hex SHA-256 digest convention shared with the proof
 /// receipts (`ProofReceipt::artifact_digest`: "SHA-256 of the checked
-/// artifact: 64 lower-case hex characters").
+/// artifact: 64 lower-case hex characters") and the deployment pin.
 fn digest_of(text: &str) -> String {
     hex::encode(Sha256::digest(text.as_bytes()))
 }
 
+/// The lowercase-hex SHA-256 of the trimmed toolchain-version string: the
+/// deployment pin convention (the SHA-256 of the `lean --version` output is
+/// the pin, an operational control and not a stored field — R007) and the
+/// pack payload's claimed toolchain digest convention (R005). One function,
+/// one convention: the adapter's pin verification and the pack verification
+/// both bind through it.
+pub fn toolchain_version_digest(toolchain_version: &str) -> String {
+    digest_of(toolchain_version.trim())
+}
+
 /// The theorem-statement digest a checked proof binds to (MEDULLA-
 /// LEAN-JUSTIFICATION-R001): the lowercase-hex SHA-256 of the statement,
-/// the same convention the proof receipts use. The justification pass
-/// computes it for the partial proof an exhausted budget returns (R004)
+/// the same convention the proof receipts use. The statement is digested
+/// engine-side and never re-typed by the backend (R002); the justification
+/// pass computes it for the partial proof an exhausted budget returns (R004)
 /// without a backend invocation — the digest is a pure function of the
 /// statement, never a proof.
 pub fn theorem_digest(theorem_statement: &str) -> String {
     digest_of(theorem_statement)
 }
 
-/// The generated Lean module for one batch: each entry restates a
-/// formalized theorem and admits the referenced proof artifact as its proof
-/// term, so one kernel invocation checks the whole batch.
-fn driver_module(requests: &[CheckRequest]) -> String {
-    let mut module = String::from(
-        "-- Auto-generated batched kernel invocation (MEDULLA-LEAN-JUSTIFICATION-R001).\n\
-         -- Each entry restates a formalized theorem and admits the referenced\n\
-         -- proof artifact; the kernel checks the whole batch in this one invocation.\n",
-    );
-    for request in requests {
-        module.push_str(&format!(
-            "example : {} := {}\n\n",
-            request.theorem_statement.trim(),
-            request.proof_artifact.trim()
-        ));
-    }
-    module
-}
-
-/// The unique staged path of one kernel module: the process id plus a
-/// per-invocation counter under the temp directory.
-fn driver_module_path() -> PathBuf {
-    static INVOCATIONS: AtomicUsize = AtomicUsize::new(0);
-    std::env::temp_dir().join(format!(
-        "medulla-prover-lean-{}-{}.lean",
-        std::process::id(),
-        INVOCATIONS.fetch_add(1, Ordering::SeqCst)
-    ))
-}
-
-/// The kernel's verdict for one batched invocation.
-enum KernelOutcome {
-    /// The kernel checked every entry and reported no error and no `sorry`.
-    Verified,
-    /// The kernel ran and rejected the batch's proofs: an elaboration
-    /// failure, or a `sorry` marker — a sorry-marked proof is not a proof
-    /// and is refused, never served proven (R003/T-008).
-    FailedChecks,
-    /// The kernel could not run or died: crash.
-    Crash,
-    /// The kernel exceeded [`KERNEL_TIMEOUT`].
-    Timeout,
-}
-
-/// One batched kernel invocation under the wall-clock bound. The kernel
-/// child's pipes are read to exhaustion and the child reaped on a helper
-/// thread; on timeout the batch refuses and the child is abandoned.
-fn run_kernel(lean_bin: &Path, module_path: &Path) -> KernelOutcome {
-    let child = Command::new(lean_bin)
-        .arg(module_path)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn();
-    let child = match child {
-        Ok(child) => child,
-        Err(_) => return KernelOutcome::Crash,
-    };
-    let (sender, receiver) = mpsc::sync_channel(1);
-    thread::spawn(move || {
-        let _ = sender.send(child.wait_with_output());
-    });
-    match receiver.recv_timeout(KERNEL_TIMEOUT) {
-        Err(RecvTimeoutError::Timeout) => KernelOutcome::Timeout,
-        Err(RecvTimeoutError::Disconnected) => KernelOutcome::Crash,
-        Ok(Err(_)) => KernelOutcome::Crash,
-        Ok(Ok(output)) => {
-            let mut transcript = String::from_utf8_lossy(&output.stdout).into_owned();
-            transcript.push_str(&String::from_utf8_lossy(&output.stderr));
-            if !output.status.success() {
-                if transcript.contains("error:") || transcript.contains("error[") {
-                    KernelOutcome::FailedChecks
-                } else {
-                    KernelOutcome::Crash
-                }
-            } else if transcript.contains("declaration uses 'sorry'")
-                || transcript.contains("sorryAx")
-            {
-                KernelOutcome::FailedChecks
-            } else if transcript.contains("error") {
-                KernelOutcome::FailedChecks
-            } else {
-                KernelOutcome::Verified
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
+    use crate::port::{bind_proof, ProverRefusalCode as Code};
+    use medulla_types::proof::{CheckTarget, ProofVerdict};
+    use std::sync::Mutex;
 
-    /// A pin no toolchain can match: 64 zeros.
-    const ZERO_PIN: &str = "0000000000000000000000000000000000000000000000000000000000000000";
-    /// The SHA-256 of the stub's trimmed `lean --version` output
+    /// The SHA-256 of the stub door's canned receipt toolchain version
     /// (`Lean 4.0.0-test`).
     const STUB_VERSION_PIN: &str =
         "1511aab37e728b0c911083b592a1aef35e9cd146bd097a6545a358764cd37e46";
-    /// The SHA-256 of the sorry stub's version output
-    /// (`warning: declaration uses 'sorry'`).
-    const SORRY_STUB_PIN: &str = "3c5e096f664ace5376711069af25a13a80dd627b063fe3c684cabb40c7fc2af4";
     /// The SHA-256 of the decidable statement `2 + 2 = 4`.
     const STATEMENT_DIGEST: &str =
         "e93dff0d1076b537cd1bd659d14bb77d5fd47db13204a227cb3cd66e81dd454c";
 
-    /// A stubbed elan home under the temp directory, unique per test tag and
-    /// process id, guaranteed absent at entry.
-    fn stub_home(tag: &str) -> PathBuf {
-        let home =
-            std::env::temp_dir().join(format!("medulla-lean1340-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        home
+    /// The check target the tests carry: connector workspace references,
+    /// passed through unchanged.
+    fn target() -> CheckTarget {
+        CheckTarget {
+            project_dir: "/connector-workspace/lean".to_string(),
+            file: "Arith.lean".to_string(),
+            declaration: "arith_two_plus_two".to_string(),
+        }
     }
 
-    /// Install the stubbed toolchain: the `lean` binary is a shell script
-    /// playing the kernel. Deterministic without the Lean toolchain (the
-    /// backend is an out-of-band external prerequisite, spec).
-    fn install_stub_lean(home: &Path, script_body: &str) {
-        let bin = home
-            .join("toolchains")
-            .join(format!("{TOOLCHAIN_DIR_PREFIX}2026-12-07"))
-            .join("bin");
-        std::fs::create_dir_all(&bin).expect("stub toolchain directory");
-        let lean = bin.join("lean");
-        std::fs::write(&lean, format!("#!/bin/sh\n{script_body}\n")).expect("stub lean script");
-        std::fs::set_permissions(&lean, std::fs::Permissions::from_mode(0o755))
-            .expect("stub lean executable");
-    }
-
-    fn request(proof_artifact: &str) -> CheckRequest {
+    fn request() -> CheckRequest {
         CheckRequest {
             claim_id: "claim-1".to_string(),
             theorem_statement: "2 + 2 = 4".to_string(),
-            proof_artifact: proof_artifact.to_string(),
+            check_target: target(),
             max_steps: 100,
         }
     }
 
+    /// The connector's canned receipt for a passing check of `2 + 2 = 4`:
+    /// the seven fields, the pinned checker vocabulary, the connector's real
+    /// axioms.
+    fn canned_receipt(verdict: ProofVerdict, has_sorry: bool) -> ProofReceipt {
+        ProofReceipt {
+            checker_id: "lean4".to_string(),
+            toolchain_version: "Lean 4.0.0-test".to_string(),
+            declaration: "arith_two_plus_two".to_string(),
+            artifact_digest: "ab".repeat(32),
+            axioms: vec!["propext".to_string(), "Classical.choice".to_string()],
+            has_sorry,
+            verdict,
+        }
+    }
+
+    /// A fake transport: it answers with a queued reply and records every
+    /// call, so a test can assert no door call was made (the fail-closed
+    /// shapes refuse BEFORE the door).
+    #[derive(Default)]
+    struct FakeTransport {
+        calls: Mutex<Vec<LeanCheckCall>>,
+        reply: Mutex<Option<Result<LeanCheckReply, String>>>,
+    }
+
+    impl FakeTransport {
+        fn new(reply: Result<LeanCheckReply, String>) -> Arc<Self> {
+            let transport = Arc::new(Self::default());
+            *transport.reply.lock().expect("reply lock") = Some(reply);
+            transport
+        }
+
+        fn call_count(&self) -> usize {
+            self.calls.lock().expect("calls lock").len()
+        }
+    }
+
+    impl LeanCheckTransport for FakeTransport {
+        fn lean_check(&self, call: &LeanCheckCall) -> Result<LeanCheckReply, String> {
+            self.calls.lock().expect("calls lock").push(call.clone());
+            self.reply
+                .lock()
+                .expect("reply lock")
+                .take()
+                .expect("a queued reply")
+        }
+    }
+
+    fn receipt_reply(receipt: ProofReceipt) -> Result<LeanCheckReply, String> {
+        Ok(LeanCheckReply::Receipt(receipt))
+    }
+
     // spec: MEDULLA-LEAN-JUSTIFICATION-R001
-    // proves T-007 (missing half): a missing toolchain refuses
-    // PROVER_UNAVAILABLE — single checks, whole batches, an absent pin, and
-    // an incomplete toolchain directory — with no kernel invocation.
+    // proves T-007: the absent pin and the absent door endpoint refuse every
+    // check PROVER_UNAVAILABLE WITHOUT a door call — single checks and whole
+    // batches alike (R001's fail-closed mapping; the engine never proves
+    // without a pin or a door).
     #[test]
     fn missing_toolchain_refuses_unavailable() {
-        let home = stub_home("missing");
-        assert!(!home.join("toolchains").exists());
-        let adapter = LeanAdapter::with_elan_home(ZERO_PIN, &home);
+        // The pin absent: the refusal precedes any door call.
+        let transport =
+            FakeTransport::new(receipt_reply(canned_receipt(ProofVerdict::Pass, false)));
+        let adapter = LeanAdapter::new("", Some(transport.clone()));
+        let failure = adapter
+            .check(&request())
+            .expect_err("an absent pin refuses");
+        assert!(matches!(failure, CheckFailure::Refusal(refusal)
+            if refusal.code == Code::ProverUnavailable));
+        assert_eq!(transport.call_count(), 0);
 
-        let refusal = adapter
-            .check(&request("rfl"))
-            .expect_err("a missing toolchain refuses");
-        assert_eq!(refusal.code, ProverRefusalCode::ProverUnavailable);
-
-        // The batch refuses identically, request by request.
-        let results = adapter.check_batch(&[request("rfl"), request("rfl")]);
+        // The batch refuses identically, request by request, still without a
+        // door call.
+        let results = adapter.check_batch(&[request(), request()]);
         assert_eq!(results.len(), 2);
         assert!(results.iter().all(|result| matches!(
             result,
-            Err(refusal) if refusal.code == ProverRefusalCode::ProverUnavailable
+            Err(CheckFailure::Refusal(refusal))
+                if refusal.code == Code::ProverUnavailable
         )));
+        assert_eq!(transport.call_count(), 0);
 
-        // An absent pin refuses too: the digest pin is part of the contract.
-        let unpinned = LeanAdapter::with_elan_home("", &home);
-        assert_eq!(
-            unpinned
-                .check(&request("rfl"))
-                .expect_err("an absent pin refuses")
-                .code,
-            ProverRefusalCode::ProverUnavailable
-        );
-
-        // A toolchain directory without a lean binary refuses.
-        std::fs::create_dir_all(
-            home.join("toolchains")
-                .join(format!("{TOOLCHAIN_DIR_PREFIX}2026-12-07")),
-        )
-        .expect("incomplete toolchain");
-        assert_eq!(
-            adapter
-                .check(&request("rfl"))
-                .expect_err("an incomplete toolchain refuses")
-                .code,
-            ProverRefusalCode::ProverUnavailable
-        );
-        let _ = std::fs::remove_dir_all(&home);
+        // The door endpoint absent: the refusal precedes any door call too.
+        let unpinned_door =
+            FakeTransport::new(receipt_reply(canned_receipt(ProofVerdict::Pass, false)));
+        let no_door = LeanAdapter::new(STUB_VERSION_PIN, None);
+        let failure = no_door
+            .check(&request())
+            .expect_err("an absent door endpoint refuses");
+        assert!(matches!(failure, CheckFailure::Refusal(refusal)
+            if refusal.code == Code::ProverUnavailable));
+        assert_eq!(unpinned_door.call_count(), 0);
     }
 
     // spec: MEDULLA-LEAN-JUSTIFICATION-R001
-    // proves T-007 (mismatched half): a toolchain whose digest does not
-    // match the build-time pin refuses PROVER_UNAVAILABLE.
+    // proves T-001's adapter half through a fake transport: a known decidable
+    // claim checks through the door and returns the receipt-bound check
+    // result — the statement digest is engine-computed, the receipt is the
+    // connector's verbatim, and the check target passed through unchanged.
     #[test]
-    fn mismatched_toolchain_refuses_unavailable() {
-        let home = stub_home("mismatch");
-        install_stub_lean(&home, "echo \"Lean 4.0.0-stub\"");
-        let adapter = LeanAdapter::with_elan_home(ZERO_PIN, &home);
-        let refusal = adapter
-            .check(&request("rfl"))
-            .expect_err("a mismatched toolchain refuses");
-        assert_eq!(refusal.code, ProverRefusalCode::ProverUnavailable);
-        assert!(refusal.detail.is_some());
-        let _ = std::fs::remove_dir_all(&home);
+    fn a_decidable_claim_checks_through_the_fake_transport() {
+        let transport =
+            FakeTransport::new(receipt_reply(canned_receipt(ProofVerdict::Pass, false)));
+        let adapter = LeanAdapter::new(STUB_VERSION_PIN, Some(transport.clone()));
+        let check = adapter
+            .check(&request())
+            .expect("the receipt verifies against the pin");
+        assert_eq!(check.theorem_digest, STATEMENT_DIGEST);
+        let receipt = check.receipt.expect("the receipt rides the result");
+        assert_eq!(receipt.checker_id, "lean4");
+        assert_eq!(receipt.toolchain_version, "Lean 4.0.0-test");
+        // A passing, sorry-free receipt binds the R006 proof.
+        let proof = bind_proof(&check, "gen-1").expect("a passing receipt binds");
+        assert_eq!(
+            proof.premises,
+            vec![STATEMENT_DIGEST.to_string(), "Lean 4.0.0-test".to_string()]
+        );
+        // The door call carried the connector's arguments unchanged.
+        let calls = transport.calls.lock().expect("calls lock");
+        assert_eq!(calls.len(), 1);
+        assert_eq!(
+            *calls[0],
+            LeanCheckCall {
+                project_dir: "/connector-workspace/lean".to_string(),
+                file: "Arith.lean".to_string(),
+                declaration: "arith_two_plus_two".to_string(),
+                build: true,
+            }
+        );
     }
 
     // spec: MEDULLA-LEAN-JUSTIFICATION-R001
-    // proves T-001's shape through the adapter itself: a known decidable
-    // claim checks through the batched kernel invocation and returns
-    // ProofCheck{checked: true} with the theorem digest and the toolchain
-    // digest bound, premises = theorem-statement digest + toolchain digest.
-    // The stubbed `lean` stands in for the out-of-band toolchain; the
-    // production registry still refuses a second adapter.
+    // proves the pin-verification half of the integration text: a stub-door
+    // receipt verifies against the pin while a different toolchain version
+    // refuses PROVER_UNAVAILABLE.
     #[test]
-    fn checked_proof_binds_digests_through_batched_kernel() {
-        let home = stub_home("checked");
-        install_stub_lean(&home, "echo \"Lean 4.0.0-test\"");
-        let adapter = LeanAdapter::with_elan_home(STUB_VERSION_PIN, &home);
-        let results = adapter.check_batch(&[request("rfl"), request("Eq.refl 4")]);
-        assert_eq!(results.len(), 2);
-        for result in results {
-            let check = result.expect("the stubbed kernel verifies the batch");
-            assert!(check.checked);
-            assert_eq!(check.theorem_digest, STATEMENT_DIGEST);
-            assert_eq!(check.toolchain_digest, STUB_VERSION_PIN);
-            assert_eq!(
-                check.premises,
-                vec![STATEMENT_DIGEST.to_string(), STUB_VERSION_PIN.to_string()]
+    fn a_different_toolchain_version_refuses_unavailable() {
+        let mut receipt = canned_receipt(ProofVerdict::Pass, false);
+        receipt.toolchain_version = "Lean 4.1.0".to_string();
+        let transport = FakeTransport::new(receipt_reply(receipt));
+        let adapter = LeanAdapter::new(STUB_VERSION_PIN, Some(transport));
+        let failure = adapter
+            .check(&request())
+            .expect_err("a different toolchain version refuses");
+        assert!(matches!(failure, CheckFailure::Refusal(refusal)
+            if refusal.code == Code::ProverUnavailable));
+    }
+
+    // spec: MEDULLA-LEAN-JUSTIFICATION-R001
+    // proves T-013 / US2 scenario 4: the connector's tool-level refusals
+    // pass through as the connector's own typed errors — never prover refusal
+    // codes and never results.
+    #[test]
+    fn tool_level_refusals_pass_through_unchanged() {
+        for (code, detail) in [
+            ("FILE_NOT_FOUND", "the file does not exist"),
+            (
+                "PATH_OUTSIDE_WORKSPACE",
+                "the file is not a .lean file inside the project",
+            ),
+            ("DECLARATION_INVALID", "the declaration is not a plain name"),
+            (
+                "DECLARATION_NEEDS_FILE",
+                "a declaration needs the file that holds it",
+            ),
+            ("PROJECT_NOT_FOUND", "the project does not exist"),
+            (
+                "TOO_MANY_DECLARATIONS",
+                "the scope holds too many theorems to audit",
+            ),
+        ] {
+            let transport = FakeTransport::new(Ok(LeanCheckReply::Refusal {
+                code: code.to_string(),
+                detail: Some(detail.to_string()),
+            }));
+            let adapter = LeanAdapter::new(STUB_VERSION_PIN, Some(transport));
+            let failure = adapter
+                .check(&request())
+                .expect_err("a tool-level refusal is not a result");
+            match failure {
+                CheckFailure::Connector(refusal) => {
+                    assert_eq!(refusal.code, code);
+                    assert_eq!(refusal.detail.as_deref(), Some(detail));
+                    // The wire text carries the connector's own code.
+                    assert_eq!(refusal.to_string(), format!("{code}: {detail}"));
+                }
+                CheckFailure::Refusal(refusal) => {
+                    panic!("a tool-level refusal never becomes a prover code: {refusal}")
+                }
+            }
+        }
+    }
+
+    // spec: MEDULLA-LEAN-JUSTIFICATION-R001/R007
+    // proves the toolchain-group mapping: TOOLCHAIN_MISMATCH, TOOLCHAIN_MISSING
+    // and CHECK_TIMEOUT refuse PROVER_UNAVAILABLE; so does a transport
+    // failure (an unreachable door, an unparseable answer) and a code outside
+    // the connector's published vocabulary.
+    #[test]
+    fn toolchain_timeout_and_transport_failures_map_unavailable() {
+        for reply in [
+            Ok(LeanCheckReply::Refusal {
+                code: "TOOLCHAIN_MISMATCH".to_string(),
+                detail: Some("the installed toolchain is not the pinned one".to_string()),
+            }),
+            Ok(LeanCheckReply::Refusal {
+                code: "TOOLCHAIN_MISSING".to_string(),
+                detail: None,
+            }),
+            Ok(LeanCheckReply::Refusal {
+                code: "CHECK_TIMEOUT".to_string(),
+                detail: Some("no result within 600 seconds".to_string()),
+            }),
+            Err("the door could not be reached: connection refused".to_string()),
+            Ok(LeanCheckReply::Refusal {
+                code: "SOMETHING_UNDECLARED".to_string(),
+                detail: None,
+            }),
+        ] {
+            let transport = FakeTransport::new(reply);
+            let adapter = LeanAdapter::new(STUB_VERSION_PIN, Some(transport));
+            let failure = adapter.check(&request()).expect_err("the shape refuses");
+            assert!(
+                matches!(failure, CheckFailure::Refusal(refusal)
+                if refusal.code == Code::ProverUnavailable),
+                "got {failure:?}"
             );
         }
-        let _ = std::fs::remove_dir_all(&home);
     }
 
-    // spec: MEDULLA-LEAN-JUSTIFICATION-R003
-    // proves T-008 (adapter half): a sorry-marked proof is refused with
-    // PROOF_DIGEST_MISMATCH, never served proven.
+    // spec: MEDULLA-LEAN-JUSTIFICATION-R007 rule 5
+    // proves a sorry receipt is NOT a refusal: it rides the check result as
+    // its receipt (verdict fail, has_sorry true) and never binds a proof;
+    // PROOF_DIGEST_MISMATCH is reserved for actual digest mismatches.
     #[test]
-    fn sorry_marked_proof_is_refused() {
-        let home = stub_home("sorry");
-        install_stub_lean(&home, "echo \"warning: declaration uses 'sorry'\"");
-        let adapter = LeanAdapter::with_elan_home(SORRY_STUB_PIN, &home);
-        let refusal = adapter
-            .check(&request("sorry"))
-            .expect_err("a sorry-marked proof is refused");
-        assert_eq!(refusal.code, ProverRefusalCode::ProofDigestMismatch);
-        let _ = std::fs::remove_dir_all(&home);
-    }
-
-    // spec: MEDULLA-LEAN-JUSTIFICATION-R003
-    // proves T-008 (adapter half): a proof the kernel rejects (elaboration
-    // failure) is refused with PROOF_DIGEST_MISMATCH, never served proven.
-    #[test]
-    fn kernel_rejected_proof_is_refused() {
-        let home = stub_home("rejected");
-        install_stub_lean(
-            &home,
-            "if [ \"$1\" = \"--version\" ]; then\n  echo \"Lean 4.0.0-test\"\nelse\n  echo \"module.lean:1:1: error: failed to synthesize\"\n  exit 1\nfi",
-        );
-        let adapter = LeanAdapter::with_elan_home(STUB_VERSION_PIN, &home);
-        let refusal = adapter
-            .check(&request("rfl"))
-            .expect_err("a kernel-rejected proof is refused");
-        assert_eq!(refusal.code, ProverRefusalCode::ProofDigestMismatch);
-        let _ = std::fs::remove_dir_all(&home);
+    fn a_sorry_receipt_rides_the_result_and_never_binds() {
+        let transport = FakeTransport::new(receipt_reply(canned_receipt(ProofVerdict::Fail, true)));
+        let adapter = LeanAdapter::new(STUB_VERSION_PIN, Some(transport));
+        let check = adapter
+            .check(&request())
+            .expect("a sorry receipt is a result, not a refusal");
+        let receipt = check.receipt.expect("the receipt rides the result");
+        assert_eq!(receipt.verdict, ProofVerdict::Fail);
+        assert!(receipt.has_sorry);
+        assert!(bind_proof(&check, "gen-1").is_none());
     }
 }
