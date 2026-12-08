@@ -95,11 +95,6 @@ pub mod results_program;
 #[cfg(feature = "program-optimization")]
 pub mod score_source;
 pub mod worker_validation;
-/// The tenant and actor of every downtime job.
-const DOWNTIME_TENANT: &str = "__engine__";
-const DOWNTIME_ACTOR: &str = "engine:downtime";
-/// The capability a worker names to lease downtime work.
-const DOWNTIME_CAPABILITY: &str = "downtime";
 pub use downtime_complete::downtime_output_result;
 
 use executor_analytical::*;
