@@ -162,8 +162,10 @@ impl LeanCheckTransport for DoorTransport {
             .send(&body)
             .map_err(|e| format!("the door could not be reached: {e}"))?;
         let status = response.status().as_u16();
-        let mut text = String::new();
-        let _ = response.body_mut().read_to_string(&mut text);
+        // A read failure rides as an empty body: every branch below then
+        // fails closed (an unparseable receipt, or a refusal without a
+        // typed code — the transport's own failure).
+        let text = response.body_mut().read_to_string().unwrap_or_default();
         let text = text.trim();
         if (200..300).contains(&status) {
             let receipt: ProofReceipt = serde_json::from_str(text).map_err(|e| {
@@ -485,7 +487,10 @@ mod tests {
             .check(&request())
             .expect("the receipt verifies against the pin");
         assert_eq!(check.theorem_digest, STATEMENT_DIGEST);
-        let receipt = check.receipt.expect("the receipt rides the result");
+        let receipt = check
+            .receipt
+            .as_ref()
+            .expect("the receipt rides the result");
         assert_eq!(receipt.checker_id, "lean4");
         assert_eq!(receipt.toolchain_version, "Lean 4.0.0-test");
         // A passing, sorry-free receipt binds the R006 proof.
@@ -498,7 +503,7 @@ mod tests {
         let calls = transport.calls.lock().expect("calls lock");
         assert_eq!(calls.len(), 1);
         assert_eq!(
-            *calls[0],
+            calls[0],
             LeanCheckCall {
                 project_dir: "/connector-workspace/lean".to_string(),
                 file: "Arith.lean".to_string(),
@@ -600,7 +605,7 @@ mod tests {
             let adapter = LeanAdapter::new(STUB_VERSION_PIN, Some(transport));
             let failure = adapter.check(&request()).expect_err("the shape refuses");
             assert!(
-                matches!(failure, CheckFailure::Refusal(refusal)
+                matches!(failure, CheckFailure::Refusal(ref refusal)
                 if refusal.code == Code::ProverUnavailable),
                 "got {failure:?}"
             );
@@ -618,7 +623,10 @@ mod tests {
         let check = adapter
             .check(&request())
             .expect("a sorry receipt is a result, not a refusal");
-        let receipt = check.receipt.expect("the receipt rides the result");
+        let receipt = check
+            .receipt
+            .as_ref()
+            .expect("the receipt rides the result");
         assert_eq!(receipt.verdict, ProofVerdict::Fail);
         assert!(receipt.has_sorry);
         assert!(bind_proof(&check, "gen-1").is_none());
