@@ -99,9 +99,13 @@ fn limits_clamp_to_tenant_ceiling() {
         );
     }
 
-    // A lowered ceiling from the knob table clamps the same way.
-    let lowered = SourceQueryKnobs::from_lookup(|key| {
-        (key == "MEDULLA_SOURCE_QUERY_MAX_ROWS").then(|| "20".to_string())
+    // A lowered ceiling from the knob table clamps the same way. Every knob the
+    // clamp reads must stay a valid ceiling: a chunk above the row ceiling would
+    // fail `SourceQueryLimits::validate` before any clamping happens.
+    let lowered = SourceQueryKnobs::from_lookup(|key| match key {
+        "MEDULLA_SOURCE_QUERY_MAX_ROWS" => Some("20".to_string()),
+        "MEDULLA_SOURCE_QUERY_CHUNK_ROWS" => Some("5".to_string()),
+        _ => None,
     })
     .unwrap()
     .ceiling();
