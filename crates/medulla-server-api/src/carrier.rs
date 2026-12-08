@@ -238,6 +238,9 @@ impl CarrierAuthority {
     /// one string: two authorities with equal keys see exactly the same projection. Attempt
     /// nonces, idempotency keys and delegation digests are per request and are not part of it.
     pub fn visibility_key(&self) -> String {
+        // The `mut` serves the security-gated append below; without that
+        // feature the binding is immutable.
+        #[cfg_attr(not(feature = "security"), allow(unused_mut))]
         let mut key = format!(
             "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}",
             self.tenant_scope,
