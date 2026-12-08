@@ -5,7 +5,7 @@
 //! branch registry. Inside one blocking read the handler walks each branch chain, checks the
 //! caller's read grants on every path of every chain (one denied path refuses the whole
 //! request with `PATH_READ_DENIED`, the check `GitExportPack` makes) and hashes the head
-//! commit with `medulla_h_ingest::source_changeset::git::head_commit_id`, the same commit
+//! commit with `medulla_h_ingest_served::source_changeset::git::head_commit_id`, the same commit
 //! bytes the export builds. A branch with no changeset has no head object and is not listed.
 //! Reads only.
 
@@ -20,8 +20,8 @@ pub struct GitRefsListFields {
 mod served {
     use super::*;
     use medulla_compute_assemble::source_tree::TreeChain;
-    use medulla_h_ingest::source_changeset::git::head_commit_id;
-    use medulla_h_ingest::source_changeset::ChunkStoreBlobs;
+    use medulla_h_ingest_served::source_changeset::git::head_commit_id;
+    use medulla_h_ingest_served::source_changeset::ChunkStoreBlobs;
     use medulla_mutation_types::branch::BranchRef;
     use medulla_persistence_object_store_backend::branch_registry_store::{
         shared_branch_registry, BranchRegistry,

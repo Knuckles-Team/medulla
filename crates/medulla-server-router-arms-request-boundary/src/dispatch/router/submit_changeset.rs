@@ -25,12 +25,12 @@ pub struct SubmitChangesetFields {
 mod served {
     use super::*;
     use medulla_h_graph::graph_ops::branch as ops;
-    use medulla_h_ingest::source_changeset::provenance::{self, RunTraceLookup};
-    use medulla_h_ingest::source_changeset::{
+    use medulla_h_ingest_served::source_changeset::provenance::{self, RunTraceLookup};
+    use medulla_h_ingest_served::source_changeset::{
         accept, verify_submission, AcceptContext, AcceptError, ChainView, ChunkStoreBlobs,
     };
-    use medulla_h_ingest::source_history::index_rows;
-    use medulla_h_ingest::source_tree::checkpoint_after;
+    use medulla_h_ingest_served::source_history::index_rows;
+    use medulla_h_ingest_served::source_tree::checkpoint_after;
     use medulla_persistence_object_store_backend::branch_registry_store::{
         AppendError, CommitPlan, PayloadReader,
     };

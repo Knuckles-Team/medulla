@@ -7,13 +7,13 @@
 //! Each arrives after graph ACL, tenant binding, lazy-open and placement
 //! lookup, reads the meeting's transcript head (and, for a commit, the named
 //! `SummaryContext`) from the request graph, lowers one write-set off the pure
-//! `medulla_h_ingest::meeting_transcript` functions and commits it through the
+//! `medulla_h_ingest_served::meeting_transcript` functions and commits it through the
 //! existing ChangeEnvelope authority, exactly like `EnrichDocument`. A refusal
 //! answers before any envelope exists.
 
 use super::repository_index::commit_context;
 use super::*;
-use medulla_h_ingest::meeting_transcript as transcript;
+use medulla_h_ingest_served::meeting_transcript as transcript;
 
 /// Route the five meeting transcript methods; hand any other method back.
 pub async fn route_meeting_transcript(

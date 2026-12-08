@@ -1,7 +1,7 @@
 //! The graph-scoped route of `LineageIngest` (MEDULLA-UNIFIED-DATA-PLANE-R702.3).
 //!
 //! It arrives after graph ACL, tenant binding, lazy-open and placement lookup,
-//! lowers one drained batch with `medulla_h_ingest::lineage` and commits it
+//! lowers one drained batch with `medulla_h_ingest_served::lineage` and commits it
 //! through the existing ChangeEnvelope authority, exactly like
 //! `EnrichDocument`.
 
@@ -13,7 +13,7 @@ pub async fn route_lineage_ingest(
     ctx: GraphOpRouting<'_>,
     events: Vec<medulla_catalog_source_types::lineage::LineageEvent>,
 ) -> Response {
-    use medulla_h_ingest::lineage;
+    use medulla_h_ingest_served::lineage;
     let core = ctx.core;
     let known_edge = |source: &str, target: &str| core.has_edge(source, target);
     let lowered = lower(&ctx, events, &known_edge).await;
@@ -70,7 +70,7 @@ async fn lower(
     ),
     String,
 > {
-    use medulla_h_ingest::lineage::{self, ColumnDeriveFailure, ColumnLineageSeam};
+    use medulla_h_ingest_served::lineage::{self, ColumnDeriveFailure, ColumnLineageSeam};
     #[cfg(feature = "federation")]
     use medulla_server_ops::api::query_txn::ForeignStateExt;
     let core = ctx.core;

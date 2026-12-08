@@ -33,6 +33,7 @@ medulla-h-decide-learning = { path = "../medulla-h-decide-learning" }
 medulla-h-graph = { path = "../medulla-h-graph" }
 medulla-h-graph-gateway = { path = "../medulla-h-graph-gateway" }
 medulla-h-ingest = { path = "../medulla-h-ingest" }
+medulla-h-ingest-served = { path = "../medulla-h-ingest-served" }
 medulla-h-ingest-repository = { path = "../medulla-h-ingest-repository" }
 medulla-h-ingest-source = { path = "../medulla-h-ingest-source" }
 medulla-ingestion-types = { path = "../medulla-ingestion-types" }

@@ -31,7 +31,7 @@ Medulla indexes a repository snapshot and ingests governed source observations t
 ```text
 crates/medulla-h-ingest-repository/src/repository_index.rs        existing: lowering, commit budget, envelope build
 crates/medulla-h-ingest-transcript/src/source_ingestion.rs        existing: SourceIngest prepare and finish
-crates/medulla-h-ingest/src/web_ingest.rs              existing: document chunks
+crates/medulla-h-ingest-served/src/web_ingest.rs              existing: document chunks
 crates/medulla-h-ingest/src/repository_index/          new: enrich.rs (run_after_commit)
 crates/medulla-h-ingest/src/                           new: ingest_throughput.rs, ingest_readback.rs, dead_letter.rs, source_ingestion/skill_document.rs, repository_index/enrich/fingerprint.rs
 crates/medulla-server-graph/src/dispatch/              existing: change_envelope.rs, graph_pipeline/repository_index.rs

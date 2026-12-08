@@ -7,7 +7,7 @@
 
 use super::repository_index::commit_context;
 use super::*;
-use medulla_h_ingest::ingest_readback as readback;
+use medulla_h_ingest_served::ingest_readback as readback;
 
 /// Route `VerifyIngestReadback`; hand any other method back.
 pub async fn route_ingest_readback(

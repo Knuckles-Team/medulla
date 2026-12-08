@@ -17,7 +17,7 @@ mod served {
     use super::super::read_path_history::RegistryHistory;
     use super::*;
     use medulla_h_graph::graph_ops::branch as ops;
-    use medulla_h_ingest::source_history::read_blame;
+    use medulla_h_ingest_served::source_history::read_blame;
     use medulla_mutation_types::branch::BranchRef;
     use medulla_server_auth::access::path_grant;
     use medulla_source_types::source_changeset::ReadBlameReceipt;

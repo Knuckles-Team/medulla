@@ -40,12 +40,12 @@ crates/medulla-compute-assemble/src/source_bisect.rs           new: next_step
 crates/medulla-compute-assemble/src/source_git_objects.rs      new: git object build and parse
 crates/medulla-enrich/src/symbol_edit_verify.rs       new: verify_roundtrip
 crates/medulla-server-auth/src/access/path_grant.rs   new: check
-crates/medulla-h-ingest/src/source_changeset.rs       new: accept, import, export
-crates/medulla-h-ingest/src/source_tree.rs            new: read_tree
-crates/medulla-h-ingest/src/source_history.rs         new: history handlers
+crates/medulla-h-ingest-served/src/source_changeset.rs       new: accept, import, export
+crates/medulla-h-ingest-served/src/source_tree.rs            new: read_tree
+crates/medulla-h-ingest-served/src/source_history.rs         new: history handlers
 crates/medulla-h-ingest-repository/src/gate_verdict.rs           new: record
 crates/medulla-h-ingest-repository/src/source_bisect.rs          new: bisect handler
-crates/medulla-h-ingest/src/source_symbol_edit.rs     new: handle_submit_symbol_edit
+crates/medulla-h-ingest-served/src/source_symbol_edit.rs     new: handle_submit_symbol_edit
 crates/medulla-h-ingest-repository/src/repository_index.rs       existing: reindex_changeset added
 tests/simulation/source_changesets.rs                 new: seeded simulation
 benches/source_symbol_edit.rs                         new: nightly bench
@@ -188,7 +188,7 @@ none
 
 ## Production caller chain
 
-- `Method::SubmitChangeset` → `crates/medulla-server-router/src/dispatch/router/graph_lifecycle.rs` → `submit_changeset.rs::handle_submit_changeset` → `crates/medulla-h-ingest/src/source_changeset.rs::verify_submission` and `::accept` → `stream_blob_put` (`crates/medulla-server-blob/src/blob/stream.rs:35`), `medulla_transaction_occ::occ::disjoint` (`crates/medulla-transaction-occ/src/occ.rs:79`), the branch commit path, then `reindex_changeset` and the history indexes.
+- `Method::SubmitChangeset` → `crates/medulla-server-router/src/dispatch/router/graph_lifecycle.rs` → `submit_changeset.rs::handle_submit_changeset` → `crates/medulla-h-ingest-served/src/source_changeset.rs::verify_submission` and `::accept` → `stream_blob_put` (`crates/medulla-server-blob/src/blob/stream.rs:35`), `medulla_transaction_occ::occ::disjoint` (`crates/medulla-transaction-occ/src/occ.rs:79`), the branch commit path, then `reindex_changeset` and the history indexes.
 - `Method::ReadTree` and the history methods → the same route file → `source_tree.rs::read_tree` and `source_history.rs` → `crates/medulla-compute-assemble/src/source_tree.rs::tree_at` and `source_history.rs`.
 - `Method::SubmitSymbolEdit` → the same route file → `source_symbol_edit.rs::handle_submit_symbol_edit` → `project_symbol_edit` (`crates/medulla-compute-assemble/src/source_symbol_edit.rs:145`) → `verify_roundtrip` → `accept`.
 - Obsolete path to delete: the planned `gate_verdicts` field of `Changeset`.

@@ -17,7 +17,7 @@ mod served {
     use super::*;
     use medulla_compute_assemble::source_history::HistoryIndex;
     use medulla_h_graph::graph_ops::branch as ops;
-    use medulla_h_ingest::source_history::read_path_history;
+    use medulla_h_ingest_served::source_history::read_path_history;
     use medulla_mutation_types::branch::BranchRef;
     use medulla_persistence_object_store_backend::branch_registry_store::BranchRegistry;
     use medulla_server_auth::access::path_grant;

@@ -3,7 +3,7 @@
 //!
 //! The version-2 pack was uploaded first through the blob methods. The handler
 //! reads it back under the caller's blob owner scope, plans the import in
-//! `medulla_h_ingest::source_changeset::git` (a merge commit is one changeset
+//! `medulla_h_ingest_served::source_changeset::git` (a merge commit is one changeset
 //! against its first parent that keeps its full parent list and a side pack),
 //! checks write grants on every planned path, then appends each commit through
 //! `append_changeset`, the same registry append `SubmitChangeset` uses. Every
@@ -22,10 +22,10 @@ mod served {
     use super::super::submit_changeset::{append_changeset, ChangesetAppend};
     use super::*;
     use medulla_h_graph::graph_ops::branch as ops;
-    use medulla_h_ingest::source_changeset::git::{
+    use medulla_h_ingest_served::source_changeset::git::{
         decode_pack, head_git, materialize, plan_import,
     };
-    use medulla_h_ingest::source_changeset::ChunkStoreBlobs;
+    use medulla_h_ingest_served::source_changeset::ChunkStoreBlobs;
     use medulla_mutation_types::branch::BranchRef;
     use medulla_persistence_object_store_backend::branch_registry_store::AppendError;
     use medulla_server_auth::access::path_grant;
