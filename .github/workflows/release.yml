@@ -227,11 +227,20 @@ jobs:
       - name: Build the release server executable (${{ matrix.name }})
         uses: ./.github/actions/server-binary
 
-      - name: Upload the server executable and its sha256
+      - name: Upload the server executable, its sha256 and the library beside it
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-${{ matrix.name }}
-          path: dist-server-bin/medulla-server*
+          # The prebuilt analytical database library travels with the server
+          # (MEDULLA-CONTRACT-R066.3): the wheel fold-in step looks for it in
+          # dist-server-bin, and dispatch run 48022692762 failed every wheel
+          # leg with "not a prebuilt library: dist-server-bin" while this
+          # upload carried only the executable.
+          path: |
+            dist-server-bin/medulla-server*
+            dist-server-bin/libduckdb.so
+            dist-server-bin/libduckdb.dylib
+            dist-server-bin/duckdb.dll
           if-no-files-found: error
 
       - name: Package the debug symbols named by build-id (${{ matrix.name }})

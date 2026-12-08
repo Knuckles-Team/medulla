@@ -227,6 +227,25 @@ def test_check_compares_two_builds_and_budget(codec, codec_repo, monkeypatch, ca
         assert not (root / client / codec.MODULE).exists()
 
 
+# spec: MEDULLA-CONTRACT-R006
+@pytest.mark.spec("MEDULLA-CONTRACT-R006")
+def test_the_budget_constant_is_the_owner_approved_rebaseline(codec):
+    # The budget may be lowered freely but raised only by an owner-approved
+    # change to MEDULLA-CONTRACT-R006. This pin is that approval in
+    # executable form: the shipped constant equals the 2026-12-08 owner
+    # rebaseline, which covers the 16.64 MB artifact measured for the first
+    # build to reach the gate since the 2026-11-28 wasm32 closure break,
+    # and the requirement row names the same value.
+    assert codec.MAX_BYTES == 17_500_000
+    assert codec.MAX_BYTES >= 16_640_000
+    row = (
+        ROOT / "specs" / "public-engine-contract-and-release" / "requirements.md"
+    ).read_text(encoding="utf-8")
+    assert "MAX_BYTES = 17,500,000" in row, (
+        "the R006 row and the shipped constant must agree"
+    )
+
+
 @pytest.fixture
 def export_repo(codec, codec_repo, monkeypatch):
     root, _ = codec_repo

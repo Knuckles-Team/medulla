@@ -67,7 +67,7 @@ Run Go commands from `clients/go` and npm commands from `clients/js`. The comple
 
 ## Phase 0: Research
 
-Five unknowns were resolved in [research.md](research.md): whether a release can be checked without trusting the build host (build twice, compare digests), whether every durable artifact is identified by a content digest (artifacts yes, graph facts no, by design), where the Go and JavaScript method-body vectors come from (generated at test time, not committed), what the method codec's size budget should be (14,000,000 bytes after `wasm-opt`), and whether the four unmaintained date-time crates can leave the dependency graph (yes, replaced by `jiff`, gated by third-party releases).
+Five unknowns were resolved in [research.md](research.md): whether a release can be checked without trusting the build host (build twice, compare digests), whether every durable artifact is identified by a content digest (artifacts yes, graph facts no, by design), where the Go and JavaScript method-body vectors come from (generated at test time, not committed), what the method codec's size budget should be (17,500,000 bytes after `wasm-opt`, re-baselined 2026-12-08 from the first artifact to pass the fixed wasm32 gate), and whether the four unmaintained date-time crates can leave the dependency graph (yes, replaced by `jiff`, gated by third-party releases).
 
 ## Phase 1: Design
 

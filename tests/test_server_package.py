@@ -215,6 +215,16 @@ def test_release_compiles_the_server_once_per_platform_and_folds_those_bytes() -
     )
     upload = next(s for s in server["steps"] if "upload-artifact" in s.get("uses", ""))
     assert upload["with"]["name"] == "server-${{ matrix.name }}"
+    # The prebuilt analytical database library travels with the server
+    # (MEDULLA-CONTRACT-R066.3): the wheel fold-in step looks for it in
+    # dist-server-bin, so the upload must carry it beside the executable.
+    upload_paths = upload["with"]["path"].splitlines()
+    assert "dist-server-bin/medulla-server*" in upload_paths
+    assert any(
+        p.startswith("dist-server-bin/")
+        and p.split("/")[-1] in {"libduckdb.so", "libduckdb.dylib", "duckdb.dll"}
+        for p in upload_paths
+    ), "the server artifact must carry the prebuilt library it links"
     folds = [
         s for s in build["steps"] if s.get("uses") == "./.github/actions/folded-wheel"
     ]
