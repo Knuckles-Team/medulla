@@ -89,9 +89,11 @@ where
 /// Carry the engine clock of the task that calls this into `future`, which a caller spawns as a
 /// task of its own where no task-local is visible. The future reads the same
 /// [`authoritative_now_ms`] the spawning task reads.
-pub fn carry_engine_clock_future<F>(future: F) -> impl std::future::Future<Output = F::Output>
+pub fn carry_engine_clock_future<F>(
+    future: F,
+) -> impl std::future::Future<Output = F::Output> + Send + 'static
 where
-    F: std::future::Future,
+    F: std::future::Future + Send + 'static,
 {
     #[cfg(feature = "raft")]
     let replicated = REPLICATED_APPLY.try_with(|scope| *scope).ok();
@@ -99,30 +101,31 @@ where
     let offset_ms = ENGINE_CLOCK_OFFSET_MS.try_with(|offset| *offset).ok();
     #[cfg(any(test, feature = "test-support"))]
     let frozen_ms = ENGINE_CLOCK_FROZEN_MS.try_with(|frozen| *frozen).ok();
-    async move {
-        #[cfg(any(test, feature = "test-support"))]
-        let future = async move {
-            match offset_ms {
-                Some(offset) => ENGINE_CLOCK_OFFSET_MS.scope(offset, future).await,
-                None => future.await,
-            }
+    // The task-locals above are read when the caller is still the serving task; the scopes are
+    // built here and applied when the returned future is polled inside the task the caller
+    // spawns. An `async fn` would defer the reads to the first poll, in the spawned task, where
+    // no task-local is visible — the clock would not carry. Each boxed arm gives a scoped future
+    // and the plain future one type; where no engine-clock task-local exists the future is
+    // returned as it is.
+    #[cfg(any(test, feature = "test-support"))]
+    let future: std::pin::Pin<Box<dyn std::future::Future<Output = F::Output> + Send>> =
+        match offset_ms {
+            Some(offset) => Box::pin(ENGINE_CLOCK_OFFSET_MS.scope(offset, future)),
+            None => Box::pin(future),
         };
-        #[cfg(any(test, feature = "test-support"))]
-        let future = async move {
-            match frozen_ms {
-                Some(frozen) => ENGINE_CLOCK_FROZEN_MS.scope(frozen, future).await,
-                None => future.await,
-            }
+    #[cfg(any(test, feature = "test-support"))]
+    let future: std::pin::Pin<Box<dyn std::future::Future<Output = F::Output> + Send>> =
+        match frozen_ms {
+            Some(frozen) => Box::pin(ENGINE_CLOCK_FROZEN_MS.scope(frozen, future)),
+            None => future,
         };
-        #[cfg(feature = "raft")]
-        let future = async move {
-            match replicated {
-                Some(scope) => REPLICATED_APPLY.scope(scope, future).await,
-                None => future.await,
-            }
+    #[cfg(feature = "raft")]
+    let future: std::pin::Pin<Box<dyn std::future::Future<Output = F::Output> + Send>> =
+        match replicated {
+            Some(scope) => Box::pin(REPLICATED_APPLY.scope(scope, future)),
+            None => Box::pin(future),
         };
-        future.await
-    }
+    future
 }
 
 /// One authoritative clock for a replicated native command. Followers must not
