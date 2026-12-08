@@ -796,7 +796,7 @@ Each line binds one row to its proving test. A test marked planned does not exis
 - `MEDULLA-TYPED-PACKS-R715`: `tests/packs/test_schema_drift_served.py::test_breaking_delivery_is_quarantined`
 - `MEDULLA-TYPED-PACKS-R801`: `tests/typed_packs/test_glossary_served.py::test_import_scheme_bind_term_and_review_lifecycle` (planned)
 - `MEDULLA-TYPED-PACKS-R802`: `tests/typed_packs/test_stewardship_served.py::test_change_request_flow` (planned)
-- `MEDULLA-TYPED-PACKS-R803`: `crates/medulla-h-jobs/src/jobs/sensitive_scan_served_tests.rs::profile_job_proposes_claim_without_values`
+- `MEDULLA-TYPED-PACKS-R803`: `tests/data_plane/test_sensitive_scan_served.py::test_profile_job_proposes_claim_without_values`
 - `MEDULLA-TYPED-PACKS-R804`: `crates/medulla-h-admin/src/graph_schema/ontology_diff_tests.rs::import_reports_impact_and_opens_change_request`
 - `MEDULLA-TYPED-PACKS-R805`: `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/identity/data_product.rs::request_grants_access_after_steward_approval`
 - `MEDULLA-TYPED-PACKS-R106`: `tests/typed_packs/test_connector_catalog_served.py::test_catalog_search_finds_assets_with_owner_term_and_lineage`

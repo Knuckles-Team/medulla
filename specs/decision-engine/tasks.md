@@ -1056,3 +1056,10 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1047 MEDULLA-DECISION-ENGINE-R902 A committed decision emits one decision observer event
 - [ ] T1051 MEDULLA-DECISION-ENGINE-R805.15 Served write: an operator reviews a revision proposal
 - [ ] T1052 [US7] MEDULLA-DECISION-ENGINE-R817.1 Revision proposal rows carry their source runs, progress and metric keys
+- [ ] T1053 [US6] MEDULLA-DECISION-ENGINE-R031.101 An advisory paper admission answers a typed list of admitted papers.
+- [ ] T1054 [US7] MEDULLA-DECISION-ENGINE-R169.7 Serve the latest feedback continuation as a read.
+- [ ] T1055 [US6] MEDULLA-DECISION-ENGINE-R615.7 Read one stored write-back queue.
+- [ ] T1056 [US6] MEDULLA-DECISION-ENGINE-R038.4 A tool-action admission answers a typed verdict.
+- [ ] T1057 [US6] MEDULLA-DECISION-ENGINE-R038.5 A held-item admission answers a typed outcome.
+- [ ] T1058 [US9] MEDULLA-DECISION-ENGINE-R711.7 Case add, report and calibrate are ops of the `skill_eval` family; ablation and canary stay on their one route.
+- [ ] T1059 MEDULLA-DECISION-ENGINE-R901 Agent goals: a durable record, its iterations and one state machine; list, iterations, run, cancel.
