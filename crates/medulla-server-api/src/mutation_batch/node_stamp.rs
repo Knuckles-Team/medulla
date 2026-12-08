@@ -415,9 +415,15 @@ mod tests {
             medulla_graph_core::graph::GraphCore::from_snapshot(base.snapshot(), base.version())
                 .unwrap();
         staged.add_node("fresh".into(), blob(json!({"type": "Doc"})));
+        // The writer's OWN tenant and owner: a created node that names them keeps
+        // them (a foreign one is refused, as the test below verifies).
         staged.add_node(
             "named".into(),
-            blob(json!({"type": "Doc", "tenant": "acme", "_owner_id": "agent-1"})),
+            blob(json!({
+                "type": "Doc",
+                "tenant": "carrier-tenant:t1",
+                "_owner_id": "principal:sha256:abc",
+            })),
         );
         let base_ids: std::collections::HashSet<String> = base.node_ids().into_iter().collect();
         stamp_staged_nodes(
@@ -433,8 +439,8 @@ mod tests {
         assert_eq!(fresh[NODE_TENANT_PROPERTY], "carrier-tenant:t1");
         assert_eq!(fresh[RLS_OWNER_ID_KEY], "principal:sha256:abc");
         let named = props_of_core(&staged, "named");
-        assert_eq!(named[NODE_TENANT_PROPERTY], "acme");
-        assert_eq!(named[RLS_OWNER_ID_KEY], "agent-1");
+        assert_eq!(named[NODE_TENANT_PROPERTY], "carrier-tenant:t1");
+        assert_eq!(named[RLS_OWNER_ID_KEY], "principal:sha256:abc");
         let untouched = props_of_core(&staged, "base");
         assert!(!untouched.contains_key(NODE_TENANT_PROPERTY));
         assert!(!untouched.contains_key(RLS_OWNER_ID_KEY));
