@@ -1,6 +1,7 @@
 # MEDULLA-IDENTITY — Engine identity, mode and scope authority
 
 **Owner:** Medulla (native Rust) · Cross-repo IDs: Arbora (`ARBORA-IDENTITY-R014`, `ARBORA-IDENTITY-R019.3`, `ARBORA-IDENTITY-R026.2`, `ARBORA-IDENTITY-R029.6`, `ARBORA-IDENTITY-R651`, `ARBORA-IDENTITY-R652`).
+Part: eg.identity — Engine Identity and Scope
 
 ## Outcome and boundary
 
