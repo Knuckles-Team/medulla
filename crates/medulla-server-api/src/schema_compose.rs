@@ -1049,7 +1049,12 @@ ex:parent a owl:ReflexiveProperty .
         // corpus, and the catalog imports bpmn, content and downtime-work.
         // +3 (measured, 85 -> 88 on the integrated tree): the imports those module headers
         // declare.
-        assert_eq!(imports, 88);
+        // +1 (measured, 88 -> 89; MEDULLA-GEOSPATIAL-R001): the geospatial module joins the
+        // catalog's owl:imports list (5d9c686786) — the same event the triple re-pin above
+        // attributes; the edge composes as an import triple as well. This pin was set on
+        // c00d76a3cc and not re-measured after the geospatial rollup; the test itself only
+        // compiles under the shacl feature, which is why no CI leg caught it in between.
+        assert_eq!(imports, 89);
         // +20 (EH-408/409/410): infrastructure :BehaviourObservation,
         // :ConformanceViolation, :Deployment, :K8sService and :SwarmService,
         // 4 axioms each; +5: the :scheduledBy property. +24 (EH-410): the six feed
