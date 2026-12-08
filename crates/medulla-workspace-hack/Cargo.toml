@@ -38,7 +38,7 @@ cipher = { version = "0.4.4", default-features = false, features = ["zeroize"] }
 clap = { version = "4.6.7", features = ["derive", "env"] }
 clap_builder = { version = "4.6.7", default-features = false, features = ["color", "env", "help", "std", "suggestions", "usage"] }
 comfy-table = { version = "7.1.4" }
-const-oid = { version = "0.9.6", default-features = false, features = ["db", "std"] }
+const-oid = { version = "0.10.2", default-features = false, features = ["db"] }
 cranelift-bitset = { version = "0.135.11", default-features = false, features = ["enable-serde"] }
 crc32fast = { version = "1.5.2" }
 criterion = { version = "0.8.2" }
@@ -47,7 +47,7 @@ crypto-common-6f8ce4dd05d13bba = { package = "crypto-common", version = "0.2.2",
 crypto-common-c65f7effa3be6d31 = { package = "crypto-common", version = "0.1.7", default-features = false, features = ["getrandom", "std"] }
 ctutils = { version = "0.4.8", default-features = false, features = ["subtle"] }
 datafusion = { version = "54.1.0", default-features = false, features = ["nested_expressions", "sql"] }
-der = { version = "0.7.10", default-features = false, features = ["derive", "flagset", "oid", "std", "zeroize"] }
+der = { version = "0.8.2", default-features = false, features = ["derive", "flagset", "oid", "pem", "std"] }
 deranged = { version = "0.5.9", features = ["serde"] }
 digest-93f6ce9d446188ac = { package = "digest", version = "0.10.7", features = ["mac", "std"] }
 digest-a6292c17cd707f01 = { package = "digest", version = "0.11.3", features = ["alloc", "mac", "oid", "zeroize"] }
@@ -72,6 +72,7 @@ hashbrown-582f2526e08bb6a0 = { package = "hashbrown", version = "0.14.5", defaul
 hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17.1", features = ["serde"] }
 hashbrown-986da7b5efc2b80e = { package = "hashbrown", version = "0.16.1", features = ["rayon", "serde"] }
 hmac = { version = "0.13.0", default-features = false, features = ["zeroize"] }
+http = { version = "1.5.0" }
 httparse = { version = "1.10.1" }
 hybrid-array = { version = "0.4.15", default-features = false, features = ["alloc", "subtle", "zeroize"] }
 hyper = { version = "1.12.0", features = ["client", "http1", "http2"] }
@@ -121,12 +122,13 @@ reqwest = { version = "0.13.5", default-features = false, features = ["blocking"
 ring = { version = "0.17.14", features = ["std"] }
 rustc-hash = { version = "2.1.3" }
 rustix-dff4ba8e3ae991db = { package = "rustix", version = "1.1.6", features = ["fs", "process", "time"] }
-rustls = { version = "0.23.46", default-features = false, features = ["logging", "ring", "std", "tls12"] }
+rustls = { version = "0.23.46", default-features = false, features = ["logging", "prefer-post-quantum", "ring", "std", "tls12"] }
 rustls-pki-types = { version = "1.15.1", features = ["std"] }
+rustls-webpki = { version = "0.103.16", default-features = false, features = ["aws-lc-rs", "ring", "std"] }
 semver = { version = "1.0.28", features = ["serde"] }
 serde = { version = "1.0.229", features = ["alloc", "derive", "rc"] }
 serde_core = { version = "1.0.229", features = ["alloc", "rc"] }
-serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order"] }
 sha2-93f6ce9d446188ac = { package = "sha2", version = "0.10.9" }
 sha2-a6292c17cd707f01 = { package = "sha2", version = "0.11.1", features = ["zeroize"] }
 simd-adler32 = { version = "0.3.10", default-features = false, features = ["std"] }
@@ -134,14 +136,13 @@ simdutf8 = { version = "0.1.5" }
 slab = { version = "0.4.12" }
 smallvec = { version = "1.16.3", default-features = false, features = ["const_new", "serde", "union"] }
 spargebra = { version = "0.4.7", features = ["sparql-12"] }
-spki = { version = "0.7.3", default-features = false, features = ["std"] }
 sqlparser = { version = "0.62.0", features = ["visitor"] }
 stable_deref_trait = { version = "1.2.1" }
 strum = { version = "0.28.0", features = ["derive"] }
 subtle = { version = "2.6.1", default-features = false, features = ["const-generics", "i128"] }
 time = { version = "0.3.55", features = ["serde-well-known"] }
 tokio = { version = "1.53.3", features = ["full", "test-util"] }
-tokio-rustls = { version = "0.26.6", default-features = false, features = ["logging", "ring", "tls12"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws-lc-rs", "logging", "ring", "tls12"] }
 tokio-stream = { version = "0.1.19", features = ["fs", "sync"] }
 tokio-util = { version = "0.7.20", features = ["codec", "io"] }
 tracing = { version = "0.1.44", features = ["log"] }
@@ -151,6 +152,7 @@ typenum = { version = "1.20.1", default-features = false, features = ["const-gen
 uuid = { version = "1.28.0", features = ["js", "serde", "v4", "v7"] }
 wasmtime-internal-core = { version = "48.0.11", default-features = false, features = ["serde", "std"] }
 whoami = { version = "2.1.3" }
+x509-cert = { version = "0.3.1" }
 zerocopy = { version = "0.8.63", default-features = false, features = ["derive", "simd"] }
 zeroize = { version = "1.9.1", features = ["derive"] }
 zlib-rs = { version = "0.6.8", default-features = false, features = ["std"] }
@@ -185,7 +187,7 @@ clang-sys = { version = "1.9.1", default-features = false, features = ["clang_11
 clap = { version = "4.6.7", features = ["derive", "env"] }
 clap_builder = { version = "4.6.7", default-features = false, features = ["color", "env", "help", "std", "suggestions", "usage"] }
 comfy-table = { version = "7.1.4" }
-const-oid = { version = "0.9.6", default-features = false, features = ["db", "std"] }
+const-oid = { version = "0.10.2", default-features = false, features = ["db"] }
 cranelift-bitset = { version = "0.135.11", default-features = false, features = ["enable-serde"] }
 crc32fast = { version = "1.5.2" }
 criterion = { version = "0.8.2" }
@@ -194,7 +196,7 @@ crypto-common-6f8ce4dd05d13bba = { package = "crypto-common", version = "0.2.2",
 crypto-common-c65f7effa3be6d31 = { package = "crypto-common", version = "0.1.7", default-features = false, features = ["getrandom", "std"] }
 ctutils = { version = "0.4.8", default-features = false, features = ["subtle"] }
 datafusion = { version = "54.1.0", default-features = false, features = ["nested_expressions", "sql"] }
-der = { version = "0.7.10", default-features = false, features = ["derive", "flagset", "oid", "std", "zeroize"] }
+der = { version = "0.8.2", default-features = false, features = ["derive", "flagset", "oid", "pem", "std"] }
 deranged = { version = "0.5.9", features = ["serde"] }
 digest-93f6ce9d446188ac = { package = "digest", version = "0.10.7", features = ["mac", "std"] }
 digest-a6292c17cd707f01 = { package = "digest", version = "0.11.3", features = ["alloc", "mac", "oid", "zeroize"] }
@@ -219,6 +221,7 @@ hashbrown-582f2526e08bb6a0 = { package = "hashbrown", version = "0.14.5", defaul
 hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17.1", features = ["serde"] }
 hashbrown-986da7b5efc2b80e = { package = "hashbrown", version = "0.16.1", features = ["rayon", "serde"] }
 hmac = { version = "0.13.0", default-features = false, features = ["zeroize"] }
+http = { version = "1.5.0" }
 httparse = { version = "1.10.1" }
 hybrid-array = { version = "0.4.15", default-features = false, features = ["alloc", "subtle", "zeroize"] }
 hyper = { version = "1.12.0", features = ["client", "http1", "http2"] }
@@ -270,12 +273,13 @@ reqwest = { version = "0.13.5", default-features = false, features = ["blocking"
 ring = { version = "0.17.14", features = ["std"] }
 rustc-hash = { version = "2.1.3" }
 rustix-dff4ba8e3ae991db = { package = "rustix", version = "1.1.6", features = ["fs", "process", "time"] }
-rustls = { version = "0.23.46", default-features = false, features = ["logging", "ring", "std", "tls12"] }
+rustls = { version = "0.23.46", default-features = false, features = ["logging", "prefer-post-quantum", "ring", "std", "tls12"] }
 rustls-pki-types = { version = "1.15.1", features = ["std"] }
+rustls-webpki = { version = "0.103.16", default-features = false, features = ["aws-lc-rs", "ring", "std"] }
 semver = { version = "1.0.28", features = ["serde"] }
 serde = { version = "1.0.229", features = ["alloc", "derive", "rc"] }
 serde_core = { version = "1.0.229", features = ["alloc", "rc"] }
-serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order"] }
 sha2-93f6ce9d446188ac = { package = "sha2", version = "0.10.9" }
 sha2-a6292c17cd707f01 = { package = "sha2", version = "0.11.1", features = ["zeroize"] }
 simd-adler32 = { version = "0.3.10", default-features = false, features = ["std"] }
@@ -283,7 +287,6 @@ simdutf8 = { version = "0.1.5" }
 slab = { version = "0.4.12" }
 smallvec = { version = "1.16.3", default-features = false, features = ["const_new", "serde", "union"] }
 spargebra = { version = "0.4.7", features = ["sparql-12"] }
-spki = { version = "0.7.3", default-features = false, features = ["std"] }
 sqlparser = { version = "0.62.0", features = ["visitor"] }
 stable_deref_trait = { version = "1.2.1" }
 strum = { version = "0.28.0", features = ["derive"] }
@@ -292,7 +295,7 @@ syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3.0.9", features = ["extra-
 syn-f595c2ba2a3f28df = { package = "syn", version = "2.0.119", features = ["extra-traits", "full", "visit", "visit-mut"] }
 time = { version = "0.3.55", features = ["serde-well-known"] }
 tokio = { version = "1.53.3", features = ["full", "test-util"] }
-tokio-rustls = { version = "0.26.6", default-features = false, features = ["logging", "ring", "tls12"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws-lc-rs", "logging", "ring", "tls12"] }
 tokio-stream = { version = "0.1.19", features = ["fs", "sync"] }
 tokio-util = { version = "0.7.20", features = ["codec", "io"] }
 tracing = { version = "0.1.44", features = ["log"] }
@@ -302,6 +305,7 @@ typenum = { version = "1.20.1", default-features = false, features = ["const-gen
 uuid = { version = "1.28.0", features = ["js", "serde", "v4", "v7"] }
 wasmtime-internal-core = { version = "48.0.11", default-features = false, features = ["serde", "std"] }
 whoami = { version = "2.1.3" }
+x509-cert = { version = "0.3.1" }
 zerocopy = { version = "0.8.63", default-features = false, features = ["derive", "simd"] }
 zeroize = { version = "1.9.1", features = ["derive"] }
 zlib-rs = { version = "0.6.8", default-features = false, features = ["std"] }
@@ -317,7 +321,6 @@ libc = { version = "0.2.191", default-features = false, features = ["extra_trait
 linux-raw-sys = { version = "0.12.1", default-features = false, features = ["auxvec", "elf", "errno", "general", "ioctl", "no_std", "prctl"] }
 rustix-d585fab2519d2d1 = { package = "rustix", version = "0.38.44", default-features = false, features = ["fs", "std", "stdio", "termios"] }
 rustix-dff4ba8e3ae991db = { package = "rustix", version = "1.1.6", default-features = false, features = ["mm", "param"] }
-rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 signal-hook = { version = "0.4.5" }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
@@ -330,7 +333,6 @@ libc = { version = "0.2.191", default-features = false, features = ["extra_trait
 linux-raw-sys = { version = "0.12.1", default-features = false, features = ["auxvec", "elf", "errno", "general", "ioctl", "no_std", "prctl"] }
 rustix-d585fab2519d2d1 = { package = "rustix", version = "0.38.44", default-features = false, features = ["fs", "std", "stdio", "termios"] }
 rustix-dff4ba8e3ae991db = { package = "rustix", version = "1.1.6", default-features = false, features = ["mm", "param"] }
-rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 signal-hook = { version = "0.4.5" }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
@@ -343,7 +345,6 @@ libc = { version = "0.2.191", default-features = false, features = ["extra_trait
 linux-raw-sys = { version = "0.12.1", default-features = false, features = ["auxvec", "elf", "errno", "general", "ioctl", "no_std", "prctl"] }
 rustix-d585fab2519d2d1 = { package = "rustix", version = "0.38.44", default-features = false, features = ["fs", "std", "stdio", "termios"] }
 rustix-dff4ba8e3ae991db = { package = "rustix", version = "1.1.6", default-features = false, features = ["mm", "param"] }
-rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 signal-hook = { version = "0.4.5" }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
@@ -356,7 +357,6 @@ libc = { version = "0.2.191", default-features = false, features = ["extra_trait
 linux-raw-sys = { version = "0.12.1", default-features = false, features = ["auxvec", "elf", "errno", "general", "ioctl", "no_std", "prctl"] }
 rustix-d585fab2519d2d1 = { package = "rustix", version = "0.38.44", default-features = false, features = ["fs", "std", "stdio", "termios"] }
 rustix-dff4ba8e3ae991db = { package = "rustix", version = "1.1.6", default-features = false, features = ["mm", "param"] }
-rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 signal-hook = { version = "0.4.5" }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
@@ -371,7 +371,6 @@ nix = { version = "0.31.3", default-features = false, features = ["fs"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFArray", "CFBase", "CFData", "CFDictionary", "CFError", "CFPlugInCOM", "CFRunLoop", "CFString", "CFURL", "CFUUID", "std"] }
 rustix-d585fab2519d2d1 = { package = "rustix", version = "0.38.44", default-features = false, features = ["fs", "std", "stdio", "termios"] }
 rustix-dff4ba8e3ae991db = { package = "rustix", version = "1.1.6", default-features = false, features = ["mm", "param"] }
-rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 signal-hook = { version = "0.4.5" }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
@@ -386,7 +385,6 @@ nix = { version = "0.31.3", default-features = false, features = ["fs"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFArray", "CFBase", "CFData", "CFDictionary", "CFError", "CFPlugInCOM", "CFRunLoop", "CFString", "CFURL", "CFUUID", "std"] }
 rustix-d585fab2519d2d1 = { package = "rustix", version = "0.38.44", default-features = false, features = ["fs", "std", "stdio", "termios"] }
 rustix-dff4ba8e3ae991db = { package = "rustix", version = "1.1.6", default-features = false, features = ["mm", "param"] }
-rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 signal-hook = { version = "0.4.5" }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
@@ -401,7 +399,6 @@ nix = { version = "0.31.3", default-features = false, features = ["fs"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFArray", "CFBase", "CFData", "CFDictionary", "CFError", "CFPlugInCOM", "CFRunLoop", "CFString", "CFURL", "CFUUID", "std"] }
 rustix-d585fab2519d2d1 = { package = "rustix", version = "0.38.44", default-features = false, features = ["fs", "std", "stdio", "termios"] }
 rustix-dff4ba8e3ae991db = { package = "rustix", version = "1.1.6", default-features = false, features = ["mm", "param"] }
-rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 signal-hook = { version = "0.4.5" }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
@@ -416,7 +413,6 @@ nix = { version = "0.31.3", default-features = false, features = ["fs"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFArray", "CFBase", "CFData", "CFDictionary", "CFError", "CFPlugInCOM", "CFRunLoop", "CFString", "CFURL", "CFUUID", "std"] }
 rustix-d585fab2519d2d1 = { package = "rustix", version = "0.38.44", default-features = false, features = ["fs", "std", "stdio", "termios"] }
 rustix-dff4ba8e3ae991db = { package = "rustix", version = "1.1.6", default-features = false, features = ["mm", "param"] }
-rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 signal-hook = { version = "0.4.5" }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
@@ -426,7 +422,6 @@ errno = { version = "0.3.14" }
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
 hyper-rustls = { version = "0.27.10", default-features = false, features = ["http1", "http2", "tls12"] }
 hyper-util = { version = "0.1.21", features = ["client-legacy", "client-proxy", "http1", "http2"] }
-rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
 winapi = { version = "0.3.9", default-features = false, features = ["cfg", "consoleapi", "evntrace", "handleapi", "impl-default", "in6addr", "inaddr", "iphlpapi", "iptypes", "minwinbase", "netioapi", "ntdef", "ntsecapi", "processenv", "synchapi", "sysinfoapi", "winbase", "windef", "winerror", "winioctl", "winuser", "ws2def", "ws2ipdef"] }
@@ -438,7 +433,6 @@ errno = { version = "0.3.14" }
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
 hyper-rustls = { version = "0.27.10", default-features = false, features = ["http1", "http2", "tls12"] }
 hyper-util = { version = "0.1.21", features = ["client-legacy", "client-proxy", "http1", "http2"] }
-rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
 winapi = { version = "0.3.9", default-features = false, features = ["cfg", "consoleapi", "evntrace", "handleapi", "impl-default", "in6addr", "inaddr", "iphlpapi", "iptypes", "minwinbase", "netioapi", "ntdef", "ntsecapi", "processenv", "synchapi", "sysinfoapi", "winbase", "windef", "winerror", "winioctl", "winuser", "ws2def", "ws2ipdef"] }
@@ -450,7 +444,6 @@ errno = { version = "0.3.14" }
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
 hyper-rustls = { version = "0.27.10", default-features = false, features = ["http1", "http2", "tls12"] }
 hyper-util = { version = "0.1.21", features = ["client-legacy", "client-proxy", "http1", "http2"] }
-rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
 winapi = { version = "0.3.9", default-features = false, features = ["cfg", "consoleapi", "evntrace", "handleapi", "impl-default", "in6addr", "inaddr", "iphlpapi", "iptypes", "minwinbase", "netioapi", "ntdef", "ntsecapi", "processenv", "synchapi", "sysinfoapi", "winbase", "windef", "winerror", "winioctl", "winuser", "ws2def", "ws2ipdef"] }
@@ -463,7 +456,6 @@ errno = { version = "0.3.14" }
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
 hyper-rustls = { version = "0.27.10", default-features = false, features = ["http1", "http2", "tls12"] }
 hyper-util = { version = "0.1.21", features = ["client-legacy", "client-proxy", "http1", "http2"] }
-rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
 winapi = { version = "0.3.9", default-features = false, features = ["cfg", "consoleapi", "evntrace", "handleapi", "impl-default", "in6addr", "inaddr", "iphlpapi", "iptypes", "minwinbase", "netioapi", "ntdef", "ntsecapi", "processenv", "synchapi", "sysinfoapi", "winbase", "windef", "winerror", "winioctl", "winuser", "ws2def", "ws2ipdef"] }

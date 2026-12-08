@@ -1412,6 +1412,51 @@ impl JobStore {
         Ok(job)
     }
 
+    /// End a job failed under a verdict no retry can change, fenced on the same lease
+    /// (MEDULLA-IDENTITY-R761.1). A revoked or narrowed job authority is a fact about the
+    /// originator's identity, not a transient execution fault: unlike
+    /// [`Self::fail_attempt_fenced`], the job ends [`JobState::Failed`] at once and never
+    /// enters backoff.
+    pub fn fail_terminal_fenced(
+        &self,
+        job_id: &str,
+        worker_ref: &str,
+        epoch: u64,
+        reason: impl Into<String>,
+        now_ms: i64,
+    ) -> Result<AnalyticsJob> {
+        let expected_version = self.live_version()?;
+        let write = self.mutations.open_write(&self.owner).map_err(redb_err)?;
+        let mut job = read_job_in_wtx(&write, job_id)?;
+        require_lease(&job, worker_ref, epoch, now_ms)?;
+        let checkpoint = match &job.state {
+            JobState::Running { checkpoint, .. } | JobState::Publishing { checkpoint, .. } => {
+                checkpoint.clone()
+            }
+            _ => return Err(invalid_transition(&job, "failed attempts require Running")),
+        };
+        let facts = JobFacts {
+            lease_owner_matches: true,
+            // A terminal verdict spends the job's last attempt: it ends failed, never Backoff.
+            attempts_below_max: false,
+            ..job.state.facts()
+        };
+        job.transition(
+            JobEvent::Fail,
+            &facts,
+            now_ms,
+            JobState::Failed {
+                reason: reason.into(),
+                checkpoint: Some(checkpoint),
+            },
+        )?;
+        job.updated_at_ms = now_ms;
+        let (batch, _next_version) =
+            write_job_transition(self, &write, &job, expected_version, None)?;
+        self.mutations.commit(write, &batch).map_err(redb_err)?;
+        Ok(job)
+    }
+
     /// Finalize cooperative cancellation with lease fencing.
     pub fn mark_cancelled_fenced(
         &self,

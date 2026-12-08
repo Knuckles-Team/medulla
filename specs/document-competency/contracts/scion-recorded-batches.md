@@ -17,7 +17,7 @@ The replay uses the engine codes of the replayed method: `EXTRACTION_PROVENANCE_
 
 ## Authoritative types
 
-`FactBatch`, `ExtractionProvenance` and `DerivedFragmentBatch` in `crates/medulla-ingestion-types/src/extracted_fact.rs` and `crates/medulla-source-types/src/source_ingestion/batch_kind.rs`. `PortableSchema` in the SDK module `scion_sdk/ontology/interchange.py` (planned).
+`FactBatch`, `ExtractionProvenance` and `DerivedFragmentBatch` in `crates/medulla-ingestion-types/src/extracted_fact.rs` and `crates/medulla-source-types-machine/src/source_ingestion/batch_kind.rs`. `PortableSchema` in the SDK module `scion_sdk/ontology/interchange.py` (planned).
 
 ## Test vectors
 

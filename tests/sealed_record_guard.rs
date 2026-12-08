@@ -252,11 +252,13 @@ async fn retirement_is_the_owning_op_and_leaves_an_audited_tombstone() {
 }
 
 /// Expiry is the same op, issued by the engine from the configured policy: the
-/// record is retired at its expiry instant, attributed to the retention actor, and
-/// a second sweep has nothing left to do.
+/// record is retired at its expiry instant, attributed to the operator that
+/// installed the policy (MEDULLA-PLACEMENT-R790.3, the Sealed-record-expiry
+/// row — never to a standing service actor), and a second sweep has nothing
+/// left to do. A secured sweep whose install names no operator retires nothing.
 #[tokio::test]
 async fn retention_policy_expires_records_through_the_owning_op() {
-    use medulla_server::sealed_retention::{expire_sealed_records, parse_policy, RETENTION_ACTOR};
+    use medulla_server::sealed_retention::{expire_sealed_records_with_installer, parse_policy};
 
     let mut served = Served::new();
     let mut young = snapshot("{}");
@@ -269,16 +271,53 @@ async fn retention_policy_expires_records_through_the_owning_op() {
     }
     let policy = parse_policy("AnalysisSnapshot=500").unwrap();
     assert_eq!(
-        expire_sealed_records(&served.state, &policy, 5_000).await,
+        expire_sealed_records_with_installer(
+            &served.state,
+            &policy,
+            5_000,
+            Some("operator:install")
+        )
+        .await,
         1
     );
     let tombstone = served.props("old").await.expect("tombstone");
     assert_eq!(tombstone["type"], "SealedRecordTombstone");
-    assert_eq!(tombstone["retired_by"], RETENTION_ACTOR);
+    assert_eq!(
+        tombstone["retired_by"],
+        medulla_server_api::batch_compile::principal_fingerprint("operator:install")
+            .expect("the installer fingerprints"),
+        "the tombstone names the installing operator, never a service actor"
+    );
     assert_eq!(tombstone["retired_at_ms"], 1_500);
     assert_eq!(served.props("young").await, Some(young));
     assert_eq!(
-        expire_sealed_records(&served.state, &policy, 5_000).await,
+        expire_sealed_records_with_installer(
+            &served.state,
+            &policy,
+            5_000,
+            Some("operator:install")
+        )
+        .await,
         0
+    );
+    // A second expired record proves the refusal: a secured sweep whose install
+    // names no operator retires nothing at all, instead of falling back to a
+    // standing identity.
+    let mut later = snapshot("{\"later\":1}");
+    later["sealedAtMs"] = json!(2_000);
+    let response = served.send(add_node("later", later)).await;
+    assert!(response.error.is_none(), "later: {:?}", response.error);
+    assert_eq!(
+        expire_sealed_records_with_installer(&served.state, &policy, 5_000, None).await,
+        0,
+        "the installer-less sweep refuses"
+    );
+    assert_eq!(
+        served
+            .props("later")
+            .await
+            .map(|row| row["type"].as_str().unwrap_or_default().to_string()),
+        Some("AnalysisSnapshot".to_string()),
+        "the refused sweep left the record in place"
     );
 }

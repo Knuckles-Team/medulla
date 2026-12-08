@@ -95,7 +95,6 @@ use medulla_protocol_types::protocol::Request;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_auth::auth::build_shared_test_request;
 use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
-#[cfg(feature = "tsdb")]
 const TEST_AGENT: &str = "unit-test-agent";
 
 fn current_request(secret: &str, id: u64, graph: &str, method: Method) -> Request {
@@ -1050,6 +1049,16 @@ async fn encryption_required_off_and_warn_still_open_without_a_key() {
 /// backend: stage nodes/edge in a txn, commit through the full dispatch path
 /// (which commits its MutationBatch durably), drop, then
 /// reload via redb-only → the committed graph is recovered.
+///
+/// Gated on `security` like every other at-rest test in this file: the commit
+/// path seals its recovery plan, and `seal_txn_recovery_plan` fail-closes
+/// (ENGINE_UNAVAILABLE) in a redb-only build without the at-rest cipher, by
+/// design. A successful durable commit — and therefore this test, which
+/// provisions its at-rest key under `#[cfg(feature = "security")]` — is only
+/// meaningful in a security-enabled build. The required-runtime entry
+/// (`--features redb`) still selects the rest of this module, so no
+/// zero-selection refusal; the guarantee stays verified in security builds.
+#[cfg(feature = "security")]
 #[tokio::test(flavor = "multi_thread")]
 async fn txn_commit_persists_to_redb() {
     use medulla_protocol_types_result_contract::support_04::ResultPayload;

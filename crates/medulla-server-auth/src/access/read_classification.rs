@@ -413,6 +413,10 @@ pub(super) const REASON_ADMIN_ONLY_CEP: &str =
 // `core`/`state`/`GraphView` at all.
 pub(super) const REASON_EPISTEMIC_CAUSAL_PURE_COMPUTE: &str =
     "src/server/handlers/query.rs's causal_estimate_wire/causal_counterfactual_wire (Method::CausalEstimate/CausalCounterfactual) build an ephemeral medulla_epistemic::CausalGraph purely from the REQUEST's own variables/do_values/actual fields -- these two handler arms never call core.analysis_snapshot() or reference state/core/GraphView at all (confirmed by reading each arm and its wire fn body), so there is no tenant-owned graph row in play to RLS-scope; the same posture as REASON_PURE_COMPUTE's finance/datascience primitives, just epistemic-causal's own request-scoped SCM inputs instead";
+// MEDULLA-LEAN-JUSTIFICATION-R002/R003: JustifyClaim joins the pure-compute
+// bucket, traced to its handler arm.
+pub(super) const REASON_LEAN_JUSTIFICATION_PURE_COMPUTE: &str =
+    "crates/medulla-h-sparql/src/rdf/justification.rs's handle_justify_claim (Method::JustifyClaim) dispatches only the REQUEST's own claim_id/content fields through medulla_prover::dispatch to the out-of-band prover backend and reads exactly one scalar from the engine -- GraphCore::version(), the OCC write-version the read paths already bind scopes to (uql_statement.rs, dispatch.rs) -- as the proof's serving generation; it never calls core.analysis_snapshot(), never constructs a GraphView and reads no node/edge rows, so there is no tenant-owned row in play to RLS-scope (confirmed by reading the arm and the handler body)";
 // t1-grounding-0802 follow-up audit: `ClusterMembers` was added (ADR-1/W1.1
 // engine-authoritative cluster-topology discovery) without a classification here.
 // Auth-unification wave 1 (Workstream C): `GetIdentity` is the identity READ-BACK that
@@ -861,6 +865,8 @@ pub(super) const NON_ROW_SCOPED: &[(&str, &str)] = &[
     ("CausalCounterfactual", REASON_EPISTEMIC_CAUSAL_PURE_COMPUTE),
     ("CausalEstimate", REASON_EPISTEMIC_CAUSAL_PURE_COMPUTE),
     ("CausalVerify", REASON_EPISTEMIC_CAUSAL_PURE_COMPUTE),
+    // REASON_LEAN_JUSTIFICATION_PURE_COMPUTE
+    ("JustifyClaim", REASON_LEAN_JUSTIFICATION_PURE_COMPUTE),
     // REASON_NATIVE_RESERVATION_READ
     ("QueryWorkItemReservation", REASON_NATIVE_RESERVATION_READ),
     ("ResourceReservationStatus", REASON_NATIVE_RESERVATION_READ),

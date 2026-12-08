@@ -460,6 +460,7 @@ async fn five_modality_in_txn_ryow_then_commit_eg390() {
             Method::TxnUnifiedQuery {
                 txn_id: txn.clone(),
                 plan: ts_plan,
+                latency_class: Default::default(),
             },
         ),
     ))
@@ -491,6 +492,7 @@ async fn five_modality_in_txn_ryow_then_commit_eg390() {
             Method::TxnUnifiedQuery {
                 txn_id: txn.clone(),
                 plan: reason_plan,
+                latency_class: Default::default(),
             },
         ),
     ))
@@ -1070,7 +1072,16 @@ async fn rls_per_agent_fused_reason_rank_overlay_eg391() {
         async move {
             let r = Box::pin(dispatch(
                 &state,
-                req_as(id, agent, Method::TxnUnifiedQuery { txn_id: txn, plan }),
+                req_as(
+                    id,
+                    agent,
+                    Method::TxnUnifiedQuery {
+                        txn_id: txn,
+                        plan,
+                        // Live reasoning is not interactive-class (MEDULLA-FEDERATED-QUERY-R731).
+                        latency_class: medulla_query_types::wire::LatencyClass::Analytical,
+                    },
+                ),
             ))
             .await;
             let mut ids = unified_ids(&r);

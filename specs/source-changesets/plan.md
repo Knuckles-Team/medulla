@@ -53,7 +53,7 @@ benches/source_symbol_edit.rs                         new: nightly bench
 
 ## Phase 0: Research
 
-none
+See [research.md](research.md) for the gate engine, embedding freshness and release decisions of R006.1, R006.2, R015 and R016.
 
 ## Phase 1: Design
 
@@ -155,6 +155,20 @@ no parser.
 Trailers become typed fields on the changeset. The git bridge of R010 maps them to and from the
 commit message trailers. MEDULLA-SDLC reads the typed fields, never the message text.
 
+### Amendments
+
+#### 2026-12-05: gates, embeddings and releases inside the engine
+
+- New rows `MEDULLA-SCM-R006.1`, `R006.2`, `R015` with `.1` to `.9`, and `R016` with `.1` to `.3`. They extend this spec rather than open a new one, because the changeset log, the verdict record (R008), bisect and revert (R009) and the git bridge (R014) already live here. Decisions and the order of work are in research.md.
+
+#### 2026-11-20: build-lane gaps resolved
+
+- `MEDULLA-SCM-R005.3` is retired. Reason: ancestry and merge base are owned by MEDULLA-BRANCH-MERGE-R003, and a second `merge_base` would be a parallel route.
+- `MEDULLA-SCM-R005`, `R005.1` and `R005.2`: the history indexes are `hist:` rows of the branch registry table. They commit in the `append_with` transaction of the changeset payload, so the index never lags the chain. A version mismatch rebuilds on the next accept, and a stale read refuses `HISTORY_INDEX_STALE`. Blame reuses the line diff of `line_merge.rs`.
+- `MEDULLA-SCM-R007`: path grants are `grant:` rows of the branch registry, so the source-control store holds them and no graph node or second store does. Reads check the grants in the same snapshot as the chain. Default deny holds, and three served tests now provision a root grant first. A grant with both bits false is a stored explicit deny, not a deletion. Grants are replaced, never deleted, so a longer deny under an allowed prefix refuses reads and writes. `ReadPathHistory`, `ReadBlame` and `GitExportPack` call the same `check` in their own rows. The digest-addressed blob methods stay owner-scoped and are outside the path check. `MEDULLA-SCM-R014` now refuses with `PATH_READ_DENIED`, not a second code.
+- `MEDULLA-SCM-R012`: a changeset is a branch registry record, and `accept` writes no graph edge. The graph node `commit:<changeset id>` and its `producedBy` edge are derived by MEDULLA-SDLC-R001.2 and R001.3. The run node must live in the repository graph.
+- `MEDULLA-SCM-R008`: the verdict write adds the `judges` edge of MEDULLA-SDLC-R012.7 to `commit:<changeset>`.
+
 ## Phase 2: Task approach
 
 `tasks.md` has one task per leaf row. Order: blob store and record (R001, R002), acceptance (R003), tree and history (R004, R005), re-index and access (R006, R007), verdicts and bisect (R008, R009), git (R010, R014), provenance (R012), symbol edits (R013), then the simulation (R011). Rows on different files run in parallel.
@@ -185,12 +199,4 @@ none
 - Git bridge export: `MEDULLA-SCM-R014` provides, `ARBORA-OPS-R851` consumes. Contract: [arbora-git-export.md](contracts/arbora-git-export.md).
 - Run provenance: `MEDULLA-SCM-R012` provides, `MERISTEM-SCM-R001` consumes. Contract: [harness-run-provenance.md](contracts/harness-run-provenance.md).
 
-## Amendments
-
-### 2026-11-20: build-lane gaps resolved
-
-- `MEDULLA-SCM-R005.3` is retired. Reason: ancestry and merge base are owned by MEDULLA-BRANCH-MERGE-R003, and a second `merge_base` would be a parallel route.
-- `MEDULLA-SCM-R005`, `R005.1` and `R005.2`: the history indexes are `hist:` rows of the branch registry table. They commit in the `append_with` transaction of the changeset payload, so the index never lags the chain. A version mismatch rebuilds on the next accept, and a stale read refuses `HISTORY_INDEX_STALE`. Blame reuses the line diff of `line_merge.rs`.
-- `MEDULLA-SCM-R007`: path grants are `grant:` rows of the branch registry, so the source-control store holds them and no graph node or second store does. Reads check the grants in the same snapshot as the chain. Default deny holds, and three served tests now provision a root grant first. A grant with both bits false is a stored explicit deny, not a deletion. Grants are replaced, never deleted, so a longer deny under an allowed prefix refuses reads and writes. `ReadPathHistory`, `ReadBlame` and `GitExportPack` call the same `check` in their own rows. The digest-addressed blob methods stay owner-scoped and are outside the path check. `MEDULLA-SCM-R014` now refuses with `PATH_READ_DENIED`, not a second code.
-- `MEDULLA-SCM-R012`: a changeset is a branch registry record, and `accept` writes no graph edge. The graph node `commit:<changeset id>` and its `producedBy` edge are derived by MEDULLA-SDLC-R001.2 and R001.3. The run node must live in the repository graph.
-- `MEDULLA-SCM-R008`: the verdict write adds the `judges` edge of MEDULLA-SDLC-R012.7 to `commit:<changeset>`.
+- Gate catalog (contract: [gate-catalog.md](contracts/gate-catalog.md)): `MEDULLA-SCM-R015.1` consumes the gate catalog a `PIPE` row owns; `ARBORA` serves gate status over the door; `MERISTEM` runs `Tool` gates in its sandbox (R015.7). The owner rows are listed in research.md and are filed in their repositories before R015 builds.

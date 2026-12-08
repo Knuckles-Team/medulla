@@ -77,7 +77,7 @@ This file lists the entities that the ingest worker rows add. Each is a typed Ru
 - `StructuredChunk{ordinal, text, span, kind: ChunkKind, context: Vec<ChunkContext>}` and `BlockKind` on `Fragment`: `crates/medulla-document/src/structured.rs` and `fragment.rs` (MEDULLA-INGEST-WORKER-R920.1).
 - `AdmissionMode{Grounded, Ontology}`, `ExtractionProvenance`, `RejectReason` and the `RejectedCandidate` node: `crates/medulla-ingestion-types/src/extracted_fact.rs` (MEDULLA-INGEST-WORKER-R921.1).
 - `FactProvenance` node `fact_provenance:<digest>`: one per admitted triple, linked to each claim's atom (MEDULLA-INGEST-WORKER-R921.4).
-- `VisualUnit`, `DerivedFragmentBatch`, `DerivedFragment`, `ModelProvenance`: `crates/medulla-document/src/fragment.rs` and `crates/medulla-source-types/src/source_ingestion/batch_kind.rs` (MEDULLA-INGEST-WORKER-R922.1).
+- `VisualUnit`, `DerivedFragmentBatch`, `DerivedFragment`, `ModelProvenance`: `crates/medulla-document/src/fragment.rs` and `crates/medulla-source-types-machine/src/source_ingestion/batch_kind.rs` (MEDULLA-INGEST-WORKER-R922.1).
 - `DocumentSetScope`, `DocumentRef`, `DrainStage`, `FailedDocument`: `crates/medulla-ingestion-types/src/ingest_drain.rs` (MEDULLA-INGEST-WORKER-R605.7, R605.8).
 - `OntologySample`, `SampleScope`, `SampleStratum`, `SampleUnit`: `crates/medulla-ingestion-types/src/ontology_sample.rs` (MEDULLA-INGEST-WORKER-R002.11). `ProposalEdit` and `ProposalRevision`: `crates/medulla-ingestion-types/src/ontology_proposal.rs` (R002.12). `CompetencyQuestion`, `CqExpect` and `CqVerdict`: `crates/medulla-ingestion-types/src/competency_check.rs` (R002.13).
 

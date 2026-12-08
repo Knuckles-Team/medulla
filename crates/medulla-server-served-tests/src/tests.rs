@@ -1,7 +1,9 @@
 //! Served-chain tests: they drive the real dispatch through state builders from the crate root.
 
-use medulla_server::*;
+#[cfg(feature = "query")]
+use medulla_server::decode_uql_ids;
 use medulla_server_api::state::ServerState;
+#[cfg(feature = "streaming")]
 use medulla_server_cdc::cdc::CdcStateExt;
 #[cfg(feature = "federation")]
 use medulla_server_ops::api::query_txn::ForeignStateExt;
@@ -14,6 +16,7 @@ use medulla_protocol_types::protocol::Request;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
+#[cfg(feature = "query")]
 use medulla_query_types::wire::{Op, Pred};
 use medulla_server_api::compute::weight_semantic_results;
 use std::sync::Arc;

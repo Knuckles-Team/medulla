@@ -1,8 +1,10 @@
 //! Promotion of the planner's challenger cost head on shadow evidence
 //! (MEDULLA-FEDERATED-QUERY-R732.5).
 //!
-//! A downtime job runs as the engine's own service principal ([`PLANNER_ACTOR`]) holding
-//! exactly the scopes the policy-evolution path checks ([`PLANNER_SCOPES`]). It judges the
+//! A downtime job runs as the principal that enabled the planner policy evolution — the
+//! originator the classification table names — under the authority record captured for it,
+//! holding exactly the policy-evolution scopes of [`PLANNER_SCOPES`] (MEDULLA-PLACEMENT-R790.3).
+//! It judges the
 //! challenger on the shadow comparisons the served path recorded, publishes both cost-head
 //! revisions as `PlannerCostHead` component revisions, writes one `PolicyEvaluation` of the
 //! `planner` knob set into the commons graph, and only on a passing verdict asks `Decide`
@@ -74,20 +76,14 @@ pub const PLANNER_ACTOR: &str = "engine:planner-evolution";
 /// The evaluator identity every planner evaluation names.
 pub const PLANNER_EVALUATOR: &str = "engine:planner-evolution";
 
-/// Exactly the scopes the promotion path checks, one per step: `Decide` (`query:decide`),
-/// committing the `Promotion` record (`agent:decision-write`), moving the champion pointer
-/// (`admin:decision-head`), writing the `PolicyEvaluation`
+/// Exactly the scopes the promotion path checks, one per step, from the one source the
+/// classification table's Planner-promotion row reads (`medulla-jobs` actor_authority):
+/// `Decide` (`query:decide`), committing the `Promotion` record (`agent:decision-write`),
+/// moving the champion pointer (`admin:decision-head`), writing the `PolicyEvaluation`
 /// (`admin:policy-evaluation-write`), publishing the `PlannerCostHead` revisions
 /// (`admin:decision-policy`) and publishing the one `FeatureSchema` pin `Decide` requires
 /// (`admin:decision-catalog`).
-pub const PLANNER_SCOPES: [&str; 6] = [
-    "query:decide",
-    "agent:decision-write",
-    "admin:decision-head",
-    "admin:policy-evaluation-write",
-    "admin:decision-policy",
-    "admin:decision-catalog",
-];
+pub const PLANNER_SCOPES: &[&str] = medulla_jobs::actor_authority::PLANNER_PROMOTION_SCOPES;
 
 /// The graph the evaluation, the decision and the champion pointer are engine-wide in.
 pub const PLANNER_GRAPH: &str = "__commons__";
@@ -258,37 +254,44 @@ fn revision_ref(revision: &CostHeadRevision) -> String {
 /// Distinguishes the calls of one run.
 static CALLS: AtomicU64 = AtomicU64::new(0);
 
-/// The engine's own service context for one call; its key names the call.
-fn service_context(
+/// The context one served call runs under: the originator's captured record — the
+/// principal that enabled the planner policy evolution, the row's originator, captured
+/// from the downtime job that runs the evolution — minted the way the job runner mints
+/// a job's context (MEDULLA-PLACEMENT-R790.3). No fixed service actor is minted.
+fn originator_context(
     anonymous: bool,
-    server: &medulla_server_api_knob_config::server_context::ServerContext,
+    originator: &str,
+    tenant: &str,
     key: String,
 ) -> Result<VerifiedRequestContext, String> {
     if anonymous {
         return Ok(VerifiedRequestContext::anonymous_local(Some(key)));
     }
-    let service = VerifiedRequestContext::authenticated_fixed_service_actor(
-        server,
+    let authority = medulla_jobs::actor_authority::actor_authority(
+        originator,
+        tenant,
+        medulla_jobs::actor_authority::PLANNER_PROMOTION_SCOPES,
+    )
+    .map_err(|error| format!("the planner authority was not captured: {error:?}"))?;
+    // The captured context carries its own per-call key: the runner's mint gives every
+    // call a fresh nonce, so the keyed caller never replays another call's operation.
+    let _ = key;
+    Ok(VerifiedRequestContext::acting_for_job(
+        &authority,
         PLANNER_ACTOR,
-        &PLANNER_SCOPES,
-    )?;
-    Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
-        service.claims().clone(),
-        key,
-        Some(Nonce::minted()),
     ))
 }
 
-/// Everything one run needs to reach the engine as the service principal.
+/// Everything one run needs to reach the engine as the originator's captured authority.
 struct Engine<'a> {
     state: &'a Arc<RwLock<ServerState>>,
     anonymous: bool,
-    server: Arc<medulla_server_api_knob_config::server_context::ServerContext>,
+    originator: String,
     tenant: String,
 }
 
 impl Engine<'_> {
-    /// One served call under the service actor; a refusal is an `Err`.
+    /// One served call under the originator's captured authority; a refusal is an `Err`.
     async fn call(&self, purpose: &str, graph: &str, method: Method) -> Result<Response, String> {
         let key = format!(
             "planner-evolution:{purpose}:{}",
@@ -303,12 +306,12 @@ impl Engine<'_> {
         graph: &str,
         method: Method,
     ) -> Result<Response, String> {
-        let context = service_context(self.anonymous, &self.server, key)?;
+        let context = originator_context(self.anonymous, &self.originator, &self.tenant, key)?;
         let request = Request {
             id: 0,
             graph: graph.to_string(),
             auth_token: String::new(),
-            agent_id: Some(PLANNER_ACTOR.to_string()),
+            agent_id: Some(context.agent_id().to_string()),
             trace_id: None,
             method,
         };
@@ -546,6 +549,8 @@ pub async fn promote_on_shadow_evidence(
     state: &Arc<RwLock<ServerState>>,
     store: &PlanRecordStore,
     min_comparisons: usize,
+    originator: &str,
+    tenant: &str,
 ) -> Result<PromotionReceipt, String> {
     let Some(challenger) = store.challenger() else {
         return Ok(PromotionReceipt::bare("no_challenger"));
@@ -575,26 +580,23 @@ pub async fn promote_on_shadow_evidence(
         )),
         ..PromotionReceipt::bare("commons_unavailable")
     };
-    let (resident, anonymous, server) = {
+    let (resident, anonymous) = {
         let current = state.read().await;
         let resident = current
             .registry
             .all_entries()
             .iter()
             .any(|entry| entry.name == PLANNER_GRAPH);
-        (resident, current.local_anonymous, current.context.clone())
+        (resident, current.local_anonymous)
     };
     if !resident {
         return Ok(receipt);
     }
-    let tenant = service_context(anonymous, &server, "planner-evolution:tenant".to_string())?
-        .tenant()
-        .to_string();
     let engine = Engine {
         state,
         anonymous,
-        server,
-        tenant: tenant.clone(),
+        originator: originator.to_string(),
+        tenant: tenant.to_string(),
     };
     engine.publish_revision(&champion).await?;
     engine.publish_revision(&challenger).await?;
@@ -690,7 +692,7 @@ pub async fn promote_on_shadow_evidence(
             PLANNER_GRAPH,
             Method::DecisionLog {
                 op: Box::new(DecisionLogOp::Learn {
-                    tenant_id: tenant,
+                    tenant_id: tenant.to_string(),
                     write: LearningWrite::MovePointer {
                         pointer: PointerRef::Champion { subject: subject() },
                         movement: PointerMovement::Activate {
@@ -718,9 +720,16 @@ pub async fn restore_champion(
         let current = state.read().await;
         (current.local_anonymous, current.context.clone())
     };
-    let tenant = service_context(anonymous, &server, "planner-evolution:restore".to_string())?
-        .tenant()
-        .to_string();
+    // The restore reads the agent library under the deployment's tenant; it mints no
+    // actor — the champion pointer is the engine's own durable record, and the tenant
+    // is the one the request policy names (MEDULLA-PLACEMENT-R790.3).
+    let tenant = if anonymous {
+        VerifiedRequestContext::anonymous_local(Some("planner-evolution:restore".to_string()))
+            .tenant()
+            .to_string()
+    } else {
+        server.request_policy()?.expected_tenant.clone()
+    };
     let library = state.write().await.ensure_agent_library()?;
     let key = format!("pointer:{}", subject().pointer_key());
     let Some(bytes) = library.decision_artifact(&tenant, &key)? else {

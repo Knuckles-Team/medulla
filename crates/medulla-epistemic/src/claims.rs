@@ -595,7 +595,7 @@ mod tests {
             source_digest: "sha256:aa".to_string(),
             session_id: None,
             proof: Some(medulla_decision_statistical_types::claims::ProofReceipt {
-                checker_id: "checker".to_string(),
+                checker_id: "lean4".to_string(),
                 toolchain_version: "1".to_string(),
                 declaration: "Decl.a".to_string(),
                 artifact_digest: "ab".repeat(32),

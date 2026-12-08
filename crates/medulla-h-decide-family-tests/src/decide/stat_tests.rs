@@ -47,3 +47,5 @@ mod command_config_tests;
 mod curriculum_promotion_tests;
 #[cfg(feature = "statechart")]
 mod feature_match_tests;
+// MEDULLA-DECISION-ENGINE-R176.3 to R176.5: the served load_set family.
+mod load_set_tests;

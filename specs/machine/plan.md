@@ -44,7 +44,7 @@ crates/medulla-source-types-machine/src/machine/identity.rs              new
 crates/medulla-source-types-machine/src/machine/lifecycle.rs             new
 crates/medulla-source-types-machine/src/machine/hosts.rs                 new
 crates/medulla-source-types-machine/src/machine/records.rs               new
-crates/medulla-source-types/tests/vectors/machine_iri.json       new
+crates/medulla-source-types-machine/tests/vectors/machine_iri.json       new
 crates/medulla-pyengine/src/machine.rs                           new
 crates/medulla-pyengine/src/lib.rs                               existing: register functions
 crates/medulla-stream/src/telemetry/binding.rs                   existing: Host becomes Machine

@@ -4,9 +4,10 @@
 //! The periodic sweep (`server_startup::attached_poll_tick`) calls [`run`], which walks every
 //! registered `ForeignSourceSpec::SqliteFile` that declares a watermark column, polls it
 //! through `medulla_plan_uql::sqlite_capture::poll_watermark` and commits what it saw as one
-//! governed change envelope per poll, as the fixed service principal
-//! `service:attached-poll`, through the same dispatch path as any caller's write
-//! (`ApplyChangeEnvelopeDraft`): the same authorization, durability, replay and audit.
+//! governed change envelope per poll, as the principal that attached the source (the agent
+//! id the catalog entry records for its owner, MEDULLA-PLACEMENT-R790.3), through the same
+//! dispatch path as any caller's write (`ApplyChangeEnvelopeDraft`): the same authorization,
+//! durability, replay and audit.
 //!
 //! The stored position is the committed envelope's own [`ChangeCursor`], read back with
 //! `GetChangeCursor`, so a restart resumes from the last committed position and the commit's
@@ -38,7 +39,9 @@ use medulla_server_ops::api::query_txn::ForeignStateExt;
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 
-/// The service principal the poll commits as (`service:attached-poll`).
+/// The poll's own service name: its sessions, consumer checkpoints and the
+/// standing exact-graph grant still carry it (`service:attached-poll`); the
+/// commit itself acts as the attaching principal (MEDULLA-PLACEMENT-R790.3).
 pub const POLL_SERVICE: &str = "attached-poll";
 
 /// The graph the captured rows land in.
@@ -179,26 +182,66 @@ pub fn draft_for_poll(
     })
 }
 
-/// The service context one source's poll commits under; its idempotency key names the
-/// source and position, so a retried commit replays instead of writing twice.
+/// The context one source's poll commits under (MEDULLA-PLACEMENT-R790.3, the
+/// Attached-poll row): the poll acts as the principal that attached the source —
+/// the agent id the catalog entry records for its owner — holding exactly the
+/// row's scope set, minted the way the job runner mints a job's context. An
+/// entry that names no attaching principal is refused with a typed code, never
+/// run as a service actor. Each dispatch gets a fresh nonce and idempotency
+/// key; the commit's `expected_previous` cursor refuses a re-delivered position,
+/// so nothing is emitted twice.
+#[cfg(feature = "jobs")]
+fn originator_context(
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
+    originator: &str,
+) -> Result<VerifiedRequestContext, String> {
+    if originator.trim().is_empty() {
+        return Err(
+            "ATTACHED_POLL_NO_ORIGINATOR: the source entry names no attaching principal; its poll is refused"
+                .to_string(),
+        );
+    }
+    let tenant = server.request_policy()?.expected_tenant.clone();
+    let authority = medulla_jobs::actor_authority::actor_authority(
+        originator,
+        &tenant,
+        medulla_jobs::actor_authority::ATTACHED_POLL_SCOPES,
+    )
+    .map_err(|error| format!("the attached poll authority was not captured: {error:?}"))?;
+    Ok(VerifiedRequestContext::acting_for_job(
+        &authority,
+        &format!("service:{POLL_SERVICE}"),
+    ))
+}
+
+/// The fail-closed answer of a build that carries no job authority: without
+/// the `jobs` feature there is no captured originator record to mint from, and
+/// a poll never falls back to a service actor (MEDULLA-PLACEMENT-R790.3), so
+/// every commit is refused with a typed code.
+#[cfg(not(feature = "jobs"))]
+fn originator_context(
+    _server: &medulla_server_api_knob_config::server_context::ServerContext,
+    _originator: &str,
+) -> Result<VerifiedRequestContext, String> {
+    Err(
+        "ATTACHED_POLL_NO_JOB_AUTHORITY: this build carries no job authority (the \"jobs\" feature is off); the poll is refused"
+            .to_string(),
+    )
+}
+
+/// The service context one source's poll commits under; the anonymous local
+/// owner runs it under its own identity, a secured engine under the attaching
+/// principal's captured record.
 fn service_context(
     state_anonymous: bool,
     server: &medulla_server_api_knob_config::server_context::ServerContext,
+    originator: &str,
     key: String,
 ) -> Result<VerifiedRequestContext, String> {
     if state_anonymous {
         return Ok(VerifiedRequestContext::anonymous_local(Some(key)));
     }
-    let service = VerifiedRequestContext::authenticated_fixed_service_actor(
-        server,
-        POLL_SERVICE,
-        &["ingest:write", "ingest:read"],
-    )?;
-    Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
-        service.claims().clone(),
-        key,
-        Some(medulla_types_contract::contract::Nonce::minted()),
-    ))
+    originator_context(server, originator)
 }
 
 /// The position stored for `source`, from the cursor its last committed envelope carried.
@@ -261,7 +304,7 @@ pub async fn poll_source(
         (state.local_anonymous, state.context.clone())
     };
     let session = format!("{POLL_SERVICE}:{}", source.name);
-    let context = service_context(anonymous, &server, session.clone())?;
+    let context = service_context(anonymous, &server, &source.owner_agent, session.clone())?;
     #[cfg(feature = "security")]
     if !anonymous {
         medulla_server_api_knob_config::service_grant::ServiceGraphGrant {
@@ -314,7 +357,7 @@ pub async fn poll_source(
     }
     let draft = draft_for_poll(source, &captured, previous)?;
     let key = format!("{session}:{}", checkpoint.position);
-    let commit_context = service_context(anonymous, &server, key)?;
+    let commit_context = service_context(anonymous, &server, &source.owner_agent, key)?;
     let request = Request {
         id: 0,
         graph: CAPTURE_GRAPH.to_string(),
@@ -364,6 +407,7 @@ mod tests {
     fn source() -> SqliteCaptureSource {
         SqliteCaptureSource {
             owner_scope: "tenant/agent".into(),
+            owner_agent: "agent:attacher".into(),
             name: "orders".into(),
             path: "/data/orders.db".into(),
             table: "t".into(),
@@ -403,5 +447,62 @@ mod tests {
     #[test]
     fn an_empty_poll_commits_nothing() {
         assert!(draft_for_poll(&source(), &[], None).is_err());
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[cfg(feature = "jobs")]
+    #[test]
+    fn the_poll_commits_as_the_attaching_principal_with_the_rows_scope_set() {
+        use medulla_jobs::actor_authority::{actor_authority, ATTACHED_POLL_SCOPES};
+
+        // The registry set is the classification table's Attached-poll row.
+        assert_eq!(ATTACHED_POLL_SCOPES, &["ingest:write", "ingest:read"]);
+
+        // The catalog entry carries the principal that attached the source.
+        assert_eq!(source().owner_agent, "agent:attacher");
+
+        let authority = actor_authority("agent:attacher", "tenant-poll", ATTACHED_POLL_SCOPES)
+            .expect("the attacher's record captures");
+        let mut row_scopes: Vec<String> = ATTACHED_POLL_SCOPES
+            .iter()
+            .map(|scope| (*scope).to_string())
+            .collect();
+        row_scopes.sort();
+        assert_eq!(
+            authority.scopes, row_scopes,
+            "the record holds the row's set"
+        );
+
+        // The runner's mint gives the attacher its own context: principal and
+        // agent id the attacher, the record's tenant and scopes, the poll's
+        // service name as acting host and first delegation link.
+        let runner = format!("service:{POLL_SERVICE}");
+        let context = VerifiedRequestContext::acting_for_job(&authority, &runner);
+        assert_eq!(context.agent_id(), context.principal());
+        assert_eq!(context.agent_id(), "agent:attacher");
+        assert_eq!(context.tenant(), "tenant-poll");
+        assert_eq!(context.claims().scopes, authority.scopes);
+        assert_eq!(
+            context.claims().delegation,
+            vec![runner.clone(), "agent:attacher".to_string()]
+        );
+        assert_eq!(
+            context.acting_host().map(|host| host.principal.as_str()),
+            Some(runner.as_str())
+        );
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[cfg(feature = "jobs")]
+    #[test]
+    fn an_entry_with_no_attaching_principal_names_no_originator() {
+        // The record refuses an empty originator rather than fabricating an
+        // attacher; the mint answers the typed refusal instead of running.
+        assert!(medulla_jobs::actor_authority::actor_authority(
+            "",
+            "tenant-poll",
+            medulla_jobs::actor_authority::ATTACHED_POLL_SCOPES
+        )
+        .is_err());
     }
 }

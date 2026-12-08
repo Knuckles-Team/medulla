@@ -189,8 +189,8 @@ pub async fn handle_revision_proposal_list(
     _graph: &str,
     _verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     _request: medulla_decision_outcome_types::decision::revision_list::RevisionProposalListRequest,
-) -> medulla_protocol_types::protocol::Response {
-    medulla_protocol_types::protocol::Response::err(
+) -> medulla_protocol_types_result_contract::support_04::Response {
+    medulla_protocol_types_result_contract::support_04::Response::err(
         req_id,
         "RevisionProposalList requires the `decide` feature",
     )

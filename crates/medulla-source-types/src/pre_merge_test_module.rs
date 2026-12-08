@@ -57,10 +57,10 @@ impl std::error::Error for UnrecognizedTestModuleCategory {}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RequiredTestModule {
     pub category: RequiredTestModuleCategory,
-    /// The Cargo package the module's tests live in (e.g. `medulla`).
+    /// The Cargo package the module's tests live in (e.g. `medulla-raft`).
     pub crate_name: String,
     /// The `cargo test` filter that selects exactly this module (e.g.
-    /// `raft::placement_admin_cluster`).
+    /// `raft::store::`).
     pub cargo_test_filter: String,
     /// Explicit Cargo features, with defaults disabled for reproducibility.
     pub cargo_features: Vec<String>,
@@ -137,12 +137,12 @@ impl std::error::Error for InvalidRequiredTestModule {}
 
 /// The complete three-category manifest. These are module filters, not exact
 /// individual-test names, so new tests in each module are included automatically.
-/// `cluster` supplies raft; `full` supplies server and redb persistence.
+/// `raft` supplies the consensus module; `redb` supplies the persistence backend tests.
 /// The transaction backup module is unconditional and needs no Cargo features.
 pub fn required_test_modules() -> Vec<RequiredTestModule> {
     use RequiredTestModuleCategory::{Backup, Persistence, Raft};
     [
-        (Raft, "medulla", "raft::", &["cluster"][..]),
+        (Raft, "medulla-raft", "raft::", &["raft"][..]),
         (
             Backup,
             "medulla-transaction",
@@ -151,9 +151,9 @@ pub fn required_test_modules() -> Vec<RequiredTestModule> {
         ),
         (
             Persistence,
-            "medulla",
-            "medulla_server::persistence::",
-            &["full"][..],
+            "medulla-persistence-tests",
+            "redb_backend_tests::",
+            &["redb"][..],
         ),
     ]
     .into_iter()
@@ -250,7 +250,7 @@ mod tests {
         let manifest = required_test_modules();
         assert_eq!(manifest.len(), 3);
         let expected = [
-            (Raft, "medulla", "raft::", vec!["cluster"]),
+            (Raft, "medulla-raft", "raft::", vec!["raft"]),
             (
                 Backup,
                 "medulla-transaction",
@@ -259,9 +259,9 @@ mod tests {
             ),
             (
                 Persistence,
-                "medulla",
-                "medulla_server::persistence::",
-                vec!["full"],
+                "medulla-persistence-tests",
+                "redb_backend_tests::",
+                vec!["redb"],
             ),
         ];
         for (module, (category, package, filter, features)) in manifest.iter().zip(expected) {

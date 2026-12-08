@@ -157,7 +157,11 @@ pub use query::{
     MAX_FLIP_CANDIDATES,
 };
 
-// X-1 (CONCEPT:MEDULLA-X1) — the multimodal evidence-graph spine + citation resolver,
-// see `evidence` module docs.
+// X-1 (CONCEPT:MEDULLA-X1) — the multimodal evidence-graph spine + citation
+// resolver, and the MEDULLA-LEAN-JUSTIFICATION-R006 verdict-to-evidence-class
+// mapping; see `evidence` module docs.
 #[cfg(feature = "evidence-graph")]
-pub use evidence::{evidence_citations, justification_citations, resolve_locus, EvidenceCitation};
+pub use evidence::{
+    evidence_citations, justification_citations, resolve_locus, verdict_evidence_class,
+    EvidenceCitation, ResearchVerdict,
+};

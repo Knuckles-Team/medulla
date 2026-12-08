@@ -1,8 +1,11 @@
-//! The projection actor's graph access: exactly one pack graph per bound
+//! The graph access of the projection actor: exactly one pack graph per bound
 //! connector (PB1).
 //!
-//! The worker writes each connector's `pack__<digest>` graph as the fixed
-//! service principal [`PROJECTION_ACTOR`], through the same mutation gateway
+//! The standing grant names the fixed service principal [`PROJECTION_ACTOR`].
+//! The pack projection itself now commits as the principal that imported the
+//! pack (MEDULLA-PLACEMENT-R790.3), and the native-component worker still
+//! signs as this fixed identity; the grant mechanism survives both until the
+//! R762 sweep removes it. Through the same mutation gateway
 //! and RBAC check as any caller -- no bypass, and not a System identity. What
 //! it may write is one engine-provisioned role per pack graph,
 //! `pack-projection:<graph>`, granting Read and Write on that exact graph
@@ -84,9 +87,14 @@ mod tests {
     fn the_granted_principal_is_the_principal_the_worker_signs_as() {
         // The worker's own signing context, not a re-derivation of it: the
         // outbox consumer id was renamed once and the signer silently moved
-        // with it, leaving every projection denied on its pack graph.
-        let signer = super::super::worker::service_context(
+        // with it, leaving every projection denied on its pack graph. The pack
+        // projection itself now acts as the pack's importer
+        // (MEDULLA-PLACEMENT-R790.3); this fixed identity — the grant's
+        // subject — survives for the native-component worker until the R762
+        // sweep, and the standing grant is kept beside it.
+        let signer = super::super::worker::service_context_for(
             &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            super::super::worker::CONSUMER,
             "record-1",
         )
         .unwrap();

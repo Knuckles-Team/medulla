@@ -198,6 +198,44 @@ impl VerifiedRequestContext {
         Some(acting)
     }
 
+    /// The context a background job runs under (MEDULLA-IDENTITY-R761.1): the principal, the
+    /// effective agent and the tenant are the originator's, the scopes are exactly the
+    /// authority record's scope set, and the runner is kept as [`Self::acting_host`], the way
+    /// [`Self::acting_under_delegation`] keeps the signing host. The delegation chain is the
+    /// runner, then the originator.
+    ///
+    /// The caller re-checks the originator's CURRENT grants before minting
+    /// (`medulla_jobs::JobAuthority::recheck`): a job never runs with a scope the originator
+    /// no longer holds. Each dispatch gets a fresh nonce and idempotency key, so a retried
+    /// claim is a new operation to the replay ledger, never a replay of the first.
+    #[cfg(feature = "jobs")]
+    pub fn acting_for_job(authority: &medulla_jobs::JobAuthority, runner: &str) -> Self {
+        let nonce = Nonce::minted();
+        let claims = RequestContextClaims {
+            principal: authority.originator.clone(),
+            agent_id: authority.originator.clone(),
+            tenant: authority.tenant.clone(),
+            audience: "medulla".to_string(),
+            policy_version: "engine-job".to_string(),
+            scopes: authority.scopes.clone(),
+            roles: Vec::new(),
+            delegation: vec![runner.to_string(), authority.originator.clone()],
+            node: None,
+            priority: None,
+            delegation_id: None,
+        };
+        let mut acting = Self::from_verified_claims_with_nonce(
+            claims,
+            format!("job:{}:{}", authority.originator, nonce.to_hex()),
+            Some(nonce),
+        );
+        acting.acting_host = Some(ActingHost {
+            principal: runner.to_string(),
+            agent_id: runner.to_string(),
+        });
+        acting
+    }
+
     /// Reconstruct the privacy-safe authority carried by a committed Raft entry.
     /// This path is reachable only from the state-machine apply task: external
     /// requests must pass ordinary signature, scope, nonce, and RBAC verification
@@ -897,6 +935,48 @@ mod catalog_partition_tests {
         assert!(first
             .tenant_local_catalog_partition_digest("invalid/name")
             .is_err());
+    }
+}
+
+#[cfg(all(test, feature = "jobs"))]
+mod job_context_tests {
+    use super::VerifiedRequestContext;
+    use medulla_jobs::JobAuthority;
+
+    // spec: MEDULLA-IDENTITY-R761.1
+    #[test]
+    fn a_job_context_is_the_originators_with_the_runner_recorded() {
+        let authority = JobAuthority {
+            originator: "agent:alice".to_string(),
+            tenant: "tenant:a".to_string(),
+            scopes: vec!["kg:read".to_string(), "work:submit".to_string()],
+            delegation: vec![],
+        };
+        let context = VerifiedRequestContext::acting_for_job(&authority, "engine:job-runner");
+        // The principal, the effective agent and the tenant are the originator's.
+        assert_eq!(context.principal(), "agent:alice");
+        assert_eq!(context.agent_id(), "agent:alice");
+        assert_eq!(context.tenant(), "tenant:a");
+        // The scopes are exactly the record's scope set: the method gate admits what the
+        // record names and nothing else.
+        assert!(context.allows_action("kg:read"));
+        assert!(context.allows_action("work:submit"));
+        assert!(!context.allows_action("kg:write"));
+        assert!(!context.allows_action("kg:admin"));
+        // The delegation chain is the runner, then the originator.
+        assert_eq!(
+            context.claims().delegation,
+            vec!["engine:job-runner".to_string(), "agent:alice".to_string()]
+        );
+        // The runner is kept as the acting host, the way a delegation keeps its signer.
+        let host = context.acting_host().expect("the runner is recorded");
+        assert_eq!(host.principal, "engine:job-runner");
+        assert_eq!(host.agent_id, "engine:job-runner");
+        // Each mint is a fresh operation to the replay ledger: a distinct idempotency key
+        // and nonce per dispatch, so a retried claim never replays the first.
+        let again = VerifiedRequestContext::acting_for_job(&authority, "engine:job-runner");
+        assert_ne!(context.idempotency_key(), again.idempotency_key());
+        assert_ne!(context.attempt_nonce(), again.attempt_nonce());
     }
 }
 

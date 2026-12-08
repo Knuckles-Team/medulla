@@ -71,6 +71,7 @@ mod dataset_profile;
 pub mod downtime_complete;
 mod executor_analytical;
 pub mod executor_claim;
+mod executor_dispatch;
 pub mod executor_profile;
 #[cfg(feature = "program-optimization")]
 mod executor_program;
@@ -78,6 +79,7 @@ mod executor_quality;
 mod executor_query_log;
 mod executor_usage_cluster;
 pub mod helpers;
+pub mod job_authority;
 #[cfg(feature = "knowledge-batch")]
 pub mod native_validation;
 pub mod prelude_jobs;
@@ -100,6 +102,7 @@ pub use downtime_complete::downtime_output_result;
 use executor_analytical::*;
 #[cfg(feature = "jobs")]
 use executor_claim::*;
+use executor_dispatch::*;
 use executor_profile::{execute_profile_claim, ProfileTarget};
 #[cfg(feature = "program-optimization")]
 use executor_program::*;

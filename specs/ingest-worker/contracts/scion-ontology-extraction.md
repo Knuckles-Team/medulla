@@ -19,7 +19,7 @@ The worker claims an `Extraction` job, reads `OntologySlice` (labels, comments, 
 
 ## Authoritative types
 
-`FactBatchHeader`, `FactBatch`, `ExtractedFact`, `AdmissionMode`, `StagingTarget` and `ExtractionProvenance` in `crates/medulla-ingestion-types/src/extracted_fact.rs`; `FactsBody` in `crates/medulla-source-types/src/source_ingestion/batch_kind.rs`; `DerivedFragmentBatch` in `crates/medulla-source-types/src/source_ingestion/batch_kind.rs`; `OntologySlice` and `OntologySliceRequest` in `crates/medulla-protocol-types/src/protocol/method/method_11.rs`.
+`FactBatchHeader`, `FactBatch`, `ExtractedFact`, `AdmissionMode`, `StagingTarget` and `ExtractionProvenance` in `crates/medulla-ingestion-types/src/extracted_fact.rs`; `FactsBody` in `crates/medulla-source-types-machine/src/source_ingestion/batch_kind.rs`; `DerivedFragmentBatch` in `crates/medulla-source-types-machine/src/source_ingestion/batch_kind.rs`; `OntologySlice` and `OntologySliceRequest` in `crates/medulla-protocol-types/src/protocol/method/method_11.rs`.
 
 ## Test vectors
 

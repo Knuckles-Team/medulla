@@ -128,7 +128,7 @@ def _receipt(
     verdict: str = "pass",
 ) -> dict[str, Any]:
     return {
-        "checker_id": "kernel-checker",
+        "checker_id": "lean4",
         "toolchain_version": "1.2.3",
         "declaration": declaration,
         "artifact_digest": "ab" * 32,

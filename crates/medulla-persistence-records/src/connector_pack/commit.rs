@@ -61,6 +61,10 @@ pub struct ConnectorPackCommitPlan {
     pub release_evidence: Option<medulla_catalog_types::connector_pack::PackReleaseEvidence>,
     /// The skill graph conformance report the receipt carries (MEDULLA-TYPED-PACKS-R700.5).
     pub conformance: Option<medulla_catalog_types::connector_pack::skill_graph::ConformanceReport>,
+    /// The proof payloads whose digests verified against the registered prover
+    /// backend at import; the receipt carries them (MEDULLA-LEAN-JUSTIFICATION-
+    /// R005). Empty when the pack carries no proof payloads.
+    pub proof_justifications: Vec<medulla_catalog_types::connector_pack::PackProofJustification>,
 }
 
 impl AgentLibraryStore {
@@ -292,6 +296,7 @@ fn import_receipt(
         committed_version: staged.committed_version,
         counts,
         warnings: plan.record.warnings.clone(),
+        proof_justifications: plan.proof_justifications.clone(),
         projection: plan.record.projection.clone(),
         object_model_shape_digest: plan.record.object_model_shape_digest,
         seed: plan.record.seed.clone(),

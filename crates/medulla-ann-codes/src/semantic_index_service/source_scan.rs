@@ -281,6 +281,71 @@ impl SemanticIndexService {
     ) -> Result<SemanticSqlSourcePageAdmission, SemanticCodeError> {
         let (binding, scope_digest, wakeup) = self.validated_source_wakeup(record)?;
         let page = self.validated_source_page(&binding, &wakeup, record, read_port, cursor)?;
+        let binding = self.advance_graph_head(binding, &page, now_ms)?;
         self.admit_sql_source_page(&binding, scope_digest, record, &page, now_ms)
+    }
+
+    /// A `Live` or `Building` graph-sourced head whose source moved on: the next generation
+    /// pinned to the revision the page observed becomes the head, and the page is admitted into
+    /// it (MEDULLA-FEDERATED-QUERY-R756.2). Every entity of the page, one that was indexed before
+    /// and one that is new alike, is admitted into that one generation, so an entity edited after
+    /// its first index is indexed again. The live generation keeps serving until the new one
+    /// activates; a building generation is superseded, its leases that remain are fenced by
+    /// generation. Any other head, and any SQL-sourced binding (whose refresh an external worker
+    /// drives through `RefreshBinding`), is returned unchanged.
+    fn advance_graph_head(
+        &self,
+        binding: SemanticBinding,
+        page: &SemanticSqlSourceReadPage,
+        now_ms: u64,
+    ) -> Result<SemanticBinding, SemanticCodeError> {
+        if !matches!(
+            binding.durable_state,
+            SemanticBindingState::Live | SemanticBindingState::Building
+        ) || !graph_source_moved(&binding, page)
+        {
+            return Ok(binding);
+        }
+        let replacement = binding
+            .pinned_successor(&page.source_revision)
+            .map_err(|error| {
+                SemanticCodeError::Refused(format!("semantic advance rejected: {error:?}"))
+            })?;
+        let key = format!(
+            "engine-semantic-advance:{}:{}",
+            binding.binding_id, replacement.binding_digest
+        );
+        self.rebase_binding_operation(
+            binding.generation,
+            &replacement,
+            now_ms,
+            "engine:semantic-index",
+            &key,
+            medulla_types_contract::contract::Nonce::minted(),
+        )?;
+        self.store
+            .read_binding()?
+            .ok_or(SemanticCodeError::SourceRefused(
+                SourceRefusal::BindingAbsent,
+            ))
+    }
+}
+
+/// Whether `binding` is graph-sourced and `page` observed a source revision newer than the one
+/// the binding is pinned to.
+fn graph_source_moved(binding: &SemanticBinding, page: &SemanticSqlSourceReadPage) -> bool {
+    use medulla_index_types::semantic_index::{BuildableSelector, SemanticSourceRevision};
+    if !matches!(
+        binding.source_selector.require_buildable(),
+        Ok(BuildableSelector::Graph(_))
+    ) {
+        return false;
+    }
+    match (
+        SemanticSourceRevision::parse(&page.source_revision),
+        SemanticSourceRevision::parse(&binding.source_revision),
+    ) {
+        (Some(observed), Some(held)) => observed.epoch > held.epoch,
+        _ => false,
     }
 }

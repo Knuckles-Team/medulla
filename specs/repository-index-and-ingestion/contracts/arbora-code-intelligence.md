@@ -15,7 +15,7 @@ Medulla serves the code-intelligence reads as engine methods. Arbora lists each 
 
 ## Authoritative types
 
-- `crates/medulla-types/src/code_context.rs`
+- `crates/medulla-types-contract/src/code_context.rs`
 - `crates/medulla-types/src/code_impact.rs` (new)
 
 ## Test vectors

@@ -485,6 +485,7 @@ SEND_BY_METHOD: dict[str, Callable[..., Awaitable[Any]]] = {
     "IssueHostStartGrant": coordination.send_issue_host_start_grant,
     "ApproveSourceQuery": coordination.send_approve_source_query,
     "JoinChannel": messaging.send_join_channel,
+    "JustifyClaim": query.send_justify_claim,
     "KgDelegate": coordination.send_kg_delegate,
     "KnowledgeStream": query.send_knowledge_stream,
     "KvCas": storage.send_kv_cas,
