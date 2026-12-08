@@ -1,9 +1,12 @@
 //! Terminology-scoped reasoning: the schema question, without the ABox.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use oxrdf::Triple;
 
+use super::abox::Prepared;
+use super::engine::TableauReasoner;
 use super::{
     needs_tableau, parse_dl_ontology, reason_el_rl_ontology, reason_hybrid_ontology, DlOntology,
     DlReasoningResult,
@@ -17,12 +20,25 @@ use super::{
 /// which classes are unsatisfiable — without paying for the individuals the schema
 /// ships on every call. Their consistency is decided where schema enters a graph, by
 /// [`super::abox_consistency_within`] (EH-355, operator ruling (c)).
+///
+/// The classification of an immutable core is built once per process and shared by
+/// every later call over the same triples ([`TableauReasoner::reason_dl_terminology`]).
 pub fn reason_dl_terminology(triples: &[Triple]) -> DlReasoningResult {
-    if needs_tableau(triples) {
-        reason_hybrid_ontology(triples, terminology_only(parse_dl_ontology(triples)))
-    } else {
-        reason_el_rl_ontology(triples)
+    TableauReasoner::process().reason_dl_terminology(triples)
+}
+
+/// The terminology classification of one reasoner: the engine picker over the parsed
+/// ABox-free ontology, on the reasoner's shared TBox index and decision cache. The
+/// caller decides when this runs at most once per immutable core (the engine's core
+/// registry keys it by the digest of the triples).
+pub(super) fn classify(reasoner: &TableauReasoner, triples: &[Triple]) -> DlReasoningResult {
+    if !needs_tableau(triples) {
+        return reason_el_rl_ontology(triples);
     }
+    let ontology = terminology_only(parse_dl_ontology(triples));
+    let index = reasoner.tbox_index(&ontology);
+    let prepared = Prepared::build(&ontology, Arc::clone(&index));
+    reason_hybrid_ontology(&reasoner.cache, triples, &ontology, &index, &prepared)
 }
 
 /// The parsed ontology without its ABox: TBox GCIs, role box and class signature only.
