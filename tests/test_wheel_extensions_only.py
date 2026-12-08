@@ -73,19 +73,26 @@ def test_each_platform_publishes_on_its_own_behind_the_guard() -> None:
     publish = next(i for i, n in enumerate(legs) if n.startswith("Publish "))
     assert smoke < publish
     assert jobs["publish-x86"]["needs"] == "build-x86"
-    # The source archive publishes last, from the verifier, after every
-    # required wheel exists; build-sdist only builds and validates it.
+    # The source archive publishes after every required wheel exists, from
+    # publish-sdist on the wheel producers' own chain (R070.4); build-sdist
+    # only builds and validates it, and verify-pypi only verifies.
     assert "./.github/actions/publish-distribution" not in [
         s.get("uses") for s in jobs["build-sdist"]["steps"]
     ]
-    verify_uses = [s.get("uses") for s in jobs["verify-pypi"]["steps"]]
-    assert "./.github/actions/publish-distribution" in verify_uses
-    # No uploader waits on another platform; only the verifier joins them.
+    assert "./.github/actions/publish-distribution" not in [
+        s.get("uses") for s in jobs["verify-pypi"]["steps"]
+    ]
+    assert "./.github/actions/publish-distribution" in [
+        s.get("uses") for s in jobs["publish-sdist"]["steps"]
+    ]
+    # No uploader waits on another platform; the verifier and the archive
+    # publisher join the producers.
     assert set(jobs["verify-pypi"]["needs"]) == {
         "build",
         "publish-x86",
         "build-sdist",
         "release-fixed-point",
+        "publish-sdist",
     }
     assert "twine upload" not in "\n".join(
         s.get("run", "") for s in jobs["verify-pypi"]["steps"]
