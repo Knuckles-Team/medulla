@@ -54,7 +54,7 @@ pub(super) fn is_quality_class(ontology_class: &str) -> bool {
 }
 
 /// A node id private to one tenant, the same function the rule and score writers use
-/// (`medulla_h_jobs::quality_rule::tenant_node_id`).
+/// (`medulla_h_jobs_executor_quality::quality_rule::tenant_node_id`).
 fn tenant_node_id(prefix: &str, tenant: &str, parts: &[&str]) -> String {
     let mut key = String::from(tenant);
     for part in parts {

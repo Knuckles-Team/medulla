@@ -1246,8 +1246,8 @@ mod colocated_executor_tests {
             PLANNER_PROMOTION_SCOPES, SCHEDULE_TICK_SCOPES,
         };
         use medulla_jobs::model::InputSnapshotHandle;
-        use medulla_server_api::carrier::CarrierAuthority;
         use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+        use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
         // ---- The Schedule-tick row ----
         //
@@ -1310,7 +1310,7 @@ mod colocated_executor_tests {
         );
         assert_eq!(
             record.tenant,
-            medulla_server_api::carrier::tenant_scope_of("tenant-tick")
+            medulla_server_api_knob_config::carrier::tenant_scope_of("tenant-tick")
         );
         let mut tick_scopes: Vec<String> = SCHEDULE_TICK_SCOPES
             .iter()
