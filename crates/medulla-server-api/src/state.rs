@@ -466,17 +466,23 @@ pub struct ServerState {
 /// [`SemanticWake::process`] from `MutationCtx`, which carries no server state, and a spurious
 /// wake costs one empty pass of the worker.
 #[derive(Clone, Debug)]
-pub struct SemanticWake(Arc<tokio::sync::Notify>);
+pub struct SemanticWake {
+    notify: Arc<tokio::sync::Notify>,
+    /// The count of passes the worker has finished; a waiter observes it without polling.
+    passes: Arc<tokio::sync::watch::Sender<u64>>,
+}
 
 impl SemanticWake {
     /// The process-wide wake.
     pub fn process() -> Self {
         static WAKE: std::sync::OnceLock<SemanticWake> = std::sync::OnceLock::new();
-        WAKE.get_or_init(|| Self(Arc::new(tokio::sync::Notify::new())))
-            .clone()
+        WAKE.get_or_init(|| Self {
+            notify: Arc::new(tokio::sync::Notify::new()),
+            passes: Arc::new(tokio::sync::watch::channel(0).0),
+        })
+        .clone()
     }
 
-    /// Store one permit; a worker waiting on [`Self::notified`] runs one pass.
     /// Signal the process wake when `batch` holds a source-dirty wakeup. The durable commit
     /// chokepoint of the persistence backend calls this after every successful commit, so every
     /// write path wakes the engine's semantic stage worker (MEDULLA-FEDERATED-QUERY-R756.4).
@@ -488,13 +494,25 @@ impl SemanticWake {
         }
     }
 
+    /// Store one permit; a worker waiting on [`Self::notified`] runs one pass.
     pub fn signal(&self) {
-        self.0.notify_one();
+        self.notify.notify_one();
     }
 
     /// Wait for a permit.
     pub async fn notified(&self) {
-        self.0.notified().await;
+        self.notify.notified().await;
+    }
+
+    /// Record that the worker finished one pass.
+    pub fn pass_finished(&self) {
+        self.passes.send_modify(|count| *count += 1);
+    }
+
+    /// A receiver of the finished-pass count: a waiter checks its condition after each pass
+    /// instead of sleeping.
+    pub fn subscribe_passes(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.passes.subscribe()
     }
 }
 

@@ -11,13 +11,13 @@ use super::{
     SemanticMutationReceipt, SEMANTIC_QUEUE_CLASSES, SEMANTIC_STAGE_RECEIPT_TOPIC,
 };
 use medulla_index_types::{
-    semantic_index::SemanticBindingState, semantic_index::SemanticDigest,
-    semantic_index::SemanticEvent, semantic_index::SemanticIndexMutation,
-    semantic_index::SemanticQueueClass, semantic_index::SemanticSourceProgress,
-    semantic_index::SemanticStage, semantic_index::SemanticStageIntent,
-    semantic_index::SemanticStageIntentDraft, semantic_index::SemanticStageOutcome,
-    semantic_index::SemanticStagePredecessor, semantic_index::SemanticStageScope,
-    semantic_index::SemanticStageTransition,
+    semantic_index::SemanticBinding, semantic_index::SemanticBindingState,
+    semantic_index::SemanticDigest, semantic_index::SemanticEvent,
+    semantic_index::SemanticIndexMutation, semantic_index::SemanticQueueClass,
+    semantic_index::SemanticSourceProgress, semantic_index::SemanticStage,
+    semantic_index::SemanticStageIntent, semantic_index::SemanticStageIntentDraft,
+    semantic_index::SemanticStageOutcome, semantic_index::SemanticStagePredecessor,
+    semantic_index::SemanticStageScope, semantic_index::SemanticStageTransition,
 };
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
@@ -25,6 +25,17 @@ use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_storage::{ScopedRead, SemanticIndexOwner, SEMANTIC_SOURCE_PROGRESS, SEMANTIC_STAGES};
 use medulla_transaction::{AdmittedMutation, OutboxClaimBudget, OutboxClaimOutcome};
 use std::cmp::Ordering;
+
+/// The marker of the refusal a lease of a superseded generation meets at claim and at complete.
+pub const GENERATION_SUPERSEDED: &str = "SEMANTIC_WORKER_GENERATION_SUPERSEDED";
+
+/// Which generation the lease names and which the head holds, for the refusal text.
+fn superseded_detail(binding: &SemanticBinding, intent: &SemanticStageIntent) -> String {
+    format!(
+        "the lease names generation {} and the binding head holds generation {}",
+        intent.generation, binding.generation
+    )
+}
 use std::collections::BTreeMap;
 
 /// A completed transition's intent coordinates, as a retained receipt proves
@@ -180,6 +191,18 @@ impl SemanticCodeStore {
         class: SemanticQueueClass,
         budget: &mut OutboxClaimBudget,
     ) -> Result<OutboxClaimOutcome, SemanticCodeError> {
+        self.claim_stage_class_fenced(worker, class, budget)
+            .map(|(claimed, _)| claimed)
+    }
+
+    /// [`Self::claim_stage_class`], and the number of leases of superseded generations the claim
+    /// dropped.
+    pub(crate) fn claim_stage_class_fenced(
+        &self,
+        worker: &str,
+        class: SemanticQueueClass,
+        budget: &mut OutboxClaimBudget,
+    ) -> Result<(OutboxClaimOutcome, u64), SemanticCodeError> {
         let consumer = stage_consumer(worker, class);
         let consumer = consumer.as_str();
         ensure(
@@ -194,9 +217,26 @@ impl SemanticCodeStore {
             binding.durable_state == SemanticBindingState::Building,
             "semantic stage claim requires a durable Building binding state",
         )?;
-        self.door
+        let mut claimed = self
+            .door
             .outbox_claim(consumer, budget)
-            .map_err(kernel_error)
+            .map_err(kernel_error)?;
+        // The generation fence at the one place intents are claimed: a lease of a generation the
+        // head has moved past is dropped here, in claim order, and never reaches a worker.
+        let now_ms = budget.now_ms();
+        let mut dropped = 0u64;
+        let mut kept = Vec::with_capacity(claimed.claims.len());
+        for lease in std::mem::take(&mut claimed.claims) {
+            let superseded = decode::<SemanticStageIntent>(&lease.record.intent.payload)
+                .is_ok_and(|intent| intent.generation < binding.generation);
+            if superseded && self.discard_superseded_lease(&lease, now_ms).is_ok() {
+                dropped += 1;
+                continue;
+            }
+            kept.push(lease);
+        }
+        claimed.claims = kept;
+        Ok((claimed, dropped))
     }
 
     /// The operator view of this binding's stage outbox.
@@ -366,6 +406,13 @@ impl SemanticCodeStore {
             .read_binding_in(&read)?
             .ok_or_else(|| refused("semantic stage lease has no durable binding authority"))?;
         ensure(
+            intent.generation >= binding.generation,
+            &format!(
+                "{GENERATION_SUPERSEDED}: {}",
+                superseded_detail(&binding, intent)
+            ),
+        )?;
+        ensure(
             (binding.binding_digest, binding.generation)
                 == (intent.binding_digest, intent.generation),
             "semantic stage lease binding generation proof is stale",
@@ -374,6 +421,32 @@ impl SemanticCodeStore {
             binding.durable_state == SemanticBindingState::Building,
             "semantic stage lease requires a durable Building binding state",
         )
+    }
+
+    /// Drop a lease whose generation the binding head has moved past: the generation was
+    /// superseded, its stage can never finish as pinned, and a retry would be refused the same
+    /// way. The envelope is fenced as for any lease, and the generation must be older than the
+    /// head's; the acknowledgement keeps the ordered queue moving
+    /// (MEDULLA-FEDERATED-QUERY-R756.2).
+    pub(crate) fn discard_superseded_lease(
+        &self,
+        lease: &MutationOutboxLease,
+        now_ms: u64,
+    ) -> Result<(), SemanticCodeError> {
+        self.fence_lease_envelope(lease, &lease.consumer, now_ms)?;
+        let intent: SemanticStageIntent = decode(&lease.record.intent.payload)?;
+        let read = self.door.serving_read()?;
+        let binding = self
+            .read_binding_in(&read)?
+            .ok_or_else(|| refused("semantic stage lease has no durable binding authority"))?;
+        ensure(
+            intent.binding_id == self.binding && intent.generation < binding.generation,
+            "semantic stage lease is not of a superseded generation",
+        )?;
+        self.door
+            .outbox_ack(lease, now_ms)
+            .map(|_| ())
+            .map_err(kernel_error)
     }
 }
 
