@@ -18,7 +18,7 @@
 //! parallel proof surface). A stale serving generation refuses
 //! `PROOF_GENERATION_STALE`; the claim is never silently dropped.
 
-use crate::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use serde::{Deserialize, Serialize};
 
 /// A proof attached to a served result or a recorded claim justification.

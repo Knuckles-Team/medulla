@@ -17,8 +17,8 @@ use medulla_kernel::kernel::dispatch_support::{
 };
 use medulla_kernel::metrics::semantic_worker::{refused_count, snapshot};
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::knob_config;
 use medulla_server_api::state::TextEmbedderOverride;
+use medulla_server_api_knob_config::knob_config;
 use medulla_server_ops::api::query_txn::query_support::{
     pin_embedding_space, state_text_encoder_identity, HASH_ENCODER_ID, TEXT_ENCODER_REVISION,
 };
