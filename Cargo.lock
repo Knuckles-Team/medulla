@@ -10487,6 +10487,7 @@ dependencies = [
  "hashbrown 0.16.1",
  "hashbrown 0.17.1",
  "hmac 0.13.0",
+ "http",
  "httparse",
  "hybrid-array",
  "hyper",
