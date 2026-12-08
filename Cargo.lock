@@ -6940,6 +6940,9 @@ dependencies = [
  "medulla-work-types",
  "medulla-work-types-orchestration",
  "medulla-workspace-hack",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
