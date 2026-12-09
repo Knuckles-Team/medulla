@@ -221,3 +221,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T216 MEDULLA-CONTRACT-R077.1 The pin is an exact stable the accelerator supports, and every referencing surface moves with it
 - [ ] T217 MEDULLA-CONTRACT-R077.2 The migration lands with every build surface green
 - [ ] T218 MEDULLA-CONTRACT-R077 The tracked Rust toolchain is one reviewed standard channel every build surface reads (rollup)
+- [ ] T219 MEDULLA-CONTRACT-R079.1 The cache size is a disk-aware fraction of the cache filesystem, floored and reserved
+- [ ] T220 MEDULLA-CONTRACT-R079.2 Every build environment sets the ceiling; the host-class defaults are documented
+- [ ] T221 MEDULLA-CONTRACT-R079.3 The shared remote backend decision is recorded in research.md
+- [ ] T222 MEDULLA-CONTRACT-R079.4 The lean-build recipe for a modest device is written once
+- [ ] T223 MEDULLA-CONTRACT-R079 The compiler cache scales with the device (rollup)

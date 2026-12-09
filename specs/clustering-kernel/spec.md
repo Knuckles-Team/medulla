@@ -1,5 +1,7 @@
 # MEDULLA-CLUSTER — One clustering kernel
 
+Part: eg.cluster — Clustering Kernel
+
 Owner: medulla. Sole owner of centroid clustering of numeric vectors: seeding, training, assignment helpers, run state, knobs and online centroid refresh.
 Cross-repo IDs: none. Every seam of this spec is inside medulla. The progress seam consumes the background-task registry of `MEDULLA-OBSERVE`, specified in parallel in the same repository.
 

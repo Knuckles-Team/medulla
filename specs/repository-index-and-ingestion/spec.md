@@ -1,6 +1,7 @@
 # MEDULLA-REPO-INGEST — Repository index and native ingestion
 
 Component: Repository index and ingestion
+Part: eg.ingest — Repository index and ingestion
 
 ## Outcome
 
@@ -65,6 +66,18 @@ The user is an operator. The outcome is documents chunked into verified section 
 
 Independent test: `crates/medulla-document/src/transcript.rs::dialects_map_to_one_turn_record`.
 
+### User Story 5 - Index a Lean 4 formalization corpus (Priority: P1)
+
+The user is a knowledge-graph contributor holding a machine-checked formalization corpus. The outcome is a durable graph of the corpus's declarations, imports and proof references, mapped to the source provisions the declarations formalize.
+
+**Acceptance scenarios**
+
+1. **Given** a batch with `.lean` files, **When** the snapshot is indexed, **Then** every file returns one ordered outcome and declarations carry their kind and proof reference.
+2. **Given** an indexed corpus with a declared provision mapping, **When** a query asks which theorem formalizes a provision, **Then** the answer names the declaration through the declared binding.
+3. **Given** a `.lean` file that fails to parse, **When** the batch is indexed, **Then** the file is classed an error and never silently skipped.
+
+Independent test: the bound tests of `MEDULLA-REPO-INGEST-R012.1` to `MEDULLA-REPO-INGEST-R012.3` cover this story.
+
 ## Edge Cases
 
 - A tombstone removes only the named ref, path and blob membership.
@@ -72,6 +85,8 @@ Independent test: `crates/medulla-document/src/transcript.rs::dialects_map_to_on
 - A batch whose stated base revision differs refuses before any write.
 - A file that fails to parse is classed `Structural` and is never skipped.
 - A stale code-map generation refuses every page and cursor.
+- A Lean declaration whose proof term contains `sorry` is indexed with its digest and span; sorry adjudication belongs to the checker, never the parser.
+- A projected symbol edit to a `.lean` file refuses `EDIT_UNPARSEABLE` until the symbol-edit surface declares the dialect.
 
 ## Assumptions
 
@@ -100,6 +115,7 @@ The table below states the behaviour. Each row of [requirements.md](requirements
 | RI-10 | A canonical semantic bridge maps repository entities into the engine graph. It also maps their source, test, spec and release relationships without duplicate writer authority. Each edge has source evidence and a stable schema/version. A missing target becomes an unresolved relation, not an invented entity. |
 | RI-11 | `SourceIngest` accepts typed observations with manifest references, raw evidence, exact expected checkpoint, and mode (`full`, `delta`, `reconcile`). Medulla resolves approved mappings and commits graph changes, live-set marker, tombstones, lineage, checkpoint and receipt atomically. Empty authoritative reconciliation requires the explicit approval and capability. `SourceIngestStatus` reads the durable checkpoint after restart. |
 | RI-12 | Change consumers apply source-position-idempotent graph/index/outbox updates. A Debezium-style change bridge maps an ordered source event into `ChangeEnvelope`, preserves source position and deletion semantics, and refuses unknown schema or out-of-order replay. Any accelerated read declares freshness; read-your-writes waits for the caller's committed position within a bounded timeout or reports stale. |
+| RI-13 | Lean 4 sources index under the same one-for-one verdict discipline as every grammar. Declarations carry their kind, imports carry their edges, and proof terms are digest-and-span references, never inline text. A declared formalization corpus maps provision paths to formalizing declarations through declared bindings. |
 
 The labelled requirements bind the table to rows:
 
@@ -114,6 +130,7 @@ The labelled requirements bind the table to rows:
 - FR-009 Code joins other repositories, routes, tables and images (`MEDULLA-REPO-INGEST-R805`, `MEDULLA-REPO-INGEST-R806`, `MEDULLA-REPO-INGEST-R602.7`).
 - FR-010 Edges carry the strongest evidence the producer holds (`MEDULLA-REPO-INGEST-R807`).
 - FR-011 Code reads are fast, compact and equal to a full index after a delta (`MEDULLA-REPO-INGEST-R809`, `MEDULLA-REPO-INGEST-R810`, `MEDULLA-REPO-INGEST-R006.7`).
+- FR-012 A Lean 4 corpus indexes as a typed code graph mapped by declared bindings (`MEDULLA-REPO-INGEST-R012.1`, `MEDULLA-REPO-INGEST-R012.2`, `MEDULLA-REPO-INGEST-R012.3`).
 
 ### Success criteria
 
@@ -123,6 +140,7 @@ The labelled requirements bind the table to rows:
 - SC-004 A code query reaches specification, test and release edges without another store (`MEDULLA-REPO-INGEST-R009`).
 - SC-005 The graded code questions score at least 0.9 on key-fact coverage over three languages (`MEDULLA-REPO-INGEST-R811`).
 - SC-006 `CodeContext` at depth 3 over 1,000,000 symbols has p99 at most 50 ms end to end (`MEDULLA-REPO-INGEST-R809`).
+- SC-007 A declared Lean 4 formalization corpus answers provision-to-declaration and dependency-closure queries through served reads, and stores no proof-term text (`MEDULLA-REPO-INGEST-R012.3`).
 
 ## Traceability
 
@@ -134,6 +152,7 @@ The labelled requirements bind the table to rows:
 | RI-10 | MEDULLA-REPO-INGEST-R009, MEDULLA-REPO-INGEST-R002, MEDULLA-REPO-INGEST-R003 | Repository graph projection exists | Semantic bridge with complete source/spec/test/release chain |
 | RI-11 | MEDULLA-REPO-INGEST-R001, MEDULLA-REPO-INGEST-R002 | Native `SourceIngest` exists | Mapping, checkpoint, replay and fresh-store tests |
 | RI-12 | Shared interface; owned by `unified-data-plane` | Source-position design required | Idempotent consumer, freshness and routing tests |
+| RI-13 | MEDULLA-REPO-INGEST-R012, MEDULLA-REPO-INGEST-R012.1, MEDULLA-REPO-INGEST-R012.2, MEDULLA-REPO-INGEST-R012.3 | Grammar-coverage owner exists (R010); the Lean 4 grammar crate is verified ABI-compatible with the pinned tree-sitter core | Fixture parse plus the served acceptance test of the declared corpus |
 
 Foreign-source scope MEDULLA-FEDERATED-QUERY-R013 belongs to `federated-query-and-reasoning`; UDF/lifecycle isolation MEDULLA-DURABLE-KERNEL-R018/MEDULLA-DURABLE-KERNEL-R019 belongs to `durable-graph-kernel`. The source change consumers, freshness router and Debezium bridge MEDULLA-UNIFIED-DATA-PLANE-R009/MEDULLA-UNIFIED-DATA-PLANE-R011/MEDULLA-UNIFIED-DATA-PLANE-R021 belong to `unified-data-plane`. This spec uses those contracts for repository indexing without claiming their implementation authority.
 
