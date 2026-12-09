@@ -30,10 +30,13 @@ pub fn decode_json_object(blob: &[u8]) -> serde_json::Map<String, serde_json::Va
 /// persisted blob and the applied RAM blob byte-identical, which is required
 /// for crash-recovery replay to reproduce the same row. Scoped to the two
 /// methods that hand the gateway a caller-supplied node property blob directly
-/// (`AddNode`, `CreateNodeIfAbsent`); the coalescable batch surface
-/// (`BatchUpdate`) and the staged Cypher/RDF/GraphQL write path are explicitly
-/// OUT of scope for this lane — see `plans/graph-os-completion-program/
-/// BUG-LEDGER.md#BUG-193` for the documented boundary. A `System`-role caller
+/// (`AddNode`, `CreateNodeIfAbsent`), the `Batch` create operations, and the
+/// engine-planned memory-sync rows (`SyncMemorySnapshotStore`, whose rows would
+/// otherwise stay permanently unowned and default-deny every non-`System`
+/// reader); the coalescable batch surface (`BatchUpdate`) and the staged
+/// Cypher/RDF/GraphQL write path are explicitly OUT of scope for this lane —
+/// see `plans/graph-os-completion-program/BUG-LEDGER.md#BUG-193` for the
+/// documented boundary. A `System`-role caller
 /// (bootstrap/migration/internal maintenance) is exempt: it is not a real
 /// per-agent owner and must not be stamped as one. An absent `caller`
 /// (state-machine-authorized replicated apply) is likewise exempt — there is no
@@ -52,7 +55,10 @@ pub fn stamp_owner_id_if_applicable(
     // only the nesting depth (and so the cognitive complexity) differs.
     if !matches!(
         method,
-        Method::AddNode { .. } | Method::CreateNodeIfAbsent { .. } | Method::Batch { .. }
+        Method::AddNode { .. }
+            | Method::CreateNodeIfAbsent { .. }
+            | Method::Batch { .. }
+            | Method::SyncMemorySnapshotStore { .. }
     ) {
         return method;
     }
@@ -72,6 +78,27 @@ pub fn stamp_owner_id_if_applicable(
                 .map(|operation| stamp_batch_operation(operation, caller_id))
                 .collect(),
         };
+    }
+    // MEDULLA-DURABLE-KERNEL-R085.4: the memory-sync rows the engine planned
+    // carry the same caller ownership as a caller-supplied node. Without the
+    // stamp a security build's row-level projection default-denies every
+    // non-`System` reader, so the served `ReadMemorySnapshot`/
+    // `ListMemorySnapshots` miss the very rows the sync committed and the
+    // R085.8 independent readback answers `MEMSYNC_NOT_AVAILABLE`. Stamping
+    // HERE — before the commit arm and the apply closure both see the method —
+    // keeps the durable row and the replayed row byte-identical, exactly as
+    // the `AddNode` stamp does. A row that already carries an owner key (or
+    // an unstampable blob) is left byte-for-byte as the plan built it.
+    if let Method::SyncMemorySnapshotStore { plan, .. } = &mut method {
+        for write in &mut plan.writes {
+            if let Some(stamped) = medulla_isolation::isolation::stamp_owner_id_if_absent(
+                &write.properties_msgpack,
+                caller_id,
+            ) {
+                write.properties_msgpack = stamped;
+            }
+        }
+        return method;
     }
     let blob = match &method {
         Method::AddNode {
@@ -1928,5 +1955,72 @@ mod tests {
             refusal.starts_with("WALKTHROUGH_SPAN_OUTSIDE_RUN"),
             "{refusal}"
         );
+    }
+
+    // MEDULLA-DURABLE-KERNEL-R085.4 + R085.8: the engine-planned memory-sync
+    // rows carry the caller's owner stamp exactly like a caller-supplied
+    // native write, so a security build's row projection serves them back to
+    // the sync's own clients. An already-owned row keeps its owner, and an
+    // absent caller (replicated apply) stamps nothing.
+    #[cfg(feature = "security")]
+    #[test]
+    fn memory_sync_rows_carry_the_callers_owner_stamp() {
+        use medulla_mutation_types::memory_sync::{
+            DocId, RequestId, SnapshotPlan, SnapshotRowWrite, SyncAction, SyncRequest,
+        };
+        use medulla_types::contract::Digest256;
+
+        let blob = |value: serde_json::Value| rmp_serde::to_vec_named(&value).unwrap();
+        let plain = blob(serde_json::json!({ "label": "head" }));
+        let owned = blob(serde_json::json!({ "label": "head", "_owner_id": "someone-else" }));
+        let method = || Method::SyncMemorySnapshotStore {
+            request: Box::new(SyncRequest {
+                request_id: RequestId::new("sync-1").unwrap(),
+                doc_id: DocId::new("notes/a.md").unwrap(),
+                doc_kind: Default::default(),
+                action: SyncAction::Submit {
+                    expected_revision: None,
+                    content: "one".to_string(),
+                    content_digest: Digest256::sha256(b"one"),
+                },
+                admit_receipt_digests: Vec::new(),
+            }),
+            plan: Box::new(SnapshotPlan {
+                base_revision: None,
+                base_candidates: 0,
+                writes: vec![
+                    SnapshotRowWrite {
+                        node_id: "memsnap:notes/a.md".to_string(),
+                        properties_msgpack: plain.clone(),
+                    },
+                    SnapshotRowWrite {
+                        node_id: "memsnap:notes/a.md@1".to_string(),
+                        properties_msgpack: owned.clone(),
+                    },
+                ],
+            }),
+        };
+        let isolation = medulla_isolation::isolation::IsolationLayer::new();
+
+        let stamped =
+            super::stamp_owner_id_if_applicable(method(), Some("client-alpha"), &isolation);
+        let Method::SyncMemorySnapshotStore { plan, .. } = stamped else {
+            panic!("the stamped method stays a store method")
+        };
+        let first =
+            medulla_types::msgpack::decode_property_value(&plan.writes[0].properties_msgpack)
+                .unwrap();
+        assert_eq!(first["_owner_id"], serde_json::json!("client-alpha"));
+        // An already-owned row keeps its owner byte-for-byte.
+        assert_eq!(plan.writes[1].properties_msgpack, owned);
+
+        // An absent caller (state-machine-authorized replicated apply) has no
+        // identity to stamp with: the plan stays byte-for-byte as built.
+        let untouched = super::stamp_owner_id_if_applicable(method(), None, &isolation);
+        let Method::SyncMemorySnapshotStore { plan, .. } = untouched else {
+            panic!("the untouched method stays a store method")
+        };
+        assert_eq!(plan.writes[0].properties_msgpack, plain);
+        assert_eq!(plan.writes[1].properties_msgpack, owned);
     }
 }
