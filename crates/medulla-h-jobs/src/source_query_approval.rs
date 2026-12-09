@@ -45,6 +45,8 @@ pub struct HandleContext<'a> {
 }
 
 /// Handle `ApproveSourceQuery`; hand any other method back.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(ctx: HandleContext<'_>, method: Method) -> Result<Response, Method> {
     let Method::ApproveSourceQuery {
         mut request,

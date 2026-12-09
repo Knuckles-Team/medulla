@@ -33,6 +33,8 @@ use medulla_types::contract::Nonce;
 /// dispatch chain falls through (routing convention). When the engine is built
 /// `--features blob` but the substrate is disabled (no persist dir), the methods
 /// return an explicit error rather than panicking.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -161,6 +163,8 @@ pub async fn try_handle(
 /// outcome when the substrate is disabled (no persist dir configured): a blob
 /// method gets an explicit error response, any other method falls through the
 /// dispatch chain via `Err(method)` (routing convention).
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn resolve_cursors(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -209,6 +213,8 @@ fn prepare_begin_upload(
     Ok((proposed, batch, now))
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_blob_begin(
     cursors: &BlobCursors,
     req_id: u64,
@@ -247,6 +253,8 @@ async fn handle_blob_begin(
     ))
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_blob_chunk_put(
     cursors: &BlobCursors,
     req_id: u64,
@@ -282,6 +290,8 @@ async fn handle_blob_chunk_put(
     Ok(chunk_put_response(cursors, req_id, cursor, count))
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_blob_commit(
     cursors: &BlobCursors,
     req_id: u64,
@@ -321,6 +331,8 @@ async fn handle_blob_commit(
     }
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_blob_fetch_begin(
     cursors: &BlobCursors,
     req_id: u64,
@@ -347,6 +359,8 @@ async fn handle_blob_fetch_begin(
     }
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_blob_chunk_get(
     cursors: &BlobCursors,
     req_id: u64,
@@ -394,6 +408,8 @@ fn handle_blob_fetch_end(
     Response::ok(req_id, ResultPayload::scalar::<results::BlobFetchEnd>(true))
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_blob_ref(
     cursors: &BlobCursors,
     req_id: u64,
@@ -414,6 +430,8 @@ async fn handle_blob_ref(
     .await
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_blob_unref(
     cursors: &BlobCursors,
     req_id: u64,
@@ -461,6 +479,8 @@ fn prepare_blob_ref_op(
     Ok((change, batch, now))
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_blob_ref_op<M>(
     cursors: &BlobCursors,
     req_id: u64,
@@ -498,6 +518,8 @@ where
 /// `MediaPut` (MEDULLA-MEDIA-VOCAB-R657.1): one chunk of the CAS keyed by the SHA-256 of the
 /// bytes, held by the verified tenant's media holder in one native blob batch. Identical bytes are
 /// the same chunk and the same holder, so a repeated put changes nothing.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_media_put(
     cursors: &BlobCursors,
     req_id: u64,
@@ -547,6 +569,8 @@ async fn handle_media_put(
 
 /// `MediaGet` (MEDULLA-MEDIA-VOCAB-R657.2): the bytes of one object the verified tenant holds.
 /// Every unreadable digest is the one `MEDIA_NOT_FOUND` refusal.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_media_get(
     cursors: &BlobCursors,
     req_id: u64,
@@ -570,6 +594,8 @@ async fn handle_media_get(
 }
 
 /// `MediaTombstone` (MEDULLA-MEDIA-VOCAB-R657.3): release the verified tenant's hold of one object.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_media_tombstone(
     cursors: &BlobCursors,
     req_id: u64,
@@ -618,6 +644,8 @@ async fn handle_media_tombstone(
     }
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_blob_gc(
     cursors: &BlobCursors,
     req_id: u64,
@@ -707,6 +735,8 @@ fn ensure_blob_owner(cursors: &BlobCursors, digest: &str, owner_scope: &str) -> 
 
 /// Run a refcount adjustment on the blocking pool, returning the new count as `M`'s
 /// declared result.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn ref_op<M, F>(req_id: u64, f: F) -> Result<Response, Method>
 where
     M: medulla_protocol_types::result_contract::MethodResult<Body = u64>,
@@ -722,6 +752,8 @@ where
 
 /// Run a CAS store call on the blocking pool; an `Err(Response)` is a pool-join
 /// failure surfaced as a server error.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn run_blocking<T, F>(req_id: u64, f: F) -> Result<T, Response>
 where
     T: Send + 'static,

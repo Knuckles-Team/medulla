@@ -33,6 +33,8 @@ fn unknown_graph(req_id: u64, graph: &str) -> Response {
 
 /// Read the caller's visible score rows when the request names a score source;
 /// `None` for every other submit.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn program_score_rows(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,

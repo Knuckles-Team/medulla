@@ -193,6 +193,8 @@ fn check_share_request(
 }
 
 /// Try to handle a federation method. `Ok(resp)` = handled; `Err(method)` = not mine.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     call: OwnerScopedCall<'_>,
     method: Method,
