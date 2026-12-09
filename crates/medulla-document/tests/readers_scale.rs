@@ -80,8 +80,44 @@ fn measure(
 type FormatGenerator = (&'static str, fn(usize) -> String);
 
 // spec: MEDULLA-INGEST-WORKER-R700.2
+
+/// Set in the exclusive child, so it measures instead of re-executing.
+const EXCLUSIVE_CHILD: &str = "MEDULLA_READERS_SCALE_EXCLUSIVE";
+
+/// The one test this file contributes to the package's integration binary.
+const MEASURED_TEST: &str = "readers_scale::time_and_memory_scale_linearly";
+
 #[test]
 fn time_and_memory_scale_linearly() {
+    if std::env::var_os(EXCLUSIVE_CHILD).is_none() {
+        // The package's ONE integration binary (MEDULLA-CONTRACT-R074) runs
+        // every test of this package on its own harness thread, and the
+        // counting allocator above counts the concurrent work of all of them:
+        // the peak delta below would carry sibling tests' allocations. Re-execute
+        // this binary as the sole test of a child process, so the probe measures
+        // the run alone. The child must have run THIS test: a filter that matches
+        // nothing reports "0 measured" and passes, which would be a vacuous gate.
+        let exe = std::env::current_exe().expect("the test binary's own path");
+        let out = std::process::Command::new(exe)
+            .arg("--exact")
+            .arg(MEASURED_TEST)
+            .arg("--test-threads=1")
+            .env(EXCLUSIVE_CHILD, "1")
+            .output()
+            .expect("the exclusive measurement child could not start");
+        let reported = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            out.status.success() && reported.contains("1 passed; 0 failed"),
+            "the exclusive measurement child did not measure this run alone \
+             (exit {:?}): {reported}",
+            out.status.code()
+        );
+        return;
+    }
     let formats: [FormatGenerator; 3] = [("text/csv", csv), ("text/vtt", vtt), ("text/html", html)];
     for (media_type, make) in formats {
         let mut runs = Vec::new();

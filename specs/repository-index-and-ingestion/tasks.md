@@ -116,3 +116,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T110 [US2] MEDULLA-REPO-INGEST-R006.7 Delta indexing equals a full index, including callers whose files did not change.
 - [ ] T111 [US2] MEDULLA-REPO-INGEST-R602.7 An image node joins the file that builds it, the service that runs it and the code it packages.
 - [ ] T112 [US2] MEDULLA-REPO-INGEST-R811 The code graph answers a fixed set of graded structural questions.
+- [ ] T113 [US5] MEDULLA-REPO-INGEST-R012 Lean 4 dialect ingestion and code graph (rollup).
+- [ ] T114 [US5] MEDULLA-REPO-INGEST-R012.1 The Lean 4 dialect is recognized and parses.
+- [ ] T115 [US5] MEDULLA-REPO-INGEST-R012.2 Lean declarations are typed nodes and proof terms are references, never text.
+- [ ] T116 [US5] MEDULLA-REPO-INGEST-R012.3 A declared Lean 4 formalization corpus ingests as a code graph mapped to statute-corpus paths.

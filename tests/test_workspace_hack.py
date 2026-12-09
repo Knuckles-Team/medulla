@@ -177,16 +177,136 @@ def test_every_member_depends_on_the_workspace_hack() -> None:
     hack = tomllib.loads(members[HACK].read_text(encoding="utf-8"))
     assert hack["package"]["publish"] is False
     assert (members[HACK].parent / "src" / "lib.rs").is_file()
+    # `cargo hakari manage-deps` defines its universe the same way: a crate is
+    # managed if it is not the hack itself and is not excluded from traversal or
+    # the final output — excluded crates carry no hack line by design (e.g.
+    # medulla-xtask stays off the generated crate so CI's first build is fast).
+    excluded = set(
+        config.get("traversal-excludes", {}).get("workspace-members", [])
+    ) | set(config.get("final-excludes", {}).get("workspace-members", []))
     missing = [
         name
-        for name, manifest in members.items()
+        for name, manifest_path in members.items()
         if name != HACK
-        and HACK
-        not in tomllib.loads(manifest.read_text(encoding="utf-8")).get(
-            "dependencies", {}
+        and name not in excluded
+        and not _hack_dep_sections(
+            tomllib.loads(manifest_path.read_text(encoding="utf-8"))
         )
     ]
     assert not missing, f"members without the workspace-hack dependency: {missing}"
+
+
+def _hack_dep_sections(manifest: dict) -> list[str]:
+    """The manifest sections whose lines declare the workspace-hack dependency.
+
+    Mirrors `cargo hakari manage-deps` (the pinned 0.9.39): an unconditional
+    `[dependencies]` line counts as present; a line under any `[target.*]`
+    section counts as present and is never rewritten — "crates that
+    deliberately gate the workspace-hack (for example, to keep it out of builds
+    on certain platforms) are left alone" (MEDULLA-CONTRACT-R069.4).
+    """
+    sections = []
+    if HACK in manifest.get("dependencies", {}):
+        sections.append("dependencies")
+    for cfg, section in manifest.get("target", {}).items():
+        for kind in ("dependencies", "build-dependencies"):
+            if HACK in section.get(kind, {}):
+                sections.append(f"target[{cfg}][{kind}]")
+    return sections
+
+
+# spec: MEDULLA-CONTRACT-R069.4
+@pytest.mark.spec("MEDULLA-CONTRACT-R069.4")
+def test_the_wasm_closure_members_gate_the_hack_dep() -> None:
+    """Every member that gates the hack dep gates it against wasm32 only.
+
+    The unified feature set turns on tokio "full", whose `net` feature compiles
+    mio, and mio does not build for wasm32-unknown-unknown. The members of the
+    method-codec WASM closure therefore carry the hack dependency under
+    `[target.'cfg(not(target_arch = "wasm32"))'.dependencies]` (MEDULLA-CONTRACT-
+    R069.4). A gate that does not name wasm32 under a negation could still apply
+    to a wasm32 build and is refused here; a member carrying both a gated and an
+    unconditional line is refused too. The end-to-end proof that the closure
+    itself links no hack (hence no tokio, hence no mio) is the build test below.
+    """
+    members = _members()
+    bad = []
+    for name, manifest_path in members.items():
+        if name == HACK:
+            continue
+        manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+        gated_cfgs = [
+            cfg
+            for cfg, section in manifest.get("target", {}).items()
+            if any(
+                HACK in section.get(kind, {})
+                for kind in ("dependencies", "build-dependencies")
+            )
+        ]
+        for cfg in gated_cfgs:
+            compact = "".join(cfg.split())
+            if "wasm32" not in compact or "not(" not in compact:
+                bad.append(f"{name}: gate {cfg} does not exclude wasm32")
+        if gated_cfgs and HACK in manifest.get("dependencies", {}):
+            bad.append(f"{name}: carries both a gated and an unconditional hack dep")
+    assert not bad, f"members whose wasm32 gate is unsound: {bad}"
+    # The stable core of the defect the gate fixes: the codec and the three
+    # direct type crates it links must all gate the dep out of wasm32.
+    for name in (
+        "medulla-method-codec",
+        "medulla-types",
+        "medulla-query-types",
+        "medulla-protocol-types",
+    ):
+        sections = _hack_dep_sections(
+            tomllib.loads(members[name].read_text(encoding="utf-8"))
+        )
+        assert sections and all(s.startswith("target[") for s in sections), (
+            f"{name} must gate the workspace-hack dep out of wasm32, found {sections}"
+        )
+
+
+# spec: MEDULLA-CONTRACT-R069.4
+@pytest.mark.spec("MEDULLA-CONTRACT-R069.4")
+def test_the_method_codec_builds_for_wasm32() -> None:
+    """The exact command the release `method-codec` job runs (build host).
+
+    The regression proof for the defect MEDULLA-CONTRACT-R069.4 fixes: before
+    the gate, `cargo build --locked -p medulla-method-codec --lib --profile
+    method-codec --target wasm32-unknown-unknown` died inside mio 1.2.4 (the
+    workspace-hack's tokio "full" pulls tokio `net`, which compiles mio, which
+    does not build for wasm32). Skips where cargo or the toolchain's wasm32
+    target is unavailable; CI runs the same command in `.github/workflows/
+    release.yml` job `method-codec` and `.github/workflows/ci.yml` job
+    `language-clients`.
+    """
+    if not shutil.which("cargo") or not shutil.which("rustup"):
+        pytest.skip("cargo/rustup are unavailable here; this gate runs on a build host")
+    installed = subprocess.run(
+        ["rustup", "target", "list", "--installed"],
+        capture_output=True,
+        text=True,
+    ).stdout
+    if "wasm32-unknown-unknown" not in installed:
+        pytest.skip("the wasm32 target is not installed here; CI installs it")
+    proc = subprocess.run(
+        [
+            "cargo",
+            "build",
+            "--locked",
+            "-p",
+            "medulla-method-codec",
+            "--lib",
+            "--profile",
+            "method-codec",
+            "--target",
+            "wasm32-unknown-unknown",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 def _features(*cargo_tree_args: str) -> dict[str, frozenset[str]]:

@@ -247,6 +247,12 @@ pub fn socket_mode_or_exit(raw: &str) -> u32 {
 }
 
 /// Apply `--bus-participant-ttl-s`; an out-of-bounds value exits before any listener binds.
+#[cfg(any(
+    feature = "server",
+    feature = "query",
+    feature = "security",
+    feature = "redb"
+))]
 pub fn bus_participant_ttl_or_exit(ttl_s: u64) {
     if let Err(reason) = medulla_h_graph_gateway::graph_ops::bus::set_participant_ttl_s(ttl_s) {
         exit_with(format_args!("invalid --bus-participant-ttl-s: {reason}"), 2);
@@ -833,6 +839,13 @@ pub fn open_isolation_layer(
     .with_governed_clock(std::sync::Arc::new(
         medulla_kernel::kernel::dispatch_support::EngineClock,
     ));
+    // MEDULLA-IDENTITY-R760.3: housekeeping runs as the one engine maintenance principal,
+    // registered at boot and never System. The first-run identity bootstrap owns the first
+    // identity of an empty store, so the registration waits for it to close; the row rule
+    // and the write refusal match the principal by name either way.
+    if let Err(error) = isolation.register_maintenance_identity() {
+        exit_with(error, 1);
+    }
     if anonymous {
         isolation
             .try_register_agent(medulla_identity_core_types::acl::AgentIdentity {
@@ -953,9 +966,21 @@ pub struct Transports {
 async fn spawn_post_bind_workers(state: SharedState) {
     // MEDULLA-OBSERVE-R009.2: one INFO line says which build serves, the same fields
     // `Introspect build` returns.
+    #[cfg(any(
+        feature = "server",
+        feature = "query",
+        feature = "security",
+        feature = "redb"
+    ))]
     medulla_h_admin_schema::admin::introspect::log_build_identity();
     // MEDULLA-OBSERVE-R005.2: the stall watchdog is a registered task of the process.
     medulla_observe::watchdog::spawn_watchdog();
+    #[cfg(any(
+        feature = "server",
+        feature = "query",
+        feature = "security",
+        feature = "redb"
+    ))]
     medulla_h_admin::boot_maintenance::spawn_post_bind_maintenance(state.clone()).await;
     // MEDULLA-SDLC-R019.13: an assignment that lost its lease while the engine was down is
     // recovered once, now, and not only when a feedback event reaches its delivery.
@@ -1263,6 +1288,12 @@ pub async fn attached_poll_tick(state: SharedState) {
 
 /// One retention cleanup sweep (MEDULLA-DURABLE-KERNEL-R700.3): one bounded step
 /// per resident graph under the configured policy; a no-op when none is set.
+#[cfg(any(
+    feature = "server",
+    feature = "query",
+    feature = "security",
+    feature = "redb"
+))]
 pub async fn retention_cleanup_tick(state: SharedState) {
     let removed =
         crate::retention_cleanup::run_tick(&state, medulla_server_api::txn::now_ms()).await;

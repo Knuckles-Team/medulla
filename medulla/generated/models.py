@@ -4232,6 +4232,73 @@ class JudgeCalibration(BaseModel):
     n: Annotated[int, Field(ge=0)]
 
 
+class CheckTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    declaration: str
+    file: str
+    project_dir: str
+
+
+class JustifyClaimContentTheorem(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: Literal["theorem"]
+    check_target: CheckTarget
+    theorem_statement: str
+
+
+class JustifyClaimContentTestimony(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: Literal["testimony"]
+
+
+class JustifyClaimContentMeasurement(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: Literal["measurement"]
+
+
+class JustifyClaimContentNaturalLanguage(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: Literal["natural_language"]
+
+
+JustifyClaimContent = Annotated[
+    JustifyClaimContentTheorem
+    | JustifyClaimContentTestimony
+    | JustifyClaimContentMeasurement
+    | JustifyClaimContentNaturalLanguage,
+    Field(discriminator="kind"),
+]
+
+
+class JustifyClaimResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    claim_id: str
+    proof: Proof | None = None
+    receipt: ProofReceipt
+
+
+class Proof(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    generation: str
+    premises: list[str]
+    rule_digests: list[str]
+
+
+class MethodJustifyClaimParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    claim_id: str
+    content: JustifyClaimContent
+    generation: str | None = None
+
+
 class SkillEvalRun(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -48785,6 +48852,7 @@ __all__ = [
     "ProposalKind",
     "ProposalRow",
     "ProposedStep",
+    "Proof",
     "ProvenanceFact",
     "ProvenancePremise",
     "ProvenanceRule",
@@ -50182,6 +50250,12 @@ __all__ = [
     "JsonPathOpEq",
     "JsonPathOpEqBody",
     "JsonType",
+    "JustifyClaimContent",
+    "JustifyClaimContentMeasurement",
+    "JustifyClaimContentNaturalLanguage",
+    "JustifyClaimContentTestimony",
+    "JustifyClaimContentTheorem",
+    "JustifyClaimResult",
     "JustificationNodeWire",
     "KMeansResult",
     "KalmanState",
@@ -50520,6 +50594,7 @@ __all__ = [
     "MethodCausalEstimate",
     "MethodCausalEstimateParams",
     "MethodCausalVerifyParams",
+    "MethodJustifyClaimParams",
     "MethodCdcRead",
     "MethodCdcReadParams",
     "MethodCepPoll",

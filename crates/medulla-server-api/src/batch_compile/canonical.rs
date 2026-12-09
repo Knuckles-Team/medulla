@@ -228,6 +228,7 @@ fn remaining_default_domain(method: &Method, surface: MutationSurface) -> Durabi
         | Method::ExplainBelief { .. }
         | Method::CausalCounterfactual { .. }
         | Method::CausalVerify { .. }
+        | Method::JustifyClaim { .. }
         | Method::EpistemicStatus { .. }
         | Method::ExplainEvidence { .. }
         | Method::RankByProvenance { .. }

@@ -57,6 +57,7 @@
 //! application coordinator or pod-number dependency: the current Raft leader orders
 //! transitions and any caught-up replica can take over after leader failure.
 
+pub mod actor_authority;
 pub mod claim;
 pub mod downtime;
 pub mod intent;
@@ -81,7 +82,8 @@ pub use claim::{
 pub use intent::{cold_offload_intent, JobIntent, Trigger};
 pub use model::{
     compute_result_ref, digest_params, AlgoVersion, AnalyticsJob, Checkpoint, InputSnapshotHandle,
-    JobId, JobPlacement, JobPolicy, JobState, ResourceBudget, RetryPolicy, WorkerLease,
+    JobAuthority, JobAuthorityRefusal, JobAuthorityVerdict, JobId, JobPlacement, JobPolicy,
+    JobState, ResourceBudget, RetryPolicy, WorkerLease,
 };
 pub use result::{ReproducibilityManifest, ResultColumn, ResultUsage, TypedJobResult};
 pub use store::{

@@ -5,7 +5,9 @@
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_server_api::service_grant::ServiceGraphGrant;
 
-/// The fixed service principal the watch writes as.
+/// The service principal the watch writeback rides as its acting host (the
+/// writeback itself acts as the watch node's writer, MEDULLA-PLACEMENT-
+/// R790.3); this standing graph grant still names it until the R762 sweep.
 pub(crate) const WATCH_ACTOR: &str = "service:impact-watch";
 
 const GRANT: ServiceGraphGrant<'static> = ServiceGraphGrant {
