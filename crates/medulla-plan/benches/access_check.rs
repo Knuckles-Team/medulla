@@ -9,7 +9,7 @@
 // spec: MEDULLA-FEDERATED-QUERY-R703.6
 
 use criterion::{criterion_group, criterion_main, Criterion};
-use medulla_exec::access_check::{
+use medulla_exec_incremental::access_check::{
     filter_hits, AccessCache, AccessCheckAnswer, AccessCheckPort, AccessCheckRequest, AccessHit,
     AccessMode, MAX_CACHE_TTL_MS,
 };

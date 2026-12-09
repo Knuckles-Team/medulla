@@ -58,6 +58,7 @@ medulla-server-mutation = { path = "../medulla-server-mutation" }
 medulla-server-cdc = { path = "../medulla-server-cdc" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-uql = { path = "../medulla-uql" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 

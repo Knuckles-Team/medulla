@@ -13,6 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-types = { path = "../medulla-types", features = ["query", "geo"] }
 medulla-query-types = { path = "../medulla-query-types", features = ["query", "geo"] }
 medulla-core = { path = "../medulla-core" }

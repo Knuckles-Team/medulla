@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use medulla_exec::exec::TextEmbedder;
+use medulla_exec_incremental::exec::TextEmbedder;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_01::QueryResult;
 use medulla_server_api::test_support::decode_raw_response as ok;

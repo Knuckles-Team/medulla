@@ -43,9 +43,9 @@
 //!    [`PlanDag::topo_order`] — deterministic, ties broken ascending id) and shipped to
 //!    that group's node over a length-prefixed-MessagePack transport (the same framing
 //!    convention `federation`'s `Op::ForeignScan` / `src/raft/network.rs` use), which
-//!    runs it through the SAME [`crate::dag_exec::execute_dag`] remotely and returns the
+//!    runs it through the SAME `medulla_exec::dag_exec::execute_dag` remotely and returns the
 //!    partial `RowSet`.
-//!  * The merge is the UNMODIFIED local join: [`crate::dag_exec::execute_dag_with`] (the
+//!  * The merge is the UNMODIFIED local join: `medulla_exec::dag_exec::execute_dag_with` (the
 //!    generic per-node override hook this phase adds) lets the coordinator substitute a
 //!    remote-fetched `RowSet` for a branch root's output; `join_inputs`'s
 //!    `RowSet::intersect_keep_order` chain then runs exactly as it does for an
@@ -79,7 +79,7 @@ pub struct PlanNode {
     /// The nodes whose OUTPUT this node consumes, in order. Empty ⇒ this node is a
     /// SOURCE (it runs over an empty seed `RowSet`, exactly like index 0 of a linear
     /// `Plan`). One entry ⇒ the ordinary linear-chain case. Two or more ⇒ a
-    /// multi-branch JOIN (the DAG executor's new capability — see `crate::dag_exec`).
+    /// multi-branch JOIN (the DAG executor's new capability — see `medulla_exec::dag_exec`).
     pub inputs: Vec<NodeId>,
     /// Optional declared input projection/schema (CONCEPT:MEDULLA-KG.query.knowledge-set) —
     /// EXPLAIN PLAN surfaces it when set; execution does not require it. `None` by
@@ -135,7 +135,7 @@ impl PlanDag {
     }
 
     /// The SINGLE node no other node consumes (the plan's terminal output) — the node
-    /// [`crate::dag_exec::execute_dag`] returns the `RowSet` of. `Err` when the dag is
+    /// `medulla_exec::dag_exec::execute_dag` returns the `RowSet` of. `Err` when the dag is
     /// empty, when no such node exists (every node is consumed — a cycle, since a
     /// well-formed DAG always has a sink), or when MORE than one exists (an
     /// ill-formed multi-output dag this phase does not support — a plan has ONE
@@ -226,8 +226,8 @@ impl PlanDag {
 
 /// A linear [`Plan`] is a DEGENERATE chain `PlanDag`: node *i* depends on node
 /// *(i-1)* alone, node 0 is a source. Lossless (see [`PlanDag::as_linear_plan`]) and
-/// a ZERO-behavior-change conversion — [`crate::dag_exec::execute_dag`] over the
-/// result executes identically to [`crate::exec::execute`] over `plan` (the
+/// a ZERO-behavior-change conversion — `medulla_exec::dag_exec::execute_dag` over the
+/// result executes identically to `medulla_exec::exec::execute` over `plan` (the
 /// differential oracle, E5 phase 2, proves this over the whole fixture suite).
 impl From<Plan> for PlanDag {
     fn from(plan: Plan) -> Self {

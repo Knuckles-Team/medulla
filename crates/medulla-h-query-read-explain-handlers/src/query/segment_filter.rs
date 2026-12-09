@@ -179,7 +179,7 @@ impl ReadScope {
     pub fn audit_policy_evaluation(
         &self,
         req_id: u64,
-        evaluation: &medulla_exec::policy_mask::PolicyEvaluation,
+        evaluation: &medulla_exec_incremental::policy_mask::PolicyEvaluation,
     ) -> Result<(), ServerErrorCode> {
         medulla_h_sparql::policy_audit::append_policy_evaluation(
             self.persistence.clone(),
@@ -194,7 +194,7 @@ impl ReadScope {
     pub fn audit_policy_evaluation(
         &self,
         _: u64,
-        _: &medulla_exec::policy_mask::PolicyEvaluation,
+        _: &medulla_exec_incremental::policy_mask::PolicyEvaluation,
     ) -> Result<(), ServerErrorCode> {
         Ok(())
     }

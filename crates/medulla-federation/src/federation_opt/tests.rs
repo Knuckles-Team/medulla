@@ -14,9 +14,10 @@ use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 use super::remote::{Identity, RemoteFetch};
 use super::run::Fragment;
 use super::{FederationSession, FetchStrategy, BUDGET_EXCEEDED, REQUIRES_KEYS};
-use medulla_exec::budget::FederationBudget;
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_exec::rowset::RowSet;
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::budget::FederationBudget;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_federation_engine::federation_opt::capability::{
     connection_protocol_row, in_matrix, require_in_matrix, ConnectionProtocol,
     ForeignSourceCapability, KeyLookup, LimitPushdown, PushdownKind, RemoteRequest,
@@ -683,7 +684,7 @@ mod snapshot_reads {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
-    use medulla_exec::rowset::RowSet;
+    use medulla_exec_incremental::rowset::RowSet;
     use medulla_query_types::wire::ForeignSourceSpec;
     use medulla_query_types::wire::Op;
 
@@ -908,7 +909,7 @@ mod snapshot_reads {
         // A write statement is refused before any connection is used.
         #[cfg(feature = "federation-sql")]
         {
-            use medulla_exec::sql_text::SqlDialect;
+            use medulla_exec_incremental::sql_text::SqlDialect;
             let error = super::super::sql::ensure_select("DELETE FROM t", SqlDialect::Postgres)
                 .unwrap_err();
             assert!(error.starts_with(SOURCE_WRITE_FORBIDDEN), "{error}");
@@ -1468,7 +1469,7 @@ mod web_metasearch {
     use crate::federation_opt::web::{resolve_web, resolve_web_with, web_scan_at, WebQuery};
     use crate::federation_opt::{web_candidates, FragmentCacheScope, SourceWatermark};
     use medulla_catalog_source_types::web_source::WebSearchCapability;
-    use medulla_exec::rowset::{TextChannels, ValueChannels};
+    use medulla_exec_incremental::rowset::{TextChannels, ValueChannels};
     use medulla_federation_engine::federation::ForeignSourceRegistry;
     use std::collections::{BTreeMap, HashMap};
     use std::sync::atomic::AtomicBool;
@@ -1901,8 +1902,9 @@ mod symmetric_scan_oracle {
     //! (`Scan` vs `ForeignScan{join:false}`) under the SAME downstream
     //! `Filter -> Rank -> Limit`. The two results MUST be byte-identical — the seam does
     //! not distinguish a locally-scanned source from a foreign one.
-    use medulla_exec::exec::{execute, PlanCtx};
-    use medulla_exec::rowset::Row;
+    use medulla_exec::exec::execute;
+    use medulla_exec_incremental::exec::PlanCtx;
+    use medulla_exec_incremental::rowset::Row;
     use medulla_federation_engine::federation::ForeignSourceRegistry;
     use medulla_query_types::wire::Op;
     use medulla_query_types::wire::Plan;

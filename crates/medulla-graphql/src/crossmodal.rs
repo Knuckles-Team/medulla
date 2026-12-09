@@ -416,14 +416,14 @@ fn unified_query(
     // before the committed store (CONCEPT:MEDULLA-KG.query.txn-tsdb-read-your parity). Absent without tsdb.
     #[cfg(feature = "crossmodal-tsdb")]
     let staged_series = {
-        let mut s = medulla_exec::exec::StagedSeries::new();
+        let mut s = medulla_exec_incremental::exec::StagedSeries::new();
         for (series, points) in &txn.measurements {
             s.push_points(series, points.iter().cloned());
         }
         s
     };
 
-    let ctx = medulla_exec::exec::PlanCtx::new(&view, &semantic);
+    let ctx = medulla_exec_incremental::exec::PlanCtx::new(&view, &semantic);
     #[cfg(feature = "crossmodal-tsdb")]
     let ctx = ctx.with_staged_series(&staged_series);
     let result = medulla_exec::exec::execute(&plan, &ctx)
@@ -807,7 +807,7 @@ mod tests {
         // `unified_query` does, and confirm a TsScan reads the staged point (RYOW).
         let guard = reg.txns.lock().unwrap();
         let txn = guard.get(&(OWNER.to_string(), txn_id.clone())).unwrap();
-        let mut staged = medulla_exec::exec::StagedSeries::new();
+        let mut staged = medulla_exec_incremental::exec::StagedSeries::new();
         for (series, points) in &txn.measurements {
             staged.push_points(series, points.iter().cloned());
         }
@@ -815,7 +815,8 @@ mod tests {
 
         let view = core.analysis_snapshot();
         let semantic = core.semantic_store.read().clone();
-        let ctx = medulla_exec::exec::PlanCtx::new(&view, &semantic).with_staged_series(&staged);
+        let ctx = medulla_exec_incremental::exec::PlanCtx::new(&view, &semantic)
+            .with_staged_series(&staged);
         let plan = Plan::new(vec![Op::TsScan {
             series: vec!["temp".to_string()],
             from: 0.0,

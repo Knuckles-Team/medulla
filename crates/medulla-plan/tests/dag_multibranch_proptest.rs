@@ -13,9 +13,9 @@
 use crate::common;
 
 use common::*;
-use medulla_exec::dag::{PlanDag, PlanNode};
-use medulla_exec::exec::PlanCtx;
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::dag::{PlanDag, PlanNode};
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_query_types::wire::{Op, Plan, Pred};
 use proptest::prelude::*;
 

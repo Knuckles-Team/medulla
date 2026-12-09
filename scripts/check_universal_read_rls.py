@@ -334,9 +334,12 @@ def main() -> None:
     channels = read("crates/medulla-kernel/src/channels.rs")
     sqlite_file = read("crates/medulla-h-txn/src/sqlite_file.rs")
     timeseries = read("crates/medulla-h-txn/src/timeseries.rs")
-    plan_exec = read("crates/medulla-exec/src/exec.rs")
+    # The exec cut (MEDULLA-CONTRACT-R076.3 row 16) moved the PlanCtx builder
+    # surface (`with_tsdb_scope`) into the incremental lower layer; the TsScan
+    # scope-binding assertion follows the code to its new owner.
+    plan_exec_incremental = read("crates/medulla-exec-incremental/src/exec.rs")
     plan_tsdb_dispatch = read("crates/medulla-exec/src/exec/dispatch.rs")
-    plan_tsdb_scan = read("crates/medulla-exec/src/exec/tsscan.rs")
+    plan_tsdb_scan = read("crates/medulla-exec-incremental/src/exec/tsscan.rs")
     plan_tsdb_tests = read("crates/medulla-plan-uql/src/tsdb_scan_tests.rs")
     streaming = read("crates/medulla-h-query/src/streaming.rs")
     cep = read("crates/medulla-server-cdc/src/cep.rs")
@@ -766,7 +769,7 @@ def main() -> None:
                 "plan_needs_tsdb(branch)" in query,
                 'carrier.namespace("timeseries-graph", graph)' in query,
                 "with_tsdb_scope(tenant, graph)" in query,
-                "pub fn with_tsdb_scope" in plan_exec,
+                "pub fn with_tsdb_scope" in plan_exec_incremental,
                 "Op::TsScan { series, from, to } => Ok(tsdb_scan_op("
                 in plan_tsdb_dispatch,
                 "SeriesKey::new(tenant, graph, series)" in plan_tsdb_scan,

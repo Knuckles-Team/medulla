@@ -209,7 +209,7 @@ fn watch_changes(
         .changed
         .iter()
         .filter(|id| {
-            watch.watches_label(plan::label_of(&medulla_exec::exec::propagate::node_props(
+            watch.watches_label(plan::label_of(&medulla_exec_incremental::exec::node_props(
                 view, id,
             )))
         })

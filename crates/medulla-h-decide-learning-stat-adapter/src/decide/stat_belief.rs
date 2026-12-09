@@ -112,9 +112,11 @@ pub(super) fn belief_rows_at(
         ts: as_of_ms as f64,
     });
     let semantic = medulla_semantic_index::semantic::SemanticStore::new();
-    let rows =
-        medulla_exec::exec::execute(&plan, &medulla_exec::exec::PlanCtx::new(view, &semantic))
-            .map_err(|detail| refusal(StatisticalErrorCode::CandidatePlanRefused, detail))?;
+    let rows = medulla_exec::exec::execute(
+        &plan,
+        &medulla_exec_incremental::exec::PlanCtx::new(view, &semantic),
+    )
+    .map_err(|detail| refusal(StatisticalErrorCode::CandidatePlanRefused, detail))?;
     let mut ids = rows.ids();
     ids.sort_unstable();
     ids.dedup();

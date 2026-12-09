@@ -13,7 +13,7 @@ use std::ops::ControlFlow;
 use std::pin::Pin;
 use std::time::Duration;
 
-use medulla_exec::sql_text::SqlDialect;
+use medulla_exec_incremental::sql_text::SqlDialect;
 use sqlparser::ast::{
     Expr, ObjectName, ObjectNamePart, Query, SetExpr, Statement, TableFactor, Visit, Visitor,
 };

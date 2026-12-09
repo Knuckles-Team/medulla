@@ -23,10 +23,10 @@ use serde_json::json;
 
 #[cfg(feature = "owl")]
 use medulla_exec::exec::execute;
-#[cfg(any(feature = "owl", feature = "timeseries", feature = "tensor"))]
-use medulla_exec::exec::PlanCtx;
 #[cfg(any(feature = "timeseries", feature = "tensor"))]
 use medulla_exec::exec::PlanExt;
+#[cfg(any(feature = "owl", feature = "timeseries", feature = "tensor"))]
+use medulla_exec_incremental::exec::PlanCtx;
 #[cfg(feature = "owl")]
 use medulla_query_types::wire::Pred;
 #[cfg(any(feature = "owl", feature = "timeseries", feature = "tensor"))]

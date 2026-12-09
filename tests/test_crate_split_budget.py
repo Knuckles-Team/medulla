@@ -2206,3 +2206,106 @@ def test_medulla_storage_recovery_split_is_within_budget() -> None:
         "medulla-storage-recovery/object-archive"
         in origin_manifest["features"]["object-archive"]
     )
+
+
+def test_medulla_exec_incremental_split_is_within_budget() -> None:
+    """The medulla-exec split: moved partition in medulla-exec-incremental (12836 lines
+    incl. its lib.rs, within the 15,000-line budget); origin keeps 11782 lines,
+    honestly recorded and not asserted. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-exec-incremental"
+    origin = REPO / "crates" / "medulla-exec"
+    new_lines = _rust_lines("medulla-exec-incremental")
+    assert 0 < new_lines <= 15_000, "medulla-exec-incremental holds 12836 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-exec-incremental"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-exec" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "use medulla_exec::" not in source.read_text(), source
+    for rel in (
+        "access_check.rs",
+        "algebra.rs",
+        "budget.rs",
+        "dag.rs",
+        "learned_cost.rs",
+        "policy_mask.rs",
+        "pred_eval.rs",
+        "pushdown_plan.rs",
+        "rowset.rs",
+        "sql_text.rs",
+        "exec/constraints.rs",
+        "exec/decisions.rs",
+        "exec/derive.rs",
+        "exec/evaluate.rs",
+        "exec/evaluate_rule.rs",
+        "exec/expand.rs",
+        "exec/foreign.rs",
+        "exec/motif.rs",
+        "exec/pred_sql.rs",
+        "exec/reason.rs",
+        "exec/scope_allow.rs",
+        "exec/skill.rs",
+        "exec/topic.rs",
+        "exec/tsscan.rs",
+        "exec/usage.rs",
+        "exec/vector_rank.rs",
+        "incremental/circuit.rs",
+        "incremental/mod.rs",
+        "incremental/oracle.rs",
+    ):
+        assert (new / "src" / rel).exists(), rel
+        assert not (origin / "src" / rel).exists(), rel
+    for rel in (
+        "cost.rs",
+        "dag_exec.rs",
+        "fixture.rs",
+        "modality_fold.rs",
+        "optimizer.rs",
+        "oracle.rs",
+        "runtime.rs",
+        "exec/attribution.rs",
+        "exec/company_context.rs",
+        "exec/decay_cluster.rs",
+        "exec/dispatch.rs",
+        "exec/edges.rs",
+        "exec/events.rs",
+        "exec/group.rs",
+        "exec/order.rs",
+        "exec/propagate.rs",
+        "exec/propagate_history.rs",
+        "exec/reliability.rs",
+        "exec/string_eq.rs",
+    ):
+        assert (origin / "src" / rel).exists(), rel
+        assert not (new / "src" / rel).exists(), rel
+    assert (new / "src" / "lib.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "pub mod algebra;" not in origin_lib, "algebra"
+    assert "pub mod algebra;" in new_lib, "algebra"
+    assert "pub mod incremental;" in new_lib, "incremental"
+    assert "pub mod cost;" in origin_lib, "cost"
+    assert "pub mod exec;" in origin_lib, "exec"
+    assert "pub mod exec;" in new_lib, "exec"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-exec-incremental" in origin_manifest["dependencies"]
+    for feature in (
+        "test-support",
+        "epistemic",
+        "federation",
+        "geo",
+        "learned-cost",
+        "numeric",
+        "owl",
+        "probabilistic",
+        "query",
+        "stream",
+        "tensor",
+        "text",
+        "timeseries",
+        "wasm-udf",
+    ):
+        assert (
+            f"medulla-exec-incremental/{feature}"
+            in origin_manifest["features"][feature]
+        )

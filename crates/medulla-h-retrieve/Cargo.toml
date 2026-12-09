@@ -48,6 +48,7 @@ medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-table-store = { path = "../medulla-table-store", optional = true }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 
 medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-rdf = { path = "../medulla-rdf", optional = true }

@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 
-use medulla_exec::sql_text::SqlDialect;
+use medulla_exec_incremental::sql_text::SqlDialect;
 use sqlparser::ast::{ObjectName, ObjectNamePart, Query, Statement, Visit, Visitor};
 use sqlparser::dialect::{ClickHouseDialect, MySqlDialect, PostgreSqlDialect};
 use sqlparser::parser::Parser;

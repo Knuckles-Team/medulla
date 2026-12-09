@@ -16,7 +16,7 @@ use super::derive::{named_series_groups, read_channel};
 use crate::rowset::{series_row_id, Row, RowSet, ValueChannels};
 
 /// Replace the input's series rows with their skill report rows.
-pub(crate) fn skill_op(input: RowSet, op: &SkillOp) -> Result<RowSet, String> {
+pub fn skill_op(input: RowSet, op: &SkillOp) -> Result<RowSet, String> {
     let spec = SkillSpec {
         horizons: op.horizons.iter().map(|&h| h as usize).collect(),
         window: op.window as usize,

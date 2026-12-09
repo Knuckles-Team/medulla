@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 use std::sync::{OnceLock, RwLock};
 
-use medulla_exec::exec::TextEmbedder;
+use medulla_exec_incremental::exec::TextEmbedder;
 use medulla_types_contract::contract::ServerErrorCode;
 
 struct Entry {

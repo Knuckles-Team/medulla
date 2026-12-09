@@ -409,6 +409,7 @@ units = [
   "medulla-edge-index",
   "medulla-epistemic",
   "medulla-exec",
+  "medulla-exec-incremental",
   "medulla-federation",
   "medulla-federation-engine",
   "medulla-finance-quant",

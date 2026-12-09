@@ -137,8 +137,8 @@ use std::collections::HashMap;
 use medulla_graph_core::graph::GraphView;
 use medulla_modality::EvidenceLocus;
 
-use medulla_exec::dag::ProjectionSchema;
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::dag::ProjectionSchema;
+use medulla_exec_incremental::rowset::RowSet;
 
 /// Decode the row's certified governed locus. There is one property and one shape:
 /// ingestion must persist a complete `EvidenceLocus`; query execution never derives

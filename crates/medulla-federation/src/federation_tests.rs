@@ -16,8 +16,9 @@ use std::net::TcpListener;
 use medulla_federation_engine::federation_ssrf::OutboundAllow;
 use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_exec::rowset::RowSet;
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_query_types::wire::Op;
 use medulla_query_types::wire::Plan;
 

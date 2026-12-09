@@ -21,12 +21,15 @@ use super::{user_err, WireOutcome, WireProtocol, WireResult, WireSession};
 /// table of the tenant store: a graph input (`nodes`, `edges`) or an unknown
 /// relation is refused `FEATURE_NOT_SUPPORTED`.
 fn matview_inputs(store: &TableStore, select_sql: &str) -> WireResult<Vec<String>> {
-    let referenced = referenced_tables(select_sql, medulla_exec::sql_text::SqlDialect::Postgres)
-        .map_err(|e| {
-            user_err(format!(
-                "FEATURE_NOT_SUPPORTED: materialized view select: {e}"
-            ))
-        })?;
+    let referenced = referenced_tables(
+        select_sql,
+        medulla_exec_incremental::sql_text::SqlDialect::Postgres,
+    )
+    .map_err(|e| {
+        user_err(format!(
+            "FEATURE_NOT_SUPPORTED: materialized view select: {e}"
+        ))
+    })?;
     let mut inputs = Vec::new();
     for qualified in referenced {
         let leaf = qualified
@@ -53,8 +56,10 @@ impl WireSession {
     /// sorted by name. A statement that does not parse as a read, or a store that cannot
     /// be opened, reports none: the read itself already succeeded or refused on its own.
     pub(super) async fn stale_matviews_read(&self, sql: &str) -> Vec<String> {
-        let Ok(referenced) = referenced_tables(sql, medulla_exec::sql_text::SqlDialect::Postgres)
-        else {
+        let Ok(referenced) = referenced_tables(
+            sql,
+            medulla_exec_incremental::sql_text::SqlDialect::Postgres,
+        ) else {
             return Vec::new();
         };
         let Ok(store) = self.user_table_store().await else {

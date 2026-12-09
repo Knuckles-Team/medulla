@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::federation::{ForeignSource, ForeignSourceRegistry};
 use crate::federation_ssrf::validate_http_json_target;
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 
 const MAX_PAGE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_TOTAL_BYTES: usize = 64 * 1024 * 1024;

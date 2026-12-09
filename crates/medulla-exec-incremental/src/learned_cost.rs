@@ -2,7 +2,7 @@
 //! W4.12 phase 2 — "planner feedback + learned costs").
 //!
 //! Phase 1 (`optimizer::reoptimize_remaining`, auto-wired into
-//! [`crate::exec::run_with_adaptive_reopt`]) is purely REACTIVE and purely PER-QUERY:
+//! `medulla_exec::exec::run_with_adaptive_reopt`) is purely REACTIVE and purely PER-QUERY:
 //! it re-costs a plan's not-yet-run tail the moment an earlier op's ACTUAL cardinality
 //! blows the plan-time estimate, then forgets everything. If op X in this graph
 //! systematically under/over-estimates (a hub whose fan-out the degree-AVERAGE
@@ -13,8 +13,8 @@
 //! function per op-kind — `medulla_graph_algos::graphlearn::edge_fn::KanEdgeFn`, the SAME
 //! polynomial-basis primitive W4.2's link-predictor trains (reused, not
 //! reinvented) — trained ONLINE from the identical `(estimated, actual)` pairs
-//! [`crate::exec::run_with_adaptive_reopt`] already computes every op: no extra
-//! instrumentation, no offline job, no new data path. [`crate::cost::ModalityCardinality::rows_out`]
+//! `medulla_exec::exec::run_with_adaptive_reopt` already computes every op: no extra
+//! instrumentation, no offline job, no new data path. `medulla_exec::cost::ModalityCardinality::rows_out`
 //! applies the learned correction to its static estimate before returning it, so a
 //! bias learned on query N nudges the ESTIMATE — not just the reactive re-plan — on
 //! query N+1. That is "the learned correction adjusts future estimates" from the task
@@ -25,7 +25,7 @@
 //! A `Traverse`'s degree-average miss and a `Filter`'s selectivity miss are different
 //! error DISTRIBUTIONS; lumping them into one correction would have each contaminate
 //! the other's fit. [`op_kind`] buckets by the SAME per-modality split
-//! [`crate::cost::ModalityCardinality::rows_out`] already uses.
+//! `medulla_exec::cost::ModalityCardinality::rows_out` already uses.
 //!
 //! ## Why log-space, residual-around-identity
 //!
@@ -41,7 +41,7 @@
 //! 1. **Compile-time** — the `learned-cost` cargo feature (pulls `medulla-compute`'s
 //!    dependency-light `graphlearn` domain). A default/Pi build links none of it.
 //! 2. **Runtime** — the `MEDULLA_LEARNED_COST=1` env flag ([`enabled`], read
-//!    fresh on every call, mirroring [`crate::optimizer::enabled`]'s convention). A
+//!    fresh on every call, mirroring `medulla_exec::optimizer::enabled`'s convention). A
 //!    build that compiles the capability in still ships it OFF by default: every
 //!    existing planner/exec test, and every deployment that doesn't opt in, sees
 //!    BYTE-FOR-BYTE the pre-existing static-estimate behavior.
@@ -68,7 +68,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use medulla_query_types::wire::Op;
 
 /// Runtime opt-in switch (CONCEPT:MEDULLA-KG.query.adaptive-reoptimization). Checked fresh on every
-/// call — no caching — exactly like [`crate::optimizer::enabled`], so a test (or an
+/// call — no caching — exactly like `medulla_exec::optimizer::enabled`, so a test (or an
 /// operator) can flip the env var and see the effect on the very next call. Unset, or
 /// anything other than the literal `"1"`, means disabled: the capability is compiled
 /// in but inert.
@@ -171,7 +171,7 @@ impl Correction {
 
 /// The op-kind tag [`LearnedCostStore`] buckets corrections by
 /// (CONCEPT:MEDULLA-KG.query.adaptive-reoptimization) — mirrors EXACTLY the per-modality split
-/// [`crate::cost::ModalityCardinality::rows_out`] already draws (same ops, same feature
+/// `medulla_exec::cost::ModalityCardinality::rows_out` already draws (same ops, same feature
 /// gates), so a curve only ever trains on the modality it names. `None` for an op this
 /// tier has no real cardinality MODEL for (`Limit`'s output is exact arithmetic —
 /// `in_card.min(k)` — nothing to learn; every other passthrough op in `rows_out`'s
@@ -238,9 +238,9 @@ impl LearnedCostStore {
         }
     }
 
-    /// The single process-wide instance [`crate::cost::ModalityCardinality::rows_out`]
-    /// and [`crate::exec::run_with_adaptive_reopt`] read/write when [`enabled`] is
-    /// true. Deliberately NOT scoped to a [`crate::exec::PlanCtx`]/[`crate::cost::PlanStats`]
+    /// The single process-wide instance `medulla_exec::cost::ModalityCardinality::rows_out`
+    /// and `medulla_exec::exec::run_with_adaptive_reopt` read/write when [`enabled`] is
+    /// true. Deliberately NOT scoped to a [`crate::exec::PlanCtx`]/`medulla_exec::cost::PlanStats`
     /// snapshot (unlike `PlanStats`'s per-view memo): the whole point of this module is
     /// that a miss learned on query N adjusts query N+1's estimate, and a fresh
     /// `PlanCtx`/`GraphView` is built per query / per committed write — tying the store

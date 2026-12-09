@@ -19,7 +19,7 @@ use medulla_types_contract::contract::ServerErrorCode;
 use serde_json::Value;
 
 use super::PlanCtx;
-use crate::rowset::{Cell, Row, RowSet};
+use medulla_exec_incremental::rowset::{Cell, Row, RowSet};
 
 /// The key that reads a node's type.
 pub const LABEL_KEY: &str = "label";

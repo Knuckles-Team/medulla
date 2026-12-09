@@ -39,6 +39,7 @@ medulla-mining = { path = "../medulla-mining" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-mutation = { path = "../medulla-server-mutation" }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 
 medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-plan = { path = "../medulla-plan", optional = true }

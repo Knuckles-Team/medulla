@@ -27,7 +27,8 @@ use serde_json::json;
 
 use super::*;
 use crate::nl::{NlPlanner, NlQueryBudget, NlQueryError};
-use medulla_exec::exec::{execute, PlanCtx};
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
 
 /// Answers each call with the next scripted text (the last one repeats) and
 /// records the schema hint it was given.

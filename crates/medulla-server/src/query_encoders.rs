@@ -6,7 +6,7 @@
 //! `QUERY_ENCODER_UNAVAILABLE` only when nothing is bound. Retrieval stays inside the
 //! engine: no entry calls an external service on its own account.
 
-use medulla_exec::exec::TextEmbedder;
+use medulla_exec_incremental::exec::TextEmbedder;
 use medulla_server_ops::api::query_txn::query_support::{
     uql_text_embedder, uql_text_encoder_identity,
 };

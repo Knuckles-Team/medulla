@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde_json::Value;
 
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 
 /// A foreign row retains only columns exposed by the source's registered mapping.
 #[derive(Clone, Debug, PartialEq)]
@@ -217,9 +217,9 @@ pub(crate) fn render_sql_columns(
     id_field: &str,
     score_field: Option<&str>,
     plan: &ColumnPlan,
-    dialect: medulla_exec::sql_text::SqlDialect,
+    dialect: medulla_exec_incremental::sql_text::SqlDialect,
 ) -> Result<String, String> {
-    use medulla_exec::sql_text::{quote_identifier, render_literal, SqlDialect};
+    use medulla_exec_incremental::sql_text::{quote_identifier, render_literal, SqlDialect};
 
     let mut fields: BTreeSet<String> = plan.remote_projection.iter().cloned().collect();
     fields.insert(id_field.to_string());
@@ -434,7 +434,7 @@ mod tests {
     #[cfg(feature = "federation-sql")]
     #[test]
     fn sql_projection_and_filter_quote_identifiers_and_literals() {
-        use medulla_exec::sql_text::SqlDialect;
+        use medulla_exec_incremental::sql_text::SqlDialect;
         let exposed = BTreeSet::from(["id".into(), "name".into(), "age".into()]);
         let pred = ColumnPredicate {
             column: "name".into(),
@@ -464,7 +464,7 @@ mod tests {
 
         struct SqlSuperset;
         impl crate::federation::ForeignSource for SqlSuperset {
-            fn fetch(&self) -> Result<medulla_exec::rowset::RowSet, String> {
+            fn fetch(&self) -> Result<medulla_exec_incremental::rowset::RowSet, String> {
                 unreachable!("column query must use fetch_projected")
             }
 

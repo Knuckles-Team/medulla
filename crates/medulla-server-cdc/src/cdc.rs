@@ -1583,7 +1583,7 @@ mod tests {
         let plan = Plan::new(vec![Op::Scan {
             label: "Doc".into(),
         }]);
-        let circuit = medulla_exec::incremental::Circuit::compile(&plan).unwrap();
+        let circuit = medulla_exec_incremental::incremental::Circuit::compile(&plan).unwrap();
         let def = crate::matview::PlanMatView {
             name: view.into(),
             graph: graph.into(),

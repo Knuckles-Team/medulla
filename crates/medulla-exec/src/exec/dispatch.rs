@@ -156,14 +156,14 @@ pub fn apply(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<RowSet, String> {
         // named channels of each series, through the registry of R002.2.5.
         #[cfg(feature = "timeseries")]
         Op::Evaluate { spec } => {
-            super::evaluate::evaluate_op(input, spec, ctx.budget.max_series_work)
+            medulla_exec_incremental::exec::evaluate::evaluate_op(input, spec, ctx.budget.max_series_work)
         }
 
         // `EVALUATE RULE` (MEDULLA-BUSINESS-OPS-R002.7): one stored rule evaluated over the
         // rows it is given by medulla-numeric's business registry. Parsed and printed in every
         // build; a build without `numeric` has no registry and refuses the stage.
         #[cfg(feature = "numeric")]
-        Op::EvaluateRule { spec } => super::evaluate_rule::apply(spec, input, ctx),
+        Op::EvaluateRule { spec } => medulla_exec_incremental::exec::evaluate_rule::apply(spec, input, ctx),
         #[cfg(not(feature = "numeric"))]
         Op::EvaluateRule { .. } => Err(UNSUPPORTED_MODALITY_OP.into()),
 
@@ -286,7 +286,7 @@ fn reliability_with_channels(
 
 /// The `reliability_source` text of every row of `input`.
 #[cfg(feature = "epistemic")]
-fn rows_text(input: &RowSet, source: &str) -> crate::rowset::TextChannels {
+fn rows_text(input: &RowSet, source: &str) -> medulla_exec_incremental::rowset::TextChannels {
     input
         .ids()
         .into_iter()
@@ -338,16 +338,20 @@ fn apply_graph_navigation(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<RowSe
 pub(super) fn apply_core_ops(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<RowSet, String> {
     match op {
         // MEDULLA-FEDERATED-QUERY-R078.6: the plan scope's allow set at the scan leaves.
-        Op::Scan { .. } | Op::ScanAll {} => super::scope_allow::scope_leaf(
-            ctx,
-            medulla_query_types::wire::PlanScopeLeaf::Graph,
-            apply_graph_scan(op, ctx),
-        ),
-        Op::Traverse { .. } | Op::Expand { .. } => super::scope_allow::scope_leaf(
-            ctx,
-            medulla_query_types::wire::PlanScopeLeaf::Edge,
-            apply_graph_navigation(op, input, ctx)?,
-        ),
+        Op::Scan { .. } | Op::ScanAll {} => {
+            medulla_exec_incremental::exec::scope_allow::scope_leaf(
+                ctx,
+                medulla_query_types::wire::PlanScopeLeaf::Graph,
+                apply_graph_scan(op, ctx),
+            )
+        }
+        Op::Traverse { .. } | Op::Expand { .. } => {
+            medulla_exec_incremental::exec::scope_allow::scope_leaf(
+                ctx,
+                medulla_query_types::wire::PlanScopeLeaf::Edge,
+                apply_graph_navigation(op, input, ctx)?,
+            )
+        }
         Op::Filter { .. } => apply_graph_navigation(op, input, ctx),
         Op::Propagate { .. } => super::propagate::apply(op, &input, ctx),
         // PROJECT narrows the one typed tabular channel to the named columns
@@ -363,9 +367,11 @@ pub(super) fn apply_core_ops(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<Ro
             Err(format!("{code}: the program returned no rows"))
         }
         Op::RequireNonEmpty { .. } => Ok(input),
-        Op::DecisionScan { preds } => super::decisions::decision_scan(ctx, preds),
+        Op::DecisionScan { preds } => {
+            medulla_exec_incremental::exec::decisions::decision_scan(ctx, preds)
+        }
         Op::ScanEdges { rel, preds } => super::edges::scan_edges(ctx, rel.as_deref(), preds),
-        Op::UsageScan { view } => super::usage::usage_scan(ctx, *view),
+        Op::UsageScan { view } => medulla_exec_incremental::exec::usage::usage_scan(ctx, *view),
         Op::CompanyContextScan { category } => {
             super::company_context::company_context_scan(ctx, *category)
         }

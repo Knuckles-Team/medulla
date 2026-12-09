@@ -13,8 +13,9 @@
 use crate::common;
 
 use common::{build_docs, ids_sorted, query_vec};
-use medulla_exec::exec::{execute, PlanCtx};
+use medulla_exec::exec::execute;
 use medulla_exec::optimizer::optimize;
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_query_types::wire::{Op, Plan, Pred};
 
 /// Render a plan's ops as a stable, reviewable multi-line string.

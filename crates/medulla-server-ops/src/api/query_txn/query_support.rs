@@ -11,7 +11,7 @@ use medulla_protocol_types::protocol::Method;
 /// deterministic `HashEmbedder` fallback (offline/testing — arbitrary ranking). A real
 /// embedding model (an ONNX/remote-service impl of `medulla_plan::TextEmbedder`) is wired in HERE.
 #[cfg(feature = "query")]
-pub fn uql_text_embedder() -> Option<&'static dyn medulla_exec::exec::TextEmbedder> {
+pub fn uql_text_embedder() -> Option<&'static dyn medulla_exec_incremental::exec::TextEmbedder> {
     bound_text_embedder().map(|(embedder, _)| embedder)
 }
 
@@ -117,7 +117,7 @@ pub const BINDABLE_MODALITIES: [&str; 3] = ["image", "audio", "video"];
 #[cfg(all(feature = "query", feature = "modality-serving"))]
 pub fn bound_modality_encoders() -> Vec<(
     TextEncoderIdentity,
-    Box<dyn medulla_exec::exec::TextEmbedder>,
+    Box<dyn medulla_exec_incremental::exec::TextEmbedder>,
 )> {
     BINDABLE_MODALITIES
         .into_iter()
@@ -133,7 +133,7 @@ pub fn bound_modality_encoders() -> Vec<(
             );
             Some((
                 identity,
-                Box::new(config) as Box<dyn medulla_exec::exec::TextEmbedder>,
+                Box::new(config) as Box<dyn medulla_exec_incremental::exec::TextEmbedder>,
             ))
         })
         .collect()
@@ -164,12 +164,12 @@ pub fn state_text_encoder_identity(
 
 #[cfg(feature = "query")]
 fn bound_text_embedder() -> Option<(
-    &'static dyn medulla_exec::exec::TextEmbedder,
+    &'static dyn medulla_exec_incremental::exec::TextEmbedder,
     TextEncoderIdentity,
 )> {
     use std::sync::OnceLock;
     type Bound = Option<(
-        Box<dyn medulla_exec::exec::TextEmbedder>,
+        Box<dyn medulla_exec_incremental::exec::TextEmbedder>,
         TextEncoderIdentity,
     )>;
     static EMBEDDER: OnceLock<Bound> = OnceLock::new();
@@ -191,7 +191,7 @@ fn bound_text_embedder() -> Option<(
                         TEXT_ENCODER_REVISION,
                     );
                     return Some((
-                        Box::new(config) as Box<dyn medulla_exec::exec::TextEmbedder>,
+                        Box::new(config) as Box<dyn medulla_exec_incremental::exec::TextEmbedder>,
                         identity,
                     ));
                 }
@@ -199,11 +199,12 @@ fn bound_text_embedder() -> Option<(
             match std::env::var("MEDULLA_UQL_TEXT_EMBEDDER").ok().as_deref() {
                 Some("hash") => {
                     let embedder = medulla_exec::exec::HashEmbedder::default();
-                    let dimensions = medulla_exec::exec::TextEmbedder::embed(&embedder, "")
-                        .map(|vector| vector.len())
-                        .unwrap_or_default();
+                    let dimensions =
+                        medulla_exec_incremental::exec::TextEmbedder::embed(&embedder, "")
+                            .map(|vector| vector.len())
+                            .unwrap_or_default();
                     Some((
-                        Box::new(embedder) as Box<dyn medulla_exec::exec::TextEmbedder>,
+                        Box::new(embedder) as Box<dyn medulla_exec_incremental::exec::TextEmbedder>,
                         TextEncoderIdentity::new(
                             HASH_ENCODER_ID,
                             HASH_ENCODER_ID,
@@ -267,7 +268,7 @@ pub struct TsdbLegBind<'a> {
     /// In-txn tsdb read-your-own-writes (CONCEPT:MEDULLA-KG.query.txn-tsdb-read-your): the resolved txn's OWN staged,
     /// uncommitted series points, overlaid onto `Op::TsScan` BEFORE the committed store so
     /// an in-txn UQL reads its own measurements. `None` off-txn ⇒ committed series only.
-    pub staged_series: Option<&'a medulla_exec::exec::StagedSeries>,
+    pub staged_series: Option<&'a medulla_exec_incremental::exec::StagedSeries>,
 }
 
 /// Execute a unified cross-modal plan (CONCEPT:AU-KG.compute.vector/209) over
@@ -276,7 +277,7 @@ pub struct TsdbLegBind<'a> {
 #[cfg(feature = "query")]
 pub fn execute_rows(
     plan: &medulla_query_types::wire::Plan,
-    ctx: &medulla_exec::exec::PlanCtx,
+    ctx: &medulla_exec_incremental::exec::PlanCtx,
 ) -> Result<Vec<medulla_types::unified_row::UnifiedRow>, String> {
     Ok(unified_rows(&medulla_exec::exec::execute(plan, ctx)?))
 }
@@ -286,7 +287,7 @@ pub fn execute_rows(
 #[cfg(feature = "query")]
 pub fn execute_ranked(
     plan: &medulla_query_types::wire::Plan,
-    ctx: &medulla_exec::exec::PlanCtx,
+    ctx: &medulla_exec_incremental::exec::PlanCtx,
 ) -> Result<medulla_types::retrieval::RankedRows, String> {
     let result = medulla_exec::exec::execute(plan, ctx)?;
     let shortfall = result.shortfall().copied();
@@ -378,7 +379,7 @@ fn modality_name(modality: &impl std::fmt::Debug) -> String {
 
 #[cfg(feature = "query")]
 fn unified_rows(
-    result: &medulla_exec::rowset::RowSet,
+    result: &medulla_exec_incremental::rowset::RowSet,
 ) -> Vec<medulla_types::unified_row::UnifiedRow> {
     let (texts, values) = (result.texts(), result.values());
     result

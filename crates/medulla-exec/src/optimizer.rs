@@ -53,7 +53,7 @@
 //! the facade tier selector — default-on in `full`.
 
 use crate::cost::{Cardinality, CostModel, ModalityCardinality, PlanStats, Stats, DEFAULT_TOP_K};
-use crate::exec::PlanCtx;
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_query_types::wire::{Op, Plan, Pred};
 
 /// Is the cross-modal optimizer active? True unless the runtime kill-switch
@@ -157,7 +157,10 @@ pub fn rule_names() -> Vec<&'static str> {
 /// A branch/join node's own `op` position never moves (only nodes WITHIN a segment can swap
 /// with each other); the multi-branch JOIN itself (combining 2+ parents) is `dag_exec`'s
 /// capability, not a cost decision this optimizer makes.
-pub fn optimize_dag(dag: &crate::dag::PlanDag, ctx: &PlanCtx) -> crate::dag::PlanDag {
+pub fn optimize_dag(
+    dag: &medulla_exec_incremental::dag::PlanDag,
+    ctx: &PlanCtx,
+) -> medulla_exec_incremental::dag::PlanDag {
     if dag.nodes.is_empty() {
         return dag.clone();
     }
@@ -181,7 +184,7 @@ pub fn optimize_dag(dag: &crate::dag::PlanDag, ctx: &PlanCtx) -> crate::dag::Pla
             nodes[id].op = op;
         }
     }
-    crate::dag::PlanDag::new(nodes)
+    medulla_exec_incremental::dag::PlanDag::new(nodes)
 }
 
 /// Every maximal LINEAR CHAIN SEGMENT of `dag` (CONCEPT:MEDULLA-KG.query.dag-optimizer) — a run of
@@ -192,7 +195,9 @@ pub fn optimize_dag(dag: &crate::dag::PlanDag, ctx: &PlanCtx) -> crate::dag::Pla
 /// EXACTLY ONE segment (singleton segments included), so the returned segments partition
 /// `dag.nodes`. Falls back to a per-node partition (every node its own segment — a safe no-op
 /// for the optimizer) on a malformed dag (`topo_order` errors) rather than panicking.
-fn chain_segments(dag: &crate::dag::PlanDag) -> Vec<Vec<crate::dag::NodeId>> {
+fn chain_segments(
+    dag: &medulla_exec_incremental::dag::PlanDag,
+) -> Vec<Vec<medulla_exec_incremental::dag::NodeId>> {
     let n = dag.nodes.len();
     let mut out_degree = vec![0usize; n];
     for node in &dag.nodes {
@@ -207,7 +212,7 @@ fn chain_segments(dag: &crate::dag::PlanDag) -> Vec<Vec<crate::dag::NodeId>> {
     };
 
     let mut segment_of: Vec<Option<usize>> = vec![None; n];
-    let mut segments: Vec<Vec<crate::dag::NodeId>> = Vec::new();
+    let mut segments: Vec<Vec<medulla_exec_incremental::dag::NodeId>> = Vec::new();
     for id in order {
         let sole_parent = match dag.nodes[id].inputs.as_slice() {
             [only] => Some(*only),
@@ -685,7 +690,9 @@ pub fn reoptimize_remaining(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{exec::execute, exec::PlanCtx, rowset::RowSet};
+    use crate::exec::execute;
+    use medulla_exec_incremental::exec::PlanCtx;
+    use medulla_exec_incremental::rowset::RowSet;
     use medulla_query_types::wire::{Op, Plan, Pred};
 
     fn sorted_ids(rs: &RowSet) -> Vec<String> {
@@ -1399,7 +1406,7 @@ ex:p4 a ex:Paper .
 
     // ── DAG-aware optimizer (CONCEPT:MEDULLA-KG.query.dag-optimizer, E5 phase 3) ──────
 
-    use crate::dag::{PlanDag, PlanNode};
+    use medulla_exec_incremental::dag::{PlanDag, PlanNode};
 
     /// `optimize_dag` over a DEGENERATE chain dag (every `From<Plan>` conversion) is
     /// IDENTICAL to `optimize` over the equivalent linear `Plan` — the zero-behavior-change

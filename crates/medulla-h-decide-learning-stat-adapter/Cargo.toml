@@ -57,6 +57,7 @@ medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 
 medulla-h-decide-base = { path = "../medulla-h-decide-base" }
 medulla-h-decide-runlog = { path = "../medulla-h-decide-runlog" }

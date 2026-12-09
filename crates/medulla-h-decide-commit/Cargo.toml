@@ -67,6 +67,7 @@ medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-blob = { path = "../medulla-server-blob" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-store = { path = "../medulla-store", optional = true }
 medulla-epistemic = { path = "../medulla-epistemic", optional = true }
 medulla-h-jobs = { path = "../medulla-h-jobs", optional = true }

@@ -13,7 +13,7 @@ use super::cache::FragmentCacheScope;
 use super::snapshot::{Consistency, SnapshotBound, SnapshotHandle};
 use super::stats::Fingerprint;
 use super::trace::FragmentTrace;
-use medulla_exec::budget::FederationBudget;
+use medulla_exec_incremental::budget::FederationBudget;
 use medulla_query_types::wire::ForeignSourceSpec;
 
 /// One foreign source op of the plan and the limit that immediately follows EVERY
@@ -52,7 +52,7 @@ struct SessionState {
 }
 
 /// One federated query's optimizer state, bound on the `PlanCtx` with
-/// [`medulla_exec::exec::PlanCtx::with_federation`]. A served query creates one per request;
+/// [`medulla_exec_incremental::exec::PlanCtx::with_federation`]. A served query creates one per request;
 /// without one, each foreign op runs under a fresh default budget and records no trace.
 #[derive(Debug)]
 pub struct FederationSession {

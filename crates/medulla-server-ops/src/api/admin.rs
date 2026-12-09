@@ -75,7 +75,7 @@ pub trait DecideApi: Send + Sync {
         &self,
         state: &Arc<RwLock<ServerState>>,
         authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
-    ) -> Option<Arc<dyn medulla_exec::exec::DecisionSource>> {
+    ) -> Option<Arc<dyn medulla_exec_incremental::exec::DecisionSource>> {
         let _ = (state, authority);
         None
     }

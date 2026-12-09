@@ -32,8 +32,9 @@
 //! open SSRF surface — but [`UreqNlPlanner`] still applies connect/read TIMEOUTS and a
 //! RESPONSE-SIZE CAP so a slow/hostile endpoint cannot hang or OOM the engine.
 
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_exec::rowset::RowSet;
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 
 pub mod certified;
 pub mod context;
@@ -867,7 +868,7 @@ fn strip_query(raw: &str) -> String {
 #[cfg(all(test, feature = "nl-query"))]
 mod tests {
     use super::*;
-    use medulla_exec::exec::PlanCtx;
+    use medulla_exec_incremental::exec::PlanCtx;
 
     /// A deterministic mock planner: NL in → a CANNED query out. Proves the MEDULLA-078 seam
     /// with NO LLM/network, exactly the shape the engine core drives.

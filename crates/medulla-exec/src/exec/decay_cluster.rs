@@ -10,7 +10,7 @@ use medulla_mining::mining::cluster::{cluster, Algorithm};
 use medulla_types_contract::contract::ServerErrorCode;
 
 use super::PlanCtx;
-use crate::rowset::{Row, RowSet};
+use medulla_exec_incremental::rowset::{Row, RowSet};
 
 /// The value channel naming each row's cluster.
 pub const CLUSTER_ID_CHANNEL: &str = "cluster_id";

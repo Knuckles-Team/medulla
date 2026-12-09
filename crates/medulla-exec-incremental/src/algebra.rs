@@ -5,7 +5,7 @@
 //! `Method::UnifiedQuery` can embed it without depending on medulla-plan). It is pure
 //! serde — NO DataFusion — so it ships even in a default/Pi build; medulla-plan re-exports
 //! it here and attaches behavior (the executor in [`crate::exec`], the reorder in
-//! [`crate::cost`]).
+//! `medulla_exec::cost`).
 //!
 //! Each [`Op`] variant is one cross-modal operator. They all share the signature
 //! `(input: RowSet, ctx) -> RowSet` (see [`crate::exec`]), so a [`Plan`] is just an

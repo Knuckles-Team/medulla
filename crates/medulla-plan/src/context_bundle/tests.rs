@@ -232,7 +232,7 @@ fn result_is_deterministic_across_thread_counts() {
 
 struct PrefersGarden;
 
-impl medulla_exec::exec::Reranker for PrefersGarden {
+impl medulla_exec_incremental::exec::Reranker for PrefersGarden {
     fn score(&self, _query: &str, texts: &[&str]) -> Vec<f32> {
         texts
             .iter()

@@ -92,6 +92,7 @@ medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-work-store = { path = "../medulla-work-store" }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-resource = { path = "../medulla-resource" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 

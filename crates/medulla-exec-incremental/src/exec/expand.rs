@@ -26,7 +26,7 @@ pub(crate) fn scan_all(view: &GraphView) -> RowSet {
 }
 
 /// What an edge must satisfy to be followed.
-pub(crate) struct EdgeFilter<'p> {
+pub struct EdgeFilter<'p> {
     pub rel: Option<&'p str>,
     pub preds: &'p [Pred],
     /// MEDULLA-DURABLE-KERNEL-R079: only edge versions live at the pinned `AS OF`
@@ -37,12 +37,7 @@ pub(crate) struct EdgeFilter<'p> {
 impl EdgeFilter<'_> {
     /// The properties of the first stored edge blob between `from → to` that passes
     /// the filter (empty when an unfiltered edge carries no blob); `None` when none does.
-    pub(crate) fn admitted(
-        &self,
-        view: &GraphView,
-        from: &str,
-        to: &str,
-    ) -> Option<Map<String, Value>> {
+    pub fn admitted(&self, view: &GraphView, from: &str, to: &str) -> Option<Map<String, Value>> {
         let Some(blobs) = view
             .edge_properties
             .get(&(from.to_string(), to.to_string()))
@@ -77,7 +72,7 @@ pub(crate) fn directions(dir: EdgeDir) -> &'static [petgraph::Direction] {
 }
 
 /// The admitted edges of `node` in `dir`: `(neighbour, admitted edge properties)`.
-pub(crate) fn admitted_edges(
+pub fn admitted_edges(
     view: &GraphView,
     node: NodeIndex,
     dir: EdgeDir,

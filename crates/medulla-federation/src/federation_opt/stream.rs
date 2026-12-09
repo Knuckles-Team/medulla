@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use medulla_catalog_source_types::consolidation_isolation::SourceQuota;
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 use serde_json::{json, Value};
 
 use super::mcp::{McpRemote, SharedPort};

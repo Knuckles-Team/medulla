@@ -31,11 +31,11 @@ async fn read_only_relations(
 async fn decision_source(
     state: &medulla_h_decide_base::decide::SharedState,
     authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
-) -> Option<std::sync::Arc<dyn medulla_exec::exec::DecisionSource>> {
+) -> Option<std::sync::Arc<dyn medulla_exec_incremental::exec::DecisionSource>> {
     let views =
         medulla_h_decide_learning::decide::stat_view::DecisionViews::served(state, authority)
             .await?;
-    Some(views as std::sync::Arc<dyn medulla_exec::exec::DecisionSource>)
+    Some(views as std::sync::Arc<dyn medulla_exec_incremental::exec::DecisionSource>)
 }
 
 /// The decide handler's implementation of [`DecideApi`](medulla_server::api::admin::DecideApi).
@@ -73,7 +73,7 @@ impl medulla_server_ops::api::admin::DecideApi for DecideSeam {
         &self,
         state: &medulla_h_decide_base::decide::SharedState,
         authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
-    ) -> Option<std::sync::Arc<dyn medulla_exec::exec::DecisionSource>> {
+    ) -> Option<std::sync::Arc<dyn medulla_exec_incremental::exec::DecisionSource>> {
         decision_source(state, authority).await
     }
 }

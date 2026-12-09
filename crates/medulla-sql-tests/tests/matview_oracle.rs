@@ -12,7 +12,9 @@
 
 use std::collections::BTreeMap;
 
-use medulla_exec::incremental::oracle::{assert_incremental_equals_recompute, OracleSubject};
+use medulla_exec_incremental::incremental::oracle::{
+    assert_incremental_equals_recompute, OracleSubject,
+};
 use medulla_graph_core::graph::GraphCore;
 use medulla_result_types::row_predicate::{CmpOp, RowPredicate};
 use medulla_sql::sql::exec_sql_typed_with_tables;

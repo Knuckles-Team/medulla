@@ -9,7 +9,7 @@ use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_types_contract::contract::Digest256;
 use medulla_work_types::memory::SessionNoteBody;
 
-use medulla_exec::exec::TextEmbedder;
+use medulla_exec_incremental::exec::TextEmbedder;
 use medulla_h_decide::decide::stat_run_credit::run_key;
 use medulla_h_decide::decide::stat_session_note::record_note;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
