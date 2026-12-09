@@ -258,8 +258,8 @@ a rename stages content under its NEW path; HEAD holds no blob there, so the
 same-path lookup finds nothing and every function in the moved file reads as
 NEW — failing over-cap functions the move did not touch, against the gate's
 own rule ("exists in HEAD, is over a cap, and is unchanged → pass"). A crate
-partition cut exposed this on 2026-12-08: six functions moved byte-identical
-(R100/R099) into a child crate were flagged NEW at their child paths.
+partition cut exposed this on 2026-12-08: six functions moved into a child
+crate at 100%/99% rename similarity were flagged NEW at their child paths.
 
 The rule, implemented once in `scripts/check_complexity_staged.py`:
 
