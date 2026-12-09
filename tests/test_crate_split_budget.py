@@ -2309,3 +2309,53 @@ def test_medulla_exec_incremental_split_is_within_budget() -> None:
             f"medulla-exec-incremental/{feature}"
             in origin_manifest["features"][feature]
         )
+
+
+def test_medulla_h_ingest_served_split_is_within_budget() -> None:
+    """The medulla-h-ingest split: moved partition in medulla-h-ingest-served (7262
+    lines incl. its lib.rs, within the 15,000-line budget); origin keeps 12286 lines,
+    honestly recorded and not asserted. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-h-ingest-served"
+    origin = REPO / "crates" / "medulla-h-ingest"
+    new_lines = _rust_lines("medulla-h-ingest-served")
+    assert 0 < new_lines <= 15_000, "medulla-h-ingest-served holds 7262 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-h-ingest-served"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-h-ingest" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_h_ingest::" not in source.read_text(), source
+    for name in [
+        "source_changeset.rs",
+        "source_changeset",
+        "source_history.rs",
+        "source_symbol_edit.rs",
+        "source_tree.rs",
+        "source_revert.rs",
+        "web_ingest.rs",
+        "web_ingest",
+        "meeting_transcript",
+        "ingest_readback.rs",
+        "data_prep_declaration.rs",
+        "lineage.rs",
+    ]:
+        assert not (origin / "src" / name).exists(), name
+        assert (new / "src" / name).exists(), name
+    assert (origin / "src" / "source_ingestion.rs").exists(), "source_ingestion"
+    assert (new / "src" / "lib.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "mod source_changeset;" not in origin_lib, "source_changeset"
+    assert "mod source_changeset;" in new_lib, "source_changeset"
+    assert "mod web_ingest;" in new_lib, "web_ingest"
+    assert "mod source_ingestion;" in origin_lib, "source_ingestion"
+    assert "mod source_ingestion;" not in new_lib, "source_ingestion"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-h-ingest-served" in origin_manifest["dependencies"]
+    assert "medulla-h-ingest-served/blob" in origin_manifest["features"]["blob"]
+    assert "medulla-h-ingest-served/query" in origin_manifest["features"]["query"]
+    assert (
+        "medulla-h-ingest-served/modality-serving"
+        in origin_manifest["features"]["modality-serving"]
+    )
+    assert "medulla-h-ingest-served/decide" in origin_manifest["features"]["decide"]
