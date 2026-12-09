@@ -1281,7 +1281,12 @@ def mutation_inventory_sources() -> dict[str, str]:
         "crates/medulla-server-router-arms/src/dispatch.rs",
         "crates/medulla-server-graph/src/dispatch.rs",
     )
-    raft = read_compiler_family("crates/medulla-raft/src/raft/mod.rs")
+    # The Raft tier is the origin's module tree plus the command schema split
+    # out of it: the native command enum, catalog and payload limits live there.
+    raft = _FamilyUnion(
+        "crates/medulla-raft/src/raft/mod.rs",
+        "crates/medulla-raft-command/src/lib.rs",
+    )
     blob_store = read_compiler_family("crates/medulla-server-blob/src/blob/store.rs")
     blob_shared = read_compiler_family(
         "crates/medulla-storage/src/owner/blob_shared.rs"

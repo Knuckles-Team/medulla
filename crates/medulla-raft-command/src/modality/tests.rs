@@ -1,6 +1,6 @@
 use super::*;
-use crate::raft::NativeMutationCommand;
-use crate::raft::ReplicatedMutation;
+use crate::command::NativeMutationCommand;
+use crate::command::ReplicatedMutation;
 
 fn authority_binding() -> (&'static str, &'static str, &'static str) {
     (

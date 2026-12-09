@@ -24,7 +24,7 @@ pub struct ModalityReplication<'a> {
 /// handed to the modality handler once and never reaches `RaftRequest`.
 #[cfg(all(feature = "raft", feature = "modality-serving"))]
 pub struct ModalityMutationInputs {
-    operation: medulla_raft::raft::SanitizedModalityMutation,
+    operation: medulla_raft_command::modality::SanitizedModalityMutation,
     modality: medulla_types_contract::modality::ServedModalityKind,
     receipt_query: String,
     safe_method: Method,
@@ -92,7 +92,7 @@ pub fn decode_modality_replication_inputs(
         )));
     };
     let Some((operation, modality)) =
-        medulla_raft::raft::SanitizedModalityMutation::from_served(&op)
+        medulla_raft_command::modality::SanitizedModalityMutation::from_served(&op)
     else {
         return Err(Box::new(Response::err(
             req_id,
@@ -188,13 +188,17 @@ pub fn decode_modality_replay_result(
             "replicated modality receipt has no terminal result",
         )));
     };
-    medulla_raft::raft::decode_sanitized_modality_result(inputs.modality, inputs.operation, encoded)
-        .map_err(|_| {
-            Box::new(Response::err(
-                req_id,
-                "replicated modality receipt has an invalid result",
-            ))
-        })
+    medulla_raft_command::modality::decode_sanitized_modality_result(
+        inputs.modality,
+        inputs.operation,
+        encoded,
+    )
+    .map_err(|_| {
+        Box::new(Response::err(
+            req_id,
+            "replicated modality receipt has an invalid result",
+        ))
+    })
 }
 
 /// Repair RAM from the durably committed image before answering a replay.
@@ -380,7 +384,7 @@ pub async fn build_modality_raft_command(
     authority: &medulla_h_ingest_repository::modality::ModalityAuthority,
     graph_fname: &str,
     payload: &ResultPayload,
-) -> Result<medulla_raft::raft::SanitizedModalityRaftCommand, Response> {
+) -> Result<medulla_raft_command::modality::SanitizedModalityRaftCommand, Response> {
     let node_id = authority.node_id(inputs.modality);
     let Some(sealed_runtime_state) = staged.get_node_properties(&node_id) else {
         return Err(Response::err(
@@ -399,7 +403,7 @@ pub async fn build_modality_raft_command(
         Err(error) => return Err(Response::err(ctx.req_id, error.to_string())),
     };
     let server_secret = timed_read(ctx.state).await.auth_secret.clone();
-    medulla_raft::raft::SanitizedModalityRaftCommand::new(
+    medulla_raft_command::modality::SanitizedModalityRaftCommand::new(
         &server_secret,
         (ctx.tenant_scope, ctx.graph_name, graph_fname),
         (inputs.modality, inputs.operation),
@@ -418,7 +422,7 @@ pub async fn submit_modality_replication(
     ctx: &ModalityReplication<'_>,
     batch_id: String,
     graph_fname: String,
-    command: medulla_raft::raft::SanitizedModalityRaftCommand,
+    command: medulla_raft_command::modality::SanitizedModalityRaftCommand,
     payload: ResultPayload,
 ) -> Response {
     let created_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
@@ -438,11 +442,11 @@ pub async fn submit_modality_replication(
         Ok(context) => context,
         Err(error) => return Response::err(ctx.req_id, error),
     };
-    let request = medulla_raft::raft::RaftRequest {
+    let request = medulla_raft_command::request::RaftRequest {
         graph_fname,
         graph_name: ctx.graph_name.to_string(),
         graph_type: ctx.graph_type,
-        command: medulla_raft::raft::ReplicatedMutation::served_modality(command),
+        command: medulla_raft_command::command::ReplicatedMutation::served_modality(command),
         committed_at_ms: created_at_ms,
         mutation,
     };

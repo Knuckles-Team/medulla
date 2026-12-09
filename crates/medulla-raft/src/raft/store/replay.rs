@@ -50,7 +50,7 @@ impl MedullaStore {
         persistence: &Arc<dyn PersistenceBackend>,
         durable_method: &Method,
         #[cfg(feature = "modality-serving")] modality_command: Option<
-            &super::super::SanitizedModalityRaftCommand,
+            &medulla_raft_command::modality::SanitizedModalityRaftCommand,
         >,
     ) -> Result<Option<RaftResponse>, String> {
         let authority = &req.mutation;

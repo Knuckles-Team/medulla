@@ -2546,7 +2546,7 @@ components:
     contract_state: unknown_not_inventory_complete
     owned_crates: []
     owned_source_roots:
-      - "src/raft/command"
+      - "crates/medulla-raft-command/src"
       - "crates/medulla-raft/src/raft/config.rs"
       - "src/raft/cross_node_elasticity"
       - "src/raft/cross_shard_txn"

@@ -363,7 +363,7 @@ pub async fn propose_top_up(
         },
     )?;
     let graph = proposal.graph.as_str();
-    let command = medulla_raft::raft::ReplicatedMutation::enrichment_top_up(
+    let command = medulla_raft_command::command::ReplicatedMutation::enrichment_top_up(
         &prepared.transition,
         graph,
         prepared.committed_at_ms,
@@ -373,7 +373,7 @@ pub async fn propose_top_up(
     let response = prepared
         .routed
         .handle
-        .client_write(medulla_raft::raft::RaftRequest {
+        .client_write(medulla_raft_command::request::RaftRequest {
             graph_fname: medulla_kernel::persist::sanitize(graph),
             graph_name: graph.to_string(),
             graph_type: prepared.graph_type,

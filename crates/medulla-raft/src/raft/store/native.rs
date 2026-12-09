@@ -414,7 +414,8 @@ impl MedullaStore {
     pub(super) fn validate_modality_command<'a>(
         req: &'a RaftRequest,
         server_secret: &str,
-    ) -> Result<Option<&'a super::super::SanitizedModalityRaftCommand>, String> {
+    ) -> Result<Option<&'a medulla_raft_command::modality::SanitizedModalityRaftCommand>, String>
+    {
         match &req.command {
             ReplicatedMutation::Native {
                 command: NativeMutationCommand::ServedModality { command },

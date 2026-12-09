@@ -27,7 +27,7 @@ use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::multi::MultiRaft;
 use medulla_raft::raft::placement::split_tenant_key;
 use medulla_raft::raft::reshard::TenantManager;
-use medulla_raft::raft::RaftRequest;
+use medulla_raft_command::request::RaftRequest;
 use medulla_raft_xshard::harness::cluster::fixture;
 
 const GROUP_A: GroupId = 300;
@@ -99,7 +99,7 @@ async fn write_via_owner(multi: &Arc<MultiRaft>, graph: &str, node_id: &str) -> 
             0,
             0,
         ),
-        command: medulla_raft::raft::ReplicatedMutation::graph(
+        command: medulla_raft_command::command::ReplicatedMutation::graph(
             Method::AddNode {
                 node_id: node_id.to_string(),
                 properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"id": node_id}))
@@ -134,7 +134,7 @@ fn epoch_cas_request(
         graph_type: GraphType::Commons,
         committed_at_ms: 0,
         mutation,
-        command: medulla_raft::raft::ReplicatedMutation::caller_graph(method, SECRET)?,
+        command: medulla_raft_command::command::ReplicatedMutation::caller_graph(method, SECRET)?,
     };
     // A caller nonce makes this caller authority, not engine-internal authority:
     // the state machine accepts its graph command only when it is sealed and bound

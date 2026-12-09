@@ -761,10 +761,12 @@ struct BoundGraphRequest<'a> {
 #[cfg(feature = "raft")]
 fn build_bound_graph_request(
     input: BoundGraphRequest<'_>,
-) -> Result<medulla_raft::raft::RaftRequest, String> {
-    let command =
-        medulla_raft::raft::ReplicatedMutation::caller_graph(input.method, input.server_secret)?;
-    let mut request = medulla_raft::raft::RaftRequest {
+) -> Result<medulla_raft_command::request::RaftRequest, String> {
+    let command = medulla_raft_command::command::ReplicatedMutation::caller_graph(
+        input.method,
+        input.server_secret,
+    )?;
+    let mut request = medulla_raft_command::request::RaftRequest {
         graph_fname: input.graph_fname,
         graph_name: input.graph_name.to_string(),
         graph_type: input.graph_type,

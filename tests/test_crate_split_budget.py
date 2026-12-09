@@ -2701,3 +2701,32 @@ def test_medulla_transaction_tests_split_is_within_budget() -> None:
     workspace = (REPO / "Cargo.toml").read_text()
     assert '"crates/medulla-transaction-tests"' in workspace
     assert '"medulla-transaction-tests",' in (REPO / "pyproject.toml").read_text()
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_medulla_raft_command_split_is_within_budget() -> None:
+    """The second medulla-raft split: the replicated command schema (the sealed
+    `ReplicatedMutation`, the native command catalog, the sanitized modality
+    command and the `RaftRequest` envelope) moves to medulla-raft-command, which
+    sits below medulla-raft. Both sides within the 14,500-line cut target. Hard
+    cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-raft-command"
+    origin = REPO / "crates" / "medulla-raft"
+    _assert_split(["medulla-raft", "medulla-raft-command"], budget=14_500)
+    manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    assert "medulla-raft" not in manifest["dependencies"]
+    assert "medulla-raft" not in manifest.get("dev-dependencies", {})
+    for source in new.rglob("*.rs"):
+        assert "medulla_raft::" not in source.read_text(), source
+    for rel in ("command/mod.rs", "command/native/sealed.rs", "modality.rs"):
+        assert (new / "src" / rel).exists(), rel
+        assert not (origin / "src" / "raft" / rel).exists(), rel
+    assert (new / "src" / "request.rs").exists()
+    origin_mod = (origin / "src" / "raft" / "mod.rs").read_text()
+    assert "pub struct RaftRequest" not in origin_mod
+    assert "pub use command::" not in origin_mod
+    assert "pub use modality::" not in origin_mod
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-raft-command" in origin_manifest["dependencies"]
+    for feature in ("raft", "modality-serving", "test-support"):
+        assert f"medulla-raft-command/{feature}" in origin_manifest["features"][feature]

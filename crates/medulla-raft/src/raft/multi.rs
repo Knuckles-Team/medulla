@@ -42,11 +42,10 @@ use tokio::sync::RwLock;
 use super::network::{self, RaftFrame, RaftFrameReply};
 use super::placement::{self, PlacementCatalog, PlacementRoute};
 use super::store::MedullaStore;
-use super::{
-    AppCtx, GroupId, MedullaRaft, NodeId, RaftHandle, RaftRequest, RaftResponse, DEFAULT_GROUP,
-};
+use super::{AppCtx, GroupId, MedullaRaft, NodeId, RaftHandle, RaftResponse, DEFAULT_GROUP};
 use medulla_kernel::lock_recovery::LockRecovery;
 use medulla_protocol_types::protocol::Method;
+use medulla_raft_command::request::RaftRequest;
 use medulla_raft_membership::raft::membership_shrink::MembershipShrinkJournal;
 
 mod leader_balance;
@@ -1189,7 +1188,10 @@ impl MultiRaft {
                 0,
                 0,
             ),
-            command: super::ReplicatedMutation::graph(method.clone(), &server_secret)?,
+            command: medulla_raft_command::command::ReplicatedMutation::graph(
+                method.clone(),
+                &server_secret,
+            )?,
         })
     }
 
@@ -1304,7 +1306,8 @@ impl MultiRaft {
             certificate_not_before_ms,
             certificate_not_after_ms,
         };
-        let command = crate::raft::NativeMutationCommand::node_info(&info, &server_secret)?;
+        let command =
+            medulla_raft_command::command::NativeMutationCommand::node_info(&info, &server_secret)?;
         let req = RaftRequest {
             graph_fname: medulla_kernel::persist::sanitize(placement::PLACEMENT_GRAPH),
             graph_name: placement::PLACEMENT_GRAPH.to_string(),
@@ -1317,7 +1320,7 @@ impl MultiRaft {
                 0,
                 0,
             ),
-            command: super::ReplicatedMutation::Native { command },
+            command: medulla_raft_command::command::ReplicatedMutation::Native { command },
         };
         let response = self.client_write_group(DEFAULT_GROUP, req).await?;
         if let Some(error) = response.native_error {

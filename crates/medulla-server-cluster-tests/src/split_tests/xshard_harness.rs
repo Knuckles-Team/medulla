@@ -1350,7 +1350,7 @@ async fn write_node(
     props: serde_json::Value,
 ) {
     let g = multi.group(gid).await.expect("group exists");
-    let req = medulla_raft::raft::RaftRequest {
+    let req = medulla_raft_command::request::RaftRequest {
         graph_fname: medulla_kernel::persist::sanitize(graph),
         graph_name: graph.to_string(),
         graph_type: GraphType::Global,
@@ -1362,7 +1362,7 @@ async fn write_node(
             0,
             0,
         ),
-        command: medulla_raft::raft::ReplicatedMutation::graph(
+        command: medulla_raft_command::command::ReplicatedMutation::graph(
             Method::AddNode {
                 node_id: node.to_string(),
                 properties_msgpack: rmp_serde::to_vec_named(&props).unwrap(),

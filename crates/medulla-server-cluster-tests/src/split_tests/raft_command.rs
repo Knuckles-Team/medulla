@@ -1,5 +1,5 @@
 use medulla_protocol_types::protocol::Method;
-use medulla_raft::raft::command::*;
+use medulla_raft_command::command::*;
 
 #[cfg(feature = "ast")]
 #[test]
@@ -149,8 +149,8 @@ fn native_command_excludes_plaintext_environment_values() {
 fn graph_request(
     graph_name: &str,
     group_id: medulla_direct_state::direct_state::GroupId,
-) -> medulla_raft::raft::RaftRequest {
-    medulla_raft::raft::RaftRequest {
+) -> medulla_raft_command::request::RaftRequest {
+    medulla_raft_command::request::RaftRequest {
         graph_fname: medulla_kernel::persist::sanitize(graph_name),
         graph_name: graph_name.to_string(),
         graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,

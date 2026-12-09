@@ -2,7 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use medulla_protocol_types::protocol::Method;
 
-use super::super::super::{GroupId, RaftRequest};
+use crate::request::RaftRequest;
+use medulla_direct_state::direct_state::GroupId;
 
 pub(super) const MAX_REPLICATED_COMMAND_PAYLOAD_BYTES: usize = 128 * 1024 * 1024;
 pub(super) const MAX_SEALED_NATIVE_COMMAND_OVERHEAD_BYTES: usize = 64;
@@ -20,7 +21,7 @@ pub struct SealedNativeMethod {
 }
 
 impl SealedNativeMethod {
-    pub(in crate::raft::command) fn seal_value<T: Serialize>(
+    pub(in crate::command) fn seal_value<T: Serialize>(
         server_secret: &str,
         value: &T,
     ) -> Result<Self, String> {
@@ -43,7 +44,7 @@ impl SealedNativeMethod {
         Ok(command)
     }
 
-    pub(in crate::raft::command) fn open_value<T: serde::de::DeserializeOwned>(
+    pub(in crate::command) fn open_value<T: serde::de::DeserializeOwned>(
         &self,
         server_secret: &str,
     ) -> Result<T, String> {
@@ -74,6 +75,7 @@ impl SealedNativeMethod {
         .map_err(|_| "native Raft command payload is invalid".to_string())
     }
 
+    /// Seal an engine-owned graph method in its schema-versioned internal wrapper.
     pub fn new(server_secret: &str, method: &Method) -> Result<Self, String> {
         Self::seal_value(
             server_secret,
@@ -89,24 +91,26 @@ impl SealedNativeMethod {
     /// variant is its domain binding, and [`Self::open`] decodes exactly this
     /// shape. The schema-versioned [`InternalGraphCommand`] wrapper belongs only
     /// to engine-owned `ReplicatedMutation::Graph` commands.
-    pub(in crate::raft::command) fn new_native(
+    pub(in crate::command) fn new_native(
         server_secret: &str,
         method: &Method,
     ) -> Result<Self, String> {
         Self::seal_value(server_secret, method)
     }
 
-    pub(in crate::raft::command) fn new_caller_graph(
+    pub(in crate::command) fn new_caller_graph(
         server_secret: &str,
         method: &Method,
     ) -> Result<Self, String> {
         Self::seal_value(server_secret, method)
     }
 
-    pub(in crate::raft::command) fn open(&self, server_secret: &str) -> Result<Method, String> {
+    pub(in crate::command) fn open(&self, server_secret: &str) -> Result<Method, String> {
         self.open_value(server_secret)
     }
 
+    /// Bind a caller graph command to the request authority and Raft group it
+    /// is replicated under, so it cannot be replayed under another.
     pub fn bind_graph_command(
         &mut self,
         server_secret: &str,
@@ -129,7 +133,7 @@ impl SealedNativeMethod {
         Ok(())
     }
 
-    pub(in crate::raft::command) fn open_bound_graph(
+    pub(in crate::command) fn open_bound_graph(
         &self,
         server_secret: &str,
         request: &RaftRequest,
@@ -140,7 +144,7 @@ impl SealedNativeMethod {
         Ok(bound.method)
     }
 
-    pub(in crate::raft::command) fn open_graph_method(
+    pub(in crate::command) fn open_graph_method(
         &self,
         server_secret: &str,
     ) -> Result<Method, String> {
@@ -152,7 +156,7 @@ impl SealedNativeMethod {
             })
     }
 
-    pub(in crate::raft::command) fn validate_internal_graph(
+    pub(in crate::command) fn validate_internal_graph(
         &self,
         server_secret: &str,
     ) -> Result<(), String> {
@@ -161,7 +165,7 @@ impl SealedNativeMethod {
             .map(|_| ())
     }
 
-    pub(in crate::raft) fn validate_shape(&self) -> Result<(), String> {
+    pub(crate) fn validate_shape(&self) -> Result<(), String> {
         if !native_envelope_shape_is_valid(
             self.ciphertext.len(),
             medulla_kernel::crypto::is_sealed(&self.ciphertext),

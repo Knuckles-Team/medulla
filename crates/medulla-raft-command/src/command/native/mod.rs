@@ -3,9 +3,9 @@ use serde::{Deserialize, Serialize};
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::reentry::TransactionParticipantPhase;
 
-use super::super::deserialize_required_option;
 #[cfg(feature = "modality-serving")]
-use super::super::SanitizedModalityRaftCommand;
+use crate::modality::SanitizedModalityRaftCommand;
+use medulla_server_api_knob_config::deserialize_required_option;
 use medulla_server_api_knob_config::opaque_scope_is_valid;
 
 mod catalog;
@@ -17,6 +17,13 @@ pub use catalog::NATIVE_CONSENSUS_METHODS;
 use catalog::NATIVE_DOMAIN_CONSTRUCTORS;
 pub use sealed::SealedNativeMethod;
 
+/// The largest sealed native command envelope: the plaintext limit plus the
+/// sealing overhead. Exposed to the Raft transport's tests, which prove it fits
+/// inside one Raft frame payload.
+#[cfg(any(test, feature = "test-support"))]
+pub const MAX_SEALED_NATIVE_COMMAND_BYTES: usize =
+    sealed::MAX_REPLICATED_COMMAND_PAYLOAD_BYTES + sealed::MAX_SEALED_NATIVE_COMMAND_OVERHEAD_BYTES;
+
 #[cfg(test)]
 mod tests;
 
@@ -26,7 +33,10 @@ mod tests;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum NativeMutationCommand {
+    /// One source `ChangeEnvelope`, committed through its native redb
+    /// transaction as a single Raft entry.
     ChangeEnvelope {
+        /// The sealed change envelope.
         sealed_envelope: SealedNativeMethod,
         /// Present only for an engine-attested repository enrichment source.
         /// Sealed with the envelope so every replica seeds the same budget.
@@ -35,96 +45,163 @@ pub enum NativeMutationCommand {
     },
     /// Engine-owned, graph-scoped enrichment pause. The outbox lease remains
     /// local; only the budget owner row is replicated.
-    EnrichmentPark { sealed_park: SealedNativeMethod },
+    EnrichmentPark {
+        /// The sealed enrichment budget park record.
+        sealed_park: SealedNativeMethod,
+    },
     /// Sealed, engine-owned budget revision. Replica apply must atomically
     /// supersede the old outbox position and publish the replacement intent.
     EnrichmentTopUp {
+        /// The sealed enrichment budget top-up transition.
         sealed_transition: SealedNativeMethod,
     },
+    /// One served document/media mutation, carried as its bounded,
+    /// authenticated sanitized command.
     #[cfg(feature = "modality-serving")]
     ServedModality {
+        /// The sanitized modality command.
         command: Box<SanitizedModalityRaftCommand>,
     },
     /// One graph participant in the engine-owned prepare/decision/commit protocol.
     /// Prepare/commit carry the same sealed canonical plan; abort carries no plan.
     TransactionParticipant {
+        /// The protocol phase this command drives.
         phase: TransactionParticipantPhase,
+        /// The coordinating transaction's id.
         coordinator_id: String,
+        /// This participant's index within the transaction.
         participant_id: u64,
+        /// The sealed canonical plan; present for prepare and commit, absent for abort.
         #[serde(deserialize_with = "deserialize_required_option")]
         sealed_plan: Option<SealedNativeMethod>,
     },
     /// Atomic transaction outcome recorded in the control group's consensus log.
     TransactionDecision {
+        /// The coordinating transaction's id.
         coordinator_id: String,
+        /// `true` to commit, `false` to abort.
         commit: bool,
     },
     /// Terminalize the prepared parent only after all decided participants finish.
     TransactionFinalize {
+        /// The coordinating transaction's id.
         coordinator_id: String,
+        /// `true` to commit, `false` to abort.
         commit: bool,
     },
     /// Commit a scheduler-prepared analytics result in its target graph group.
     #[cfg(feature = "jobs")]
     JobPublicationCommit {
+        /// The scheduler coordinator's id.
         coordinator_id: String,
+        /// The sealed publication plan.
         sealed_plan: SealedNativeMethod,
     },
     /// Terminalize the scheduler row only after target-group commit succeeds.
     #[cfg(feature = "jobs")]
     JobPublicationFinalize {
+        /// The scheduler coordinator's id.
         coordinator_id: String,
+        /// The sealed target-group commit receipt.
         sealed_receipt: SealedNativeMethod,
     },
     /// Engine-owned cluster-node self-report. This is intentionally not a public
     /// wire [`Method`]: only Raft startup can construct the typed command.
-    NodeInfo { sealed_info: SealedNativeMethod },
+    NodeInfo {
+        /// The sealed node self-report.
+        sealed_info: SealedNativeMethod,
+    },
     /// Graph-adjacent state whose deterministic kernel is not `GraphCore` alone
     /// (query catalogs, ICV policy, or an explicitly materialized state image).
-    GraphState { sealed_method: SealedNativeMethod },
+    GraphState {
+        /// The sealed public method this domain replicates.
+        sealed_method: SealedNativeMethod,
+    },
     /// Named OCC staging and commit coordination.
-    Transaction { sealed_method: SealedNativeMethod },
+    Transaction {
+        /// The sealed public method this domain replicates.
+        sealed_method: SealedNativeMethod,
+    },
     /// Durable work-item lease/result transitions.
     /// Resource reservations and host-capacity updates use this same sealed
     /// command domain so their result-producing native apply path is ordered
     /// with the WorkItem lifecycle without introducing a second authority.
-    WorkItem { sealed_method: SealedNativeMethod },
+    WorkItem {
+        /// The sealed public method this domain replicates.
+        sealed_method: SealedNativeMethod,
+    },
     /// Content-addressed blob cursor/chunk/refcount transitions.
     #[cfg(feature = "blob")]
-    Blob { sealed_method: SealedNativeMethod },
+    Blob {
+        /// The sealed public method this domain replicates.
+        sealed_method: SealedNativeMethod,
+    },
     /// Namespaced key/value transitions.
     #[cfg(feature = "kv")]
-    KeyValue { sealed_method: SealedNativeMethod },
+    KeyValue {
+        /// The sealed public method this domain replicates.
+        sealed_method: SealedNativeMethod,
+    },
     /// Time-series append transitions.
     #[cfg(feature = "tsdb")]
-    TimeSeries { sealed_method: SealedNativeMethod },
+    TimeSeries {
+        /// The sealed public method this domain replicates.
+        sealed_method: SealedNativeMethod,
+    },
     /// Durable analytics-job state-machine transitions.
     #[cfg(feature = "jobs")]
-    AnalyticsJob { sealed_method: SealedNativeMethod },
+    AnalyticsJob {
+        /// The sealed public method this domain replicates.
+        sealed_method: SealedNativeMethod,
+    },
     /// Durable native statechart definition/instance transitions (CONCEPT:INT-P2-2),
     /// structurally identical to `AnalyticsJob` above -- own `statecharts.redb`,
     /// not graph-scoped.
     #[cfg(feature = "statechart")]
-    Statechart { sealed_method: SealedNativeMethod },
+    Statechart {
+        /// The sealed public method this domain replicates.
+        sealed_method: SealedNativeMethod,
+    },
     /// SQLite catalog import transitions.
     #[cfg(feature = "sqlite-file")]
-    SqliteCatalog { sealed_method: SealedNativeMethod },
+    SqliteCatalog {
+        /// The sealed public method this domain replicates.
+        sealed_method: SealedNativeMethod,
+    },
     /// Channel, federation, UDF, streaming, trigger, and CEP control state.
-    SessionControl { sealed_method: SealedNativeMethod },
+    SessionControl {
+        /// The sealed public method this domain replicates.
+        sealed_method: SealedNativeMethod,
+    },
     /// Identity and RBAC policy state.
-    Identity { sealed_method: SealedNativeMethod },
+    Identity {
+        /// The sealed public method this domain replicates.
+        sealed_method: SealedNativeMethod,
+    },
     /// Cluster-wide catalog, reshard, restore, and materialized-view state.
-    ClusterAdmin { sealed_method: SealedNativeMethod },
+    ClusterAdmin {
+        /// The sealed public method this domain replicates.
+        sealed_method: SealedNativeMethod,
+    },
     /// Graph registry lifecycle and multi-graph parent coordination.
-    GraphLifecycle { sealed_method: SealedNativeMethod },
+    GraphLifecycle {
+        /// The sealed public method this domain replicates.
+        sealed_method: SealedNativeMethod,
+    },
     /// Threshold-authorized mutation translation.
-    Multisig { sealed_method: SealedNativeMethod },
+    Multisig {
+        /// The sealed public method this domain replicates.
+        sealed_method: SealedNativeMethod,
+    },
     /// One leader-checked finance record put (MEDULLA-FINANCE-PRIMITIVES-R004.3.2.9).
     /// The sealed `Method::FinanceRecordPut` carries the tenant, kind, schema
     /// version, validated record and `expected_head`; replica apply re-reads the
     /// stored head and writes the one upsert only when it still equals
     /// `expected_head`, else it answers `RECORD_HEAD_CONFLICT` and writes nothing.
-    FinanceRecordPut { sealed_method: SealedNativeMethod },
+    FinanceRecordPut {
+        /// The sealed public method this domain replicates.
+        sealed_method: SealedNativeMethod,
+    },
 }
 
 /// One exhaustive layout for the typed command envelope. Both accessors are
@@ -273,7 +350,7 @@ fn validate_command_shape(command: &NativeMutationCommand) -> Result<(), String>
 }
 
 impl NativeMutationCommand {
-    pub(in crate::raft) fn validate_shape(&self) -> Result<(), String> {
+    pub(crate) fn validate_shape(&self) -> Result<(), String> {
         validate_command_shape(self)
     }
 
@@ -290,10 +367,14 @@ impl NativeMutationCommand {
         Ok(NATIVE_DOMAIN_CONSTRUCTORS[domain as usize](sealed_method))
     }
 
+    /// The sealed native domain this command replicates under, or `None` for a
+    /// command that carries no public method.
     pub fn domain(&self) -> Option<NativeMutationDomain> {
         command_domain(self)
     }
 
+    /// Decrypt the public method a domain command carries and check it belongs to
+    /// that domain; `None` for a command that carries no public method.
     pub fn open_public_method(&self, server_secret: &str) -> Result<Option<Method>, String> {
         let Some(sealed) = sealed_method(self) else {
             return Ok(None);
@@ -311,7 +392,7 @@ impl NativeMutationCommand {
     /// applying it. Snapshot install runs this over the complete history before
     /// replaying the first entry, so an invalid encrypted tail cannot leave a
     /// valid prefix applied.
-    pub(crate) fn validate_replay_authentication(&self, server_secret: &str) -> Result<(), String> {
+    pub fn validate_replay_authentication(&self, server_secret: &str) -> Result<(), String> {
         validate_command_shape(self)?;
         match self {
             Self::TransactionParticipant { .. } => {
@@ -333,6 +414,7 @@ impl NativeMutationCommand {
         Ok(())
     }
 
+    /// Build one sealed participant command for the transaction protocol.
     pub fn transaction_participant(
         phase: TransactionParticipantPhase,
         coordinator_id: String,
@@ -357,6 +439,7 @@ impl NativeMutationCommand {
         Ok(command)
     }
 
+    /// Build the sealed cluster-node self-report command.
     pub fn node_info(
         info: &medulla_persistence::node_info_store::NodeInfo,
         server_secret: &str,
@@ -368,7 +451,8 @@ impl NativeMutationCommand {
         Ok(command)
     }
 
-    pub(crate) fn open_node_info(
+    /// Decrypt the node self-report this command carries.
+    pub fn open_node_info(
         &self,
         server_secret: &str,
     ) -> Result<medulla_persistence::node_info_store::NodeInfo, String> {
@@ -378,10 +462,8 @@ impl NativeMutationCommand {
         }
     }
 
-    pub(crate) fn open_transaction_plan(
-        &self,
-        server_secret: &str,
-    ) -> Result<Option<Vec<u8>>, String> {
+    /// Decrypt the participant plan this command carries; `None` for an abort.
+    pub fn open_transaction_plan(&self, server_secret: &str) -> Result<Option<Vec<u8>>, String> {
         match self {
             Self::TransactionParticipant {
                 sealed_plan: Some(plan),
@@ -394,6 +476,7 @@ impl NativeMutationCommand {
         }
     }
 
+    /// Build the sealed command that commits an analytics result in its target group.
     #[cfg(feature = "jobs")]
     pub fn job_publication_commit(
         coordinator_id: String,
@@ -408,6 +491,7 @@ impl NativeMutationCommand {
         Ok(command)
     }
 
+    /// Build the sealed command that terminalizes the scheduler row after the commit.
     #[cfg(feature = "jobs")]
     pub fn job_publication_finalize(
         coordinator_id: String,
@@ -422,11 +506,9 @@ impl NativeMutationCommand {
         Ok(command)
     }
 
+    /// Decrypt the plan or receipt a job publication command carries.
     #[cfg(feature = "jobs")]
-    pub(crate) fn open_job_publication_payload(
-        &self,
-        server_secret: &str,
-    ) -> Result<Vec<u8>, String> {
+    pub fn open_job_publication_payload(&self, server_secret: &str) -> Result<Vec<u8>, String> {
         match self {
             Self::JobPublicationCommit { sealed_plan, .. } => sealed_plan.open_value(server_secret),
             Self::JobPublicationFinalize { sealed_receipt, .. } => {

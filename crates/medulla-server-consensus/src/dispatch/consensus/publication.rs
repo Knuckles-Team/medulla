@@ -13,7 +13,7 @@ struct JobPublicationSubmission<'a> {
     group_id: medulla_direct_state::direct_state::GroupId,
     placement_epoch: u64,
     fencing_token: Option<u64>,
-    command: medulla_raft::raft::NativeMutationCommand,
+    command: medulla_raft_command::command::NativeMutationCommand,
 }
 
 #[cfg(all(feature = "raft", feature = "jobs"))]
@@ -200,8 +200,8 @@ fn build_job_publication_commit(
     prepared: &medulla_h_jobs::jobs::PreparedJobPublication,
     commit_plan: &[u8],
     server_secret: &str,
-) -> Result<medulla_raft::raft::NativeMutationCommand, Box<Response>> {
-    medulla_raft::raft::NativeMutationCommand::job_publication_commit(
+) -> Result<medulla_raft_command::command::NativeMutationCommand, Box<Response>> {
+    medulla_raft_command::command::NativeMutationCommand::job_publication_commit(
         prepared.coordinator_id.clone(),
         commit_plan,
         server_secret,
@@ -249,8 +249,8 @@ fn build_job_publication_finalize(
     prepared: &medulla_h_jobs::jobs::PreparedJobPublication,
     finalize_receipt: &[u8],
     server_secret: &str,
-) -> Result<medulla_raft::raft::NativeMutationCommand, Box<Response>> {
-    medulla_raft::raft::NativeMutationCommand::job_publication_finalize(
+) -> Result<medulla_raft_command::command::NativeMutationCommand, Box<Response>> {
+    medulla_raft_command::command::NativeMutationCommand::job_publication_finalize(
         prepared.coordinator_id.clone(),
         finalize_receipt,
         server_secret,
@@ -277,7 +277,7 @@ async fn finalize_consensus_job_publication(
     prepared: &medulla_h_jobs::jobs::PreparedJobPublication,
     committed: &medulla_protocol_types::mutation_batch::MutationBatchCommit,
     coordinator_id: &str,
-    finalize: medulla_raft::raft::NativeMutationCommand,
+    finalize: medulla_raft_command::command::NativeMutationCommand,
 ) -> Response {
     let request_id = control.request_id;
     if let Err(error) = medulla_h_jobs::jobs::validate_job_publication_commit(prepared, committed) {

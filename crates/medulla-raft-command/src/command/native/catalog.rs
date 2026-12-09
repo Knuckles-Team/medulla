@@ -268,10 +268,17 @@ macro_rules! native_domains {
 
 macro_rules! declare_native_domains {
     ($( $(#[$attribute:meta])* $domain:ident, )+) => {
+        /// The sealed native consensus domain a public mutation is replicated
+        /// under; each domain names one `NativeMutationCommand` variant.
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         #[repr(usize)]
         pub enum NativeMutationDomain {
             $(
+                #[doc = concat!(
+                    "Replicated as `NativeMutationCommand::",
+                    stringify!($domain),
+                    "`."
+                )]
                 $(#[$attribute])*
                 $domain,
             )+

@@ -401,15 +401,16 @@ async fn try_replicate_change_envelope(
         Err(error) => return Some(Response::err(req_id, error)),
     };
     let server_secret = timed_read(state).await.auth_secret.clone();
-    let command = match medulla_raft::raft::ReplicatedMutation::change_envelope_with_budget(
-        envelope,
-        source_budget,
-        &server_secret,
-    ) {
-        Ok(command) => command,
-        Err(error) => return Some(Response::err(req_id, error)),
-    };
-    let request = medulla_raft::raft::RaftRequest {
+    let command =
+        match medulla_raft_command::command::ReplicatedMutation::change_envelope_with_budget(
+            envelope,
+            source_budget,
+            &server_secret,
+        ) {
+            Ok(command) => command,
+            Err(error) => return Some(Response::err(req_id, error)),
+        };
+    let request = medulla_raft_command::request::RaftRequest {
         graph_fname: fname.to_string(),
         graph_name: graph_name.to_string(),
         graph_type,

@@ -24,7 +24,7 @@ const RETIRED_MODALITY_FEATURES: [&str; 2] = ["codec", "extract"];
 
 const GRAPH_DISPATCH: &str = "crates/medulla-server-graph/src/dispatch.rs";
 const MUTATION: &str = "crates/medulla-server-mutation/src/mutation.rs";
-const RAFT: &str = "crates/medulla-raft/src/raft/mod.rs";
+const RAFT: &str = "crates/medulla-raft-command/src/lib.rs";
 const WIRE: &str = "crates/medulla-ingestion-types/src/knowledge_stream.rs";
 const INGEST: &str = "crates/medulla-server-ops/src/api/ingest.rs";
 const PYTHON_CLIENT: &str = "medulla/client.py";
@@ -323,8 +323,8 @@ mod tests {
             if declare { "mod modality;\n" } else { "" }
         );
         Tree::new(&[
-            ("crates/medulla-raft/src/raft/mod.rs", &module),
-            ("crates/medulla-raft/src/raft/modality.rs", child),
+            (RAFT, &module),
+            ("crates/medulla-raft-command/src/modality.rs", child),
         ])
     }
 
@@ -341,7 +341,7 @@ mod tests {
     #[test]
     fn raft_replication_rejects_missing_declared_child() {
         let t = raft_fixture(VALID_RAFT_CHILD, true);
-        std::fs::remove_file(t.path().join("crates/medulla-raft/src/raft/modality.rs")).unwrap();
+        std::fs::remove_file(t.path().join("crates/medulla-raft-command/src/modality.rs")).unwrap();
         assert!(require_modality_raft_replication(t.path())
             .unwrap_err()
             .contains("exactly one file"));

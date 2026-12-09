@@ -34,7 +34,8 @@ use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::config::RaftClusterConfig;
 use medulla_raft::raft::multi::MultiRaft;
 use medulla_raft::raft::node::{self, StartedNode};
-use medulla_raft::raft::{NodeId, RaftRequest};
+use medulla_raft::raft::NodeId;
+use medulla_raft_command::request::RaftRequest;
 use medulla_raft_xshard::harness::cluster::fixture;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
@@ -279,7 +280,7 @@ async fn three_node_cluster_replicates_and_survives_leader_failover() {
                 k,
                 0,
             ),
-            command: medulla_raft::raft::ReplicatedMutation::graph(
+            command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: format!("n{k}"),
                     properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"k": k}))
@@ -338,7 +339,7 @@ async fn three_node_cluster_replicates_and_survives_leader_failover() {
             n_writes,
             0,
         ),
-        command: medulla_raft::raft::ReplicatedMutation::graph(
+        command: medulla_raft_command::command::ReplicatedMutation::graph(
             Method::AddNode {
                 node_id: "after-failover".to_string(),
                 properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"post": true}))
@@ -1411,7 +1412,7 @@ fn make_log_entry(index: u64, term: u64, node_id: &str) -> EntryOf<medulla_raft:
                 index,
                 0,
             ),
-            command: medulla_raft::raft::ReplicatedMutation::graph(
+            command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: node_id.to_string(),
                     properties_msgpack: rmp_serde::to_vec_named(
@@ -1701,7 +1702,7 @@ async fn two_groups_one_node_commit_independently() {
                 gid,
                 0,
             ),
-            command: medulla_raft::raft::ReplicatedMutation::graph(
+            command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: format!("{graph}-n1"),
                     properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"g": graph}))
@@ -2437,7 +2438,7 @@ async fn multi_node_group_join_then_leader_rebalance() {
                 gid,
                 0,
             ),
-            command: medulla_raft::raft::ReplicatedMutation::graph(
+            command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: "joined-write".to_string(),
                     properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"ok": true}))
@@ -3413,7 +3414,7 @@ fn scale_add_node_req(graph: &str, node_id: &str, seq: u64) -> RaftRequest {
         // The native command is AEAD-sealed with the node's server secret and unsealed at
         // apply; this MUST match `make_state_with_backend`'s `auth_secret` ("raft-test")
         // or apply fails "native Raft command authentication failed".
-        command: medulla_raft::raft::ReplicatedMutation::graph(
+        command: medulla_raft_command::command::ReplicatedMutation::graph(
             Method::AddNode {
                 node_id: node_id.to_string(),
                 properties_msgpack: rmp_serde::to_vec_named(

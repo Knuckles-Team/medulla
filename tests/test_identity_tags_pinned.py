@@ -192,7 +192,7 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla.graph-prepare.v1\\0",
     ),
     (
-        "crates/medulla-raft/src/raft/command/native/sealed.rs",
+        "crates/medulla-raft-command/src/command/native/sealed.rs",
         "epistemic-graph-native-raft-v1\\0",
         "medulla-native-raft-v1\\0",
     ),

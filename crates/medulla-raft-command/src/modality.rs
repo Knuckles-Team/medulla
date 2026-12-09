@@ -74,16 +74,24 @@ where
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SanitizedModalityMutation {
+    /// One item ingested.
     Ingest,
+    /// A bounded stream of items ingested.
     IngestStream,
+    /// An item deleted.
     Delete,
+    /// An item moved to cold storage.
     MoveToCold,
+    /// An item restored from cold storage.
     Restore,
+    /// Tombstones collected.
     CollectTombstones,
 }
 
 #[cfg(feature = "modality-serving")]
 impl SanitizedModalityMutation {
+    /// The sanitized category and modality of a served mutation; `None` for a
+    /// served operation that is not a mutation.
     pub fn from_served(
         op: &medulla_types_contract::modality::ServedModalityOp,
     ) -> Option<(Self, medulla_types_contract::modality::ServedModalityKind)> {
@@ -337,13 +345,16 @@ pub struct SanitizedModalityRaftCommand {
     authority: SanitizedModalityAuthorityBinding,
     pub(crate) modality: medulla_types_contract::modality::ServedModalityKind,
     pub(crate) operation: SanitizedModalityMutation,
-    pub(crate) node_id: String,
+    /// The opaque partition node the runtime state is stored under.
+    pub node_id: String,
+    /// The AEAD-sealed runtime state written to that node.
     #[serde(with = "serde_bytes")]
-    pub(crate) sealed_runtime_state: Vec<u8>,
+    pub sealed_runtime_state: Vec<u8>,
     pub(crate) state_sha256: String,
     pub(crate) receipt_query: String,
+    /// The MessagePack client result recorded in the durable receipt.
     #[serde(with = "serde_bytes")]
-    pub(crate) result_msgpack: Vec<u8>,
+    pub result_msgpack: Vec<u8>,
     pub(crate) result: SanitizedModalityResult,
     pub(crate) result_sha256: String,
     authentication_tag: String,
@@ -351,6 +362,8 @@ pub struct SanitizedModalityRaftCommand {
 
 #[cfg(feature = "modality-serving")]
 impl SanitizedModalityRaftCommand {
+    /// Build and authenticate the sanitized command for one served modality
+    /// mutation from its request authority, category, runtime state and result.
     pub fn new(
         server_secret: &str,
         authority: (&str, &str, &str),
@@ -402,7 +415,8 @@ impl SanitizedModalityRaftCommand {
         Ok(command)
     }
 
-    pub(crate) fn receipt_method(&self) -> Method {
+    /// The method recorded in the durable receipt for this command.
+    pub fn receipt_method(&self) -> Method {
         Method::ApplyMutation {
             event_type: "served_modality_v1".to_string(),
             query: self.receipt_query.clone(),
@@ -410,6 +424,8 @@ impl SanitizedModalityRaftCommand {
         }
     }
 
+    /// Check the command's schema, authority, result, runtime state, partition,
+    /// receipt, digests and authentication tag.
     pub fn validate(&self, server_secret: &str) -> Result<(), String> {
         self.validate_schema(server_secret)?;
         self.authority.validate()?;
@@ -425,7 +441,8 @@ impl SanitizedModalityRaftCommand {
         Ok(())
     }
 
-    pub(crate) fn validate_for_request(
+    /// Validate the command and check it is bound to this tenant and graph.
+    pub fn validate_for_request(
         &self,
         server_secret: &str,
         tenant_scope: &str,
@@ -444,6 +461,8 @@ impl SanitizedModalityRaftCommand {
         Ok(())
     }
 
+    /// Check a server secret is present and the command's codec version is the
+    /// supported one.
     pub fn validate_schema(&self, server_secret: &str) -> Result<(), String> {
         if server_secret.is_empty() || self.schema_version != SANITIZED_MODALITY_CODEC_VERSION {
             return Err(

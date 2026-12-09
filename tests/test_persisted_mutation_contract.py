@@ -531,7 +531,7 @@ def test_durable_classifier_reads_family_variants_from_code_only() -> None:
 def test_native_command_catalog_rejects_drift_and_comment_spoofs() -> None:
     module = _gate_module()
     source = module.read_compiler_family(
-        "crates/medulla-raft/src/raft/mod.rs"
+        "crates/medulla-raft-command/src/lib.rs"
     ).production
     entry = "            record DecaySweep => GraphState,\n"
     assert entry in source

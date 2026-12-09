@@ -20,7 +20,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::multi::MultiRaft;
 use medulla_raft::raft::reshard::TenantManager;
-use medulla_raft::raft::RaftRequest;
+use medulla_raft_command::request::RaftRequest;
 
 const GROUP_A: GroupId = 100;
 const GROUP_B: GroupId = 200;
@@ -64,7 +64,7 @@ async fn write_via_owner(multi: &Arc<MultiRaft>, node_id: &str) -> Result<(), St
             0,
             0,
         ),
-        command: medulla_raft::raft::ReplicatedMutation::graph(
+        command: medulla_raft_command::command::ReplicatedMutation::graph(
             Method::AddNode {
                 node_id: node_id.to_string(),
                 properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"id": node_id}))

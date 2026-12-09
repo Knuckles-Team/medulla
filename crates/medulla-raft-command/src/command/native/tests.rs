@@ -1,5 +1,5 @@
 use super::*;
-use crate::raft::ReplicatedMutation;
+use crate::command::ReplicatedMutation;
 
 fn work_item_mutations() -> Vec<Method> {
     use medulla_result_types::epistemic_operations::ClaimWorkItemRequest;
@@ -637,12 +637,3 @@ fn representative_command_msgpack_shape_is_byte_stable() {
         ]
     );
 }
-
-/// The three bounds are compile-time constants, so this is checked at compile
-/// time rather than at test time: a build that violates it does not link, and
-/// there is no run in which the assertion could be skipped.
-const _: () = assert!(
-    super::sealed::MAX_REPLICATED_COMMAND_PAYLOAD_BYTES
-        + super::sealed::MAX_SEALED_NATIVE_COMMAND_OVERHEAD_BYTES
-        < crate::raft::network::MAX_RAFT_PAYLOAD_BYTES
-);

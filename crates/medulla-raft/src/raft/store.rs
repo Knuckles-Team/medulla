@@ -63,14 +63,13 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, RwLock};
 
-use super::{
-    AppCtx, GroupId, NativeMutationCommand, RaftRequest, RaftResponse, ReplicatedMutation,
-    TypeConfig,
-};
+use super::{AppCtx, GroupId, RaftResponse, TypeConfig};
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_raft_command::command::{NativeMutationCommand, ReplicatedMutation};
+use medulla_raft_command::request::RaftRequest;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 fn deserialize_required_option<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>

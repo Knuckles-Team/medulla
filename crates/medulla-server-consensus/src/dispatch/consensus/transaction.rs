@@ -11,7 +11,7 @@ struct TransactionSubmission<'a> {
     placement_epoch: u64,
     fencing_token: Option<u64>,
     graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
-    command: medulla_raft::raft::NativeMutationCommand,
+    command: medulla_raft_command::command::NativeMutationCommand,
 }
 
 /// One engine-native consensus command proposed under a verified carrier's
@@ -29,7 +29,7 @@ pub struct CarrierNativeCommand<'a> {
     pub group_id: medulla_direct_state::direct_state::GroupId,
     pub placement_epoch: u64,
     pub fencing_token: Option<u64>,
-    pub command: medulla_raft::raft::NativeMutationCommand,
+    pub command: medulla_raft_command::command::NativeMutationCommand,
 }
 
 /// Commit `proposal` through its group, stamped now, under the carrier's
@@ -52,11 +52,11 @@ pub async fn commit_carrier_native_command(
             created_at_ms: committed_at_ms,
         },
     )?;
-    let request = medulla_raft::raft::RaftRequest {
+    let request = medulla_raft_command::request::RaftRequest {
         graph_fname: medulla_kernel::persist::sanitize(&proposal.graph_name),
         graph_name: proposal.graph_name,
         graph_type: proposal.graph_type,
-        command: medulla_raft::raft::ReplicatedMutation::Native {
+        command: medulla_raft_command::command::ReplicatedMutation::Native {
             command: proposal.command,
         },
         committed_at_ms,
@@ -139,16 +139,20 @@ impl TransactionConsensusPhase {
         self,
         coordinator_id: &str,
         commit: bool,
-    ) -> medulla_raft::raft::NativeMutationCommand {
+    ) -> medulla_raft_command::command::NativeMutationCommand {
         match self {
-            Self::Decision => medulla_raft::raft::NativeMutationCommand::TransactionDecision {
-                coordinator_id: coordinator_id.to_string(),
-                commit,
-            },
-            Self::Finalize => medulla_raft::raft::NativeMutationCommand::TransactionFinalize {
-                coordinator_id: coordinator_id.to_string(),
-                commit,
-            },
+            Self::Decision => {
+                medulla_raft_command::command::NativeMutationCommand::TransactionDecision {
+                    coordinator_id: coordinator_id.to_string(),
+                    commit,
+                }
+            }
+            Self::Finalize => {
+                medulla_raft_command::command::NativeMutationCommand::TransactionFinalize {
+                    coordinator_id: coordinator_id.to_string(),
+                    commit,
+                }
+            }
         }
     }
 }
@@ -224,13 +228,14 @@ async fn abort_consensus_transaction(
     // PREPARE reply was lost after its command committed. The abort command is
     // idempotent when no durable intent exists.
     for participant in participants {
-        let command = medulla_raft::raft::NativeMutationCommand::transaction_participant(
-            medulla_server_api::api::reentry::TransactionParticipantPhase::Abort,
-            coordinator_id.to_string(),
-            participant.participant_id,
-            None,
-            coordination.server_secret,
-        )?;
+        let command =
+            medulla_raft_command::command::NativeMutationCommand::transaction_participant(
+                medulla_server_api::api::reentry::TransactionParticipantPhase::Abort,
+                coordinator_id.to_string(),
+                participant.participant_id,
+                None,
+                coordination.server_secret,
+            )?;
         let operation = format!("abort-{}", participant.participant_id);
         if !submit_consensus_transaction_command(TransactionSubmission {
             multi: coordination.multi,
@@ -325,16 +330,17 @@ async fn prepare_consensus_participants(
 ) -> Result<(), Response> {
     let request_id = coordination.request_id;
     for participant in &fanout.participants {
-        let command = match medulla_raft::raft::NativeMutationCommand::transaction_participant(
-            medulla_server_api::api::reentry::TransactionParticipantPhase::Prepare,
-            fanout.coordinator_id.clone(),
-            participant.participant_id,
-            Some(&participant.sealed_plan_source),
-            coordination.server_secret,
-        ) {
-            Ok(command) => command,
-            Err(error) => return Err(Response::err(request_id, error)),
-        };
+        let command =
+            match medulla_raft_command::command::NativeMutationCommand::transaction_participant(
+                medulla_server_api::api::reentry::TransactionParticipantPhase::Prepare,
+                fanout.coordinator_id.clone(),
+                participant.participant_id,
+                Some(&participant.sealed_plan_source),
+                coordination.server_secret,
+            ) {
+                Ok(command) => command,
+                Err(error) => return Err(Response::err(request_id, error)),
+            };
         let operation = format!("prepare-{}", participant.participant_id);
         let submitted = submit_consensus_transaction_command(TransactionSubmission {
             multi: coordination.multi,
@@ -422,16 +428,17 @@ async fn commit_consensus_participants(
 ) -> Result<(), Response> {
     let request_id = coordination.request_id;
     for participant in &fanout.participants {
-        let command = match medulla_raft::raft::NativeMutationCommand::transaction_participant(
-            medulla_server_api::api::reentry::TransactionParticipantPhase::Commit,
-            fanout.coordinator_id.clone(),
-            participant.participant_id,
-            Some(&participant.sealed_plan_source),
-            coordination.server_secret,
-        ) {
-            Ok(command) => command,
-            Err(error) => return Err(Response::err(request_id, error)),
-        };
+        let command =
+            match medulla_raft_command::command::NativeMutationCommand::transaction_participant(
+                medulla_server_api::api::reentry::TransactionParticipantPhase::Commit,
+                fanout.coordinator_id.clone(),
+                participant.participant_id,
+                Some(&participant.sealed_plan_source),
+                coordination.server_secret,
+            ) {
+                Ok(command) => command,
+                Err(error) => return Err(Response::err(request_id, error)),
+            };
         let operation = format!("commit-{}", participant.participant_id);
         match submit_consensus_transaction_command(TransactionSubmission {
             multi: coordination.multi,

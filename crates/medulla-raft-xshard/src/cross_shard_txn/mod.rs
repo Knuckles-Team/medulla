@@ -209,7 +209,7 @@ use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::multi::MultiRaft;
 #[cfg(any(feature = "calvin", test, feature = "harness"))]
 use medulla_raft::raft::NodeId;
-use medulla_raft::raft::RaftRequest;
+use medulla_raft_command::request::RaftRequest;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 const MAX_PREPARED_TXN_BYTES: usize = 256 * 1024 * 1024;
@@ -326,7 +326,7 @@ impl GraphSlice {
                         0,
                         0,
                     ),
-                    command: medulla_raft::raft::ReplicatedMutation::graph(
+                    command: medulla_raft_command::command::ReplicatedMutation::graph(
                         m.clone(),
                         server_secret,
                     )?,

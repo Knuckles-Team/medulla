@@ -1,15 +1,20 @@
+//! The typed, AEAD-sealed command the replicated Raft state machine accepts:
+//! [`ReplicatedMutation`], its native command domains, and their sealing.
+
 use serde::{Deserialize, Serialize};
 
 use medulla_protocol_types::protocol::Method;
 use medulla_store::redb_store::enrichment_top_up::EnrichmentTopUpTransition;
 
 #[cfg(feature = "modality-serving")]
-use super::SanitizedModalityRaftCommand;
+use crate::modality::SanitizedModalityRaftCommand;
 
 #[cfg(test)]
 mod enrichment_top_up_tests;
 mod native;
 
+#[cfg(any(test, feature = "test-support"))]
+pub use native::MAX_SEALED_NATIVE_COMMAND_BYTES;
 pub use native::{NativeMutationCommand, SealedNativeMethod, NATIVE_CONSENSUS_METHODS};
 
 /// Build the same pending-source outbox record for Raft command tests in both
@@ -40,8 +45,16 @@ pub fn pending_repository_intent(
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ReplicatedMutation {
-    Graph { sealed_method: SealedNativeMethod },
-    Native { command: NativeMutationCommand },
+    /// A graph mutation applied through the universal `MutationBatch` kernel.
+    Graph {
+        /// The sealed graph method.
+        sealed_method: SealedNativeMethod,
+    },
+    /// An engine-native command with its own deterministic replica apply.
+    Native {
+        /// The typed native command.
+        command: NativeMutationCommand,
+    },
 }
 
 impl ReplicatedMutation {
@@ -65,6 +78,7 @@ impl ReplicatedMutation {
         })
     }
 
+    /// Decrypt the graph method this command carries; `None` for a native command.
     pub fn open_graph(&self, server_secret: &str) -> Result<Option<Method>, String> {
         match self {
             Self::Graph { sealed_method } => {
@@ -74,11 +88,13 @@ impl ReplicatedMutation {
         }
     }
 
+    /// Bind a graph command to the request and Raft group it is replicated
+    /// under; native commands are left unchanged.
     pub fn bind_graph_command(
         &mut self,
         server_secret: &str,
-        request: &crate::raft::RaftRequest,
-        group_id: crate::raft::GroupId,
+        request: &crate::request::RaftRequest,
+        group_id: medulla_direct_state::direct_state::GroupId,
     ) -> Result<(), String> {
         match self {
             Self::Graph { sealed_method } => {
@@ -88,11 +104,14 @@ impl ReplicatedMutation {
         }
     }
 
+    /// Check a graph command against the request and Raft group applying it:
+    /// an internal command must carry the internal wrapper, a caller command
+    /// must be bound to this request and group.
     pub fn validate_graph_command(
         &self,
         server_secret: &str,
-        request: &crate::raft::RaftRequest,
-        group_id: crate::raft::GroupId,
+        request: &crate::request::RaftRequest,
+        group_id: medulla_direct_state::direct_state::GroupId,
     ) -> Result<(), String> {
         match self {
             Self::Graph { sealed_method } => {
@@ -108,6 +127,7 @@ impl ReplicatedMutation {
         }
     }
 
+    /// Build the sealed native command for one source change envelope.
     pub fn change_envelope(
         envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
         server_secret: &str,
@@ -115,6 +135,8 @@ impl ReplicatedMutation {
         Self::change_envelope_with_budget(envelope, None, server_secret)
     }
 
+    /// Build the sealed native command for one source change envelope and the
+    /// repository enrichment budget it seeds, validated together.
     pub fn change_envelope_with_budget(
         envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
         source_budget: Option<&medulla_store::redb_store::enrichment_budget::SourceBudgetAuthority>,
@@ -134,6 +156,8 @@ impl ReplicatedMutation {
         })
     }
 
+    /// Decrypt and revalidate the change envelope and budget this command
+    /// carries; `None` for any other command.
     pub fn open_change_envelope(
         &self,
         server_secret: &str,
@@ -167,6 +191,8 @@ impl ReplicatedMutation {
         }
     }
 
+    /// Build the sealed native command for one validated enrichment budget
+    /// top-up transition.
     pub fn enrichment_top_up(
         transition: &EnrichmentTopUpTransition,
         graph: &str,
@@ -181,7 +207,9 @@ impl ReplicatedMutation {
         })
     }
 
-    pub(crate) fn open_enrichment_top_up(
+    /// Decrypt and revalidate the enrichment top-up transition this command
+    /// carries for `graph` at `committed_at_ms`; `None` for any other command.
+    pub fn open_enrichment_top_up(
         &self,
         graph: &str,
         committed_at_ms: u64,
@@ -214,6 +242,8 @@ impl ReplicatedMutation {
         })
     }
 
+    /// Decrypt and revalidate the enrichment park this command carries; `None`
+    /// for any other command.
     pub fn open_enrichment_park(
         &self,
         server_secret: &str,
@@ -254,6 +284,7 @@ impl ReplicatedMutation {
         Ok(())
     }
 
+    /// Wrap one sanitized served-modality command for replication.
     #[cfg(feature = "modality-serving")]
     pub fn served_modality(command: SanitizedModalityRaftCommand) -> Self {
         Self::Native {
