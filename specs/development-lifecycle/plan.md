@@ -359,6 +359,15 @@ Obsolete paths: no hand-run status file is truth, and no spec file is written ou
 
 - `DefectMachine`: entry point served defect methods → `crates/medulla-core/src/lifecycle/defect.rs` → `DefectStatus::apply` in `crates/medulla-source-types/src/defect_machine.rs`, beside the enum so the trait impl stays in the defining crate; `crates/medulla-core/src/lifecycle/defect.rs` calls it → stored state field. Attach points: `defect.rs:84,132,141`. Wiring row: MEDULLA-SDLC-R030.1. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-SDLC-R030.1.
 
+### Amendments
+
+### 2026-11-20: build-lane clarifications
+
+- `MEDULLA-SDLC-R012.7` adds no edge kind. The lifecycle edge set stays closed at the 14 of `LifecycleEdgeKind::ALL`. A requirement reaches its verdicts through `citesRequirement` and `judges`, its releases through `contains`, and its deployments through `deploys`. A stored `gatedBy` link would copy a derivable fact. The row now owns the `judges` write in `gate_verdict::record` and one competency fixture. `derive_spec_status` stays a replay of the changeset chain.
+- `MEDULLA-SDLC-R019.7` fixes the record fields the stage table reads. A per-delivery `seq` orders reports against inputs. `attention` holds one `DeliveryQuestion`. Each proposal carries a `ProposalState` driven by `DELIVERY_PROPOSAL_MACHINE`. `record_report` takes the verdict IDs from the R019.14 handler, so it stays pure. R019.5 and R019.11 now depend on R019.7.
+- `MEDULLA-SDLC-R001.2.1` makes `producedBy` a derived edge, because the changeset record field `run_trace_id` is its only source. The ninth rule `produced.run_trace` derives it in the R001.3 batch. The edge set stays closed at 14.
+- `MEDULLA-SDLC-R001.3` now writes the changeset node `commit:<changeset.id>` in the same batch as its derived edges. The repository index already writes nodes under that id, so both routes share one id builder and one type constant, moved into `medulla-source-types`. Properties merge, so a re-index is idempotent. A differing `changeset_id` or `seq` refuses with `CHANGESET_NODE_CONFLICT`.
+
 ## Cross-repo seams
 
 - `ARBORA-OPS-R853` and `ARBORA-OPS-R896.1` to `R896.4` serve the lifecycle, artifact, mode and run operations. Contract: `contracts/spec-artifact-graph.md`.
@@ -380,12 +389,3 @@ The R021.4 move carries `assistant_profile` with `acl` and reverses the old `med
 MEDULLA-SDLC-R014.4: proving member ejected from the frozen train; reprove tracked in UNPROVEN.txt
 
 The row keeps its acceptance requirements. This declaration records the evidence correction without changing test behavior or rewriting earlier commits.
-
-## Amendments
-
-### 2026-11-20: build-lane clarifications
-
-- `MEDULLA-SDLC-R012.7` adds no edge kind. The lifecycle edge set stays closed at the 14 of `LifecycleEdgeKind::ALL`. A requirement reaches its verdicts through `citesRequirement` and `judges`, its releases through `contains`, and its deployments through `deploys`. A stored `gatedBy` link would copy a derivable fact. The row now owns the `judges` write in `gate_verdict::record` and one competency fixture. `derive_spec_status` stays a replay of the changeset chain.
-- `MEDULLA-SDLC-R019.7` fixes the record fields the stage table reads. A per-delivery `seq` orders reports against inputs. `attention` holds one `DeliveryQuestion`. Each proposal carries a `ProposalState` driven by `DELIVERY_PROPOSAL_MACHINE`. `record_report` takes the verdict IDs from the R019.14 handler, so it stays pure. R019.5 and R019.11 now depend on R019.7.
-- `MEDULLA-SDLC-R001.2.1` makes `producedBy` a derived edge, because the changeset record field `run_trace_id` is its only source. The ninth rule `produced.run_trace` derives it in the R001.3 batch. The edge set stays closed at 14.
-- `MEDULLA-SDLC-R001.3` now writes the changeset node `commit:<changeset.id>` in the same batch as its derived edges. The repository index already writes nodes under that id, so both routes share one id builder and one type constant, moved into `medulla-source-types`. Properties merge, so a re-index is idempotent. A differing `changeset_id` or `seq` refuses with `CHANGESET_NODE_CONFLICT`.

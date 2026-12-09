@@ -237,16 +237,7 @@ Pre-untangled design, one line per answer.
 
 Order: R829.1, R829.2, R829.3.
 
-## Cross-repo seams
-
-- Served web page selection: `MEDULLA-DECISION-ENGINE-R802.3` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).
-- A2A routing and fleet calls: `MEDULLA-DECISION-ENGINE-R044.2` provides, `ARBORA-A2A-R023` consumes. Contract: [arbora-a2a-routing.md](contracts/arbora-a2a-routing.md).
-- Harness consumption of decisions: `MEDULLA-DECISION-ENGINE-R134.111` provides, `MERISTEM-HARNESS-CYCLE-R001` consumes. Contract: [harness-decision-consumption.md](contracts/harness-decision-consumption.md).
-- Connector path outcomes: `MEDULLA-DECISION-ENGINE-R159.3` provides, `SCION-CONNECTOR-CONTROL-R904` consumes. Contract: [connector-control-feedback.md](contracts/connector-control-feedback.md).
-- Program reuse in the run loop: `MEDULLA-DECISION-ENGINE-R135.16` and `MEDULLA-DECISION-ENGINE-R135.17` provide, `MERISTEM-HARNESS-CYCLE-R022` (children `.4` to `.8`) consumes. Contract: [harness-program-reuse.md](contracts/harness-program-reuse.md).
-- Governed write-back proposals: `MEDULLA-DECISION-ENGINE-R615` provides, `SCION-GOVERNED-WRITEBACK-R006` consumes. Contract: [governed-writeback-proposals.md](contracts/governed-writeback-proposals.md).
-
-## Amendments
+### Amendments
 
 ### 2026-11-20: build-lane gaps in R160 and R830
 
@@ -282,7 +273,7 @@ Order: R829.1, R829.2, R829.3.
 
 - `MEDULLA-DECISION-ENGINE-R163.3` opens its view with `intake_view` from one `QuestionKind::GraphIntake` arm of the `graph_view` chain, reads `TypedValue::IntakeSources` from param `intake_sources`, and answers one `resolved_set` option. `R163.4` refuses by abstention with three registered `GRAPH_INTAKE_*` codes, the form `command_config` and `field_shielding` use.
 - `MEDULLA-DECISION-ENGINE-R139.100` is retired. Graph reference resolution has one route, the `GraphIntake` family; `ComparativeAnalysisPlan` keeps its unified-query pins.
-- `MEDULLA-DECISION-ENGINE-R869.1` to `R869.3`: a fact use is reified as `:FactUse` with the node id as a string, the graph version the action read and the SHA-256 of the msgpack blob at that version (`GraphCore::node_properties_at`). Ingest is a typed `ActionRecords` source batch extension, validated like transcripts. The why chain is one stored UQL query, `why_action`.
+- `MEDULLA-DECISION-ENGINE-R869.1` to `R869.3`: a fact use is reified as `:FactUse` with the node id as a string, the graph version the action read and the sha256 of the msgpack blob at that version (`GraphCore::node_properties_at`). Ingest is a typed `ActionRecords` source batch extension, validated like transcripts. The why chain is one stored UQL query, `why_action`.
 - `MEDULLA-DECISION-ENGINE-R829.1` keeps four entries. Tool ranking is `ToolRelevance` (R134.110). Candidates are a `RankCatalog` of up to 2,000 options (typed refusal `CANDIDATE_SET_TOO_LARGE` above that; the 64-option bound of `Declared` is unchanged for other questions), with text keys `rank.name`, `rank.description` and `rank.kind`. The answer carries the best 64 scores and `ranked_total` (the number ranked); the 64 bounds of `Advisory.scores` and the sealed feature matrix are unchanged.
 - `MEDULLA-DECISION-ENGINE-R128.9` drops `HARNESS_TOOL_SUBSET_ABSTAINED`. An abstained part is named by its `missing_fact` entries.
 - `MEDULLA-DECISION-ENGINE-R093.2.1` is retired. The gold items are cost-budgeted assemblies, which a token-budgeted `tool_subset` answer cannot label.
@@ -292,8 +283,6 @@ Order: R829.1, R829.2, R829.3.
 - `MEDULLA-DECISION-ENGINE-R019.100.2` puts the receipt, the pure check and the knob in a new `approval.rs`. The check runs first in both commit functions.
 - `MEDULLA-DECISION-ENGINE-R148.4` states the wire form main uses: an abstained record carrying the code.
 
-## Knowledge factory
-### Knowledge factory
 
 Agents raise flags with `Method::KnowledgeFlag` (R708). The harness exposes the call as an always-on tool (R715, MERISTEM-HARNESS-CYCLE-R093). A human correction in the same session enters through `Method::CorrectionRecord` (R702) and links to the flag.
 
@@ -301,9 +290,18 @@ A scheduled curator worker claims the curation loop (R653), reads `CurationOp::I
 
 Friction reports (R710) feed `FailureIngest` (R701) and walk one explicit state machine. Skill evaluation (R711), ablation and canary (R712), telemetry and measures (R713) and tiers (R714) share the revision lifecycle and the usage ledger. The vocabulary classes are in `MEDULLA-ORCH-VOCAB-R817`. The served operations are in `ARBORA-OPS-R950` to `ARBORA-OPS-R958`. The skill content is in `US-CONTENT-R009` to `US-CONTENT-R015`.
 
-## Foreach task steps and fitted topics (R134.111.19 to R134.111.22, R614.2.5 to R614.2.7)
+### Foreach task steps and fitted topics (R134.111.19 to R134.111.22, R614.2.5 to R614.2.7)
 
 - Foreach: `Method::Decide` → `handle_decide` → `task_plan` (`crates/medulla-h-decide-runlog-policy-activation/src/decide/stat_task_plan.rs:503`) → `plan_explicit_tasks` (`crates/medulla-decision-program-types/src/decision/task_plan.rs:411`). The engine validates the bounds and the bindings. The engine never runs a step. Arbora runs the expansion (`ARBORA-RELEASE-R003.4.14`).
 - Fitted topics: `Method::SemanticEnrich` op `FitTopics` → `crates/medulla-server-graph/src/dispatch/graph_pipeline/semantic_enrichment.rs` → `fit_topics` in `crates/medulla-enrich/src/semantic.rs`, beside `classify` (`:353`).
 
 Decisions. A foreach step has a fixed maximum, because the engine must prove a bound before any run. A data-dependent loop has no static bound, so it is not adopted. The hold-out floor replaces a fixed confidence cut of R614.2.3 only when a fit exists.
+
+## Cross-repo seams
+
+- Served web page selection: `MEDULLA-DECISION-ENGINE-R802.3` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).
+- A2A routing and fleet calls: `MEDULLA-DECISION-ENGINE-R044.2` provides, `ARBORA-A2A-R023` consumes. Contract: [arbora-a2a-routing.md](contracts/arbora-a2a-routing.md).
+- Harness consumption of decisions: `MEDULLA-DECISION-ENGINE-R134.111` provides, `MERISTEM-HARNESS-CYCLE-R001` consumes. Contract: [harness-decision-consumption.md](contracts/harness-decision-consumption.md).
+- Connector path outcomes: `MEDULLA-DECISION-ENGINE-R159.3` provides, `SCION-CONNECTOR-CONTROL-R904` consumes. Contract: [connector-control-feedback.md](contracts/connector-control-feedback.md).
+- Program reuse in the run loop: `MEDULLA-DECISION-ENGINE-R135.16` and `MEDULLA-DECISION-ENGINE-R135.17` provide, `MERISTEM-HARNESS-CYCLE-R022` (children `.4` to `.8`) consumes. Contract: [harness-program-reuse.md](contracts/harness-program-reuse.md).
+- Governed write-back proposals: `MEDULLA-DECISION-ENGINE-R615` provides, `SCION-GOVERNED-WRITEBACK-R006` consumes. Contract: [governed-writeback-proposals.md](contracts/governed-writeback-proposals.md).
