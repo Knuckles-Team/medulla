@@ -1502,10 +1502,12 @@ fn pg_class_batch(rels: &[CatalogRelation]) -> Result<(SchemaRef, RecordBatch), 
         options_builder.append(true);
     }
     let empty_options = options_builder.finish();
+    // Two columns of the batch read the same `oids`: clone at the first (move)
+    // use so the trailing column can clone it too.
     RecordBatch::try_new(
         schema.clone(),
         vec![
-            Arc::new(Int32Array::from(oids)),
+            Arc::new(Int32Array::from(oids.clone())),
             Arc::new(StringArray::from(names)),
             Arc::new(Int32Array::from(vec![PUBLIC_NAMESPACE_OID; n])),
             Arc::new(StringArray::from(kinds)),
