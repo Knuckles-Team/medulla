@@ -10,7 +10,7 @@
 
 use criterion::{criterion_group, criterion_main, Criterion};
 use medulla_reasoner::owl::Ontology;
-use medulla_reasoner::rules::{reason_facts, RuleSet};
+use medulla_reasoner_datalog::rules::{reason_facts, RuleSet};
 use std::hint::black_box;
 
 const RULES: usize = 200;

@@ -47,6 +47,7 @@ tracing-subscriber = { version = "0.3", optional = true }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-reasoner = { path = "../medulla-reasoner" }
+medulla-reasoner-datalog = { path = "../medulla-reasoner-datalog" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-work-types = { path = "../medulla-work-types" }
@@ -75,7 +76,7 @@ compute-dist = ["raft", "medulla-persistence/compute-dist", "medulla-protocol-ty
 jobs = ["dep:medulla-jobs", "medulla-agent-types/jobs", "medulla-persistence/jobs", "medulla-protocol-types/jobs", "medulla-server-api/jobs", "medulla-server-ops/jobs", "medulla-types/jobs", "medulla-work-types/jobs", "epistemic", "query", "redb", "server", "medulla-h-admin-schema/jobs"]
 kv = ["redb", "medulla-kernel/kv", "medulla-persistence/kv", "medulla-protocol-types/kv", "medulla-server-api/kv", "medulla-server-blob/kv", "medulla-types/kv", "server", "medulla-h-admin-schema/kv"]
 matview = ["streaming", "medulla-server-ops/matview", "medulla-persistence/matview", "medulla-protocol-types/matview", "medulla-server-api/matview", "medulla-server-cdc/matview", "medulla-types/matview", "query", "redb", "server", "medulla-h-admin-schema/matview"]
-owl = ["dep:medulla-rdf", "medulla-rdf/owl", "medulla-exec/owl", "medulla-persistence/owl", "medulla-protocol-types/owl", "medulla-reasoner/owl", "medulla-server-api/owl", "medulla-server-cdc/owl", "medulla-server-ops/owl", "medulla-types/owl", "medulla-query-types/owl", "rdf", "server", "sparql", "medulla-h-admin-schema/owl"]
+owl = ["dep:medulla-rdf", "medulla-rdf/owl", "medulla-exec/owl", "medulla-persistence/owl", "medulla-protocol-types/owl", "medulla-reasoner/owl", "medulla-reasoner-datalog/owl", "medulla-server-api/owl", "medulla-server-cdc/owl", "medulla-server-ops/owl", "medulla-types/owl", "medulla-query-types/owl", "rdf", "server", "sparql", "medulla-h-admin-schema/owl"]
 raft = ["redb", "medulla-exec/raft", "medulla-kernel/raft", "medulla-persistence/raft", "medulla-server-api/raft", "medulla-server-auth/raft", "server", "medulla-h-admin-schema/raft"]
 rdf = ["dep:medulla-rdf", "medulla-rdf/rdf", "medulla-kernel/rdf", "medulla-persistence-records/rdf", "medulla-persistence/rdf", "medulla-protocol-types/rdf", "medulla-reasoner/rdf", "medulla-server-api/rdf", "medulla-types/rdf", "server", "medulla-h-admin-schema/rdf"]
 redb = ["dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-recovery", "medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-persistence/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-server-ops/redb", "medulla-h-admin-schema/redb"]
@@ -101,7 +102,7 @@ stream = ["medulla-exec/stream", "medulla-server-api/stream", "medulla-server-cd
 nl-query = ["medulla-server-api/nl-query", "medulla-server-blob/nl-query", "query", "redb", "server", "medulla-h-admin-schema/nl-query"]
 wasm-udf = ["medulla-exec/wasm-udf", "medulla-protocol-types/wasm-udf", "medulla-server-api/wasm-udf", "medulla-server-auth/wasm-udf", "medulla-server-ops/wasm-udf", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf", "server", "medulla-h-admin-schema/wasm-udf"]
 gpu = ["medulla-server-api/gpu", "query", "redb", "tensor", "medulla-h-admin-schema/gpu"]
-gpu-cuda = ["medulla-reasoner/gpu-cuda", "medulla-server-api/gpu-cuda", "gpu", "query", "redb", "tensor", "medulla-h-admin-schema/gpu-cuda"]
+gpu-cuda = ["medulla-reasoner/gpu-cuda", "medulla-reasoner-datalog/gpu-cuda", "medulla-server-api/gpu-cuda", "gpu", "query", "redb", "tensor", "medulla-h-admin-schema/gpu-cuda"]
 owl-plan = ["medulla-server-api/owl-plan", "medulla-types/owl-plan", "medulla-query-types/owl-plan", "owl", "query", "rdf", "redb", "server", "sparql", "medulla-h-admin-schema/owl-plan"]
 sparql = ["dep:medulla-rdf", "medulla-rdf/sparql", "medulla-kernel/sparql", "medulla-persistence/sparql", "medulla-protocol-types/sparql", "medulla-server-api/sparql", "medulla-server-ops/sparql", "medulla-types/sparql", "rdf", "server", "medulla-h-admin-schema/sparql"]
 sparql-hash = ["dep:medulla-rdf", "medulla-rdf/sparql-hash", "medulla-persistence/sparql-hash", "medulla-server-api/sparql-hash", "rdf", "server", "sparql", "medulla-h-admin-schema/sparql-hash"]

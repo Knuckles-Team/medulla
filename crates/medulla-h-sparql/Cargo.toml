@@ -38,6 +38,7 @@ medulla-isolation = { path = "../medulla-isolation" }
 medulla-query-cache = { path = "../medulla-query-cache" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-reasoner = { path = "../medulla-reasoner", features = ["owl"] }
+medulla-reasoner-datalog = { path = "../medulla-reasoner-datalog", features = ["owl"] }
 medulla-virtual-graph = { path = "../medulla-virtual-graph" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-source-types-machine = { path = "../medulla-source-types-machine" }

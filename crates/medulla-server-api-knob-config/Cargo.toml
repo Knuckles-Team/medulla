@@ -79,6 +79,7 @@ medulla-identity-core-types-relations = { path = "../medulla-identity-core-types
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-ann-codes = { path = "../medulla-ann-codes" }
 medulla-reasoner = { path = "../medulla-reasoner" }
+medulla-reasoner-datalog = { path = "../medulla-reasoner-datalog" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-graph-community = { path = "../medulla-graph-community" }
 medulla-decision-stats = { path = "../medulla-decision-stats" }
@@ -140,7 +141,7 @@ query = ["dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "medulla-sql/sql", "medu
 raft = ["server", "redb", "medulla-exec/raft", "medulla-kernel/raft", "medulla-store/raft"]
 rdf = ["dep:medulla-rdf", "medulla-rdf/rdf", "medulla-rdf/sparql", "medulla-reasoner/rdf", "server", "medulla-kernel/rdf", "medulla-protocol-types/rdf", "medulla-types/rdf"]
 rdf-xml = ["dep:medulla-rdf", "medulla-rdf/rdf-xml", "rdf"]
-reasoning = ["medulla-compute-assemble/reasoning", "medulla-kernel/reasoning", "medulla-reasoner/reasoning"]
+reasoning = ["medulla-compute-assemble/reasoning", "medulla-kernel/reasoning", "medulla-reasoner/reasoning", "medulla-reasoner-datalog/reasoning"]
 redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "medulla-kernel/redb", "medulla-store/redb"]
 redis-wire = ["kv", "server"]
 result-cache = ["medulla-cypher/result-cache", "medulla-core/result-cache", "medulla-graph-core/result-cache", "medulla-kernel/result-cache", "medulla-query-cache/result-cache"]
@@ -170,7 +171,7 @@ par-runtime = ["dep:medulla-plan", "medulla-plan/par-runtime", "medulla-exec/par
 geo = ["dep:medulla-plan", "medulla-plan/geo", "medulla-exec/geo", "medulla-types/geo", "medulla-query-types/geo", "query", "redb"]
 tensor = ["dep:medulla-plan", "medulla-plan/tensor", "medulla-exec/tensor", "medulla-types/tensor", "medulla-query-types/tensor", "query", "redb"]
 gpu = ["dep:medulla-plan", "medulla-plan/tensor-gpu", "medulla-compute-assemble/gpu", "query", "reasoning", "redb", "tensor"]
-gpu-cuda = ["dep:medulla-plan", "medulla-plan/tensor-gpu-cuda", "medulla-compute-assemble/gpu-cuda", "medulla-reasoner/gpu-cuda", "gpu", "query", "reasoning", "redb", "tensor"]
+gpu-cuda = ["dep:medulla-plan", "medulla-plan/tensor-gpu-cuda", "medulla-compute-assemble/gpu-cuda", "medulla-reasoner/gpu-cuda", "medulla-reasoner-datalog/gpu-cuda", "gpu", "query", "reasoning", "redb", "tensor"]
 owl-plan = ["dep:medulla-plan", "medulla-plan/owl", "medulla-exec/owl", "medulla-types/owl-plan", "medulla-query-types/owl-plan", "owl", "query", "rdf", "redb", "server", "sparql"]
 cypher-plan = ["medulla-cypher/cypher-plan", "medulla-kernel/cypher-plan", "cypher"]
 sparql-hash = ["dep:medulla-rdf", "medulla-rdf/sparql-hash", "rdf", "server", "sparql"]

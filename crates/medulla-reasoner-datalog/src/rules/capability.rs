@@ -29,8 +29,8 @@ use medulla_agent_types::{
 };
 
 use super::{reason_facts, Atom, RTerm, Rule, RuleSet};
-use crate::owl::Ontology;
 use medulla_query_types::rdf_report::RuleProofNode;
+use medulla_reasoner::owl::Ontology;
 
 /// Unary class of a model-profile component.
 pub const MODEL_PROFILE: &str = "eg:component/model_profile";

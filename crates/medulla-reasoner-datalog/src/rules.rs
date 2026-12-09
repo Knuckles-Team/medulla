@@ -13,7 +13,7 @@
 //!   * derives the built-in OWL 2 RL property rules (subPropertyOf, domain, range,
 //!     symmetric, inverse, property-chains/transitive, functional &
 //!     inverse-functional → `owl:sameAs`, named subClassOf) directly from a parsed
-//!     [`crate::owl::Ontology`];
+//!     [`medulla_reasoner::owl::Ontology`];
 //!   * runs custom + built-in rules in ONE forward-chaining fixpoint with
 //!     **confidence propagation** (a derived fact's confidence is `rule_conf × ∏
 //!     body-fact confidences`, MAX across alternative derivations — the same
@@ -78,7 +78,7 @@ use std::collections::BTreeSet;
 use oxrdf::Triple;
 use serde::{Deserialize, Serialize};
 
-use crate::owl::Ontology;
+use medulla_reasoner::owl::Ontology;
 
 mod builtins;
 // EH-200 — rule-derived classification over agent-component metadata.
@@ -185,7 +185,7 @@ pub fn facts_from_triples(triples: &[Triple]) -> Vec<(String, Vec<String>, f64)>
             #[allow(unreachable_patterns)]
             _ => continue,
         };
-        let o = crate::owl::term_key(&t.object);
+        let o = medulla_reasoner::owl::term_key(&t.object);
         if p == RDF_TYPE {
             if is_meta_class(&o) {
                 continue;
@@ -253,7 +253,7 @@ pub fn run_rule_reasoning(req: &RuleReasonRequest) -> Result<RuleReasonResponse,
         medulla_rdf::mapping::parse_turtle(&req.ontology_ttl)
             .map_err(|e| format!("turtle parse error: {e}"))?
     };
-    let ont = crate::owl::parse_ontology(&triples);
+    let ont = medulla_reasoner::owl::parse_ontology(&triples);
     let mut ruleset = RuleSet::new();
     for r in &req.rules {
         ruleset.add_str(r)?;
@@ -271,14 +271,14 @@ pub fn run_rule_reasoning_on_view(
     view: &medulla_graph_core::graph::GraphView,
     req: &RuleReasonRequest,
 ) -> Result<RuleReasonResponse, String> {
-    let mut triples = crate::owl::tbox_triples_from_view(view);
+    let mut triples = medulla_reasoner::owl::tbox_triples_from_view(view);
     if !req.ontology_ttl.trim().is_empty() {
         triples.extend(
             medulla_rdf::mapping::parse_turtle(&req.ontology_ttl)
                 .map_err(|e| format!("turtle parse error: {e}"))?,
         );
     }
-    let ont = crate::owl::parse_ontology(&triples);
+    let ont = medulla_reasoner::owl::parse_ontology(&triples);
     let mut ruleset = RuleSet::new();
     for r in &req.rules {
         ruleset.add_str(r)?;

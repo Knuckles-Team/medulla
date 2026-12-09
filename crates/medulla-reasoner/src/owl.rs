@@ -262,8 +262,10 @@ impl TripleIndex {
 
 /// Canonical key for a subject/object term (IRI or blank node) — matches the
 /// node-id convention so the EL closure speaks the SAME ids the property-graph uses.
-/// `pub(crate)` — shared with the [`crate::tableau`] OWL-DL parser (CONCEPT:MEDULLA-KG.ontology.concept-2).
-pub(crate) fn term_key(t: &Term) -> String {
+/// `pub` — shared with the [`crate::tableau`] OWL-DL parser (CONCEPT:MEDULLA-KG.ontology.concept-2)
+/// and the `medulla-reasoner-datalog` rule engine (an ABOVE-cut child crate reading
+/// the origin's owl module).
+pub fn term_key(t: &Term) -> String {
     match t {
         Term::NamedNode(n) => format!("<{}>", n.as_str()),
         Term::BlankNode(b) => format!("_:{}", b.as_str()),

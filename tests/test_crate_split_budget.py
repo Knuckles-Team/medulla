@@ -2359,3 +2359,73 @@ def test_medulla_h_ingest_served_split_is_within_budget() -> None:
         in origin_manifest["features"]["modality-serving"]
     )
     assert "medulla-h-ingest-served/decide" in origin_manifest["features"]["decide"]
+
+
+def test_medulla_reasoner_datalog_split_is_within_budget() -> None:
+    """The medulla-reasoner split: moved partition in medulla-reasoner-datalog (5150
+    lines incl. its lib.rs, within the 15,000-line budget); origin keeps 11040 lines,
+    honestly recorded and not asserted. Hard cutover, no re-exports. ABOVE shape: the
+    child depends on the origin (the rule engine reads the origin's owl module); the
+    origin's dependency set excludes the child."""
+    new = REPO / "crates" / "medulla-reasoner-datalog"
+    origin = REPO / "crates" / "medulla-reasoner"
+    new_lines = _rust_lines("medulla-reasoner-datalog")
+    assert 0 < new_lines <= 15_000, "medulla-reasoner-datalog holds 5150 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-reasoner-datalog"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-reasoner" in joined_deps, (
+        "ABOVE cut: the child depends on the origin"
+    )
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-reasoner-datalog" not in origin_manifest["dependencies"]
+    for source in new.rglob("*.rs"):
+        assert "crate::owl::" not in source.read_text(), source
+    for rel in (
+        "rules.rs",
+        "rules/builtins.rs",
+        "rules/capability.rs",
+        "rules/capability/tests.rs",
+        "rules/engine.rs",
+        "rules/owl_rules.rs",
+        "rules/proof.rs",
+        "rules/syntax.rs",
+        "rules/tests.rs",
+        "reasoning.rs",
+        "reasoning_closure.rs",
+        "reasoning_closure/cuda.rs",
+    ):
+        assert (new / "src" / rel).exists(), rel
+        assert not (origin / "src" / rel).exists(), rel
+    for rel in ("owl.rs", "owl_wire.rs", "tableau.rs", "contract.rs"):
+        assert (origin / "src" / rel).exists(), rel
+        assert not (new / "src" / rel).exists(), rel
+    assert (new / "benches" / "rule_fixpoint.rs").exists()
+    assert (new / "benches" / "thresholds.json").exists()
+    assert not (origin / "benches" / "rule_fixpoint.rs").exists()
+    assert not (origin / "benches" / "thresholds.json").exists()
+    assert (origin / "benches" / "owl_retract.rs").exists()
+    assert (origin / "benches" / "tableau_latency.rs").exists()
+    assert (new / "src" / "lib.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "pub mod rules;" not in origin_lib, "rules"
+    assert "pub mod rules;" in new_lib, "rules"
+    assert "pub mod reasoning;" not in origin_lib, "reasoning"
+    assert "pub mod reasoning;" in new_lib, "reasoning"
+    assert "pub mod reasoning_closure;" not in origin_lib, "reasoning_closure"
+    assert "pub mod reasoning_closure;" in new_lib, "reasoning_closure"
+    assert "pub mod owl;" in origin_lib, "owl"
+    assert "pub mod owl;" not in new_lib, "owl"
+    assert "pub mod tableau;" in origin_lib, "tableau"
+    assert "pub mod tableau;" not in new_lib, "tableau"
+    new_manifest = tomllib.loads(manifest)
+    assert "medulla-reasoner/owl" in new_manifest["features"]["owl"]
+    assert new_manifest["features"]["reasoning"] == []
+    assert "dep:cudarc" in new_manifest["features"]["gpu-cuda"]
+    assert origin_manifest["features"]["reasoning"] == []
+    assert "pub fn term_key" in (origin / "src" / "owl.rs").read_text()
+    workspace = (REPO / "Cargo.toml").read_text()
+    layers = (REPO / "pyproject.toml").read_text()
+    assert '"crates/medulla-reasoner-datalog"' in workspace
+    assert '"medulla-reasoner-datalog",' in layers

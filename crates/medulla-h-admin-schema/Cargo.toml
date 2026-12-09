@@ -56,6 +56,7 @@ medulla-isolation = { path = "../medulla-isolation" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-reasoner = { path = "../medulla-reasoner" }
+medulla-reasoner-datalog = { path = "../medulla-reasoner-datalog" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
@@ -105,7 +106,7 @@ stream = ["medulla-raft/stream", "medulla-server-api/stream", "medulla-server-cd
 nl-query = ["medulla-raft/nl-query", "medulla-server-api/nl-query", "medulla-server-blob/nl-query", "query", "redb", "server"]
 wasm-udf = ["medulla-protocol-types/wasm-udf", "medulla-raft/wasm-udf", "medulla-server-api/wasm-udf", "medulla-server-auth/wasm-udf", "medulla-server-ops/wasm-udf", "medulla-types/wasm-udf", "server"]
 gpu = ["medulla-raft/gpu", "medulla-server-api/gpu", "query", "redb", "tensor"]
-gpu-cuda = ["medulla-raft/gpu-cuda", "medulla-reasoner/gpu-cuda", "medulla-server-api/gpu-cuda", "gpu", "query", "redb", "tensor"]
+gpu-cuda = ["medulla-raft/gpu-cuda", "medulla-reasoner/gpu-cuda", "medulla-reasoner-datalog/gpu-cuda", "medulla-server-api/gpu-cuda", "gpu", "query", "redb", "tensor"]
 owl-plan = ["medulla-raft/owl-plan", "medulla-server-api/owl-plan", "medulla-types/owl-plan", "owl", "query", "rdf", "redb", "server", "sparql"]
 sparql = ["dep:medulla-rdf", "medulla-rdf/sparql", "medulla-kernel/sparql", "medulla-persistence/sparql", "medulla-protocol-types/sparql", "medulla-raft/sparql", "medulla-server-api/sparql", "medulla-server-ops/sparql", "medulla-types/sparql", "rdf", "server"]
 sparql-hash = ["dep:medulla-rdf", "medulla-rdf/sparql-hash", "medulla-persistence/sparql-hash", "medulla-server-api/sparql-hash", "rdf", "server", "sparql"]

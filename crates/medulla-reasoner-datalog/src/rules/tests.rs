@@ -16,7 +16,7 @@ ex:alice ex:parent ex:bob .
 ex:bob   ex:parent ex:carol .
 "#;
     let triples = parse_turtle(ttl).unwrap();
-    let ont = crate::owl::parse_ontology(&triples);
+    let ont = medulla_reasoner::owl::parse_ontology(&triples);
     let mut rs = RuleSet::new();
     let name = rs
         .add_str("gp: parent(?x,?y) ^ parent(?y,?z) -> grandparent(?x,?z) @0.9")
@@ -61,7 +61,7 @@ ex:alice ex:parent ex:bob .
 ex:bob   ex:parent ex:carol .
 "#;
     let triples = parse_turtle(ttl).unwrap();
-    let ont = crate::owl::parse_ontology(&triples);
+    let ont = medulla_reasoner::owl::parse_ontology(&triples);
     let mut rs = RuleSet::new();
     rs.add_str("parent(?x,?y) ^ parent(?y,?z) -> grandparent(?x,?z) @0.5")
         .unwrap();
@@ -85,7 +85,7 @@ ex:bob ex:hasFather ex:johnny .
 ex:john ex:livesIn ex:paris .
 "#;
     let triples = parse_turtle(ttl).unwrap();
-    let ont = crate::owl::parse_ontology(&triples);
+    let ont = medulla_reasoner::owl::parse_ontology(&triples);
     let res = reason_triples(&triples, &ont, &RuleSet::new());
     // john and johnny are merged (lexicographic root = john).
     assert!(
@@ -121,7 +121,7 @@ ex:alice ex:ssn ex:s123 .
 ex:alicia ex:ssn ex:s123 .
 "#;
     let triples = parse_turtle(ttl).unwrap();
-    let ont = crate::owl::parse_ontology(&triples);
+    let ont = medulla_reasoner::owl::parse_ontology(&triples);
     let res = reason_triples(&triples, &ont, &RuleSet::new());
     assert!(
         res.same_as
@@ -145,7 +145,7 @@ ex:bob ex:hasFather ex:johnny .
 ex:john owl:differentFrom ex:johnny .
 "#;
     let triples = parse_turtle(ttl).unwrap();
-    let ont = crate::owl::parse_ontology(&triples);
+    let ont = medulla_reasoner::owl::parse_ontology(&triples);
     let res = reason_triples(&triples, &ont, &RuleSet::new());
     assert!(
         !res.consistent,
@@ -165,7 +165,7 @@ ex:alice ex:hasDad ex:bob .
 ex:bob   ex:parent ex:carol .
 "#;
     let triples = parse_turtle(ttl).unwrap();
-    let ont = crate::owl::parse_ontology(&triples);
+    let ont = medulla_reasoner::owl::parse_ontology(&triples);
     let mut rs = RuleSet::new();
     rs.add_str("parent(?x,?y) ^ parent(?y,?z) -> grandparent(?x,?z)")
         .unwrap();
@@ -221,7 +221,7 @@ ex:alice ex:age 30 .
 ex:bob   ex:age 12 .
 "#;
     let triples = parse_turtle(ttl).unwrap();
-    let ont = crate::owl::parse_ontology(&triples);
+    let ont = medulla_reasoner::owl::parse_ontology(&triples);
     let mut rs = RuleSet::new();
     rs.add_str("Adult(?p) :- age(?p, ?a), swrlb:greaterThanOrEqual(?a, 18)")
         .unwrap();
@@ -246,7 +246,7 @@ fn swrl_math_builtin_binds_result() {
 ex:alice ex:age 30 .
 "#;
     let triples = parse_turtle(ttl).unwrap();
-    let ont = crate::owl::parse_ontology(&triples);
+    let ont = medulla_reasoner::owl::parse_ontology(&triples);
     let mut rs = RuleSet::new();
     rs.add_str("age(?p, ?a) ^ swrlb:add(?n, ?a, 1) -> nextAge(?p, ?n)")
         .unwrap();
@@ -267,7 +267,7 @@ fn swrl_string_builtin_binds_result() {
 ex:alice ex:firstName "alice" .
 "#;
     let triples = parse_turtle(ttl).unwrap();
-    let ont = crate::owl::parse_ontology(&triples);
+    let ont = medulla_reasoner::owl::parse_ontology(&triples);
     let mut rs = RuleSet::new();
     rs.add_str(r#"firstName(?p, ?n) ^ swrlb:upperCase(?u, ?n) -> upperName(?p, ?u)"#)
         .unwrap();
@@ -395,7 +395,7 @@ ex:alice ex:knows ex:bob .
 ex:alice ex:worksWith ex:bob .
 "#;
     let triples = parse_turtle(ttl).unwrap();
-    let ont = crate::owl::parse_ontology(&triples);
+    let ont = medulla_reasoner::owl::parse_ontology(&triples);
     let mut rs = RuleSet::new();
     rs.add_str("weak: knows(?x,?y) -> trusts(?x,?y) @0.3")
         .unwrap();
@@ -422,7 +422,7 @@ fn fixpoint_stops_at_bound_with_partial_facts() {
         ttl.push_str(&format!("ex:n{i} ex:parent ex:n{} .\n", i + 1));
     }
     let triples = parse_turtle(&ttl).unwrap();
-    let ont = crate::owl::parse_ontology(&triples);
+    let ont = medulla_reasoner::owl::parse_ontology(&triples);
     let mut rs = RuleSet::new();
     rs.add_str("base: parent(?x,?y) -> ancestor(?x,?y)")
         .unwrap();
