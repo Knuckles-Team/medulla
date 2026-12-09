@@ -137,7 +137,7 @@ const WRITING_ENTRY_POINTS: [&str; 15] = [
     // MEDULLA-UNIFIED-DATA-PLANE-R040.4: the S4/S5 probe receipt and check record.
     "record_probe_measurement",
     "refresh_binding_operation_with_s1",
-    // MEDULLA-EDGEVDB-ABSORPTION-R003: the engine-facing corruption trigger
+    // MEDULLA-ANN-INDEX-QUALITY-R003: the engine-facing corruption trigger
     // re-enters a refused generation through the existing maintenance door.
     "refuse_corrupt_generation_and_trigger_rebuild",
     "store_binding",

@@ -847,7 +847,7 @@ fn a_graph_wakeup_is_bound_to_the_binding_tenants_graph_scope() {
     .is_err());
 }
 
-// spec: MEDULLA-EDGEVDB-ABSORPTION-R003
+// spec: MEDULLA-ANN-INDEX-QUALITY-R003
 #[test]
 fn corrupt_generation_triggers_bounded_audited_rebuild() {
     use crate::semantic_ann_codes::tests::{
@@ -1003,7 +1003,7 @@ fn corrupt_generation_triggers_bounded_audited_rebuild() {
     let _ = std::fs::remove_dir_all(&fixture.dir);
 }
 
-// spec: MEDULLA-EDGEVDB-ABSORPTION-R003
+// spec: MEDULLA-ANN-INDEX-QUALITY-R003
 #[test]
 fn failed_rebuild_keeps_the_typed_refusal_and_serves_nothing() {
     use crate::semantic_ann_codes::tests::{

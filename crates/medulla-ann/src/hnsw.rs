@@ -40,7 +40,7 @@ mod search;
 /// (`neighbors[l]` = internal node indices linked at layer `l`; `neighbors.len()`
 /// is the node's top layer + 1).
 ///
-/// `diverse` is transient construction accounting (MEDULLA-EDGEVDB-ABSORPTION-R001):
+/// `diverse` is transient construction accounting (MEDULLA-ANN-INDEX-QUALITY-R001):
 /// the per-layer prefix length of `neighbors[l]` that survived the diversity
 /// heuristic, or [`search::DIVERSE_UNKNOWN`] when the ordered
 /// `[diverse..., backfilled...]` layout is not established for that layer. It is
@@ -187,7 +187,7 @@ impl HnswIndex {
     /// deterministic hash law, greedily descends the sparse upper layers, then runs
     /// an `efConstruction` beam search at each layer ≤ the node's level, wiring
     /// bidirectional edges and placing each reverse link under the accounted
-    /// diverse-link bookkeeping (MEDULLA-EDGEVDB-ABSORPTION-R001). `vector.len()`
+    /// diverse-link bookkeeping (MEDULLA-ANN-INDEX-QUALITY-R001). `vector.len()`
     /// must equal `dim`.
     pub fn insert(&mut self, id: u64, vector: Vec<f32>) {
         assert_eq!(vector.len(), self.dim, "vector length must equal dim");

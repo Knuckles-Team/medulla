@@ -1,4 +1,4 @@
-# MEDULLA-EDGEVDB-ABSORPTION — Quickstart
+# MEDULLA-ANN-INDEX-QUALITY — Quickstart
 
 Governing plan: [plan.md](plan.md). Each scenario runs one proof from the repository root.
 

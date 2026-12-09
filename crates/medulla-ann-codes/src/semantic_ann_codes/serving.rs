@@ -108,7 +108,7 @@ impl SemanticCodeStore {
             },
             manifest: take("manifest"),
         };
-        // MEDULLA-EDGEVDB-ABSORPTION-R003: the generation-digest check.
+        // MEDULLA-ANN-INDEX-QUALITY-R003: the generation-digest check.
         // Activation stored this generation's content digest beside its parts;
         // a read about to serve re-verifies it and refuses a generation whose
         // stored content no longer describes itself, so a corrupt derived

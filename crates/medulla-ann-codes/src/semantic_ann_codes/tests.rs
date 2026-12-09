@@ -3315,7 +3315,7 @@ pub(crate) fn seeded_s6_publication(tag: &str) -> S6Fixture {
     }
 }
 
-/// Test-only corruption port (MEDULLA-EDGEVDB-ABSORPTION-R003): writes one
+/// Test-only corruption port (MEDULLA-ANN-INDEX-QUALITY-R003): writes one
 /// generation's five image parts through the store's own serving-scope door,
 /// beside a digest row that does not describe their content — the corruption
 /// a torn or drifted write leaves behind. This is the corruption-injection
@@ -3385,7 +3385,7 @@ pub(crate) fn corrupt_generation_image_for_test(
         .unwrap();
 }
 
-/// Test-only audit port (MEDULLA-EDGEVDB-ABSORPTION-R003): subscribes one
+/// Test-only audit port (MEDULLA-ANN-INDEX-QUALITY-R003): subscribes one
 /// consumer to this binding's binding-state topic and claims every pending
 /// engine event on it — the audit trail the corruption trigger and the
 /// binding lifecycle publish.

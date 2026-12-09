@@ -58,7 +58,7 @@ pub(super) fn greedy_closest(
 }
 
 /// Sentinel for "the ordered `[diverse..., backfilled...]` layout is not
-/// established for this layer" (MEDULLA-EDGEVDB-ABSORPTION-R001): the next
+/// established for this layer" (MEDULLA-ANN-INDEX-QUALITY-R001): the next
 /// overflow of the list takes the full re-selection path, which is the
 /// pre-change behaviour.
 pub(super) const DIVERSE_UNKNOWN: u16 = u16::MAX;
@@ -97,7 +97,7 @@ pub(super) fn diverse_count(index: &HnswIndex, node: usize, layer: usize) -> u16
 /// `(distance, id, node)` order.
 ///
 /// Returns the selected nodes in the ordered `[diverse..., backfilled...]` layout
-/// together with the accounted diverse prefix length (MEDULLA-EDGEVDB-ABSORPTION-R001):
+/// together with the accounted diverse prefix length (MEDULLA-ANN-INDEX-QUALITY-R001):
 /// the first `diverse` entries are the heuristic-kept links, nearest-first; the
 /// rest are the nearest-first backfill. Reverse-link placement
 /// ([`add_reverse_link`]) depends on that layout and accounting.
@@ -137,7 +137,7 @@ fn is_diverse(index: &HnswIndex, candidate: &Cand, kept: &[Cand]) -> bool {
 }
 
 /// Place `link` as a reverse link of `owner` at `layer`, trimming the list to
-/// `m_max` when it is full (MEDULLA-EDGEVDB-ABSORPTION-R001).
+/// `m_max` when it is full (MEDULLA-ANN-INDEX-QUALITY-R001).
 ///
 /// Trimming uses the same diversity policy as [`select_neighbors`]: a plain
 /// closest-`m` trim would discard the long-range links the heuristic kept,
@@ -356,7 +356,7 @@ fn search_with_allow(
         .collect()
 }
 
-/// Worker-scoped beam scratch (MEDULLA-EDGEVDB-ABSORPTION-R002): the visit
+/// Worker-scoped beam scratch (MEDULLA-ANN-INDEX-QUALITY-R002): the visit
 /// marks and the two frontier heaps live in one pool per thread, so the
 /// steady-state hot path allocates no visit container per query. Visits are
 /// marked with the monotonic generation stamp instead of a per-query clear:
@@ -617,7 +617,7 @@ mod tests {
     use rand::{Rng, SeedableRng};
     use rand_chacha::ChaCha8Rng;
 
-    // spec: MEDULLA-EDGEVDB-ABSORPTION-R001
+    // spec: MEDULLA-ANN-INDEX-QUALITY-R001
     #[test]
     fn diversity_selection_rejects_redundant_neighbors() {
         // Hand-checkable squared-L2 geometry (owner at the origin):
@@ -785,7 +785,7 @@ mod tests {
         }
     }
 
-    // spec: MEDULLA-EDGEVDB-ABSORPTION-R002
+    // spec: MEDULLA-ANN-INDEX-QUALITY-R002
     #[test]
     fn pooled_visited_marks_are_generation_scoped() {
         let dim = 8;

@@ -1,6 +1,6 @@
-# MEDULLA-EDGEVDB-ABSORPTION test-spec
+# MEDULLA-ANN-INDEX-QUALITY test-spec
 
-Test contract for the rows of `MEDULLA-EDGEVDB-ABSORPTION`. Positive,
+Test contract for the rows of `MEDULLA-ANN-INDEX-QUALITY`. Positive,
 negative, integration, and quality proof. Each test names its row and the
 acceptance scenario it proves.
 
@@ -43,7 +43,7 @@ acceptance scenario it proves.
 ## Quality and release proof
 
 - **T-009** (guardrail non-goal, SC-003): the per-row landing review and the program-level landing scan confirm no
-  do-not-absorb artifact (int8 traversal, adaptive-`ef`, fallback embedder, C ABI/ctypes SDK
+  excluded artifact (int8 traversal, adaptive-`ef`, fallback embedder, C ABI/ctypes SDK
   layer) entered `crates/medulla-ann`, and any copied code carries attribution (none expected).
   Proves SC-003.
 - **T-010** (program): the no-duplicate-authority check stays green — one construction path,

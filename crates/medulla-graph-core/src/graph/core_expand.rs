@@ -168,7 +168,7 @@ fn better(candidate: &ExpandedHit, held: &ExpandedHit) -> bool {
         .is_gt()
 }
 
-/// Worker-scoped walk scratch (MEDULLA-EDGEVDB-ABSORPTION-R002): the per-walk
+/// Worker-scoped walk scratch (MEDULLA-ANN-INDEX-QUALITY-R002): the per-walk
 /// containers of [`expand_hops`] live in one pool per thread and are cleared
 /// when a walk begins, so the steady-state hot path allocates no visit
 /// container per query. `generation` is the monotonic walk stamp: every walk
@@ -530,7 +530,7 @@ mod tests {
         out
     }
 
-    // spec: MEDULLA-EDGEVDB-ABSORPTION-R002
+    // spec: MEDULLA-ANN-INDEX-QUALITY-R002
     #[test]
     fn pooled_scratch_preserves_expand_results() {
         // A fixture with fan-out cuts, weight ties and multi-hop reach.

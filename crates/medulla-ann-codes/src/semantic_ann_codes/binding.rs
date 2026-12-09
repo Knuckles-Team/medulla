@@ -29,7 +29,7 @@ use medulla_types::contract::Nonce;
 use redb::ReadableTable;
 use std::collections::BTreeMap;
 
-/// MEDULLA-EDGEVDB-ABSORPTION-R003: the corruption trigger's typed reasons and
+/// MEDULLA-ANN-INDEX-QUALITY-R003: the corruption trigger's typed reasons and
 /// engine actor. The refusal reason names the trigger in the binding-state
 /// event's payload, so the audit trail says why the generation was refused;
 /// the re-entry reason names the rebuild step that re-derives it.
@@ -206,7 +206,7 @@ impl SemanticCodeStore {
         )
     }
 
-    /// MEDULLA-EDGEVDB-ABSORPTION-R003: the refuse-then-rebuild trigger for a
+    /// MEDULLA-ANN-INDEX-QUALITY-R003: the refuse-then-rebuild trigger for a
     /// corrupt derived-index generation. The serving read's generation-digest
     /// check refuses a corrupt image and never serves it; this trigger turns
     /// that refusal into the existing refuse-then-rebuild path. The corrupt

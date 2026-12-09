@@ -11,7 +11,7 @@
 //! kernel (MEDULLA-CLUSTER-R010.1). The run prints `build_s`, `inertia` (mean squared
 //! distance of the training sample to its coarse centroid), `peak_rss_mb` and recall@10.
 //!
-//! The HNSW construction-diversity section (MEDULLA-EDGEVDB-ABSORPTION-R001) is the
+//! The HNSW construction-diversity section (MEDULLA-ANN-INDEX-QUALITY-R001) is the
 //! row's named acceptance benchmark: it builds the native `HnswIndex` over the SAME
 //! clustered fixture and the SAME queries, and reports the recall@10 band at narrow
 //! `ef` (16 / 32) and wider `ef` (64 / 100) against the exact brute-force truth,
@@ -210,7 +210,7 @@ fn main() {
         peak_rss_mb()
     );
 
-    // HNSW construction-diversity section (MEDULLA-EDGEVDB-ABSORPTION-R001).
+    // HNSW construction-diversity section (MEDULLA-ANN-INDEX-QUALITY-R001).
     hnsw_section(&data, &queries, dim);
 }
 

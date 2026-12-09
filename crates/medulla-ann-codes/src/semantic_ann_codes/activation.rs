@@ -441,7 +441,7 @@ fn image_parts(image: &SemanticGenerationImage) -> [(&'static str, &[u8]); 5] {
 /// `sha256` over the image in a fixed part order, so the batch identity and the
 /// "already durable" decision are both the content. The serving read
 /// re-computes it to verify a generation's stored digest row
-/// (MEDULLA-EDGEVDB-ABSORPTION-R003).
+/// (MEDULLA-ANN-INDEX-QUALITY-R003).
 pub(super) fn image_digest(image: &SemanticGenerationImage) -> String {
     let mut hasher = Sha256::new();
     hasher.update(b"eg/semantic-ann-generation/v1\0");

@@ -788,7 +788,7 @@ impl SemanticIndexService {
         self.store.read_live()
     }
 
-    /// MEDULLA-EDGEVDB-ABSORPTION-R003: the engine-facing entry to the
+    /// MEDULLA-ANN-INDEX-QUALITY-R003: the engine-facing entry to the
     /// refuse-then-rebuild trigger. The serving read (`read_live`) refuses a
     /// generation whose content no longer describes itself with a typed
     /// `Corrupt`; this trigger turns that refusal into the existing
