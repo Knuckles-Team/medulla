@@ -25,11 +25,9 @@ pub fn install_freshness_search_port(state: &ServerState) {
     #[cfg(all(feature = "decide", feature = "federation"))]
     {
         use medulla_server_ops::api::query_txn::ForeignStateExt;
-        medulla_h_decide_commit::decide::stat_freshness::register_search_source_port(
-            std::sync::Arc::new(crate::freshness_search_port::FederationSearchPort::new(
-                state.foreign_sources(),
-            )),
-        );
+        medulla_h_decide_commit::decide::stat_freshness::register_search_source_port(std::sync::Arc::new(
+            crate::freshness_search_port::FederationSearchPort::new(state.foreign_sources()),
+        ));
     }
 }
 
@@ -118,6 +116,7 @@ pub fn install_state_seams(state: &ServerState) {
 
     // Mention resolution reads the held graph through a port the ingest crate declares; the
     // gateway implements it (MEDULLA-UNIFIED-DATA-PLANE-R030.6).
+    #[cfg(any(feature = "server", feature = "query", feature = "security", feature = "redb"))]
     let _ = medulla_h_ingest_source::source_ingestion::entity_resolve::bind_candidate_source(
         std::sync::Arc::new(
             medulla_h_graph_gateway::graph_ops::entity_resolution_source::GatewayCandidateSourceFactory,
@@ -125,10 +124,22 @@ pub fn install_state_seams(state: &ServerState) {
     );
 
     // L3 ingest, graph, jobs, compute.
+    #[cfg(any(
+        feature = "server",
+        feature = "query",
+        feature = "security",
+        feature = "redb"
+    ))]
     let _ = medulla_server_ops::api::ingest::install_ingest_seam(
         &state.seams,
         std::sync::Arc::new(medulla_h_ingest_repository::repository_index::IngestSeam),
     );
+    #[cfg(any(
+        feature = "server",
+        feature = "query",
+        feature = "security",
+        feature = "redb"
+    ))]
     let _ = medulla_server_ops::api::ingest::install_graph_seam(
         &state.seams,
         std::sync::Arc::new(GraphSeam),
@@ -140,11 +151,22 @@ pub fn install_state_seams(state: &ServerState) {
     );
 
     // L4 admin, decide.
+    #[cfg(any(
+        feature = "server",
+        feature = "query",
+        feature = "security",
+        feature = "redb"
+    ))]
     let _ = medulla_server_ops::api::admin::install_admin_seam(
         &state.seams,
         std::sync::Arc::new(medulla_h_admin_schema::admin::AdminSeam),
     );
-    #[cfg(feature = "decide")]
+    #[cfg(any(
+        feature = "server",
+        feature = "query",
+        feature = "security",
+        feature = "redb"
+    ))]
     let _ = medulla_server_ops::api::admin::install_decide_seam(
         &state.seams,
         std::sync::Arc::new(medulla_h_decide_commit::decide::seam::DecideSeam),
@@ -185,6 +207,12 @@ pub fn install_state_seams(state: &ServerState) {
         &state.seams,
         std::sync::Arc::new(crate::query_seam::QuerySeam),
     );
+    #[cfg(any(
+        feature = "server",
+        feature = "query",
+        feature = "security",
+        feature = "redb"
+    ))]
     let _ = medulla_server_ops::api::query_txn::install_txn_seam(
         &state.seams,
         std::sync::Arc::new(medulla_h_txn::txn::TxnSeam),
@@ -226,8 +254,20 @@ impl medulla_table_store::tables::TriggerMachineSource for StatechartMachines {
 }
 
 /// Graph handler behaviour installed on the seam registry's `graph` slot.
+#[cfg(any(
+    feature = "server",
+    feature = "query",
+    feature = "security",
+    feature = "redb"
+))]
 struct GraphSeam;
 
+#[cfg(any(
+    feature = "server",
+    feature = "query",
+    feature = "security",
+    feature = "redb"
+))]
 #[async_trait::async_trait]
 impl medulla_server_ops::api::ingest::GraphApi for GraphSeam {
     async fn graph_ops_try_handle(

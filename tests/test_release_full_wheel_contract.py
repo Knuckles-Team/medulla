@@ -380,6 +380,13 @@ def _assert_runner_budget(workflow: Path, name: str, job: dict) -> None:
         # the measured run, never a pull request.
         assert job["if"] == "github.ref == 'refs/heads/main'"
         assert job.get("timeout-minutes") == 180
+    elif (workflow.name, name) == ("ci.yml", "kvcache-promotion-benches"):
+        # MEDULLA-DURABLE-KERNEL-R042.8: the promotion benches (predictor plan,
+        # recall and memory; HOT q8 rendition read) run on the schedule alone --
+        # never a pull request, never a push -- on the warm self-hosted runners;
+        # the same scheduled-bench class as the nightly budgets above.
+        assert job["if"] == "github.event_name == 'schedule'"
+        assert job.get("timeout-minutes") == 180
     elif (workflow.name, name) == ("macos-release-probe.yml", "probe"):
         assert job["runs-on"] == "${{ matrix.runner }}"
         assert job.get("timeout-minutes") == 15

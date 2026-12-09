@@ -1,4 +1,8 @@
 //! M3 cluster-admin routing and catalog/rebalance operations.
+// The module is declared in every build (the dispatch arm that reaches
+// `try_handle` carries no cfg): the substrate-free reads serve everywhere, the
+// redb-bound machinery below stays feature-gated item by item.
+#![allow(unused_imports)] // the gated imports below serve the redb-gated ops only
 
 #[cfg(feature = "redb")]
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
@@ -42,7 +46,12 @@ use {
 
 /// Route an M3 admin method (CONCEPT:MEDULLA-KG.backend.m3-admin-dispatch). `Ok(resp)` = handled; `Err(method)` = not an
 /// admin method (unreachable — the dispatch arm only routes admin variants here).
-#[cfg(feature = "redb")]
+// Exists in every build: the three substrate-free reads below are part of the
+// documented caller chains (MEDULLA-CONTRACT-R054, MEDULLA-OBSERVE-R006.1 /
+// R010.1) and must serve without `redb`; the durable-substrate ops stay
+// `redb`-gated and refuse by name otherwise — the same refusal the runtime
+// `as_redb` path returns when the process has no durable backend.
+#[allow(unused_variables)] // caller/attempt_nonce serve the redb-gated ops only
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -66,72 +75,85 @@ pub async fn try_handle(
     if let Method::Profile { .. } = method {
         return Ok(medulla_h_admin_schema::admin::profile::handle(req_id, method).await);
     }
-    // Keep the backend owner alive across every async helper call.
-    let backend_arc = { state.read().await.persistence.clone() };
-    let Some(backend) = backend_arc.as_ref().and_then(|p| p.as_redb()) else {
-        return Ok(Response::err(
-            req_id,
-            "ENGINE_UNAVAILABLE: M3 resharding admin requires a durable redb backend (no persist dir / not a \
-             redb build)",
-        ));
-    };
-    let original_method = method.clone();
-    let call = AdminSagaCall {
-        req_id,
-        caller,
-        backend,
-        original_method: &original_method,
-        attempt_nonce,
-    };
-    match method {
-        Method::Reshard { graph, to_shard } => Ok(handle_reshard(call, graph, to_shard).await),
-        Method::CatalogAssign { graph, shard, node } => Ok(catalog_saga::<
-            medulla_protocol_types_result_contract::result_contract::cluster::CatalogAssign,
-        >(
+    #[cfg(feature = "redb")]
+    {
+        // Keep the backend owner alive across every async helper call.
+        let backend_arc = { state.read().await.persistence.clone() };
+        let Some(backend) = backend_arc.as_ref().and_then(|p| p.as_redb()) else {
+            return Ok(Response::err(
+                req_id,
+                "ENGINE_UNAVAILABLE: M3 resharding admin requires a durable redb backend (no persist dir / not a \
+                 redb build)",
+            ));
+        };
+        let original_method = method.clone();
+        let call = AdminSagaCall {
             req_id,
             caller,
             backend,
-            &original_method,
+            original_method: &original_method,
             attempt_nonce,
-            |catalog| catalog.assign(&medulla_kernel::persist::sanitize(&graph), shard, node),
-        )),
-        Method::CatalogReassign { graph, shard } => Ok(catalog_saga::<
-            medulla_protocol_types_result_contract::result_contract::cluster::CatalogReassign,
-        >(
-            req_id,
-            caller,
-            backend,
-            &original_method,
-            attempt_nonce,
-            |catalog| catalog.reassign(&medulla_kernel::persist::sanitize(&graph), shard),
-        )),
-        Method::CatalogRemove { graph } => Ok(catalog_saga::<
-            medulla_protocol_types_result_contract::result_contract::cluster::CatalogRemove,
-        >(
-            req_id,
-            caller,
-            backend,
-            &original_method,
-            attempt_nonce,
-            |catalog| catalog.remove(&medulla_kernel::persist::sanitize(&graph)),
-        )),
-        Method::CatalogList => Ok(handle_catalog_list(req_id, backend)),
-        Method::RebalancePlan {
-            tolerance,
-            max_moves,
-        } => handle_rebalance_plan(state, req_id, backend, tolerance, max_moves).await,
-        Method::RebalanceExecute {
-            tolerance,
-            max_moves,
-        } => handle_rebalance_execute(state, call, tolerance, max_moves).await,
-        Method::Backup { destination, label } => {
-            handle_backup(state, req_id, backend, destination, label).await
+        };
+        match method {
+            Method::Reshard { graph, to_shard } => Ok(handle_reshard(call, graph, to_shard).await),
+            Method::CatalogAssign { graph, shard, node } => Ok(catalog_saga::<
+                medulla_protocol_types_result_contract::result_contract::cluster::CatalogAssign,
+            >(
+                req_id,
+                caller,
+                backend,
+                &original_method,
+                attempt_nonce,
+                |catalog| catalog.assign(&medulla_kernel::persist::sanitize(&graph), shard, node),
+            )),
+            Method::CatalogReassign { graph, shard } => Ok(catalog_saga::<
+                medulla_protocol_types_result_contract::result_contract::cluster::CatalogReassign,
+            >(
+                req_id,
+                caller,
+                backend,
+                &original_method,
+                attempt_nonce,
+                |catalog| catalog.reassign(&medulla_kernel::persist::sanitize(&graph), shard),
+            )),
+            Method::CatalogRemove { graph } => Ok(catalog_saga::<
+                medulla_protocol_types_result_contract::result_contract::cluster::CatalogRemove,
+            >(
+                req_id,
+                caller,
+                backend,
+                &original_method,
+                attempt_nonce,
+                |catalog| catalog.remove(&medulla_kernel::persist::sanitize(&graph)),
+            )),
+            Method::CatalogList => Ok(handle_catalog_list(req_id, backend)),
+            Method::RebalancePlan {
+                tolerance,
+                max_moves,
+            } => handle_rebalance_plan(state, req_id, backend, tolerance, max_moves).await,
+            Method::RebalanceExecute {
+                tolerance,
+                max_moves,
+            } => handle_rebalance_execute(state, call, tolerance, max_moves).await,
+            Method::Backup { destination, label } => {
+                handle_backup(state, req_id, backend, destination, label).await
+            }
+            Method::Restore {
+                source,
+                target_shards,
+            } => handle_restore(call, source, target_shards).await,
+            other => Err(other),
         }
-        Method::Restore {
-            source,
-            target_shards,
-        } => handle_restore(call, source, target_shards).await,
-        other => Err(other),
+    }
+    #[cfg(not(feature = "redb"))]
+    {
+        // No durable backend is compiled in: the substrate-bound admin ops
+        // refuse by name — the same refusal the runtime `as_redb` path above
+        // returns when the process has no durable backend.
+        Ok(Response::err(
+            req_id,
+            "ENGINE_UNAVAILABLE: M3 admin requires a durable redb backend (not a redb build)",
+        ))
     }
 }
 
@@ -146,9 +168,9 @@ async fn handle_reshard(call: AdminSagaCall<'_>, graph: String, to_shard: u32) -
         Ok(report) => report,
         Err(e) => return Response::err(call.req_id, format!("Reshard failed: {e}")),
     };
-    match ResultPayload::of::<
-        medulla_protocol_types_result_contract::result_contract::cluster::Reshard,
-    >(reshard_report(&report))
+    match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::Reshard>(
+        reshard_report(&report),
+    )
     .and_then(|result| finish_admin_saga(call.backend, saga.batch, saga.created_at_ms, result))
     {
         Ok(result) => Response::ok(call.req_id, result),
@@ -177,12 +199,8 @@ fn handle_catalog_list(
         .collect();
     Response::ok(
         req_id,
-        ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::cluster::CatalogList,
-        >(
-            medulla_protocol_types_result_contract::result_contract::cluster::CatalogListing {
-                placements,
-            },
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::CatalogList>(
+            medulla_protocol_types_result_contract::result_contract::cluster::CatalogListing { placements },
         ),
     )
 }
@@ -216,9 +234,9 @@ async fn handle_rebalance_plan(
     let plan = plan_rebalance(&shards, rebalance_opts(tolerance, max_moves));
     Ok(Response::ok(
         req_id,
-        ResultPayload::of::<
-            medulla_protocol_types_result_contract::result_contract::cluster::RebalancePlan,
-        >(rebalance_plan_report(&plan, &shards)),
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::RebalancePlan>(
+            rebalance_plan_report(&plan, &shards),
+        ),
     ))
 }
 
@@ -404,7 +422,7 @@ async fn handle_backup(
             };
             Ok(Response::ok(
                 req_id,
-                ResultPayload::of::<medulla_protocol_types::result_contract::storage::Backup>(
+                ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::storage::Backup>(
                     receipt,
                 ),
             ))
@@ -536,7 +554,7 @@ async fn handle_restore(
                 encrypted_recovery_plans: r.admin_mutations.encrypted_private_payloads,
             };
             let committed = ResultPayload::of::<
-                medulla_protocol_types::result_contract::storage::Restore,
+                medulla_protocol_types_result_contract::result_contract::storage::Restore,
             >(receipt)
             .and_then(|durable| {
                 finish_admin_saga(backend, saga.batch, saga.created_at_ms, durable)
