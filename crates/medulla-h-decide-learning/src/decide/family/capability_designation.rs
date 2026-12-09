@@ -801,13 +801,25 @@ pub(crate) fn capability_designation_outcome(
             probability: None,
         })
         .collect();
+    // MEDULLA-DECISION-ENGINE-R172.12.5: "Pack facts are claims: a designation
+    // with such a premise seals with EvidenceClass::Claim." The answer decides
+    // its own evidence class here — a designation carries such a premise when
+    // it names target paths AND rests on a connector pack — and the record
+    // stage seals the class the answer names ahead of the family hook.
+    let evidence = if answer.designations.iter().any(|designated| {
+        !designated.eligibility.target_paths.is_empty() && designated.pack.is_some()
+    }) {
+        EvidenceClass::Claim
+    } else {
+        EvidenceClass::Observation
+    };
     Ok(executed(
         StatisticalOutcome::advisory(BoundedVec::new(scores).map_err(invalid_parameter)?, false),
         Some(FamilyExecuted {
             answer: Some(FamilyAnswer::CapabilityDesignation(Box::new(answer))),
             premises,
             resolution: None,
-            evidence: None,
+            evidence: Some(evidence),
         }),
     ))
 }
@@ -827,9 +839,12 @@ impl DecisionFamily for CapabilityDesignationFamily {
         Some(capability_designation_outcome(ctx, request, policy))
     }
 
-    /// A designation is a ranking of committed index records, not a claim of
-    /// the caller: the index holds no provenance marker, so the weakest class
-    /// of its premises (observations and schema definitions) is an observation.
+    /// A designation ranks committed index records. The answer decides its own
+    /// evidence class when it is built (MEDULLA-DECISION-ENGINE-R172.12.5: a
+    /// designation resting on a pack's facts seals with `EvidenceClass::Claim`,
+    /// any other ranking seals with `EvidenceClass::Observation`), and the
+    /// record stage seals the class the answer names ahead of this hook; the
+    /// hook stays the conservative default for outcomes that carry no answer.
     fn evidence_class(&self, _outcome: &StatisticalOutcome) -> Option<EvidenceClass> {
         Some(EvidenceClass::Observation)
     }

@@ -3,11 +3,13 @@ use super::*;
 use super::ops_context::GraphOpsContext;
 
 pub use medulla_retrieval::candidate_rank::node_text;
+#[cfg(feature = "query")]
 use medulla_retrieval::candidate_rank::{
     blend_score, gather_candidates as gather, normalized_keywords, FANOUT as DISCOVER_FANOUT,
 };
 
 /// The web provenance of a node (MEDULLA-FEDERATED-QUERY-R653.7); empty unless the node has a URL.
+#[cfg(feature = "query")]
 fn web_provenance(
     core: &GraphCore,
     node_id: &str,
@@ -23,6 +25,7 @@ fn web_provenance(
 
 /// A node's timestamp in unix seconds: `updated_at`, else `created_at`
 /// (MEDULLA-FEDERATED-QUERY-R090.2). Absent or non-numeric is `None`.
+#[cfg(feature = "query")]
 fn node_time(core: &GraphCore, node_id: &str) -> Option<i64> {
     let blob = core.get_node_properties(node_id)?;
     let obj = super::gateway_graph::decode_json_object(&blob);
@@ -46,6 +49,7 @@ fn is_checked_at_read(core: &GraphCore, node_id: &str) -> bool {
 
 /// The half life of a node type: the `recencyHalfLifeDays` annotation on the type's class
 /// node (the node whose id is the type name), else `knob discover.recency_half_life_days`.
+#[cfg(feature = "query")]
 fn half_life_days(core: &GraphCore, node_type: &str, default_days: f64) -> f64 {
     core.get_node_properties(node_type)
         .and_then(|blob| {

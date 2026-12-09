@@ -1,7 +1,12 @@
 //! Measured peak memory of one clustering run (MEDULLA-CLUSTER-R006.3).
 //!
-//! A counting global allocator wraps the system allocator. This file holds one test,
-//! so no other test thread allocates while the run is measured.
+//! A counting global allocator wraps the system allocator. This package has ONE
+//! integration-test binary (MEDULLA-CONTRACT-R074), so every test of the package
+//! shares one process and runs on its own harness thread; the counting allocator
+//! would then also count the concurrent work of the sibling tests. The measurement
+//! therefore re-executes this test binary as the sole test of a child process,
+//! which restores the exclusivity the probe needs: while the measured run is under
+//! way, no other test thread allocates.
 
 use medulla_numeric::cluster::{fit_simple, training_bytes, ClusterConfig, Mode, Rows};
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -56,8 +61,43 @@ fn splitmix(seed: u64) -> u64 {
 
 // spec: MEDULLA-CLUSTER-R006.3
 
+/// Set in the exclusive child, so it measures instead of re-executing.
+const EXCLUSIVE_CHILD: &str = "MEDULLA_CLUSTER_MEMORY_EXCLUSIVE";
+
+/// The one test this file contributes to the package's integration binary.
+const MEASURED_TEST: &str = "cluster_memory::peak_live_bytes_within_formula";
+
 #[test]
 fn peak_live_bytes_within_formula() {
+    if std::env::var_os(EXCLUSIVE_CHILD).is_none() {
+        // The package's ONE integration binary (MEDULLA-CONTRACT-R074) runs
+        // every test of this package on its own harness thread, and the
+        // counting allocator counts the concurrent work of all of them.
+        // Re-execute this binary as the sole test of a child process, so the
+        // probe measures the run alone. The child must have run THIS test: a
+        // filter that matches nothing reports "0 measured" and passes, which
+        // would be a vacuous gate.
+        let exe = std::env::current_exe().expect("the test binary's own path");
+        let out = std::process::Command::new(exe)
+            .arg("--exact")
+            .arg(MEASURED_TEST)
+            .arg("--test-threads=1")
+            .env(EXCLUSIVE_CHILD, "1")
+            .output()
+            .expect("the exclusive measurement child could not start");
+        let reported = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            out.status.success() && reported.contains("1 passed; 0 failed"),
+            "the exclusive measurement child did not measure this run alone \
+             (exit {:?}): {reported}",
+            out.status.code()
+        );
+        return;
+    }
     let (n, dim, k) = (20_000usize, 64usize, 8_192usize);
     let data: Vec<f32> = (0..n * dim)
         .map(|i| (splitmix(i as u64) % 1000) as f32 / 10.0)
