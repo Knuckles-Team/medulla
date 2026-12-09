@@ -770,6 +770,7 @@ mod tests {
     /// **OPEN_NOT_JUSTIFIED** -- reserved for a graph-scoped, structurally routable
     /// mutation that has no coordinator yet. It is intentionally empty and asserted
     /// empty below; adding such a method is therefore a visible test-gated regression.
+    #[cfg(feature = "jobs")]
     const NON_GATEWAY_COORDINATED: &[(&str, &str)] = &[
         // ── OCC/2PC multi-op transaction protocol (src/server/handlers/txn.rs) ──
         // `Commit` applies a DYNAMIC list of already-staged Methods through one or
@@ -1126,6 +1127,7 @@ mod tests {
     /// silently deferred" stays a machine-checked invariant: any future mutating
     /// method that is routable-but-unrouted must be listed here (a hard, visible
     /// admission), never dropped into the untracked void.
+    #[cfg(feature = "jobs")]
     const OPEN_NOT_JUSTIFIED: &[(&str, &str)] = &[];
 
     /// (d) Bypass guard, part 2: the migration surface is machine-visible. Every
