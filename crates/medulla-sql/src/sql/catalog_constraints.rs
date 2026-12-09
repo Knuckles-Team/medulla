@@ -8,7 +8,7 @@
 //! way `TableSchema::constraint_display_name` names them, which is the name a
 //! `DROP CONSTRAINT` matches.
 
-use medulla_tables::schema::{RefAction, TableConstraint, TableSchema};
+use medulla_tables::schema::{CheckExpr, CmpOp, RefAction, TableConstraint, TableSchema};
 
 /// The closed set of constraint kinds a user table carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +60,11 @@ pub(crate) struct ConstraintRow {
     pub(crate) target: Option<ForeignTarget>,
     pub(crate) deferrable: bool,
     pub(crate) initially_deferred: bool,
+    /// The predicate of a `CHECK` constraint (MEDULLA-DURABLE-KERNEL-R035.2): the SQL
+    /// text `pg_get_constraintdef` must answer so a dump client can replay it. A
+    /// column-level `CHECK (col OP literal)` is the `Cmp` shape over that column;
+    /// `None` for every other kind.
+    pub(crate) check_expr: Option<CheckExpr>,
 }
 
 /// `pg_constraint.confupdtype` / `confdeltype` for a referential action.
@@ -81,6 +86,7 @@ fn row(table: &str, name: String, kind: ConstraintKind, columns: Vec<String>) ->
         target: None,
         deferrable: false,
         initially_deferred: false,
+        check_expr: None,
     }
 }
 
@@ -126,13 +132,20 @@ fn table_constraint_rows(schema: &TableSchema) -> Vec<ConstraintRow> {
                 ));
             }
         }
-        if column.check.is_some() {
-            out.push(row(
-                table,
-                format!("{table}_{}_check", column.name),
-                ConstraintKind::Check,
-                vec![column.name.clone()],
-            ));
+        if let Some(check) = &column.check {
+            out.push(ConstraintRow {
+                check_expr: Some(CheckExpr::Cmp {
+                    column: column.name.clone(),
+                    op: check.op,
+                    value: check.value.clone(),
+                }),
+                ..row(
+                    table,
+                    format!("{table}_{}_check", column.name),
+                    ConstraintKind::Check,
+                    vec![column.name.clone()],
+                )
+            });
         }
     }
     for constraint in declared {
@@ -164,7 +177,10 @@ fn table_constraint_rows(schema: &TableSchema) -> Vec<ConstraintRow> {
                 initially_deferred: *initially_deferred,
                 ..row(table, name, ConstraintKind::ForeignKey, columns.clone())
             },
-            TableConstraint::Check { .. } => row(table, name, ConstraintKind::Check, Vec::new()),
+            TableConstraint::Check { expr, .. } => ConstraintRow {
+                check_expr: Some(expr.clone()),
+                ..row(table, name, ConstraintKind::Check, Vec::new())
+            },
         });
     }
     out
@@ -173,6 +189,67 @@ fn table_constraint_rows(schema: &TableSchema) -> Vec<ConstraintRow> {
 /// The constraints of every table, tables in the order given.
 pub(crate) fn constraint_rows(tables: &[TableSchema]) -> Vec<ConstraintRow> {
     tables.iter().flat_map(table_constraint_rows).collect()
+}
+
+/// The SQL text of a `CHECK` predicate (MEDULLA-DURABLE-KERNEL-R035.2): the form
+/// `pg_get_constraintdef` answers so a dump client writes a replayable definition
+/// into the archive. Literal rendering follows the SQL the engine itself accepts:
+/// strings single-quoted with `''` escapes, numbers bare, booleans `true`/`false`.
+pub(crate) fn check_expr_sql(expr: &CheckExpr) -> String {
+    match expr {
+        CheckExpr::Cmp { column, op, value } => {
+            format!("{column} {} {}", cmp_op_sql(*op), value_sql(value))
+        }
+        CheckExpr::ColCmp { left, op, right } => {
+            format!("{left} {} {right}", cmp_op_sql(*op))
+        }
+        CheckExpr::In {
+            column,
+            values,
+            negated,
+        } => {
+            let not = if *negated { "NOT " } else { "" };
+            let list: Vec<String> = values.iter().map(value_sql).collect();
+            format!("{column} {not}IN ({})", list.join(", "))
+        }
+        CheckExpr::IsNull { column, negated } => {
+            let not = if *negated { " NOT" } else { "" };
+            format!("{column} IS{not} NULL")
+        }
+        CheckExpr::And(left, right) => {
+            format!("({} AND {})", check_expr_sql(left), check_expr_sql(right))
+        }
+        CheckExpr::Or(left, right) => {
+            format!("({} OR {})", check_expr_sql(left), check_expr_sql(right))
+        }
+    }
+}
+
+fn cmp_op_sql(op: CmpOp) -> &'static str {
+    match op {
+        CmpOp::Eq => "=",
+        CmpOp::Ne => "<>",
+        CmpOp::Lt => "<",
+        CmpOp::Le => "<=",
+        CmpOp::Gt => ">",
+        CmpOp::Ge => ">=",
+    }
+}
+
+fn value_sql(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::String(s) => format!("'{}'", s.replace('\'', "''")),
+        serde_json::Value::Number(n) => n.to_string(),
+        serde_json::Value::Bool(b) => {
+            if *b {
+                "true".to_string()
+            } else {
+                "false".to_string()
+            }
+        }
+        serde_json::Value::Null => "NULL".to_string(),
+        other => format!("'{}'", other.to_string().replace('\'', "''")),
+    }
 }
 
 #[cfg(test)]
