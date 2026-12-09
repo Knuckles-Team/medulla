@@ -1,0 +1,165 @@
+diff --git a/crates/medulla-agent-types-agent-graph/Cargo.toml b/crates/medulla-agent-types-agent-graph/Cargo.toml
+index a287ab8352..abeb4317ca 100644
+--- a/crates/medulla-agent-types-agent-graph/Cargo.toml
++++ b/crates/medulla-agent-types-agent-graph/Cargo.toml
+@@ -25,6 +25,10 @@ thiserror = "2.0"
+ sha2 = "0.10"
+ hex = "0.4"
+ schemars = { version = "1.2.3", optional = true }
++# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
++# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
++# out of the method-codec WASM closure; every native target keeps it.
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+ 
+ [features]
+diff --git a/crates/medulla-decision-friction/Cargo.toml b/crates/medulla-decision-friction/Cargo.toml
+index c3869ec3e7..1c20f9ada1 100644
+--- a/crates/medulla-decision-friction/Cargo.toml
++++ b/crates/medulla-decision-friction/Cargo.toml
+@@ -17,6 +17,10 @@ medulla-types = { path = "../medulla-types" }
+ serde = { version = "1.0", features = ["derive", "rc"] }
+ serde_json = "1.0"
+ schemars = { version = "1.2.3", optional = true }
++# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
++# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
++# out of the method-codec WASM closure; every native target keeps it.
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+ 
+ [features]
+diff --git a/crates/medulla-decision-knowledge-flag/Cargo.toml b/crates/medulla-decision-knowledge-flag/Cargo.toml
+index 86a2b5966c..ad1d32b45e 100644
+--- a/crates/medulla-decision-knowledge-flag/Cargo.toml
++++ b/crates/medulla-decision-knowledge-flag/Cargo.toml
+@@ -18,6 +18,10 @@ serde = { version = "1.0", features = ["derive", "rc"] }
+ serde_json = "1.0"
+ hex = "0.4"
+ schemars = { version = "1.2.3", optional = true }
++# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
++# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
++# out of the method-codec WASM closure; every native target keeps it.
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+ 
+ [features]
+diff --git a/crates/medulla-decision-types-decision-fixtures/Cargo.toml b/crates/medulla-decision-types-decision-fixtures/Cargo.toml
+index 00e9e498c5..2f0b7af395 100644
+--- a/crates/medulla-decision-types-decision-fixtures/Cargo.toml
++++ b/crates/medulla-decision-types-decision-fixtures/Cargo.toml
+@@ -27,6 +27,10 @@ serde = { version = "1.0", features = ["derive", "rc"] }
+ serde_json = "1.0"
+ rmp-serde = "1.3"
+ schemars = { version = "1.2.3", optional = true }
++# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
++# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
++# out of the method-codec WASM closure; every native target keeps it.
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+ 
+ [features]
+diff --git a/crates/medulla-identity-core-types-relations/Cargo.toml b/crates/medulla-identity-core-types-relations/Cargo.toml
+index b475e676aa..7583bc18ea 100644
+--- a/crates/medulla-identity-core-types-relations/Cargo.toml
++++ b/crates/medulla-identity-core-types-relations/Cargo.toml
+@@ -16,6 +16,10 @@ medulla-types-contract = { path = "../medulla-types-contract" }
+ serde = { version = "1.0", features = ["derive", "rc"] }
+ thiserror = "2.0"
+ schemars = { version = "1.2.3", optional = true }
++# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
++# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
++# out of the method-codec WASM closure; every native target keeps it.
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+ 
+ [features]
+diff --git a/crates/medulla-mutation-types-harness-metrics/Cargo.toml b/crates/medulla-mutation-types-harness-metrics/Cargo.toml
+index a76561144a..c0ffbc200c 100644
+--- a/crates/medulla-mutation-types-harness-metrics/Cargo.toml
++++ b/crates/medulla-mutation-types-harness-metrics/Cargo.toml
+@@ -23,6 +23,10 @@ serde = { version = "1.0", features = ["derive", "rc"] }
+ serde_json = "1.0"
+ sha2 = "0.10"
+ schemars = { version = "1.2.3", optional = true }
++# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
++# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
++# out of the method-codec WASM closure; every native target keeps it.
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+ 
+ [features]
+diff --git a/crates/medulla-protocol-types-result-contract/Cargo.toml b/crates/medulla-protocol-types-result-contract/Cargo.toml
+index 59344fb919..2e9205aba4 100644
+--- a/crates/medulla-protocol-types-result-contract/Cargo.toml
++++ b/crates/medulla-protocol-types-result-contract/Cargo.toml
+@@ -51,6 +51,10 @@ medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration
+ medulla-source-types = { path = "../medulla-source-types" }
+ medulla-source-types-machine = { path = "../medulla-source-types-machine" }
+ medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
++# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
++# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
++# out of the method-codec WASM closure; every native target keeps it.
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+ 
+ [features]
+diff --git a/crates/medulla-result-freshness/Cargo.toml b/crates/medulla-result-freshness/Cargo.toml
+index bf92e32212..b2305953ac 100644
+--- a/crates/medulla-result-freshness/Cargo.toml
++++ b/crates/medulla-result-freshness/Cargo.toml
+@@ -16,6 +16,10 @@ medulla-types = { path = "../medulla-types" }
+ serde = { version = "1.0", features = ["derive", "rc"] }
+ serde_json = "1.0"
+ schemars = { version = "1.2.3", optional = true }
++# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
++# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
++# out of the method-codec WASM closure; every native target keeps it.
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+ 
+ [features]
+diff --git a/crates/medulla-source-types-machine/Cargo.toml b/crates/medulla-source-types-machine/Cargo.toml
+index 5f6ead238c..5d1e361464 100644
+--- a/crates/medulla-source-types-machine/Cargo.toml
++++ b/crates/medulla-source-types-machine/Cargo.toml
+@@ -29,6 +29,10 @@ sha2 = "0.10"
+ hex = "0.4"
+ serde_yaml_ng = "0.10"
+ schemars = { version = "1.2.3", optional = true }
++# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
++# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
++# out of the method-codec WASM closure; every native target keeps it.
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+ 
+ [features]
+diff --git a/crates/medulla-types-contract/Cargo.toml b/crates/medulla-types-contract/Cargo.toml
+index 4632afaa76..9ee6c28227 100644
+--- a/crates/medulla-types-contract/Cargo.toml
++++ b/crates/medulla-types-contract/Cargo.toml
+@@ -25,6 +25,10 @@ thiserror = "2.0"
+ sha2 = "0.10"
+ hex = "0.4"
+ schemars = { version = "1.2.3", optional = true }
++# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
++# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
++# out of the method-codec WASM closure; every native target keeps it.
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+ 
+ [dev-dependencies]
+diff --git a/crates/medulla-work-types-orchestration/Cargo.toml b/crates/medulla-work-types-orchestration/Cargo.toml
+index ef59901827..d6f21e7487 100644
+--- a/crates/medulla-work-types-orchestration/Cargo.toml
++++ b/crates/medulla-work-types-orchestration/Cargo.toml
+@@ -25,6 +25,10 @@ rmp-serde = "1.3"
+ sha2 = "0.10"
+ hex = "0.4"
+ schemars = { version = "1.2.3", optional = true }
++# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
++# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
++# out of the method-codec WASM closure; every native target keeps it.
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+ 
+ [features]
