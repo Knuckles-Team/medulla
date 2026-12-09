@@ -10,6 +10,7 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
+#[cfg(feature = "reasoning")]
 use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
@@ -17,6 +18,7 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+#[cfg(feature = "reasoning")]
 use medulla_server_auth::access::check_graph_access;
 use medulla_server_auth::access::requires_write;
 use medulla_server_mutation::{

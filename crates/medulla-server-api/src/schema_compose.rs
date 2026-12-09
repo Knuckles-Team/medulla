@@ -974,7 +974,12 @@ ex:parent a owl:ReflexiveProperty .
         // account for 183 triples of that commit and +49 of the later edits (state-machines
         // +58, orchestration -7, software -2) by an rdflib per-file count; the rest is the
         // composed corpus's own count, not attributed to a file.
-        assert_eq!(composed.ontology.len(), 32_191);
+        // +1 (measured, 32_191 -> 32_192; MEDULLA-GEOSPATIAL-R001): the geospatial module
+        // joins the catalog's owl:imports list (5d9c686786), and the composed corpus counts
+        // one triple per import target. The module's own vocabulary is not a core spec, so
+        // none of its lines compose into the default corpus; the same train's dcterms:source
+        // -> dcterms:references re-citations are count-neutral predicate swaps.
+        assert_eq!(composed.ontology.len(), 32_192);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology
@@ -1044,7 +1049,12 @@ ex:parent a owl:ReflexiveProperty .
         // corpus, and the catalog imports bpmn, content and downtime-work.
         // +3 (measured, 85 -> 88 on the integrated tree): the imports those module headers
         // declare.
-        assert_eq!(imports, 88);
+        // +1 (measured, 88 -> 89; MEDULLA-GEOSPATIAL-R001): the geospatial module joins the
+        // catalog's owl:imports list (5d9c686786) — the same event the triple re-pin above
+        // attributes; the edge composes as an import triple as well. This pin was set on
+        // c00d76a3cc and not re-measured after the geospatial rollup; the test itself only
+        // compiles under the shacl feature, which is why no CI leg caught it in between.
+        assert_eq!(imports, 89);
         // +20 (EH-408/409/410): infrastructure :BehaviourObservation,
         // :ConformanceViolation, :Deployment, :K8sService and :SwarmService,
         // 4 axioms each; +5: the :scheduledBy property. +24 (EH-410): the six feed
