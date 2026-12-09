@@ -77,7 +77,15 @@ federation = ["query", "dep:medulla-plan", "dep:medulla-lake", "medulla-lake/met
 federation-search = ["federation", "dep:ureq", "medulla-server-api/federation-search", "medulla-federation/federation-search"]
 federation-sql = ["federation", "dep:medulla-plan", "medulla-server-api/federation-sql", "medulla-federation/federation-sql", "medulla-plan?/federation-sql"]
 graphql = ["security", "dep:medulla-graphql", "medulla-server-api/graphql", "medulla-server-auth/graphql", "medulla-server-mutation/graphql", "medulla-kernel/graphql", "medulla-protocol-types/graphql", "medulla-types/graphql"]
-jobs = ["mining", "epistemic", "dep:medulla-jobs", "medulla-server-api/jobs", "medulla-server-mutation/jobs", "medulla-agent-types/jobs", "medulla-capabilities/jobs", "medulla-protocol-types/jobs", "medulla-types/jobs"]
+# `jobs` deliberately does NOT imply `mining`: every mining consumer enables
+# `mining` explicitly (the root `mining` feature, the mining-handler crates,
+# the graph gateway — the trait method's only caller), and implying it here
+# made the root `query`/`redb` features drag `tsdb` on (jobs -> mining ->
+# tsdb) WITHOUT the symmetric `medulla-wire-core/tsdb` + `medulla-server/tsdb`
+# edges — which drifts `run_unified_staged_rows`'s cfg-gated arity across the
+# query seam (E0061 on the query/security feature legs). Mining stays exactly
+# where its callers put it.
+jobs = ["epistemic", "dep:medulla-jobs", "medulla-server-api/jobs", "medulla-server-mutation/jobs", "medulla-agent-types/jobs", "medulla-capabilities/jobs", "medulla-protocol-types/jobs", "medulla-types/jobs"]
 knowledge-batch = ["query", "dep:medulla-plan", "dep:medulla-modality", "medulla-server-api/knowledge-batch", "medulla-capabilities/knowledge-batch", "medulla-kernel/knowledge-batch", "medulla-plan?/knowledge-batch", "medulla-protocol-types/knowledge-batch", "medulla-types/knowledge-batch"]
 matview = ["query", "result-cache", "streaming", "medulla-server-api/matview", "medulla-protocol-types/matview", "medulla-types/matview"]
 mining = ["query", "tsdb", "medulla-server-api/mining", "medulla-server-auth/mining", "medulla-server-mutation/mining", "medulla-kernel/mining", "medulla-protocol-types/mining", "medulla-types/mining", "medulla-query-types/mining"]

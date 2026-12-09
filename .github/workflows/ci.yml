@@ -2056,7 +2056,7 @@ jobs:
           # them into the job's temp directory, and put thin launchers on PATH that carry
           # the unpacked libpq.
           version=16
-          pkg_version=16.15-0ubuntu0.24.04.1
+          pkg_version=16.16-0ubuntu0.24.04.1
           archive="http://archive.ubuntu.com/ubuntu/pool/main/p/postgresql-16"
           client="postgresql-client-16_${pkg_version}_amd64.deb"
           libpq="libpq5_${pkg_version}_amd64.deb"
@@ -2065,8 +2065,8 @@ jobs:
           curl -fsSL --retry 3 -o "${root}/debs/${client}" "${archive}/${client}"
           curl -fsSL --retry 3 -o "${root}/debs/${libpq}" "${archive}/${libpq}"
           {
-            echo "4796f72e1a7270ad8c17b1ecb025cd453f692b42c10aaf89f6b476da61761eac  ${client}"
-            echo "3f96dd36bcd7841172c1ead4965da20a193bb9ccf9a93a3f5a3ac7f56369dbb1  ${libpq}"
+            echo "035f46ef7c74e717ee1136f6483640ddd7295b516086d5c1df9bf5f840044587  ${client}"
+            echo "d6277585db71a9e280b94129cd391df0f983c2dbc970da7c845e8f81e4cd6fe3  ${libpq}"
           } > "${root}/debs/SHA256SUMS"
           (cd "${root}/debs" && sha256sum -c SHA256SUMS)
           for deb in "${root}"/debs/*.deb; do dpkg -x "${deb}" "${root}/root"; done
