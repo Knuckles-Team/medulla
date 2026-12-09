@@ -59,7 +59,12 @@ pub struct DesignationRuntime {
 #[derive(Clone)]
 pub struct AppliedAdapter {
     pub served: Arc<medulla_server_ops::api::admin::served_adapter::ServedAdapter>,
-    pub(super) revision: u64,
+    /// The revision of the pointer move that activated the adapter; `fact()`
+    /// names the premise with it (`adapter:<digest>@<revision>`). Public like
+    /// `served`: the Decide test crates build this value to exercise the
+    /// adapter path (MEDULLA-CONTRACT-R067.7), exactly as the served path
+    /// builds it from `served_at`.
+    pub revision: u64,
 }
 
 impl AppliedAdapter {

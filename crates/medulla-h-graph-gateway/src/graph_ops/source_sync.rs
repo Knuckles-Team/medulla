@@ -15,6 +15,7 @@
 use super::*;
 
 use medulla_server_api::carrier::CarrierAuthority;
+#[cfg(all(feature = "rdf", feature = "federation"))]
 use medulla_types::contract::ServerErrorCode;
 
 /// The `vg:`-less IRI base of a core class label.

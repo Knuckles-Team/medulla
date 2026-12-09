@@ -43,7 +43,9 @@ impl HeadingStack {
         self.0.iter().map(|(_, title)| title.clone()).collect()
     }
 
-    /// Close every heading, as at a slide boundary.
+    /// Close every heading, as at a slide boundary. The only caller is the
+    /// ooxml reader (slide boundaries); without `reader-ooxml` it is unused.
+    #[cfg_attr(not(feature = "reader-ooxml"), allow(dead_code))]
     pub fn clear(&mut self) {
         self.0.clear();
     }

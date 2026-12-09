@@ -70,7 +70,10 @@ pub(super) struct HtmlImage {
     pub figure: Option<u32>,
 }
 
-/// The blocks and images of a page, and its `title`.
+/// The blocks and images of a page, and its `title`. The `title`, `tables` and `figures`
+/// fields are read only by the epub reader; without `reader-epub` they are written but
+/// never read.
+#[cfg_attr(not(feature = "reader-epub"), allow(dead_code))]
 pub(super) struct HtmlDocument {
     pub blocks: Vec<HtmlBlock>,
     pub images: Vec<HtmlImage>,
@@ -454,7 +457,8 @@ pub(super) fn read_blocks(bytes: &[u8]) -> Option<HtmlDocument> {
 }
 
 /// `block` with its table and figure numbers moved up by `tables` and `figures`, so
-/// the pages of one document number them without a repeat.
+/// the pages of one document number them without a repeat. Used only by the epub reader.
+#[cfg_attr(not(feature = "reader-epub"), allow(dead_code))]
 pub(super) fn shift_block(block: BlockKind, tables: u32, figures: u32) -> BlockKind {
     match block {
         BlockKind::TableRow { table, row, header } => BlockKind::TableRow {

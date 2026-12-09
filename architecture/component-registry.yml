@@ -4184,6 +4184,8 @@ components:
       - "tests/test_stage_budgets_file.py"
       - "tests/test_build_footprint_evidence.py"
       - "tests/test_cargo_jobs_script.py"
+      - "tests/test_sccache_env_script.py"
+      - "tests/test_compiler_cache_doc.py"
       - "tests/test_dev_profile_opt_level.py"
       - "tests/test_validator_env.py"
       - "tests/test_ci_full_crate_sweep_disk.py"

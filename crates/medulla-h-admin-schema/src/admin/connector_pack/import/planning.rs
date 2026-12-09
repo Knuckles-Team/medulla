@@ -47,6 +47,10 @@ pub struct ReadyPlan {
     holder_specs: Vec<(Digest256, String, u64)>,
     pub body_inputs: Vec<(Digest256, Vec<u8>)>,
     conformance: Option<medulla_catalog_types::connector_pack::skill_graph::ConformanceReport>,
+    /// The proof payloads whose digests verified against the registered prover
+    /// backend at import; the receipt carries them (MEDULLA-LEAN-
+    /// JUSTIFICATION-R005).
+    proof_justifications: Vec<medulla_catalog_types::connector_pack::PackProofJustification>,
 }
 
 impl ReadyPlan {
@@ -107,6 +111,7 @@ impl ReadyPlan {
             release: Some(applied.release),
             release_evidence: Some(applied.evidence),
             conformance: self.conformance,
+            proof_justifications: self.proof_justifications,
         })
     }
 }
@@ -120,8 +125,16 @@ pub fn prepare(
 ) -> Result<Prepared, String> {
     let mut violations = Vec::new();
     let mut warnings = Vec::new();
+    let mut proof_justifications = Vec::new();
     let all = pack_entries(request);
-    let shape_digest = validate_index(request, archive, &all, &mut violations, &mut warnings);
+    let shape_digest = validate_index(
+        request,
+        archive,
+        &all,
+        &mut violations,
+        &mut warnings,
+        &mut proof_justifications,
+    );
     if !violations.is_empty() {
         return rejected(request, violations);
     }
@@ -180,7 +193,13 @@ pub fn prepare(
         return rejected(request, vec![violation]);
     }
     plan.withdraw_absent(prior, &all)?;
-    plan.finish(warnings, shape_digest, seed_receipt, conformance)
+    plan.finish(
+        warnings,
+        shape_digest,
+        seed_receipt,
+        conformance,
+        proof_justifications,
+    )
 }
 
 /// `crosswalk` and `concept_path` entries resolve against the pinned vocabulary
@@ -576,11 +595,18 @@ impl<'a> PlanCollector<'a> {
         object_model_shape_digest: Option<Digest256>,
         seed: Option<medulla_catalog_types::connector_pack::SeedImportReceipt>,
         conformance: Option<medulla_catalog_types::connector_pack::skill_graph::ConformanceReport>,
+        mut proof_justifications: Vec<
+            medulla_catalog_types::connector_pack::PackProofJustification,
+        >,
     ) -> Result<Prepared, String> {
         self.members.sort_by(|a, b| a.uri.cmp(&b.uri));
         self.records.sort_by(|a, b| a.uri.cmp(&b.uri));
         warnings.sort_by(|a, b| (a.uri.as_deref(), a.code).cmp(&(b.uri.as_deref(), b.code)));
         warnings.truncate(medulla_catalog_types::connector_pack::MAX_PACK_VIOLATIONS);
+        // The receipt's bound, the same one the warnings carry (MEDULLA-
+        // LEAN-JUSTIFICATION-R005): a pack larger than the bound cannot grow
+        // the served receipt without bound.
+        proof_justifications.truncate(medulla_catalog_types::connector_pack::MAX_PACK_VIOLATIONS);
         let record = import_record(
             self.request,
             self.revision,
@@ -615,6 +641,7 @@ impl<'a> PlanCollector<'a> {
             holder_specs: self.holder_specs,
             body_inputs: self.body_inputs,
             conformance,
+            proof_justifications,
         })))
     }
 }

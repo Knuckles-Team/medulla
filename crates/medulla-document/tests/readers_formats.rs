@@ -3,12 +3,24 @@
 
 use std::path::PathBuf;
 
-use medulla_document::fragment::{
-    visual_unit_id, BlockKind, CaptionTarget, Fragment, ReadDocument, VisualKind,
-};
-use medulla_document::readers::{
-    text_registry, ReaderLimits, READER_CORRUPT, READER_ENCRYPTED, READER_TOO_LARGE,
-};
+#[cfg(all(feature = "reader-pdf", feature = "reader-ooxml"))]
+use medulla_document::fragment::ReadDocument;
+use medulla_document::fragment::{BlockKind, CaptionTarget, Fragment};
+// The visual-unit assertions live in the pdf+docx test at the foot of this file, and
+// the encrypted-refusal assertions live in one module per reader format. Each gate
+// mirrors the features of the tests that use the item — a mismatch fails the build
+// under that feature, loudly, in both directions.
+#[cfg(all(feature = "reader-pdf", feature = "reader-ooxml"))]
+use medulla_document::fragment::{visual_unit_id, VisualKind};
+#[cfg(any(
+    feature = "reader-pdf",
+    feature = "reader-ooxml",
+    feature = "reader-spreadsheet",
+    feature = "reader-email",
+    feature = "reader-epub"
+))]
+use medulla_document::readers::READER_ENCRYPTED;
+use medulla_document::readers::{text_registry, ReaderLimits, READER_CORRUPT, READER_TOO_LARGE};
 
 fn fixture(name: &str) -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -28,6 +40,7 @@ fn read(media_type: &str, bytes: &[u8]) -> Result<Vec<Fragment>, &'static str> {
         .map_err(|error| error.code)
 }
 
+#[cfg(all(feature = "reader-pdf", feature = "reader-ooxml"))]
 fn read_document(media_type: &str, bytes: &[u8]) -> ReadDocument {
     text_registry(limits())
         .expect("registry")
@@ -47,6 +60,12 @@ fn pinned(name: &str, sha: &str) -> Vec<u8> {
 }
 
 /// `(text, start_byte, end_byte, page)` of each fragment.
+#[cfg(any(
+    feature = "reader-pdf",
+    feature = "reader-ooxml",
+    feature = "reader-spreadsheet",
+    feature = "reader-email"
+))]
 fn shape(fragments: &[Fragment]) -> Vec<(&str, usize, usize, Option<u32>)> {
     fragments
         .iter()
@@ -263,8 +282,11 @@ mod email {
     }
 }
 
+#[cfg(feature = "reader-epub")]
 const SAMPLE_EPUB_SHA: &str = "aff85a1eec47fcceae1f0c967ce0208bbfbe27b1324f2bc57c7823e95d394f7d";
+#[cfg(feature = "reader-epub")]
 const ENCRYPTED_EPUB_SHA: &str = "3988e5b8b547ec33ce02a84c47ea3c74c3c439c6c0af192719ff158150d58a4e";
+#[cfg(feature = "reader-ooxml")]
 const STRUCTURED_DOCX_SHA: &str =
     "168ed031ca6ed651c36d3e65d4a16ffd68308b460ef6eb9736cdea8f2e7c8986";
 const STRUCTURED_HTML_SHA: &str =
@@ -524,7 +546,9 @@ fn readers_mark_headings_lists_tables_and_captions() {
     }
 }
 
+#[cfg(all(feature = "reader-pdf", feature = "reader-ooxml"))]
 const SCANNED_PDF_SHA: &str = "828b9aed6702555ffb4fca4166e4a76904465a49383ffa84de59aafe7f7c4631";
+#[cfg(all(feature = "reader-pdf", feature = "reader-ooxml"))]
 const FIGURE_DOCX_SHA: &str = "d8c8c8d45b8d698f317f64ebe32a1da17cc93a1dd4f2a457acea1e7c8adbf8a6";
 
 // spec: MEDULLA-INGEST-WORKER-R922.2

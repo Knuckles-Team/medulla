@@ -770,6 +770,7 @@ mod tests {
     /// **OPEN_NOT_JUSTIFIED** -- reserved for a graph-scoped, structurally routable
     /// mutation that has no coordinator yet. It is intentionally empty and asserted
     /// empty below; adding such a method is therefore a visible test-gated regression.
+    #[cfg(feature = "jobs")]
     const NON_GATEWAY_COORDINATED: &[(&str, &str)] = &[
         // ── OCC/2PC multi-op transaction protocol (src/server/handlers/txn.rs) ──
         // `Commit` applies a DYNAMIC list of already-staged Methods through one or
@@ -1126,6 +1127,7 @@ mod tests {
     /// silently deferred" stays a machine-checked invariant: any future mutating
     /// method that is routable-but-unrouted must be listed here (a hard, visible
     /// admission), never dropped into the untracked void.
+    #[cfg(feature = "jobs")]
     const OPEN_NOT_JUSTIFIED: &[(&str, &str)] = &[];
 
     /// (d) Bypass guard, part 2: the migration surface is machine-visible. Every
@@ -1134,6 +1136,12 @@ mod tests {
     /// a method); the COMPLEMENT (every other mutating method) must fall ENTIRELY
     /// into [`NON_GATEWAY_COORDINATED`] or [`OPEN_NOT_JUSTIFIED`] -- an undocumented name in
     /// the complement is a hard test failure (a silent skip), not a warning.
+    //
+    // Runs under the `jobs` feature only: the ledger's jobs entries -- and the routing they
+    // document -- are gated on that feature exactly like this crate's dispatch, while the
+    // policy surface lists the jobs methods unconditionally. Without the feature the eight
+    // jobs methods are undocumented by construction, not by omission.
+    #[cfg(feature = "jobs")]
     #[test]
     fn gateway_routed_set_matches_mutating_policy_surface() {
         use std::collections::BTreeSet;

@@ -50,7 +50,7 @@ use crate::test_scope_grant::TEST_PROOF;
 /// extra pair is a second write door, a missing pair is a table that no longer
 /// describes the code.
 ///
-/// The door's outbox wrappers carry the kernel method's own name, so the
+/// The door's outbox wrappers carry the kernel method's own name, so the five
 /// stage-port rows at the end record their only callers: another caller of
 /// outbox delivery is a finding, exactly as a direct kernel call would be.
 const WRITE_DOOR: [(&str, &str); 27] = [
@@ -77,12 +77,9 @@ const WRITE_DOOR: [(&str, &str); 27] = [
     ("outbox_ack", "outbox_ack"),
     ("outbox_release", "outbox_release"),
     ("subscribe_stage_consumer", "outbox_subscribe"),
-    // The fenced claim carries the kernel call; the adapter above it adds no
-    // door. A superseded generation's dropped leases ack through the same
-    // stage-port door.
     ("claim_stage_class_fenced", "outbox_claim"),
-    ("discard_superseded_lease", "outbox_ack"),
     ("ack_stage_lease", "outbox_ack"),
+    ("discard_superseded_lease", "outbox_ack"),
     ("release_stage_lease", "outbox_release"),
 ];
 
@@ -133,6 +130,7 @@ const WRITING_ENTRY_POINTS: [&str; 15] = [
     "enqueue_reconciliation_tombstone",
     "enqueue_stage_intent",
     "finalize_generation",
+    // MEDULLA-FEDERATED-QUERY-R756.2: the generation rebase installs the replacement binding.
     "rebase_binding_operation",
     // MEDULLA-UNIFIED-DATA-PLANE-R040.4: the S4/S5 probe receipt and check record.
     "record_probe_measurement",

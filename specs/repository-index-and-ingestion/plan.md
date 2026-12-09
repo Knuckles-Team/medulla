@@ -203,7 +203,7 @@ Shapes: lowering stays in `repository_index.rs`; a new write path reuses `Change
 
 ## Production caller chain
 
-A caller sends `Method::IndexRepository` or `Method::SourceIngest`. `crates/medulla-server-router/src/dispatch/router/source_ingest.rs::dispatch_source_ingest_methods` hands scoped and durable work to `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs::route_source_ingestion_dispatch` (`:415`). That function routes to `repository_index.rs::route_repository_index` (`:208`) or `route_source_ingestion_request` (`:467`). The handlers in `crates/medulla-h-ingest-repository/src/repository_index.rs` (`lower` `:115`, `finish` `:303`) and `source_ingestion.rs` (`prepare` `:167`, `finish` `:1743`) build the envelope and commit it through the mutation gateway. Post-commit enrichment attaches in `finish` through `run_after_commit`. Envelope applies enter through `crates/medulla-server-router/src/dispatch/router/data_plane.rs` (`:673`) and `crates/medulla-server-graph/src/dispatch/change_envelope.rs::apply_one_change_envelope` (`:588`). No alternate graph mutation path may stay once its callers use this path.
+A caller sends `Method::IndexRepository` or `Method::SourceIngest`. `crates/medulla-server-router-arms/src/dispatch/router/source_ingest.rs::dispatch_source_ingest_methods` hands scoped and durable work to `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs::route_source_ingestion_dispatch` (`:415`). That function routes to `repository_index.rs::route_repository_index` (`:208`) or `route_source_ingestion_request` (`:467`). The handlers in `crates/medulla-h-ingest-repository/src/repository_index.rs` (`lower` `:115`, `finish` `:303`) and `source_ingestion.rs` (`prepare` `:167`, `finish` `:1743`) build the envelope and commit it through the mutation gateway. Post-commit enrichment attaches in `finish` through `run_after_commit`. Envelope applies enter through `crates/medulla-server-router/src/dispatch/router/data_plane.rs` (`:673`) and `crates/medulla-server-graph/src/dispatch/change_envelope.rs::apply_one_change_envelope` (`:588`). No alternate graph mutation path may stay once its callers use this path.
 
 Code reads enter through `Method::CodeContext`, `Method::CodeNavigation` and `Method::Uql`. `crates/medulla-h-query/src/query/dispatch.rs::dispatch_query_family` (`:66`) routes them to `crates/medulla-h-query-read/src/query/code_context.rs` (`handle_code_context` `:361`, `handle_code_navigation` `:257`). The code index cache of `MEDULLA-REPO-INGEST-R809` replaces the `code_sites` scan (`:145`). `Method::ImpactOfChange` (`MEDULLA-REPO-INGEST-R804.2`) joins this chain through `code_impact.rs`. Post-commit enrichment adds symbol embeddings (`MEDULLA-REPO-INGEST-R803.1`), seam links (`MEDULLA-REPO-INGEST-R806.3`) and symbol history (`MEDULLA-REPO-INGEST-R808`) inside `run_after_commit` (`crates/medulla-h-ingest-repository/src/repository_index/enrich.rs:579`). Healing and the Verified rung attach in `route_repository_index` (`MEDULLA-REPO-INGEST-R805.1`, `MEDULLA-REPO-INGEST-R807`).
 
@@ -212,3 +212,40 @@ Code reads enter through `Method::CodeContext`, `Method::CodeNavigation` and `Me
 - Arbora serves the code-intelligence reads read-only and lists them to agents (`ARBORA-OPS-R987`, `ARBORA-HARNESS-PLUGINS-R019`): [contracts/arbora-code-intelligence.md](contracts/arbora-code-intelligence.md).
 - The connector transport (`SCION-REPOSITORY-TRANSPORT-R004`, `SCION-SOURCE-INGEST-R004.13`) sends batches and halves them on `REPOSITORY_BATCH_TOO_LARGE`: [contracts/scion-repository-transport.md](contracts/scion-repository-transport.md).
 - The host admits and runs skill plans and grants working memory (`ARBORA-HOST-R001.2.1.2`, `ARBORA-CAPACITY-R753`): [contracts/arbora-host-skill-compile.md](contracts/arbora-host-skill-compile.md).
+
+### Amendments
+
+### 2026-12-08 — Lean 4 dialect ingestion (MEDULLA-REPO-INGEST-R012)
+
+The owner directed Lean 4 dialect support so a Lean 4 formalization corpus ingests as a
+native code graph mapped to its source provisions.
+
+**Placement rationale.** `MEDULLA-REPO-INGEST-R010` already owns grammar-coverage
+expansion ("one grammar entry per new language"), and this family owns the code graph the
+index lowers. Dialect addition therefore extends the owning spec: rollup `R012` with
+children `.1` (dialect), `.2` (graph model) and `.3` (acceptance scenario). No new family
+for the dialect. The design-gated capability of ingesting verification-run outputs
+(obligations, audit-log entries, request bindings) and cross-language mapping edges has no
+owner in this family and is filed as its own family, `MEDULLA-VERIFICATION-ARTIFACTS`
+(`specs/verification-artifacts/`), requirement-level rows only.
+
+**Parser decision (evidence verified 2026-12-08, static inspection of the published crate).**
+`tree-sitter-lean4` 0.3.0 (MIT; 14 releases, latest published 2026-05-10) declares
+`LANGUAGE_VERSION 15` in `src/parser.c` — inside this crate's tree-sitter 0.25 core range
+13..=15 — ships the generated `parser.c` so its `build.rs` compiles it with `cc` and needs
+no tree-sitter CLI at build time, and depends on `tree-sitter = "0.25"` exactly as this
+workspace pins it. Its grammar (251 node types) exposes the declaration kinds the rows
+need: `theorem`, `lemma`, `example`, `def`, `instance`, `class`, `structure`, `inductive`,
+`axiom`, `abbrev`, `opaque`, `namespace`, `module`, `import`. Pin exact-version, under the
+`ast-extended` feature, in the extended-tier table — the route the grammar-expansion rows take, never a second
+dispatch. Alternatives recorded and rejected for phase 1: ELAN-based extraction and a
+handwritten module/decl scanner (both need the Lean toolchain or duplicate a maintained
+grammar; the engine never spawns the toolchain — MEDULLA-LEAN-JUSTIFICATION-R001 keeps
+check execution in the connector). The crate is the one route.
+
+**Gate discipline for every bound test.** Known-bad fixture halves (a malformed `.lean`
+file must class an error), stated universes, and any scan gate added during implementation
+refuses an empty universe the way `tools/xtask/src/mint_lease_call_sites.rs` does ("either
+the scan paths drifted or the feature was deleted"). No baseline files, no
+`--update-baseline` flag; the reviewed-ledger shape of
+`tools/xtask/src/integration_baseline.rs` is the only permitted exception shape.
