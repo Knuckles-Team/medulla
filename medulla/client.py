@@ -839,7 +839,13 @@ def _index_scope_param(
     """The optional branch-aware ``scope`` field of an IndexRepository request."""
     if scope is None:
         return {}
-    return {"scope": scope.model_dump(mode="json")}
+    # ``by_alias``: the wire names are the schema aliases (``IndexRef``
+    # carries ``presence`` under the wire key ``status``, mirroring the
+    # Rust ``#[serde(rename = "status")]``); a field-name dump would send
+    # ``presence`` and the engine's typed ``Request`` decode would refuse
+    # the frame with "missing field `status`". Same convention as the
+    # generated senders' ``model_dump(..., by_alias=True)``.
+    return {"scope": scope.model_dump(mode="json", by_alias=True)}
 
 
 def _logical_source_name(value: Any) -> str:
