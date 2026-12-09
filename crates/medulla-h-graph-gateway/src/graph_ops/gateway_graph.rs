@@ -45,7 +45,7 @@ pub fn decode_json_object(blob: &[u8]) -> serde_json::Map<String, serde_json::Va
 /// change.
 #[cfg(feature = "security")]
 pub fn stamp_owner_id_if_applicable(
-    method: Method,
+    mut method: Method,
     caller: Option<&str>,
     isolation: &medulla_isolation::isolation::IsolationLayer,
 ) -> Method {
