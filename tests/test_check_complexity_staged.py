@@ -25,7 +25,9 @@ independently measured below rather than asserted by fiat.
 from __future__ import annotations
 
 import importlib.util
+import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -257,6 +259,11 @@ fn classify(n: i32) -> u8 {
 }
 """
 
+# The same over-cap ladder under a second name: the genuinely-new function in
+# the move-following adversarial proofs below.
+CLASSIFY_OVER_CAP_SECOND = CLASSIFY_OVER_CAP.replace("fn classify(", "fn classify2(")
+
+
 # A flat, exhaustive 11-arm dispatch: cyclomatic 12 (over cap), cognitive 1
 # (flat, no nesting), residual 12 - 11 = 1. Exempt.
 DISPATCH_BASE = """
@@ -470,6 +477,185 @@ def test_new_over_cap_function_fails(tmp_path):
     assert kind == "NEW"
     assert name == "classify"
     assert before_vals == (0, 0)
+
+
+# ---------------------------------------------------------------------------
+# Move-following (docs/quality-gate-terms.md): a split/rename staged under a
+# new path is judged against its pre-move path, so a pure move of over-cap
+# code passes while new or worsened code inside a moved file still fails.
+# These build REAL git repositories and measure REAL source through the REAL
+# cccc binary -- the same plant-and-fire discipline as the cases above.
+# ---------------------------------------------------------------------------
+
+
+def _git(repo: Path, *args: str) -> str:
+    env = {
+        key: value for key, value in os.environ.items() if not key.startswith("GIT_")
+    }
+    result = subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
+def _init_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "gate-tests@localhost")
+    _git(repo, "config", "user.name", "gate tests")
+    return repo
+
+
+def _commit(repo: Path, rel: str, source: str) -> None:
+    path = repo / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(source, encoding="utf-8")
+    _git(repo, "add", "--", rel)
+    _git(repo, "commit", "-q", "-m", f"add {rel}")
+
+
+def _findings_for(mod, repo: Path, tmp_path: Path, rel: str) -> list:
+    """Run the gate's per-file judgment with the repo's staged index as-is."""
+    materialize = tmp_path / "materialize"
+    materialize.mkdir(exist_ok=True)
+    return mod.check_file(
+        str(repo),
+        rel,
+        str(materialize),
+        mod.DEFAULT_MAX_CYCLOMATIC,
+        mod.DEFAULT_MAX_COGNITIVE,
+    )
+
+
+def test_rename_sources_maps_new_to_old(tmp_path):
+    """The pairing map itself: git's rename detection, parsed from the staged
+    diff, maps the staged path to its HEAD path; unpaired files are absent."""
+    mod = _module()
+    repo = _init_repo(tmp_path)
+    _commit(repo, "crates/origin/src/a.rs", CLASSIFY_UNDER_CAP)
+    _commit(repo, "crates/origin/src/b.rs", "// stays put\n")
+    (repo / "crates/child/src").mkdir(parents=True)
+    _git(repo, "mv", "crates/origin/src/a.rs", "crates/child/src/a.rs")
+    sources = mod._rename_sources(str(repo))
+    assert sources == {"crates/child/src/a.rs": "crates/origin/src/a.rs"}
+
+
+def test_pure_move_of_over_cap_function_passes(tmp_path):
+    """POSITIVE PROOF: an over-cap function byte-identical at HEAD under its
+    pre-move path passes when a pure move stages it under a new path. The
+    gate's own third rule ("exists in HEAD, over a cap, and is unchanged ->
+    pass") must hold across a rename: the function was over the cap before
+    the move and the move did not touch it."""
+    mod = _module()
+    probe = _measure(mod, tmp_path, "probe.rs", CLASSIFY_OVER_CAP)
+    (row,) = probe["classify"]
+    assert row.cyclomatic > mod.DEFAULT_MAX_CYCLOMATIC  # non-vacuous
+
+    repo = _init_repo(tmp_path)
+    old_rel = "crates/origin/src/moved.rs"
+    new_rel = "crates/child/src/moved.rs"
+    _commit(repo, old_rel, CLASSIFY_OVER_CAP)
+    (repo / "crates/child/src").mkdir(parents=True)
+    _git(repo, "mv", old_rel, new_rel)  # staged, not committed: HEAD has old
+
+    assert _findings_for(mod, repo, tmp_path, new_rel) == []
+
+
+def test_moved_file_with_changes_outside_function_bodies_passes(tmp_path):
+    """The split shape: the moved file's content changed only OUTSIDE
+    function bodies (a header comment standing in for repathed imports),
+    every function byte-identical -- judged against the pre-move path and
+    passing."""
+    mod = _module()
+    repo = _init_repo(tmp_path)
+    old_rel = "crates/origin/src/moved.rs"
+    new_rel = "crates/child/src/moved.rs"
+    base = "// module header v1\n" + CLASSIFY_OVER_CAP
+    _commit(repo, old_rel, base)
+    (repo / "crates/child/src").mkdir(parents=True)
+    _git(repo, "mv", old_rel, new_rel)
+    moved = repo / new_rel
+    moved.write_text(
+        "// module header v2 (repathed)\n" + CLASSIFY_OVER_CAP, encoding="utf-8"
+    )
+    _git(repo, "add", "--", new_rel)
+
+    assert _findings_for(mod, repo, tmp_path, new_rel) == []
+
+
+def test_new_over_cap_function_in_moved_file_fails(tmp_path):
+    """ADVERSARIAL PROOF: a genuinely new over-cap function -- absent under
+    the pre-move path -- still fails as NEW inside a moved file. Move-
+    following restores the honest before side; it never waives new code.
+    The base carries filler so the added function keeps the move above
+    git's default rename-detection similarity: a move too heavy to pair is
+    not followed at all, and then EVERY function reads as NEW -- the
+    fail-closed direction, which is the neighbor test's job to watch."""
+    mod = _module()
+    repo = _init_repo(tmp_path)
+    old_rel = "crates/origin/src/moved.rs"
+    new_rel = "crates/child/src/moved.rs"
+    filler = "".join(f"// filler line {i}\n" for i in range(40))
+    _commit(repo, old_rel, CLASSIFY_OVER_CAP + filler)
+    (repo / "crates/child/src").mkdir(parents=True)
+    _git(repo, "mv", old_rel, new_rel)
+    moved = repo / new_rel
+    moved.write_text(
+        CLASSIFY_OVER_CAP + filler + "\n" + CLASSIFY_OVER_CAP_SECOND,
+        encoding="utf-8",
+    )
+    _git(repo, "add", "--", new_rel)
+
+    findings = _findings_for(mod, repo, tmp_path, new_rel)
+    assert len(findings) == 1
+    kind, name, _, _ = findings[0]
+    assert kind == "NEW"
+    assert name == "classify2"
+
+
+def test_worsened_function_in_moved_file_fails(tmp_path):
+    """A function that exists under the pre-move path but grew over the cap
+    inside the moved file still fails WORSE -- the move does not launder a
+    regression."""
+    mod = _module()
+    repo = _init_repo(tmp_path)
+    old_rel = "crates/origin/src/moved.rs"
+    new_rel = "crates/child/src/moved.rs"
+    _commit(repo, old_rel, CLASSIFY_UNDER_CAP)
+    (repo / "crates/child/src").mkdir(parents=True)
+    _git(repo, "mv", old_rel, new_rel)
+    moved = repo / new_rel
+    moved.write_text(CLASSIFY_OVER_CAP, encoding="utf-8")
+    _git(repo, "add", "--", new_rel)
+
+    findings = _findings_for(mod, repo, tmp_path, new_rel)
+    assert len(findings) == 1
+    kind, name, _, _ = findings[0]
+    assert kind == "WORSE"
+    assert name == "classify"
+
+
+def test_unpaired_new_file_still_fails(tmp_path):
+    """Existing behavior preserved: a staged file with no rename pairing is
+    judged entirely as new code, over-cap functions included."""
+    mod = _module()
+    repo = _init_repo(tmp_path)
+    _commit(repo, "crates/origin/src/keep.rs", "// unrelated neighbor\n")
+    fresh = repo / "crates/child/src/fresh.rs"
+    fresh.parent.mkdir(parents=True)
+    fresh.write_text(CLASSIFY_OVER_CAP, encoding="utf-8")
+    _git(repo, "add", "--", "crates/child/src/fresh.rs")  # staged, not committed
+
+    findings = _findings_for(mod, repo, tmp_path, "crates/child/src/fresh.rs")
+    assert len(findings) == 1
+    assert findings[0][0] == "NEW"
+    assert findings[0][1] == "classify"
 
 
 # ---------------------------------------------------------------------------

@@ -251,6 +251,41 @@ unchanged by this — diff-scoping narrows WHICH of KISS's own findings can
 fail the commit; it never changes what KISS itself measures or how it is
 invoked per file.
 
+## `complexity-staged` follows pure moves: a moved file is judged against its pre-move path
+
+The staged comparison is INDEX against HEAD **at the same path**. A split or
+a rename stages content under its NEW path; HEAD holds no blob there, so the
+same-path lookup finds nothing and every function in the moved file reads as
+NEW — failing over-cap functions the move did not touch, against the gate's
+own rule ("exists in HEAD, is over a cap, and is unchanged → pass"). A crate
+partition cut exposed this on 2026-12-08: six functions moved byte-identical
+(R100/R099) into a child crate were flagged NEW at their child paths.
+
+The rule, implemented once in `scripts/check_complexity_staged.py`:
+
+* when git paired the staged path with a HEAD path as a rename
+  (`git diff --cached -M --name-status --diff-filter=R`, git's default
+  detection), the HEAD blob at the SOURCE path is the before side;
+* the unchanged/worse judgment then applies to it exactly as it applies to a
+  same-path file: an over-cap function whose metrics did not move passes; a
+  function that grew fails WORSE; a function absent under both paths fails
+  NEW;
+* a move too heavy for git to pair is NOT followed — every function in it is
+  judged as new code. Fail-closed: the pairing is git's, recomputed from the
+  staged diff on every run, and is never a list.
+
+This is not a waiver and not a baseline: nothing is written, no count is
+frozen, and the pairing is re-derived every run. It restores the gate's own
+contract across renames — "exists in HEAD" means exists under this path **or
+its rename source** — with the same metric-level meaning of "unchanged" the
+same-path comparison has always used.
+
+Proofs in `tests/test_check_complexity_staged.py`: a pure move of an over-cap
+function passes (positive); a new over-cap function added inside a moved file
+fails NEW, and a worsened function inside a moved file fails WORSE
+(adversarial); a staged file with no pairing still fails; and the rename map
+itself is asserted against a planted pair.
+
 ## Running the scanners
 
 Never run bare `kiss check` — it writes the self-calibrating `.kissconfig`.
