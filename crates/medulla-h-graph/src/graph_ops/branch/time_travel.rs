@@ -730,6 +730,8 @@ pub(super) async fn load_chain(target: &super::BranchTarget) -> Result<Vec<Chain
     Ok(entries)
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn resolve_chain(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,

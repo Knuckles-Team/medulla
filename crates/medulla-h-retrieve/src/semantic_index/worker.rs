@@ -121,6 +121,8 @@ async fn claim(
 
 /// Run `work` on the blocking pool for a lease that is the caller's own; a
 /// foreign lease is refused before any work runs.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn on_own_lease<T, F>(
     ctx: &SemanticIndexContext<'_>,
     lease: medulla_mutation_types::mutation_scope::MutationOutboxLease,
@@ -334,6 +336,8 @@ pub(super) fn build_and_store_state(
         .map_err(|error| format!("RETRIEVAL_STATE_INVALID: {error:?}"))
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn claim_sql_source(
     ctx: &SemanticIndexContext<'_>,
     intent: medulla_index_types::semantic_index::SemanticStageIntent,
@@ -393,6 +397,8 @@ async fn authorize_and_replay(
     }
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn authorize_replay(
     ctx: &SemanticIndexContext<'_>,
     lease: &medulla_mutation_types::mutation_scope::MutationOutboxLease,

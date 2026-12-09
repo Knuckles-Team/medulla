@@ -1,15 +1,12 @@
 //! Ontology-validated admission of extracted facts (MEDULLA-INGEST-WORKER-R921.2 to R921.4).
 #![cfg(all(feature = "blob", feature = "decide"))]
 
-#[path = "ontology_support/mod.rs"]
-mod ontology_support;
-
 use std::collections::BTreeMap;
 
+use crate::ontology_support::{admit, apply, fact, NS};
 use medulla_graph_core::graph::GraphCore;
 use medulla_h_ingest_repository::source_ingestion::facts::FactAdmission;
 use medulla_protocol_types::protocol::Method;
-use ontology_support::{admit, apply, fact, NS};
 
 /// Hold `turtle` in `core` as the already admitted data.
 fn hold(core: &GraphCore, turtle: &str) {

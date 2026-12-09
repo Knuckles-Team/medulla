@@ -3,9 +3,7 @@
 #[cfg(feature = "program-optimization")]
 pub(super) use medulla_modality::{Classification, OpaqueRef, PolicyEnvelope};
 #[cfg(feature = "program-optimization")]
-pub(super) use medulla_program::{
-    NativeCompiler, OptimizationRequest, ProgramModality, ProgramRevisionIdentity,
-};
+pub(super) use medulla_program::{NativeCompiler, OptimizationRequest, ProgramModality};
 
 pub(super) use medulla_isolation::isolation::AccessLevel;
 pub(super) use medulla_protocol_types::protocol::Method;

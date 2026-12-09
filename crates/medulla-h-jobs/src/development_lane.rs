@@ -25,6 +25,8 @@ pub struct HandleContext<'a> {
 }
 
 #[cfg(feature = "raft")]
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn enforce_leadership(ctx: &HandleContext<'_>) -> Result<(), Response> {
     let Some(routed) = ctx.routed_raft.as_ref() else {
         return Ok(());
@@ -62,6 +64,8 @@ struct PreparedOperation {
     _mutation_guard: medulla_server_api::routed_write_coalescer::GraphLockGuard,
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn prepare(ctx: &HandleContext<'_>) -> Result<PreparedOperation, Response> {
     #[cfg(feature = "raft")]
     enforce_leadership(ctx).await?;
@@ -81,6 +85,8 @@ async fn prepare(ctx: &HandleContext<'_>) -> Result<PreparedOperation, Response>
 }
 
 /// Handle the complete native development-lane surface.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(ctx: HandleContext<'_>, method: Method) -> Result<Response, Method> {
     let response = match method {
         Method::QueryDevelopmentLane { request } => query(&ctx, &request).await,

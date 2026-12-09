@@ -51,7 +51,10 @@ use {
 // R010.1) and must serve without `redb`; the durable-substrate ops stay
 // `redb`-gated and refuse by name otherwise — the same refusal the runtime
 // `as_redb` path returns when the process has no durable backend.
-#[allow(unused_variables)] // caller/attempt_nonce serve the redb-gated ops only
+#[allow(unused_variables)]
+// caller/attempt_nonce serve the redb-gated ops only
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -206,6 +209,8 @@ fn handle_catalog_list(
 }
 
 #[cfg(feature = "redb")]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_rebalance_plan(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -278,6 +283,8 @@ impl AdminSagaCall<'_> {
 }
 
 #[cfg(feature = "redb")]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_rebalance_execute(
     state: &Arc<RwLock<ServerState>>,
     call: AdminSagaCall<'_>,
@@ -319,6 +326,8 @@ async fn handle_rebalance_execute(
 }
 
 #[cfg(feature = "redb")]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_backup(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -468,6 +477,8 @@ async fn publish_backup_stage(
 }
 
 #[cfg(feature = "redb")]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_restore(
     call: AdminSagaCall<'_>,
     source: String,

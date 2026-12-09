@@ -40,7 +40,7 @@ fn checksum(big: bool, data: &[u8], seed: (u32, u32)) -> (u32, u32) {
         }
     };
     let (mut s0, mut s1) = seed;
-    for c in data.chunks_exact(8) {
+    for c in data.as_chunks::<8>().0 {
         s0 = s0.wrapping_add(word(&c[0..4])).wrapping_add(s1);
         s1 = s1.wrapping_add(word(&c[4..8])).wrapping_add(s0);
     }

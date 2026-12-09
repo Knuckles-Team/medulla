@@ -32,7 +32,9 @@ use medulla_sqlite_format::{ColumnDef as SqliteColumnDef, Reader, Value as Sqlit
 use medulla_table_store::{tables::TableStore, tables::TableTxn, tables::TxnOp};
 use medulla_tables::{schema::Cell, schema::Column, schema::ColumnType, schema::TableSchema};
 use serde_json::Value as JsonValue;
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::path::Path;
+use std::path::PathBuf;
 
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::protocol::Method;
@@ -150,6 +152,8 @@ async fn tenant_persist_dir(
 /// immediately visible/joinable to every other tenant member with a grant on it
 /// — and import registers ownership of each table it creates, so a subsequent
 /// non-admin `GRANT`/`REVOKE` on it works.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     req_id: u64,
@@ -195,6 +199,8 @@ fn admit_sqlite_file_method(
 /// import and export before they build their owned blocking job, or the final
 /// `Response::err` outcome when the persist dir isn't configured (same error
 /// [`tenant_persist_dir`] itself reports).
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn resolve_transfer_context(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     req_id: u64,

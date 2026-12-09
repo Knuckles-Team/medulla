@@ -35,7 +35,7 @@
 use medulla_reasoner::owl::{DerivationBudget, StepMeter};
 use medulla_types::proof::{CheckTarget, ProofVerdict};
 
-use crate::lean_adapter::{theorem_digest, toolchain_version_digest};
+use crate::lean_adapter::toolchain_version_digest;
 use crate::port::{
     CheckFailure, CheckRequest, ConnectorRefusal, ProofCheck, ProverBackend, ProverRefusal,
 };
@@ -218,7 +218,7 @@ pub fn verify_proof_payloads(
         .check_batch(&requests)
         .into_iter()
         .zip(payloads)
-        .map(|(result, payload)| verify_payload(&payload, result))
+        .map(|(result, payload)| verify_payload(payload, result))
         .collect()
 }
 
@@ -276,6 +276,7 @@ fn verify_payload(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lean_adapter::theorem_digest;
     use crate::port::{CheckFailure, ProverRefusalCode};
     use medulla_types::proof::{ProofReceipt, ProofVerdict};
     use std::sync::atomic::{AtomicUsize, Ordering};

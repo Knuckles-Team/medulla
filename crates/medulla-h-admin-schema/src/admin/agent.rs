@@ -47,6 +47,8 @@ pub fn bind_agent_library_draft(
 }
 
 #[cfg(feature = "redb")]
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn ensure_agent_library(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,

@@ -111,6 +111,11 @@ pub async fn run_unified_overlaid_staged_series(
 }
 
 #[cfg(feature = "query")]
+// The unified-overlaid query entry carries the full request context (txn, plan,
+// latency class, read authority, caller) plus the cfg-gated RLS layer; splitting
+// the parameter bundle would ripple every call site — precedent: try_handle_gateway's
+// own too_many_arguments allow in medulla-h-graph-gateway.
+#[allow(clippy::too_many_arguments)]
 pub async fn run_unified_overlaid<M>(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,

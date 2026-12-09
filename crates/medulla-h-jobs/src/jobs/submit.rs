@@ -2,7 +2,6 @@
 
 use super::prelude_jobs::*;
 use super::prelude_server::*;
-use super::prelude_std::*;
 use super::*;
 
 /// Maximum distinct items supported by the rule-enumeration mask width.
@@ -272,6 +271,8 @@ pub(super) async fn handle_resume_op(
 /// is running. Clustered mode disables automatic per-replica workers: every
 /// scheduler transition there must arrive as an authenticated Worker*
 /// command and cross Raft.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn resolve_job_store(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -300,6 +301,8 @@ pub(super) async fn resolve_job_store(
 }
 /// Resolve the target graph's `GraphCore` for a `Submit`, checking Read
 /// access (the RLS boundary for anything the job might later read).
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn resolve_submit_graph_core(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,

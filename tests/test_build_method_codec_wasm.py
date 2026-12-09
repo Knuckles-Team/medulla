@@ -199,6 +199,7 @@ def test_write_refuses_invalid_module_without_changing_files(codec, codec_repo):
 
 # spec: MEDULLA-CONTRACT-R006
 @pytest.mark.spec("MEDULLA-CONTRACT-R006")
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.2")
 def test_check_compares_two_builds_and_budget(codec, codec_repo, monkeypatch, capsys):
     root, _ = codec_repo
     monkeypatch.setattr(codec, "ROOT", root)

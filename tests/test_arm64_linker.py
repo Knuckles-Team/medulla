@@ -5,13 +5,26 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import tomllib
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / "scripts/configure_arm64_linker.sh"
+# MEDULLA-CONTRACT-R077.1: the fixture rustc reports the tracked pin, derived
+# from rust-toolchain.toml, so the preflight's reviewed literal cannot drift.
+TRACKED_CHANNEL = tomllib.loads((ROOT / "rust-toolchain.toml").read_text())[
+    "toolchain"
+]["channel"]
 
 
-def fixture_tools(tmp_path: Path, *, version: str = "LLD 22.1.2") -> Path:
+def fixture_tools(
+    tmp_path: Path,
+    *,
+    # MEDULLA-CONTRACT-R077.1: mirrors the reviewed LLD literal in the
+    # preflight script; the probe workflow re-reviews it against the
+    # bundled toolchain on every run.
+    version: str = "LLD 23.1.5",
+) -> Path:
     tools = tmp_path / "bin"
     tools.mkdir()
     shim = tmp_path / "lib/rustlib/aarch64-unknown-linux-gnu/bin/gcc-ld"
@@ -20,7 +33,7 @@ def fixture_tools(tmp_path: Path, *, version: str = "LLD 22.1.2") -> Path:
         tools / "uname": "echo aarch64",
         tools / "rustc": (
             f'case "$*" in "--print sysroot") echo "{tmp_path}";;'
-            ' *) echo "rustc 1.96.0";; esac'
+            f' *) echo "rustc {TRACKED_CHANNEL}";; esac'
         ),
         tools / "cc": f'echo "{version}"',
         tools / "ld": "echo 'GNU ld fixture'",
@@ -53,6 +66,7 @@ def invoke(tools: Path, flags: str, target: str = "aarch64-unknown-linux-gnu"):
     )
 
 
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.1")
 def test_preserves_encoded_flags_and_selects_container_shim(tmp_path):
     tools = fixture_tools(tmp_path)
     original = "--remap-path-prefix=/source with spaces=/build/source\x1f-Cdebuginfo=0"

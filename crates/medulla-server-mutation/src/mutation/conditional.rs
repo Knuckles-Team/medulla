@@ -418,6 +418,8 @@ pub(super) async fn commit_conditional_replay_check(
     feature = "graphql",
     feature = "rdf"
 ))]
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn commit_conditional_stage_and_diff<F, Fut>(
     ctx: &MutationCtx<'_>,
     persistence: &Arc<dyn PersistenceBackend>,
