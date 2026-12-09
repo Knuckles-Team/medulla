@@ -1300,14 +1300,7 @@ Pre-untangled design, one line per answer.
 
 Order: R733, then R734 and R735 in parallel.
 
-## Cross-repo seams
-
-- `ARBORA-OPS-R006` serves the methods of this spec as operations, with `ARBORA-OPS-R883` binding new methods and `ARBORA-OPS-R857` serving the SPARQL endpoint. Provider rows: `MEDULLA-FEDERATED-QUERY-R650.3`, `MEDULLA-FEDERATED-QUERY-R707`. Contract: [contracts/arbora-served-operations.md](contracts/arbora-served-operations.md).
-- `SCION-SOURCE-INGEST-R004.7` executes approved source queries through the registered SDK adapter. Provider row: `MEDULLA-FEDERATED-QUERY-R085`. Contract: [contracts/approved-source-query.md](contracts/approved-source-query.md).
-- `SCION-CONNECTOR-CONTROL-R069` supplies transports and contract terms for operation-bound sources. Provider row: `MEDULLA-FEDERATED-QUERY-R073`. Contract: [contracts/connector-source-transport.md](contracts/connector-source-transport.md).
-- `MERISTEM-HARNESS-CYCLE-R079` applies each retrieval verdict and runs the next round. Provider row: `MEDULLA-FEDERATED-QUERY-R081`. Contract: [contracts/retrieval-verdict-consumer.md](contracts/retrieval-verdict-consumer.md).
-
-## Amendments
+### Amendments
 
 ### 2026-11-20
 
@@ -1320,7 +1313,7 @@ Order: R733, then R734 and R735 in parallel.
 - `MEDULLA-FEDERATED-QUERY-R077.6.5` is specified to main. Reason: `rank_columns` returns rows, so the receipt is a field of each row and reaches the response as relation columns.
 - `MEDULLA-FEDERATED-QUERY-R085.2`, `R085.3`, `R085.5` and `R085.6` are specified to main. Reason: issue needs the native durable write and verify is an owner-scoped read, so issue rides the native work-item route through an admission handler that holds `ServerState`, and verify rides the foreign-source handler; both methods carry the source-approval receipt that `verify_registered_for` needs. The lease grant holds identity and digests, not SQL or parameter values, because lease reads serve grants to `lease:read` holders. `R085.1`, `R085.7` and `R085.8` caller chains follow, and `R085.7` gains its wire codes.
 
-## Graph media types, guided retrieval, shape policies and builtins (R740, R741, R706.8 to R706.12, R742)
+### Graph media types, guided retrieval, shape policies and builtins (R740, R741, R706.8 to R706.12, R742)
 
 Call paths. Each row names its entry point, the functions on the path and the attach point.
 
@@ -1335,7 +1328,7 @@ Reuse inventory. R740 reuses `medulla_rdf::mapping` parsers and serializers, `js
 
 Decisions. A graph store write that holds quads must name the target graph or the default graph, because one request writes one graph. A shape policy has two effects, `filter` and `refuse`, because a hidden row and a refused request are different answers for a caller.
 
-## Graph visualization reads (R743, R744)
+### Graph visualization reads (R743, R744)
 
 Call paths. Each row names its entry point, the functions on the path and the attach point.
 
@@ -1348,3 +1341,10 @@ Call paths. Each row names its entry point, the functions on the path and the at
 Reuse inventory. R743 reuses `MAX_BATCH_IDS`, the row-visible projection and `topology_snapshot`; no second visibility check, kernel or request type exists. R744 reuses the existing result types.
 
 Decisions. `node_ids` absent means the whole visible graph and `Some([])` means nothing, because an empty list that silently widened to everything would turn a filtered view into a full read. The scope reports `requested` and `in_scope` only, because the pair is the same for a hidden id and an unknown id.
+
+## Cross-repo seams
+
+- `ARBORA-OPS-R006` serves the methods of this spec as operations, with `ARBORA-OPS-R883` binding new methods and `ARBORA-OPS-R857` serving the SPARQL endpoint. Provider rows: `MEDULLA-FEDERATED-QUERY-R650.3`, `MEDULLA-FEDERATED-QUERY-R707`. Contract: [contracts/arbora-served-operations.md](contracts/arbora-served-operations.md).
+- `SCION-SOURCE-INGEST-R004.7` executes approved source queries through the registered SDK adapter. Provider row: `MEDULLA-FEDERATED-QUERY-R085`. Contract: [contracts/approved-source-query.md](contracts/approved-source-query.md).
+- `SCION-CONNECTOR-CONTROL-R069` supplies transports and contract terms for operation-bound sources. Provider row: `MEDULLA-FEDERATED-QUERY-R073`. Contract: [contracts/connector-source-transport.md](contracts/connector-source-transport.md).
+- `MERISTEM-HARNESS-CYCLE-R079` applies each retrieval verdict and runs the next round. Provider row: `MEDULLA-FEDERATED-QUERY-R081`. Contract: [contracts/retrieval-verdict-consumer.md](contracts/retrieval-verdict-consumer.md).

@@ -159,20 +159,7 @@ Pre-untangled design, one line per answer.
 
 Order: after R811.5 and the three machine rows named in the dependency list.
 
-## Cross-repo seams
-
-- Run-trace metric reads: `MEDULLA-ORCH-VOCAB-R010.1` provides, `ARBORA-OPS-R021.4.4` consumes. Contract: [arbora-run-metrics.md](contracts/arbora-run-metrics.md).
-- Evolution proposal metrics: `MEDULLA-ORCH-VOCAB-R010.100` provides the UQL statement `evolution_trace_metrics`, `ARBORA-OPS-R059` consumes it through the engine client `uql`; `MERISTEM-HARNESS-CYCLE-R064` writes the `EvolutionProgress` node it reads.
-- Run-trace producers: `MEDULLA-ORCH-VOCAB-R013.2` and `MEDULLA-ORCH-VOCAB-R009.18.2` provide, `MERISTEM-HARNESS-CYCLE-R072` and `MERISTEM-HARNESS-CYCLE-R071` consume. Contract: [meristem-run-trace-producer.md](contracts/meristem-run-trace-producer.md).
-- Harness session index: `MEDULLA-ORCH-VOCAB-R009.101.1` provides, `SCION-SOURCE-INGEST-R013` consumes. Contract: [scion-harness-session-ingest.md](contracts/scion-harness-session-ingest.md).
-- Policy activation: `MEDULLA-ORCH-VOCAB-R806` provides, `ARBORA-OPS-R050.2` consumes. Contract: [arbora-policy-activation.md](contracts/arbora-policy-activation.md).
-- Organization runtime and teams: `MEDULLA-ORCH-VOCAB-R750.751` provides, `MERISTEM-HARNESS-CYCLE-R074` consumes. Contract: [meristem-org-runtime.md](contracts/meristem-org-runtime.md).
-
-### Explicit state machines
-
-Organization constitution Article XXXI requires a closed set of states, one transition function and a typed refusal for each machine. Rows `MEDULLA-ORCH-VOCAB-R811`, `MEDULLA-ORCH-VOCAB-R812`, `MEDULLA-ORCH-VOCAB-R813` apply it here. Each machine returns `TransitionRefused` (MEDULLA-ORCH-VOCAB-R811.4), stores its state in one field, and is described in `crates/medulla-core/ontology/state-machines-v1.ttl` with classes that roll up to the core state-machine classes. The change is a hard cutover: the old literals, flags and inferred states are deleted in the same release.
-
-## Amendments
+### Amendments
 
 ### 2026-11-20: build-lane gaps resolved
 
@@ -222,3 +209,16 @@ Resolved rows:
 - `MEDULLA-ORCH-VOCAB-R814`, `MEDULLA-ORCH-VOCAB-R805`: a turn is a committed run; timings ride `RunCompletionInput.timings`, so there is no `DecisionLog` entry and no orphan refusal; the session read assigns turn indexes by commit sequence.
 - `MEDULLA-ORCH-VOCAB-R014.6`: `:dmnTable` and `:dmnDecision` are declared as the importer writes them; hit policy, aggregation and requires-decision cycle are shapes; entry counts are refused at `parse_dmn` (`RuleEntriesMismatch`).
 - `MEDULLA-ORCH-VOCAB-R801.7`: versions and adoptions are written with no supersession; `PointerRef::Champion` (MEDULLA-DECISION-ENGINE-R805.3) makes one current; the pointer history is the provenance; R801.1, R801.5 and R801.6 follow the cutover.
+
+## Cross-repo seams
+
+- Run-trace metric reads: `MEDULLA-ORCH-VOCAB-R010.1` provides, `ARBORA-OPS-R021.4.4` consumes. Contract: [arbora-run-metrics.md](contracts/arbora-run-metrics.md).
+- Evolution proposal metrics: `MEDULLA-ORCH-VOCAB-R010.100` provides the UQL statement `evolution_trace_metrics`, `ARBORA-OPS-R059` consumes it through the engine client `uql`; `MERISTEM-HARNESS-CYCLE-R064` writes the `EvolutionProgress` node it reads.
+- Run-trace producers: `MEDULLA-ORCH-VOCAB-R013.2` and `MEDULLA-ORCH-VOCAB-R009.18.2` provide, `MERISTEM-HARNESS-CYCLE-R072` and `MERISTEM-HARNESS-CYCLE-R071` consume. Contract: [meristem-run-trace-producer.md](contracts/meristem-run-trace-producer.md).
+- Harness session index: `MEDULLA-ORCH-VOCAB-R009.101.1` provides, `SCION-SOURCE-INGEST-R013` consumes. Contract: [scion-harness-session-ingest.md](contracts/scion-harness-session-ingest.md).
+- Policy activation: `MEDULLA-ORCH-VOCAB-R806` provides, `ARBORA-OPS-R050.2` consumes. Contract: [arbora-policy-activation.md](contracts/arbora-policy-activation.md).
+- Organization runtime and teams: `MEDULLA-ORCH-VOCAB-R750.751` provides, `MERISTEM-HARNESS-CYCLE-R074` consumes. Contract: [meristem-org-runtime.md](contracts/meristem-org-runtime.md).
+
+### Explicit state machines
+
+Organization constitution Article XXXI requires a closed set of states, one transition function and a typed refusal for each machine. Rows `MEDULLA-ORCH-VOCAB-R811`, `MEDULLA-ORCH-VOCAB-R812`, `MEDULLA-ORCH-VOCAB-R813` apply it here. Each machine returns `TransitionRefused` (MEDULLA-ORCH-VOCAB-R811.4), stores its state in one field, and is described in `crates/medulla-core/ontology/state-machines-v1.ttl` with classes that roll up to the core state-machine classes. The change is a hard cutover: the old literals, flags and inferred states are deleted in the same release.
