@@ -298,13 +298,13 @@ reviewed_on = "2026-09-25"
 reason = """FederationBudget combines query limits with field-wise minimum to prevent budget widening. Elasticity resource totals use saturating addition to accumulate measured usage. The struct-field repetition is similar, but the arithmetic and safety invariants are opposite."""
 
 [[pair]]
-left_file = "crates/medulla-federation/src/federation_opt/stats.rs"
+left_file = "crates/medulla-federation-engine/src/federation_opt/stats.rs"
 left_name = "store"
 left_digest = "sha256:397e699316acf74fdff85fea47e44e939b664cb51878dc20b0e6272d352ffc07"
 right_file = "crates/medulla-server-auth/src/sql_tables.rs"
 right_name = "registry"
 right_digest = "sha256:b74d790c61fd077c40aa83d646bd944bde78e7f813ffaae08cc9f85d8120a57d"
-reviewed_on = "2026-09-25"
+reviewed_on = "2026-12-08"
 reason = """The optimizer stores source statistics keyed by fingerprint under an RwLock. The server stores SQL tables by name under a Mutex. Their process-local OnceLock initialization pattern is common Rust scaffolding, while the state owners and concurrency policies differ."""
 
 [[pair]]
