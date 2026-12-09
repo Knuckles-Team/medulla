@@ -1,0 +1,33 @@
+# medulla-rdf-geosparql — the OGC GeoSPARQL baseline split out of medulla-rdf (CONCEPT:MEDULLA-261).
+#
+# Sits BELOW medulla-rdf in the DAG: medulla-rdf's SPARQL evaluator calls the `geof:` functions
+# here under its own `geosparql` feature. This crate names no RDF or SPARQL type: it works on
+# WKT lexical forms and the pure-Rust `medulla-geo` kernel, so the origin depends on it.
+[package]
+name = "medulla-rdf-geosparql"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: GeoSPARQL geof: spatial functions and the per-graph spatial index, split from medulla-rdf"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_rdf_geosparql"
+
+[features]
+default = []
+# ModalityContract retrofit (CONCEPT:E4) for the geometry kernel; forwarded from medulla-rdf's `contract`.
+contract = ["medulla-geo/contract"]
+
+[dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
+# GeoSPARQL geometry kernel (geometry model + WKT codec + planar/geodesic predicates + algebra).
+medulla-geo = { path = "../medulla-geo" }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

@@ -12,7 +12,7 @@
 //! `latency_p99_ns_baseline.geosparql_within` (null until the nightly lane records
 //! one) may be exceeded by at most 10 percent. A breach exits non-zero: a nightly
 //! failure, never a pull request gate. The library-level kernels stay covered by
-//! `crates/medulla-rdf/tests/geosparql.rs`.
+//! `crates/medulla-rdf-geosparql/tests/geosparql.rs`.
 //!
 //! Run: `cargo bench -p medulla-server --features sparql-http,geosparql,redb,test-support --bench geosparql`.
 // spec: MEDULLA-FEDERATED-QUERY-R709.6

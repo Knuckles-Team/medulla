@@ -10024,7 +10024,6 @@ dependencies = [
  "medulla-decision-types",
  "medulla-direct-state",
  "medulla-finance-types",
- "medulla-geo",
  "medulla-graph-core",
  "medulla-h-ingest",
  "medulla-h-ingest-transcript",
@@ -10046,6 +10045,7 @@ dependencies = [
  "medulla-raft",
  "medulla-raft-membership",
  "medulla-raft-xshard",
+ "medulla-rdf-geosparql",
  "medulla-reasoner",
  "medulla-resource",
  "medulla-result-types",
@@ -10075,6 +10075,15 @@ dependencies = [
  "sha1 0.10.7",
  "sha2 0.10.9",
  "spargebra",
+]
+
+[[package]]
+name = "medulla-rdf-geosparql"
+version = "0.1.0"
+dependencies = [
+ "medulla-geo",
+ "medulla-types-contract",
+ "medulla-workspace-hack",
 ]
 
 [[package]]

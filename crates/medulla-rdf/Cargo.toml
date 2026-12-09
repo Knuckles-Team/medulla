@@ -62,9 +62,9 @@ json-ld = ["rdf", "dep:oxjsonld", "oxjsonld/rdf-12"]
 # parsing, and the core `geof:` spatial FILTER functions (sfWithin/sfIntersects/
 # sfContains/sfEquals/distance/buffer) lowered onto the pure-Rust `medulla-geo` leaf crate
 # (geometry + WKT + planar/geodesic predicates — NO GEOS/PROJ/C dep, the Pi contract).
-# Implies `sparql` and pulls `medulla-geo` (REUSE — adds NO external dep). OUT of `pi` (spatial
+# Implies `sparql` and pulls `medulla-rdf-geosparql` (REUSE — adds NO external dep). OUT of `pi` (spatial
 # is not a Pi requirement); folded into node/full at the aggregate-feature layer.
-geosparql = ["sparql", "dep:medulla-geo"]
+geosparql = ["sparql", "dep:medulla-rdf-geosparql"]
 # ModalityContract retrofit (CONCEPT:E4): `impl ModalityContract for
 # owl::ProofNode` + the `modality_conformance_tests!` battery — the reference
 # non-trivial `provenance()` (maps `owl::Justification` losslessly). OFF by
@@ -74,15 +74,14 @@ geosparql = ["sparql", "dep:medulla-geo"]
 # retrofit) `tests/icv_enforce_eg300.rs` is an unconditional integration test that
 # needs `sparql`'s `update`/`sparql` modules to build at all, so `cargo test -p
 # medulla-rdf --features contract` needs it too to build the crate's full test set.
-contract = ["dep:medulla-modality", "owl", "sparql", "medulla-core/contract", "medulla-geo?/contract", "medulla-graph-core/contract"]
+contract = ["dep:medulla-modality", "owl", "sparql", "medulla-core/contract", "medulla-rdf-geosparql?/contract", "medulla-graph-core/contract"]
 [dependencies]
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-core = { path = "../medulla-core" }
-# GeoSPARQL geometry kernel (feature `geosparql`, CONCEPT:MEDULLA-261). The pure-Rust medulla-geo
-# leaf crate (geometry model + WKT codec + planar/geodesic predicates + algebra) — REUSED,
-# adds NO external dep (only serde, already workspace-wide). Optional so a non-geosparql
+# GeoSPARQL functions and spatial index (feature `geosparql`, CONCEPT:MEDULLA-261), over the pure-Rust
+# medulla-geo leaf crate — REUSED, adds NO external dep. Optional so a non-geosparql
 # build (incl. `pi`) links NONE of it.
-medulla-geo = { path = "../medulla-geo", optional = true }
+medulla-rdf-geosparql = { path = "../medulla-rdf-geosparql", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rmp-serde = "1.3"
@@ -159,8 +158,6 @@ medulla-protocol-types = { path = "../medulla-protocol-types", features = ["stat
 medulla-query-types = { path = "../medulla-query-types", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
-# GeoSPARQL kernel parity test (MEDULLA-FEDERATED-QUERY-R709.2).
-medulla-geo = { path = "../medulla-geo" }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
 medulla-identity-types = { path = "../medulla-identity-types", features = ["test-support"] }

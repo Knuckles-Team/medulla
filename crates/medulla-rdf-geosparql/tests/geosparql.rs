@@ -1,8 +1,7 @@
 //! GeoSPARQL query functions (MEDULLA-FEDERATED-QUERY-R709.1, R709.2).
-#![cfg(feature = "geosparql")]
 
 use medulla_geo::{parse_wkt, predicates, Geometry};
-use medulla_rdf::geosparql::{
+use medulla_rdf_geosparql::geosparql::{
     eval_buffer, eval_distance, eval_envelope, eval_relation, is_registered_function,
     GEOF_FUNCTIONS,
 };
@@ -93,7 +92,7 @@ fn topology_matches_kernel() {
 // spec: MEDULLA-FEDERATED-QUERY-R709.7
 #[test]
 fn indexed_and_scanned_results_are_equal() {
-    use medulla_rdf::spatial_index::{eval_relation_over, SpatialIndex, TermId};
+    use medulla_rdf_geosparql::spatial_index::{eval_relation_over, SpatialIndex, TermId};
     use std::collections::BTreeMap;
 
     let mut seed = 0x2545_f491_4f6c_dd1du64;

@@ -2759,3 +2759,27 @@ def test_medulla_h_decide_families_split_is_within_budget() -> None:
     for rel in ("family/mod.rs", "family/kernel.rs", "family/support.rs"):
         assert (origin / "src" / "decide" / rel).exists(), rel
     assert "read_task_context" not in (origin / "src" / "decide.rs").read_text()
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_rdf_geosparql_split_is_within_budget() -> None:
+    """The GeoSPARQL functions and the spatial index moved out of medulla-rdf into
+    medulla-rdf-geosparql (BELOW: medulla-rdf depends on it). Both sides are within
+    budget, the child names no origin item, and the old paths are gone."""
+    new = REPO / "crates" / "medulla-rdf-geosparql"
+    origin = REPO / "crates" / "medulla-rdf"
+    for crate in ("medulla-rdf", "medulla-rdf-geosparql"):
+        lines = _rust_lines(crate)
+        assert 0 < lines <= 14_500, f"{crate} holds {lines} lines"
+    new_manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    assert "medulla-rdf" not in new_manifest["dependencies"], "no edge lower to upper"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-rdf-geosparql" in origin_manifest["dependencies"]
+    for source in new.rglob("*.rs"):
+        assert "medulla_rdf::" not in source.read_text(), source
+    for rel in ("src/geosparql.rs", "src/spatial_index.rs", "tests/geosparql.rs"):
+        assert (new / rel).exists(), rel
+        assert not (origin / rel).exists(), rel
+    assert "pub mod geosparql;" not in (origin / "src" / "lib.rs").read_text()
+    assert '"crates/medulla-rdf-geosparql"' in (REPO / "Cargo.toml").read_text()
+    assert '"medulla-rdf-geosparql",' in (REPO / "pyproject.toml").read_text()

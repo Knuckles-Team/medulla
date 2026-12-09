@@ -78,14 +78,3 @@ mod contract;
 /// routing through the `GraphStore` trait. Behind `sparql` (needs spargebra's Update).
 #[cfg(feature = "sparql")]
 pub mod update;
-
-/// OGC GeoSPARQL baseline (CONCEPT:MEDULLA-KG.ontology.concept-10): the `geo:`/`geof:` vocabulary, `geo:wktLiteral`
-/// parsing, and the core `geof:` spatial FILTER functions lowered onto the pure-Rust
-/// `medulla-geo` crate. Behind `geosparql` (implies `sparql` + pulls `medulla-geo`); OUT of `pi`.
-#[cfg(feature = "geosparql")]
-pub mod geosparql;
-
-/// Per-graph R-tree over the bounding boxes of a graph's `geo:wktLiteral` objects, maintained
-/// on write and consulted by the spatial functions (MEDULLA-FEDERATED-QUERY-R709.7).
-#[cfg(feature = "geosparql")]
-pub mod spatial_index;

@@ -207,7 +207,11 @@ pub(super) fn eval_bool_function(
         // to `Function::Custom(<geof-ns>…)`; we evaluate the two operands to their WKT
         // lexical forms and lower the relation onto medulla-geo's DE-9IM predicates.
         #[cfg(feature = "geosparql")]
-        F::Custom(iri) if iri.as_str().starts_with(crate::geosparql::GEOF_NS) => {
+        F::Custom(iri)
+            if iri
+                .as_str()
+                .starts_with(medulla_rdf_geosparql::geosparql::GEOF_NS) =>
+        {
             eval_bool_geof(ctx, iri.as_str(), args, sol)
         }
         _ => {
@@ -267,10 +271,10 @@ pub(super) fn eval_bool_geof(
     args: &[Expression],
     sol: &Solution,
 ) -> Option<bool> {
-    let local = &iri[crate::geosparql::GEOF_NS.len()..];
+    let local = &iri[medulla_rdf_geosparql::geosparql::GEOF_NS.len()..];
     let a = expr_str(ctx, args.first()?, sol)?;
     let b = expr_str(ctx, args.get(1)?, sol)?;
-    match crate::geosparql::eval_relation_checked(local, &a, &b) {
+    match medulla_rdf_geosparql::geosparql::eval_relation_checked(local, &a, &b) {
         Ok(verdict) => verdict,
         Err(refusal) => {
             ctx.refuse(refusal.to_coded());
@@ -348,7 +352,11 @@ pub(super) fn eval_str_function(
         // numeric literal; `geof:buffer(g,radius,units)` → a WKT lexical (a wktLiteral).
         // A boolean `geof:sf*` used in a value context renders as "true"/"false".
         #[cfg(feature = "geosparql")]
-        F::Custom(iri) if iri.as_str().starts_with(crate::geosparql::GEOF_NS) => {
+        F::Custom(iri)
+            if iri
+                .as_str()
+                .starts_with(medulla_rdf_geosparql::geosparql::GEOF_NS) =>
+        {
             eval_str_geof(ctx, f, iri.as_str(), args, sol)
         }
         _ => None,
@@ -713,15 +721,13 @@ pub(super) fn eval_str_geof(
     args: &[Expression],
     sol: &Solution,
 ) -> Option<Binding> {
-    let local = &iri[crate::geosparql::GEOF_NS.len()..];
+    let local = &iri[medulla_rdf_geosparql::geosparql::GEOF_NS.len()..];
     match local {
         "distance" => eval_str_geof_distance(ctx, args, sol),
         "buffer" => eval_str_geof_buffer(ctx, args, sol),
-        "envelope" => Some(wkt_literal(crate::geosparql::eval_envelope(&expr_str(
-            ctx,
-            args.first()?,
-            sol,
-        )?)?)),
+        "envelope" => Some(wkt_literal(
+            medulla_rdf_geosparql::geosparql::eval_envelope(&expr_str(ctx, args.first()?, sol)?)?,
+        )),
         _ => Some(Binding::boolean(eval_bool_function(ctx, f, args, sol)?)),
     }
 }
@@ -744,9 +750,9 @@ pub(super) fn eval_str_geof_distance(
         .get(2)
         .and_then(|u| expr_str(ctx, u, sol))
         .unwrap_or_default();
-    Some(Binding::double(crate::geosparql::eval_distance(
-        &a, &b, &units,
-    )?))
+    Some(Binding::double(
+        medulla_rdf_geosparql::geosparql::eval_distance(&a, &b, &units)?,
+    ))
 }
 
 #[cfg(feature = "geosparql")]
@@ -761,7 +767,7 @@ pub(super) fn eval_str_geof_buffer(
         .get(2)
         .and_then(|u| expr_str(ctx, u, sol))
         .unwrap_or_default();
-    Some(wkt_literal(crate::geosparql::eval_buffer(
+    Some(wkt_literal(medulla_rdf_geosparql::geosparql::eval_buffer(
         &g, radius, &units,
     )?))
 }
