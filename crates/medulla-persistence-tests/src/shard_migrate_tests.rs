@@ -2,16 +2,16 @@
 
 use medulla_persistence::redb_backend::RedbBackend;
 #[allow(unused_imports)]
-use medulla_persistence::redb_backend::{shard_index, RAFT_META};
+use medulla_persistence_shardops::shard_layout::{shard_index, RAFT_META};
 #[cfg(feature = "security")]
 #[allow(unused_imports)]
-use medulla_persistence::redb_backend::{ENCRYPTION_CANARY, ENCRYPTION_KEY_BINDING_KEY};
+use medulla_persistence_shardops::shard_layout::{ENCRYPTION_CANARY, ENCRYPTION_KEY_BINDING_KEY};
 #[allow(unused_imports)]
-use medulla_persistence::shard_migrate::inplace::migrate_in_place;
+use medulla_persistence_shardops::shard_migrate::inplace::migrate_in_place;
 #[allow(unused_imports)]
-use medulla_persistence::shard_migrate::payload::GraphShardPayloadTransfer;
+use medulla_persistence_shardops::shard_migrate::payload::GraphShardPayloadTransfer;
 #[allow(unused_imports)]
-use medulla_persistence::shard_migrate::*;
+use medulla_persistence_shardops::shard_migrate::*;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::api::persistence::PersistenceBackend;

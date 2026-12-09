@@ -4,6 +4,8 @@ use super::readiness::{file_sha256, ReadyMigration, ReadyTarget};
 use super::MigrationFault;
 use std::path::Path;
 
+/// Preflight the ready destination tree against its marker, then install it over `base`,
+/// resumably: a crash at any point leaves a state the next run completes.
 pub fn swap_ready_shards(
     base: &Path,
     tmp: &Path,

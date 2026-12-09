@@ -1,4 +1,4 @@
-//! medulla-persistence-ops: Backup, cold offload, online reshard, shard migration and store upgrade.
+//! medulla-persistence-ops: cold-tier offload, storage scrub and store upgrade.
 //!
 //! Layer F6 (MEDULLA-CONTRACT-R056.11); it may depend only
 //! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: durable-graph-kernel (operations).

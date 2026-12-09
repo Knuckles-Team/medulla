@@ -67,10 +67,10 @@ reviewed_on = "2026-09-10"
 reason = """Base64 alphabet decoders that differ in their final two symbols: URL-safe (-, _) versus standard (+, /), feeding a strict and a lenient decoder respectively. A shared helper would have to live in a crate both can reach; the root crate depends on medulla-graphql only optionally behind the graphql feature, so sharing would force medulla-graphql and its dependencies into every redb-only build and break the documented Pi-tier build weight."""
 
 [[pair]]
-left_file = "crates/medulla-persistence/src/online_reshard.rs"
+left_file = "crates/medulla-persistence-shardops/src/online_reshard.rs"
 left_name = "clear_resource_rows"
 left_digest = "sha256:1a0509df966d2ca7f7a7acb55afc3eb002e5364bfb4189bcc530e217fb324681"
-right_file = "crates/medulla-persistence/src/online_reshard.rs"
+right_file = "crates/medulla-persistence-shardops/src/online_reshard.rs"
 right_name = "import_development_lane_rows"
 right_digest = "sha256:84862808b66b456b235c9b2bd6b5ce95ade22b877f8e3d42814a4955a67dc357"
 reviewed_on = "2026-09-10"

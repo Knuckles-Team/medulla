@@ -106,7 +106,7 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla-encryption-canary",
     ),
     (
-        "crates/medulla-persistence/src/shard_migrate/readiness.rs",
+        "crates/medulla-persistence-shardops/src/shard_migrate/readiness.rs",
         "eg-shard-migration-v2",
         "medulla-shard-migration-v2",
     ),

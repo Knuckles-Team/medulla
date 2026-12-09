@@ -217,7 +217,7 @@ impl RedbBackend {
         if !flag && !catalog_exists {
             return self; // DEFAULT: pure MEDULLA-026, no catalog, no behavior change.
         }
-        match crate::tenant_catalog::TenantCatalog::open(persist_dir) {
+        match medulla_persistence_shardops::tenant_catalog::TenantCatalog::open(persist_dir) {
             Ok(cat) => {
                 if cat.is_empty() {
                     tracing::info!(

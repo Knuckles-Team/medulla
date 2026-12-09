@@ -1,15 +1,15 @@
 //! Readiness admission and interrupted in-place swap recovery proofs.
 
 use super::*;
-use medulla_persistence::shard_migrate::inplace::{
+use medulla_persistence_shardops::shard_migrate::inplace::{
     migrate_in_place_after_graph_for_test, migrate_in_place_after_install_for_test,
     migrate_in_place_after_old_move_for_test, migrate_in_place_before_swap_for_test,
 };
-use medulla_persistence::shard_migrate::readiness::{
+use medulla_persistence_shardops::shard_migrate::readiness::{
     file_sha256, parse_ready_marker, write_ready_marker, IN_PLACE_READY_MARKER,
     READY_MARKER_VERSION,
 };
-use medulla_persistence::shard_migrate::swap::swap_ready_shards;
+use medulla_persistence_shardops::shard_migrate::swap::swap_ready_shards;
 
 /// CONCEPT:MEDULLA-KG.sharding.atomic-shard-swap — the in-place migration swaps shard files atomically and leaves the
 /// old files aside; reopening picks up the new K.
@@ -463,7 +463,7 @@ async fn copied_bundle_restores_by_content() {
         .collect();
 
     let restored = root.join("restored");
-    let report = medulla_persistence::backup::restore_bundle(&copied, &restored, 2, None)
+    let report = medulla_persistence_shardops::backup::restore_bundle(&copied, &restored, 2, None)
         .expect("a copied bundle restores");
     assert_eq!(report.restored_shards, 2);
 
@@ -509,7 +509,7 @@ async fn one_changed_byte_refuses_and_leaves_destination_empty() {
     std::fs::write(&shard, bytes).unwrap();
 
     let restored = root.join("restored");
-    let refusal = medulla_persistence::backup::restore_bundle(&bundle, &restored, 2, None)
+    let refusal = medulla_persistence_shardops::backup::restore_bundle(&bundle, &restored, 2, None)
         .expect_err("a changed byte is refused");
     assert!(
         refusal.starts_with("ARCHIVE_DIGEST_MISMATCH: ") && refusal.contains("graph-0.redb"),
@@ -535,7 +535,7 @@ async fn existing_staging_directory_refuses() {
 
     let restored = root.join("restored");
     std::fs::create_dir_all(restored.join(".restore-staging")).unwrap();
-    let refusal = medulla_persistence::backup::restore_bundle(&bundle, &restored, 2, None)
+    let refusal = medulla_persistence_shardops::backup::restore_bundle(&bundle, &restored, 2, None)
         .expect_err("an existing staging directory is refused");
     assert_eq!(
         refusal,

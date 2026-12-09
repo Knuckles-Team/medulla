@@ -2523,3 +2523,82 @@ def test_medulla_protocol_types_tests_split_is_within_budget() -> None:
     layers = (REPO / "pyproject.toml").read_text()
     assert '"crates/medulla-protocol-types-tests"' in workspace
     assert '"medulla-protocol-types-tests",' in layers
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_medulla_persistence_shardops_split_is_within_budget() -> None:
+    """The second medulla-persistence split: shard migration, online resharding,
+    rebalancing, the tenant catalog, backup/restore, the durable-store registry and the
+    writer-reply wait move to medulla-persistence-shardops. BELOW shape: the origin
+    depends on the child and the child names nothing of the origin. Both sides stay
+    within the 15,000-line budget. The writer command enum stays with the origin; the
+    online move reaches it through the child's `RawGraphChannel` trait."""
+    new = REPO / "crates" / "medulla-persistence-shardops"
+    origin = REPO / "crates" / "medulla-persistence"
+    _assert_split(["medulla-persistence", "medulla-persistence-shardops"], 15_000)
+    manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    assert "medulla-persistence" not in manifest["dependencies"], (
+        "BELOW cut: the child must not depend on the origin"
+    )
+    assert "medulla-persistence" not in manifest.get("dev-dependencies", {})
+    for source in new.rglob("*.rs"):
+        text = source.read_text()
+        assert "medulla_persistence::" not in text, source
+        assert "redb_backend" not in text.replace("`", ""), source
+    for rel in (
+        "online_reshard.rs",
+        "online_reshard/diff.rs",
+        "shard_migrate.rs",
+        "shard_migrate/inplace.rs",
+        "shard_migrate/payload.rs",
+        "shard_migrate/readiness.rs",
+        "shard_migrate/swap.rs",
+        "backup.rs",
+        "durable_stores.rs",
+        "rebalance.rs",
+        "tenant_catalog.rs",
+        "writer_reply.rs",
+    ):
+        assert (new / "src" / rel).exists(), rel
+        assert not (origin / "src" / rel).exists(), rel
+    for rel in ("shard_layout.rs", "admin_integrity.rs"):
+        assert (new / "src" / rel).exists(), rel
+    for rel in (
+        "redb_backend.rs",
+        "node_info_store.rs",
+        "backup_replay.rs",
+        "provenance_anchor.rs",
+    ):
+        assert (origin / "src" / rel).exists(), rel
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    for module in (
+        "writer_reply",
+        "durable_stores",
+        "shard_migrate",
+        "tenant_catalog",
+        "online_reshard",
+        "rebalance",
+        "backup",
+    ):
+        assert f"pub mod {module};" not in origin_lib, module
+        assert f"pub mod {module};" in new_lib, module
+    assert "pub trait AsRedb" in origin_lib
+    assert (
+        "pub trait RawGraphChannel" in (new / "src" / "online_reshard.rs").read_text()
+    )
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-persistence-shardops" in origin_manifest["dependencies"]
+    for feature in (
+        "redb",
+        "security",
+        "server",
+        "kv",
+        "matview",
+        "compute-dist",
+        "test-support",
+    ):
+        assert (
+            f"medulla-persistence-shardops/{feature}"
+            in origin_manifest["features"][feature]
+        ), feature

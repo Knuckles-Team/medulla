@@ -5,23 +5,34 @@ use sha2::{Digest, Sha256};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+/// File name of the readiness marker written beside a ready destination tree.
 pub const IN_PLACE_READY_MARKER: &str = ".migration-ready";
+/// Version line every readiness marker starts with.
 pub const READY_MARKER_VERSION: &str = "eg-shard-migration-v2";
 
+/// One ready destination shard file and its digest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadyTarget {
+    /// Shard file name.
     pub name: String,
+    /// Lower-case hex SHA-256 of the file.
     pub sha256: String,
 }
 
+/// A ready migration: the immutable source snapshot and the digest-bound destination files.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadyMigration {
+    /// The immutable source snapshot directory.
     pub backup: PathBuf,
+    /// Source shard file names.
     pub source_names: Vec<String>,
+    /// The destination shard count.
     pub new_k: usize,
+    /// The destination shard files, in shard order.
     pub targets: Vec<ReadyTarget>,
 }
 
+/// Lower-case hex SHA-256 of the file at `path`, streamed.
 pub fn file_sha256(path: &Path) -> Result<String, String> {
     let mut file = std::fs::File::open(path)
         .map_err(|error| format!("open migration artifact {} failed: {error}", path.display()))?;
@@ -43,6 +54,7 @@ pub(super) fn expected_target_name(index: usize) -> String {
     shard_filename(index)
 }
 
+/// Parse and validate a readiness marker for a migration to `requested_k` shards.
 pub fn parse_ready_marker(path: &Path, requested_k: usize) -> Result<ReadyMigration, String> {
     let text = std::fs::read_to_string(path).map_err(|error| {
         format!(
@@ -194,6 +206,8 @@ fn append_ready_target(
     Ok(())
 }
 
+/// Digest every destination shard under `tmp` and write the readiness marker that binds them
+/// to the source snapshot at `backup`.
 pub fn write_ready_marker(
     tmp: &Path,
     backup: &Path,

@@ -1,9 +1,9 @@
 //! Moved from the in-crate test tree of medulla-persistence (MEDULLA-CONTRACT-R056.11).
 
 #[allow(unused_imports)]
-use medulla_persistence::backup::*;
+use medulla_persistence_shardops::backup::*;
 #[allow(unused_imports)]
-use medulla_persistence::shard_migrate;
+use medulla_persistence_shardops::shard_migrate;
 #[allow(unused_imports)]
 use medulla_protocol_types::storage_wire::RecoveryStoreCounts;
 #[allow(unused_imports)]
@@ -30,7 +30,7 @@ use crate::shard_migrate_tests::seed_at_k as seed;
 use crate::shard_migrate_tests::seed_at_k_under;
 use medulla_persistence::redb_backend::RedbBackend;
 #[cfg(feature = "security")]
-use medulla_persistence::redb_backend::ENCRYPTION_CANARY;
+use medulla_persistence_shardops::shard_layout::ENCRYPTION_CANARY;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::api::persistence::PersistenceBackend;
@@ -297,7 +297,7 @@ async fn backup_restore_carries_non_shard_durable_stores() {
     let backend = RedbBackend::open_with_shards(src_s.clone(), 256, 1).expect("reopen");
     // Exactly the adapter the production admin handler hands in.
     let rbac_source =
-        medulla_persistence::durable_stores::RbacBundledStore(std::sync::Arc::new(rbac));
+        medulla_persistence_shardops::durable_stores::RbacBundledStore(std::sync::Arc::new(rbac));
     let extra: Vec<&dyn medulla_server_api::api::persistence::BundledStoreSource> =
         vec![&rbac_source, &kv];
     let report = backend

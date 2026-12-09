@@ -42,7 +42,6 @@ use std::time::Duration;
 
 #[cfg(feature = "security")]
 use redb::ReadableTable;
-use redb::TableDefinition;
 use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
@@ -60,6 +59,11 @@ use medulla_server_api::api::persistence::PersistenceBackend;
 // durable format with no Tokio. This backend reuses them verbatim — ONE format,
 // never duplicated — and adds only the off-reactor group-commit writer thread +
 // the `PersistenceBackend` async trait wiring on top.
+use medulla_persistence_shardops::admin_integrity::admin_mutations_private_integrity_under;
+use medulla_persistence_shardops::durable_stores::ADMIN_MUTATIONS_STORE;
+use medulla_persistence_shardops::shard_layout::{shard_index, RAFT_META};
+#[cfg(feature = "security")]
+use medulla_persistence_shardops::shard_layout::{ENCRYPTION_CANARY, ENCRYPTION_KEY_BINDING_KEY};
 use medulla_store::redb_store::shard::Shard;
 
 pub use backend_effect_audit::EffectAudit;
@@ -112,7 +116,6 @@ pub use commands::{
     ChangeEnvelopePayload, ChangeEnvelopesPayload, Cmd, CrossModalBatchPayload, CrossModalPayload,
     MutationBatchPayload, PageQuery,
 };
-pub use shard_writer::shard_index;
 use shard_writer::{join_blocking_in_order, resolve_flush_threshold, resolve_shard_count};
 use shard_writer::{PreparedShard, ShardWriter};
 #[cfg(feature = "security")]
@@ -153,27 +156,8 @@ fn decode_durable_semantic(
     )
     .map_err(|_| "stored semantic index is invalid".to_string())
 }
-// Per-group Raft metadata (vote, applied-state pointers, last-purged), keyed by
-// `(group_id, key)`. Lives in the authoritative shard alongside the log; Raft-only, so it
-// stays here with the Raft helpers rather than in the shared graph store.
-pub const RAFT_META: TableDefinition<(u64, &str), &[u8]> = TableDefinition::new("raft_meta");
-/// Encryption-at-rest key-mismatch canary (GOC-16 / BUG-248). The table carries one
-/// AEAD-sealed canary row plus one non-secret, versioned key-binding row. The sealed
-/// plaintext includes the binding, so changing the plaintext metadata alone cannot
-/// make a different key reference appear valid. `ShardWriter::open` verifies both
-/// before spawning a writer thread or binding a listener.
-///
-/// The table is copied verbatim by online backup, offline shard migration, and
-/// restore. A backup therefore preserves the key identity/version boundary; restore
-/// never silently re-establishes a canary under whatever key happens to be present.
-/// A changed key reference is an explicit rotation boundary and fails closed until
-/// the documented offline re-encryption ceremony has completed.
-pub const ENCRYPTION_CANARY: TableDefinition<&str, &[u8]> =
-    TableDefinition::new("encryption_canary");
 #[cfg(feature = "security")]
 const ENCRYPTION_CANARY_KEY: &str = "v1";
-#[cfg(feature = "security")]
-pub const ENCRYPTION_KEY_BINDING_KEY: &str = "key-binding-v1";
 #[cfg(feature = "security")]
 const ENCRYPTION_CANARY_PLAINTEXT: &[u8] = b"epistemic-graph-encryption-canary";
 /// What [`verify_or_establish_encryption_canary`] did, so the open path can log the
@@ -651,90 +635,6 @@ impl RedbCommitStats {
         }
     }
 }
-/// [`medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity`] for the admin-mutations store, backed by the
-/// SAME transaction-recovery-plan cipher (D-ORC-50) that sealed the bytes in the first
-/// place (`medulla_h_txn::txn::seal_txn_recovery_plan`/`open_txn_recovery_plan`). The storage
-/// kernel enforces it on every private-payload read/write, so without a real authority
-/// here every 2PC recovery-plan write/read fails closed — not optional plumbing.
-#[cfg(feature = "security")]
-struct TxnRecoveryPrivateIntegrity(medulla_kernel::crypto::ValueCipher);
-/// Authenticate one sealed private payload against the binding carried by its
-/// parent receipt. SPARQL recovery binds the exact plaintext digest. Transaction
-/// recovery binds the stable semantic intent so a retry may carry fresh OCC
-/// observations without becoming a different operation.
-#[cfg(feature = "security")]
-pub fn authenticate_private_payload(
-    cipher: &medulla_kernel::crypto::ValueCipher,
-    sealed: &[u8],
-    expected_binding: &str,
-) -> Result<(), String> {
-    use sha2::Digest;
-    let plaintext = cipher.unseal(sealed)?;
-    let exact_binding = hex::encode(sha2::Sha256::digest(&plaintext));
-    let semantic_binding = medulla_server_api::txn::GraphTxnState::decode_recovery_plan(
-        &plaintext,
-        "private-recovery-integrity".to_string(),
-    )
-    .and_then(|txn| txn.replay_intent_digest())
-    .ok();
-    [Some(exact_binding), semantic_binding]
-        .into_iter()
-        .flatten()
-        .any(|binding| binding == expected_binding)
-        .then_some(())
-        .ok_or_else(|| {
-            "private recovery payload digest does not match its parent receipt".to_string()
-        })
-}
-#[cfg(feature = "security")]
-impl medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity
-    for TxnRecoveryPrivateIntegrity
-{
-    fn authenticate(&self, sealed: &[u8], expected_plaintext_digest: &str) -> Result<(), String> {
-        authenticate_private_payload(&self.0, sealed, expected_plaintext_digest)
-    }
-}
-/// Resolve the admin-mutations store's private-payload integrity authority. Reads the
-/// SAME `MEDULLA_TXN_RECOVERY_KEY` (falling back to the shared data key) as every
-/// [`ShardWriter`]'s own `txn_recovery_cipher`, but as a function of the environment
-/// rather than of any one shard (none is constructed yet at this call site). `None` without the
-/// `security` feature or the key: the write/read path already fails closed itself there.
-#[cfg(feature = "security")]
-pub fn admin_mutations_private_integrity(
-) -> Option<Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>> {
-    medulla_kernel::crypto::ValueCipher::from_env_for_txn_recovery().map(|cipher| {
-        Arc::new(TxnRecoveryPrivateIntegrity(cipher))
-            as Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>
-    })
-}
-
-/// [`admin_mutations_private_integrity`] under an explicit at-rest posture: the store opened
-/// under that posture authenticates its private payloads with the same recovery cipher.
-#[cfg(feature = "security")]
-pub fn admin_mutations_private_integrity_under(
-    crypto: &medulla_kernel::crypto::AtRestConfig,
-) -> Option<Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>> {
-    crypto.txn_recovery_cipher().map(|cipher| {
-        Arc::new(TxnRecoveryPrivateIntegrity(cipher))
-            as Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>
-    })
-}
-
-#[cfg(not(feature = "security"))]
-pub fn admin_mutations_private_integrity(
-) -> Option<Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>> {
-    None
-}
-
-#[cfg(not(feature = "security"))]
-pub fn admin_mutations_private_integrity_under(
-    _crypto: &medulla_kernel::crypto::AtRestConfig,
-) -> Option<Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>> {
-    None
-}
-
-/// Operator-facing identity of the ONE physical `admin-mutations.redb` owner file.
-pub(crate) const ADMIN_MUTATIONS_STORE: &str = "epistemic-graph:admin-mutations";
 /// The owner domain of `admin-mutations.redb`: it declares no owner tables of its own,
 /// so `medulla_storage` materializes only the ledger census for it.
 pub(crate) type AdminOwner = medulla_storage::LedgerOnlyOwner;
@@ -772,7 +672,7 @@ pub struct RedbBackend {
     /// (enabling rebalanceable / resharded placement); a graph with no entry STILL
     /// falls back to FNV-1a inside `TenantCatalog::resolve_shard`. So an empty catalog
     /// is indistinguishable from no catalog — the seam never destabilizes MEDULLA-026.
-    catalog: Option<Arc<crate::tenant_catalog::TenantCatalog>>,
+    catalog: Option<Arc<medulla_persistence_shardops::tenant_catalog::TenantCatalog>>,
     /// Routing quiesce barrier for online resharding (CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve). Catalog-attached
     /// durable writes resolve their shard + enqueue their op while holding a SHARED READ
     /// guard; [`RedbBackend::reshard_graph`] holds the EXCLUSIVE WRITE guard across a

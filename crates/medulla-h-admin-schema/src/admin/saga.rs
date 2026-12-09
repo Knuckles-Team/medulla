@@ -54,7 +54,9 @@ pub fn catalog_saga<M>(
     backend: &medulla_persistence::redb_backend::RedbBackend,
     method: &Method,
     attempt_nonce: Option<Nonce>,
-    apply: impl FnOnce(&medulla_persistence::tenant_catalog::TenantCatalog) -> Result<(), String>,
+    apply: impl FnOnce(
+        &medulla_persistence_shardops::tenant_catalog::TenantCatalog,
+    ) -> Result<(), String>,
 ) -> Response
 where
     M: medulla_protocol_types_result_contract::result_contract::MethodResult<
@@ -96,7 +98,7 @@ where
 /// Build the reshard result payload from a report.
 #[cfg(feature = "redb")]
 pub fn reshard_report(
-    report: &medulla_persistence::online_reshard::ReshardReport,
+    report: &medulla_persistence_shardops::online_reshard::ReshardReport,
 ) -> medulla_protocol_types_result_contract::result_contract::cluster::ShardReshardReport {
     medulla_protocol_types_result_contract::result_contract::cluster::ShardReshardReport {
         graph: report.graph.clone(),
@@ -116,8 +118,8 @@ pub fn reshard_report(
 /// Build the rebalance plan result payload.
 #[cfg(feature = "redb")]
 pub fn rebalance_plan_report(
-    plan: &medulla_persistence::rebalance::RebalancePlan,
-    shards: &[medulla_persistence::rebalance::ShardLoad],
+    plan: &medulla_persistence_shardops::rebalance::RebalancePlan,
+    shards: &[medulla_persistence_shardops::rebalance::ShardLoad],
 ) -> medulla_protocol_types_result_contract::result_contract::cluster::RebalancePlanReport {
     medulla_protocol_types_result_contract::result_contract::cluster::RebalancePlanReport {
         moves: plan
@@ -158,8 +160,8 @@ pub fn no_catalog(req_id: u64) -> Response {
 pub fn rebalance_opts(
     tolerance: Option<f64>,
     max_moves: Option<usize>,
-) -> medulla_persistence::rebalance::RebalanceOptions {
-    let mut opts = medulla_persistence::rebalance::RebalanceOptions::default();
+) -> medulla_persistence_shardops::rebalance::RebalanceOptions {
+    let mut opts = medulla_persistence_shardops::rebalance::RebalanceOptions::default();
     if let Some(t) = tolerance {
         opts.tolerance = t;
     }

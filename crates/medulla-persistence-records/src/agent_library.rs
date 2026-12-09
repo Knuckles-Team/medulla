@@ -62,7 +62,7 @@ pub use reward::CAPABILITY_REWARD_STALE;
 
 /// Persist-dir file for the EG-owned Agent Library.
 pub const AGENT_LIBRARY_FILE: &str = "agent_library.redb";
-use medulla_persistence::durable_stores::AGENT_LIBRARY_PHYSICAL_STORE;
+use medulla_persistence_shardops::durable_stores::AGENT_LIBRARY_PHYSICAL_STORE;
 const AGENT_LIBRARY_SCOPE_RESOURCE: &str = "agent-library";
 const AGENT_LIBRARY_SCOPE_INCARNATION: &str = "agent-library:v1";
 const AGENT_LIBRARY_BOOTSTRAP_TENANT: &str = "agent-library-bootstrap";

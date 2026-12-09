@@ -49,7 +49,7 @@
 //!
 //! ## Correctness — the quiesce / flip window, and why the graft is last
 //!
-//! The move is driven by [`RedbBackend::reshard_graph`](super::redb_backend::RedbBackend),
+//! The move is driven by `RedbBackend::reshard_graph`,
 //! which holds the backend's `routing_epoch` WRITE guard for the duration of the move.
 //! Every catalog-attached durable write (`record_durable` / `commit_crossmodal`) resolves
 //! its shard and enqueues its op while holding a SHARED `routing_epoch` READ guard, so the
@@ -66,7 +66,6 @@
 //! completes it, because both the copy and the graft are idempotent.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::SyncSender;
 
 use medulla_storage::{
     GraphShardOwner, OwnerRowScope, OwnerRowScopeStart, ScopedOwnerTableMut, ScopedRead,
@@ -76,9 +75,7 @@ use medulla_transaction::{
 };
 use redb::TableDefinition;
 
-use super::redb_backend::Cmd;
 use crate::tenant_catalog::TenantCatalog;
-use crate::writer_reply::await_writer_reply;
 use medulla_lane_store::redb_store::development_lane;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_resource_store::redb_store::capacity_lease;
@@ -151,7 +148,9 @@ where
 /// which clippy rejects.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowChange<T> {
+    /// The row was written with this value.
     Set(T),
+    /// The row was removed.
     Cleared,
 }
 
@@ -159,13 +158,21 @@ pub enum RowChange<T> {
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawChangeRows {
+    /// The graph's ChangeEnvelope envelopes rows, exactly as stored.
     pub envelopes: Vec<(String, Vec<u8>)>,
+    /// The graph's ChangeEnvelope content versions rows, exactly as stored.
     pub content_versions: Vec<(String, String, Vec<u8>)>,
+    /// The graph's ChangeEnvelope cursors rows, exactly as stored.
     pub cursors: Vec<(String, String, String, Vec<u8>)>,
+    /// The graph's ChangeEnvelope blobs rows, exactly as stored.
     pub blobs: Vec<(String, String, Vec<u8>)>,
+    /// The graph's ChangeEnvelope features rows, exactly as stored.
     pub features: Vec<(String, String, Vec<u8>)>,
+    /// The graph's ChangeEnvelope evidence rows, exactly as stored.
     pub evidence: Vec<(String, String, Vec<u8>)>,
+    /// The graph's ChangeEnvelope policies rows, exactly as stored.
     pub policies: Vec<(String, String, Vec<u8>)>,
+    /// The graph's ChangeEnvelope lineage rows, exactly as stored.
     pub lineage: Vec<(String, String, Vec<u8>)>,
 }
 
@@ -175,14 +182,23 @@ pub struct RawChangeRows {
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawResourceRows {
+    /// The graph's `resource_*` reservations rows, exactly as stored.
     pub reservations: Vec<(String, Vec<u8>)>,
+    /// The graph's `resource_*` reservation tenant index rows, exactly as stored.
     pub reservation_tenant_index: Vec<(String, String, String)>,
+    /// The graph's `resource_*` reservation attempts rows, exactly as stored.
     pub reservation_attempts: Vec<(String, u64, String)>,
+    /// The graph's `resource_*` hosts rows, exactly as stored.
     pub hosts: Vec<(String, Vec<u8>)>,
+    /// The graph's `resource_*` exclusivity rows, exactly as stored.
     pub exclusivity: Vec<(String, String)>,
+    /// The graph's `resource_*` fairness rows, exactly as stored.
     pub fairness: Vec<(String, Vec<u8>)>,
+    /// The graph's `resource_*` concurrency rows, exactly as stored.
     pub concurrency: Vec<(String, u64)>,
+    /// The graph's `resource_*` anti affinity rows, exactly as stored.
     pub anti_affinity: Vec<(String, String, u64)>,
+    /// The graph's `resource_*` disk policies rows, exactly as stored.
     pub disk_policies: Vec<(String, Vec<u8>)>,
 }
 
@@ -190,15 +206,25 @@ pub struct RawResourceRows {
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawDevelopmentLaneRows {
+    /// The graph's `development_lane_*` holds rows, exactly as stored.
     pub holds: Vec<(String, Vec<u8>)>,
+    /// The graph's `development_lane_*` tenant index rows, exactly as stored.
     pub tenant_index: Vec<(String, String, String)>,
+    /// The graph's `development_lane_*` lane index rows, exactly as stored.
     pub lane_index: Vec<(String, String, String)>,
+    /// The graph's `development_lane_*` repository branch index rows, exactly as stored.
     pub repository_branch_index: Vec<(String, String, String)>,
+    /// The graph's `development_lane_*` worktree index rows, exactly as stored.
     pub worktree_index: Vec<(String, String)>,
+    /// The graph's `development_lane_*` work item index rows, exactly as stored.
     pub work_item_index: Vec<(String, u64, String)>,
+    /// The graph's `development_lane_*` counters rows, exactly as stored.
     pub counters: Vec<(String, Vec<u8>)>,
+    /// The graph's `development_lane_*` pressure index rows, exactly as stored.
     pub pressure_index: Vec<LanePressureIndexRow>,
+    /// The graph's `development_lane_*` policies rows, exactly as stored.
     pub policies: Vec<(String, Vec<u8>)>,
+    /// The graph's `development_lane_*` invocations rows, exactly as stored.
     pub invocations: Vec<(String, String, Vec<u8>)>,
 }
 
@@ -207,9 +233,13 @@ pub struct RawDevelopmentLaneRows {
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawCapacityLeaseRows {
+    /// The graph's `capacity_*` cells rows, exactly as stored.
     pub cells: Vec<(String, Vec<u8>)>,
+    /// The graph's `capacity_*` leases rows, exactly as stored.
     pub leases: Vec<(String, Vec<u8>)>,
+    /// The graph's `capacity_*` usage rows, exactly as stored.
     pub usage: Vec<(String, Vec<u8>)>,
+    /// `(key, request_id, raw_value_blob)` capacity idempotency rows.
     pub idempotency: Vec<(String, String, Vec<u8>)>,
 }
 
@@ -229,6 +259,8 @@ pub struct RawCapacityLeaseRows {
 /// silently half-applied.
 pub(crate) const RAW_GRAPH_ROWS_SCHEMA_VERSION: u16 = 3;
 
+/// ONE graph's durable owner rows, captured VERBATIM (raw value blobs, so encryption
+/// and the audit hash chain stay byte-identical) for an online move or a Raft snapshot.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawGraphRows {
@@ -252,6 +284,7 @@ pub struct RawGraphRows {
     /// `(seq, chained_audit_blob)` — copied verbatim to keep the hash chain valid.
     #[cfg(feature = "security")]
     pub audit: Vec<(u64, Vec<u8>)>,
+    /// `(request_id, raw_value_blob)` audit request rows, copied verbatim.
     #[cfg(feature = "security")]
     pub audit_requests: Vec<(String, Vec<u8>)>,
     /// Governed external-change material and typed version/cursor rows.
@@ -302,6 +335,7 @@ impl Default for RawGraphRows {
 }
 
 impl RawGraphRows {
+    /// Refuse rows whose schema version is not the exact current raw-row contract.
     pub fn validate_schema(&self) -> Result<(), String> {
         if self.schema_version != RAW_GRAPH_ROWS_SCHEMA_VERSION {
             return Err(format!(
@@ -413,19 +447,28 @@ impl RawGraphRows {
 /// Per-table counts of a completed online reshard (CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReshardReport {
+    /// The graph moved.
     pub graph: String,
+    /// The shard the graph moved off.
     pub from_shard: usize,
+    /// The shard the graph moved onto.
     pub to_shard: usize,
+    /// Node rows copied.
     pub nodes: u64,
+    /// Edge rows copied.
     pub edges: u64,
+    /// Graph ledger rows copied.
     pub ledger: u64,
+    /// Semantic-store rows copied.
     pub semantic: u64,
+    /// Audit-chain rows copied.
     pub audit: u64,
     /// Rows copied under the EXCLUSIVE routing quiesce (CONCEPT:MEDULLA-KG.backend.flush-pending-first, R1 delta-copy) —
     /// the work that actually pauses the moved graph's writes. For an idle graph this is
     /// 0 (the whole graph rode the unquiesced bulk pass), so `delta_nodes + delta_edges
     /// << nodes + edges` is the proof the snapshot+delta path shrank the pause.
     pub delta_nodes: u64,
+    /// Edge rows copied under the exclusive routing quiesce (see `delta_nodes`).
     pub delta_edges: u64,
     /// Rows copied from the tables this lane found missing from the online move
     /// (WD5-BUG-04): every `resource_*`, `development_lane_*` and `capacity_*` row,
@@ -488,24 +531,37 @@ impl ReshardReport {
 pub struct RawGraphDelta {
     /// `Some(blob)` to re-write `graph_meta` when it changed (rare); `None` = unchanged.
     pub meta: Option<Vec<u8>>,
+    /// Node rows written or changed since the bulk pass.
     pub upsert_nodes: Vec<(String, Vec<u8>)>,
+    /// Node ids deleted since the bulk pass.
     pub remove_nodes: Vec<String>,
+    /// Edge rows written or changed since the bulk pass.
     pub upsert_edges: Vec<(String, String, u32, Vec<u8>)>,
+    /// Edge keys deleted since the bulk pass.
     pub remove_edges: Vec<(String, String, u32)>,
+    /// Graph ledger rows appended since the bulk pass.
     pub upsert_ledger: Vec<(u64, String)>,
+    /// Semantic-store change, if it changed.
     pub semantic: Option<RowChange<Vec<u8>>>,
+    /// Audit-chain rows appended since the bulk pass.
     #[cfg(feature = "security")]
     pub upsert_audit: Vec<(u64, Vec<u8>)>,
+    /// Replacement audit request rows, if any changed.
     #[cfg(feature = "security")]
     pub replace_audit_requests: Option<Vec<(String, Vec<u8>)>>,
     /// Auxiliary authority changes are rare and small relative to graph rows;
     /// when any changed during bulk copy, replace the graph's set atomically.
     pub replace_change: Option<Box<RawChangeRows>>,
+    /// Replacement `resource_*` rows, if any changed.
     pub replace_resource: Option<Box<RawResourceRows>>,
+    /// Replacement `development_lane_*` rows, if any changed.
     pub replace_development_lane: Option<Box<RawDevelopmentLaneRows>>,
+    /// Replacement `capacity_*` rows, if any changed.
     pub replace_capacity_lease: Option<Box<RawCapacityLeaseRows>>,
+    /// Replacement provenance-anchor-member rows, if any changed.
     #[cfg(feature = "security")]
     pub replace_provenance_anchor_members: Option<Vec<(u64, Vec<u8>)>>,
+    /// WorkItem command sequence change, if it changed.
     pub work_item_command_sequence: Option<RowChange<u64>>,
     /// This delta belongs to the reserved owner-payload phase of an online
     /// graft and must fail closed if that reservation has since been canceled.
@@ -1333,7 +1389,7 @@ where
 
 /// Scan ONE graph's durable OWNER rows VERBATIM off a shard
 /// (CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve). Runs on the owning shard's writer
-/// thread (via [`Cmd::ExportGraphRaw`]) AFTER it has flushed pending writes, so the
+/// thread (via `Cmd::ExportGraphRaw`) AFTER it has flushed pending writes, so the
 /// snapshot reflects every committed mutation. Value blobs are copied raw (no
 /// `crypto.unseal`) so encryption-at-rest and the audit chain survive the move.
 ///
@@ -1455,7 +1511,7 @@ fn insert_graph_scope(
 
 /// Insert ONE graph's verbatim owner rows into a destination shard in ONE admitted,
 /// durable commit (CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve). Runs on the
-/// destination shard's writer thread (via [`Cmd::ImportGraphRaw`]); the commit is the
+/// destination shard's writer thread (via `Cmd::ImportGraphRaw`); the commit is the
 /// commit-before-ack point of the bulk pass. Idempotent — a re-run after an
 /// interrupted move replaces rather than duplicates.
 pub fn import_graph_raw(shard: &Shard, graph: &str, rows: &RawGraphRows) -> Result<(), String> {
@@ -1577,14 +1633,10 @@ fn apply_graph_delta(
 
 /// Apply a [`RawGraphDelta`] to the destination shard in ONE admitted, durable commit
 /// (CONCEPT:MEDULLA-KG.backend.flush-pending-first). Runs on the destination shard's writer
-/// thread (via [`Cmd::ImportGraphDelta`]); the commit is the delta's
+/// thread (via `Cmd::ImportGraphDelta`); the commit is the delta's
 /// commit-before-flip point. O(delta) rows — the short under-quiesce write, vs the
 /// full O(graph) copy the bulk pass already did unquiesced.
-pub(crate) fn import_graph_delta(
-    shard: &Shard,
-    graph: &str,
-    delta: &RawGraphDelta,
-) -> Result<(), String> {
+pub fn import_graph_delta(shard: &Shard, graph: &str, delta: &RawGraphDelta) -> Result<(), String> {
     let protocol_guard = shard.graft_protocol_guard(graph)?;
     let _protocol_guard = protocol_guard
         .lock()
@@ -1663,6 +1715,20 @@ pub(crate) fn graft_and_retire(
 
 // ── the two phases ────────────────────────────────────────────────────────
 
+/// One shard writer thread's raw-graph commands, as the online move's two phases
+/// send them. The writer that owns the shard implements this and builds every command
+/// itself; each call flushes the shard's pending coalesced ops before it snapshots
+/// or lands rows, and returns only after the writer's reply.
+pub trait RawGraphChannel {
+    /// Export the graph's owner rows VERBATIM off the writer's flush-then-scan
+    /// snapshot.
+    fn export_graph_raw(&self, graph: &str) -> Result<RawGraphRows, String>;
+    /// Import the graph's verbatim rows in ONE durable commit.
+    fn import_graph_raw(&self, graph: &str, rows: RawGraphRows) -> Result<(), String>;
+    /// Import only the delta since the bulk pass in ONE durable commit.
+    fn import_graph_delta(&self, graph: &str, delta: RawGraphDelta) -> Result<(), String>;
+}
+
 /// The two shard files one online move spans.
 ///
 /// Each endpoint is a pair, and both halves are load-bearing: the [`Shard`] itself,
@@ -1670,30 +1736,19 @@ pub(crate) fn graft_and_retire(
 /// a per-shard writer thread, and that writer thread's command channel, through which
 /// the bulk and delta passes go so the shard's pending coalesced ops are flushed
 /// before a snapshot is taken or rows land.
-pub(crate) struct ReshardEndpoints<'a> {
+pub struct ReshardEndpoints<'a> {
+    /// The shard the graph moves off.
     pub source: &'a Shard,
-    pub source_tx: &'a SyncSender<Cmd>,
+    /// The source shard's writer channel.
+    pub source_channel: &'a dyn RawGraphChannel,
+    /// The source shard's index.
     pub source_index: usize,
+    /// The shard the graph moves onto.
     pub destination: &'a Shard,
-    pub destination_tx: &'a SyncSender<Cmd>,
+    /// The destination shard's writer channel.
+    pub destination_channel: &'a dyn RawGraphChannel,
+    /// The destination shard's index.
     pub destination_index: usize,
-}
-
-fn writer_gone() -> String {
-    "redb writer thread is gone".to_string()
-}
-
-/// Export the graph's owner rows VERBATIM off the source shard's flush-then-scan
-/// snapshot.
-fn export_from(source_tx: &SyncSender<Cmd>, graph: &str) -> Result<RawGraphRows, String> {
-    let (reply, receive) = std::sync::mpsc::sync_channel(1);
-    source_tx
-        .send(Cmd::ExportGraphRaw {
-            graph: graph.to_string(),
-            reply,
-        })
-        .map_err(|_| writer_gone())?;
-    await_writer_reply(&receive, "export")?
 }
 
 /// PHASE 1 of the online move (CONCEPT:MEDULLA-KG.backend.flush-pending-first, R1 delta-copy) — the BULK pass, run WITHOUT
@@ -1704,23 +1759,13 @@ fn export_from(source_tx: &SyncSender<Cmd>, graph: &str) -> Result<RawGraphRows,
 /// Idempotent — a re-run after an interrupted move replaces rather than duplicates.
 ///
 /// This is NOT the cutover: the source still serves the graph when it returns.
-pub(crate) fn bulk_copy(
-    endpoints: &ReshardEndpoints<'_>,
-    graph: &str,
-) -> Result<RawGraphRows, String> {
-    let mut rows = export_from(endpoints.source_tx, graph)?;
+pub fn bulk_copy(endpoints: &ReshardEndpoints<'_>, graph: &str) -> Result<RawGraphRows, String> {
+    let mut rows = endpoints.source_channel.export_graph_raw(graph)?;
     reserve_graft_destination(endpoints.destination, endpoints.source, graph)?;
     rows.requires_graft_reservation = true;
-    let (reply, receive) = std::sync::mpsc::sync_channel(1);
     endpoints
-        .destination_tx
-        .send(Cmd::ImportGraphRaw {
-            graph: graph.to_string(),
-            rows: Box::new(rows.clone()),
-            reply,
-        })
-        .map_err(|_| writer_gone())?;
-    await_writer_reply(&receive, "import")??;
+        .destination_channel
+        .import_graph_raw(graph, rows.clone())?;
     Ok(rows)
 }
 
@@ -1742,7 +1787,7 @@ pub(crate) fn bulk_copy(
 ///
 /// No write can observe an intermediate state, because the whole function runs under
 /// the exclusive routing quiesce its caller holds.
-pub(crate) fn delta_flip_purge(
+pub fn delta_flip_purge(
     endpoints: &ReshardEndpoints<'_>,
     catalog: &TenantCatalog,
     graph: &str,
@@ -1750,7 +1795,7 @@ pub(crate) fn delta_flip_purge(
 ) -> Result<ReshardReport, String> {
     // 1. Re-export the latest source state (it now reflects every write that landed
     //    during the unquiesced bulk pass) and diff it against the bulk snapshot.
-    let latest = export_from(endpoints.source_tx, graph)?;
+    let latest = endpoints.source_channel.export_graph_raw(graph)?;
     let mut delta = compute_delta(&bulk, &latest);
     delta.requires_graft_reservation = true;
     let mut report = ReshardReport::counts(
@@ -1763,16 +1808,9 @@ pub(crate) fn delta_flip_purge(
     report.delta_edges = delta.edges();
 
     // 2. Import ONLY the delta into the destination, awaiting the durable commit.
-    let (reply, receive) = std::sync::mpsc::sync_channel(1);
     endpoints
-        .destination_tx
-        .send(Cmd::ImportGraphDelta {
-            graph: graph.to_string(),
-            delta: Box::new(delta),
-            reply,
-        })
-        .map_err(|_| writer_gone())?;
-    await_writer_reply(&receive, "delta import")??;
+        .destination_channel
+        .import_graph_delta(graph, delta)?;
 
     // 3. Flip the durable route — reads/writes now follow the graph to the destination
     //    (preserving any cluster-node placement).
@@ -1939,6 +1977,7 @@ pub fn graft_graph_from_with_payload(
     Ok(grafted)
 }
 
+/// Unit tests for this module.
 #[cfg(test)]
 pub mod tests {
     use super::*;

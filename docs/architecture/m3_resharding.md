@@ -55,7 +55,7 @@ repository-scoped and does not assert a live deployment or 1M certification.
 ### 1. Offline K-shard migration tool (`CONCEPT:MEDULLA-KG.sharding.atomic-shard-swap`)
 
 **Files:**
-- `crates/medulla-persistence/src/shard_migrate.rs` — the engine, with its children in
+- `crates/medulla-persistence-shardops/src/shard_migrate.rs` — the engine, with its children in
   `src/server/persistence/shard_migrate/`: `payload.rs` (graph-scoped payload
   replacement), `inplace.rs` (immutable snapshots and in-place migration), `readiness.rs`
   (digest-bound readiness manifests) and `swap.rs` (preflight and resumable installation).
@@ -114,7 +114,7 @@ graph-tagged node proves no cross-graph mixing. Also `in_place_migration_swaps_a
 
 ### 2. Tenant catalog core (`CONCEPT:MEDULLA-KG.sharding.empty-catalog-routing`)
 
-**File:** `crates/medulla-persistence/src/tenant_catalog.rs`. Seam wired into
+**File:** `crates/medulla-persistence-shardops/src/tenant_catalog.rs`. Seam wired into
 `crates/medulla-persistence/src/redb_backend.rs` (`RedbBackend.catalog: Option<Arc<TenantCatalog>>`,
 builder `with_catalog`, consulted in `shard_for`).
 
@@ -159,7 +159,7 @@ Move ONE graph's rows between shards on the same node without stopping the
 engine, then flip the catalog route. The moved graph has a bounded quiesce; the
 offline tool has no online write path.
 
-> **Current implementation.** `crates/medulla-persistence/src/online_reshard.rs` (`export_graph_raw`/`import_graph_raw`
+> **Current implementation.** `crates/medulla-persistence-shardops/src/online_reshard.rs` (`export_graph_raw`/`import_graph_raw`
 > verbatim raw-blob copy — encryption + MEDULLA-KG.sharding.row-level-security audit chain preserved — + `execute_online_reshard`)
 > driven by `RedbBackend::reshard_graph` (`redb_backend.rs`). New `Cmd::ExportGraphRaw`/
 > `ImportGraphRaw` run on the two shard writer threads. **Quiesce:** a backend `routing_epoch`
@@ -174,7 +174,7 @@ offline tool has no online write path.
 > durable ordering `import(dst) → catalog flip → purge(src)`.
 
 Original design sketch (superseded by the current snapshot-plus-delta implementation):
-- **Module:** new `crates/medulla-persistence/src/online_reshard.rs`. Composes the MEDULLA-030 verbatim
+- **Module:** new `crates/medulla-persistence-shardops/src/online_reshard.rs`. Composes the MEDULLA-030 verbatim
   row-copy (extract the per-graph copy include `shard_migrate.rs` into a reusable
   `copy_graph_rows(src_shard, dst_shard, graph_fname)` helper) with the MEDULLA-031 catalog.
 - **Algorithm:** (1) `catalog.assign(g, dst, node)` is NOT flipped yet; (2) snapshot-copy the
@@ -203,7 +203,7 @@ Make `ShardAssignment.node` real: move a tenant to a shard owned by a *different
 
 ### R3 — Rebalancing planner **[`UNIT-PROVEN` — `CONCEPT:MEDULLA-KG.sharding.even-load-rebalance`]**
 Decide *which* tenants to move and *where*, from live shard load — the policy layer over R1/R2.
-- **Module:** `crates/medulla-persistence/src/rebalance.rs` (NEW, landed). A PURE, deterministic
+- **Module:** `crates/medulla-persistence-shardops/src/rebalance.rs` (NEW, landed). A PURE, deterministic
   `plan_rebalance(&[ShardLoad], RebalanceOptions) -> RebalancePlan` emitting an ordered
   `Vec<ReshardMove { graph, from_shard, to_shard }>`. Greedy hottest→coldest: each step moves
   the ONE graph off the most-loaded shard onto the least-loaded that most shrinks the

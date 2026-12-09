@@ -22,6 +22,7 @@ medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-h-ingest-repository = { path = "../medulla-h-ingest-repository" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-persistence = { path = "../medulla-persistence" }
+medulla-persistence-shardops = { path = "../medulla-persistence-shardops" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-raft = { path = "../medulla-raft" }
 medulla-raft-xshard = { path = "../medulla-raft-xshard" }

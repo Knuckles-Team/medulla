@@ -11,10 +11,10 @@ use super::*;
 use std::sync::Arc;
 use tokio::sync::{oneshot, RwLock};
 
-use crate::writer_reply::await_writer_reply;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_mutation_types::mutation_scope::MutationProjectionCursor;
+use medulla_persistence_shardops::writer_reply::await_writer_reply;
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
 use medulla_protocol_types::change_envelope::ChangeEnvelopeRecord;
 use medulla_protocol_types::mutation_batch::MutationBatch;

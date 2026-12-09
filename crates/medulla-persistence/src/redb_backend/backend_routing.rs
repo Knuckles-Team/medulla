@@ -1,9 +1,64 @@
 use super::*;
+use medulla_persistence_shardops::online_reshard::{
+    RawGraphChannel, RawGraphDelta, RawGraphRows, ReshardEndpoints,
+};
+use medulla_persistence_shardops::writer_reply::await_writer_reply;
+
+/// One shard writer thread's command channel, as an online move reaches it. This
+/// backend owns every [`Cmd`] the move sends: each call pushes one command with its
+/// own reply pair and waits for the writer's answer.
+struct WriterChannel<'a>(&'a std::sync::mpsc::SyncSender<Cmd>);
+
+impl WriterChannel<'_> {
+    fn writer_gone() -> String {
+        "redb writer thread is gone".to_string()
+    }
+}
+
+impl RawGraphChannel for WriterChannel<'_> {
+    fn export_graph_raw(&self, graph: &str) -> Result<RawGraphRows, String> {
+        let (reply, receive) = std::sync::mpsc::sync_channel(1);
+        self.0
+            .send(Cmd::ExportGraphRaw {
+                graph: graph.to_string(),
+                reply,
+            })
+            .map_err(|_| Self::writer_gone())?;
+        await_writer_reply(&receive, "export")?
+    }
+
+    fn import_graph_raw(&self, graph: &str, rows: RawGraphRows) -> Result<(), String> {
+        let (reply, receive) = std::sync::mpsc::sync_channel(1);
+        self.0
+            .send(Cmd::ImportGraphRaw {
+                graph: graph.to_string(),
+                rows: Box::new(rows),
+                reply,
+            })
+            .map_err(|_| Self::writer_gone())?;
+        await_writer_reply(&receive, "import")?
+    }
+
+    fn import_graph_delta(&self, graph: &str, delta: RawGraphDelta) -> Result<(), String> {
+        let (reply, receive) = std::sync::mpsc::sync_channel(1);
+        self.0
+            .send(Cmd::ImportGraphDelta {
+                graph: graph.to_string(),
+                delta: Box::new(delta),
+                reply,
+            })
+            .map_err(|_| Self::writer_gone())?;
+        await_writer_reply(&receive, "delta import")?
+    }
+}
 
 impl RedbBackend {
     /// Attach a tenant catalog to OVERRIDE graph→shard routing (CONCEPT:MEDULLA-KG.sharding.empty-catalog-routing, M3).
     /// Builder-style so the open path stays untouched; default (no call) = pure MEDULLA-026.
-    pub fn with_catalog(mut self, catalog: Arc<crate::tenant_catalog::TenantCatalog>) -> Self {
+    pub fn with_catalog(
+        mut self,
+        catalog: Arc<medulla_persistence_shardops::tenant_catalog::TenantCatalog>,
+    ) -> Self {
         self.catalog = Some(catalog);
         self
     }
@@ -12,7 +67,9 @@ impl RedbBackend {
     /// admin/API surface uses this to populate/persist placements (`assign`/`reassign`/
     /// `remove`); a placement change that must also MOVE the graph's rows goes through
     /// [`Self::reshard_graph`] instead (which flips the route AND migrates the data).
-    pub fn catalog(&self) -> Option<Arc<crate::tenant_catalog::TenantCatalog>> {
+    pub fn catalog(
+        &self,
+    ) -> Option<Arc<medulla_persistence_shardops::tenant_catalog::TenantCatalog>> {
         self.catalog.clone()
     }
 
@@ -96,7 +153,7 @@ impl RedbBackend {
         &self,
         graph_fname: &str,
         dst_shard: u32,
-    ) -> Result<super::super::online_reshard::ReshardReport, String> {
+    ) -> Result<medulla_persistence_shardops::online_reshard::ReshardReport, String> {
         let catalog = self.catalog.clone().ok_or_else(|| {
             "online reshard requires an attached tenant catalog \
              (set MEDULLA_TENANT_CATALOG=1)"
@@ -106,10 +163,12 @@ impl RedbBackend {
         let dst_idx = (dst_shard as usize) % k;
         let src_idx = catalog.resolve_shard(graph_fname, k);
         if src_idx == dst_idx {
-            return Ok(super::super::online_reshard::ReshardReport::no_op(
-                graph_fname,
-                src_idx,
-            ));
+            return Ok(
+                medulla_persistence_shardops::online_reshard::ReshardReport::no_op(
+                    graph_fname,
+                    src_idx,
+                ),
+            );
         }
         let src_tx = self.shards[src_idx].tx.clone();
         let dst_tx = self.shards[dst_idx].tx.clone();
@@ -139,15 +198,15 @@ impl RedbBackend {
         let bulk_source = Arc::clone(&source_shard);
         let bulk_destination = Arc::clone(&destination_shard);
         let bulk = tokio::task::spawn_blocking(move || {
-            let endpoints = super::super::online_reshard::ReshardEndpoints {
+            let endpoints = ReshardEndpoints {
                 source: bulk_source.as_ref(),
-                source_tx: &s1,
+                source_channel: &WriterChannel(&s1),
                 source_index: src_idx,
                 destination: bulk_destination.as_ref(),
-                destination_tx: &d1,
+                destination_channel: &WriterChannel(&d1),
                 destination_index: dst_idx,
             };
-            super::super::online_reshard::bulk_copy(&endpoints, &g1)
+            medulla_persistence_shardops::online_reshard::bulk_copy(&endpoints, &g1)
         })
         .await
         .map_err(|e| format!("reshard bulk join error: {e}"))??;
@@ -159,15 +218,15 @@ impl RedbBackend {
         let quiesce = self.routing_epoch.clone().write_owned().await;
         tokio::task::spawn_blocking(move || {
             let _held = quiesce;
-            let endpoints = super::super::online_reshard::ReshardEndpoints {
+            let endpoints = ReshardEndpoints {
                 source: source_shard.as_ref(),
-                source_tx: &src_tx,
+                source_channel: &WriterChannel(&src_tx),
                 source_index: src_idx,
                 destination: destination_shard.as_ref(),
-                destination_tx: &dst_tx,
+                destination_channel: &WriterChannel(&dst_tx),
                 destination_index: dst_idx,
             };
-            super::super::online_reshard::delta_flip_purge(
+            medulla_persistence_shardops::online_reshard::delta_flip_purge(
                 &endpoints,
                 catalog.as_ref(),
                 &graph,
@@ -186,8 +245,8 @@ impl RedbBackend {
     /// Requires an attached tenant catalog (every `reshard_graph` does).
     pub async fn rebalance_execute(
         &self,
-        plan: &super::super::rebalance::RebalancePlan,
-    ) -> Result<Vec<super::super::online_reshard::ReshardReport>, String> {
+        plan: &medulla_persistence_shardops::rebalance::RebalancePlan,
+    ) -> Result<Vec<medulla_persistence_shardops::online_reshard::ReshardReport>, String> {
         let mut reports = Vec::with_capacity(plan.moves.len());
         for mv in &plan.moves {
             reports.push(self.reshard_graph(&mv.graph, mv.to_shard).await?);

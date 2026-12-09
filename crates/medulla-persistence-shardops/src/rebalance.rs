@@ -63,8 +63,11 @@ impl ShardLoad {
 /// R1 executes it (snapshot-copy the rows, then `catalog.reassign(graph, to_shard)`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReshardMove {
+    /// The graph to move.
     pub graph: String,
+    /// The shard it is on now.
     pub from_shard: u32,
+    /// The shard it moves to.
     pub to_shard: u32,
 }
 
@@ -73,6 +76,7 @@ pub struct ReshardMove {
 /// the input is already balanced within tolerance (the no-op / steady-state case).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RebalancePlan {
+    /// The moves, in the order to apply them.
     pub moves: Vec<ReshardMove>,
 }
 
@@ -284,6 +288,7 @@ fn best_move_graph(graphs: &[GraphLoad], gap: u64) -> Option<usize> {
     best.map(|(i, _)| i)
 }
 
+/// Unit tests for this module.
 #[cfg(test)]
 pub mod tests {
     use super::*;

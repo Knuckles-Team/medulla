@@ -1,7 +1,7 @@
 use super::*;
 use medulla_store::redb_layout::shard_filename;
 
-type BackupReport = super::super::backup::BackupReport;
+type BackupReport = medulla_persistence_shardops::backup::BackupReport;
 
 /// The recovery-coordinator fingerprints taken before a backup starts, plus the
 /// shard-0 handle the cross-shard fingerprint is re-read from afterwards.
@@ -18,7 +18,7 @@ fn backup_boundaries(backend: &RedbBackend) -> Result<BackupBoundaries, String> 
         .shard
         .upgrade()
         .ok_or_else(|| "redb writer thread is gone".to_string())?;
-    let xshard = super::super::backup::xshard_recovery_fingerprint(&shard)?;
+    let xshard = medulla_persistence_shardops::backup::xshard_recovery_fingerprint(&shard)?;
     Ok(BackupBoundaries {
         admin,
         shard0: shard,
@@ -64,7 +64,7 @@ fn copy_shards(
             .upgrade()
             .ok_or_else(|| "redb writer thread is gone".to_string())?;
         let dst_path = dst_dir.join(shard_filename(i));
-        let counts = super::super::backup::write_bundle_shard(&shard, &dst_path)?;
+        let counts = medulla_persistence_shardops::backup::write_bundle_shard(&shard, &dst_path)?;
         report.add_shard(counts);
     }
     Ok(())
@@ -78,7 +78,7 @@ fn copy_owned_stores(
 ) -> Result<(), String> {
     report.admin_mutations = medulla_storage::backup_recovery_store(
         backend.admin_mutations.kernel(),
-        &dst_dir.join(super::super::backup::ADMIN_MUTATIONS_FILE),
+        &dst_dir.join(medulla_persistence_shardops::backup::ADMIN_MUTATIONS_FILE),
     )?;
     let node_info = backend.node_info();
     let catalog = backend.catalog.clone();
@@ -102,8 +102,8 @@ fn copy_store(
         return Ok(());
     }
     let name = store.file_name();
-    match super::super::durable_stores::lookup(name).map(|entry| entry.scope) {
-        Some(super::super::durable_stores::BackupScope::Bundled) => {}
+    match medulla_persistence_shardops::durable_stores::lookup(name).map(|entry| entry.scope) {
+        Some(medulla_persistence_shardops::durable_stores::BackupScope::Bundled) => {}
         _ => {
             return Err(format!(
                 "{name} is not a registered bundled durable store; declare it in \
@@ -122,7 +122,8 @@ fn copy_store(
 fn ensure_backup_stable(backend: &RedbBackend, before: &BackupBoundaries) -> Result<(), String> {
     let admin_after =
         medulla_storage::recovery_store_fingerprint(backend.admin_mutations.kernel())?;
-    let xshard_after = super::super::backup::xshard_recovery_fingerprint(&before.shard0)?;
+    let xshard_after =
+        medulla_persistence_shardops::backup::xshard_recovery_fingerprint(&before.shard0)?;
     if before.admin != admin_after || before.xshard != xshard_after {
         return Err(
             "recovery coordinator changed during backup; bundle remains unpublished".to_string(),
@@ -137,7 +138,7 @@ impl RedbBackend {
     /// MVCC snapshot (CONCEPT:MEDULLA-KG.storage.snapshot-read-off-writer) on the LIVE writer's shared
     /// `Shard` and streams every table verbatim into a bundle shard file named by
     /// the MEDULLA-026 [`shard_filename`] scheme, then writes a `MANIFEST.json`
-    /// ([`super::super::backup::BackupManifest`]). No quiesce: MVCC lets the snapshot read the
+    /// ([`medulla_persistence_shardops::backup::BackupManifest`]). No quiesce: MVCC lets the snapshot read the
     /// shard's latest committed state concurrently with the writer, and commit-before-ack
     /// (CONCEPT:MEDULLA-KG.backend.authoritative-dispatch) makes each per-shard snapshot a self-consistent committed prefix.
     ///
@@ -159,7 +160,7 @@ impl RedbBackend {
         timestamp_secs: u64,
         label: &str,
         extra_stores: &[&dyn medulla_server_api::api::persistence::BundledStoreSource],
-    ) -> Result<super::super::backup::BackupReport, String> {
+    ) -> Result<medulla_persistence_shardops::backup::BackupReport, String> {
         std::fs::create_dir_all(dst_dir).map_err(|e| e.to_string())?;
         let boundaries_before = backup_boundaries(self)?;
         let mut report = BackupReport {
@@ -171,7 +172,7 @@ impl RedbBackend {
         copy_shards(self, dst_dir, &mut report)?;
         copy_owned_stores(self, dst_dir, extra_stores, &mut report)?;
         ensure_backup_stable(self, &boundaries_before)?;
-        super::super::backup::write_manifest(
+        medulla_persistence_shardops::backup::write_manifest(
             dst_dir,
             &report,
             engine_version,

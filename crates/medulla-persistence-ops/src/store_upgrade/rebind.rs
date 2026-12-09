@@ -110,8 +110,9 @@ fn rebind_stores(data_dir: &Path, options: &RebindOptions) -> Result<Vec<StoreRe
 /// Run the read-only recovery validation on the source store. The copy is never
 /// validated this way before its rebind: it fails that check by design.
 fn validate_source(pair: &Pair<'_>) -> Result<(), String> {
-    let integrity = if pair.store.name == medulla_persistence::backup::ADMIN_MUTATIONS_FILE {
-        medulla_persistence::redb_backend::admin_mutations_private_integrity()
+    let integrity = if pair.store.name == medulla_persistence_shardops::backup::ADMIN_MUTATIONS_FILE
+    {
+        medulla_persistence_shardops::admin_integrity::admin_mutations_private_integrity()
     } else {
         None
     };

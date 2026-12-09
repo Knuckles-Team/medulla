@@ -9,7 +9,7 @@
 //!
 //! ## Online consistent backup — no stop-the-world, and no table list
 //!
-//! [`RedbBackend::backup`](super::redb_backend::RedbBackend::backup) calls
+//! `RedbBackend::backup` calls
 //! `write_bundle_shard` once per shard, which is one call to
 //! [`medulla_storage::backup_recovery_store`] on that shard file's `StorageKernel`.
 //! The kernel takes its own MVCC snapshot (CONCEPT:MEDULLA-KG.storage.snapshot-read-off-writer) of the LIVE writer's
@@ -62,7 +62,7 @@
 //! A backup bundle is a directory holding:
 //!
 //! * `graph-<n>.redb` — one verbatim kernel owner file per shard for every K,
-//!   using the MEDULLA-026 [`shard_filename`](super::redb_backend::shard_filename) names, so
+//!   using the MEDULLA-026 `shard_filename` names, so
 //!   the bundle IS a valid durable shard set on its own.
 //! * `admin-mutations.redb` — the portable local projection of placement-group
 //!   consensus: admin coordinator receipts, fences, child outbox rows and
@@ -221,7 +221,7 @@ pub(crate) fn xshard_recovery_boundary(shard: &Shard) -> Result<XshardRecoveryBo
 /// prepare/decision census in [`xshard_recovery_boundary`] as the single read
 /// implementation; callers that only need the change token must not duplicate
 /// its table walk.
-pub(crate) fn xshard_recovery_fingerprint(shard: &Shard) -> Result<[u8; 32], String> {
+pub fn xshard_recovery_fingerprint(shard: &Shard) -> Result<[u8; 32], String> {
     Ok(xshard_recovery_boundary(shard)?.fingerprint)
 }
 
@@ -252,6 +252,7 @@ pub struct BackupReport {
     /// Stable, non-secret encryption key identity captured from the live store.
     /// Material is never included in a report or bundle manifest.
     pub encryption_key_id: Option<String>,
+    /// Version of the encryption key identity; never key material.
     pub encryption_key_version: Option<String>,
 }
 
@@ -313,6 +314,7 @@ pub struct BackupManifest {
     /// written to the manifest.
     #[serde(default)]
     pub encryption_key_id: Option<String>,
+    /// Version of the encryption key identity; never key material.
     #[serde(default)]
     pub encryption_key_version: Option<String>,
     /// Non-shard durable stores captured in this bundle, as `file name → rows copied`.
@@ -408,6 +410,7 @@ pub fn rfc3339_from_timestamp(unix_seconds: u64) -> String {
     )
 }
 
+/// An opaque `sha256:<hex>` reference to `value`, so the manifest never carries the text itself.
 pub fn opaque_text_ref(value: &str) -> String {
     use std::fmt::Write as _;
 
@@ -431,6 +434,7 @@ fn valid_key_metadata_component(value: &str, max_bytes: usize) -> bool {
     !value.is_empty() && value.len() <= max_bytes && !value.chars().any(char::is_control)
 }
 
+/// The `sha256:<hex>` digest of the file at `path`, streamed.
 pub fn file_sha256(path: &Path) -> Result<String, String> {
     let mut stream = std::fs::File::open(path).map_err(|error| error.to_string())?;
     let mut hasher = Sha256::new();
@@ -517,22 +521,19 @@ fn bundle_shard_census(shard_files: &[PathBuf]) -> Result<Vec<RecoveryStoreCount
 
 /// Copy ONE shard file into `dst_path` (a fresh bundle file) and return the census the
 /// kernel validated on it (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore). Called once per shard by
-/// [`RedbBackend::backup`](super::redb_backend::RedbBackend::backup).
+/// `RedbBackend::backup`.
 ///
 /// The whole shard moves as one unit — no `is_shard0` special case, because the
 /// file-wide Raft, 2PC and matview tables are declared owner tables of the same census
 /// as the per-graph ones, and a census does not need to be told which file it is
 /// looking at.
-pub(crate) fn write_bundle_shard(
-    source: &Shard,
-    dst_path: &Path,
-) -> Result<RecoveryStoreCounts, String> {
+pub fn write_bundle_shard(source: &Shard, dst_path: &Path) -> Result<RecoveryStoreCounts, String> {
     medulla_storage::backup_recovery_store(source.kernel(), dst_path)
         .map_err(|error| format!("bundle shard {}: {error}", dst_path.display()))
 }
 
 /// Serialize + write the bundle manifest to `<dir>/MANIFEST.json` (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore).
-pub(crate) fn write_manifest(
+pub fn write_manifest(
     dir: &Path,
     report: &BackupReport,
     engine_version: &str,
@@ -695,7 +696,7 @@ fn validate_manifest_admin_store(dir: &Path, manifest: &BackupManifest) -> Resul
     // through a write transaction, which cannot perturb the digest check that follows.
     let counts = medulla_storage::validate_bundle_file_read_only(
         &admin_path,
-        crate::redb_backend::admin_mutations_private_integrity(),
+        crate::admin_integrity::admin_mutations_private_integrity(),
     )?;
     if counts != manifest.admin_mutations {
         return Err("admin mutation coordinator totals do not match the manifest".to_string());
@@ -915,7 +916,7 @@ fn restore_admin_store(
     let restored_admin = adopt_bundled_store(
         &admin_target,
         ADMIN_MUTATIONS_FILE,
-        crate::redb_backend::admin_mutations_private_integrity(),
+        crate::admin_integrity::admin_mutations_private_integrity(),
     )?
     .ok_or_else(|| "admin mutation store is not a declared bundled owner".to_string())?;
     let admin_mutations = medulla_storage::validate_recovery_store(&restored_admin)?;

@@ -50,6 +50,7 @@ pub fn migrate_in_place(persist_dir: &str, new_k: usize) -> Result<MigrationRepo
     migrate_in_place_inner(persist_dir, new_k, None)
 }
 
+/// Test seam: [`migrate_in_place`] failing after `after_graphs` graphs were copied.
 #[cfg(any(test, feature = "test-support"))]
 pub fn migrate_in_place_after_graph_for_test(
     persist_dir: &str,
@@ -63,6 +64,7 @@ pub fn migrate_in_place_after_graph_for_test(
     )
 }
 
+/// Test seam: [`migrate_in_place`] failing after the ready marker, before the swap.
 #[cfg(any(test, feature = "test-support"))]
 pub fn migrate_in_place_before_swap_for_test(
     persist_dir: &str,
@@ -71,6 +73,7 @@ pub fn migrate_in_place_before_swap_for_test(
     migrate_in_place_inner(persist_dir, new_k, Some(MigrationFault::BeforeSwap))
 }
 
+/// Test seam: [`migrate_in_place`] failing after `after_files` old shard files were moved aside.
 #[cfg(any(test, feature = "test-support"))]
 pub fn migrate_in_place_after_old_move_for_test(
     persist_dir: &str,
@@ -84,6 +87,7 @@ pub fn migrate_in_place_after_old_move_for_test(
     )
 }
 
+/// Test seam: [`migrate_in_place`] failing after `after_files` new shard files were installed.
 #[cfg(any(test, feature = "test-support"))]
 pub fn migrate_in_place_after_install_for_test(
     persist_dir: &str,

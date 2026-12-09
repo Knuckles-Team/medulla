@@ -18,7 +18,7 @@
 //! * [`TenantCatalog::resolve_shard`] returns the catalog's explicit shard for a graph
 //!   IF one is assigned, **else falls back to the exact MEDULLA-026 `shard_index`**. So an
 //!   EMPTY catalog is byte-for-byte identical to no catalog — pure FNV-1a. The routing
-//!   seam in [`super::redb_backend::RedbBackend::shard_for`] is gated on the catalog
+//!   seam in `RedbBackend::shard_for` is gated on the catalog
 //!   being attached AND populated; the default deployment never sees a behavior change.
 //! * The map is durable (an optional `catalog.redb`) so an assignment survives restart,
 //!   but the durability is OPT-IN: [`TenantCatalog::in_memory`] gives a non-durable
@@ -166,7 +166,7 @@ impl TenantCatalog {
         if let Some(a) = self.lookup(graph_fname) {
             return (a.shard as usize) % k;
         }
-        super::redb_backend::shard_index(graph_fname, k)
+        crate::shard_layout::shard_index(graph_fname, k)
     }
 
     /// Assign / re-place `graph_fname` onto `shard` (optionally on cluster `node`),
@@ -274,10 +274,11 @@ impl medulla_server_api::api::persistence::BundledStoreSource for TenantCatalog 
     }
 }
 
+/// Unit tests for this module.
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::redb_backend::shard_index;
+    use crate::shard_layout::shard_index;
 
     #[test]
     fn durable_assignment_decoder_rejects_allocation_bombs() {

@@ -61,6 +61,7 @@ medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-numeric = { path = "../medulla-numeric", optional = true }
 medulla-persistence = { path = "../medulla-persistence" }
+medulla-persistence-shardops = { path = "../medulla-persistence-shardops" }
 medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-plan-uql = { path = "../medulla-plan-uql" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }

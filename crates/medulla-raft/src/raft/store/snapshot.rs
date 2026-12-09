@@ -180,7 +180,7 @@ impl MedullaStore {
         self.redb()
             .import_graph_raw_from_snapshot(
                 &fname,
-                medulla_persistence::online_reshard::RawGraphRows::default(),
+                medulla_persistence_shardops::online_reshard::RawGraphRows::default(),
             )
             .await?;
         let mut s = medulla_server_api::state::timed_write(&self.ctx.state).await;

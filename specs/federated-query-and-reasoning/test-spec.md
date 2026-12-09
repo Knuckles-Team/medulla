@@ -487,7 +487,7 @@ Hot-path proof for `MEDULLA-FEDERATED-QUERY-R091`: `tests/federation/test_plan_e
 | Hot-path proof | `MEDULLA-FEDERATED-QUERY-R720.6` | `tests/uql_single_plan_all_modalities.rs::five_stage_kinds_one_plan` |
 | Modalities are views over one RowSet algebra in one store (rollup) | `MEDULLA-FEDERATED-QUERY-R721` | Rollup: satisfied when the test of every child passes. |
 | Each modality implements the modality contract | `MEDULLA-FEDERATED-QUERY-R721.1` | `crates/medulla-modality/tests/rowset_views.rs::seven_modalities_implement_contract` |
-| Wiring and store authority | `MEDULLA-FEDERATED-QUERY-R721.2` | `crates/medulla-persistence/src/durable_stores.rs::tests::each_plan_modality_maps_to_one_store` |
+| Wiring and store authority | `MEDULLA-FEDERATED-QUERY-R721.2` | `crates/medulla-persistence-shardops/src/durable_stores.rs::tests::each_plan_modality_maps_to_one_store` |
 | Wiring and store authority (bootstrap registration) | `MEDULLA-FEDERATED-QUERY-R721.2` | `crates/medulla-server/src/plan_modalities.rs::tests::bootstrap_registers_every_plan_modality` |
 | Wiring and store authority (fold) | `MEDULLA-FEDERATED-QUERY-R721.2` | `crates/medulla-exec/src/modality_fold.rs::tests::fold_modality_keeps_contract_rows_and_refuses_foreign_kinds` |
 | Refusal (retired) | `MEDULLA-FEDERATED-QUERY-R721.3` | No test; retired, see R721.1. |
@@ -1027,7 +1027,7 @@ Each entry names the test the row binds once its code lands; the path is the pos
 | Planned | `MEDULLA-FEDERATED-QUERY-R720.6` | `tests/uql_single_plan_all_modalities.rs::five_stage_kinds_one_plan` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R721` | `tests/advanced_crossmodal_roundtrip.rs::fresh_engine_answers_cross_modal_query` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R721.1` | `crates/medulla-modality/tests/rowset_views.rs::seven_modalities_implement_contract` |
-| Planned | `MEDULLA-FEDERATED-QUERY-R721.2` | `crates/medulla-persistence/src/durable_stores.rs::tests::each_plan_modality_maps_to_one_store` |
+| Planned | `MEDULLA-FEDERATED-QUERY-R721.2` | `crates/medulla-persistence-shardops/src/durable_stores.rs::tests::each_plan_modality_maps_to_one_store` |
 | Retired | `MEDULLA-FEDERATED-QUERY-R721.3` | No test; unbuilt and unknown clauses refuse with the existing `UQL_FEATURE_NOT_IN_BUILD` / `UQL_UNKNOWN_STAGE`. |
 | Planned | `MEDULLA-FEDERATED-QUERY-R721.4` | `tests/advanced_crossmodal_roundtrip.rs::fresh_engine_answers_cross_modal_query` |
 | Behavior | `MEDULLA-FEDERATED-QUERY-R722` | `tests/federated/test_pack_source_served.py::test_uql_joins_native_fact_to_live_connector_rows_with_zero_copy` |

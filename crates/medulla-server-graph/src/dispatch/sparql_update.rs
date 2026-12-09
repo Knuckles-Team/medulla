@@ -1405,7 +1405,7 @@ mod coordinator_restart_tests {
             sealed: &[u8],
             expected_plaintext_digest: &str,
         ) -> Result<(), String> {
-            medulla_persistence::redb_backend::authenticate_private_payload(
+            medulla_persistence_shardops::admin_integrity::authenticate_private_payload(
                 &self.0,
                 sealed,
                 expected_plaintext_digest,

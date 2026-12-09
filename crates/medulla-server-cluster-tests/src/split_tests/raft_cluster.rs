@@ -3353,7 +3353,7 @@ mod matview {
 /// against the sanitized storage hash.
 #[test]
 fn group_of_equals_durable_shard_index_under_production_ring() {
-    use medulla_persistence::redb_backend::shard_index;
+    use medulla_persistence_shardops::shard_layout::shard_index;
     use medulla_raft::raft::multi::GroupRouter;
 
     let mut names: Vec<String> = vec![

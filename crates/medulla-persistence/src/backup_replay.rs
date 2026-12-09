@@ -1,6 +1,6 @@
 //! Point-in-time restore from archive segments (`MEDULLA-ENGINE-PARITY-R016.2`).
 //!
-//! [`crate::backup::restore_bundle`] restores a bundle verbatim; when the
+//! [`medulla_persistence_shardops::backup::restore_bundle`] restores a bundle verbatim; when the
 //! archive is configured the offline restore then calls [`replay_archive`] to
 //! apply the archived batch records past the bundle, up to a [`ReplayTarget`].
 //! Every record goes through the live commit chokepoint
@@ -23,8 +23,8 @@ use medulla_storage::ArchiveSegment;
 use medulla_storage_recovery::codec::decode_batch_record;
 use medulla_storage_recovery::recovery::archive::{ArchiveBounds, ArchiveRefusal, ReplayTarget};
 
-use crate::backup::rfc3339_from_timestamp;
 use crate::redb_backend::RedbBackend;
+use medulla_persistence_shardops::backup::rfc3339_from_timestamp;
 
 /// What one archive replay did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

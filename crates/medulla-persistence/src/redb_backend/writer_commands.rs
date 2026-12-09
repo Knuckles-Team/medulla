@@ -139,14 +139,14 @@ macro_rules! writer_command_arms {
             // CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve — flush pending so every committed mutation is captured, then
             // scan this graph's rows VERBATIM (raw blobs — encryption + audit chain kept).
             flush(pending);
-            let _ = reply.send(super::super::online_reshard::export_graph_raw(shard, &graph));
+            let _ = reply.send(medulla_persistence_shardops::online_reshard::export_graph_raw(shard, &graph));
             false
         }
         Cmd::ImportGraphRaw { graph, rows, reply } => {
             // CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve — flush pending first (consistency), then land the migrated
             // rows verbatim in ONE durable commit (the move's commit-before-ack point).
             flush(pending);
-            let _ = reply.send(super::super::online_reshard::import_graph_raw(
+            let _ = reply.send(medulla_persistence_shardops::online_reshard::import_graph_raw(
                 shard, &graph, &rows,
             ));
             false
@@ -159,7 +159,7 @@ macro_rules! writer_command_arms {
             // CONCEPT:MEDULLA-KG.backend.flush-pending-first — flush pending first (consistency), then land ONLY the delta
             // rows (upserts + removals) in ONE durable commit (the under-quiesce write).
             flush(pending);
-            let _ = reply.send(super::super::online_reshard::import_graph_delta(
+            let _ = reply.send(medulla_persistence_shardops::online_reshard::import_graph_delta(
                 shard, &graph, &delta,
             ));
             false

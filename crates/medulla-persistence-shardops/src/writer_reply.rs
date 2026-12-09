@@ -1,9 +1,9 @@
 //! Awaiting the single shard-owner writer thread's reply to one command.
 //!
 //! Every durable operation that cannot run on the caller's thread is expressed
-//! the same way across [`super::redb_backend`] and [`super::online_reshard`]: a
+//! the same way across the redb backend and [`crate::online_reshard`]: a
 //! `sync_channel(1)` reply pair is created, the sender is moved INTO the
-//! [`super::redb_backend::Cmd`], the command is pushed to the shard's owner
+//! writer command, the command is pushed to the shard's owner
 //! thread, and the caller waits on the receiver. That pattern appeared fifteen
 //! times, and fifteen times it waited with a bare `Receiver::recv()`.
 //!
@@ -48,7 +48,7 @@ pub(crate) const WRITER_REPLY_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 ///
 /// `what` names the command, so a timeout says which durable operation stalled
 /// rather than reporting a bare deadline.
-pub(crate) fn await_writer_reply<T>(reply: &Receiver<T>, what: &str) -> Result<T, String> {
+pub fn await_writer_reply<T>(reply: &Receiver<T>, what: &str) -> Result<T, String> {
     // The bounded replacement the `Receiver::recv` entry asks for; see the
     // module docs for the deadline's derivation.
     match reply.recv_timeout(WRITER_REPLY_TIMEOUT) {

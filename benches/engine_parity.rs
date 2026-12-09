@@ -1080,8 +1080,8 @@ fn matview_refresh() -> Record {
 /// restore the bundle to sequence `PITR_TARGET`, and prove no sequence is lost and a
 /// second replay is a no-op. The record's `p50_us` and `p99_us` are the restore time.
 fn pitr_restore_drill(rt: &tokio::runtime::Runtime) -> Record {
-    use medulla_persistence::backup::restore_bundle;
     use medulla_persistence::backup_replay::replay_archive;
+    use medulla_persistence_shardops::backup::restore_bundle;
     use medulla_storage::{ledger_scope_key, ArchivePolicy};
     use medulla_storage_recovery::recovery::archive::ReplayTarget;
 

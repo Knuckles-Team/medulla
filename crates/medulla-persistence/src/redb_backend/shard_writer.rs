@@ -4,7 +4,7 @@ use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
 
-use crate::writer_reply::await_writer_reply;
+use medulla_persistence_shardops::writer_reply::await_writer_reply;
 
 // ── Sharded K-way durable writer (CONCEPT:MEDULLA-KG.backend.sharded-k-way-durable) ────────────────────────────
 //
@@ -22,21 +22,6 @@ use crate::writer_reply::await_writer_reply;
 // the same canonical `graph-<n>.redb` naming contract, including `graph-0.redb` for
 // K=1. K is FIXED per persist-dir once created: `reconcile_shard_layout` validates
 // and honors the current on-disk layout (changing K needs an offline migration).
-
-/// Stable FNV-1a routing of a graph's sanitized fname to a shard index (CONCEPT:MEDULLA-KG.backend.sharded-k-way-durable).
-/// Deterministic across processes/restarts (NOT `DefaultHasher` randomness) — a graph
-/// MUST resolve to the same shard every boot or its durable rows become unreachable.
-pub fn shard_index(graph_fname: &str, k: usize) -> usize {
-    if k <= 1 {
-        return 0;
-    }
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for b in graph_fname.as_bytes() {
-        hash ^= *b as u64;
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    (hash % k as u64) as usize
-}
 
 /// Run one blocking closure PER shard CONCURRENTLY on the blocking pool and collect
 /// their results in shard order (CONCEPT:AU-KG.backend.roadmap-f-parallel-cross, roadmap F — parallel cross-shard read

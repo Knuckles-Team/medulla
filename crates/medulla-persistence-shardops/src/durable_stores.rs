@@ -3,7 +3,7 @@
 //!
 //! ## Why this exists
 //!
-//! [`RedbBackend::backup`](super::redb_backend::RedbBackend::backup) can only snapshot
+//! `RedbBackend::backup` can only snapshot
 //! stores it holds a live `redb::Database` handle for — redb takes an exclusive per-file
 //! lock, so a second in-process open of a sibling store is impossible. Before this module
 //! the bundle therefore held ONLY the graph shards plus `admin-mutations.redb`, and the
@@ -38,6 +38,12 @@ use std::path::Path;
 #[cfg(feature = "security")]
 use medulla_server_api::api::persistence::BundledStoreSource;
 
+/// Operator-facing identity of the ONE physical `admin-mutations.redb` owner file.
+pub const ADMIN_MUTATIONS_STORE: &str = "epistemic-graph:admin-mutations";
+
+/// Operator-facing identity of the ONE physical `node_info.redb` owner file.
+pub const NODE_INFO_PHYSICAL_STORE: &str = "epistemic-graph:node-info";
+
 /// Whether a durable store is captured by the online backup bundle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackupScope {
@@ -56,6 +62,7 @@ pub enum BackupScope {
 pub struct DurableStore {
     /// Bundle-local / persist-dir-local file name. Never a host path.
     pub file_name: &'static str,
+    /// Whether the online backup bundles this store, and why not when it does not.
     pub scope: BackupScope,
 }
 
@@ -206,7 +213,7 @@ pub fn bundled_store_authority(
 ) -> Option<(&'static str, medulla_storage::OwnerLayout)> {
     match file_name {
         "admin-mutations.redb" => Some((
-            super::redb_backend::ADMIN_MUTATIONS_STORE,
+            ADMIN_MUTATIONS_STORE,
             medulla_storage::OwnerLayout::LedgerOnly,
         )),
         "catalog.redb" => Some((
@@ -219,7 +226,7 @@ pub fn bundled_store_authority(
             medulla_storage::OwnerLayout::Kv,
         )),
         "node_info.redb" => Some((
-            crate::node_info_store::NODE_INFO_PHYSICAL_STORE,
+            NODE_INFO_PHYSICAL_STORE,
             medulla_storage::OwnerLayout::NodeInfo,
         )),
         "agent_library.redb" => Some((
@@ -342,6 +349,7 @@ pub fn excluded_store_reasons() -> BTreeMap<String, String> {
 /// already-`Consumed` bootstrap — unrecoverable through the normal admission path.
 #[cfg(feature = "security")]
 pub struct RbacBundledStore(
+    /// The isolation layer's live RBAC/identity store.
     pub std::sync::Arc<dyn medulla_isolation::rbac_persist::RbacPolicyStore>,
 );
 
@@ -362,6 +370,7 @@ impl BundledStoreSource for RbacBundledStore {
     }
 }
 
+/// Unit tests for this module.
 #[cfg(test)]
 pub mod tests {
     use super::*;
@@ -764,12 +773,17 @@ pub mod tests {
         }
     }
 
-    /// Walk `src/` and `crates/` under `root`, collecting every `*.redb` filename
-    /// literal found in `.rs` source files — the directory-walk half of
-    /// [`registry_covers_every_redb_store`]'s anti-rot scan.
+    /// Walk `src/` and `crates/` under `root`, plus the sibling `medulla-persistence`
+    /// package's `src/` (the redb backend that opens most of these stores lives there),
+    /// collecting every `*.redb` filename literal found in `.rs` source files — the
+    /// directory-walk half of [`registry_covers_every_redb_store`]'s anti-rot scan.
     fn scan_redb_store_names(root: &Path) -> std::collections::BTreeSet<String> {
         let mut names: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-        let mut stack = vec![root.join("src"), root.join("crates")];
+        let mut stack = vec![
+            root.join("src"),
+            root.join("crates"),
+            root.join("../medulla-persistence/src"),
+        ];
         while let Some(dir) = stack.pop() {
             let Ok(entries) = std::fs::read_dir(&dir) else {
                 continue;

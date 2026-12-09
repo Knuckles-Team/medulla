@@ -205,14 +205,14 @@ pub enum Cmd {
     ExportGraphRaw {
         graph: String,
         reply:
-            std::sync::mpsc::SyncSender<Result<super::super::online_reshard::RawGraphRows, String>>,
+            std::sync::mpsc::SyncSender<Result<medulla_persistence_shardops::online_reshard::RawGraphRows, String>>,
     },
     /// Import ONE graph's verbatim rows on an online shard move (CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve). Runs on
     /// the DESTINATION shard's writer and lands them in ONE commit — the
     /// commit-before-ack point of the move.
     ImportGraphRaw {
         graph: String,
-        rows: Box<super::super::online_reshard::RawGraphRows>,
+        rows: Box<medulla_persistence_shardops::online_reshard::RawGraphRows>,
         reply: std::sync::mpsc::SyncSender<Result<(), String>>,
     },
     /// Import ONLY the DELTA of an online shard move (CONCEPT:MEDULLA-KG.backend.flush-pending-first, R1 delta-copy). Runs
@@ -221,7 +221,7 @@ pub enum Cmd {
     /// commit — the short under-quiesce write that shrinks the pause.
     ImportGraphDelta {
         graph: String,
-        delta: Box<super::super::online_reshard::RawGraphDelta>,
+        delta: Box<medulla_persistence_shardops::online_reshard::RawGraphDelta>,
         reply: std::sync::mpsc::SyncSender<Result<(), String>>,
     },
     /// Verify ONE graph's tamper-evident hash-chained audit log (CONCEPT:MEDULLA-KG.sharding.row-level-security).

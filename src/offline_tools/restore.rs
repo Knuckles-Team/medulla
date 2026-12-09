@@ -36,9 +36,9 @@ use std::path::Path;
 
 use clap::Parser;
 
-use medulla_persistence::backup;
 #[cfg(feature = "object-store")]
 use medulla_persistence::backup_replay;
+use medulla_persistence_shardops::backup;
 
 /// The tenant name the archiver files every segment under
 /// (`MEDULLA-ENGINE-PARITY-R016.1`).

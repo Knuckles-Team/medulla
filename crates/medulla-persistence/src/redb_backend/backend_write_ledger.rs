@@ -8,7 +8,7 @@
 //! snapshot reads off the writer thread.
 
 use super::*;
-use crate::writer_reply::await_writer_reply;
+use medulla_persistence_shardops::writer_reply::await_writer_reply;
 use medulla_store::redb_store::write_ledger::{self, WriteCount};
 
 /// The count of the write now committing for `graph_fname`: `Some` only inside a counted write

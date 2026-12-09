@@ -2,9 +2,9 @@
 //! and `MEDULLA-ENGINE-PARITY-R016.3`).
 #![cfg(all(feature = "redb", feature = "object-store", feature = "test-support"))]
 
-use medulla_persistence::backup::restore_bundle;
 use medulla_persistence::backup_replay::{archive_bounds, replay_archive};
 use medulla_persistence::redb_backend::RedbBackend;
+use medulla_persistence_shardops::backup::restore_bundle;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_storage::{ledger_scope_key, ArchivePolicy};

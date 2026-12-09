@@ -479,7 +479,7 @@ mod fanout_cap_tests {
             .enumerate()
             .map(|(i, g)| (g, i))
             .collect();
-        let shard = |fname: &str| medulla_persistence::redb_backend::shard_index(fname, k);
+        let shard = |fname: &str| medulla_persistence_shardops::shard_layout::shard_index(fname, k);
         let groups = group_by_shard(batches, shard);
         let mut seen = 0;
         for (idx, group) in &groups {

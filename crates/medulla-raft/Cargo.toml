@@ -31,6 +31,7 @@ medulla-core = { path = "../medulla-core" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-persistence = { path = "../medulla-persistence" }
+medulla-persistence-shardops = { path = "../medulla-persistence-shardops" }
 medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-storage = { path = "../medulla-storage", optional = true }

@@ -15,9 +15,9 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use medulla_persistence::rebalance::plan_rebalance;
-use medulla_persistence::rebalance::shard_loads_from_catalog;
-use medulla_persistence::rebalance::shard_loads_from_graph_loads;
+use medulla_persistence_shardops::rebalance::plan_rebalance;
+use medulla_persistence_shardops::rebalance::shard_loads_from_catalog;
+use medulla_persistence_shardops::rebalance::shard_loads_from_graph_loads;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
@@ -168,9 +168,9 @@ async fn handle_reshard(call: AdminSagaCall<'_>, graph: String, to_shard: u32) -
         Ok(report) => report,
         Err(e) => return Response::err(call.req_id, format!("Reshard failed: {e}")),
     };
-    match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::Reshard>(
-        reshard_report(&report),
-    )
+    match ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::cluster::Reshard,
+    >(reshard_report(&report))
     .and_then(|result| finish_admin_saga(call.backend, saga.batch, saga.created_at_ms, result))
     {
         Ok(result) => Response::ok(call.req_id, result),
@@ -199,8 +199,12 @@ fn handle_catalog_list(
         .collect();
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::CatalogList>(
-            medulla_protocol_types_result_contract::result_contract::cluster::CatalogListing { placements },
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::CatalogList,
+        >(
+            medulla_protocol_types_result_contract::result_contract::cluster::CatalogListing {
+                placements,
+            },
         ),
     )
 }
@@ -223,7 +227,7 @@ async fn handle_rebalance_plan(
                 .map(|(g, l)| {
                     (
                         g.clone(),
-                        medulla_persistence::redb_backend::shard_index(g, k) as u32,
+                        medulla_persistence_shardops::shard_layout::shard_index(g, k) as u32,
                         *l,
                     )
                 })
@@ -234,9 +238,9 @@ async fn handle_rebalance_plan(
     let plan = plan_rebalance(&shards, rebalance_opts(tolerance, max_moves));
     Ok(Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::RebalancePlan>(
-            rebalance_plan_report(&plan, &shards),
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::RebalancePlan,
+        >(rebalance_plan_report(&plan, &shards)),
     ))
 }
 
@@ -354,7 +358,7 @@ async fn handle_backup(
         guard
             .isolation
             .policy_store()
-            .map(medulla_persistence::durable_stores::RbacBundledStore)
+            .map(medulla_persistence_shardops::durable_stores::RbacBundledStore)
     };
     #[cfg(feature = "kv")]
     let kv_store = { state.read().await.kv_store().cloned() };
@@ -531,7 +535,8 @@ async fn handle_restore(
     if let Err(error) = create_private_directory(&stage) {
         return Ok(Response::err(req_id, error));
     }
-    match medulla_persistence::backup::restore_bundle(&source, &stage, target_shards, None) {
+    match medulla_persistence_shardops::backup::restore_bundle(&source, &stage, target_shards, None)
+    {
         Ok(r) => {
             // The receipt is portable and contains no local username or
             // filesystem reference. The deterministic stage token is

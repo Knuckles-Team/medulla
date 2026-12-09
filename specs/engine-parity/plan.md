@@ -127,7 +127,7 @@ none
 - Served `AddNode` to `commit_mutation_body` (`crates/medulla-server-mutation/src/mutation/commit_entry.rs:327`) to `record_durable` (`crates/medulla-persistence/src/redb_backend/trait_mutations.rs:5`) to the shard writer (`shard_writer.rs:474`).
 - `COMMIT` over the SQL wire to `sql_catalog.rs:269` to `commit_txn_batch` (`crates/medulla-table-store/src/tables/store.rs:2022`) to `commit_txn_batch_inner` (:2095) to `TxnFootprint::validate` (`crates/medulla-transaction-occ/src/occ.rs:92`).
 - Pgwire startup to `on_startup` (`crates/medulla-wire/src/pgwire/auth.rs:176`) to `resolve_wire_login`; a statement to `do_query` (`crates/medulla-wire/src/pgwire/mod.rs:925`) to `classify` (`crates/medulla-sql-lang/src/sql/classify.rs:520`).
-- `medulla-server restore` to `src/offline_tools/restore.rs` to `restore_bundle` (`crates/medulla-persistence/src/backup.rs:801`) to `replay_to`.
+- `medulla-server restore` to `src/offline_tools/restore.rs` to `restore_bundle` (`crates/medulla-persistence-shardops/src/backup.rs:967`) to `replay_to`.
 - Obsolete paths to delete: serial values derived from the rowid counter of `store.rs` (R013.2). The counter stays as the physical row key; the offline upgrade `SQL_BEFORE_NAMED_SEQUENCES` reads it once into each serial sequence's `high_mark`.
 
 ## Cross-repo seams

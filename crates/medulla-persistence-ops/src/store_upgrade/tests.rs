@@ -5,9 +5,9 @@
 
 use super::discover::served_identity;
 use super::*;
-use medulla_persistence::durable_stores::AGENT_LIBRARY_PHYSICAL_STORE;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::agent_library::AGENT_LIBRARY_FILE;
+use medulla_persistence_shardops::durable_stores::AGENT_LIBRARY_PHYSICAL_STORE;
 use medulla_storage::{
     create_predecessor_owner_file, AgentLibraryOwner, GraphShardOwner, LayoutPredecessor,
     OwnerLayout, StorageKernel, AGENT_LIBRARY_BEFORE_MCP_CATALOG, AGENT_LIBRARY_REVISIONS,

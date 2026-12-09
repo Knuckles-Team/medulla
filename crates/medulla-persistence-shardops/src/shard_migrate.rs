@@ -76,9 +76,9 @@
 //! uses the Raft placement/reshard path. All three preserve the same auxiliary
 //! authority rather than copying only the serving projection.
 
-use super::redb_backend::{shard_index, RAFT_META};
+use crate::shard_layout::{shard_index, RAFT_META};
 #[cfg(feature = "security")]
-use super::redb_backend::{ENCRYPTION_CANARY, ENCRYPTION_KEY_BINDING_KEY};
+use crate::shard_layout::{ENCRYPTION_CANARY, ENCRYPTION_KEY_BINDING_KEY};
 use medulla_storage::{GraphShardOwner, ScopedRead};
 use medulla_store::redb_layout::discover_indexed_shards;
 use medulla_store::redb_layout::retired_single_shard;
@@ -621,10 +621,15 @@ fn read_encryption_canary_rows(shard: &Shard) -> Result<EncryptionCanaryRows, St
     Ok(rows)
 }
 
+/// A fault injected into an in-place migration, to prove each crash point recovers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MigrationFault {
+    /// Fail after this many graphs were copied.
     AfterGraph(usize),
+    /// Fail after the ready marker, before any shard is swapped.
     BeforeSwap,
+    /// Fail after this many old shard files were moved aside.
     AfterOldMove(usize),
+    /// Fail after this many new shard files were installed.
     AfterInstall(usize),
 }
