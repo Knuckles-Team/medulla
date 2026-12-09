@@ -526,9 +526,14 @@ fn array_subquery_replacement(inner: &str) -> Option<String> {
         Some(ob) if !ob.is_empty() => format!(" ORDER BY {ob}"),
         _ => String::new(),
     };
+    // The rewrite emits one canonical shape whatever the input's casing: the
+    // matched `from` keyword (`top_level_keyword` is case-insensitive, so
+    // `from_core` starts at that keyword's first byte in any casing) is
+    // re-spelled upper-case (MEDULLA-DURABLE-KERNEL-R035.2).
+    let from_core = from_core.trim();
+    let from_tail = from_core["from".len()..].trim();
     Some(format!(
-        "(SELECT array_agg({expr_part}{order_sql}) {})",
-        from_core.trim()
+        "(SELECT array_agg({expr_part}{order_sql}) FROM {from_tail})"
     ))
 }
 
@@ -807,13 +812,17 @@ mod tests {
     use super::*;
 
     // spec: MEDULLA-DURABLE-KERNEL-R035.2
+    // The call-form qualifier comes off; the RELATION keeps its `pg_catalog.`
+    // spelling -- the established R008.2 contract (the introspection fixture
+    // reads qualified relations; `register_system_catalogs` resolves them and
+    // mirrors them into `public` for bare reads).
     #[test]
     fn pg_catalog_qualifiers_still_come_off() {
         assert_eq!(
             strip_pg_catalog_fn_qualifier(
                 "SELECT pg_catalog.pg_get_constraintdef(c.oid) FROM pg_catalog.pg_constraint c"
             ),
-            "SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c"
+            "SELECT pg_get_constraintdef(c.oid) FROM pg_catalog.pg_constraint c"
         );
     }
 
@@ -902,9 +911,13 @@ mod tests {
             normalize_pg_dump_literals("WHERE f = 'call unnest(1) and x::oid'"),
             "WHERE f = 'call unnest(1) and x::oid'"
         );
+        // The literal's text is never rewritten; the `::oid` OUTSIDE the quotes is
+        // a pg-only spelling and the cast pass drops it (the documented rule: a
+        // non-numeric literal keeps the literal, loses the cast -- the same shape
+        // as the qualified-cast case in `pg_only_casts_on_literals_are_dropped`).
         assert_eq!(
             normalize_pg_dump_literals("WHERE f = 'it''s {1}'::oid"),
-            "WHERE f = 'it''s {1}'::oid"
+            "WHERE f = 'it''s {1}'"
         );
     }
 
@@ -914,7 +927,7 @@ mod tests {
         let sql = "SELECT pg_catalog.pg_get_constraintdef(c.oid) FROM pg_catalog.pg_constraint c WHERE c.conrelid = unnest('{16415}'::pg_catalog.oid[]) AND c.contype::pg_catalog.\"char\" = 'c'";
         assert_eq!(
             strip_pg_catalog_fn_qualifier(sql),
-            "SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c WHERE c.conrelid = unnest(array[16415]) AND c.contype = 'c'"
+            "SELECT pg_get_constraintdef(c.oid) FROM pg_catalog.pg_constraint c WHERE c.conrelid = unnest(array[16415]) AND c.contype = 'c'"
         );
     }
 
@@ -948,7 +961,7 @@ mod tests {
         let sql = "CASE WHEN pr.prattrs IS NOT NULL THEN (SELECT array_agg(attname) FROM pg_catalog.generate_series(0, pg_catalog.array_upper(pr.prattrs::pg_catalog.int2[], 1)) s, pg_catalog.pg_attribute WHERE attrelid = pr.prrelid AND attnum = prattrs[s]) ELSE NULL END";
         assert_eq!(
             strip_pg_catalog_fn_qualifier(sql),
-            "CASE WHEN pr.prattrs IS NOT NULL THEN (SELECT array_agg(attname) FROM unnest(pr.prattrs) AS s(s), pg_attribute WHERE attrelid = pr.prrelid AND attnum = s) ELSE NULL END"
+            "CASE WHEN pr.prattrs IS NOT NULL THEN (SELECT array_agg(attname) FROM unnest(pr.prattrs) AS s(s), pg_catalog.pg_attribute WHERE attrelid = pr.prrelid AND attnum = s) ELSE NULL END"
         );
     }
 
