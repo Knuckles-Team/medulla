@@ -73,7 +73,7 @@ pub struct Replenished {
 /// hard constraints when the request carries any (MEDULLA-FEDERATED-QUERY-R040.1.3). The
 /// one filter every ranking leg (vector, text, fused) takes, so a candidate that fails a
 /// constraint can never reach a ranked result.
-pub(crate) fn eligible_ids<'r>(ctx: &PlanCtx, input: &'r RowSet) -> HashSet<&'r str> {
+pub fn eligible_ids<'r>(ctx: &PlanCtx, input: &'r RowSet) -> HashSet<&'r str> {
     let mut ids = input.id_set();
     if let Some(constraints) = &ctx.constraints {
         ids.retain(|id| constraints.contains(id));
@@ -90,7 +90,7 @@ pub fn rank_op(ctx: &PlanCtx, query: &[f32], input: RowSet) -> Result<RowSet, St
 
 /// `Some((query, k))` when `ops[at]` is a vector `Rank` immediately followed by
 /// `Limit k`, so only the top `k` of the ranking is ever read.
-pub(crate) fn rank_then_limit(ops: &[Op], at: usize) -> Option<(&[f32], usize)> {
+pub fn rank_then_limit(ops: &[Op], at: usize) -> Option<(&[f32], usize)> {
     match (ops.get(at)?, ops.get(at + 1)?) {
         (Op::Rank { query }, Op::Limit { k }) => Some((query.as_slice(), *k)),
         _ => None,
@@ -99,12 +99,7 @@ pub(crate) fn rank_then_limit(ops: &[Op], at: usize) -> Option<(&[f32], usize)> 
 
 /// `RANK BY ~query |> LIMIT k` as one physical step. The trailing `Limit` still runs
 /// and is then a no-op.
-pub(crate) fn rank_limit(
-    ctx: &PlanCtx,
-    query: &[f32],
-    input: RowSet,
-    k: usize,
-) -> Result<RowSet, String> {
+pub fn rank_limit(ctx: &PlanCtx, query: &[f32], input: RowSet, k: usize) -> Result<RowSet, String> {
     rank_top(ctx, query, input, Some(k))
 }
 

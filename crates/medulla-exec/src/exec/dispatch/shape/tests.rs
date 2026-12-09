@@ -5,7 +5,8 @@ use medulla_rdf::mapping::{load_triples, parse_turtle, IriStore};
 use medulla_semantic_index::semantic::SemanticStore;
 
 use super::validate_shape;
-use crate::exec::{PlanCtx, ShapeSource};
+use crate::exec::PlanCtx;
+use medulla_exec_incremental::exec::ShapeSource;
 use medulla_exec_incremental::rowset::RowSet;
 
 const SHAPES: &str = r#"
