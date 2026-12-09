@@ -338,7 +338,6 @@ pub fn durable_state(auth_secret: &str, isolation: IsolationLayer) -> SharedStat
 /// pins the keyless refusal builds its state here instead. The store is created
 /// empty and never reopened under a key, so no encryption canary is crossed.
 #[cfg(feature = "redb")]
-#[allow(dead_code)]
 pub fn unkeyed_durable_state(auth_secret: &str, isolation: IsolationLayer) -> SharedState {
     let dir = fresh_dir("medulla-unkeyed-durable");
     let dir_s = dir.to_string_lossy().into_owned();
@@ -352,7 +351,6 @@ pub fn unkeyed_durable_state(auth_secret: &str, isolation: IsolationLayer) -> Sh
 /// The `redb`-off fallback: no durable gateway exists, so the state carries no
 /// persistence at all — the same keyless posture [`durable_state`] yields there.
 #[cfg(not(feature = "redb"))]
-#[allow(dead_code)]
 pub fn unkeyed_durable_state(auth_secret: &str, isolation: IsolationLayer) -> SharedState {
     state_with(auth_secret, isolation, None, None)
 }
