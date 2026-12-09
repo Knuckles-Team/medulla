@@ -84,9 +84,14 @@ pub type DocumentServingRuntime = medulla_modality::ServedModalityRuntime<Docume
 mod default_build_guardrail {
     #[test]
     fn default_build_has_no_contract() {
-        assert!(
-            !cfg!(feature = "contract"),
-            "the `contract` feature must stay opt-in, never part of `default`"
-        );
+        // The lint's own const-block shape: the tripwire is evaluated at
+        // compile time, so the `contract` feature joining `default` fails the
+        // build itself, not just a test run.
+        const {
+            assert!(
+                !cfg!(feature = "contract"),
+                "the `contract` feature must stay opt-in, never part of `default`"
+            );
+        }
     }
 }

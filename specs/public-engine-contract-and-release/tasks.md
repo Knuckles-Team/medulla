@@ -222,3 +222,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T212 [US1] MEDULLA-CONTRACT-R063.2.6 Raw digest string sites convert in the engine-core and store family: `medulla-agent-types`, `medulla-index-types`, `medulla-types`, `medulla-server-blob`, `medulla-work-types`
 - [ ] T213 [US1] MEDULLA-CONTRACT-R063.2.7 Raw digest string sites convert in the decide-handler family and every remaining default-built crate, closing the census surface
 - [ ] T215 [US5] MEDULLA-CONTRACT-R069.4 The WASM closure is gated out of the unified set.
+- [ ] T219 MEDULLA-CONTRACT-R079.1 The cache size is a disk-aware fraction of the cache filesystem, floored and reserved
+- [ ] T220 MEDULLA-CONTRACT-R079.2 Every build environment sets the ceiling; the host-class defaults are documented
+- [ ] T221 MEDULLA-CONTRACT-R079.3 The shared remote backend decision is recorded in research.md
+- [ ] T222 MEDULLA-CONTRACT-R079.4 The lean-build recipe for a modest device is written once
+- [ ] T223 MEDULLA-CONTRACT-R079 The compiler cache scales with the device (rollup)

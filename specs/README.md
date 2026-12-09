@@ -150,4 +150,5 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 - [`MEDULLA-CLUSTER`](clustering-kernel/spec.md) — one clustering kernel for centroid training: seeded mini-batch updates, run state machine, drift-triggered refresh and a build that never stalls the engine.
 - [`MEDULLA-OBSERVE`](engine-observability/spec.md) — engine observability: task registry, runtime introspection, explicit runtime state machines, progress proofs, readiness, trace correlation and profiling.
 - [`MEDULLA-LEAN-JUSTIFICATION`](lean-justification-engine/spec.md) — Lean-backed machine-checked justification for claims.
+- [`MEDULLA-VERIFICATION-ARTIFACTS`](verification-artifacts/spec.md) — verification-run artifact ingestion: obligations, audit entries, request bindings and cross-language mapping edges (design-gated).
 - [`MEDULLA-EDGEVDB-ABSORPTION`](edgevdb-absorption/spec.md) — EDGEVDB comparative-absorption program: HNSW construction diversity, pooled hot-path scratch, corruption-triggered derived-index rebuild, and binding do-not-absorb guardrails.

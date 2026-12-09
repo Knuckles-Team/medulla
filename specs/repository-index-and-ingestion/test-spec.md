@@ -130,6 +130,9 @@ One row per leaf requirement. A planned test names the exact path that the row a
 | `MEDULLA-REPO-INGEST-R006.7` | `tests/repo_index/test_delta_equals_full_served.py::test_delta_graph_equals_full_graph_across_add_delete_rename` (planned) | L5 | The row names the further tests. |
 | `MEDULLA-REPO-INGEST-R602.7` | `crates/medulla-enrich/src/links.rs::tests::latest_and_untagged_normalize_equal_and_digest_wins` (planned) | L3 | The row names the further tests. |
 | `MEDULLA-REPO-INGEST-R811` | `tests/repo_index/test_code_competency_served.py::test_all_questions_cover_their_gold_facts_within_budget` (planned) | L3 | Planned test bound to the row. |
+| `MEDULLA-REPO-INGEST-R012.1` | `crates/medulla-compute/tests/grammar_expansion.rs::lean_declarations_and_imports_extract` (new) | L2 | A representative `.lean` fixture parses with zero failures; declarations extract with `language` `lean` and their `kind_detail`; `import` edges appear; a malformed fixture returns the `parse_failed` error verdict; the scanned universe is non-empty. |
+| `MEDULLA-REPO-INGEST-R012.2` | `crates/medulla-compute/tests/lean_graph_model.rs::theorem_and_definition_are_one_filter_apart` (new) | L2 | Theorem and definition are distinguishable by one `kind_detail` filter; a proof-bearing declaration carries `proof_digest` and a byte span that re-hashes to it; no property holds proof text; imports bind or record unresolved. |
+| `MEDULLA-REPO-INGEST-R012.3` | `tests/repo_index/test_lean_formalization_served.py::test_declared_corpus_maps_provision_to_declaration` (new) | L3 | A provision reaches its formalizing declaration through the declared binding; the dependency closure answers; no axiom list is fabricated for a proof's assumptions. |
 
 ## Scenario matrix
 
@@ -149,6 +152,7 @@ One row per leaf requirement. A planned test names the exact path that the row a
 | RI-T12 | RI-11 | Full/delta/reconcile source snapshots with missing/stale expected checkpoint, empty approved and unapproved reconcile, mapping withdrawal, crash/restart and duplicate request. | Approved mappings only; exact cursor CAS; tombstones and receipt atomic; status after restart equals committed checkpoint; replay returns same receipt identity. | Durable contract |
 | RI-T13 | RI-12 | Deliver ordered, duplicate, out-of-order and deleted source changes; query accelerated route before/after consumer watermark. | Idempotent output, explicit deletion, stale/out-of-order refusal, bounded freshness wait and route explanation. | Integration |
 | RI-T14 | RI-01–RI-12 | Index a pinned public repository fixture with mixed supported/unsupported files. Record file/blob count, bytes, parser distribution, p50/p95 native latency, and exact engine revision. | Reproducible benchmark receipt and a separately approved threshold. No unsupported claim that indexing is “seconds” from fixture-only tests. | Performance/manual |
+| RI-T15 | RI-13 | Index a Lean 4 fixture corpus with declarations, imports, a proof term and a malformed file. Query theorem-vs-definition facts, proof-reference facts and the malformed file's verdict. | Declarations carry kind and proof digest plus span; the malformed file classes an error, never a silent skip; no property holds proof-term text. | Unit + integration |
 
 ## Existing test entrypoints to extend
 
