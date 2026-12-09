@@ -416,8 +416,8 @@ Hot-path proof for `MEDULLA-FEDERATED-QUERY-R091`: `tests/federation/test_plan_e
 | Row | Proving test |
 |---|---|
 | `MEDULLA-FEDERATED-QUERY-R703` | See each child. |
-| `MEDULLA-FEDERATED-QUERY-R703.1` | `crates/medulla-plan/tests/access_check.rs::request_round_trips` |
-| `MEDULLA-FEDERATED-QUERY-R703.2` | `crates/medulla-plan/tests/access_check.rs::timeout_drops_hits` |
+| `MEDULLA-FEDERATED-QUERY-R703.1` | `crates/medulla-exec-incremental/src/access_check.rs::request_round_trips` |
+| `MEDULLA-FEDERATED-QUERY-R703.2` | `crates/medulla-exec-incremental/src/access_check.rs::timeout_drops_hits` |
 | `MEDULLA-FEDERATED-QUERY-R703.3` | `tests/retrieval/test_access_check_served.py::test_denied_hit_never_enters_bundle` |
 | `MEDULLA-FEDERATED-QUERY-R703.4` | `tests/retrieval/test_access_check_served.py::test_missing_port_fails_closed` |
 | `MEDULLA-FEDERATED-QUERY-R703.5` | `tests/retrieval/test_access_check_served.py::test_drop_reasons_read_back` |

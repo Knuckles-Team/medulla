@@ -140,7 +140,7 @@ These partial regressions intentionally carry no acceptance binding that would m
 - `MEDULLA-TYPED-PACKS-R045.4`: `crates/medulla-h-admin-schema/src/admin/connector_pack/import/annotations.rs::tests::unknown_side_effect_is_refused`.
 - `MEDULLA-TYPED-PACKS-R045.5`: `crates/medulla-h-admin-schema/src/admin/connector_pack/import/facts.rs::tests::mcp_hint_read_only_is_unproven`.
 - `MEDULLA-TYPED-PACKS-R045.6`: `crates/medulla-h-decide-served-tests/src/decide/stat_tests/tool_subset_tests.rs::missing_schema_tokens_abstains`.
-- `MEDULLA-TYPED-PACKS-R045.7`: `crates/medulla-server-served-tests/src/split_tests/medulla_h_decide_harness_config_tests.rs::mcp_hint_read_only_premise_is_unproven`.
+- `MEDULLA-TYPED-PACKS-R045.7`: `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_decide_harness_config_tests.rs::mcp_hint_read_only_premise_is_unproven`.
 - `MEDULLA-TYPED-PACKS-R045.8`: `tests/test_connector_pack_client.py::test_harness_tool_facts_bind_the_annotation_digest_like_rust` (existing)
 - `MEDULLA-TYPED-PACKS-R045.9`: `crates/medulla-server-served-tests/src/split_tests/medulla_h_decide_harness_config_pack_tests.rs::two_tool_pack_subset_respects_budget`.
 
@@ -357,9 +357,9 @@ No test named here has run; names describe acceptance obligations, not evidence.
 - `MEDULLA-TYPED-PACKS-R102`: Rollup closes when every child `.1` to `.7` passes its proving test.
 - `MEDULLA-TYPED-PACKS-R102.1`: `crates/medulla-shacl/tests/connector_pack_shapes.rs::surface_shapes_accept_valid_and_refuse_invalid`.
 - `MEDULLA-TYPED-PACKS-R102.2`: `crates/medulla-h-admin/src/connector_pack_projection/surface_tests.rs::surface_nodes_follow_pack_head`.
-- `MEDULLA-TYPED-PACKS-R102.3`: `crates/medulla-h-admin-schema/src/admin/connector_pack/import/contract_tests.rs::core_class_redeclaration_is_refused`.
+- `MEDULLA-TYPED-PACKS-R102.3`: `crates/medulla-h-admin/src/admin/connector_pack/tests/contract.rs::core_class_redeclaration_is_refused`.
 - `MEDULLA-TYPED-PACKS-R102.4`: `crates/medulla-h-admin/src/connector_pack_projection/surface_tests.rs::outbox_consumer_writes_surface_nodes`.
-- `MEDULLA-TYPED-PACKS-R102.5`: `crates/medulla-h-admin-schema/src/admin/connector_pack/import/contract_tests.rs::surface_refusals_leave_state_unchanged`.
+- `MEDULLA-TYPED-PACKS-R102.5`: `crates/medulla-h-admin/src/admin/connector_pack/tests/contract.rs::surface_refusals_leave_state_unchanged`.
 - `MEDULLA-TYPED-PACKS-R102.6`: `crates/medulla-h-admin/src/connector_pack_projection/surface_tests.rs::surface_nodes_carry_pack_digest`.
 - `MEDULLA-TYPED-PACKS-R102.7`: `tests/typed_packs/test_connector_surface_rdf_served.py::test_surface_query_follows_pack_head`.
 - `MEDULLA-TYPED-PACKS-R103`: Rollup closes when every child `.1` to `.6` passes its proving test.
@@ -649,7 +649,7 @@ Each line binds one row to its proving test. A test marked planned does not exis
 - `MEDULLA-TYPED-PACKS-R045.4`: `crates/medulla-h-admin-schema/src/admin/connector_pack/import/annotations.rs::tests::unknown_side_effect_is_refused` (existing)
 - `MEDULLA-TYPED-PACKS-R045.5`: `crates/medulla-h-admin-schema/src/admin/connector_pack/import/facts.rs::tests::mcp_hint_read_only_is_unproven` (existing)
 - `MEDULLA-TYPED-PACKS-R045.6`: `crates/medulla-h-decide-base/src/decide/stat_tool_subset.rs::request_body` (existing); `crates/medulla-h-decide-served-tests/src/decide/stat_tests/tool_subset_tests.rs::missing_schema_tokens_abstains` (existing)
-- `MEDULLA-TYPED-PACKS-R045.7`: `crates/medulla-server-served-tests/src/split_tests/medulla_h_decide_harness_config_tests.rs::mcp_hint_read_only_premise_is_unproven`
+- `MEDULLA-TYPED-PACKS-R045.7`: `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_decide_harness_config_tests.rs::mcp_hint_read_only_premise_is_unproven`
 - `MEDULLA-TYPED-PACKS-R045.7`: `crates/medulla-reasoner-datalog/src/rules/capability/tests.rs::a_read_only_claim_is_certified_only_by_a_trusted_declarer`
 - `MEDULLA-TYPED-PACKS-R045.8`: `tests/test_connector_pack_client.py::test_harness_tool_facts_bind_the_annotation_digest_like_rust` (existing)
 - `MEDULLA-TYPED-PACKS-R045.9`: `crates/medulla-server-served-tests/src/split_tests/medulla_h_decide_harness_config_pack_tests.rs::two_tool_pack_subset_respects_budget`
