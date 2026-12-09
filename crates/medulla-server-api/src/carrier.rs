@@ -594,12 +594,16 @@ impl GraphReadAuthority {
     /// exactly what this skips.
     pub fn node_visible(&self, core: &GraphCore, node_id: &str) -> bool {
         let view = core.analysis_snapshot();
-        if !view.node_map.contains_key(node_id) {
-            return false;
-        }
+        // The presence check stays first under every feature set, but bound
+        // rather than early-returned: the 1.100 `needless_bool` extension reads
+        // the early-return-plus-cfg-tail pair as bool literals and suggests
+        // collapsing to the bare presence check, which would drop the security
+        // gate. The bound-and-chained form keeps both feature sets identical.
+        let present = view.node_map.contains_key(node_id);
         #[cfg(feature = "security")]
         {
-            self.isolation.can_see_node(&self.actor, &view, node_id)
+            present
+                && self.isolation.can_see_node(&self.actor, &view, node_id)
                 && view
                     .node_properties
                     .get(node_id)
@@ -607,7 +611,7 @@ impl GraphReadAuthority {
         }
         #[cfg(not(feature = "security"))]
         {
-            true
+            present
         }
     }
 

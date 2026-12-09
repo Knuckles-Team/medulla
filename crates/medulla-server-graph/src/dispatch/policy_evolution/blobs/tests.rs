@@ -73,8 +73,10 @@ fn frozen_log_q_replays_bit_exact_from_the_engine_blob_cas() {
     // Replay: the digest the record holds resolves to the sampler's exact bits.
     let manifest = store.get_manifest(&q.digest.to_hex()).unwrap().unwrap();
     let replayed: Vec<u32> = reassemble(&store, &manifest)
-        .chunks_exact(4)
-        .map(|word| u32::from_le_bytes(word.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|word| u32::from_le_bytes(**word))
         .collect();
     assert_eq!(replayed, log_q.map(f32::to_bits));
 
