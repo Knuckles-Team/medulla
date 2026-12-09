@@ -79,9 +79,12 @@ fn strip_qualifiers(sql: &str) -> String {
     let mut i = 0usize;
     while i < sql.len() {
         if let Some((end, operator)) = qualified_operator(sql, &lower, i) {
-            out.push(' ');
+            // In-place replacement: the input's own whitespace around the
+            // `OPERATOR(...)` form is already in `out` (or will be pushed by
+            // later iterations), so the bare operator is spliced in WITHOUT
+            // added padding -- `relkind OPERATOR(pg_catalog.=) 'r'` becomes
+            // `relkind = 'r'`, single-spaced as the dump client wrote it.
             out.push_str(operator);
-            out.push(' ');
             i = end;
             continue;
         }
