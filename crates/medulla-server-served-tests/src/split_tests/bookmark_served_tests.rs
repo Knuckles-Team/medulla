@@ -527,6 +527,9 @@ async fn relations_hide_denied_edges_and_counts() {
     const READER: &str = "bookmark-reader";
     const DENIED: &str = "domain:b.example";
     journey.served.register_reader(READER).await;
+    // Registration alone holds no grant (the harness models the request boundary's unseen
+    // principal); the reader is provisioned the ingest graph's read the way an operator does.
+    journey.served.grant_graph_read(READER).await;
     let before = journey
         .relations_for(READER, relations_request(node_ids.clone(), 100, None))
         .await;
