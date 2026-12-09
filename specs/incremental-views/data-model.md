@@ -17,7 +17,7 @@ File: `crates/medulla-types/src/delta.rs`.
 
 ## Circuit additions (R007.1, R010.1)
 
-File: `crates/medulla-exec/src/incremental/circuit.rs`.
+File: `crates/medulla-exec-incremental/src/incremental/circuit.rs`.
 
 | Type | Field | Type | Rule |
 |---|---|---|---|

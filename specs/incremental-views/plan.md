@@ -62,8 +62,8 @@ crates/medulla-h-query-read-explain-handlers/src/query/explain_handlers.rs      
 crates/medulla-core/ontology/state-machines-v1.ttl        existing (R016.1: MaterializationStatusMachine)
 crates/medulla-types-contract/src/contract/server_error_code.rs    existing, new codes
 crates/medulla-exec/src/incremental/zset.rs               existing, deleted (R002.1)
-crates/medulla-exec/src/incremental/circuit.rs            existing (R002.3, R007.1, R010.1)
-crates/medulla-exec/src/incremental/oracle.rs             new (R003)
+crates/medulla-exec-incremental/src/incremental/circuit.rs            existing (R002.3, R007.1, R010.1)
+crates/medulla-exec-incremental/src/incremental/oracle.rs             new (R003)
 crates/medulla-core/src/view_status.rs                    new (R005.1)
 crates/medulla-kernel/src/metrics/views.rs                new (R005.4)
 crates/medulla-kernel/src/metrics/serve.rs                new (R005.4)
@@ -168,7 +168,7 @@ Code shapes: new logic goes into the new files listed above. No function takes m
 
 ## Production caller chain
 
-- Define: `Method::PlanMatViewDefine` arm (`crates/medulla-h-txn/src/dist_compute.rs:247`) → `define_plan_matview` (`dist_compute.rs:413`) → `index_matview` (`dist_compute.rs:452`) → `Circuit::compile` (`crates/medulla-exec/src/incremental/circuit.rs:253`) → `install_incremental` (`crates/medulla-server-cdc/src/matview/manager.rs:111`).
+- Define: `Method::PlanMatViewDefine` arm (`crates/medulla-h-txn/src/dist_compute.rs:247`) → `define_plan_matview` (`dist_compute.rs:413`) → `index_matview` (`dist_compute.rs:452`) → `Circuit::compile` (`crates/medulla-exec-incremental/src/incremental/circuit.rs:253`) → `install_incremental` (`crates/medulla-server-cdc/src/matview/manager.rs:111`).
 - Change: committed write → `CdcHub::emit` (`crates/medulla-server-cdc/src/cdc.rs:269`) → `crate::matview::apply_delta` (`cdc.rs:357`) → `PlanMatViewManager::apply_delta` (`manager.rs:172`) → `Circuit::apply` (`circuit.rs:287`).
 - Read: `get_plan_matview` (`dist_compute.rs:501`) → `incremental_rows` (`manager.rs:144`).
 - Boot: `spawn_matview_reload` (`crates/medulla-h-admin/src/boot_maintenance.rs:50`) → `reload_matviews` (`dist_compute.rs:663`) → the call at `dist_compute.rs:700` that R006 replaces.

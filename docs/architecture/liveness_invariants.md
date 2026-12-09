@@ -88,7 +88,7 @@ turns recovery into a decision.
   rebuilt, and the report goes to stderr.
 - `crates/medulla-exec/src/exec.rs`: the derived-tensor CAS mutex. The CAS is
   content-addressed and re-derivable.
-- `crates/medulla-exec/src/learned_cost.rs`: `recover_corrections`, the learned
+- `crates/medulla-exec-incremental/src/learned_cost.rs`: `recover_corrections`, the learned
   cost-correction curves. They are advisory and can be re-learned, since an
   untrained curve is the identity.
 

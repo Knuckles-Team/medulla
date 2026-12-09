@@ -178,7 +178,7 @@ The evidence reader must use a separate authorized client and read the actual tr
 
 The residual cases above retain the complete original R039 and R040 acceptance, independently of the new policy extensions.
 Their served entry is UnifiedQuery through `crates/medulla-h-query-read/src/query/planning.rs::run_unified_with` and `crates/medulla-exec/src/exec.rs::execute`.
-The mixed query must reach `crates/medulla-exec/src/exec.rs::traverse_op` and `crates/medulla-exec/src/exec/vector_rank.rs::rank_top`.
+The mixed query must reach `crates/medulla-exec/src/exec.rs::traverse_op` and `crates/medulla-exec-incremental/src/exec/vector_rank.rs::rank_top`.
 The filtered scan benchmark must reach that vector path and `crates/medulla-exec/src/exec.rs::rank_text` with real maintained indexes.
 Record corpus digest, query workload, source revisions, index generations, benchmark environment, measured latency and oracle results.
 The original R040 contract requires the comparison; it supplies no numerical latency target or claimed speedup.
@@ -443,7 +443,7 @@ Hot-path proof for `MEDULLA-FEDERATED-QUERY-R091`: `tests/federation/test_plan_e
 | `MEDULLA-FEDERATED-QUERY-R706.1` | `crates/medulla-plan/tests/policy_mask.rs::policies_round_trip` |
 | `MEDULLA-FEDERATED-QUERY-R706.2` | `crates/medulla-plan/tests/policy_mask.rs::one_rewrite_serves_every_language` |
 | `MEDULLA-FEDERATED-QUERY-R706.3` | `tests/federated/test_policy_mask_served.py::test_masked_column_over_sql_and_uql` |
-| `MEDULLA-FEDERATED-QUERY-R706.4` | `crates/medulla-exec/src/policy_mask.rs::tests::loader_refuses_a_policy_naming_an_unregistered_tag`, `tests/federated/test_policy_mask_served.py::test_mask_refusals` |
+| `MEDULLA-FEDERATED-QUERY-R706.4` | `crates/medulla-exec-incremental/src/policy_mask.rs::tests::loader_refuses_a_policy_naming_an_unregistered_tag`, `tests/federated/test_policy_mask_served.py::test_mask_refusals` |
 | `MEDULLA-FEDERATED-QUERY-R706.5` | `tests/federated/test_policy_mask_served.py::test_explain_lists_policies` |
 | `MEDULLA-FEDERATED-QUERY-R706.6` | `cargo bench -p medulla-plan --bench policy_mask` |
 | `MEDULLA-FEDERATED-QUERY-R707` | See each child. |
@@ -479,7 +479,7 @@ Hot-path proof for `MEDULLA-FEDERATED-QUERY-R091`: `tests/federation/test_plan_e
 | Case | Requirement | Proving test |
 |---|---|---|
 | One UQL plan across graph, vector, SQL, SPARQL and epistemic stages (rollup) | `MEDULLA-FEDERATED-QUERY-R720` | Rollup: satisfied when the test of every child passes. |
-| Epistemic row fields | `MEDULLA-FEDERATED-QUERY-R720.1` | `crates/medulla-exec/src/rowset.rs::tests::epistemic_fields_pass_through` |
+| Epistemic row fields | `MEDULLA-FEDERATED-QUERY-R720.1` | `crates/medulla-exec-incremental/src/rowset.rs::tests::epistemic_fields_pass_through` |
 | Confidence, bitemporal and time-decay stages | `MEDULLA-FEDERATED-QUERY-R720.2` | `crates/medulla-plan/tests/uql_epistemic_stages.rs::confidence_asof_decay` |
 | Embedding-similarity clustering stage | `MEDULLA-FEDERATED-QUERY-R720.3` | `crates/medulla-plan/tests/uql_epistemic_stages.rs::cluster_by_embedding_is_deterministic` |
 | Wiring | `MEDULLA-FEDERATED-QUERY-R720.4` | `tests/uql_single_plan_all_modalities.rs::served_program_runs_one_plan` |
@@ -620,7 +620,7 @@ Each row below names the test that proves it as `path::name`. State `exists` mea
 | MEDULLA-FEDERATED-QUERY-R018 | `crates/medulla-h-query-read-explain-handlers/src/query/foreign_watermarks.rs::a_stale_watermark_refuses_caching` | exists |
 | MEDULLA-FEDERATED-QUERY-R019 | `crates/medulla-finance-market/src/market/record_tests.rs::a_revision_appends_revision_records_and_never_rewrites` | exists |
 | MEDULLA-FEDERATED-QUERY-R020 | `crates/medulla-capabilities/tests/contract_registry.rs::retired_methods_never_reappear` | exists |
-| MEDULLA-FEDERATED-QUERY-R021 | `crates/medulla-exec/src/pred_eval.rs::the_sql_leg_and_the_row_evaluator_keep_identical_rows` | exists |
+| MEDULLA-FEDERATED-QUERY-R021 | `crates/medulla-exec-incremental/src/pred_eval.rs::the_sql_leg_and_the_row_evaluator_keep_identical_rows` | exists |
 | MEDULLA-FEDERATED-QUERY-R022.1 | `crates/medulla-exec/src/exec.rs::scan_matches_every_label_field_writers_store` | exists |
 | MEDULLA-FEDERATED-QUERY-R023 | `crates/medulla-plan-uql/src/uql/tests/contract.rs::every_grammar_example_parses_or_names_its_missing_feature` | exists |
 | MEDULLA-FEDERATED-QUERY-R024 | `crates/medulla-plan-uql/src/uql/tests/legacy.rs::outbound_traversal_spellings_compile_to_the_same_canonical_plan` | exists |
@@ -669,7 +669,7 @@ Each row below names the test that proves it as `path::name`. State `exists` mea
 | MEDULLA-FEDERATED-QUERY-R067 | `crates/medulla-plan-uql/src/uql/tests/serve.rs::two_scoring_stages_keep_both_channels` | exists |
 | MEDULLA-FEDERATED-QUERY-R068 | `crates/medulla-plan-uql/src/uql/tests/annotations.rs::a_sparql_source_proves_each_row_with_its_witness` | exists |
 | MEDULLA-FEDERATED-QUERY-R069 | `crates/medulla-federation/src/federation_opt/sql.rs::a_statement_that_swallows_the_key_predicate_is_refused` | exists |
-| MEDULLA-FEDERATED-QUERY-R070 | `crates/medulla-exec/src/budget.rs::budgets_refuse_with_a_typed_code` | exists |
+| MEDULLA-FEDERATED-QUERY-R070 | `crates/medulla-exec-incremental/src/budget.rs::budgets_refuse_with_a_typed_code` | exists |
 | MEDULLA-FEDERATED-QUERY-R071 | `crates/medulla-federation/src/federation_opt/http.rs::keys_are_percent_encoded_and_comma_joined` | exists |
 | MEDULLA-FEDERATED-QUERY-R072.1 | `crates/medulla-virtual-graph/src/source_selection/tests.rs::direct_mapping_is_covered_with_source_generation_premise` | exists |
 | MEDULLA-FEDERATED-QUERY-R073.1 | `crates/medulla-federation-engine/src/federation.rs::each_new_source_kind_wire_round_trips_with_its_declared_capability` | exists |
@@ -752,7 +752,7 @@ Each test below is planned: its path is the post-split location and its name is 
 | `MEDULLA-FEDERATED-QUERY-R083.6` | `tests/retrieval/test_arbitration_served.py::test_small_gap_abstains_with_both` | L4 |
 | `MEDULLA-FEDERATED-QUERY-R039.1` | `tests/retrieval/test_multimodal_served.py::test_sixteen_modality_pairs` | L4 |
 | `MEDULLA-FEDERATED-QUERY-R039.1.1` | `crates/medulla-index-types/src/embedding.rs::tests::modality_bindings_round_trip` | L1 |
-| `MEDULLA-FEDERATED-QUERY-R039.1.2` | `crates/medulla-exec/src/exec/vector_rank.rs::tests::sixteen_pairs_match_oracle` | L2 |
+| `MEDULLA-FEDERATED-QUERY-R039.1.2` | `crates/medulla-exec-incremental/src/exec/vector_rank.rs::tests::sixteen_pairs_match_oracle` | L2 |
 | `MEDULLA-FEDERATED-QUERY-R039.1.2` | `tests/retrieval/test_multimodal_served.py::test_sixteen_modality_pairs` (planned) | L4 |
 | `MEDULLA-FEDERATED-QUERY-R039.1.3` | `tests/retrieval/test_multimodal_served.py::test_registry_encoders_reach_index` (planned) | L4 |
 | `MEDULLA-FEDERATED-QUERY-R039.1.4` | `tests/retrieval/test_multimodal_served.py::test_missing_embedding_shortfall_and_refusals` (planned) | L4 |
@@ -762,7 +762,7 @@ Each test below is planned: its path is the post-split location and its name is 
 | `MEDULLA-FEDERATED-QUERY-R039.1.7` | `tests/retrieval/test_multimodal_served.py::test_declared_space_is_durable_and_refuses_a_different_one` | L4 |
 | `MEDULLA-FEDERATED-QUERY-R040.1` | `tests/retrieval/test_constraints_served.py::test_constraints_before_ranking` | L4 |
 | `MEDULLA-FEDERATED-QUERY-R040.1.1` | `crates/medulla-query-types/src/wire_query_core.rs::tests::retrieval_constraints_round_trip_and_refuse_unknown_operator` | L1 |
-| `MEDULLA-FEDERATED-QUERY-R040.1.2` | `crates/medulla-exec/src/exec/constraints.rs::tests::failed_constraint_excludes_top_candidate` | L2 |
+| `MEDULLA-FEDERATED-QUERY-R040.1.2` | `crates/medulla-exec-incremental/src/exec/constraints.rs::tests::failed_constraint_excludes_top_candidate` | L2 |
 | `MEDULLA-FEDERATED-QUERY-R040.1.7` | `crates/medulla-index-types/src/retrieval_request.rs::tests::request_round_trips_and_refuses_unknown_fields` | L1 |
 | `MEDULLA-FEDERATED-QUERY-R040.1.7` | `crates/medulla-h-query-read/src/query/planning.rs::tests::retrieval_request_binds_plan_ctx` | L2 |
 | `MEDULLA-FEDERATED-QUERY-R040.1.7` | `crates/medulla-h-query-read/src/query/sql_read.rs::tests::retrieval_request_salts_the_cache_key` | L2 |
@@ -801,8 +801,8 @@ Each test below is planned: its path is the post-split location and its name is 
 | `MEDULLA-FEDERATED-QUERY-R077.6.5` | `tests/retrieval/test_column_advice_served.py::test_receipt_matches_observations_binding_unchanged` | L4 |
 | `MEDULLA-FEDERATED-QUERY-R077.6.6` | `tests/retrieval/test_column_advice_served.py::test_workload_changes_advice` | L4 |
 | `MEDULLA-FEDERATED-QUERY-R040.2` | `tests/retrieval/test_topic_fusion_served.py::test_topic_fusion_over_stored_centroids` | L4 |
-| `MEDULLA-FEDERATED-QUERY-R040.2.1` | `crates/medulla-exec/src/exec/topic.rs::tests::two_backends_one_result_contract` | L1 |
-| `MEDULLA-FEDERATED-QUERY-R040.2.2` | `crates/medulla-exec/src/exec/topic.rs::tests::order_matches_oracle_w0_w1_mid` (planned) | L2 |
+| `MEDULLA-FEDERATED-QUERY-R040.2.1` | `crates/medulla-exec-incremental/src/exec/topic.rs::tests::two_backends_one_result_contract` | L1 |
+| `MEDULLA-FEDERATED-QUERY-R040.2.2` | `crates/medulla-exec-incremental/src/exec/topic.rs::tests::order_matches_oracle_w0_w1_mid` (planned) | L2 |
 | `MEDULLA-FEDERATED-QUERY-R040.2.2` | `tests/retrieval/test_topic_fusion_served.py::test_topic_fusion_over_stored_centroids` (planned) | L4 |
 | `MEDULLA-FEDERATED-QUERY-R040.2.3` | `tests/retrieval/test_topic_fusion_served.py::test_dense_and_topic_both_exercised` (planned) | L4 |
 | `MEDULLA-FEDERATED-QUERY-R040.2.4` | `tests/retrieval/test_topic_fusion_served.py::test_incompatible_topics_refuse_before_fusion` (planned) | L4 |
@@ -1019,7 +1019,7 @@ Each entry names the test the row binds once its code lands; the path is the pos
 | Planned | `MEDULLA-FEDERATED-QUERY-R709.6` | `cargo bench -p medulla-server --features sparql-http,geosparql,redb,test-support --bench geosparql` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R709.7` | `crates/medulla-rdf/tests/geosparql.rs::indexed_and_scanned_results_are_equal` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R720` | `tests/uql_single_plan_all_modalities.rs::five_stage_kinds_one_plan` |
-| Planned | `MEDULLA-FEDERATED-QUERY-R720.1` | `crates/medulla-exec/src/rowset.rs::tests::epistemic_fields_survive_traversal_and_vector` |
+| Planned | `MEDULLA-FEDERATED-QUERY-R720.1` | `crates/medulla-exec-incremental/src/rowset.rs::tests::epistemic_fields_survive_traversal_and_vector` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R720.2` | `crates/medulla-plan/tests/uql_epistemic_stages.rs::confidence_asof_decay` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R720.3` | `crates/medulla-plan/tests/uql_epistemic_stages.rs::cluster_by_embedding_is_deterministic` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R720.4` | `tests/uql_single_plan_all_modalities.rs::program_runs_under_one_plan_id` |
@@ -1112,10 +1112,10 @@ Each entry names the test the row binds once its code lands; the path is the pos
 | Planned | `MEDULLA-FEDERATED-QUERY-R729` | `tests/federation/test_raw_pushdown_served.py::test_raw_source_search_is_budgeted_and_refuses_over_ceiling` |
 | Behavior | `MEDULLA-FEDERATED-QUERY-R730` | `tests/test_unified_planner_gate.py::test_failed_gate_records_the_freeze_decision` |
 | Behavior | `MEDULLA-FEDERATED-QUERY-R731` | `tests/query/test_latency_classes_served.py::test_interactive_budget_refuses_and_analytical_runs_as_job` |
-| Behavior | `MEDULLA-FEDERATED-QUERY-R731` | `crates/medulla-exec/src/budget.rs::tests::interactive_meter_refuses_past_bound` |
-| Planned | `MEDULLA-FEDERATED-QUERY-R732.1` | `crates/medulla-exec/src/learned_cost.rs::tests::plan_record_store_bounds_and_shadow_error` |
-| Planned | `MEDULLA-FEDERATED-QUERY-R732.1` | `crates/medulla-exec/src/rowset.rs::tests::result_digest_is_order_and_bit_exact` |
-| Planned | `MEDULLA-FEDERATED-QUERY-R732.2` | `crates/medulla-exec/src/learned_cost.rs::tests::champion_revision_digest_names_the_corrections_in_use` |
+| Behavior | `MEDULLA-FEDERATED-QUERY-R731` | `crates/medulla-exec-incremental/src/budget.rs::tests::interactive_meter_refuses_past_bound` |
+| Planned | `MEDULLA-FEDERATED-QUERY-R732.1` | `crates/medulla-exec-incremental/src/learned_cost.rs::tests::plan_record_store_bounds_and_shadow_error` |
+| Planned | `MEDULLA-FEDERATED-QUERY-R732.1` | `crates/medulla-exec-incremental/src/rowset.rs::tests::result_digest_is_order_and_bit_exact` |
+| Planned | `MEDULLA-FEDERATED-QUERY-R732.2` | `crates/medulla-exec-incremental/src/learned_cost.rs::tests::champion_revision_digest_names_the_corrections_in_use` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R732.3` | `crates/medulla-exec/src/exec.rs::tests::shadow_challenger_never_serves_its_result` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R732.4` | `crates/medulla-server/src/downtime_plan_evolution.rs::tests::planner_evolution_refits_corrections_from_records` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R732.5` | `tests/query/test_planner_evolution_served.py::test_recorded_plans_train_a_challenger_that_promotes_only_on_improvement` |
@@ -1177,7 +1177,7 @@ Each entry names the test the row binds once its code lands; the path is the pos
 - `MEDULLA-FEDERATED-QUERY-R741.2`: `crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/discover_seed_tests.rs::each_refusal_names_its_code_and_hides_the_cause` (planned, L2): proves refusal: seed and filter errors. The owning change adds it at this exact path.
 - `MEDULLA-FEDERATED-QUERY-R741.3`: `crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/discover_seed_tests.rs::discover_routes_filter_to_expand_hops` (planned, L3): proves wiring: the walk takes the filter at the one expansion call. The owning change adds it at this exact path.
 - `MEDULLA-FEDERATED-QUERY-R741.4`: `tests/retrieval/test_guided_discover_served.py::test_seeded_walk_respects_hop_filter_and_rls` (planned, L4): proves hot-path proof: a seeded, filtered walk through served `discover`. The owning change adds it at this exact path.
-- `MEDULLA-FEDERATED-QUERY-R706.8`: `crates/medulla-exec/src/policy_mask.rs::tests::shape_policy_round_trips_and_empty_set_is_identity` (planned, L1): proves model: a query policy may be a shape with a closed effect. The owning change adds it at this exact path.
+- `MEDULLA-FEDERATED-QUERY-R706.8`: `crates/medulla-exec-incremental/src/policy_mask.rs::tests::shape_policy_round_trips_and_empty_set_is_identity` (planned, L1): proves model: a query policy may be a shape with a closed effect. The owning change adds it at this exact path.
 - `MEDULLA-FEDERATED-QUERY-R706.9`: `crates/medulla-exec/tests/shape_policy.rs::three_outcomes_on_a_fixed_graph` (planned, L2): proves behavior: each result node gets one of three outcomes. The owning change adds it at this exact path.
 - `MEDULLA-FEDERATED-QUERY-R706.10`: `crates/medulla-exec/tests/shape_policy.rs::invalid_shape_and_violation_refuse_without_values` (planned, L2): proves refusal: invalid shapes and violations. The owning change adds it at this exact path.
 - `MEDULLA-FEDERATED-QUERY-R706.11`: `crates/medulla-exec/tests/shape_policy.rs::evaluation_appends_one_audit_record_with_counts_only` (planned, L3): proves evidence: one audit record per evaluation. The owning change adds it at this exact path.

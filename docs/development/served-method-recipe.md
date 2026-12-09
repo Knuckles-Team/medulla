@@ -57,7 +57,7 @@ Every new method name needs all of these, or the descriptor registry or the rout
 |-------|------|
 | `crates/medulla-capabilities/src/domains/compute.rs` | one registry tuple per method. Copy the `FinanceKellyFraction` line and rename it (pure compute, `compute:finance`, `DurabilityDomain::None`, idempotent). |
 | `crates/medulla-server-auth/src/access/read_classification.rs` | `("FinanceX", REASON_PURE_COMPUTE),` |
-| `crates/medulla-server-api/src/batch_compile/canonical.rs` | `\| Method::FinanceX { .. }` in the pure-read list, next to `FinanceKellyFraction`. |
+| `crates/medulla-server-api-knob-config/src/batch_compile/canonical.rs` | `\| Method::FinanceX { .. }` in the pure-read list, next to `FinanceKellyFraction`. |
 | `crates/medulla-h-compute/src/finance/routes.rs` | map the variant to a `FinanceRoute` in a `route_for_*` match. |
 | `crates/medulla-h-compute/src/finance/route_families.rs` or a new file | the handler arm (below). |
 | `crates/medulla-capabilities/tests/contract_registry.rs` | bump the exact wire-method census and add one comment line. |

@@ -19,7 +19,7 @@ target.
 
 | ID | Status | Source anchor | Required source text | Evidence / scope |
 |---|---|---|---|---|
-| `m1.memory-budget-zero` | `IMPLEMENTED` | `crates/medulla-persistence/src/cost/mod.rs#MEDULLA_MEMORY_BUDGET` | `must be positive` | Startup configuration rejects zero, negative, and malformed values; there is no memory-budget disable value. |
+| `m1.memory-budget-zero` | `IMPLEMENTED` | `crates/medulla-persistence-object-store-backend/src/cost/mod.rs#MEDULLA_MEMORY_BUDGET` | `must be positive` | Startup configuration rejects zero, negative, and malformed values; there is no memory-budget disable value. |
 | `m1.nonraft-default-shards` | `IMPLEMENTED` | `crates/medulla-persistence/src/redb_backend/shard_writer.rs#resolve_shard_count` | `(cpus / 2).clamp(1, 8)` | Non-Raft production auto-sizing remains capped at eight; the 64-shard layout ceiling is for explicit migration values and Raft group counts. |
 | `m1.raft-default-groups` | `IMPLEMENTED` | `crates/medulla-raft/src/raft/config.rs#default_raft_group_count` | `(cpus / 2).clamp(1, crate::redb_layout::MAX_SHARD_COUNT as u64)` | The active Raft default is effective-cgroup CPU derived and bounded by the 64-shard layout ceiling. |
 | `m1.raft-group-parser` | `UNIT-PROVEN` | `crates/medulla-raft/src/raft/config.rs#parse_groups_uses_default_when_absent_or_empty_or_zero` | `parse_groups(None, 4)` | Focused parser fixtures cover absent, empty, zero, malformed, and ceiling-clamped values. |
@@ -30,5 +30,5 @@ target.
 | `m2.loopback-harness` | `IMPLEMENTED` | `scripts/validate-raft-cluster.sh#cargo test` | `cargo test` | A bounded throwaway loopback harness exists; this register does not claim that it was run here or that it proves live multi-host behavior. |
 | `m3.cross-node-distribution` | `DESIGNED` | `docs/architecture/m3_resharding.md#R2 — Cross-NODE tenant distribution` | `Cross-NODE tenant distribution` | Cross-node row movement remains a follow-on behind multi-node deployment and consensus integration. |
 | `m3.object-tier-cold-arm` | `DESIGNED` | `docs/architecture/m3_resharding.md#object-store arm` | `object-store` | The colder-than-redb object-store arm remains future work; redb offload is a separate implemented path. |
-| `scale.capacity-arithmetic` | `DESIGNED` | `crates/medulla-persistence/src/cost/mod.rs#capacity_estimate` | `resident_fraction` | Capacity examples are planning arithmetic, not a stress result or 1M certification. |
+| `scale.capacity-arithmetic` | `DESIGNED` | `crates/medulla-persistence-object-store-backend/src/cost/mod.rs#capacity_estimate` | `resident_fraction` | Capacity examples are planning arithmetic, not a stress result or 1M certification. |
 | `m2.live-cutover` | `DESIGNED` | `docs/architecture/cluster_deployment.md#does NOT perform the live cutover` | `does NOT perform the live cutover` | The runbook is deployable guidance, but an operator must provide backup, artifact, runtime, and observation evidence. |

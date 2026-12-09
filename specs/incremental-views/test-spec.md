@@ -26,8 +26,8 @@ Each row names its proving test. A shipped row is bound by a `// spec: <ID>` lin
 | Requirement | Name | Proving test |
 |---|---|---|
 | `MEDULLA-INCREMENTAL-VIEWS-R001` | Plan views are maintained from change deltas (rollup) | `crates/medulla-server-served-tests/src/split_tests/incremental_views.rs::plan_view_served_define_write_get_equals_recompute` (planned) |
-| `MEDULLA-INCREMENTAL-VIEWS-R001.1` | Signed row deltas | `crates/medulla-exec/src/incremental/circuit.rs::tests::scan_add_update_remove_matches_recompute` |
-| `MEDULLA-INCREMENTAL-VIEWS-R001.2` | Compile or name the first unsupported op | `crates/medulla-exec/src/incremental/circuit.rs::tests::compile_rejects_unsupported_ops_with_index` |
+| `MEDULLA-INCREMENTAL-VIEWS-R001.1` | Signed row deltas | `crates/medulla-exec-incremental/src/incremental/circuit.rs::tests::scan_add_update_remove_matches_recompute` |
+| `MEDULLA-INCREMENTAL-VIEWS-R001.2` | Compile or name the first unsupported op | `crates/medulla-exec-incremental/src/incremental/circuit.rs::tests::compile_rejects_unsupported_ops_with_index` |
 | `MEDULLA-INCREMENTAL-VIEWS-R001.3` | Membership views equal the executor after every change | `crates/medulla-plan/tests/incremental_execute_oracle.rs::membership_matches_execute` |
 | `MEDULLA-INCREMENTAL-VIEWS-R001.4` | Tumbling window aggregates equal the executor | `crates/medulla-plan/tests/incremental_execute_oracle.rs::window_matches_execute` |
 | `MEDULLA-INCREMENTAL-VIEWS-R001.5` | Maintenance cost follows the delta, not the view | `crates/medulla-plan/tests/incremental_o_delta.rs::maintenance_cost_is_o_delta_not_o_view` |
@@ -41,7 +41,7 @@ Each row names its proving test. A shipped row is bound by a `// spec: <ID>` lin
 | `MEDULLA-INCREMENTAL-VIEWS-R002.2` | Consolidate and refuse overflow | `crates/medulla-types/src/delta.rs::tests::consolidation_sums_weights_and_drops_zero` (planned), `crates/medulla-types/src/delta.rs::tests::weight_overflow_is_refused` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R002.3` | Wiring: the circuit consolidates before it folds | `crates/medulla-server-cdc/src/matview/manager.rs::tests::apply_failure_demotes_with_typed_reason` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R002.4` | Proof: shipped graph behavior is unchanged | `crates/medulla-plan/tests/incremental_execute_oracle.rs::membership_matches_execute` |
-| `MEDULLA-INCREMENTAL-VIEWS-R003` | One differential oracle harness | `crates/medulla-exec/src/incremental/oracle.rs::tests::mismatch_names_step_and_row` (planned) |
+| `MEDULLA-INCREMENTAL-VIEWS-R003` | One differential oracle harness | `crates/medulla-exec-incremental/src/incremental/oracle.rs::tests::mismatch_names_step_and_row` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R004` | No operator ships without an oracle case | `crates/medulla-plan/tests/incremental_oracle_coverage.rs::every_accepted_construct_has_an_oracle_case` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R005` | Maintenance state is observable (rollup) | `tests/pgwire_roundtrip.rs::matview_status_catalog_reports_mode_and_reason` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R005.1` | Model: the view status board | `crates/medulla-core/src/view_status.rs::tests::publish_replaces_and_remove_deletes` (planned) |
@@ -51,7 +51,7 @@ Each row names its proving test. A shipped row is bound by a `// spec: <ID>` lin
 | `MEDULLA-INCREMENTAL-VIEWS-R005.5` | Served proof of the status table | `tests/pgwire_roundtrip.rs::matview_status_catalog_reports_mode_and_reason` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R006` | Boot restores incremental mode by reseeding | `crates/medulla-server-served-tests/src/split_tests/incremental_views.rs::restart_reloads_plan_view_in_incremental_mode` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R007` | Operator state is budgeted and spilled (rollup) | `crates/medulla-server-served-tests/src/split_tests/incremental_views.rs::state_budget_spills_then_demotes_and_answers_stay_correct` (planned) |
-| `MEDULLA-INCREMENTAL-VIEWS-R007.1` | State accounting | `crates/medulla-exec/src/incremental/circuit.rs::tests::state_bytes_tracks_inserts_and_retracts` (planned) |
+| `MEDULLA-INCREMENTAL-VIEWS-R007.1` | State accounting | `crates/medulla-exec-incremental/src/incremental/circuit.rs::tests::state_bytes_tracks_inserts_and_retracts` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R007.2` | Per-view ceiling demotes | `crates/medulla-server-cdc/src/matview/manager.rs::tests::view_over_ceiling_demotes_with_typed_reason` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R007.3` | Spill and reload by least recent change | `crates/medulla-server-cdc/src/matview/manager.rs::tests::least_recent_view_spills_and_reloads_equal` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R007.4` | Wiring: the store backs the spill | `crates/medulla-persistence/src/redb_backend/matview_api.rs::tests::operator_state_get_reads_one_row` (planned) |
