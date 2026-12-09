@@ -174,7 +174,7 @@ fn credentials(handle: &ClickHouseConnection) -> Result<Option<(String, String)>
 #[cfg(feature = "federation")]
 pub fn query(
     handle: &ClickHouseConnection,
-    statement: &medulla_exec::sql_text::ClickHouseStatement,
+    statement: &medulla_exec_incremental::sql_text::ClickHouseStatement,
     allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Result<ClickHouseResult, String> {
     use std::io::Read;
@@ -326,7 +326,7 @@ pub fn read_catalog(
     medulla_catalog_source_types::clickhouse_attached_catalog::ClickHouseSourceCatalog,
     String,
 > {
-    use medulla_exec::sql_text::{ClickHouseStatement, CLICKHOUSE_PARAM_PREFIX};
+    use medulla_exec_incremental::sql_text::{ClickHouseStatement, CLICKHOUSE_PARAM_PREFIX};
     use {
         medulla_catalog_source_types::clickhouse_attached_catalog::ClickHouseColumn,
         medulla_catalog_source_types::clickhouse_attached_catalog::ClickHouseSourceCatalog,
@@ -402,7 +402,7 @@ impl medulla_federation_engine::clickhouse_foreign::ClickHouseReader for EngineC
         &self,
         request: &medulla_federation_engine::clickhouse_foreign::ClickHouseRead<'_>,
     ) -> Result<medulla_federation_engine::federation_opt::ForeignRows, String> {
-        use medulla_exec::sql_text::{
+        use medulla_exec_incremental::sql_text::{
             render_columnar_select, ClickHouseFilter, ClickHouseParamKind,
         };
         use medulla_federation_engine::federation_opt::{Comparison, ForeignRow, ForeignRows};

@@ -3,7 +3,7 @@
 //! (MEDULLA-FEDERATED-QUERY-R706.2) — plus the served-language projection
 //! adapters (MEDULLA-FEDERATED-QUERY-R706.3).
 
-use medulla_exec::policy_mask::{
+use medulla_exec_incremental::policy_mask::{
     apply_policies, mask_expr, projection_plan, sparql_read_rewrite, sql_read_rewrite, MaskMethod,
     MaskPolicy, PolicySet, PrincipalRef, RowFilterPolicy,
 };

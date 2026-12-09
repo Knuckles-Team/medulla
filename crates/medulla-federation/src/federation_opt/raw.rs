@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_exec::rowset::{RowSet, TextChannels};
+use medulla_exec_incremental::rowset::{RowSet, TextChannels};
 use medulla_query_types::wire::ForeignSourceSpec;
 use medulla_query_types::wire::Op;
 use medulla_types_contract::contract::ServerErrorCode;
@@ -251,7 +251,7 @@ pub(crate) fn raw_scan(
 mod tests {
     use super::*;
     use crate::federation_opt::mcp::{ConnectorRowSource, RawToolAnswer};
-    use medulla_exec::budget::FederationBudget;
+    use medulla_exec_incremental::budget::FederationBudget;
     use std::sync::{Arc, Mutex};
 
     /// A loopback connector: three documents, each search scans 4 KiB, each check 1 KiB and

@@ -15,7 +15,8 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphView;
 use medulla_semantic_index::semantic::SemanticStore;
 
-use medulla_exec::exec::{execute, PlanCtx};
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_query_types::wire::{Op, Plan};
 
 /// An OWL ontology with an existential-restriction + role-chain subsumption the EL

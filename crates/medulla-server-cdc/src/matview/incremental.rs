@@ -8,7 +8,7 @@
 //! operator state for the `matview_operator_state` redb table. This is the analogue of
 //! turso's `incremental/persistence.rs`.
 
-use medulla_exec::incremental::Circuit;
+use medulla_exec_incremental::incremental::Circuit;
 use medulla_query_types::wire::{CdcEvent, CdcKind};
 use medulla_types::delta::{Delta, ZRow};
 use serde_json::{Map, Value};

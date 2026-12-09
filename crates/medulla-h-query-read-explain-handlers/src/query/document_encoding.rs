@@ -18,7 +18,7 @@ use std::time::Instant;
 use medulla_core::compute::chunk_windows::{
     aggregate_mean_chunks, encode_chunks, split_windows, ChunkEncoder, ChunkRefusal, PositionMode,
 };
-use medulla_exec::exec::TextEmbedder;
+use medulla_exec_incremental::exec::TextEmbedder;
 use medulla_identity_core_types_relations::segment::UnitPrincipal;
 use medulla_index_types::embedding::{
     DocumentAggregation, DocumentEncodingPolicy, DocumentPositionMode, EmbeddingSpaceRef, Modality,

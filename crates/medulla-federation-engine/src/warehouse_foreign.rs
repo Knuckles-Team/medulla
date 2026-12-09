@@ -8,7 +8,7 @@
 
 use std::sync::{Arc, RwLock};
 
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_query_types::warehouse_federation::{WarehouseSourceConfig, WarehouseSourceKind};
 
 use crate::federation::ForeignSource;

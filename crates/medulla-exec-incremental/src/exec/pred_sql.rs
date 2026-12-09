@@ -54,7 +54,7 @@ fn sql_identifier(value: &str) -> Result<String, String> {
 }
 
 /// A bounded, escaped SQL string literal.
-pub(crate) fn sql_literal(value: &str) -> Result<String, String> {
+pub fn sql_literal(value: &str) -> Result<String, String> {
     if value.len() > MAX_FILTER_LITERAL_BYTES || value.contains('\0') {
         return Err("filter literal is invalid or exceeds its safety bound".into());
     }
@@ -89,7 +89,7 @@ fn sql_cmp(op: CmpOp) -> &'static str {
 }
 
 /// Compile `preds` (an implicit conjunction) to a SQL `WHERE` fragment.
-pub(crate) fn where_clause(preds: &[Pred]) -> Result<String, String> {
+pub fn where_clause(preds: &[Pred]) -> Result<String, String> {
     if preds.len() > MAX_FILTER_PREDICATES {
         return Err("filter predicate count exceeds its safety bound".into());
     }

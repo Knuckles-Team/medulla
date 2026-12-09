@@ -85,7 +85,7 @@ impl Tally {
 }
 
 /// Run one `USAGE` stage (a source: its input is ignored, like `MATCH`).
-pub(super) fn usage_scan(ctx: &PlanCtx, view: UsageView) -> Result<RowSet, String> {
+pub fn usage_scan(ctx: &PlanCtx, view: UsageView) -> Result<RowSet, String> {
     let Some(source) = ctx.usage else {
         return Err(
             "USAGE needs the caller's usage log, and none is bound to this plan".to_string(),

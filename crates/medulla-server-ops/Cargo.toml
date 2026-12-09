@@ -69,6 +69,7 @@ medulla-server-blob = { path = "../medulla-server-blob", features = ["blob"] }
 medulla-server-mutation = { path = "../medulla-server-mutation" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-federation = { path = "../medulla-federation" }
 medulla-lake = { path = "../medulla-lake", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

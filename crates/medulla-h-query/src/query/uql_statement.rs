@@ -132,14 +132,14 @@ pub(crate) async fn handle_uql(
     // MEDULLA-FEDERATED-QUERY-R706.7: the caller tenant's masking policies, read
     // from the tenant graph itself (an unfiltered snapshot: a policy the caller
     // cannot see must still apply to them). A malformed record refuses the query.
-    let policies = match medulla_exec::policy_mask::load_policy_set(
+    let policies = match medulla_exec_incremental::policy_mask::load_policy_set(
         ctx.graph_name,
         &ctx.core.analysis_snapshot(),
     ) {
         Ok(set) => set,
         Err(error) => return Ok(Response::err(req_id, error.to_string())),
     };
-    let policy_digest = medulla_exec::policy_mask::policy_digest(&policies);
+    let policy_digest = medulla_exec_incremental::policy_mask::policy_digest(&policies);
     let principal = ctx.caller.to_string();
     let tenant = ctx.graph_name.to_string();
     // MEDULLA-DECISION-ENGINE-R144.8: a caller budget is clamped to the tenant ceiling
@@ -206,7 +206,7 @@ pub(crate) async fn handle_uql(
     let started = std::time::Instant::now();
     // MEDULLA-FEDERATED-QUERY-R706.11: the shape-policy evaluation of this request, if any.
     let evaluations =
-        std::sync::Arc::new(medulla_exec::policy_mask::PolicyEvaluationLog::default());
+        std::sync::Arc::new(medulla_exec_incremental::policy_mask::PolicyEvaluationLog::default());
     let evaluation_sink = std::sync::Arc::clone(&evaluations);
     let result = run_unified_off_lock_with(
         ctx.state,

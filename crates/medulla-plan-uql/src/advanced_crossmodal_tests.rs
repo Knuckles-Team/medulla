@@ -62,7 +62,8 @@ use serde_json::json;
     feature = "tensor",
     all(feature = "stream", feature = "timeseries"),
 ))]
-use medulla_exec::exec::{execute, PlanCtx};
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
 #[cfg(any(feature = "federation", feature = "geo"))]
 use medulla_query_types::wire::Pred;
 #[cfg(any(

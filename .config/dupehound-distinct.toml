@@ -278,7 +278,7 @@ reviewed_on = "2026-09-25"
 reason = """This is an attribution refusal code table consumed by structured results. The modality function writes descriptive error prose. They have unrelated enum variants and output contracts; the match-to-string scaffold is the only commonality."""
 
 [[pair]]
-left_file = "crates/medulla-exec/src/exec/pred_sql.rs"
+left_file = "crates/medulla-exec-incremental/src/exec/pred_sql.rs"
 left_name = "sql_cmp"
 left_digest = "sha256:ae5488d8ebd1a69fc035807a5b996ae38a4d567a9c98175ec401f51bdaa74ff5"
 right_file = "crates/medulla-modality/src/rows.rs"
@@ -308,7 +308,7 @@ reviewed_on = "2026-09-25"
 reason = """The optimizer stores source statistics keyed by fingerprint under an RwLock. The server stores SQL tables by name under a Mutex. Their process-local OnceLock initialization pattern is common Rust scaffolding, while the state owners and concurrency policies differ."""
 
 [[pair]]
-left_file = "crates/medulla-exec/src/sql_text.rs"
+left_file = "crates/medulla-exec-incremental/src/sql_text.rs"
 left_name = "dialect_follows_the_dsn_scheme"
 left_digest = "sha256:6f3f2da035a9a9da48d45dd0b06a09d43d0324ba0b90b7d890e4076b354b8aaf"
 right_file = "crates/medulla-wire-msg/src/stomp_wire/mod.rs"

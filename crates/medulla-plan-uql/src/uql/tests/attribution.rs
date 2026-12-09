@@ -11,7 +11,7 @@ mod served {
     use serde_json::json;
 
     use crate::uql::serve::run_statement;
-    use medulla_exec::exec::PlanCtx;
+    use medulla_exec_incremental::exec::PlanCtx;
     use medulla_uql::{parse_statement, Params};
 
     /// Five services on two pods, each with a p95 latency; `s5` has no latency.

@@ -14,7 +14,8 @@
 //! Plus the regression that an EMPTY-input `Reason` still behaves as a pure SOURCE.
 
 #[cfg(feature = "timeseries")]
-use medulla_exec::exec::{execute, PlanCtx};
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
 #[cfg(feature = "timeseries")]
 use medulla_graph_core::graph::GraphCore;
 #[cfg(feature = "timeseries")]
@@ -101,7 +102,8 @@ ex:p4 a ex:Paper .
 #[cfg(feature = "owl")]
 #[test]
 fn reason_mid_pipeline() {
-    use medulla_exec::exec::{execute, PlanCtx};
+    use medulla_exec::exec::execute;
+    use medulla_exec_incremental::exec::PlanCtx;
     use medulla_query_types::wire::{Op, Plan};
 
     let (view, semantic) = reason_compose_fixture();
@@ -150,7 +152,8 @@ fn reason_mid_pipeline() {
 #[cfg(feature = "owl")]
 #[test]
 fn reason_empty_input_is_source() {
-    use medulla_exec::exec::{execute, PlanCtx};
+    use medulla_exec::exec::execute;
+    use medulla_exec_incremental::exec::PlanCtx;
     use medulla_query_types::wire::{Op, Plan};
 
     let (view, semantic) = reason_compose_fixture();
@@ -316,8 +319,9 @@ fn tsdb_in_plan_fusion() {
 #[cfg(feature = "timeseries")]
 #[test]
 fn tsdb_in_txn_ryow_staged_overlay() {
-    use medulla_exec::exec::StagedSeries;
-    use medulla_exec::exec::{execute, PlanCtx};
+    use medulla_exec::exec::execute;
+    use medulla_exec_incremental::exec::PlanCtx;
+    use medulla_exec_incremental::exec::StagedSeries;
     use medulla_graph_core::graph::GraphCore;
     use medulla_query_types::wire::Plan;
     use medulla_semantic_index::semantic::SemanticStore;
@@ -342,7 +346,7 @@ fn tsdb_in_txn_ryow_staged_overlay() {
 
     let scan_plan = |series: &str| Plan::new(vec![scan(&[series], 10.0)]);
     let by_id =
-        |rs: medulla_exec::rowset::RowSet| -> std::collections::HashMap<String, Option<f32>> {
+        |rs: medulla_exec_incremental::rowset::RowSet| -> std::collections::HashMap<String, Option<f32>> {
             rs.rows().iter().map(|r| (r.id.clone(), r.score)).collect()
         };
 
@@ -505,7 +509,8 @@ fn window_agg_selects_the_aggregate() {
 #[cfg(feature = "timeseries")]
 #[test]
 fn window_over_graph_nodes_is_unchanged() {
-    use medulla_exec::exec::{execute, PlanCtx};
+    use medulla_exec::exec::execute;
+    use medulla_exec_incremental::exec::PlanCtx;
     use medulla_graph_core::graph::GraphCore;
     use medulla_query_types::wire::{Op, Plan};
     use medulla_semantic_index::semantic::SemanticStore;
@@ -548,7 +553,8 @@ fn window_over_graph_nodes_is_unchanged() {
 #[cfg(feature = "timeseries")]
 #[test]
 fn tsdb_scan_without_store_is_empty() {
-    use medulla_exec::exec::{execute, PlanCtx};
+    use medulla_exec::exec::execute;
+    use medulla_exec_incremental::exec::PlanCtx;
     use medulla_graph_core::graph::GraphCore;
     use medulla_query_types::wire::Plan;
     use medulla_semantic_index::semantic::SemanticStore;
@@ -685,8 +691,8 @@ fn scoped_context<'a>(
     view: &'a medulla_graph_core::graph::GraphView,
     semantic: &'a medulla_semantic_index::semantic::SemanticStore,
     store: &'a medulla_tsdb::store::SeriesStore,
-) -> medulla_exec::exec::PlanCtx<'a> {
-    medulla_exec::exec::PlanCtx::new(view, semantic)
+) -> medulla_exec_incremental::exec::PlanCtx<'a> {
+    medulla_exec_incremental::exec::PlanCtx::new(view, semantic)
         .with_tsdb(store)
         .with_tsdb_scope(TEST_TENANT, TEST_GRAPH)
 }

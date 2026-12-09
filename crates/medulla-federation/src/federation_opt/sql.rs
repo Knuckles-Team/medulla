@@ -16,8 +16,10 @@ use medulla_query_types::wire::ForeignSourceSpec;
 
 use super::remote::{Identity, RemoteFetch};
 use medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics;
-use medulla_exec::rowset::RowSet;
-use medulla_exec::sql_text::{quote_identifier, render_literal, validate_identifier, SqlDialect};
+use medulla_exec_incremental::rowset::RowSet;
+use medulla_exec_incremental::sql_text::{
+    quote_identifier, render_literal, validate_identifier, SqlDialect,
+};
 use medulla_federation_engine::federation_opt::budget::SOURCE_WRITE_FORBIDDEN;
 use medulla_federation_engine::federation_opt::capability::{
     KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities,

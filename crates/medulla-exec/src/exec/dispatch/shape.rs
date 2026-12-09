@@ -5,7 +5,7 @@
 //! (`medulla_shacl::validate_nodes`), over the RDF projection of the SAME snapshot the rest
 //! of the plan reads (`medulla_rdf::mapping::export_view_triples`). The shapes graph is the
 //! stage's own `USING` document when it has one, else the ctx-bound
-//! [`crate::exec::ShapeSource`] (the graph's composed GraphSchema shapes on the served
+//! [`medulla_exec_incremental::exec::ShapeSource`] (the graph's composed GraphSchema shapes on the served
 //! path). The stage is a filter: an empty input stays empty, and row order and scores
 //! are preserved.
 
@@ -15,8 +15,8 @@ use medulla_graph_core::graph::GraphView;
 use medulla_query_types::wire::ShapeKeep;
 use medulla_rdf::oxrdf::{BlankNode, NamedNode, Term};
 
-use crate::exec::PlanCtx;
-use crate::rowset::RowSet;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 
 /// Run one `VALIDATE SHAPE` stage over `input`.
 pub(super) fn validate_shape(

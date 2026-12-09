@@ -15,6 +15,7 @@ path = "src/lib.rs"
 [dependencies]
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 serde_json = "1.0"

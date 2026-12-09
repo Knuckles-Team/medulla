@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use medulla_exec::budget::FederationBudget;
+use medulla_exec_incremental::budget::FederationBudget;
 
 /// Error-code prefix of a budget refusal: `FEDERATION_BUDGET_EXCEEDED:<dimension>: …`.
 pub const BUDGET_EXCEEDED: &str = "FEDERATION_BUDGET_EXCEEDED";

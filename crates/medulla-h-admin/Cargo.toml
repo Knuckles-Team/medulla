@@ -57,6 +57,7 @@ medulla-server-blob = { path = "../medulla-server-blob", features = ["kv"] }
 medulla-server-cdc = { path = "../medulla-server-cdc" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-federation = { path = "../medulla-federation" }
 
 medulla-h-admin-schema = { path = "../medulla-h-admin-schema" }

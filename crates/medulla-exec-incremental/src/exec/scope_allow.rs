@@ -40,18 +40,14 @@ pub(crate) fn allows(ctx: &PlanCtx, leaf: PlanScopeLeaf, id: &str) -> bool {
             return false;
         }
     }
-    super::company_context::node_clearance(&props)
+    super::node_clearance(&props)
         .iter()
         .all(|label| scope.clearance_labels.contains(label))
 }
 
 /// Narrow the rows a scan leaf of class `leaf` produced to the scope's allow set. An
 /// unverified scope refuses the leaf before any row is returned.
-pub(super) fn scope_leaf(
-    ctx: &PlanCtx,
-    leaf: PlanScopeLeaf,
-    rows: RowSet,
-) -> Result<RowSet, String> {
+pub fn scope_leaf(ctx: &PlanCtx, leaf: PlanScopeLeaf, rows: RowSet) -> Result<RowSet, String> {
     let Some(scope) = &ctx.plan_scope else {
         return Ok(rows);
     };

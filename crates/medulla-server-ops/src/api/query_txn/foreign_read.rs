@@ -725,7 +725,7 @@ struct PageBackedSource {
 }
 
 impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
-    fn fetch(&self) -> Result<medulla_exec::rowset::RowSet, String> {
+    fn fetch(&self) -> Result<medulla_exec_incremental::rowset::RowSet, String> {
         let record = self
             .record
             .upgrade()
@@ -745,7 +745,7 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
         let fetch_time_ms = now_ms().to_string();
         let connector = record.approval.connector.as_str().to_string();
         let contract_iri = record.approval.registration.contract_iri.clone();
-        let mut texts = medulla_exec::rowset::TextChannels::new();
+        let mut texts = medulla_exec_incremental::rowset::TextChannels::new();
         for row in &record.rows {
             let provenance = serde_json::to_string(&row.provenance)
                 .map_err(|error| format!("FOREIGN_READ_PROVENANCE: {error}"))?;
@@ -760,7 +760,7 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
                 ]),
             );
         }
-        Ok(medulla_exec::rowset::RowSet::from_rows(
+        Ok(medulla_exec_incremental::rowset::RowSet::from_rows(
             record.rows.iter().map(|row| (row.id.clone(), row.score)),
         )
         .with_texts(texts))

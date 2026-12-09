@@ -12,8 +12,9 @@ use crate::evidence_forest::{
 };
 use crate::retrieval_stop::{decide_stop, round_progress, stop_premise};
 use medulla_decision_stats::sparse_select::{joint_sparse_select, SparseSelectError};
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_exec::rowset::RowSet;
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_result_types::retrieval_round::{
     selection_policy_digest, sha256_hex_of, ActivationBenchmark, HierarchyPart, InferenceCounts,
     JointCoefficient, JointSelection, RetrievalPremise, RoundRequest, RoundResult, RoundRow,
@@ -305,7 +306,7 @@ fn approved_benchmark<'a>(
 
 /// Dual-score chunk selection (R081.7.3, R081.7.5). Selection itself calls no model: the
 /// embedding score is the executed row's score and the cross-encoder score comes from the
-/// bound [`Reranker`](medulla_exec::exec::Reranker), which this step calls once.
+/// bound [`Reranker`](medulla_exec_incremental::exec::Reranker), which this step calls once.
 fn run_selection(
     request: &RoundRequest,
     part: &SelectionPart,
@@ -1286,7 +1287,8 @@ mod tests {
 
     #[test]
     fn lexical_overlap_reranker_scores_the_share_of_query_tokens() {
-        use medulla_exec::exec::{LexicalOverlapReranker, Reranker};
+        use medulla_exec::exec::LexicalOverlapReranker;
+        use medulla_exec_incremental::exec::Reranker;
         let scores = LexicalOverlapReranker
             .score("alpha beta", &["Alpha, BETA!", "alpha only", "nothing", ""]);
         assert_eq!(scores, [1.0, 0.5, 0.0, 0.0]);
@@ -1324,12 +1326,13 @@ mod tests {
         let semantic = SemanticStore::new();
         // A result-row budget of zero makes any executed plan fail: a plan that ran would
         // surface as `RoundError::Plan`.
-        let ctx = PlanCtx::new(&view, &semantic).with_budget(medulla_exec::budget::Budget {
-            max_result_rows: 0,
-            max_traversal_visits: 1,
-            max_series_work: 1,
-            ..medulla_exec::budget::Budget::default()
-        });
+        let ctx =
+            PlanCtx::new(&view, &semantic).with_budget(medulla_exec_incremental::budget::Budget {
+                max_result_rows: 0,
+                max_traversal_visits: 1,
+                max_series_work: 1,
+                ..medulla_exec_incremental::budget::Budget::default()
+            });
         let mut live = request(Some(part(Some(4))));
         live.stop = Some(stop_request_part(None));
         assert!(matches!(

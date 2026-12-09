@@ -290,7 +290,7 @@ pub async fn handle_epistemic_status(
 #[cfg(feature = "epistemic")]
 async fn reputation_source(
     ctx: &QueryHandlerCtx<'_>,
-) -> Option<std::sync::Arc<dyn medulla_exec::exec::DecisionSource>> {
+) -> Option<std::sync::Arc<dyn medulla_exec_incremental::exec::DecisionSource>> {
     #[cfg(feature = "decide")]
     {
         served_reputation_source(ctx.state, ctx.read_authority).await

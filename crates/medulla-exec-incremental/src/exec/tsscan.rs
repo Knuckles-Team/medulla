@@ -62,7 +62,7 @@ impl StagedSeries {
 }
 
 /// Where a scan reads committed points: the store and its verified `(tenant, graph)` scope.
-pub(crate) struct CommittedSeries<'a> {
+pub struct CommittedSeries<'a> {
     pub store: Option<&'a medulla_tsdb::store::SeriesStore>,
     pub tenant: Option<&'a str>,
     pub graph: Option<&'a str>,
@@ -91,7 +91,7 @@ impl CommittedSeries<'_> {
     /// The latest committed point of `series` at or before `at_ns`, `None` when the store,
     /// its scope or the series holds none (MEDULLA-FEDERATED-QUERY-R078.7). Several versions
     /// of one timestamp read as the last one, the latest correction.
-    pub(crate) fn latest_at_or_before(&self, series: &str, at_ns: i64) -> Option<(i64, Vec<f64>)> {
+    pub fn latest_at_or_before(&self, series: &str, at_ns: i64) -> Option<(i64, Vec<f64>)> {
         self.range(series, 0, at_ns.saturating_add(1))
             .into_iter()
             .max_by_key(|(ts, _)| *ts)
@@ -113,7 +113,7 @@ impl CommittedSeries<'_> {
 /// [`StagedSeries`] overlay is attached, the transaction's OWN staged point shadows the
 /// committed one at that timestamp (RYOW precedence), and staged-only points are visible
 /// before commit. With no overlay the committed store is read alone.
-pub(crate) fn tsdb_scan_op(
+pub fn tsdb_scan_op(
     committed: &CommittedSeries<'_>,
     staged: Option<&StagedSeries>,
     series: &[String],

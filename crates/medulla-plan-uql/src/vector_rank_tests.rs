@@ -9,7 +9,8 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_semantic_index::semantic::SemanticStore;
 use serde_json::json;
 
-use medulla_exec::exec::{bfs_reached, PlanCtx, PlanExt};
+use medulla_exec::exec::{bfs_reached, PlanExt};
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_query_types::wire::{Op, Plan, Pred};
 
 const DOCS: usize = 3_000;
@@ -348,7 +349,7 @@ fn rank_then_limit_is_the_exact_top_k_under_the_ceiling() {
 /// the walk is likely to strand, where the exact top-up must still deliver `k`.
 #[test]
 fn filtered_ann_path_returns_k_candidates_with_high_recall() {
-    use medulla_exec::exec::vector_rank::{replenish_until_k, ReplenishPolicy};
+    use medulla_exec_incremental::exec::vector_rank::{replenish_until_k, ReplenishPolicy};
 
     let (_core, semantic) = corpus();
     let broad: Vec<String> = (0..DOCS)

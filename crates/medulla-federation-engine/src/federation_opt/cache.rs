@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 
 use super::capability::RemoteRequest;
 use super::stats::Fingerprint;
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 
 const MAX_ENTRIES: usize = 512;
 const MAX_ROWS_PER_ENTRY: usize = 4096;

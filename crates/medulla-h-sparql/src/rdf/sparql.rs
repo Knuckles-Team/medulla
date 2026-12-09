@@ -27,9 +27,9 @@ impl SparqlProofMode {
 /// The shape policies a SPARQL read is held to, and where the record of their evaluation goes
 /// (MEDULLA-FEDERATED-QUERY-R706.12).
 pub(super) struct SparqlShapeGate {
-    pub(super) policies: medulla_exec::policy_mask::PolicySet,
+    pub(super) policies: medulla_exec_incremental::policy_mask::PolicySet,
     pub(super) principal: String,
-    pub(super) log: Arc<medulla_exec::policy_mask::PolicyEvaluationLog>,
+    pub(super) log: Arc<medulla_exec_incremental::policy_mask::PolicyEvaluationLog>,
 }
 
 /// The query of one SPARQL read: its text, its LPG→RDF projection, whether rows carry proofs,
@@ -138,7 +138,7 @@ fn apply_sparql_shapes(
     gate: &SparqlShapeGate,
     view: &GraphView,
 ) -> Result<(), String> {
-    use medulla_exec::policy_mask::PolicyAuditSink as _;
+    use medulla_exec_incremental::policy_mask::PolicyAuditSink as _;
     let row_nodes: Vec<Vec<String>> = wire
         .rows
         .iter()
@@ -153,15 +153,18 @@ fn apply_sparql_shapes(
             nodes
         })
         .collect();
-    let verdicts = medulla_exec::policy_mask::judge_rows(&gate.policies, view, &row_nodes)?;
+    let verdicts =
+        medulla_exec_incremental::policy_mask::judge_rows(&gate.policies, view, &row_nodes)?;
     gate.log
-        .record(medulla_exec::policy_mask::PolicyEvaluation {
-            policy_digest: medulla_exec::policy_mask::policy_digest(&gate.policies),
+        .record(medulla_exec_incremental::policy_mask::PolicyEvaluation {
+            policy_digest: medulla_exec_incremental::policy_mask::policy_digest(&gate.policies),
             principal: gate.principal.clone(),
             counts: verdicts.counts,
         });
     if let Some(policy_id) = verdicts.violated_policy {
-        return Err(medulla_exec::policy_mask::violation_refusal(&policy_id));
+        return Err(medulla_exec_incremental::policy_mask::violation_refusal(
+            &policy_id,
+        ));
     }
     // Old row index -> new row index of the rows that stay.
     let mut renumbered: std::collections::HashMap<u64, u64> = std::collections::HashMap::new();
@@ -634,9 +637,9 @@ fn run_sparql(
     let (vars, rows) = table.to_rows();
     // MEDULLA-FEDERATED-QUERY-R731: the interactive meter is the solution count before
     // projection; past the bound the query refuses and names the remedy.
-    medulla_exec::budget::Budget {
+    medulla_exec_incremental::budget::Budget {
         max_interactive_nodes: Some(max_solutions),
-        ..medulla_exec::budget::Budget::default()
+        ..medulla_exec_incremental::budget::Budget::default()
     }
     .check_interactive(rows.len())?;
     // EXPLAIN names each spatial function the query calls and whether a spatial index

@@ -33,7 +33,7 @@ pub trait DecisionSource: Send + Sync {
 }
 
 /// Run one `DECISIONS` stage (a source: its input is ignored, like `MATCH`).
-pub(super) fn decision_scan(ctx: &PlanCtx, preds: &[Pred]) -> Result<RowSet, String> {
+pub fn decision_scan(ctx: &PlanCtx, preds: &[Pred]) -> Result<RowSet, String> {
     if let Some(pred) = preds.iter().find(|p| !pred_eval::is_relational(p)) {
         return Err(format!(
             "DECISIONS filters on the record's columns with relational predicates only; \

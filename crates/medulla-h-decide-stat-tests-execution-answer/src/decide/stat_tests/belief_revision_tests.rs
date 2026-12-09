@@ -269,7 +269,7 @@ fn contradicting(core: &medulla_graph_core::graph::GraphCore, right: &str) -> Ve
     use medulla_query_types::wire::UqlResult;
     let graph = core.analysis_snapshot();
     let semantic = medulla_semantic_index::semantic::SemanticStore::new();
-    let ctx = medulla_exec::exec::PlanCtx::new(&graph, &semantic);
+    let ctx = medulla_exec_incremental::exec::PlanCtx::new(&graph, &semantic);
     let text = format!("CONTRADICTS '{right}'");
     let stmt = medulla_uql::parse_statement(&text, &medulla_uql::Params::new()).unwrap();
     let UqlResult::Rows { rows, .. } =

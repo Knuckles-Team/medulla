@@ -28,8 +28,9 @@ mod annotate;
 mod dag;
 mod proof;
 use medulla_exec::cost::{Cardinality, ModalityCardinality, PlanStats};
-use medulla_exec::exec::{apply, apply_with_channels, plan_optimize, PlanCtx, StageChannels};
-use medulla_exec::rowset::RowSet;
+use medulla_exec::exec::{apply, apply_with_channels, plan_optimize, StageChannels};
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 
 // UQL-12, read-only by construction: the op dispatch every stage runs through takes the
 // snapshot context by SHARED reference and returns a new RowSet — it has no path to a
@@ -363,10 +364,11 @@ fn explain(plan: &Plan, ctx: &PlanCtx, warnings: Vec<String>) -> Result<UqlResul
             UqlStageReport::planned(stage_text(op), uql_modality(op), estimated_rows)
         })
         .collect();
-    let (incremental, incremental_note) = match medulla_exec::incremental::Circuit::compile(plan) {
-        Ok(_) => (true, String::new()),
-        Err(why) => (false, why.to_string()),
-    };
+    let (incremental, incremental_note) =
+        match medulla_exec_incremental::incremental::Circuit::compile(plan) {
+            Ok(_) => (true, String::new()),
+            Err(why) => (false, why.to_string()),
+        };
     // MEDULLA-FEDERATED-QUERY-R091.5: the kept plans of the foreign sources the plan reads.
     #[cfg(feature = "federation")]
     let kept_plans = ctx

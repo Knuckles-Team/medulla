@@ -8,7 +8,7 @@
 
 use std::sync::{Arc, RwLock};
 
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 
 use crate::federation::ForeignSource;
 use crate::federation_opt::{ColumnPlan, ColumnPredicate, ForeignRows};

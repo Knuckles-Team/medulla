@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-use medulla_exec::access_check::{
+use medulla_exec_incremental::access_check::{
     AccessCheckAnswer, AccessCheckPort, AccessCheckRequest, CHECK_TIMEOUT_MS,
 };
 

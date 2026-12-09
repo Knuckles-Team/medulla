@@ -24,7 +24,7 @@ use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 use medulla_rdf::sparql::Projection;
 use medulla_types::shape_report::{Violation, ViolationDetail};
 
-use crate::exec::PlanCtx;
+use medulla_exec_incremental::exec::PlanCtx;
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const RDF_FIRST: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#first";
@@ -748,7 +748,7 @@ ex:B a owl:Class .
     // spec: MEDULLA-FEDERATED-QUERY-R005.1
     #[test]
     fn stale_pinned_revision_is_refused_and_current_is_accepted() {
-        use crate::rowset::RowSet;
+        use medulla_exec_incremental::rowset::RowSet;
         use medulla_query_types::wire::ShapeKeep;
         use medulla_types::shape_report::IntegrityShape;
 

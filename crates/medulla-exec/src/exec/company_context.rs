@@ -15,14 +15,13 @@ use medulla_query_types::wire::CompanyCategory;
 use medulla_types_contract::contract::ServerErrorCode;
 
 use super::PlanCtx;
-use crate::rowset::{RowSet, TextChannels};
+use medulla_exec_incremental::exec::node_clearance;
+use medulla_exec_incremental::rowset::{RowSet, TextChannels};
 
 /// The `source_id` of a node no connector synced.
 const NATIVE_SOURCE: &str = "native";
 /// The node property naming the connector source a synced node came from.
 const SOURCE_PROPERTY: &str = "source";
-/// The node property listing the clearance labels a reader must hold.
-const CLEARANCE_PROPERTY: &str = "clearance";
 /// The data-asset property naming its time series.
 const SERIES_PROPERTY: &str = "series_id";
 
@@ -79,18 +78,6 @@ fn node_category(props: &serde_json::Map<String, serde_json::Value>) -> Option<C
     ]
     .into_iter()
     .find(|category| named(class_of(*category)))
-}
-
-/// The clearance labels a node requires: a string, an array of strings, or none.
-pub(super) fn node_clearance(props: &serde_json::Map<String, serde_json::Value>) -> Vec<String> {
-    match props.get(CLEARANCE_PROPERTY) {
-        Some(serde_json::Value::String(label)) => vec![label.clone()],
-        Some(serde_json::Value::Array(labels)) => labels
-            .iter()
-            .filter_map(|label| label.as_str().map(str::to_string))
-            .collect(),
-        _ => Vec::new(),
-    }
 }
 
 /// A scalar property as text: a string as is, a number or boolean as written.
@@ -221,7 +208,7 @@ fn snapshot_instant_ms(ctx: &PlanCtx) -> Result<i64, String> {
 fn latest_point_row(ctx: &PlanCtx, series_id: &str) -> Result<Option<(i64, String)>, String> {
     const NS_PER_MS: i64 = 1_000_000;
     let at_ms = snapshot_instant_ms(ctx)?;
-    let committed = super::tsscan::CommittedSeries {
+    let committed = medulla_exec_incremental::exec::CommittedSeries {
         store: ctx.tsdb,
         tenant: ctx.tsdb_tenant,
         graph: ctx.tsdb_graph,

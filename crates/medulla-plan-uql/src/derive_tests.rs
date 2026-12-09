@@ -7,8 +7,8 @@ use medulla_query_types::wire::{UqlResult, UqlRow};
 use medulla_semantic_index::semantic::SemanticStore;
 
 use crate::uql::serve::run_statement;
-use medulla_exec::exec::PlanCtx;
-use medulla_exec::exec::StagedSeries;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::exec::StagedSeries;
 use medulla_types_contract::contract::UqlCode;
 use medulla_uql::{parse_statement, Params};
 
@@ -52,7 +52,7 @@ fn column(rows: &[UqlRow], series: &str, col: usize) -> Vec<Option<f64>> {
     let mut picked: Vec<(i64, Option<f64>)> = rows
         .iter()
         .filter_map(|r| {
-            let (s, ts) = medulla_exec::rowset::parse_series_row_id(&r.id)?;
+            let (s, ts) = medulla_exec_incremental::rowset::parse_series_row_id(&r.id)?;
             (s == series).then(|| (ts, r.channels[col]))
         })
         .collect();

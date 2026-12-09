@@ -21,7 +21,7 @@ use medulla_query_types::wire::{
 };
 
 use super::stage_text;
-use medulla_exec::exec::PlanCtx;
+use medulla_exec_incremental::exec::PlanCtx;
 
 /// Attach a proof to every row, proving each stage's admissions once for all rows.
 pub(super) fn attach(rows: &mut [UqlRow], ops: &[Op], ctx: &PlanCtx) -> Result<(), String> {
@@ -80,7 +80,7 @@ enum Prover {
     Sparql(HashMap<String, medulla_query_types::rdf_report::SparqlRowProof>),
     /// The stage's OWL membership closure.
     #[cfg(feature = "owl")]
-    Reason(Box<medulla_exec::exec::reason::ReasonMembership>),
+    Reason(Box<medulla_exec_incremental::exec::reason::ReasonMembership>),
 }
 
 impl Prover {
@@ -131,7 +131,7 @@ fn certifying(op: &Op, ctx: &PlanCtx) -> Result<Prover, String> {
             target_class,
             ontology,
         } => {
-            let membership = medulla_exec::exec::reason::ReasonMembership::of(
+            let membership = medulla_exec_incremental::exec::reason::ReasonMembership::of(
                 ctx.view,
                 ctx.decay,
                 target_class,

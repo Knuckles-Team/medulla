@@ -317,7 +317,7 @@ async fn try_handle_sparql(
                         // The caller's tenant policy set is loaded by the R706.7
                         // loader from the tenant graph's unfiltered snapshot; a
                         // malformed record refuses the read.
-                        let policies = match medulla_exec::policy_mask::load_policy_set(
+                        let policies = match medulla_exec_incremental::policy_mask::load_policy_set(
                             graph_name,
                             &core.analysis_snapshot(),
                         ) {
@@ -325,10 +325,12 @@ async fn try_handle_sparql(
                             Err(error) => return Some(Response::err(req_id, error.to_string())),
                         };
                         #[cfg(feature = "security")]
-                        let principal = medulla_exec::policy_mask::PrincipalRef::from(caller);
+                        let principal =
+                            medulla_exec_incremental::policy_mask::PrincipalRef::from(caller);
                         #[cfg(not(feature = "security"))]
-                        let principal = medulla_exec::policy_mask::PrincipalRef::from("");
-                        let query = match medulla_exec::policy_mask::sparql_read_rewrite(
+                        let principal =
+                            medulla_exec_incremental::policy_mask::PrincipalRef::from("");
+                        let query = match medulla_exec_incremental::policy_mask::sparql_read_rewrite(
                             query, &policies, &principal,
                         ) {
                             Ok((rewritten, _applied)) => rewritten,
@@ -359,7 +361,7 @@ async fn try_handle_sparql(
                                 policies: policies.clone(),
                                 principal: shape_principal,
                                 log: Arc::new(
-                                    medulla_exec::policy_mask::PolicyEvaluationLog::default(),
+                                    medulla_exec_incremental::policy_mask::PolicyEvaluationLog::default(),
                                 ),
                             });
                         let evaluations = gate.as_ref().map(|gate| Arc::clone(&gate.log));

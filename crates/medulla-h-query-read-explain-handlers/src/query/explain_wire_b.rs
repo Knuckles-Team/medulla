@@ -541,7 +541,7 @@ pub fn rank_by_provenance_wire(
     candidates: &[medulla_protocol_types_result_contract::support_03::RetrievalCandidateWire],
     weights: medulla_protocol_types_result_contract::support_03::RankWeightsWire,
     view: &medulla_graph_core::graph::GraphView,
-    decisions: Option<&dyn medulla_exec::exec::DecisionSource>,
+    decisions: Option<&dyn medulla_exec_incremental::exec::DecisionSource>,
 ) -> Result<medulla_protocol_types_result_contract::support_04::RankByProvenanceResult, String> {
     let graph = medulla_epistemic::BeliefGraph::from_graph_view(view);
     let policy = medulla_epistemic::AuthorityPolicy::default();
@@ -602,7 +602,7 @@ pub fn rank_by_provenance_wire(
 mod tests {
     use super::*;
     use medulla_decision_policy_types::decision::reputation::SourceReliability;
-    use medulla_exec::exec::DecisionSource;
+    use medulla_exec_incremental::exec::DecisionSource;
     use medulla_graph_core::graph::GraphCore;
     use medulla_protocol_types_result_contract::support_03::RetrievalCandidateWire;
     use serde_json::{Map, Value};

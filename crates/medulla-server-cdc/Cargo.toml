@@ -46,6 +46,7 @@ medulla-shacl = { path = "../medulla-shacl", optional = true }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 medulla-exec = { path = "../medulla-exec" }
 medulla-jobs = { path = "../medulla-jobs", optional = true }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }

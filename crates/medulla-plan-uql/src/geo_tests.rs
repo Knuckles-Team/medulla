@@ -13,8 +13,8 @@ use medulla_graph_core::graph::GraphView;
 use medulla_semantic_index::semantic::SemanticStore;
 use serde_json::json;
 
-use medulla_exec::exec::PlanCtx;
 use medulla_exec::exec::PlanExt;
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_query_types::wire::{Op, Plan, Pred};
 
 fn blob(v: serde_json::Value) -> Vec<u8> {
@@ -73,13 +73,13 @@ fn spatial_scan_tight_bbox() {
     assert_eq!(run(&plan, &view), vec!["A", "B"]);
 }
 
-/// A stub [`medulla_exec::exec::SpatialSource`] that returns a FIXED, made-up id set unrelated
+/// A stub [`medulla_exec_incremental::exec::SpatialSource`] that returns a FIXED, made-up id set unrelated
 /// to `cities()`'s real geometries — used to prove `Op::SpatialScan` genuinely consults a
 /// bound `PlanCtx::spatial` INSTEAD of falling back to the per-call ephemeral R-tree
 /// (CONCEPT:MEDULLA-KG.storage.incremental-spatial, L37).
 struct StubSpatial(Vec<String>);
 
-impl medulla_exec::exec::SpatialSource for StubSpatial {
+impl medulla_exec_incremental::exec::SpatialSource for StubSpatial {
     fn query_bbox(&self, _layer: &str, _bbox: [f64; 4]) -> Vec<String> {
         self.0.clone()
     }

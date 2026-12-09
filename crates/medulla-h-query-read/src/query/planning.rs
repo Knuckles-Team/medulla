@@ -272,7 +272,7 @@ pub struct ServedIndexes<'a> {
     /// (`handlers::rdf::ServedShapes`), which a `VALIDATE SHAPE` stage without its own
     /// `USING` document validates against. `None` ⇒ such a stage is a typed error.
     #[cfg(all(feature = "shacl", feature = "owl-plan"))]
-    pub shapes: Option<&'a dyn medulla_exec::exec::ShapeSource>,
+    pub shapes: Option<&'a dyn medulla_exec_incremental::exec::ShapeSource>,
     // Keeps `'a` used even when neither `text` nor `geo` is built, so `ServedIndexes<'_>`
     // stays a valid (zero-field-active) type in every feature combination.
     #[cfg(not(any(feature = "text", feature = "geo")))]
@@ -350,7 +350,7 @@ pub fn run_unified_with<T>(
     retrieval: Option<&medulla_index_types::retrieval_request::RetrievalRequest>,
     finish: impl FnOnce(
         &medulla_query_types::wire::Plan,
-        &medulla_exec::exec::PlanCtx,
+        &medulla_exec_incremental::exec::PlanCtx,
     ) -> Result<T, String>,
 ) -> Result<T, String> {
     #[cfg(feature = "tsdb")]
@@ -370,7 +370,7 @@ pub fn run_unified_with<T>(
     let served_shapes = served.shapes;
     #[cfg(not(any(feature = "text", feature = "geo", feature = "federation")))]
     let ServedIndexes { .. } = served;
-    use medulla_exec::exec::PlanCtx;
+    use medulla_exec_incremental::exec::PlanCtx;
 
     // CONCEPT:MEDULLA-KG.query.served-plan-optimize-routing — the served path hands the plan
     // directly to `medulla_plan::execute`, which applies the complete cost optimizer using
@@ -424,7 +424,7 @@ pub fn run_unified_with<T>(
     // (MEDULLA-FEDERATED-QUERY-R733); the integrity-shape node budget is the registry
     // knob `validate_shape.node_budget` (MEDULLA-FEDERATED-QUERY-R005.700).
     let ctx = PlanCtx::new(view, semantic)
-        .with_budget(medulla_exec::budget::Budget {
+        .with_budget(medulla_exec_incremental::budget::Budget {
             max_groups: usize::try_from(
                 medulla_server_api_knob_config::knob_config::knobs().uql_group_max_groups,
             )
@@ -433,20 +433,24 @@ pub fn run_unified_with<T>(
                 medulla_server_api_knob_config::knob_config::knobs().validate_shape_node_budget,
             )
             .unwrap_or(usize::MAX),
-            ..medulla_exec::budget::Budget::default()
+            ..medulla_exec_incremental::budget::Budget::default()
         })
         // MEDULLA-FEDERATED-QUERY-R039: the replenishment rounds and first oversample window
         // are the registry knobs `retrieval.replenish_max_rounds` / `retrieval.oversample_factor`.
-        .with_replenish(medulla_exec::exec::vector_rank::ReplenishPolicy {
-            max_rounds: usize::try_from(
-                medulla_server_api_knob_config::knob_config::knobs().retrieval_replenish_max_rounds,
-            )
-            .unwrap_or(usize::MAX),
-            oversample: usize::try_from(
-                medulla_server_api_knob_config::knob_config::knobs().retrieval_oversample_factor,
-            )
-            .unwrap_or(usize::MAX),
-        })
+        .with_replenish(
+            medulla_exec_incremental::exec::vector_rank::ReplenishPolicy {
+                max_rounds: usize::try_from(
+                    medulla_server_api_knob_config::knob_config::knobs()
+                        .retrieval_replenish_max_rounds,
+                )
+                .unwrap_or(usize::MAX),
+                oversample: usize::try_from(
+                    medulla_server_api_knob_config::knob_config::knobs()
+                        .retrieval_oversample_factor,
+                )
+                .unwrap_or(usize::MAX),
+            },
+        )
         // MEDULLA-CQ-XSRC-R009.3: a `DECAY HALF_LIFE` stage measures age against the engine
         // clock, never the process wall clock, so a replica and a test clock offset agree.
         .with_now_ms(
@@ -540,10 +544,10 @@ pub fn run_unified_with<T>(
 /// prior ephemeral-build fallback, byte-for-byte the old behavior.
 #[cfg(feature = "geo")]
 pub fn run_unified_bind_spatial<'a>(
-    ctx: medulla_exec::exec::PlanCtx<'a>,
+    ctx: medulla_exec_incremental::exec::PlanCtx<'a>,
     ops: &[medulla_query_types::wire::Op],
     served_spatial: Option<&'a medulla_h_retrieve::secondary_indexes::ServedSpatialIndex>,
-) -> medulla_exec::exec::PlanCtx<'a> {
+) -> medulla_exec_incremental::exec::PlanCtx<'a> {
     if !plan_needs_spatial(ops) {
         return ctx;
     }
@@ -585,9 +589,9 @@ fn log_federation_trace(session: Option<&medulla_federation::federation_opt::Fed
 /// the query's federation-optimizer session (EH-563), each if any.
 #[cfg(feature = "federation")]
 pub fn run_unified_bind_foreign<'a>(
-    ctx: medulla_exec::exec::PlanCtx<'a>,
+    ctx: medulla_exec_incremental::exec::PlanCtx<'a>,
     federated: &'a medulla_federation::federation_opt::FederatedExec<'a>,
-) -> medulla_exec::exec::PlanCtx<'a> {
+) -> medulla_exec_incremental::exec::PlanCtx<'a> {
     if let Some(session) = federated.session {
         session.set_cache_scope(
             federated
@@ -604,8 +608,8 @@ pub fn run_unified_bind_foreign<'a>(
 /// a clean typed error).
 #[cfg(feature = "query")]
 pub fn run_unified_bind_embedder(
-    ctx: medulla_exec::exec::PlanCtx<'_>,
-) -> medulla_exec::exec::PlanCtx<'_> {
+    ctx: medulla_exec_incremental::exec::PlanCtx<'_>,
+) -> medulla_exec_incremental::exec::PlanCtx<'_> {
     match uql_text_embedder() {
         Some(embedder) => ctx.with_embedder(embedder),
         None => ctx,
@@ -633,10 +637,10 @@ fn plan_needs_embedder(ops: &[medulla_query_types::wire::Op]) -> bool {
 /// modality is left to the rank step, which refuses `EMBEDDING_SPACE_INCOMPATIBLE`.
 #[cfg(feature = "query")]
 pub fn bind_modality_encoders<'a>(
-    ctx: medulla_exec::exec::PlanCtx<'a>,
+    ctx: medulla_exec_incremental::exec::PlanCtx<'a>,
     ops: &[medulla_query_types::wire::Op],
     pair: &medulla_index_types::retrieval_request::ModalityPair,
-) -> Result<medulla_exec::exec::PlanCtx<'a>, String> {
+) -> Result<medulla_exec_incremental::exec::PlanCtx<'a>, String> {
     if !plan_needs_embedder(ops) {
         return Ok(ctx);
     }
@@ -658,7 +662,7 @@ pub fn bind_modality_encoders<'a>(
         &space.revision,
     )?;
     // MEDULLA-FEDERATED-QUERY-R039.1.5: each call the registry encoder serves is recorded once.
-    let recorder = std::sync::Arc::new(medulla_exec::exec::EncodingRecorder::new(
+    let recorder = std::sync::Arc::new(medulla_exec_incremental::exec::EncodingRecorder::new(
         binding.encoder.clone(),
         space.revision.clone(),
         modality_name(pair.query).to_string(),
@@ -683,14 +687,14 @@ pub fn modality_name(modality: medulla_index_types::embedding::Modality) -> &'st
 /// pair. Only the ranking steps R040.1.3, R040.2.3 and R039.1.3 read what this binds.
 #[cfg(feature = "query")]
 pub fn run_unified_bind_retrieval<'a>(
-    ctx: medulla_exec::exec::PlanCtx<'a>,
+    ctx: medulla_exec_incremental::exec::PlanCtx<'a>,
     view: &'a medulla_graph_core::graph::GraphView,
     graph_revision: Option<u64>,
     request: &medulla_index_types::retrieval_request::RetrievalRequest,
-) -> Result<medulla_exec::exec::PlanCtx<'a>, String> {
+) -> Result<medulla_exec_incremental::exec::PlanCtx<'a>, String> {
     let mut ctx = ctx;
     if let Some(constraints) = &request.constraints {
-        let set = medulla_exec::exec::constraints::compile_constraints(
+        let set = medulla_exec_incremental::exec::constraints::compile_constraints(
             view,
             constraints,
             graph_revision,
@@ -702,20 +706,21 @@ pub fn run_unified_bind_retrieval<'a>(
             .map_err(|_| "topic top_topics exceeds the platform word".to_string())?;
         // The fusion weight is the registry knob `retrieval.topic_weight`; the request
         // carries only the cut bounds (MEDULLA-FEDERATED-QUERY-R040.2.2).
-        let policy =
-            medulla_exec::exec::topic::TopicRankingPolicy::new(top_topics, topic.min_weight)?
-                .with_weight(
-                    medulla_server_api_knob_config::knob_config::knobs().retrieval_topic_weight
-                        as f32,
-                )?;
+        let policy = medulla_exec_incremental::exec::topic::TopicRankingPolicy::new(
+            top_topics,
+            topic.min_weight,
+        )?
+        .with_weight(
+            medulla_server_api_knob_config::knob_config::knobs().retrieval_topic_weight as f32,
+        )?;
         ctx = ctx.with_topic_policy(policy);
         // MEDULLA-FEDERATED-QUERY-R040.2.3: the one served backend reads the centroid nodes of
         // the read snapshot; no request field selects another. The centroids carry the
         // corpus revision the request names, and the graph revision the query reads is
         // what that revision must equal.
-        ctx = ctx.with_topic_fusion(medulla_exec::exec::topic::TopicFusion {
+        ctx = ctx.with_topic_fusion(medulla_exec_incremental::exec::topic::TopicFusion {
             backend: std::sync::Arc::new(
-                medulla_exec::exec::topic::StoredCentroidTopicBackend::new(
+                medulla_exec_incremental::exec::topic::StoredCentroidTopicBackend::new(
                     view,
                     topic.corpus_revision,
                     topic.space.clone(),
@@ -736,12 +741,12 @@ pub fn run_unified_bind_retrieval<'a>(
 /// (CONCEPT:MEDULLA-KG.query.txn-tsdb-read-your) so an in-txn `TsScan` reads its own uncommitted points.
 #[cfg(all(feature = "query", feature = "tsdb"))]
 pub fn run_unified_bind_tsdb<'a>(
-    ctx: medulla_exec::exec::PlanCtx<'a>,
+    ctx: medulla_exec_incremental::exec::PlanCtx<'a>,
     tsdb: Option<&'a medulla_tsdb::store::SeriesStore>,
     tsdb_tenant: Option<&'a str>,
     tsdb_graph: Option<&'a str>,
-    staged_series: Option<&'a medulla_exec::exec::StagedSeries>,
-) -> medulla_exec::exec::PlanCtx<'a> {
+    staged_series: Option<&'a medulla_exec_incremental::exec::StagedSeries>,
+) -> medulla_exec_incremental::exec::PlanCtx<'a> {
     let ctx = match (tsdb, tsdb_tenant, tsdb_graph) {
         (Some(store), Some(tenant), Some(graph)) => {
             ctx.with_tsdb(store).with_tsdb_scope(tenant, graph)
@@ -767,8 +772,8 @@ pub fn run_unified_bind_tsdb<'a>(
 /// `tsdb_store` earned its own dedicated `ServerState` wiring.
 #[cfg(feature = "tensor")]
 pub fn run_unified_bind_tensor(
-    ctx: medulla_exec::exec::PlanCtx<'_>,
-) -> medulla_exec::exec::PlanCtx<'_> {
+    ctx: medulla_exec_incremental::exec::PlanCtx<'_>,
+) -> medulla_exec_incremental::exec::PlanCtx<'_> {
     static TENSOR_STORE: std::sync::OnceLock<std::sync::Mutex<medulla_tensor::TensorStore>> =
         std::sync::OnceLock::new();
     let store =
@@ -802,9 +807,9 @@ pub struct ServedPlanLegs {
     pub foreign_coverage: Vec<medulla_query_types::wire::UqlSourceCoverage>,
     /// EH-066 — the caller's visible decision log, bound when the plan reads it.
     #[cfg(feature = "decide")]
-    pub decisions: Option<Arc<dyn medulla_exec::exec::DecisionSource>>,
+    pub decisions: Option<Arc<dyn medulla_exec_incremental::exec::DecisionSource>>,
     /// MEDULLA-TYPED-PACKS-R108.8 — the caller's usage log, bound when the plan reads it.
-    pub usage: Option<Arc<dyn medulla_exec::exec::UsageSource>>,
+    pub usage: Option<Arc<dyn medulla_exec_incremental::exec::UsageSource>>,
     /// EH-400 — whether the named foreign sources the plan reads are fresh, and their
     /// watermarks (see [`ForeignWatermarks`]).
     #[cfg(feature = "result-cache")]
@@ -982,7 +987,7 @@ async fn served_decision_leg(
     state: &Arc<RwLock<ServerState>>,
     plan: &medulla_query_types::wire::Plan,
     read_authority: Option<&GraphReadAuthority>,
-) -> Result<Option<Arc<dyn medulla_exec::exec::DecisionSource>>, String> {
+) -> Result<Option<Arc<dyn medulla_exec_incremental::exec::DecisionSource>>, String> {
     let required = plan_needs_decisions(&plan.ops);
     if !required && !plan_reads_reputation(&plan.ops) {
         return Ok(None);
@@ -1009,7 +1014,7 @@ async fn served_decision_leg(
 pub async fn served_reputation_source(
     state: &Arc<RwLock<ServerState>>,
     read_authority: Option<&GraphReadAuthority>,
-) -> Option<Arc<dyn medulla_exec::exec::DecisionSource>> {
+) -> Option<Arc<dyn medulla_exec_incremental::exec::DecisionSource>> {
     let carrier = read_authority.and_then(GraphReadAuthority::carrier)?;
     match medulla_server_ops::api::admin::decide_seam(state).await {
         Some(decide) => decide.decision_source(state, carrier).await,
@@ -1169,7 +1174,10 @@ pub async fn run_unified_off_lock_with<T, F>(
 ) -> Result<Result<T, String>, Response>
 where
     T: Send + 'static,
-    F: FnOnce(&medulla_query_types::wire::Plan, &medulla_exec::exec::PlanCtx) -> Result<T, String>
+    F: FnOnce(
+            &medulla_query_types::wire::Plan,
+            &medulla_exec_incremental::exec::PlanCtx,
+        ) -> Result<T, String>
         + Send
         + 'static,
 {
@@ -1264,13 +1272,15 @@ pub async fn bound_tsdb_leg(
 /// (MEDULLA-TYPED-PACKS-R108.8).
 #[cfg(feature = "query")]
 fn with_usage_log<T>(
-    log: Option<Arc<dyn medulla_exec::exec::UsageSource>>,
+    log: Option<Arc<dyn medulla_exec_incremental::exec::UsageSource>>,
     finish: impl FnOnce(
         &medulla_query_types::wire::Plan,
-        &medulla_exec::exec::PlanCtx,
+        &medulla_exec_incremental::exec::PlanCtx,
     ) -> Result<T, String>,
-) -> impl FnOnce(&medulla_query_types::wire::Plan, &medulla_exec::exec::PlanCtx) -> Result<T, String>
-{
+) -> impl FnOnce(
+    &medulla_query_types::wire::Plan,
+    &medulla_exec_incremental::exec::PlanCtx,
+) -> Result<T, String> {
     move |plan, ctx| match log.as_deref() {
         Some(log) => finish(plan, &ctx.clone().with_usage(log)),
         None => finish(plan, ctx),
@@ -1280,13 +1290,15 @@ fn with_usage_log<T>(
 /// Wrap `finish` so it runs over a ctx with the caller's decision log bound (EH-066).
 #[cfg(all(feature = "query", feature = "decide"))]
 fn with_decision_log<T>(
-    log: Option<Arc<dyn medulla_exec::exec::DecisionSource>>,
+    log: Option<Arc<dyn medulla_exec_incremental::exec::DecisionSource>>,
     finish: impl FnOnce(
         &medulla_query_types::wire::Plan,
-        &medulla_exec::exec::PlanCtx,
+        &medulla_exec_incremental::exec::PlanCtx,
     ) -> Result<T, String>,
-) -> impl FnOnce(&medulla_query_types::wire::Plan, &medulla_exec::exec::PlanCtx) -> Result<T, String>
-{
+) -> impl FnOnce(
+    &medulla_query_types::wire::Plan,
+    &medulla_exec_incremental::exec::PlanCtx,
+) -> Result<T, String> {
     move |plan, ctx| match log.as_deref() {
         Some(log) => finish(plan, &ctx.clone().with_decisions(log)),
         None => finish(plan, ctx),
@@ -1727,8 +1739,8 @@ mod tests {
     }
 
     type Bound = (
-        Option<medulla_exec::exec::constraints::ConstraintSet>,
-        Option<medulla_exec::exec::topic::TopicRankingPolicy>,
+        Option<medulla_exec_incremental::exec::constraints::ConstraintSet>,
+        Option<medulla_exec_incremental::exec::topic::TopicRankingPolicy>,
         Option<ModalityPair>,
     );
 
@@ -1777,7 +1789,7 @@ mod tests {
         let request = request();
 
         let (constraints, topic, pair) = bound_by(&view, Some(&request));
-        let expected = medulla_exec::exec::constraints::compile_constraints(
+        let expected = medulla_exec_incremental::exec::constraints::compile_constraints(
             &view,
             request.constraints.as_ref().unwrap(),
             None,
@@ -1787,7 +1799,7 @@ mod tests {
         assert_eq!(
             topic,
             Some(
-                medulla_exec::exec::topic::TopicRankingPolicy::new(3, 0.25)
+                medulla_exec_incremental::exec::topic::TopicRankingPolicy::new(3, 0.25)
                     .unwrap()
                     .with_weight(
                         medulla_server_api_knob_config::knob_config::knobs().retrieval_topic_weight
@@ -1825,14 +1837,14 @@ mod tests {
             target: Modality::Text,
         };
         // No registry entry: the request refuses before any rank.
-        let ctx = medulla_exec::exec::PlanCtx::new(&view, &store);
+        let ctx = medulla_exec_incremental::exec::PlanCtx::new(&view, &store);
         let refusal = bind_modality_encoders(ctx, &embed, &pair).err().unwrap();
         assert!(
             refusal.starts_with("QUERY_ENCODER_UNAVAILABLE"),
             "{refusal}"
         );
         // A plan that embeds no text needs no encoder.
-        let ctx = medulla_exec::exec::PlanCtx::new(&view, &store);
+        let ctx = medulla_exec_incremental::exec::PlanCtx::new(&view, &store);
         assert!(bind_modality_encoders(ctx, &[], &pair)
             .unwrap()
             .embedder
@@ -1847,7 +1859,7 @@ mod tests {
                 Box::new(medulla_exec::exec::HashEmbedder::new(4)),
             )
             .unwrap();
-        let ctx = medulla_exec::exec::PlanCtx::new(&view, &store);
+        let ctx = medulla_exec_incremental::exec::PlanCtx::new(&view, &store);
         let bound = bind_modality_encoders(ctx, &embed, &pair).unwrap();
         assert_eq!(bound.embedder.unwrap().embed("q").unwrap().len(), 4);
     }

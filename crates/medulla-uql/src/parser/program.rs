@@ -1,6 +1,6 @@
 //! Statements (UQL-11): the `UQL <n>;` version pragma, `EXPLAIN`/`PROFILE`, named
 //! sub-plans (`LET name = pipeline;`) and the `FROM name` / `JOIN a, b` heads that turn
-//! a program into a DAG of the same ops a [`medulla_exec::dag::PlanDag`] carries; and the
+//! a program into a DAG of the same ops a [`medulla_exec_incremental::dag::PlanDag`] carries; and the
 //! statement's row annotations, `WITH PROOF` (EH-448) and `WITH KNOWLEDGE` (EH-450).
 //!
 //! Bindings must be defined before use (so a program can never be cyclic) and every
@@ -75,7 +75,7 @@ pub struct Statement {
     pub mode: Mode,
     /// Caller-requested remote work cap; execution narrows the server's cap with it.
     #[cfg(feature = "federation")]
-    pub federation_budget: Option<medulla_exec::budget::FederationBudget>,
+    pub federation_budget: Option<medulla_exec_incremental::budget::FederationBudget>,
     pub body: Body,
     pub annotations: Annotations,
     pub warnings: Vec<UqlWarning>,
@@ -206,13 +206,13 @@ impl<'a> Parser<'a> {
     #[cfg(feature = "federation")]
     fn federation_budget(
         &mut self,
-    ) -> Result<Option<medulla_exec::budget::FederationBudget>, UqlError> {
+    ) -> Result<Option<medulla_exec_incremental::budget::FederationBudget>, UqlError> {
         if !self.eat_kw("FEDERATION") {
             return Ok(None);
         }
         self.expect_kw("BUDGET")?;
         self.expect(&Tok::LParen, "`(` after FEDERATION BUDGET")?;
-        let mut budget = medulla_exec::budget::FederationBudget {
+        let mut budget = medulla_exec_incremental::budget::FederationBudget {
             max_requests: u32::MAX,
             max_rows: usize::MAX,
             max_bind_keys: usize::MAX,
@@ -472,13 +472,13 @@ impl Materializer {
     }
 }
 
-/// The DAG as the executor's [`medulla_exec::dag::PlanDag`].
+/// The DAG as the executor's [`medulla_exec_incremental::dag::PlanDag`].
 #[cfg(feature = "query")]
-pub fn to_plan_dag(nodes: &[DagNode]) -> medulla_exec::dag::PlanDag {
-    medulla_exec::dag::PlanDag::new(
+pub fn to_plan_dag(nodes: &[DagNode]) -> medulla_exec_incremental::dag::PlanDag {
+    medulla_exec_incremental::dag::PlanDag::new(
         nodes
             .iter()
-            .map(|n| medulla_exec::dag::PlanNode::new(n.op.clone(), n.inputs.clone()))
+            .map(|n| medulla_exec_incremental::dag::PlanNode::new(n.op.clone(), n.inputs.clone()))
             .collect(),
     )
 }

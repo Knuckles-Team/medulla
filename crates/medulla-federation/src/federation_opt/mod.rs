@@ -86,7 +86,7 @@ pub use web::{web_candidates, web_entry_ttl_ms, web_read, WebQuery};
 mod federated;
 pub use federated::FederatedExec;
 
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_query_types::wire::ForeignSourceSpec;
 

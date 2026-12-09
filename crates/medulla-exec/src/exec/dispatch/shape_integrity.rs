@@ -20,8 +20,8 @@ use medulla_graph_core::graph::GraphView;
 use medulla_query_types::wire::ShapeKeep;
 use medulla_types::shape_report::{IntegrityShape, ShapeReport, Violation};
 
-use crate::exec::PlanCtx;
-use crate::rowset::{RowSet, TextChannels};
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::{RowSet, TextChannels};
 
 /// Most findings one shape retains.
 pub const MAX_FINDINGS_PER_SHAPE: usize = 10_000;

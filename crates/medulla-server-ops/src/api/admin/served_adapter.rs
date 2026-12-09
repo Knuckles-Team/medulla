@@ -115,7 +115,7 @@ pub async fn served_plan_adapter(
 pub fn adapt_plan(
     plan: medulla_query_types::wire::Plan,
     adapter: Option<Arc<ServedAdapter>>,
-    embedder: Option<&dyn medulla_exec::exec::TextEmbedder>,
+    embedder: Option<&dyn medulla_exec_incremental::exec::TextEmbedder>,
 ) -> medulla_query_types::wire::Plan {
     match adapter {
         Some(adapter) => {
@@ -133,7 +133,7 @@ pub fn adapt_plan(
 fn rewrite_ops(
     ops: Vec<medulla_query_types::wire::Op>,
     adapter: &ServedAdapter,
-    embedder: Option<&dyn medulla_exec::exec::TextEmbedder>,
+    embedder: Option<&dyn medulla_exec_incremental::exec::TextEmbedder>,
 ) -> Vec<medulla_query_types::wire::Op> {
     use medulla_query_types::wire::Op;
     let adapt = |query: Vec<f32>| Op::Rank {

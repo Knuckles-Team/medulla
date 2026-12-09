@@ -101,9 +101,9 @@ pub fn sql_read_snapshot(
 /// (MEDULLA-FEDERATED-QUERY-R706.12).
 #[cfg(feature = "query")]
 pub struct SqlShapeGate {
-    pub policies: medulla_exec::policy_mask::PolicySet,
+    pub policies: medulla_exec_incremental::policy_mask::PolicySet,
     pub principal: String,
-    pub log: Arc<medulla_exec::policy_mask::PolicyEvaluationLog>,
+    pub log: Arc<medulla_exec_incremental::policy_mask::PolicyEvaluationLog>,
 }
 
 /// Hold a typed SQL result to the shape policies (MEDULLA-FEDERATED-QUERY-R706.12).
@@ -119,7 +119,7 @@ fn apply_sql_shapes(
     gate: &SqlShapeGate,
     view: &medulla_graph_core::graph::GraphView,
 ) -> Result<(), String> {
-    use medulla_exec::policy_mask::PolicyAuditSink as _;
+    use medulla_exec_incremental::policy_mask::PolicyAuditSink as _;
     let id_column = typed
         .columns
         .iter()
@@ -136,15 +136,18 @@ fn apply_sql_shapes(
                 .unwrap_or_default()
         })
         .collect();
-    let verdicts = medulla_exec::policy_mask::judge_rows(&gate.policies, view, &row_nodes)?;
+    let verdicts =
+        medulla_exec_incremental::policy_mask::judge_rows(&gate.policies, view, &row_nodes)?;
     gate.log
-        .record(medulla_exec::policy_mask::PolicyEvaluation {
-            policy_digest: medulla_exec::policy_mask::policy_digest(&gate.policies),
+        .record(medulla_exec_incremental::policy_mask::PolicyEvaluation {
+            policy_digest: medulla_exec_incremental::policy_mask::policy_digest(&gate.policies),
             principal: gate.principal.clone(),
             counts: verdicts.counts,
         });
     if let Some(policy_id) = verdicts.violated_policy {
-        return Err(medulla_exec::policy_mask::violation_refusal(&policy_id));
+        return Err(medulla_exec_incremental::policy_mask::violation_refusal(
+            &policy_id,
+        ));
     }
     let mut keep = verdicts.keep.iter();
     typed.rows.retain(|_| keep.next().copied().unwrap_or(true));
@@ -187,15 +190,17 @@ async fn handle_sql_read(scope: SqlReadScope<'_>, query: String) -> Response {
     // tenant graph's unfiltered snapshot (a policy the caller cannot see must
     // still apply to them), exactly as the UQL read does; a malformed record
     // refuses the read.
-    let policies =
-        match medulla_exec::policy_mask::load_policy_set(graph_name, &core.analysis_snapshot()) {
-            Ok(set) => set,
-            Err(error) => return Response::err(req_id, error.to_string()),
-        };
-    let (query, _applied) = match medulla_exec::policy_mask::sql_read_rewrite(
+    let policies = match medulla_exec_incremental::policy_mask::load_policy_set(
+        graph_name,
+        &core.analysis_snapshot(),
+    ) {
+        Ok(set) => set,
+        Err(error) => return Response::err(req_id, error.to_string()),
+    };
+    let (query, _applied) = match medulla_exec_incremental::policy_mask::sql_read_rewrite(
         &query,
         &policies,
-        &medulla_exec::policy_mask::PrincipalRef::from(caller),
+        &medulla_exec_incremental::policy_mask::PrincipalRef::from(caller),
     ) {
         Ok(rewritten) => rewritten,
         Err(refusal) => return Response::err(req_id, refusal),
@@ -209,7 +214,7 @@ async fn handle_sql_read(scope: SqlReadScope<'_>, query: String) -> Response {
     let gate = policies.has_shapes().then(|| SqlShapeGate {
         principal: caller.to_string(),
         policies,
-        log: Arc::new(medulla_exec::policy_mask::PolicyEvaluationLog::default()),
+        log: Arc::new(medulla_exec_incremental::policy_mask::PolicyEvaluationLog::default()),
     });
     let evaluations = gate.as_ref().map(|gate| Arc::clone(&gate.log));
     let response = catalog_sql_response(
@@ -620,10 +625,13 @@ pub async fn handle_unified_query(
             },
             &scope,
             move |plan, plan_ctx| {
-                let bounded = plan_ctx.clone().with_budget(medulla_exec::budget::Budget {
-                    max_interactive_nodes: Some(max_nodes),
-                    ..plan_ctx.budget
-                });
+                let bounded =
+                    plan_ctx
+                        .clone()
+                        .with_budget(medulla_exec_incremental::budget::Budget {
+                            max_interactive_nodes: Some(max_nodes),
+                            ..plan_ctx.budget
+                        });
                 execute_ranked(plan, &bounded)
             },
         )
@@ -650,10 +658,12 @@ pub async fn handle_unified_query(
         },
         &scope,
         move |plan, plan_ctx| {
-            let bounded = plan_ctx.clone().with_budget(medulla_exec::budget::Budget {
-                max_interactive_nodes: Some(max_nodes),
-                ..plan_ctx.budget
-            });
+            let bounded = plan_ctx
+                .clone()
+                .with_budget(medulla_exec_incremental::budget::Budget {
+                    max_interactive_nodes: Some(max_nodes),
+                    ..plan_ctx.budget
+                });
             execute_rows(plan, &bounded)
         },
     )

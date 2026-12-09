@@ -99,7 +99,8 @@ fn reliability(h: &Harness, who: &str) -> (Option<f64>, Option<f64>, Option<f64>
     );
     let graph = core.analysis_snapshot();
     let semantic = medulla_semantic_index::semantic::SemanticStore::new();
-    let ctx = medulla_exec::exec::PlanCtx::new(&graph, &semantic).with_decisions(&views);
+    let ctx =
+        medulla_exec_incremental::exec::PlanCtx::new(&graph, &semantic).with_decisions(&views);
     let text = "MATCH () |> SOURCE RELIABILITY 'plan-hyde' |> RETURN belief, reliability_lo, reliability_hi";
     let stmt = medulla_uql::parse_statement(text, &medulla_uql::Params::new()).unwrap();
     let UqlResult::Rows { rows, .. } =
@@ -259,7 +260,8 @@ fn uql_read(h: &Harness, subject: &str, prior: f64) -> (Option<f64>, Option<f64>
     let core = pool_graph(prior);
     let graph = core.analysis_snapshot();
     let semantic = medulla_semantic_index::semantic::SemanticStore::new();
-    let ctx = medulla_exec::exec::PlanCtx::new(&graph, &semantic).with_decisions(&views);
+    let ctx =
+        medulla_exec_incremental::exec::PlanCtx::new(&graph, &semantic).with_decisions(&views);
     let text = format!(
         "MATCH () |> SOURCE RELIABILITY '{subject}' |> RETURN reliability, reliability_abstained"
     );

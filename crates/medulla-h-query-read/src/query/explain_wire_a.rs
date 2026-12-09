@@ -39,9 +39,8 @@ pub fn explain_plan(
     view: &medulla_graph_core::graph::GraphView,
     semantic: &medulla_semantic_index::semantic::SemanticStore,
 ) -> Result<medulla_protocol_types_result_contract::support_01::ExplainPlanResult, String> {
-    use medulla_exec::{
-        cost::Cardinality, cost::ModalityCardinality, cost::PlanStats, exec::PlanCtx,
-    };
+    use medulla_exec::{cost::Cardinality, cost::ModalityCardinality, cost::PlanStats};
+    use medulla_exec_incremental::exec::PlanCtx;
     use medulla_protocol_types_result_contract::support_01::ExplainNodeWire;
     use medulla_protocol_types_result_contract::support_01::ExplainPlanResult;
 
@@ -59,7 +58,7 @@ pub fn explain_plan(
     /// diagnostics-only surface, so a best-effort annotation beats refusing to EXPLAIN at
     /// all over a shape the optimizer itself already tolerates the same way elsewhere.
     fn to_wire(
-        dag: &medulla_exec::dag::PlanDag,
+        dag: &medulla_exec_incremental::dag::PlanDag,
         card: &ModalityCardinality,
         ctx: &PlanCtx,
     ) -> Vec<ExplainNodeWire> {
@@ -96,7 +95,7 @@ pub fn explain_plan(
 
     let ctx = PlanCtx::new(view, semantic);
     let card = ModalityCardinality::new(PlanStats::collect(&ctx));
-    let before = medulla_exec::dag::PlanDag::from(plan);
+    let before = medulla_exec_incremental::dag::PlanDag::from(plan);
     let after = medulla_exec::optimizer::optimize_dag(&before, &ctx);
     Ok(ExplainPlanResult {
         plan_digest: Some(plan_digest),
@@ -279,7 +278,7 @@ pub fn explain_provenance(
     view: &medulla_graph_core::graph::GraphView,
     semantic: &medulla_semantic_index::semantic::SemanticStore,
 ) -> Result<medulla_result_types::epistemic_operations::EvidenceBundle, String> {
-    use medulla_exec::exec::PlanCtx;
+    use medulla_exec_incremental::exec::PlanCtx;
 
     let ctx = PlanCtx::new(view, semantic);
     let rs = medulla_exec::exec::execute(&plan, &ctx)?;
@@ -301,10 +300,10 @@ pub fn explain_provenance_by_ids(
     view: &medulla_graph_core::graph::GraphView,
     semantic: &medulla_semantic_index::semantic::SemanticStore,
 ) -> Result<medulla_result_types::epistemic_operations::EvidenceBundle, String> {
-    use medulla_exec::exec::PlanCtx;
+    use medulla_exec_incremental::exec::PlanCtx;
 
     let ctx = PlanCtx::new(view, semantic);
-    let rs = medulla_exec::rowset::RowSet::from_ids(ids);
+    let rs = medulla_exec_incremental::rowset::RowSet::from_ids(ids);
     let ks = medulla_retrieval::knowledge::KnowledgeSet::from_rowset(&rs, view, &[]);
     Ok(explain_provenance_result(request_id, &ks, &ctx))
 }
@@ -320,7 +319,7 @@ pub fn explain_provenance_by_ids(
 pub fn explain_provenance_result(
     request_id: u64,
     ks: &medulla_retrieval::knowledge::KnowledgeSet,
-    _ctx: &medulla_exec::exec::PlanCtx<'_>,
+    _ctx: &medulla_exec_incremental::exec::PlanCtx<'_>,
 ) -> medulla_result_types::epistemic_operations::EvidenceBundle {
     use medulla_result_types::epistemic_operations::EvidenceBundle;
     use medulla_result_types::epistemic_operations::EvidenceBundleSchemaVersion;
@@ -419,7 +418,7 @@ pub fn explain_policy(
     filtered_view: &medulla_graph_core::graph::GraphView,
     semantic: &medulla_semantic_index::semantic::SemanticStore,
 ) -> Result<medulla_protocol_types_result_contract::support_02::ExplainPolicyResult, String> {
-    use medulla_exec::exec::PlanCtx;
+    use medulla_exec_incremental::exec::PlanCtx;
     use medulla_protocol_types_result_contract::support_02::ExplainPolicyResult;
 
     let full_ctx = PlanCtx::new(full_view, semantic);
@@ -494,7 +493,7 @@ pub fn explain_belief(
     // `ctx.belief_policy` (default, unbound on this path — no facade caller binds a
     // tenant-specific policy today, matching every other served epistemic op).
     let semantic = medulla_semantic_index::semantic::SemanticStore::new();
-    let ctx = medulla_exec::exec::PlanCtx::new(view, &semantic);
+    let ctx = medulla_exec_incremental::exec::PlanCtx::new(view, &semantic);
     let tree = medulla_exec::exec::explain_belief_tree(&ctx, node_id);
 
     // CONCEPT:MEDULLA-OS.observability.slow-query-descriptor — OTEL epistemic span attributes (WS-1b).
@@ -746,7 +745,7 @@ pub fn minimal_flip_set_wire(
 pub fn epistemic_status_wire(
     node_id: &str,
     view: &medulla_graph_core::graph::GraphView,
-    decisions: Option<&dyn medulla_exec::exec::DecisionSource>,
+    decisions: Option<&dyn medulla_exec_incremental::exec::DecisionSource>,
 ) -> Result<medulla_protocol_types_result_contract::support_02::EpistemicStatusResult, String> {
     use medulla_protocol_types_result_contract::support_02::AuthorityPolicyWire;
     use medulla_protocol_types_result_contract::support_02::EpistemicStatusResult;

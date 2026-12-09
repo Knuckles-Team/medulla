@@ -17,8 +17,8 @@ use medulla_tensor::{content_hash, Buffer, Tensor, TensorStore};
 use serde_json::json;
 use std::sync::Mutex;
 
-use medulla_exec::exec::PlanCtx;
 use medulla_exec::exec::PlanExt;
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_query_types::wire::{Op, Plan};
 
 fn blob(v: serde_json::Value) -> Vec<u8> {

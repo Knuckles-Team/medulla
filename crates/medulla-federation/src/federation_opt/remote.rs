@@ -8,8 +8,8 @@ use medulla_query_types::wire::ForeignSourceSpec;
 use medulla_catalog_source_types::consolidation_isolation::SourceQuota;
 use medulla_catalog_source_types::metadata_acceleration::AccelerationPolicy;
 use medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics;
-use medulla_exec::budget::FederationBudget;
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::budget::FederationBudget;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_federation_engine::federation::{
     ForeignSource, ForeignSourceRegistry, SharedForeignSource,
 };
@@ -398,7 +398,7 @@ fn from_spec<'a>(
 #[cfg(test)]
 mod bound_driver_tests {
     use super::{resolve_named, Identity, RemoteRequest};
-    use medulla_exec::rowset::RowSet;
+    use medulla_exec_incremental::rowset::RowSet;
     use medulla_federation_engine::federation::{ForeignSource, ForeignSourceRegistry};
     use medulla_query_types::wire::{ForeignOperationCapabilities, ForeignSourceSpec};
     use std::sync::Arc;

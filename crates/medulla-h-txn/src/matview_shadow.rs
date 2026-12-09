@@ -197,11 +197,14 @@ mod tests {
         dispatch_test_on_heap(state, request).await
     }
 
-    fn view(name: &str, label: &str) -> (PlanMatView, medulla_exec::incremental::Circuit) {
+    fn view(
+        name: &str,
+        label: &str,
+    ) -> (PlanMatView, medulla_exec_incremental::incremental::Circuit) {
         let plan = Plan::new(vec![Op::Scan {
             label: label.into(),
         }]);
-        let circuit = medulla_exec::incremental::Circuit::compile(&plan).unwrap();
+        let circuit = medulla_exec_incremental::incremental::Circuit::compile(&plan).unwrap();
         (
             PlanMatView {
                 name: name.into(),

@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use medulla_catalog_source_types::web_source::WebSearchCapability;
-use medulla_exec::rowset::{RowSet, TextChannels, ValueChannels};
+use medulla_exec_incremental::rowset::{RowSet, TextChannels, ValueChannels};
 use serde_json::{json, Value};
 
 use super::mcp::{

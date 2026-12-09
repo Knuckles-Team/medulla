@@ -14,7 +14,7 @@ use medulla_types_contract::contract::ServerErrorCode;
 
 use super::group::field;
 use super::PlanCtx;
-use crate::rowset::{Cell, RowSet};
+use medulla_exec_incremental::rowset::{Cell, RowSet};
 
 /// The most rows a `SKIP` may page past.
 pub const MAX_SKIP_ROWS: u64 = 100_000;

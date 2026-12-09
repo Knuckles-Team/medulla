@@ -528,7 +528,7 @@ impl Default for SemanticWake {
 #[cfg(feature = "query")]
 #[derive(Clone)]
 pub struct TextEmbedderOverride {
-    pub embedder: Arc<dyn medulla_exec::exec::TextEmbedder>,
+    pub embedder: Arc<dyn medulla_exec_incremental::exec::TextEmbedder>,
     pub encoder_id: String,
     pub space_id: String,
     pub revision: String,
@@ -540,7 +540,7 @@ impl TextEmbedderOverride {
     /// Bind `embedder` as `encoder_id` in the space `space_id` at `revision`. The width is
     /// measured from the embedder; an embedder that cannot embed text is refused.
     pub fn new(
-        embedder: Arc<dyn medulla_exec::exec::TextEmbedder>,
+        embedder: Arc<dyn medulla_exec_incremental::exec::TextEmbedder>,
         encoder_id: impl Into<String>,
         space_id: impl Into<String>,
         revision: impl Into<String>,

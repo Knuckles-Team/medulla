@@ -67,7 +67,7 @@ pub use oq2::{kind, target_capabilities, Oq2ReadMode, Oq2TargetCapabilities};
 pub use session::FederationSession;
 pub use snapshot::{Consistency, SnapshotBound, SnapshotConn, SnapshotHandle};
 
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 
 /// Fuse a foreign RowSet with the local candidate set the SAME way for EVERY foreign kind:
 /// `join=false` ⇒ the foreign rows REPLACE the input (a pure source); `join=true` ⇒

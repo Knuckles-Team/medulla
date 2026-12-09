@@ -371,12 +371,12 @@ pub struct PlanStats {
 
 #[cfg(feature = "query")]
 impl PlanStats {
-    /// Collect the catalog from a [`crate::exec::PlanCtx`] snapshot. The scalar counts are
+    /// Collect the catalog from a [`medulla_exec_incremental::exec::PlanCtx`] snapshot. The scalar counts are
     /// O(1) (`.len()` on the snapshot maps); [`ColumnStats::collect`] and [`DistinctStats::collect`]
     /// each perform an O(N * F) property pass once on a cold snapshot and an O(K) clone from the
     /// snapshot memo when warm. The range/equality-selectivity estimates themselves do not
     /// rescan nodes per predicate.
-    pub fn collect(ctx: &crate::exec::PlanCtx) -> Self {
+    pub fn collect(ctx: &medulla_exec_incremental::exec::PlanCtx) -> Self {
         let node_count = ctx.view.node_properties.len();
         let edge_count = ctx.view.edge_properties.len();
         let embedding_count = ctx.semantic.len();
@@ -792,7 +792,12 @@ impl ModalityCardinality {
     /// Estimated output selectivity of an op given `in_card` rows in — `rows_out / in_card`,
     /// clamped to `[0,1]`. The single number the reorder rules compare: how much this op
     /// SHRINKS the candidate set (a `Rank`/`Reason`/`Filter`/`AsOf` narrower). `0` in ⇒ `1.0`.
-    pub fn selectivity(&self, op: &Op, in_card: f64, ctx: &crate::exec::PlanCtx) -> f64 {
+    pub fn selectivity(
+        &self,
+        op: &Op,
+        in_card: f64,
+        ctx: &medulla_exec_incremental::exec::PlanCtx,
+    ) -> f64 {
         if in_card <= 0.0 {
             return 1.0;
         }
@@ -857,7 +862,12 @@ impl ModalityCardinality {
     /// — the [`CostEstimate`] triple Lane A compares to order a pair and to rank `FuseRrf`
     /// branches. `cpu` is the dominant term (per-row modality work); `io` counts index
     /// probes / blob reads. Only relative magnitudes matter.
-    pub fn cost_of(&self, op: &Op, in_card: f64, ctx: &crate::exec::PlanCtx) -> CostEstimate {
+    pub fn cost_of(
+        &self,
+        op: &Op,
+        in_card: f64,
+        ctx: &medulla_exec_incremental::exec::PlanCtx,
+    ) -> CostEstimate {
         let rows = self.rows_out(op, in_card, ctx);
         let (cpu, io) = match op {
             // Relational predicate eval per input row (cheap).
@@ -934,7 +944,7 @@ impl ModalityCardinality {
         perm: &[&Op],
         seed: f64,
         top_k: usize,
-        ctx: &crate::exec::PlanCtx,
+        ctx: &medulla_exec_incremental::exec::PlanCtx,
     ) -> Option<f64> {
         let mut running = seed;
         let mut total = 0.0;
@@ -989,7 +999,7 @@ impl ModalityCardinality {
     /// subset. This is [`Cardinality::rows_out`]'s ENTIRE body prior to the opt-in
     /// `learned-cost` tier (CONCEPT:MEDULLA-KG.query.adaptive-reoptimization, W4.12 phase 2) — split out
     /// under its own name (`pub(crate)`, not part of the public [`Cardinality`] trait) so
-    /// [`crate::exec::run_with_adaptive_reopt`] can train [`crate::learned_cost::LearnedCostStore`]
+    /// [`crate::exec::run_with_adaptive_reopt`] can train [`medulla_exec_incremental::learned_cost::LearnedCostStore`]
     /// on the RAW estimate even when `rows_out` itself is returning a corrected number —
     /// training on an already-corrected value would have the curve recursively "correct
     /// its own correction" instead of converging on the true static-model bias. Every
@@ -999,7 +1009,7 @@ impl ModalityCardinality {
         &self,
         op: &Op,
         in_card: f64,
-        _ctx: &crate::exec::PlanCtx,
+        _ctx: &medulla_exec_incremental::exec::PlanCtx,
     ) -> f64 {
         let n = self.stats.node_count as f64;
         match op {
@@ -1045,16 +1055,21 @@ impl Cardinality for ModalityCardinality {
     /// Estimated rows OUT of `op` given `in_card` rows in (CONCEPT:MEDULLA-KG.query.cardinality-estimators)
     /// — [`Self::static_rows_out`]'s model estimate, nudged by the opt-in learned
     /// correction (CONCEPT:MEDULLA-KG.query.adaptive-reoptimization, W4.12 phase 2) when
-    /// [`crate::learned_cost::enabled`] is true: every caller of `rows_out` (the
+    /// [`medulla_exec_incremental::learned_cost::enabled`] is true: every caller of `rows_out` (the
     /// plan-time optimizer, `reoptimize_remaining`'s permutation search, the exec loop's
     /// own per-op estimate) picks up a systematic bias learned from PAST executions
     /// automatically, with zero call-site changes. Byte-for-byte [`Self::static_rows_out`]
     /// whenever `learned-cost` is not both compiled in and runtime-enabled — the default.
-    fn rows_out(&self, op: &Op, in_card: f64, ctx: &crate::exec::PlanCtx) -> f64 {
+    fn rows_out(
+        &self,
+        op: &Op,
+        in_card: f64,
+        ctx: &medulla_exec_incremental::exec::PlanCtx,
+    ) -> f64 {
         let raw = self.static_rows_out(op, in_card, ctx);
         #[cfg(feature = "learned-cost")]
         {
-            if let Some(kind) = crate::learned_cost::op_kind(op) {
+            if let Some(kind) = medulla_exec_incremental::learned_cost::op_kind(op) {
                 // MEDULLA-FEDERATED-QUERY-R732.2: a shadow run plans under the revision its
                 // context binds; every other run reads the champion, the published
                 // revision when there is one, never the challenger.
@@ -1062,12 +1077,14 @@ impl Cardinality for ModalityCardinality {
                     return head.correct(kind, raw);
                 }
                 if let Some(champion) =
-                    crate::learned_cost::PlanRecordStore::global().published_champion()
+                    medulla_exec_incremental::learned_cost::PlanRecordStore::global()
+                        .published_champion()
                 {
                     return champion.correct(kind, raw);
                 }
-                if crate::learned_cost::enabled() {
-                    return crate::learned_cost::LearnedCostStore::global().correct(kind, raw);
+                if medulla_exec_incremental::learned_cost::enabled() {
+                    return medulla_exec_incremental::learned_cost::LearnedCostStore::global()
+                        .correct(kind, raw);
                 }
             }
         }
@@ -1109,7 +1126,8 @@ pub struct CostEstimate {
 #[cfg(feature = "query")]
 pub trait Cardinality {
     /// Estimated rows OUT of `op` given `in_card` rows flowing in, over `ctx`.
-    fn rows_out(&self, op: &Op, in_card: f64, ctx: &crate::exec::PlanCtx) -> f64;
+    fn rows_out(&self, op: &Op, in_card: f64, ctx: &medulla_exec_incremental::exec::PlanCtx)
+        -> f64;
 }
 
 #[cfg(test)]
@@ -1189,7 +1207,7 @@ mod tests {
     #[test]
     fn cardinality_estimators_drive_the_regime() {
         let fx = crate::fixture::build();
-        let ctx = crate::exec::PlanCtx::new(&fx.view, &fx.semantic);
+        let ctx = medulla_exec_incremental::exec::PlanCtx::new(&fx.view, &fx.semantic);
         let card = ModalityCardinality::new(PlanStats::collect(&ctx));
 
         // Relational regime: equality slashes the set harder than a numeric range.
@@ -1292,7 +1310,7 @@ mod tests {
         // The identity carries through the live estimator: the range-filter selectivity is
         // the same whether the column stats came from the memo or a forced recompute.
         let sem = SemanticStore::new();
-        let ctx = crate::exec::PlanCtx::new(&v1, &sem);
+        let ctx = medulla_exec_incremental::exec::PlanCtx::new(&v1, &sem);
         let range = Op::Filter {
             preds: vec![Pred::GtNum {
                 prop: "year".into(),
@@ -1381,7 +1399,7 @@ mod tests {
     #[test]
     fn bm25_rank_text_gets_a_real_cost_model() {
         let fx = crate::fixture::build();
-        let ctx = crate::exec::PlanCtx::new(&fx.view, &fx.semantic);
+        let ctx = medulla_exec_incremental::exec::PlanCtx::new(&fx.view, &fx.semantic);
         let card = ModalityCardinality::new(PlanStats::collect(&ctx));
         let rank_text = Op::RankText { query: "q".into() };
 

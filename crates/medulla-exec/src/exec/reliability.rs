@@ -16,8 +16,8 @@
 //! `reliability_source` text (`materialized`, `prior` or `abstained`).
 
 use super::{belief_policy, PlanCtx};
-use crate::rowset::RowSet;
 use medulla_decision_policy_types::decision::reputation::SourceReliability;
+use medulla_exec_incremental::rowset::RowSet;
 
 /// Where a source's reliability number came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,7 +90,7 @@ pub(super) fn reliability_of(ctx: &PlanCtx, source_id: &str) -> Result<Reliabili
 pub fn resolve(
     graph: &medulla_epistemic::BeliefGraph,
     policy: &medulla_epistemic::AuthorityPolicy,
-    decisions: Option<&dyn crate::exec::DecisionSource>,
+    decisions: Option<&dyn medulla_exec_incremental::exec::DecisionSource>,
     source_id: &str,
 ) -> Result<Reliability, String> {
     let prior = medulla_epistemic::propagate_confidence(graph, source_id, policy).confidence;
@@ -127,7 +127,7 @@ pub(super) fn source_reliability_op(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::exec::DecisionSource;
+    use medulla_exec_incremental::exec::DecisionSource;
     use medulla_graph_core::graph::GraphCore;
     use medulla_semantic_index::semantic::SemanticStore;
     use serde_json::{Map, Value};
