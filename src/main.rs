@@ -221,7 +221,11 @@ fn parse_listener_addr(value: Option<&str>, default_addr: &str) -> Option<String
 /// is authenticated (a telemetry-writer JWT validator is configured); reads on
 /// it stay denied either way. Without that, it is loopback-only like every
 /// other auxiliary listener.
-#[cfg(feature = "obs")]
+// The only caller sits inside the security-gated `spawn_obs_listener`, and the
+// body resolves the security-gated listener-address helpers; the caller's exact
+// union gates the wrapper (obs does not imply security), so an obs-without-
+// security build excludes the wrapper and its callee family together.
+#[cfg(all(feature = "obs", feature = "security"))]
 fn resolve_obs_listener_addr(value: Option<&str>) -> Option<String> {
     if medulla_server_obs::obs::writer_auth_configured() {
         return parse_listener_addr(value, "127.0.0.1:5080");
