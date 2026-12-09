@@ -1,5 +1,7 @@
 # MEDULLA-SCM — Source changesets as the source of truth
 
+Part: eg.scm.cs — Source changesets as the source of truth
+
 Owner: Medulla (`EG`). Sole owner.
 Cross-repo IDs: `ARBORA-OPS-R848.4` (symbol edit serving), `ARBORA-OPS-R851` (git bridge), `MERISTEM-SCM-R001` and `MERISTEM-SCM-R002` (harness side). The served `source.*` operations, the client transport, the gate split and the git mirror sync belong to their owners.
 

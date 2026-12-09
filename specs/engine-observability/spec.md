@@ -1,5 +1,7 @@
 # MEDULLA-OBSERVE — Engine observability and explicit runtime state
 
+Part: eg.observe — Engine observability and explicit runtime state
+
 Owner: medulla. Sole owner of runtime introspection, the task registry, runtime state machines, progress proofs, readiness reporting, the startup report, trace correlation and on-demand profiling.
 Cross-repo IDs: `ARBORA-HOST-R008.1007.1` sends the caller's trace id (consumer of `MEDULLA-OBSERVE-R002.2`). The clustering kernel binds its training-run progress to `MEDULLA-OBSERVE-R003` (consumer). See [contracts/task-registry.md](contracts/task-registry.md) and [contracts/trace-correlation.md](contracts/trace-correlation.md).
 

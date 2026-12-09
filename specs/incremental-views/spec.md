@@ -1,5 +1,7 @@
 # MEDULLA-INCREMENTAL-VIEWS — Incremental view maintenance
 
+Part: eg.query.views — Incremental view maintenance
+
 Owner: medulla. Sole owner of incremental maintenance for plan views, SQL views and the ontology closure.
 Cross-repo IDs: `ARBORA-OPS-R018` serves `CdcRead` and the SQL entry as generated operations; see [contracts/view-change-feed.md](contracts/view-change-feed.md).
 

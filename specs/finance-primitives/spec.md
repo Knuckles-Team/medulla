@@ -1,5 +1,7 @@
 # MEDULLA-FINANCE-PRIMITIVES — Finance primitives: accounts, strategies, risk and evidence
 
+Part: eg.fin — Finance primitives: accounts, strategies, risk and evidence
+
 **Owner:** Medulla (EG) · **Program:** finance asset manager
 
 ## Outcome and boundary

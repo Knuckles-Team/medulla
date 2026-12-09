@@ -1,5 +1,7 @@
 # MEDULLA-CQ-DOC — Document competency questions
 
+Part: eg.packs.cq — Competency questions
+
 Owner: medulla. Cross-repo IDs: SCION-SOURCE-INGEST-R921.6 (recorded worker batches), SCION-CONNECTOR-CONTROL-R936.7 (portable ontology codec), ARBORA-OPS-R988.6 (the same questions through the arbora door).
 
 ## Delivery mapping

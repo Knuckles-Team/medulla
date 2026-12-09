@@ -1,5 +1,7 @@
 # MEDULLA-CQ-ORCH — Orchestration competency questions
 
+Part: eg.packs.cq — Competency questions
+
 Owner: medulla. Cross-repo IDs: ARBORA-FLEET-R052.4 (intent-surface probes, rollup R009), ARBORA-ACCEPTANCE-R006.7 (companion scenario), MERISTEM-HARNESS-CYCLE-R026.1 (consumer of the architecture view).
 Public provenance: none; this spec holds the exit-gate questions of the orchestration competency.
 

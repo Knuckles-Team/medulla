@@ -1,5 +1,7 @@
 # MEDULLA-CQ-XSRC — Cross-source competency: supply chain to services
 
+Part: eg.packs.cq — Competency questions
+
 **Owner:** Medulla (native Rust) · Cross-repo IDs: Arbora (served intent tool, connected-source list, UQL operation), agent-packages connectors (operation contracts for erpnext, uptime and container-manager).
 
 ## Outcome and boundary
@@ -111,14 +113,14 @@ Independent test: `MEDULLA-CQ-XSRC-R012.1` and `MEDULLA-CQ-XSRC-R012.2`.
 - **FR-003**: A relation links a supply-chain entity to a service, and records in different sources resolve to one node only through an approved link. Rows: `MEDULLA-CQ-XSRC-R004.1`, `MEDULLA-CQ-XSRC-R004.3`, `MEDULLA-CQ-XSRC-R004.4`, `MEDULLA-CQ-XSRC-R004.5`.
 - **FR-004**: The query names classes only and the planner derives the sources from the authority declarations. Rows: `MEDULLA-CQ-XSRC-R005.1`, `MEDULLA-CQ-XSRC-R005.2`, `MEDULLA-CQ-XSRC-R005.3`, `MEDULLA-CQ-XSRC-R005.4`.
 - **FR-005**: The report gives impact per service, the items behind it, sources used with the reason, freshness and typed abstention. Rows: `MEDULLA-CQ-XSRC-R006.1`, `MEDULLA-CQ-XSRC-R006.2`, `MEDULLA-CQ-XSRC-R006.3`, `MEDULLA-CQ-XSRC-R006.4`, `MEDULLA-CQ-XSRC-R006.5`.
-- **FR-006**: The exit-gate question is answered end to end, and changing only an authority declaration changes the sources used. Rows: `MEDULLA-CQ-XSRC-R007.1`, `MEDULLA-CQ-XSRC-R007.2`, `MEDULLA-CQ-XSRC-R007.3` (the swap is `MEDULLA-SRC-AUTH-R009.4`).
+- **FR-006**: The exit-gate question is answered end to end, and changing only an authority declaration changes the sources used. Rows: `MEDULLA-CQ-XSRC-R007.1`, `MEDULLA-CQ-XSRC-R007.2`, `MEDULLA-CQ-XSRC-R007.3`. The swap row `MEDULLA-CQ-XSRC-R007.4` is retired in favour of the served decisive test in the source-authority family.
 - **FR-007**: Three further questions reuse the same mechanism through one served method. Rows: `MEDULLA-CQ-XSRC-R008.1.1`, `MEDULLA-CQ-XSRC-R008.1.2`, `MEDULLA-CQ-XSRC-R008.2.1`, `MEDULLA-CQ-XSRC-R008.2.3`, `MEDULLA-CQ-XSRC-R008.2.4`, `MEDULLA-CQ-XSRC-R008.3.1`, `MEDULLA-CQ-XSRC-R008.3.3`, `MEDULLA-CQ-XSRC-R008.3.4`, `MEDULLA-CQ-XSRC-R008.4`.
 - **FR-008**: One UQL program answers the agent-claims question as one plan. Rows: `MEDULLA-CQ-XSRC-R009.1`, `MEDULLA-CQ-XSRC-R009.2`, `MEDULLA-CQ-XSRC-R009.3`, `MEDULLA-CQ-XSRC-R009.4`, `MEDULLA-CQ-XSRC-R009.5`.
 - **FR-009**: The impact report is served as a Medulla method and proven across connectors. Rows: `MEDULLA-CQ-XSRC-R011`, `MEDULLA-CQ-XSRC-R012.1`, `MEDULLA-CQ-XSRC-R012.2`.
 
 ## Success Criteria
 
-- **SC-001**: The served test of `MEDULLA-SRC-AUTH-R009.4` shows byte-identical query text and different sources after an ontology-only change.
+- **SC-001**: The served swap test shows byte-identical query text and different sources after an ontology-only change; the local acceptance row `MEDULLA-CQ-XSRC-R007.4` is retired in favour of that served test.
 - **SC-002**: Every report item names its source; a source-less item is refused in 100 percent of cases (`MEDULLA-CQ-XSRC-R006.1`).
 - **SC-003**: Every unconnected authoritative source appears as a typed abstention naming the source and class (`MEDULLA-CQ-XSRC-R007.3`).
 - **SC-004**: A join crosses only an approved link (`MEDULLA-CQ-XSRC-R004.5`).
