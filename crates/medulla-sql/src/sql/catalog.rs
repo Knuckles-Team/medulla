@@ -1745,6 +1745,9 @@ fn pg_type_batch() -> Result<(SchemaRef, RecordBatch), String> {
             Arc::new(StringArray::from(nulls.clone())),
             Arc::new(StringArray::from(nulls.clone())),
             Arc::new(StringArray::from(nulls.clone())),
+            // typsubscript: the subscripting-handler column, modeled exactly as
+            // the other handler-oid columns of the shaped mirror are (null).
+            Arc::new(StringArray::from(nulls.clone())),
         ],
     )
     .map(|b| (schema, b))
