@@ -896,7 +896,11 @@ async fn wait_for_periodic_tick(ticker: &mut tokio::time::Interval) {
 
 /// EH-410: browser RUM series are kept 30 days; the sweep runs hourly whenever
 /// the observability listener is on (RUM is on by default, so its retention is too).
-#[cfg(feature = "obs")]
+// The only caller sits inside the security-gated `spawn_obs_listener`, so the
+// exact union of the caller's features gates the sweep: an obs-without-security
+// build excludes both sides together (its body calls the security-gated
+// `spawn_periodic_sweep`).
+#[cfg(all(feature = "obs", feature = "security"))]
 fn spawn_obs_rum_retention_sweep(obs_state: &std::sync::Arc<medulla_server_obs::obs::ObsState>) {
     let rum_obs_state = obs_state.clone();
     spawn_periodic_sweep(3600, "obs_rum_retention", move || {
@@ -914,7 +918,10 @@ fn spawn_obs_rum_retention_sweep(obs_state: &std::sync::Arc<medulla_server_obs::
     });
 }
 
-#[cfg(feature = "traces")]
+// Called only from inside the security-gated `spawn_obs_listener` (traces
+// implies obs), so the caller's exact union gates the tick: a traces-without-
+// security build excludes both sides together.
+#[cfg(all(feature = "traces", feature = "security"))]
 async fn persist_traces_tick(traces_obs_state: std::sync::Arc<medulla_server_obs::obs::ObsState>) {
     if let Err(error) = traces_obs_state.persist_traces().await {
         tracing::warn!(
@@ -935,6 +942,10 @@ where
 
 /// [`spawn_periodic_sweep`] with the interval in milliseconds, for a registry knob that is
 /// declared in milliseconds.
+// Gated with the sweep family's exact union: every caller (the secs wrapper,
+// the security-gated lifecycle sweeps) compiles only under `security`, and the
+// body resolves `wait_for_periodic_tick`, which is gated the same.
+#[cfg(feature = "security")]
 fn spawn_periodic_sweep_ms<F, Fut>(interval_ms: u64, metric_name: &'static str, sweep: F)
 where
     F: Fn() -> Fut + Send + 'static,
@@ -956,7 +967,11 @@ where
     });
 }
 
-#[cfg(feature = "traces")]
+// The only caller sits inside the security-gated `spawn_obs_listener` (traces
+// implies obs), so the caller's exact union gates the sweep: a traces-without-
+// security build excludes both sides together (its body calls the
+// security-gated `spawn_periodic_sweep`).
+#[cfg(all(feature = "traces", feature = "security"))]
 fn spawn_obs_trace_persist_sweep(obs_state: &std::sync::Arc<medulla_server_obs::obs::ObsState>) {
     // ── Trace durable-tier sweep (BUG-016, CONCEPT:MEDULLA-OS.observability.trace-assembly) ─────
     // Periodically snapshot the native span store to durable storage
