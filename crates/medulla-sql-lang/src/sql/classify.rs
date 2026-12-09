@@ -797,6 +797,16 @@ fn classify_copy_stmt(
 /// silently mis-routed to the parser); `None` to fall through to the ordinary
 /// parse path.
 fn classify_textual_precheck(sql: &str) -> Option<Result<StatementKind, String>> {
+    // Logical-replication DDL has no `sqlparser` AST and is not a served form
+    // (the engine's replication surface is the replication-protocol connection):
+    // recognize the shapes textually so they refuse as the closed matrix's
+    // `FEATURE_NOT_SUPPORTED` (SQLSTATE `0A000`) instead of a parse error.
+    if let Some(result) = classify_replication_ddl_precheck(sql) {
+        return Some(result);
+    }
+    if let Some(result) = classify_matrix_refused_ddl_precheck(sql) {
+        return Some(result);
+    }
     // CONCEPT:MEDULLA-KG.query.create-drop-extension-over — `DROP EXTENSION` has no `sqlparser` AST node (no
     // `ObjectType::Extension`), so recognize it textually and route it to the extension
     // catalog. SQL/PGQ shares this existing first precheck branch, preserving the
@@ -874,6 +884,52 @@ fn classify_matview_precheck(sql: &str) -> Option<Result<StatementKind, String>>
     super::pgfamily::parse_drop_matview(sql).map(|parsed| {
         parsed.map(|(name, if_exists)| StatementKind::DropMatView { name, if_exists })
     })
+}
+
+/// The logical-replication DDL family: `CREATE`, `ALTER` and `DROP` of a
+/// `PUBLICATION` or a `SUBSCRIPTION`. No member has a `sqlparser` AST, and the
+/// closed compatibility matrix serves no such form, so the shape is recognized
+/// textually before the parser runs and refuses as the matrix's
+/// `FEATURE_NOT_SUPPORTED` (SQLSTATE `0A000`) instead of a parse error.
+fn classify_replication_ddl_precheck(sql: &str) -> Option<Result<StatementKind, String>> {
+    const VERBS: [&str; 3] = ["create", "alter", "drop"];
+    const OBJECTS: [&str; 2] = ["publication", "subscription"];
+    let trimmed = sql.trim().trim_end_matches(';').trim();
+    let mut words = trimmed.split_ascii_whitespace();
+    let verb = words.next()?.to_ascii_lowercase();
+    if !VERBS.contains(&verb.as_str()) {
+        return None;
+    }
+    let object = words.next()?.to_ascii_lowercase();
+    if !OBJECTS.contains(&object.as_str()) {
+        return None;
+    }
+    let form = format!("{verb}_{object}");
+    Some(Err(refuse_form(
+        &form,
+        "logical replication DDL is not served",
+    )))
+}
+
+/// The closed compatibility matrix also refuses `CREATE RULE` and `CREATE TYPE`, and
+/// neither shape reaches a typed refusal through the parser (`RULE` has no AST at
+/// all; `CREATE TYPE ... AS ENUM` parses into an AST the served surface has no
+/// route for). The shape is recognized textually before the parser runs and refused
+/// as the matrix's `FEATURE_NOT_SUPPORTED` (SQLSTATE `0A000`).
+fn classify_matrix_refused_ddl_precheck(sql: &str) -> Option<Result<StatementKind, String>> {
+    const OBJECTS: [&str; 2] = ["rule", "type"];
+    let trimmed = sql.trim().trim_end_matches(';').trim();
+    let mut words = trimmed.split_ascii_whitespace();
+    let verb = words.next()?.to_ascii_lowercase();
+    if verb != "create" {
+        return None;
+    }
+    let object = words.next()?.to_ascii_lowercase();
+    if !OBJECTS.contains(&object.as_str()) {
+        return None;
+    }
+    let form = format!("{verb}_{object}");
+    Some(Err(refuse_form(&form, "the statement shape is not served")))
 }
 
 fn classify_pgq_precheck(sql: &str) -> Option<Result<StatementKind, String>> {

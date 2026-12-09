@@ -44,7 +44,9 @@ use std::sync::Arc;
 use arrow::array::{Array, ArrayRef, BooleanArray, Float64Array, Int32Array, StringArray};
 use arrow::datatypes::{DataType, Field, Schema, SchemaRef};
 use arrow::record_batch::RecordBatch;
-use datafusion::catalog::{MemorySchemaProvider, SchemaProvider};
+use datafusion::catalog::{
+    MemorySchemaProvider, SchemaProvider, TableFunctionArgs, TableFunctionImpl, TableProvider,
+};
 use datafusion::datasource::MemTable;
 use datafusion::error::Result as DfResult;
 use datafusion::logical_expr::{
@@ -57,11 +59,16 @@ use medulla_table_store::tables::SqlName;
 use medulla_tables::index::SecondaryIndexSpec;
 use medulla_tables::schema::{StoredFunction, TableSchema};
 
-use super::catalog_constraints::{constraint_rows, ConstraintKind, ConstraintRow};
+use super::catalog_constraints::{check_expr_sql, constraint_rows, ConstraintKind, ConstraintRow};
 
 /// The OID we synthesize for the single user schema (`public`). Drivers only use OIDs
 /// to JOIN catalog rows together, so a stable arbitrary value is sufficient.
 const PUBLIC_NAMESPACE_OID: i32 = 2200;
+
+/// The OID PostgreSQL assigns to `pg_class` itself. A catalog row's `tableoid`
+/// names the catalog it came from, and `pg_dump` matches it against the
+/// `regclass` resolution of the same name, so the two must agree.
+const PG_CLASS_REL_OID: i32 = 1259;
 /// `pg_catalog` schema OID (matches Postgres' fixed value).
 const PG_CATALOG_NAMESPACE_OID: i32 = 11;
 /// `information_schema` schema OID (arbitrary-but-stable, distinct from the others).
@@ -310,6 +317,11 @@ fn pg_constraint_batch(
         Field::new("confmatchtype", DataType::Utf8, false),
         Field::new("conkey", DataType::Utf8, false),
         Field::new("confkey", DataType::Utf8, false),
+        // MEDULLA-DURABLE-KERNEL-R035.2: an engine constraint is local to its table
+        // (no inherited constraints exist) and validated at creation — it can never
+        // be added NOT VALID.
+        Field::new("conislocal", DataType::Boolean, false),
+        Field::new("convalidated", DataType::Boolean, false),
     ]));
     let n = constraints.len();
     let oids: Vec<i32> = (0..n as i32).map(|i| CONSTRAINT_OID_BASE + i).collect();
@@ -384,6 +396,8 @@ fn pg_constraint_batch(
             Arc::new(StringArray::from(match_types)),
             Arc::new(StringArray::from(keys)),
             Arc::new(StringArray::from(foreign_keys)),
+            Arc::new(BooleanArray::from(vec![true; n])),
+            Arc::new(BooleanArray::from(vec![true; n])),
         ],
     )
     .map(|b| (schema, b))
@@ -406,6 +420,12 @@ fn pg_index_batch(
         Field::new("indisprimary", DataType::Boolean, false),
         Field::new("indisclustered", DataType::Boolean, false),
         Field::new("indkey", DataType::Utf8, false),
+        // MEDULLA-DURABLE-KERNEL-R035.2: an engine index is always valid and ready
+        // (it is built with the table, never concurrently), and every key column is a
+        // plain key column — `indnkeyatts` equals `indnatts`.
+        Field::new("indisvalid", DataType::Boolean, false),
+        Field::new("indisready", DataType::Boolean, false),
+        Field::new("indnkeyatts", DataType::Int32, false),
     ]));
     let listed: Vec<&SecondaryIndexSpec> = indexes
         .iter()
@@ -442,11 +462,14 @@ fn pg_index_batch(
         vec![
             Arc::new(Int32Array::from(index_oids)),
             Arc::new(Int32Array::from(rel_oids)),
-            Arc::new(Int32Array::from(natts)),
+            Arc::new(Int32Array::from(natts.clone())),
             Arc::new(BooleanArray::from(unique)),
             Arc::new(BooleanArray::from(vec![false; n])),
             Arc::new(BooleanArray::from(vec![false; n])),
             Arc::new(StringArray::from(keys)),
+            Arc::new(BooleanArray::from(vec![true; n])),
+            Arc::new(BooleanArray::from(vec![true; n])),
+            Arc::new(Int32Array::from(natts)),
         ],
     )
     .map(|b| (schema, b))
@@ -546,21 +569,6 @@ fn info_key_column_usage_batch(
 fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>)> {
     vec![
         (
-            "pg_roles",
-            vec![
-                ("oid", DataType::Int32),
-                ("rolname", DataType::Utf8),
-                ("rolsuper", DataType::Boolean),
-                ("rolinherit", DataType::Boolean),
-                ("rolcreaterole", DataType::Boolean),
-                ("rolcreatedb", DataType::Boolean),
-                ("rolcanlogin", DataType::Boolean),
-                ("rolreplication", DataType::Boolean),
-                ("rolconnlimit", DataType::Int32),
-                ("rolbypassrls", DataType::Boolean),
-            ],
-        ),
-        (
             "pg_extension",
             vec![
                 ("tableoid", DataType::Int32),
@@ -599,10 +607,14 @@ fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>
         (
             "pg_depend",
             vec![
-                ("classid", DataType::Int32),
+                // `classid`/`refclassid` answer the dump client's
+                // `d.classid = 'pg_catalog.pg_trigger'::pg_catalog.regclass` comparison
+                // as text: the engine's planner has no untyped-literal coercion, and
+                // the engine holds no dependency rows to resolve a regclass OID to.
+                ("classid", DataType::Utf8),
                 ("objid", DataType::Int32),
                 ("objsubid", DataType::Int32),
-                ("refclassid", DataType::Int32),
+                ("refclassid", DataType::Utf8),
                 ("refobjid", DataType::Int32),
                 ("refobjsubid", DataType::Int32),
                 ("deptype", DataType::Utf8),
@@ -657,6 +669,497 @@ fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>
                 ("pid", DataType::Int32),
                 ("mode", DataType::Utf8),
                 ("granted", DataType::Boolean),
+            ],
+        ),
+        // MEDULLA-DURABLE-KERNEL-R035.2: the remaining `pg_catalog` relations a dump
+        // client reads while it reflects a plain two-table database. The engine holds
+        // none of these objects (no operators, access-method internals, foreign keys
+        // beyond what `pg_constraint` serves, no transforms, no text-search objects,
+        // no publications, no subscriptions, no large objects, no security labels, no
+        // extended statistics), so each answers shaped and empty: a query against it
+        // plans and returns zero rows instead of `42P01`. The column sets are the ones
+        // the real catalog carries, so a client that selects any of them resolves.
+        (
+            "pg_aggregate",
+            vec![
+                ("oid", DataType::Int32),
+                ("aggfnoid", DataType::Int32),
+                ("aggtransfn", DataType::Int32),
+                ("aggfinalfn", DataType::Int32),
+                ("aggtranstype", DataType::Int32),
+                ("aggtransspace", DataType::Int32),
+                ("agginitval", DataType::Utf8),
+                ("aggmtransfn", DataType::Int32),
+                ("aggminvtransfn", DataType::Int32),
+                ("aggfinalmodify", DataType::Utf8),
+                ("aggmfinalmodify", DataType::Utf8),
+                ("aggmtranstype", DataType::Int32),
+                ("aggmtransspace", DataType::Int32),
+                ("aggminitval", DataType::Utf8),
+            ],
+        ),
+        (
+            "pg_amop",
+            vec![
+                ("oid", DataType::Int32),
+                ("amopfamily", DataType::Int32),
+                ("amoplefttype", DataType::Int32),
+                ("amoprighttype", DataType::Int32),
+                ("amopstrategy", DataType::Int32),
+                ("amopopr", DataType::Int32),
+                ("amoppurpose", DataType::Utf8),
+                ("amopsortfamily", DataType::Int32),
+                ("amgetfun", DataType::Int32),
+            ],
+        ),
+        (
+            "pg_amproc",
+            vec![
+                ("oid", DataType::Int32),
+                ("amprocnum", DataType::Int32),
+                ("amproc", DataType::Int32),
+                ("amproclefttype", DataType::Int32),
+                ("amprocrighttype", DataType::Int32),
+                ("amprocfamily", DataType::Int32),
+            ],
+        ),
+        (
+            "pg_cast",
+            vec![
+                ("oid", DataType::Int32),
+                ("castsource", DataType::Int32),
+                ("casttarget", DataType::Int32),
+                ("castfunc", DataType::Int32),
+                ("castcontext", DataType::Utf8),
+                ("castmethod", DataType::Utf8),
+            ],
+        ),
+        (
+            "pg_conversion",
+            vec![
+                ("oid", DataType::Int32),
+                ("conname", DataType::Utf8),
+                ("connamespace", DataType::Int32),
+                ("conowner", DataType::Int32),
+                ("conforencoding", DataType::Int32),
+                ("contoencoding", DataType::Int32),
+                ("conproc", DataType::Int32),
+                ("condefault", DataType::Boolean),
+            ],
+        ),
+        (
+            "pg_db_role_setting",
+            vec![
+                ("setdatabase", DataType::Int32),
+                ("setrole", DataType::Int32),
+                (
+                    "setconfig",
+                    DataType::List(Arc::new(Field::new("item", DataType::Utf8, true))),
+                ),
+            ],
+        ),
+        (
+            "pg_default_acl",
+            vec![
+                ("oid", DataType::Int32),
+                ("defaclrole", DataType::Int32),
+                ("defaclnamespace", DataType::Int32),
+                ("defaclobjtype", DataType::Utf8),
+                ("defaclacl", DataType::Utf8),
+            ],
+        ),
+        (
+            "pg_event_trigger",
+            vec![
+                ("oid", DataType::Int32),
+                ("evtname", DataType::Utf8),
+                ("evtevent", DataType::Utf8),
+                ("evtowner", DataType::Int32),
+                ("evtfoid", DataType::Int32),
+                ("evtenabled", DataType::Utf8),
+                (
+                    "evttags",
+                    DataType::List(Arc::new(Field::new("item", DataType::Utf8, true))),
+                ),
+            ],
+        ),
+        (
+            "pg_foreign_data_wrapper",
+            vec![
+                ("oid", DataType::Int32),
+                ("fdwname", DataType::Utf8),
+                ("fdwowner", DataType::Int32),
+                ("fdwhandler", DataType::Int32),
+                ("fdwvalidator", DataType::Int32),
+                ("fdwacl", DataType::Utf8),
+                (
+                    "fdwoptions",
+                    DataType::List(Arc::new(Field::new("item", DataType::Utf8, true))),
+                ),
+            ],
+        ),
+        (
+            "pg_foreign_server",
+            vec![
+                ("oid", DataType::Int32),
+                ("srvname", DataType::Utf8),
+                ("srvowner", DataType::Int32),
+                ("srvfdw", DataType::Int32),
+                ("srvtype", DataType::Utf8),
+                ("srvversion", DataType::Utf8),
+                ("srvacl", DataType::Utf8),
+                (
+                    "srcoptions",
+                    DataType::List(Arc::new(Field::new("item", DataType::Utf8, true))),
+                ),
+            ],
+        ),
+        (
+            "pg_foreign_table",
+            vec![
+                ("oid", DataType::Int32),
+                ("ftrelid", DataType::Int32),
+                ("ftserver", DataType::Int32),
+                (
+                    "ftoptions",
+                    DataType::List(Arc::new(Field::new("item", DataType::Utf8, true))),
+                ),
+            ],
+        ),
+        (
+            "pg_inherits",
+            vec![
+                ("inhrelid", DataType::Int32),
+                ("inhparent", DataType::Int32),
+                ("inhseqno", DataType::Int32),
+            ],
+        ),
+        (
+            "pg_init_privs",
+            vec![
+                ("objoid", DataType::Int32),
+                // Text for the same reason as `pg_depend.classid`: the dump client
+                // compares it against `'pg_catalog.pg_class'::pg_catalog.regclass`.
+                ("classoid", DataType::Utf8),
+                ("objsubid", DataType::Int32),
+                ("privtype", DataType::Utf8),
+                ("initprivs", DataType::Utf8),
+            ],
+        ),
+        (
+            "pg_language",
+            vec![
+                ("oid", DataType::Int32),
+                ("lanname", DataType::Utf8),
+                ("lanowner", DataType::Int32),
+                ("lanispl", DataType::Boolean),
+                ("lanpltrusted", DataType::Boolean),
+                ("lanplcallfoid", DataType::Int32),
+                ("laninline", DataType::Int32),
+                ("lanvalidator", DataType::Int32),
+                ("lanacl", DataType::Utf8),
+            ],
+        ),
+        (
+            "pg_largeobject",
+            vec![
+                ("loid", DataType::Int32),
+                ("pageno", DataType::Int32),
+                ("data", DataType::LargeBinary),
+            ],
+        ),
+        (
+            "pg_largeobject_metadata",
+            vec![
+                ("oid", DataType::Int32),
+                ("lomowner", DataType::Int32),
+                ("lomacl", DataType::Utf8),
+            ],
+        ),
+        (
+            "pg_opclass",
+            vec![
+                ("oid", DataType::Int32),
+                ("opcname", DataType::Utf8),
+                ("opcnamespace", DataType::Int32),
+                ("opcfamily", DataType::Int32),
+                ("opcintype", DataType::Int32),
+                ("opcdefault", DataType::Boolean),
+                ("opckeytype", DataType::Int32),
+                ("opcmethod", DataType::Int32),
+            ],
+        ),
+        (
+            "pg_operator",
+            vec![
+                ("oid", DataType::Int32),
+                ("oprname", DataType::Utf8),
+                ("oprnamespace", DataType::Int32),
+                ("oprowner", DataType::Int32),
+                ("oprkind", DataType::Utf8),
+                ("oprleft", DataType::Int32),
+                ("oprright", DataType::Int32),
+                ("oprcode", DataType::Int32),
+                ("oprcom", DataType::Int32),
+                ("oprnegate", DataType::Int32),
+                ("oprrest", DataType::Int32),
+                ("oprjoin", DataType::Int32),
+                ("oprcanmerge", DataType::Boolean),
+                ("oprcanhash", DataType::Boolean),
+            ],
+        ),
+        (
+            "pg_opfamily",
+            vec![
+                ("oid", DataType::Int32),
+                ("opfname", DataType::Utf8),
+                ("opfnamespace", DataType::Int32),
+                ("opfowner", DataType::Int32),
+                ("opfmethod", DataType::Int32),
+            ],
+        ),
+        (
+            "pg_partitioned_table",
+            vec![
+                ("partrelid", DataType::Int32),
+                ("partstrat", DataType::Utf8),
+                ("partkey", DataType::Utf8),
+            ],
+        ),
+        (
+            "pg_policy",
+            vec![
+                ("oid", DataType::Int32),
+                ("polrelid", DataType::Int32),
+                ("polname", DataType::Utf8),
+                ("polpermissive", DataType::Utf8),
+                ("polcmd", DataType::Utf8),
+                (
+                    "polroles",
+                    DataType::List(Arc::new(Field::new("item", DataType::Int32, true))),
+                ),
+                ("polqual", DataType::Utf8),
+                ("polwithcheck", DataType::Utf8),
+            ],
+        ),
+        (
+            "pg_publication",
+            vec![
+                ("oid", DataType::Int32),
+                ("pubname", DataType::Utf8),
+                ("pubowner", DataType::Int32),
+                ("puballtables", DataType::Boolean),
+                ("pubinsert", DataType::Boolean),
+                ("pubupdate", DataType::Boolean),
+                ("pubdelete", DataType::Boolean),
+                ("pubtruncate", DataType::Boolean),
+                ("pubviaroot", DataType::Boolean),
+            ],
+        ),
+        (
+            "pg_publication_namespace",
+            vec![
+                ("oid", DataType::Int32),
+                ("pnpubid", DataType::Int32),
+                ("pnnspid", DataType::Int32),
+            ],
+        ),
+        (
+            "pg_publication_rel",
+            vec![
+                ("oid", DataType::Int32),
+                ("prpubid", DataType::Int32),
+                ("prrelid", DataType::Int32),
+                ("prqual", DataType::Utf8),
+                // The published column list, shaped like the real `int2[]`: the dump
+                // client reads it with `unnest`/list indexing, so a scalar spelling
+                // would not plan.
+                (
+                    "prattrs",
+                    DataType::List(Arc::new(Field::new("item", DataType::Int32, true))),
+                ),
+            ],
+        ),
+        (
+            "pg_rewrite",
+            vec![
+                ("oid", DataType::Int32),
+                ("rulename", DataType::Utf8),
+                ("ev_class", DataType::Int32),
+                ("ev_type", DataType::Utf8),
+                ("is_instead", DataType::Boolean),
+                ("ev_enabled", DataType::Utf8),
+                ("ev_qual", DataType::Utf8),
+                ("ev_action", DataType::Utf8),
+            ],
+        ),
+        (
+            "pg_seclabels",
+            vec![
+                ("label", DataType::Utf8),
+                ("provider", DataType::Utf8),
+                ("classoid", DataType::Int32),
+                ("objoid", DataType::Int32),
+                ("objsubid", DataType::Int32),
+            ],
+        ),
+        (
+            "pg_sequence",
+            vec![
+                ("seqrelid", DataType::Int32),
+                ("seqtypid", DataType::Int32),
+                ("seqstart", DataType::Int64),
+                ("seqincrement", DataType::Int64),
+                ("seqmax", DataType::Int64),
+                ("seqmin", DataType::Int64),
+                ("seqcache", DataType::Int64),
+                ("seqcycle", DataType::Boolean),
+                ("seqoid", DataType::Int32),
+            ],
+        ),
+        (
+            "pg_shseclabel",
+            vec![
+                // Text for the same reason as `pg_depend.classid`, and `objoid`
+                // answers the client's `objoid = '<oid>'` literal the same way.
+                ("classoid", DataType::Utf8),
+                ("objoid", DataType::Utf8),
+                ("objsubid", DataType::Int32),
+                ("provider", DataType::Utf8),
+                ("label", DataType::Utf8),
+            ],
+        ),
+        (
+            "pg_statistic_ext",
+            vec![
+                ("oid", DataType::Int32),
+                ("stxname", DataType::Utf8),
+                ("stxnamespace", DataType::Int32),
+                ("stxowner", DataType::Int32),
+                ("stxrelid", DataType::Int32),
+                ("stxstattarget", DataType::Int32),
+                ("stxkeys", DataType::Utf8),
+                ("stxkind", DataType::Utf8),
+                ("stxndistinct", DataType::Utf8),
+                ("stxdependencies", DataType::Utf8),
+            ],
+        ),
+        (
+            "pg_subscription",
+            vec![
+                ("oid", DataType::Int32),
+                ("subdbid", DataType::Int32),
+                ("subname", DataType::Utf8),
+                ("subowner", DataType::Int32),
+                ("subenabled", DataType::Boolean),
+                ("subconnect", DataType::Boolean),
+                ("subslotname", DataType::Utf8),
+                ("subpublications", DataType::Utf8),
+                ("subbinary", DataType::Boolean),
+                ("subtwophase", DataType::Boolean),
+                ("substream", DataType::Boolean),
+                ("subparallel", DataType::Int32),
+            ],
+        ),
+        (
+            "pg_transform",
+            vec![
+                ("oid", DataType::Int32),
+                ("trftype", DataType::Int32),
+                ("trflang", DataType::Int32),
+                ("trffromsql", DataType::Int32),
+                ("trftosql", DataType::Int32),
+            ],
+        ),
+        (
+            "pg_trigger",
+            vec![
+                ("oid", DataType::Int32),
+                ("tgrelid", DataType::Int32),
+                ("tgname", DataType::Utf8),
+                ("tgparentid", DataType::Int32),
+                ("tgisinternal", DataType::Boolean),
+                ("tgtype", DataType::Int32),
+                ("tgenabled", DataType::Utf8),
+                ("tgisconstraint", DataType::Boolean),
+                ("tgdeferrable", DataType::Boolean),
+                ("tginitdeferred", DataType::Boolean),
+                ("tgnargs", DataType::Int32),
+                ("tgattr", DataType::Utf8),
+                ("tgargs", DataType::Utf8),
+                ("tgqual", DataType::Utf8),
+                ("tgtransitionrels", DataType::Utf8),
+                ("tgconstrrelid", DataType::Int32),
+                ("tgconstrindid", DataType::Int32),
+                ("tgconstraint", DataType::Int32),
+                ("tgfoid", DataType::Int32),
+            ],
+        ),
+        (
+            "pg_ts_config",
+            vec![
+                ("oid", DataType::Int32),
+                ("cfgname", DataType::Utf8),
+                ("cfgnamespace", DataType::Int32),
+                ("cfgowner", DataType::Int32),
+                ("cfgparser", DataType::Int32),
+            ],
+        ),
+        (
+            "pg_ts_config_map",
+            vec![
+                ("mapcfg", DataType::Int32),
+                ("maptokentype", DataType::Int32),
+                ("mapseqno", DataType::Int32),
+                ("mapdict", DataType::Int32),
+            ],
+        ),
+        (
+            "pg_ts_dict",
+            vec![
+                ("oid", DataType::Int32),
+                ("dictname", DataType::Utf8),
+                ("dictnamespace", DataType::Int32),
+                ("dictowner", DataType::Int32),
+                ("dicttemplate", DataType::Int32),
+                ("dictinitoption", DataType::Utf8),
+            ],
+        ),
+        (
+            "pg_ts_parser",
+            vec![
+                ("oid", DataType::Int32),
+                ("prsname", DataType::Utf8),
+                ("prsnamespace", DataType::Int32),
+                ("prsstart", DataType::Int32),
+                ("prstoken", DataType::Int32),
+                ("prsend", DataType::Int32),
+                ("prsheadline", DataType::Int32),
+                ("prslextype", DataType::Int32),
+            ],
+        ),
+        (
+            "pg_ts_template",
+            vec![
+                ("oid", DataType::Int32),
+                ("tmplname", DataType::Utf8),
+                ("tmplnamespace", DataType::Int32),
+                ("tmplinit", DataType::Int32),
+                ("tmpllexize", DataType::Int32),
+            ],
+        ),
+        (
+            "pg_user_mappings",
+            vec![
+                ("umid", DataType::Int32),
+                ("umuser", DataType::Int32),
+                ("umserver", DataType::Int32),
+                ("srvid", DataType::Int32),
+                ("usename", DataType::Utf8),
+                (
+                    "umoptions",
+                    DataType::List(Arc::new(Field::new("item", DataType::Utf8, true))),
+                ),
             ],
         ),
     ]
@@ -871,11 +1374,14 @@ fn empty_catalog_batch(
 // ── pg_catalog tables ─────────────────────────────────────────────────────────
 
 /// `pg_namespace`: one row per schema (`public`, `pg_catalog`, `information_schema`).
+/// `nspacl` stays NULL: the engine holds no per-schema access list, so every
+/// namespace answers the empty ACL, which is what `acldefault` answers too.
 fn pg_namespace_batch() -> Result<(SchemaRef, RecordBatch), String> {
     let schema = Arc::new(Schema::new(vec![
         Field::new("oid", DataType::Int32, false),
         Field::new("nspname", DataType::Utf8, false),
         Field::new("nspowner", DataType::Int32, false),
+        Field::new("nspacl", DataType::Utf8, true),
     ]));
     let oids = Int32Array::from(vec![
         PUBLIC_NAMESPACE_OID,
@@ -884,9 +1390,15 @@ fn pg_namespace_batch() -> Result<(SchemaRef, RecordBatch), String> {
     ]);
     let names = StringArray::from(vec!["public", "pg_catalog", "information_schema"]);
     let owners = Int32Array::from(vec![10, 10, 10]);
+    let acls = StringArray::from(vec![None::<&str>; 3]);
     RecordBatch::try_new(
         schema.clone(),
-        vec![Arc::new(oids), Arc::new(names), Arc::new(owners)],
+        vec![
+            Arc::new(oids),
+            Arc::new(names),
+            Arc::new(owners),
+            Arc::new(acls),
+        ],
     )
     .map(|b| (schema, b))
     .map_err(|e| format!("pg_namespace batch: {e}"))
@@ -894,6 +1406,48 @@ fn pg_namespace_batch() -> Result<(SchemaRef, RecordBatch), String> {
 
 /// `pg_class`: one row per queryable relation. `relkind` is `'r'` for a table and `'v'`
 /// for a view; `relnamespace` points at the `public` schema OID.
+/// `pg_roles`: the one role the engine serves — `postgres`, OID 10, the superuser
+/// every catalog owner column (`relowner`, `nspowner`, `datdba`) already names. A dump
+/// client builds its role map from this relation and refuses an owner OID it cannot
+/// resolve (MEDULLA-DURABLE-KERNEL-R035.2); the engine holds no other role, so the
+/// relation carries exactly this one row. `rolpassword`/`rolvaliduntil` stay NULL: the
+/// engine stores no password hash in the catalog.
+fn pg_roles_batch() -> Result<(SchemaRef, RecordBatch), String> {
+    let schema = Arc::new(Schema::new(vec![
+        Field::new("oid", DataType::Int32, false),
+        Field::new("rolname", DataType::Utf8, false),
+        Field::new("rolsuper", DataType::Boolean, false),
+        Field::new("rolinherit", DataType::Boolean, false),
+        Field::new("rolcreaterole", DataType::Boolean, false),
+        Field::new("rolcreatedb", DataType::Boolean, false),
+        Field::new("rolcanlogin", DataType::Boolean, false),
+        Field::new("rolreplication", DataType::Boolean, false),
+        Field::new("rolbypassrls", DataType::Boolean, false),
+        Field::new("rolconnlimit", DataType::Int32, false),
+        Field::new("rolpassword", DataType::Utf8, true),
+        Field::new("rolvaliduntil", DataType::Utf8, true),
+    ]));
+    RecordBatch::try_new(
+        schema.clone(),
+        vec![
+            Arc::new(Int32Array::from(vec![10])),
+            Arc::new(StringArray::from(vec!["postgres"])),
+            Arc::new(BooleanArray::from(vec![true])),
+            Arc::new(BooleanArray::from(vec![true])),
+            Arc::new(BooleanArray::from(vec![true])),
+            Arc::new(BooleanArray::from(vec![true])),
+            Arc::new(BooleanArray::from(vec![true])),
+            Arc::new(BooleanArray::from(vec![true])),
+            Arc::new(BooleanArray::from(vec![true])),
+            Arc::new(Int32Array::from(vec![-1])),
+            Arc::new(StringArray::from(vec![None::<&str>])),
+            Arc::new(StringArray::from(vec![None::<&str>])),
+        ],
+    )
+    .map(|b| (schema, b))
+    .map_err(|e| format!("pg_roles batch: {e}"))
+}
+
 fn pg_class_batch(rels: &[CatalogRelation]) -> Result<(SchemaRef, RecordBatch), String> {
     let schema = Arc::new(Schema::new(vec![
         Field::new("oid", DataType::Int32, false),
@@ -907,12 +1461,47 @@ fn pg_class_batch(rels: &[CatalogRelation]) -> Result<(SchemaRef, RecordBatch), 
         Field::new("relpersistence", DataType::Utf8, false),
         Field::new("relowner", DataType::Int32, false),
         Field::new("reltablespace", DataType::Int32, false),
+        // MEDULLA-DURABLE-KERNEL-R035.2: the columns `pg_dump` reads when it
+        // reflects a table. The engine keeps none of these facts, so each
+        // answers the value a plain owned table carries: no checks, no rules,
+        // no triggers, no toast, no partitions, no ACL, no frozen-xid history.
+        Field::new("tableoid", DataType::Int32, false),
+        Field::new("reltype", DataType::Int32, false),
+        Field::new("relchecks", DataType::Int32, false),
+        Field::new("relhasrules", DataType::Boolean, false),
+        Field::new("relpages", DataType::Int32, false),
+        Field::new("relhastriggers", DataType::Boolean, false),
+        Field::new("reloftype", DataType::Int32, false),
+        Field::new("relacl", DataType::Utf8, true),
+        Field::new("relfrozenxid", DataType::Int32, false),
+        Field::new("relrowsecurity", DataType::Boolean, false),
+        Field::new("relforcerowsecurity", DataType::Boolean, false),
+        Field::new("relminmxid", DataType::Int32, false),
+        // MEDULLA-DURABLE-KERNEL-R035.2: `reloptions` is a pg `text[]` the dump
+        // client reads with `array_remove(...)` and `= ANY (c.reloptions)`; an
+        // engine table carries no storage options, so every row answers the empty
+        // list — shaped like the real column, never a scalar the array operators
+        // cannot plan against.
+        Field::new(
+            "reloptions",
+            DataType::List(Arc::new(Field::new("item", DataType::Utf8, true))),
+            true,
+        ),
+        Field::new("relispartition", DataType::Boolean, false),
+        Field::new("reltoastrelid", DataType::Int32, false),
+        Field::new("relfilenode", DataType::Int32, false),
     ]));
     let n = rels.len();
     let oids: Vec<i32> = rels.iter().map(|r| r.oid).collect();
     let names: Vec<String> = rels.iter().map(|r| r.name.clone()).collect();
     let kinds: Vec<&str> = rels.iter().map(|r| r.kind.relkind()).collect();
     let natts: Vec<i32> = rels.iter().map(|r| r.columns.len() as i32).collect();
+    let null_acls: Vec<Option<&str>> = vec![None; n];
+    let mut options_builder = arrow::array::ListBuilder::new(arrow::array::StringBuilder::new());
+    for _ in 0..n {
+        options_builder.append(true);
+    }
+    let empty_options = options_builder.finish();
     RecordBatch::try_new(
         schema.clone(),
         vec![
@@ -927,6 +1516,22 @@ fn pg_class_batch(rels: &[CatalogRelation]) -> Result<(SchemaRef, RecordBatch), 
             Arc::new(StringArray::from(vec!["p"; n])),
             Arc::new(Int32Array::from(vec![10; n])),
             Arc::new(Int32Array::from(vec![0; n])),
+            Arc::new(Int32Array::from(vec![PG_CLASS_REL_OID; n])),
+            Arc::new(Int32Array::from(vec![0; n])),
+            Arc::new(Int32Array::from(vec![0; n])),
+            Arc::new(BooleanArray::from(vec![false; n])),
+            Arc::new(Int32Array::from(vec![0; n])),
+            Arc::new(BooleanArray::from(vec![false; n])),
+            Arc::new(Int32Array::from(vec![0; n])),
+            Arc::new(StringArray::from(null_acls)),
+            Arc::new(Int32Array::from(vec![0; n])),
+            Arc::new(BooleanArray::from(vec![false; n])),
+            Arc::new(BooleanArray::from(vec![false; n])),
+            Arc::new(Int32Array::from(vec![0; n])),
+            Arc::new(empty_options),
+            Arc::new(BooleanArray::from(vec![false; n])),
+            Arc::new(Int32Array::from(vec![0; n])),
+            Arc::new(Int32Array::from(oids.clone())),
         ],
     )
     .map(|b| (schema, b))
@@ -935,6 +1540,10 @@ fn pg_class_batch(rels: &[CatalogRelation]) -> Result<(SchemaRef, RecordBatch), 
 
 /// `pg_attribute`: one row per (relation, column). `attnum` is 1-based; `atttypid` is
 /// the reported pg type OID so a reflecting driver resolves each column's type.
+/// MEDULLA-DURABLE-KERNEL-R035.2: the columns `pg_dump` reads when it reflects a
+/// table's columns. The engine keeps none of these facts, so each answers the value
+/// a plain owned column carries: no ACL, no collation, no statistics target, no
+/// options; `attlen`/`attalign` report the reported type's pg width.
 fn pg_attribute_batch(rels: &[CatalogRelation]) -> Result<(SchemaRef, RecordBatch), String> {
     let schema = Arc::new(Schema::new(vec![
         Field::new("attrelid", DataType::Int32, false),
@@ -946,6 +1555,12 @@ fn pg_attribute_batch(rels: &[CatalogRelation]) -> Result<(SchemaRef, RecordBatc
         Field::new("attisdropped", DataType::Boolean, false),
         Field::new("attndims", DataType::Int32, false),
         Field::new("atthasdef", DataType::Boolean, false),
+        Field::new("attacl", DataType::Utf8, true),
+        Field::new("attlen", DataType::Int32, false),
+        Field::new("attalign", DataType::Utf8, false),
+        Field::new("attcollation", DataType::Int32, false),
+        Field::new("attstattarget", DataType::Int32, false),
+        Field::new("attoptions", DataType::Utf8, true),
     ]));
     let mut relids = Vec::new();
     let mut names = Vec::new();
@@ -960,6 +1575,8 @@ fn pg_attribute_batch(rels: &[CatalogRelation]) -> Result<(SchemaRef, RecordBatc
         }
     }
     let total = names.len();
+    let lens: Vec<i32> = typids.iter().map(|o| pg_type_len(*o)).collect();
+    let aligns: Vec<&str> = typids.iter().map(|o| pg_type_align(*o)).collect();
     RecordBatch::try_new(
         schema.clone(),
         vec![
@@ -972,15 +1589,49 @@ fn pg_attribute_batch(rels: &[CatalogRelation]) -> Result<(SchemaRef, RecordBatc
             Arc::new(BooleanArray::from(vec![false; total])),
             Arc::new(Int32Array::from(vec![0; total])),
             Arc::new(BooleanArray::from(vec![false; total])),
+            Arc::new(StringArray::from(vec![None::<&str>; total])),
+            Arc::new(Int32Array::from(lens)),
+            Arc::new(StringArray::from(aligns)),
+            Arc::new(Int32Array::from(vec![0; total])),
+            Arc::new(Int32Array::from(vec![-1; total])),
+            Arc::new(StringArray::from(vec![None::<&str>; total])),
         ],
     )
     .map(|b| (schema, b))
     .map_err(|e| format!("pg_attribute batch: {e}"))
 }
 
+/// The pg `attlen` of a reported type OID: the fixed width for the fixed-width types,
+/// -1 (varlena) for everything the coarse mapping collapses to `text`.
+fn pg_type_len(oid: i32) -> i32 {
+    match oid {
+        OID_BOOL => 1,
+        21 => 2,
+        23 | 700 => 4,
+        OID_INT8 | OID_FLOAT8 | 1114 => 8,
+        _ => -1,
+    }
+}
+
+/// The pg `attalign` of a reported type OID (char/span/int/double), the alignment the
+/// real catalog reports for the same OID.
+fn pg_type_align(oid: i32) -> &'static str {
+    match oid {
+        OID_BOOL => "c",
+        21 => "s",
+        23 | 700 | OID_TEXT | 1043 | 1114 | 17 | 19 | 1021 => "i",
+        OID_INT8 | OID_FLOAT8 => "d",
+        _ => "i",
+    }
+}
+
 /// `pg_type`: the common set of pg types (bool/int2/int4/int8/float4/float8/text/
 /// varchar/timestamp/bytea/name/oid/_float4). A reflecting driver looks up a column's
 /// `atttypid` here to name its type; the four the engine emits are always present.
+/// MEDULLA-DURABLE-KERNEL-R035.2: the columns a dump client reads when it reflects a
+/// type. The engine serves no type I/O functions, so the function-name columns answer
+/// NULL; the width/alignment/category columns answer the values the real catalog
+/// reports for the same OID.
 fn pg_type_batch() -> Result<(SchemaRef, RecordBatch), String> {
     let schema = Arc::new(Schema::new(vec![
         Field::new("oid", DataType::Int32, false),
@@ -989,6 +1640,28 @@ fn pg_type_batch() -> Result<(SchemaRef, RecordBatch), String> {
         Field::new("typtype", DataType::Utf8, false),
         Field::new("typelem", DataType::Int32, false),
         Field::new("typlen", DataType::Int32, false),
+        Field::new("typrelid", DataType::Int32, false),
+        Field::new("typarray", DataType::Int32, false),
+        Field::new("typbasetype", DataType::Int32, false),
+        Field::new("typtypmod", DataType::Int32, false),
+        Field::new("typnotnull", DataType::Boolean, false),
+        Field::new("typdefaultbin", DataType::Utf8, true),
+        Field::new("typdefault", DataType::Utf8, true),
+        Field::new("typcollation", DataType::Int32, false),
+        Field::new("typbyval", DataType::Boolean, false),
+        Field::new("typalign", DataType::Utf8, false),
+        Field::new("typstorage", DataType::Utf8, false),
+        Field::new("typcategory", DataType::Utf8, false),
+        Field::new("typispreferred", DataType::Boolean, false),
+        Field::new("typdelim", DataType::Utf8, true),
+        Field::new("typinput", DataType::Utf8, true),
+        Field::new("typoutput", DataType::Utf8, true),
+        Field::new("typreceive", DataType::Utf8, true),
+        Field::new("typsend", DataType::Utf8, true),
+        Field::new("typanalyze", DataType::Utf8, true),
+        Field::new("typmodin", DataType::Utf8, true),
+        Field::new("typmodout", DataType::Utf8, true),
+        Field::new("typsubscript", DataType::Utf8, true),
     ]));
     let oids: Vec<i32> = vec![
         OID_BOOL, 21, 23, OID_INT8, 26, 700, OID_FLOAT8, OID_TEXT, 1043, 1114, 17, 19, 1021,
@@ -1005,7 +1678,41 @@ fn pg_type_batch() -> Result<(SchemaRef, RecordBatch), String> {
             _ => -1,
         })
         .collect();
+    let byval: Vec<bool> = oids
+        .iter()
+        .map(|o| matches!(*o, OID_BOOL | 21 | 23 | 26 | 700))
+        .collect();
+    let aligns: Vec<&str> = oids.iter().map(|o| pg_type_align(*o)).collect();
+    let categories: Vec<&str> = oids
+        .iter()
+        .map(|o| match *o {
+            OID_BOOL => "B",
+            OID_TEXT | 1043 => "S",
+            1114 => "D",
+            17 | 19 | 1021 => "U",
+            _ => "N",
+        })
+        .collect();
+    let array_oids: Vec<i32> = oids
+        .iter()
+        .map(|o| match *o {
+            OID_BOOL => 1000,
+            17 => 1001,
+            19 => 1003,
+            21 => 1005,
+            23 => 1007,
+            OID_TEXT => 1009,
+            1043 => 1015,
+            OID_INT8 => 1016,
+            26 => 1028,
+            1021 => 1021,
+            OID_FLOAT8 => 1022,
+            1114 => 1115,
+            _ => 0,
+        })
+        .collect();
     let n = oids.len();
+    let nulls = vec![None::<&str>; n];
     RecordBatch::try_new(
         schema.clone(),
         vec![
@@ -1015,6 +1722,27 @@ fn pg_type_batch() -> Result<(SchemaRef, RecordBatch), String> {
             Arc::new(StringArray::from(vec!["b"; n])), // base type
             Arc::new(Int32Array::from(vec![0; n])),
             Arc::new(Int32Array::from(lens)),
+            Arc::new(Int32Array::from(vec![0; n])),
+            Arc::new(Int32Array::from(array_oids)),
+            Arc::new(Int32Array::from(vec![0; n])),
+            Arc::new(Int32Array::from(vec![-1; n])),
+            Arc::new(BooleanArray::from(vec![false; n])),
+            Arc::new(StringArray::from(nulls.clone())),
+            Arc::new(StringArray::from(nulls.clone())),
+            Arc::new(Int32Array::from(vec![0; n])),
+            Arc::new(BooleanArray::from(byval)),
+            Arc::new(StringArray::from(aligns)),
+            Arc::new(StringArray::from(vec!["p"; n])),
+            Arc::new(StringArray::from(categories)),
+            Arc::new(BooleanArray::from(vec![false; n])),
+            Arc::new(StringArray::from(nulls.clone())),
+            Arc::new(StringArray::from(nulls.clone())),
+            Arc::new(StringArray::from(nulls.clone())),
+            Arc::new(StringArray::from(nulls.clone())),
+            Arc::new(StringArray::from(nulls.clone())),
+            Arc::new(StringArray::from(nulls.clone())),
+            Arc::new(StringArray::from(nulls.clone())),
+            Arc::new(StringArray::from(nulls.clone())),
         ],
     )
     .map(|b| (schema, b))
@@ -1084,6 +1812,13 @@ fn pg_database_batch() -> Result<(SchemaRef, RecordBatch), String> {
         Field::new("datctype", DataType::Utf8, false),
         Field::new("datistemplate", DataType::Boolean, false),
         Field::new("datallowconn", DataType::Boolean, false),
+        // MEDULLA-DURABLE-KERNEL-R035.2: the columns `pg_dump` reads when it reflects
+        // the database it is connected to. The engine keeps no frozen-xid history, no
+        // database ACL, no connection limit and no per-database tablespace.
+        Field::new("datfrozenxid", DataType::Int32, false),
+        Field::new("datacl", DataType::Utf8, true),
+        Field::new("datconnlimit", DataType::Int32, false),
+        Field::new("dattablespace", DataType::Int32, false),
     ]));
     RecordBatch::try_new(
         schema.clone(),
@@ -1096,6 +1831,10 @@ fn pg_database_batch() -> Result<(SchemaRef, RecordBatch), String> {
             Arc::new(StringArray::from(vec!["en_US.UTF-8"])),
             Arc::new(BooleanArray::from(vec![false])),
             Arc::new(BooleanArray::from(vec![true])),
+            Arc::new(Int32Array::from(vec![0])),
+            Arc::new(StringArray::from(vec![None::<&str>])),
+            Arc::new(Int32Array::from(vec![-1])),
+            Arc::new(Int32Array::from(vec![0])),
         ],
     )
     .map(|b| (schema, b))
@@ -1495,10 +2234,9 @@ fn const_string_udf(name: &str, value: &str) -> ScalarUDF {
 }
 
 /// A variadic catalog helper that returns a constant TEXT value (empty string or NULL)
-/// regardless of its arguments — for `pg_get_expr`/`pg_get_userbyid`/
-/// `pg_get_constraintdef`/`obj_description` and friends, whose full fidelity (real
-/// defaults/ACLs/comments) the engine does not model. Accepts any arg count/types so a
-/// 1- or 2-arg reflect call resolves (CONCEPT:MEDULLA-KG.query.route-create-view-create).
+/// regardless of its arguments — for `pg_get_expr`/`pg_get_userbyid`/`obj_description`
+/// and friends, whose full fidelity (real defaults/ACLs/comments) the engine does not
+/// model. Accepts any arg count/types so a 1- or 2-arg reflect call resolves (CONCEPT:MEDULLA-KG.query.route-create-view-create).
 #[derive(Debug, PartialEq, Eq, Hash)]
 struct ConstTextUdf {
     name: String,
@@ -1661,6 +2399,395 @@ impl ScalarUDFImpl for FormatTypeUdf {
     }
 }
 
+/// `pg_get_constraintdef(oid[, bool])` (MEDULLA-DURABLE-KERNEL-R035.2): the constraint
+/// definition the dump client writes into the archive and `pg_restore` replays. The
+/// text is the engine's own DDL spelling — `PRIMARY KEY (cols)`, `UNIQUE (cols)`,
+/// `CHECK (pred)`, `FOREIGN KEY (cols) REFERENCES t (cols) [ON UPDATE …] [ON DELETE …]`
+/// — so a replayed constraint is the constraint the engine enforces.
+#[derive(Debug, PartialEq, Eq)]
+struct PgGetConstraintdefUdf {
+    signature: Signature,
+    constraints: Vec<ConstraintRow>,
+}
+
+// `ScalarUDFImpl` requires `DynHash`. A `CHECK` predicate carries a
+// `medulla_tables::schema::CheckExpr`, which is not `Hash`, so the row vector
+// cannot contribute; the signature is hashed alone. Equal values (derived `Eq`
+// over every field) always hash equal, which is the only direction the bound
+// needs.
+impl std::hash::Hash for PgGetConstraintdefUdf {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.signature.hash(state);
+    }
+}
+
+impl PgGetConstraintdefUdf {
+    fn new(constraints: Vec<ConstraintRow>) -> Self {
+        Self {
+            signature: Signature::variadic_any(Volatility::Stable),
+            constraints,
+        }
+    }
+
+    /// The definition text for a `pg_constraint.oid`; `None` when no constraint
+    /// carries that OID.
+    fn constraint_def(&self, oid: i32) -> Option<String> {
+        let idx = oid.checked_sub(CONSTRAINT_OID_BASE)? as usize;
+        constraint_def_sql(self.constraints.get(idx)?)
+    }
+}
+
+impl ScalarUDFImpl for PgGetConstraintdefUdf {
+    fn name(&self) -> &str {
+        "pg_get_constraintdef"
+    }
+    fn signature(&self) -> &Signature {
+        &self.signature
+    }
+    fn return_type(&self, _arg_types: &[DataType]) -> DfResult<DataType> {
+        Ok(DataType::Utf8)
+    }
+    fn invoke_with_args(
+        &self,
+        call: datafusion::logical_expr::ScalarFunctionArgs,
+    ) -> DfResult<ColumnarValue> {
+        let args = &call.args;
+        let number_rows = call.number_rows;
+        use arrow::compute::cast;
+        let arrays = ColumnarValue::values_to_arrays(args)?;
+        let n = arrays
+            .iter()
+            .map(|a| a.len())
+            .max()
+            .unwrap_or(number_rows)
+            .max(1);
+        // First arg is the constraint OID; cast to Int32 so any integer input reads.
+        let oid_col = arrays.first().and_then(|a| cast(a, &DataType::Int32).ok());
+        let out: StringArray = (0..n)
+            .map(|i| match &oid_col {
+                Some(a) => {
+                    let a = a.as_any().downcast_ref::<Int32Array>();
+                    match a {
+                        Some(a) if !a.is_null(i.min(a.len().saturating_sub(1))) => {
+                            let idx = i.min(a.len().saturating_sub(1));
+                            self.constraint_def(a.value(idx))
+                        }
+                        _ => None,
+                    }
+                }
+                None => None,
+            })
+            .collect();
+        Ok(ColumnarValue::Array(Arc::new(out) as ArrayRef))
+    }
+}
+
+/// The `pg_get_constraintdef` text of one constraint.
+fn constraint_def_sql(constraint: &ConstraintRow) -> Option<String> {
+    let cols = constraint.columns.join(", ");
+    match constraint.kind {
+        ConstraintKind::PrimaryKey => Some(format!("PRIMARY KEY ({cols})")),
+        ConstraintKind::Unique => Some(format!("UNIQUE ({cols})")),
+        ConstraintKind::Check => match &constraint.check_expr {
+            Some(expr) => Some(format!("CHECK ({})", check_expr_sql(expr))),
+            // Unreachable today: every CHECK row carries its predicate. A placeholder
+            // that does not parse fails a restore loudly instead of silently dropping
+            // the constraint.
+            None => Some("CHECK (...)".to_string()),
+        },
+        ConstraintKind::ForeignKey => {
+            let mut def = match &constraint.target {
+                Some(target) => format!(
+                    "FOREIGN KEY ({cols}) REFERENCES {} ({})",
+                    target.table,
+                    target.columns.join(", ")
+                ),
+                None => format!("FOREIGN KEY ({cols})"),
+            };
+            if let Some(target) = &constraint.target {
+                if target.on_update != "a" {
+                    def.push_str(&format!(" ON UPDATE {}", ref_action_sql(target.on_update)));
+                }
+                if target.on_delete != "a" {
+                    def.push_str(&format!(" ON DELETE {}", ref_action_sql(target.on_delete)));
+                }
+            }
+            if constraint.deferrable {
+                def.push_str(" DEFERRABLE");
+                def.push_str(if constraint.initially_deferred {
+                    " INITIALLY DEFERRED"
+                } else {
+                    " INITIALLY IMMEDIATE"
+                });
+            }
+            Some(def)
+        }
+    }
+}
+
+/// A referential action's SQL spelling from its `pg_constraint.confupdtype` /
+/// `confdeltype` code.
+fn ref_action_sql(code: &str) -> &'static str {
+    match code {
+        "r" => "RESTRICT",
+        "c" => "CASCADE",
+        "n" => "SET NULL",
+        _ => "NO ACTION",
+    }
+}
+
+/// One index's `pg_get_indexdef` answer, precomputed at registration
+/// (MEDULLA-DURABLE-KERNEL-R035.2).
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct PgIndexDefRow {
+    indexrelid: i32,
+    name: String,
+    table: String,
+    unique: bool,
+    /// `(column, descending)` in key order.
+    columns: Vec<(String, bool)>,
+}
+
+/// `pg_get_indexdef(indexrelid)` (MEDULLA-DURABLE-KERNEL-R035.2): the index
+/// definition the dump client writes into the archive and `pg_restore` replays. The
+/// engine's btree indexes need no `USING` clause on replay, so the text names the
+/// access method implicitly — `CREATE [UNIQUE] INDEX name ON table (col [DESC], …)`.
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct PgGetIndexdefUdf {
+    signature: Signature,
+    indexes: Vec<PgIndexDefRow>,
+}
+
+impl PgGetIndexdefUdf {
+    fn new(indexes: Vec<PgIndexDefRow>) -> Self {
+        Self {
+            signature: Signature::variadic_any(Volatility::Stable),
+            indexes,
+        }
+    }
+
+    fn index_def(&self, indexrelid: i32) -> Option<String> {
+        let row = self.indexes.iter().find(|r| r.indexrelid == indexrelid)?;
+        let unique = if row.unique { "UNIQUE " } else { "" };
+        let cols: Vec<String> = row
+            .columns
+            .iter()
+            .map(|(name, desc)| {
+                if *desc {
+                    format!("{name} DESC")
+                } else {
+                    name.clone()
+                }
+            })
+            .collect();
+        Some(format!(
+            "CREATE {unique}INDEX {} ON {} ({})",
+            row.name,
+            row.table,
+            cols.join(", ")
+        ))
+    }
+}
+
+impl ScalarUDFImpl for PgGetIndexdefUdf {
+    fn name(&self) -> &str {
+        "pg_get_indexdef"
+    }
+    fn signature(&self) -> &Signature {
+        &self.signature
+    }
+    fn return_type(&self, _arg_types: &[DataType]) -> DfResult<DataType> {
+        Ok(DataType::Utf8)
+    }
+    fn invoke_with_args(
+        &self,
+        call: datafusion::logical_expr::ScalarFunctionArgs,
+    ) -> DfResult<ColumnarValue> {
+        let args = &call.args;
+        let number_rows = call.number_rows;
+        use arrow::compute::cast;
+        let arrays = ColumnarValue::values_to_arrays(args)?;
+        let n = arrays
+            .iter()
+            .map(|a| a.len())
+            .max()
+            .unwrap_or(number_rows)
+            .max(1);
+        let oid_col = arrays.first().and_then(|a| cast(a, &DataType::Int32).ok());
+        let out: StringArray = (0..n)
+            .map(|i| match &oid_col {
+                Some(a) => {
+                    let a = a.as_any().downcast_ref::<Int32Array>();
+                    match a {
+                        Some(a) if !a.is_null(i.min(a.len().saturating_sub(1))) => {
+                            let idx = i.min(a.len().saturating_sub(1));
+                            self.index_def(a.value(idx))
+                        }
+                        _ => None,
+                    }
+                }
+                None => None,
+            })
+            .collect();
+        Ok(ColumnarValue::Array(Arc::new(out) as ArrayRef))
+    }
+}
+
+/// Does an identifier need double quotes to replay as itself? A plain lowercase
+/// name (`[a-z_][a-z0-9_]*`) does not; anything else does. The engine reserves no
+/// words, so the shape of the name is the only rule.
+fn ident_needs_quotes(name: &str) -> bool {
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_lowercase() || c == '_' => {}
+        _ => return true,
+    }
+    chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+/// `quote_ident(text)` (MEDULLA-DURABLE-KERNEL-R035.2): the identifier's SQL text —
+/// bare when it is a plain lowercase name, else double-quoted with `""` escapes —
+/// so a dump client writes replayable identifiers from the catalog's text columns.
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct QuoteIdentUdf {
+    signature: Signature,
+}
+
+impl Default for QuoteIdentUdf {
+    fn default() -> Self {
+        Self {
+            signature: Signature::variadic_any(Volatility::Stable),
+        }
+    }
+}
+
+impl ScalarUDFImpl for QuoteIdentUdf {
+    fn name(&self) -> &str {
+        "quote_ident"
+    }
+    fn signature(&self) -> &Signature {
+        &self.signature
+    }
+    fn return_type(&self, _arg_types: &[DataType]) -> DfResult<DataType> {
+        Ok(DataType::Utf8)
+    }
+    fn invoke_with_args(
+        &self,
+        call: datafusion::logical_expr::ScalarFunctionArgs,
+    ) -> DfResult<ColumnarValue> {
+        let args = &call.args;
+        let number_rows = call.number_rows;
+        use arrow::compute::cast;
+        let arrays = ColumnarValue::values_to_arrays(args)?;
+        let n = arrays
+            .iter()
+            .map(|a| a.len())
+            .max()
+            .unwrap_or(number_rows)
+            .max(1);
+        let val_col = arrays.first().and_then(|a| cast(a, &DataType::Utf8).ok());
+        let out: StringArray = (0..n)
+            .map(|i| match &val_col {
+                Some(a) => {
+                    let a = a.as_any().downcast_ref::<StringArray>();
+                    match a {
+                        Some(a) if !a.is_null(i.min(a.len().saturating_sub(1))) => {
+                            let idx = i.min(a.len().saturating_sub(1));
+                            let name = a.value(idx);
+                            if ident_needs_quotes(name) {
+                                Some(format!("\"{}\"", name.replace('"', "\"\"")))
+                            } else {
+                                Some(name.to_string())
+                            }
+                        }
+                        _ => None,
+                    }
+                }
+                None => None,
+            })
+            .collect();
+        Ok(ColumnarValue::Array(Arc::new(out) as ArrayRef))
+    }
+}
+
+/// `quote_literal(text)` (MEDULLA-DURABLE-KERNEL-R035.2): the literal's SQL text —
+/// single-quoted with `''` escapes — so a dump client writes replayable literals.
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct QuoteLiteralUdf {
+    signature: Signature,
+}
+
+impl Default for QuoteLiteralUdf {
+    fn default() -> Self {
+        Self {
+            signature: Signature::variadic_any(Volatility::Stable),
+        }
+    }
+}
+
+impl ScalarUDFImpl for QuoteLiteralUdf {
+    fn name(&self) -> &str {
+        "quote_literal"
+    }
+    fn signature(&self) -> &Signature {
+        &self.signature
+    }
+    fn return_type(&self, _arg_types: &[DataType]) -> DfResult<DataType> {
+        Ok(DataType::Utf8)
+    }
+    fn invoke_with_args(
+        &self,
+        call: datafusion::logical_expr::ScalarFunctionArgs,
+    ) -> DfResult<ColumnarValue> {
+        let args = &call.args;
+        let number_rows = call.number_rows;
+        use arrow::compute::cast;
+        let arrays = ColumnarValue::values_to_arrays(args)?;
+        let n = arrays
+            .iter()
+            .map(|a| a.len())
+            .max()
+            .unwrap_or(number_rows)
+            .max(1);
+        let val_col = arrays.first().and_then(|a| cast(a, &DataType::Utf8).ok());
+        let out: StringArray = (0..n)
+            .map(|i| match &val_col {
+                Some(a) => {
+                    let a = a.as_any().downcast_ref::<StringArray>();
+                    match a {
+                        Some(a) if !a.is_null(i.min(a.len().saturating_sub(1))) => {
+                            let idx = i.min(a.len().saturating_sub(1));
+                            Some(format!("'{}'", a.value(idx).replace('\'', "''")))
+                        }
+                        _ => None,
+                    }
+                }
+                None => None,
+            })
+            .collect();
+        Ok(ColumnarValue::Array(Arc::new(out) as ArrayRef))
+    }
+}
+
+/// `pg_options_to_table(options)` (MEDULLA-DURABLE-KERNEL-R035.2): the option list
+/// as `(option_name, option_value)` rows. The engine's catalog relations carry no
+/// option lists — storage options, foreign-data-wrapper options and user-mapping
+/// options are all empty — so the function answers the shaped, empty relation: a
+/// dump client reflects the right shape and sees no options.
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct PgOptionsToTableFunc;
+
+impl TableFunctionImpl for PgOptionsToTableFunc {
+    fn call_with_args(&self, _args: TableFunctionArgs<'_, '_>) -> DfResult<Arc<dyn TableProvider>> {
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("option_name", DataType::Utf8, false),
+            Field::new("option_value", DataType::Utf8, false),
+        ]));
+        let mem = MemTable::try_new(schema, vec![])?;
+        Ok(Arc::new(mem))
+    }
+}
+
 /// Every Postgres catalog relation carries the system column `tableoid` (`pg_dump` selects
 /// `n.tableoid`, `c.tableoid`, ...). The engine has no per-catalog table oid, so it reads 0.
 fn with_tableoid(table: (SchemaRef, RecordBatch)) -> Result<(SchemaRef, RecordBatch), String> {
@@ -1740,6 +2867,7 @@ pub(crate) async fn register_system_catalogs(
     // pg_catalog.*
     let pg_schema = Arc::new(MemorySchemaProvider::new());
     register_syscat_table(&pg_schema, "pg_namespace", pg_namespace_batch()?)?;
+    register_syscat_table(&pg_schema, "pg_roles", pg_roles_batch()?)?;
     register_syscat_table(&pg_schema, "pg_class", pg_class_batch(&rels)?)?;
     register_syscat_table(&pg_schema, "pg_attribute", pg_attribute_batch(&rels)?)?;
     register_syscat_table(&pg_schema, "pg_type", pg_type_batch()?)?;
@@ -1874,14 +3002,71 @@ pub(crate) async fn register_system_catalogs(
         "pg_get_userbyid",
         Some("epistemic"),
     )));
-    ctx.register_udf(ScalarUDF::from(ConstTextUdf::new(
-        "pg_get_constraintdef",
-        Some(""),
+    // MEDULLA-DURABLE-KERNEL-R035.2: `pg_dump` writes the constraint and index
+    // definitions `pg_get_constraintdef`/`pg_get_indexdef` answer into the archive and
+    // `pg_restore` replays them, so both answer the engine's own DDL spelling from the
+    // stored constraints and indexes.
+    ctx.register_udf(ScalarUDF::from(PgGetConstraintdefUdf::new(
+        constraints.clone(),
     )));
+    let index_defs = secondary_indexes
+        .iter()
+        .filter(|i| relation_oid(&rels, &i.table) != 0)
+        .enumerate()
+        .map(|(idx, spec)| PgIndexDefRow {
+            indexrelid: INDEX_OID_BASE + idx as i32,
+            name: spec.name.clone(),
+            table: spec.table.clone(),
+            unique: spec.unique,
+            columns: spec
+                .columns
+                .iter()
+                .map(|c| {
+                    (
+                        c.name.clone(),
+                        matches!(c.order, medulla_tables::index::SecondaryIndexOrder::Desc),
+                    )
+                })
+                .collect(),
+        })
+        .collect();
+    ctx.register_udf(ScalarUDF::from(PgGetIndexdefUdf::new(index_defs)));
+    // MEDULLA-DURABLE-KERNEL-R035.2: `quote_ident`/`quote_literal` render the catalog's
+    // text columns as replayable SQL; `current_schemas` answers the one search path the
+    // engine has; `pg_options_to_table` shapes the engine's empty option lists.
+    ctx.register_udf(ScalarUDF::from(QuoteIdentUdf::default()));
+    ctx.register_udf(ScalarUDF::from(QuoteLiteralUdf::default()));
     ctx.register_udf(ScalarUDF::from(ConstTextUdf::new(
-        "pg_get_indexdef",
-        Some(""),
+        "current_schemas",
+        Some("{public}"),
     )));
+    ctx.register_udtf("pg_options_to_table", Arc::new(PgOptionsToTableFunc));
+    // MEDULLA-DURABLE-KERNEL-R035.2: the catalog functions a dump client calls while
+    // it reflects. The engine serves no type I/O, rules, views-as-dump-items, extended
+    // statistics, partition keys or procedural-language bodies, so each answers the
+    // empty text; `pg_encoding_to_char` answers the one encoding the catalog reports.
+    ctx.register_udf(ScalarUDF::from(ConstTextUdf::new(
+        "pg_encoding_to_char",
+        Some("UTF8"),
+    )));
+    for name in [
+        "pg_get_triggerdef",
+        "pg_get_viewdef",
+        "pg_get_statisticsobjdef",
+        "pg_get_partkeydef",
+        "pg_get_ruledef",
+        "pg_get_function_arguments",
+        "pg_get_function_identity_arguments",
+        "pg_get_function_result",
+        "pg_get_function_sqlbody",
+    ] {
+        ctx.register_udf(ScalarUDF::from(ConstTextUdf::new(name, Some(""))));
+    }
+    // MEDULLA-DURABLE-KERNEL-R035.2: `pg_dump` asks for the default ACL of every
+    // catalog object it reads (`acldefault('n', n.nspowner)` and friends). The
+    // engine holds no per-object access list, so the default ACL is always NULL:
+    // no grant differs from a default that does not exist.
+    ctx.register_udf(ScalarUDF::from(ConstTextUdf::new("acldefault", None)));
 
     Ok(())
 }
