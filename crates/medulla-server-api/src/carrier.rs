@@ -238,25 +238,29 @@ impl CarrierAuthority {
     /// one string: two authorities with equal keys see exactly the same projection. Attempt
     /// nonces, idempotency keys and delegation digests are per request and are not part of it.
     pub fn visibility_key(&self) -> String {
-        // The `mut` serves the security-gated append below; without that
-        // feature the binding is immutable.
-        #[cfg_attr(not(feature = "security"), allow(unused_mut))]
-        let mut key = format!(
-            "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}",
+        format!(
+            "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}{}",
             self.tenant_scope,
             self.actor_scope,
             self.owner_scope,
             self.agent_id,
             self.admin,
             self.can_read,
-            self.scopes.join(",")
-        );
-        #[cfg(feature = "security")]
-        {
-            key.push('\u{1f}');
-            key.push_str(&format!("{:?}", self.identity_actor));
-        }
-        key
+            self.scopes.join(","),
+            self.identity_actor_key()
+        )
+    }
+
+    /// The verified identity actor's part of [`Self::visibility_key`], with its separator.
+    #[cfg(feature = "security")]
+    fn identity_actor_key(&self) -> String {
+        format!("\u{1f}{:?}", self.identity_actor)
+    }
+
+    /// Without the `security` feature there is no identity actor, so it adds nothing to the key.
+    #[cfg(not(feature = "security"))]
+    fn identity_actor_key(&self) -> String {
+        String::new()
     }
 
     /// The verified identity actor, for the identity store's own check.
