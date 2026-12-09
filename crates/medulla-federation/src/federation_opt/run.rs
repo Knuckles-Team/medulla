@@ -14,7 +14,7 @@ use super::remote::RemoteFetch;
 use super::strategy::{choose_join, BatchSizer, JoinInputs, JoinStrategy};
 use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
 use medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics;
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_federation_engine::federation_opt::budget::{
     quota_refusal, unavailable, BUDGET_EXCEEDED, REPLICA_LAG_EXCEEDED, REQUIRES_KEYS,
@@ -887,7 +887,8 @@ mod cache_tests {
                 )]),
             ))
         };
-        let session = FederationSession::new(medulla_exec::budget::FederationBudget::default());
+        let session =
+            FederationSession::new(medulla_exec_incremental::budget::FederationBudget::default());
         session.set_cache_scope(Some(scope("owner-one", "lsn-1", now_ms() + 30_000)));
         let request = RemoteRequest::keys(vec!["needle".into()]);
         let caps = remote.capabilities();

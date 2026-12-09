@@ -24,8 +24,8 @@ use medulla_numeric_business::business::threshold::DataPoint;
 use medulla_query_types::rule_expr::EvaluateRuleOp;
 use serde_json::{Map, Value};
 
-use super::propagate::node_props;
 use super::PlanCtx;
+use crate::exec::node_props;
 use crate::rowset::RowSet;
 
 /// Seconds in one day.
@@ -433,6 +433,6 @@ fn evaluate(ctx: &PlanCtx, input: &RowSet, op: &EvaluateRuleOp) -> Result<RowSet
 /// Run one `EVALUATE RULE` stage over `input`: one row, the id of the rule node, with the
 /// text cells `kind`, `rule_digest`, `inputs`, `steps` and `result`. A refusal is the
 /// stage's `<CODE>: <detail>` error.
-pub(super) fn apply(op: &EvaluateRuleOp, input: RowSet, ctx: &PlanCtx) -> Result<RowSet, String> {
+pub fn apply(op: &EvaluateRuleOp, input: RowSet, ctx: &PlanCtx) -> Result<RowSet, String> {
     evaluate(ctx, &input, op).map_err(refused)
 }

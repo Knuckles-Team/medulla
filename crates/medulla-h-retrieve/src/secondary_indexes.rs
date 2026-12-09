@@ -268,7 +268,7 @@ impl ServedTextIndex {
 }
 
 #[cfg(feature = "text")]
-impl medulla_exec::exec::TextSource for ServedTextIndex {
+impl medulla_exec_incremental::exec::TextSource for ServedTextIndex {
     fn search_within(
         &self,
         query: &str,
@@ -801,7 +801,7 @@ impl ServedSpatialIndex {
 }
 
 #[cfg(feature = "geo")]
-impl medulla_exec::exec::SpatialSource for ServedSpatialIndex {
+impl medulla_exec_incremental::exec::SpatialSource for ServedSpatialIndex {
     fn query_bbox(&self, layer: &str, bbox: [f64; 4]) -> Vec<String> {
         read_current_index(
             &self.core,

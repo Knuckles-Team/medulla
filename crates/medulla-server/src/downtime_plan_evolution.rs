@@ -249,10 +249,10 @@ fn median(mut values: Vec<f64>) -> f64 {
 /// left alone. The tenant with the most qualifying records supplies the challenger (the
 /// lexically first on a tie); the champion is never touched.
 pub fn run_planner_evolution(
-    store: &medulla_exec::learned_cost::PlanRecordStore,
+    store: &medulla_exec_incremental::learned_cost::PlanRecordStore,
     min_records: usize,
 ) -> Vec<PlannerEvolutionReceipt> {
-    use medulla_exec::learned_cost::{CostCorrectionArtifact, CostHeadRevision};
+    use medulla_exec_incremental::learned_cost::{CostCorrectionArtifact, CostHeadRevision};
     let mut receipts = Vec::new();
     let mut best: Option<(usize, CostHeadRevision, usize)> = None;
     for tenant in store.tenants() {
@@ -341,7 +341,7 @@ impl DowntimeBody for PlannerEvolutionBody {
             .state
             .upgrade()
             .ok_or_else(|| "UNAVAILABLE: the engine has stopped".to_string())?;
-        let store = medulla_exec::learned_cost::PlanRecordStore::global();
+        let store = medulla_exec_incremental::learned_cost::PlanRecordStore::global();
         let receipts = run_planner_evolution(store, min);
         // The worker runs a step on a blocking thread, so waiting here never stalls the
         // runtime's own workers.
@@ -364,7 +364,9 @@ mod tests {
     #[test]
     // spec: MEDULLA-FEDERATED-QUERY-R732.4
     fn planner_evolution_refits_corrections_from_records() {
-        use medulla_exec::learned_cost::{OpCost, PlanExecutionRecord, PlanRecordStore};
+        use medulla_exec_incremental::learned_cost::{
+            OpCost, PlanExecutionRecord, PlanRecordStore,
+        };
         let record = |tenant: &str| PlanExecutionRecord {
             tenant: tenant.into(),
             shape_digest: "shape".into(),

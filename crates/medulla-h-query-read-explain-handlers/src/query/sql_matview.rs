@@ -12,7 +12,7 @@ use medulla_table_store::tables::{
 fn matview_inputs(store: &TableStore, select_sql: &str) -> Result<Vec<String>, String> {
     let referenced = medulla_federation::sql_analysis::referenced_tables(
         select_sql,
-        medulla_exec::sql_text::SqlDialect::Postgres,
+        medulla_exec_incremental::sql_text::SqlDialect::Postgres,
     )
     .map_err(|e| format!("FEATURE_NOT_SUPPORTED: materialized view select: {e}"))?;
     let mut inputs = Vec::new();

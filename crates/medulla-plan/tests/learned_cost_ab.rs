@@ -21,7 +21,7 @@
 
 #![cfg(feature = "learned-cost")]
 
-use medulla_exec::{
+use medulla_exec_incremental::{
     learned_cost::artifacts as learned_cost_artifacts, learned_cost::CostCorrectionArtifact,
     learned_cost::LearnedCostStore,
 };

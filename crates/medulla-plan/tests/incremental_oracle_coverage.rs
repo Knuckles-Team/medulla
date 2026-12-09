@@ -5,7 +5,7 @@
 //! A construct with no case fails the test with its name.
 #![cfg(feature = "query")]
 
-use medulla_exec::incremental::Circuit;
+use medulla_exec_incremental::incremental::Circuit;
 use medulla_query_types::wire::{Op, Plan, Pred, TimeAxis};
 
 /// `(construct, oracle case)`: the case is a test function in `ORACLE_FILES`.

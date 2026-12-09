@@ -17,7 +17,7 @@
 
 use std::sync::Arc;
 
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_jobs::JobStore;
 

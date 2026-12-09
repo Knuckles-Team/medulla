@@ -28,7 +28,7 @@ use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::
 #[cfg(test)]
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningWrite;
 #[cfg(test)]
-use medulla_exec::exec::TextEmbedder;
+use medulla_exec_incremental::exec::TextEmbedder;
 #[cfg(test)]
 use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::axis;
 #[cfg(test)]

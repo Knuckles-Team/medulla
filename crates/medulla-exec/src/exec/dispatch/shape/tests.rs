@@ -6,7 +6,7 @@ use medulla_semantic_index::semantic::SemanticStore;
 
 use super::validate_shape;
 use crate::exec::{PlanCtx, ShapeSource};
-use crate::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 
 const SHAPES: &str = r#"
 @prefix sh: <http://www.w3.org/ns/shacl#> .

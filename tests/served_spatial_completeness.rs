@@ -239,8 +239,11 @@ fn paged_lazy_open_advertises_spatial_only_after_final_page_backfill() {
                     core.edge_count() as u64,
                 )
         }));
-    let mut hits =
-        medulla_exec::exec::SpatialSource::query_bbox(&served, "City", [0.0, 0.0, 10.0, 10.0]);
+    let mut hits = medulla_exec_incremental::exec::SpatialSource::query_bbox(
+        &served,
+        "City",
+        [0.0, 0.0, 10.0, 10.0],
+    );
     hits.sort();
     assert_eq!(hits, vec!["a".to_string(), "b".to_string()]);
 }

@@ -6,7 +6,8 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
-use medulla_exec::exec::{execute, PlanCtx};
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_federation::federation_opt::FederatedExec;
 use medulla_federation_engine::federation::{ForeignSource, ForeignSourceRegistry};
 use medulla_query_types::wire::{ForeignOperationCapabilities, ForeignSourceSpec};
@@ -20,19 +21,22 @@ struct ClaimsToFilter {
 }
 
 impl ForeignSource for ClaimsToFilter {
-    fn fetch(&self) -> Result<medulla_exec::rowset::RowSet, String> {
+    fn fetch(&self) -> Result<medulla_exec_incremental::rowset::RowSet, String> {
         *self.full_calls.lock().unwrap() += 1;
         Ok(superset())
     }
 
-    fn fetch_keys(&self, keys: &[String]) -> Result<medulla_exec::rowset::RowSet, String> {
+    fn fetch_keys(
+        &self,
+        keys: &[String],
+    ) -> Result<medulla_exec_incremental::rowset::RowSet, String> {
         self.key_calls.lock().unwrap().push(keys.to_vec());
         Ok(superset())
     }
 }
 
-fn superset() -> medulla_exec::rowset::RowSet {
-    medulla_exec::rowset::RowSet::from_ids(
+fn superset() -> medulla_exec_incremental::rowset::RowSet {
+    medulla_exec_incremental::rowset::RowSet::from_ids(
         ["d1", "d2", "d3", "d4", "d5", "not-selected"].map(str::to_string),
     )
 }

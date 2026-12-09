@@ -441,7 +441,7 @@ pub(crate) fn plan_writeback_to_methods(
 ) -> Result<Vec<Method>, String> {
     let view = core.analysis_snapshot();
     let semantic = core.semantic_store.read().clone();
-    let ctx = medulla_exec::exec::PlanCtx::new(&view, &semantic);
+    let ctx = medulla_exec_incremental::exec::PlanCtx::new(&view, &semantic);
     let rs = medulla_exec::exec::execute(&plan, &ctx)?;
     let props = rmp_serde::to_vec_named(&serde_json::json!({ "relationship": relationship }))
         .map_err(|e| format!("plan writeback property encode: {e}"))?;

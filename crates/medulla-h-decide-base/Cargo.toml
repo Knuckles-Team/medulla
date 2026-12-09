@@ -68,6 +68,7 @@ medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-blob = { path = "../medulla-server-blob" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }

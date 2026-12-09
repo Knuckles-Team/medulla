@@ -7,7 +7,8 @@
 //! method writes nothing and caches nothing.
 
 use super::*;
-use medulla_exec::exec::{LexicalOverlapReranker, Reranker, LEXICAL_OVERLAP_RERANKER};
+use medulla_exec::exec::{LexicalOverlapReranker, LEXICAL_OVERLAP_RERANKER};
+use medulla_exec_incremental::exec::Reranker;
 use medulla_plan::doc_state::{segment_policy, HashSegmentsEncoder, StateSource};
 use medulla_plan::retrieval_round::{run_round_with_state, RoundError, RoundKnobs, StateRuntime};
 use medulla_protocol_types::result_contract::query::RetrievalRound;

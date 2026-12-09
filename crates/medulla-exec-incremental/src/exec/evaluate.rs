@@ -424,7 +424,7 @@ fn backtest_overfit(per_series: &BTreeMap<&str, Aligned>) -> Result<RowSet, Stri
 }
 
 /// Replace the input's series rows with the report rows of one `EVALUATE` kernel.
-pub(crate) fn evaluate_op(input: RowSet, op: &EvaluateOp, max_work: u64) -> Result<RowSet, String> {
+pub fn evaluate_op(input: RowSet, op: &EvaluateOp, max_work: u64) -> Result<RowSet, String> {
     let (kernel, resolved) = resolve(op)?;
     if matches!(resolved, Resolved::PurgedCpcv { .. }) {
         return purged_cpcv(&resolved);

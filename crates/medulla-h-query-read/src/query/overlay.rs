@@ -94,9 +94,9 @@ pub async fn run_unified_overlaid_resolve_txn(
 pub async fn run_unified_overlaid_staged_series(
     state: &Arc<RwLock<ServerState>>,
     txn_id: &str,
-) -> medulla_exec::exec::StagedSeries {
+) -> medulla_exec_incremental::exec::StagedSeries {
     let s = state.read().await;
-    let mut staged = medulla_exec::exec::StagedSeries::new();
+    let mut staged = medulla_exec_incremental::exec::StagedSeries::new();
     let Some(entry) = s.open_txns.get(txn_id) else {
         return staged;
     };
@@ -140,11 +140,13 @@ where
     )
     .unwrap_or(usize::MAX);
     let finish = move |plan: &medulla_query_types::wire::Plan,
-                       plan_ctx: &medulla_exec::exec::PlanCtx| {
-        let bounded = plan_ctx.clone().with_budget(medulla_exec::budget::Budget {
-            max_interactive_nodes: Some(max_nodes),
-            ..plan_ctx.budget
-        });
+                       plan_ctx: &medulla_exec_incremental::exec::PlanCtx| {
+        let bounded = plan_ctx
+            .clone()
+            .with_budget(medulla_exec_incremental::budget::Budget {
+                max_interactive_nodes: Some(max_nodes),
+                ..plan_ctx.budget
+            });
         execute_rows(plan, &bounded)
     };
     match run_unified_overlaid_with(txn, plan, finish).await {
@@ -174,7 +176,10 @@ pub struct OverlaidTxn<'a> {
 pub async fn run_unified_overlaid_with<T>(
     txn: OverlaidTxn<'_>,
     plan: medulla_query_types::wire::Plan,
-    finish: impl FnOnce(&medulla_query_types::wire::Plan, &medulla_exec::exec::PlanCtx) -> Result<T, String>
+    finish: impl FnOnce(
+            &medulla_query_types::wire::Plan,
+            &medulla_exec_incremental::exec::PlanCtx,
+        ) -> Result<T, String>
         + Send
         + 'static,
 ) -> Result<Result<T, String>, Response>
@@ -278,7 +283,7 @@ pub fn run_unified_with_staged_finish<T>(
     retrieval: Option<&medulla_index_types::retrieval_request::RetrievalRequest>,
     finish: impl FnOnce(
         &medulla_query_types::wire::Plan,
-        &medulla_exec::exec::PlanCtx,
+        &medulla_exec_incremental::exec::PlanCtx,
     ) -> Result<T, String>,
 ) -> Result<T, String> {
     let indexes = CoreIndexes::open(core);

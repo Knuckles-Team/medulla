@@ -5,7 +5,7 @@
 //! that records what the rerank did. Plain serde types; [`CalibrationCurve`]
 //! and [`ScorerId`] are validated on construction.
 
-use medulla_exec::exec::Reranker;
+use medulla_exec_incremental::exec::Reranker;
 use serde::{Deserialize, Serialize};
 
 /// Most knots a calibration curve may carry.

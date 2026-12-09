@@ -275,7 +275,7 @@ fn query_references(query: &StoredQuery) -> Vec<String> {
             .and_then(|text| {
                 medulla_federation::sql_analysis::referenced_tables(
                     &text,
-                    medulla_exec::sql_text::SqlDialect::Postgres,
+                    medulla_exec_incremental::sql_text::SqlDialect::Postgres,
                 )
                 .ok()
             })

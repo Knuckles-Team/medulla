@@ -1,9 +1,10 @@
 //! The UQL `ORDER` and `SKIP` stages (MEDULLA-FEDERATED-QUERY-R734): grammar, printer round
 //! trip, a stable sort with the row id as the last key, paging, and the skip cap.
 
-use medulla_exec::budget::Budget;
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_exec::rowset::RowSet;
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::budget::Budget;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_graph_core::graph::GraphCore;
 use medulla_query_types::wire::{Op, OrderKey};
 use medulla_semantic_index::semantic::SemanticStore;

@@ -257,20 +257,22 @@ async fn bound_space(
 
 /// The bound text embedder: the state's own when its harness injected one, else the process-wide
 /// one, else none.
-struct StaticEmbedder(&'static dyn medulla_exec::exec::TextEmbedder);
+struct StaticEmbedder(&'static dyn medulla_exec_incremental::exec::TextEmbedder);
 
-impl medulla_exec::exec::TextEmbedder for StaticEmbedder {
+impl medulla_exec_incremental::exec::TextEmbedder for StaticEmbedder {
     fn embed(&self, text: &str) -> Result<Vec<f32>, String> {
         self.0.embed(text)
     }
 }
 
-async fn bound_embedder(state: &SharedState) -> Option<Arc<dyn medulla_exec::exec::TextEmbedder>> {
+async fn bound_embedder(
+    state: &SharedState,
+) -> Option<Arc<dyn medulla_exec_incremental::exec::TextEmbedder>> {
     if let Some(bound) = state.read().await.text_embedder_override.clone() {
         return Some(bound.embedder);
     }
     medulla_server_ops::api::query_txn::query_support::uql_text_embedder().map(|embedder| {
-        Arc::new(StaticEmbedder(embedder)) as Arc<dyn medulla_exec::exec::TextEmbedder>
+        Arc::new(StaticEmbedder(embedder)) as Arc<dyn medulla_exec_incremental::exec::TextEmbedder>
     })
 }
 
@@ -356,7 +358,7 @@ struct BindingRun {
     port: AuthorizedSqlSourceReadPort,
     /// Source entity id to the entity's text at the snapshot the pass read.
     texts: HashMap<String, String>,
-    embedder: Option<Arc<dyn medulla_exec::exec::TextEmbedder>>,
+    embedder: Option<Arc<dyn medulla_exec_incremental::exec::TextEmbedder>>,
 }
 
 /// Serve every binding of one graph: admit its wakeups, then claim and complete its stages.
@@ -426,7 +428,7 @@ async fn prepare_binding(
     wake: &SemanticWake,
     persist_dir: &std::path::Path,
     entry: &TargetBinding,
-    embedder: Option<Arc<dyn medulla_exec::exec::TextEmbedder>>,
+    embedder: Option<Arc<dyn medulla_exec_incremental::exec::TextEmbedder>>,
 ) -> Result<Option<BindingRun>, String> {
     let service = match existing_semantic_service(persist_dir, &entry.tenant, &entry.binding_id) {
         Ok(service) => service,

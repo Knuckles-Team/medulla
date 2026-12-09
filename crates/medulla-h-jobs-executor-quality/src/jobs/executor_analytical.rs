@@ -104,7 +104,7 @@ fn run_analytical(
             let plan: medulla_query_types::wire::Plan = rmp_serde::from_slice(&plan_msgpack)
                 .map_err(|_| "analytical plan decoding failed".to_string())?;
             let semantic = core.semantic_store.read();
-            let ctx = medulla_exec::exec::PlanCtx::new(&view, &semantic);
+            let ctx = medulla_exec_incremental::exec::PlanCtx::new(&view, &semantic);
             let unified =
                 medulla_server_ops::api::query_txn::query_support::execute_rows(&plan, &ctx)?;
             let mut texts = std::collections::BTreeSet::new();

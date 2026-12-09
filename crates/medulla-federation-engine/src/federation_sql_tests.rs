@@ -15,8 +15,9 @@ use std::collections::HashSet;
 use medulla_query_types::wire::ForeignSourceSpec;
 
 use crate::federation_opt::fuse_foreign;
-use medulla_exec::exec::{apply, PlanCtx};
-use medulla_exec::rowset::RowSet;
+use medulla_exec::exec::apply;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_query_types::wire::Op;
 
 /// The rows a `MockSql` would return — the SAME `(id, score?)` currency the real

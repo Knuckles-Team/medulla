@@ -2,10 +2,10 @@
 
 use medulla_query_types::wire::{ForeignSourceSpec, KeptPlanReport};
 
-use medulla_exec::budget::FederationBudget;
-use medulla_exec::exec::foreign::{ForeignExecutor, ForeignFragmentReport};
-use medulla_exec::exec::PlanCtx;
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::budget::FederationBudget;
+use medulla_exec_incremental::exec::foreign::{ForeignExecutor, ForeignFragmentReport};
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_federation_engine::federation_opt::session::FederationSession;
 use medulla_federation_engine::federation_opt::trace::{redacted_label, EstimateProvenance};

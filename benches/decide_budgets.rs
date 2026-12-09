@@ -1942,7 +1942,7 @@ fn bench_retrieval_learning(
     rt: &Runtime,
     report: &mut BTreeMap<String, serde_json::Value>,
 ) {
-    use medulla_exec::exec::TextEmbedder;
+    use medulla_exec_incremental::exec::TextEmbedder;
     use medulla_h_decide::decide::stat_test_support::{
         generation_cycle_fixture, submit_generation_cycle, CYCLE_DIMS,
     };

@@ -16,8 +16,9 @@ use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_query_types::wire::{ForeignSourceSpec, UqlResult};
 
-use medulla_exec::budget::FederationBudget;
-use medulla_exec::exec::{execute, PlanCtx};
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::budget::FederationBudget;
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_federation::federation_opt::{
     FederationSession, FetchStrategy, FragmentTrace, BUDGET_EXCEEDED,
 };
@@ -453,7 +454,8 @@ mod engine_remote_tests {
     use medulla_query_types::wire::ForeignSourceSpec;
 
     use super::verified_claims;
-    use medulla_exec::exec::{execute, PlanCtx};
+    use medulla_exec::exec::execute;
+    use medulla_exec_incremental::exec::PlanCtx;
     use medulla_federation::federation_opt::engine::EngineRemote;
     use medulla_federation::federation_opt::remote::Identity;
     use medulla_federation::federation_opt::remote::RemoteFetch;

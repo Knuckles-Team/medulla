@@ -17,8 +17,9 @@ use medulla_query_types::wire::{uql_modality, Op, UqlResult, UqlStageReport};
 
 use super::{micros_since, record_channel, returned_channels, rows_of, stage_text, ChannelTable};
 use medulla_exec::cost::{Cardinality, ModalityCardinality, PlanStats};
-use medulla_exec::exec::{apply_with_channels, PlanCtx};
-use medulla_exec::rowset::RowSet;
+use medulla_exec::exec::apply_with_channels;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_uql::DagNode;
 
 /// Why a program's `EXPLAIN` reports `incremental: false`.

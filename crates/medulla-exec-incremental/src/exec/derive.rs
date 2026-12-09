@@ -48,7 +48,9 @@ fn derive_row(program: &mut Program, row: &Row, name: &str, values: &mut ValueCh
     }
 }
 
-pub(super) fn read_channel(values: &ValueChannels, row: &Row, channel: &str) -> Option<f64> {
+/// One numeric channel of a row: `SCORE` from the row's score, any other named
+/// channel from its value channels.
+pub fn read_channel(values: &ValueChannels, row: &Row, channel: &str) -> Option<f64> {
     if channel == SCORE {
         return row.score.map(f64::from);
     }

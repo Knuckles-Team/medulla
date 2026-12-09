@@ -7,8 +7,8 @@
 use medulla_query_types::wire::{UqlFrameState, UqlKnowledge, UqlResult, UqlRow};
 
 use super::{binding_plan, proof};
-use medulla_exec::exec::PlanCtx;
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_retrieval::knowledge::{FrameState, KnowledgeRow, KnowledgeSet, ProvenanceFrame};
 use medulla_uql::Statement;
 

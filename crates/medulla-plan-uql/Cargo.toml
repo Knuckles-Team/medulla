@@ -251,6 +251,7 @@ medulla-decision-types = { path = "../medulla-decision-types", features = ["quer
 medulla-durable = { path = "../medulla-durable" }
 medulla-epistemic = { path = "../medulla-epistemic", optional = true }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-federation = { path = "../medulla-federation" }
 medulla-geo = { path = "../medulla-geo", optional = true }
 medulla-graph-algos = { path = "../medulla-graph-algos" }

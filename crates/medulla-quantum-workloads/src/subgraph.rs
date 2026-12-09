@@ -16,7 +16,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use medulla_exec::exec::PlanCtx;
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphView;
 use medulla_semantic_index::semantic::SemanticStore;

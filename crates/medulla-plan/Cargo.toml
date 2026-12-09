@@ -257,6 +257,7 @@ medulla-federation = { path = "../medulla-federation" }
 medulla-retrieval = { path = "../medulla-retrieval" }
 medulla-decision-stats = { path = "../medulla-decision-stats", optional = true }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 # The plan AST (Op/Pred/Plan) is the wire DTO, defined in medulla-types behind its
 # `query` feature — but it is pure serde (NO DataFusion), so medulla-plan ALWAYS enables
 # it: the algebra + cost model + IR compile dep-free in a default/Pi build. Only the

@@ -8,8 +8,8 @@ use medulla_semantic_index::semantic::SemanticStore;
 use serde_json::json;
 
 use crate::uql::serve::run_statement;
-use medulla_exec::budget::Budget;
-use medulla_exec::exec::PlanCtx;
+use medulla_exec_incremental::budget::Budget;
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_uql::{parse_statement, Params};
 
 /// d1 → d2 → d3 (CITES), d4 isolated; d2 and d3 are cited once each.
@@ -147,7 +147,7 @@ fn explain_has_redacted_remote_and_local_sections_without_running_source() {
 #[cfg(feature = "federation")]
 #[test]
 fn budget_hint_requires_bound_session_and_never_bypasses_server_cap() {
-    use medulla_exec::budget::FederationBudget;
+    use medulla_exec_incremental::budget::FederationBudget;
     use medulla_federation::federation_opt::FederationSession;
     let (view, semantic) = fixture();
     let unbound = PlanCtx::new(&view, &semantic);
@@ -181,7 +181,7 @@ fn budget_hint_requires_bound_session_and_never_bypasses_server_cap() {
 #[cfg(feature = "federation")]
 #[test]
 fn profile_remote_fragment_has_redacted_golden_output_and_provenance() {
-    use medulla_exec::budget::FederationBudget;
+    use medulla_exec_incremental::budget::FederationBudget;
     use medulla_federation::federation_opt::{
         EstimateProvenance, FederationSession, FetchStrategy, FragmentTrace,
     };
@@ -279,7 +279,7 @@ fn budgets_refuse_with_a_typed_error() {
     });
     let err = run("MATCH (:Doc)", &Params::new(), &ctx).unwrap_err();
     assert!(
-        err.starts_with(medulla_exec::budget::BUDGET_EXCEEDED),
+        err.starts_with(medulla_exec_incremental::budget::BUDGET_EXCEEDED),
         "{err}"
     );
 }
@@ -298,7 +298,7 @@ fn profile_refuses_when_final_rows_exceed_budget() {
     });
     let err = run("PROFILE MATCH (:Doc)", &Params::new(), &ctx).unwrap_err();
     assert!(
-        err.starts_with(medulla_exec::budget::BUDGET_EXCEEDED),
+        err.starts_with(medulla_exec_incremental::budget::BUDGET_EXCEEDED),
         "{err}"
     );
     assert!(err.contains("max_result_rows = 1"), "{err}");
@@ -379,7 +379,7 @@ fn a_program_profiles_and_returns_channels() {
 // spec: MEDULLA-FEDERATED-QUERY-R706.5
 #[test]
 fn explain_lists_the_applied_policies() {
-    use medulla_exec::policy_mask::{PolicySet, RowFilterPolicy};
+    use medulla_exec_incremental::policy_mask::{PolicySet, RowFilterPolicy};
     use medulla_query_types::wire::{AppliedPolicy, PolicyKind};
     let (view, semantic) = fixture();
     let set = PolicySet {

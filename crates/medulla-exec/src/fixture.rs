@@ -28,8 +28,8 @@ pub fn text_context<'a>(
     view: &'a GraphView,
     semantic: &'a SemanticStore,
     text: &'a medulla_text::TextIndex,
-) -> crate::exec::PlanCtx<'a> {
-    crate::exec::PlanCtx::new(view, semantic).with_text(text)
+) -> medulla_exec_incremental::exec::PlanCtx<'a> {
+    medulla_exec_incremental::exec::PlanCtx::new(view, semantic).with_text(text)
 }
 
 fn blob(v: serde_json::Value) -> Vec<u8> {

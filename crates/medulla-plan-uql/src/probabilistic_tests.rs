@@ -16,8 +16,8 @@ use medulla_query_types::wire::{ProbEvidenceSpec, ProbQuery};
 use medulla_semantic_index::semantic::SemanticStore;
 use serde_json::json;
 
-use medulla_exec::exec::PlanCtx;
 use medulla_exec::exec::PlanExt;
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_query_types::wire::{Op, Plan};
 
 fn blob(v: serde_json::Value) -> Vec<u8> {

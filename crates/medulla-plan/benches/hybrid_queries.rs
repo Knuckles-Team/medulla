@@ -36,9 +36,10 @@ mod latency_stats;
 mod receipt_fields;
 
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
-use medulla_exec::exec::{execute, PlanCtx};
+use medulla_exec::exec::execute;
 use medulla_exec::optimizer::{enabled as cost_opt_enabled, optimize};
 use medulla_exec::runtime::execute_ops;
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphView;
 use medulla_query_types::wire::{Op, Plan, Pred};
@@ -301,7 +302,7 @@ ex:p1 a ex:Paper . ex:p2 a ex:Article . ex:p3 a ex:Topic . ex:p4 a ex:Paper .
 
 #[cfg(feature = "timeseries")]
 fn bench_tsscan_window(c: &mut Criterion) {
-    use medulla_exec::exec::StagedSeries;
+    use medulla_exec_incremental::exec::StagedSeries;
     // Stage a dense series (RYOW overlay — no redb file needed) so `TsScan` seeds real
     // rows a tumbling `WINDOW` then aggregates. (RANK after WINDOW is a no-op — the
     // bucket rows carry no embeddings — so the vector leg's recall is proven by the

@@ -26,9 +26,9 @@
 //! BYTE-IDENTICAL to [`crate::exec::execute`] — the differential oracle
 //! (`tests/dag_oracle.rs`) proves this over the whole existing plan-fixture suite.
 
-use crate::dag::{NodeId, PlanDag, PlanNode};
 use crate::exec::{apply, PlanCtx};
-use crate::rowset::RowSet;
+use medulla_exec_incremental::dag::{NodeId, PlanDag, PlanNode};
+use medulla_exec_incremental::rowset::RowSet;
 
 /// Execute `dag` over `ctx`, returning the `RowSet` of its single sink node
 /// (CONCEPT:MEDULLA-KG.query.plan-dag-exec). An empty dag yields an empty `RowSet` (the
@@ -74,7 +74,8 @@ where
     let sink = dag.sink()?;
     let order = dag.topo_order()?;
     let pinned;
-    let ctx = match crate::exec::AsOfPin::of_ops(dag.nodes.iter().map(|n| &n.op)) {
+    let ctx = match medulla_exec_incremental::exec::AsOfPin::of_ops(dag.nodes.iter().map(|n| &n.op))
+    {
         Some(pin) if ctx.as_of_pin.is_none() => {
             pinned = ctx.clone().with_as_of_pin(Some(pin));
             &pinned
@@ -124,7 +125,7 @@ pub(crate) fn join_inputs(node: &PlanNode, outputs: &[Option<RowSet>]) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dag::PlanNode;
+    use medulla_exec_incremental::dag::PlanNode;
     use medulla_graph_core::graph::GraphCore;
     use medulla_query_types::wire::{Op, Plan};
     use medulla_semantic_index::semantic::SemanticStore;

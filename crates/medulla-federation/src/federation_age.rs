@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use medulla_query_types::wire::{ForeignCypherBackend, ForeignSourceSpec};
 
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_federation_engine::federation::{
     fetch_sql_columns, ForeignSource, ForeignSourceRegistry,
 };

@@ -10,7 +10,8 @@
 //!  * `hash_embedder_is_deterministic` — the fallback `HashEmbedder` maps a text to a
 //!    stable unit-norm vector and a wrong-width result fails closed at the shared rank guard.
 
-use medulla_exec::exec::{execute, HashEmbedder, PlanCtx, TextEmbedder};
+use medulla_exec::exec::{execute, HashEmbedder};
+use medulla_exec_incremental::exec::{PlanCtx, TextEmbedder};
 use medulla_graph_core::graph::GraphCore;
 use medulla_query_types::wire::{Op, Plan};
 use medulla_semantic_index::semantic::SemanticStore;

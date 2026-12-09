@@ -62,7 +62,7 @@ pub fn derive_lineage(
     catalog: &AttachedCatalogGraph,
     target: &str,
 ) -> Result<LineageResult, LineageError> {
-    use medulla_exec::sql_text::SqlDialect;
+    use medulla_exec_incremental::sql_text::SqlDialect;
     let dialect = match dialect {
         LineageDialect::Postgres => SqlDialect::Postgres,
         LineageDialect::MySql => SqlDialect::MySql,

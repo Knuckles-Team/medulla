@@ -3,12 +3,13 @@
 //! refuses without a node value, and one evaluation appends one record with counts only.
 #![cfg(all(feature = "query", feature = "owl"))]
 
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_exec::policy_mask::{
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::policy_mask::{
     apply_shape_policies, load_policy_set, policy_digest, PolicyEvaluationLog, PolicySet,
     ShapeEffect, ShapePolicy,
 };
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_graph_core::graph::{GraphCore, GraphView};
 use medulla_query_types::wire::{Op, Plan};
 use medulla_semantic_index::semantic::SemanticStore;
@@ -232,7 +233,7 @@ fn evaluation_appends_one_audit_record_with_counts_only() {
 // spec: MEDULLA-FEDERATED-QUERY-R706.12
 #[test]
 fn rows_of_any_language_take_the_worst_outcome_of_their_nodes() {
-    use medulla_exec::policy_mask::judge_rows;
+    use medulla_exec_incremental::policy_mask::judge_rows;
 
     let view = graph();
     let policies = set(vec![

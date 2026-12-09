@@ -75,6 +75,7 @@ medulla-server-blob = { path = "../medulla-server-blob" }
 medulla-server-cdc = { path = "../medulla-server-cdc" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-nlq = { path = "../medulla-nlq" }
 medulla-server-router = { path = "../medulla-server-router" }
 medulla-server = { path = "../medulla-server", features = ["test-support"] }

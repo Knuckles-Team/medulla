@@ -13,8 +13,9 @@ use std::collections::HashSet;
 use medulla_graph_core::graph::GraphView;
 use medulla_semantic_index::semantic::SemanticStore;
 
-use crate::exec::{bfs_reached, where_clause};
-use crate::rowset::RowSet;
+use crate::exec::bfs_reached;
+use medulla_exec_incremental::exec::where_clause;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_query_types::wire::Pred;
 
 /// The canonical fused query — "nodes of `label` matching `preds` (relational),

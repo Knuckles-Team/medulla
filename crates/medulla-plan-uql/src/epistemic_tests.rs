@@ -12,8 +12,8 @@ use medulla_query_types::wire::TimeAxis;
 use medulla_semantic_index::semantic::SemanticStore;
 use serde_json::json;
 
-use medulla_exec::exec::PlanCtx;
 use medulla_exec::exec::PlanExt;
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_query_types::wire::{Op, Plan};
 
 fn blob(v: serde_json::Value) -> Vec<u8> {
@@ -295,7 +295,8 @@ fn evidence_for_runs_once_per_input_row() {
     let view = core.analysis_snapshot();
     let sem = SemanticStore::new();
     let ctx = PlanCtx::new(&view, &sem);
-    let input = medulla_exec::rowset::RowSet::from_ids(["c2".to_string(), "c1".to_string()]);
+    let input =
+        medulla_exec_incremental::rowset::RowSet::from_ids(["c2".to_string(), "c1".to_string()]);
     let out = medulla_exec::exec::apply(&Op::EvidenceForEach, input, &ctx).unwrap();
     assert_eq!(
         out.ids(),
@@ -304,7 +305,7 @@ fn evidence_for_runs_once_per_input_row() {
     // An empty input gives an empty output: there is no seed form.
     let empty = medulla_exec::exec::apply(
         &Op::EvidenceForEach,
-        medulla_exec::rowset::RowSet::new(),
+        medulla_exec_incremental::rowset::RowSet::new(),
         &ctx,
     )
     .unwrap();
@@ -336,13 +337,14 @@ fn contradicts_runs_once_per_input_row() {
     let view = core.analysis_snapshot();
     let sem = SemanticStore::new();
     let ctx = PlanCtx::new(&view, &sem);
-    let input = medulla_exec::rowset::RowSet::from_ids(["c2".to_string(), "c1".to_string()]);
+    let input =
+        medulla_exec_incremental::rowset::RowSet::from_ids(["c2".to_string(), "c1".to_string()]);
     let out = medulla_exec::exec::apply(&Op::ContradictsEach, input, &ctx).unwrap();
     assert_eq!(out.ids(), vec!["x2".to_string(), "x1".to_string()]);
     // An empty input gives an empty output: there is no seed form.
     let empty = medulla_exec::exec::apply(
         &Op::ContradictsEach,
-        medulla_exec::rowset::RowSet::new(),
+        medulla_exec_incremental::rowset::RowSet::new(),
         &ctx,
     )
     .unwrap();

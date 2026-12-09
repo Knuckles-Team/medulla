@@ -31,7 +31,7 @@ use medulla_decision_types_decision_fixtures::decision::statistical::log::Decisi
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
     LearningWrite, PointerMovement, PointerRef,
 };
-use medulla_exec::learned_cost::{CostHeadRevision, PlanRecordStore, ShadowComparison};
+use medulla_exec_incremental::learned_cost::{CostHeadRevision, PlanRecordStore, ShadowComparison};
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_protocol_types::protocol::{Method, Request};

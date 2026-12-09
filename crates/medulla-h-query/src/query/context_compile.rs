@@ -17,7 +17,7 @@ use medulla_decision_types_decision_fixtures::decision::context_bundle::{
     BundleKey, Citation, ContextBundle, ContextBundleRequest, ContextMode, DroppedReason,
     DroppedRecord, ExcludedItem, ExclusionReason, ProofEdge, MAX_TOP_N,
 };
-use medulla_exec::access_check::{
+use medulla_exec_incremental::access_check::{
     filter_hits, AccessCache, AccessHit, AccessMode, DropReason, MAX_CACHE_TTL_MS,
 };
 use medulla_h_query_read::query::access_port::ForeignAccessCheckPort;

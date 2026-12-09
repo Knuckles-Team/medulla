@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 
 use medulla_catalog_source_types::attached_catalog::AttachedCatalogGraph;
-use medulla_exec::sql_text::SqlDialect;
+use medulla_exec_incremental::sql_text::SqlDialect;
 use sha2::{Digest, Sha256};
 use sqlparser::ast::{
     visit_expressions, Expr, GroupByExpr, Ident, ObjectNamePart, Query, SelectItem,

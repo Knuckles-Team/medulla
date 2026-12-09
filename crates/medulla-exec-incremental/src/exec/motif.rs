@@ -31,7 +31,7 @@ struct Hits<'a> {
 }
 
 /// Replace the input's series rows with their `MOTIF` / `DISCORD` hit rows.
-pub(crate) fn motif_op(input: RowSet, spec: &MotifOp, max_work: u64) -> Result<RowSet, String> {
+pub fn motif_op(input: RowSet, spec: &MotifOp, max_work: u64) -> Result<RowSet, String> {
     let (rows, values) = input.into_parts();
     let mut scored = Vec::new();
     let mut channels = ValueChannels::new();

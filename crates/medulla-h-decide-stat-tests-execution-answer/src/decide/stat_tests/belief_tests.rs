@@ -28,9 +28,11 @@ async fn direct_ids(h: &Harness, ts: f64) -> Vec<String> {
     plan.ops
         .push(medulla_query_types::wire::Op::BeliefAsOf { ts });
     let semantic = medulla_semantic_index::semantic::SemanticStore::new();
-    let rows =
-        medulla_exec::exec::execute(&plan, &medulla_exec::exec::PlanCtx::new(&view, &semantic))
-            .unwrap();
+    let rows = medulla_exec::exec::execute(
+        &plan,
+        &medulla_exec_incremental::exec::PlanCtx::new(&view, &semantic),
+    )
+    .unwrap();
     let mut ids = rows.ids();
     ids.sort_unstable();
     ids.dedup();

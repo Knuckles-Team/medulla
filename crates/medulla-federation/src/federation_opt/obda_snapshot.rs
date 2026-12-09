@@ -59,8 +59,8 @@ impl ObdaSnapshotReader {
             }
             return medulla_federation_engine::federation::fetch_sql_columns(dsn, sql, &self.allow);
         }
-        if medulla_exec::sql_text::SqlDialect::from_dsn(dsn)
-            == Some(medulla_exec::sql_text::SqlDialect::Postgres)
+        if medulla_exec_incremental::sql_text::SqlDialect::from_dsn(dsn)
+            == Some(medulla_exec_incremental::sql_text::SqlDialect::Postgres)
         {
             use medulla_federation_engine::federation_opt::snapshot::{
                 SnapshotConn, SnapshotHandle,

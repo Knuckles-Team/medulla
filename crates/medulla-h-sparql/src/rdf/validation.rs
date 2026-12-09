@@ -191,7 +191,7 @@ impl<'a> ServedShapes<'a> {
 }
 
 #[cfg(all(feature = "shacl", feature = "owl-plan"))]
-impl medulla_exec::exec::ShapeSource for ServedShapes<'_> {
+impl medulla_exec_incremental::exec::ShapeSource for ServedShapes<'_> {
     fn shapes(&self) -> Result<medulla_rdf::oxrdf::Graph, String> {
         load_shacl_shapes(self.core, None).map(|loaded| loaded.graph)
     }
@@ -644,7 +644,8 @@ mod served_shapes_tests {
         let view = core.analysis_snapshot();
         let semantic = medulla_semantic_index::semantic::SemanticStore::new();
         let shapes = ServedShapes::new(&core);
-        let ctx = medulla_exec::exec::PlanCtx::new(&view, &semantic).with_shape_source(&shapes);
+        let ctx = medulla_exec_incremental::exec::PlanCtx::new(&view, &semantic)
+            .with_shape_source(&shapes);
         let plan = Plan::new(vec![
             Op::SparqlBgp {
                 query: "SELECT ?p WHERE { ?p a <http://example/Person> }".into(),

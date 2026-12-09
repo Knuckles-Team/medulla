@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use medulla_exec::budget::FederationBudget;
+use medulla_exec_incremental::budget::FederationBudget;
 use medulla_federation::federation_opt::FederationSession;
 use medulla_federation::federation_opt::{web_entry_ttl_ms, web_read};
 use medulla_h_decide::decide::stat_freshness::{

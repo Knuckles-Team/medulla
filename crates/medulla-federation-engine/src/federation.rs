@@ -34,7 +34,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::federation_ssrf::validate_http_json_target;
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 
 /// The federation SSRF opt-in (owned by the crate's one outbound-destination gate).
@@ -82,7 +82,7 @@ type SqlRow = (
 /// The `RowSet` of projected SQL rows, each row's text columns as its text channels.
 #[cfg(feature = "federation-sql")]
 fn sql_rowset(rows: Vec<SqlRow>) -> RowSet {
-    let mut texts = medulla_exec::rowset::TextChannels::new();
+    let mut texts = medulla_exec_incremental::rowset::TextChannels::new();
     let mut pairs = Vec::with_capacity(rows.len());
     for (id, score, columns) in rows {
         if !columns.is_empty() {
@@ -1389,7 +1389,8 @@ impl ForeignSource for SqlSource<'_> {
         &self,
         plan: &crate::federation_opt::ColumnPlan,
     ) -> Result<crate::federation_opt::ForeignRows, String> {
-        let Some(dialect) = medulla_exec::sql_text::SqlDialect::from_dsn(self.dsn) else {
+        let Some(dialect) = medulla_exec_incremental::sql_text::SqlDialect::from_dsn(self.dsn)
+        else {
             return Err("federation: unsupported SQL connection scheme".to_string());
         };
         let statement = crate::federation_opt::render_sql_columns(
@@ -2521,7 +2522,7 @@ pub fn validate_column_mapping(spec: &ForeignSourceSpec) -> Result<(), String> {
         .chain(score_field.iter())
         .chain(columns.iter())
     {
-        medulla_exec::sql_text::validate_identifier(name)
+        medulla_exec_incremental::sql_text::validate_identifier(name)
             .map_err(|_| "federation: invalid SQL column mapping".to_string())?;
         if !seen.insert(name.to_ascii_lowercase()) {
             return Err("federation: duplicate SQL column mapping".to_string());

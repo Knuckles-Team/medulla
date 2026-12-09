@@ -20,7 +20,7 @@ pub fn query_assets(method: &Method) -> Vec<String> {
         #[cfg(feature = "federation-sql")]
         Method::Sql { query, .. } => medulla_federation::sql_analysis::referenced_tables(
             query,
-            medulla_exec::sql_text::SqlDialect::Postgres,
+            medulla_exec_incremental::sql_text::SqlDialect::Postgres,
         )
         .unwrap_or_default(),
         Method::UnifiedQuery { plan, .. } => plan_labels(plan),
@@ -162,7 +162,7 @@ pub async fn served_usage_leg(
     graph_name: &str,
     read_authority: Option<&GraphReadAuthority>,
     plan: &medulla_query_types::wire::Plan,
-) -> Result<Option<Arc<dyn medulla_exec::exec::UsageSource>>, String> {
+) -> Result<Option<Arc<dyn medulla_exec_incremental::exec::UsageSource>>, String> {
     if !super::planning::plan_needs_usage(&plan.ops) {
         return Ok(None);
     }
@@ -178,7 +178,7 @@ pub async fn served_usage_leg(
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let window = medulla_exec::exec::UsageWindow {
+    let window = medulla_exec_incremental::exec::UsageWindow {
         from_s: to_s.saturating_sub(days.saturating_mul(SECONDS_PER_DAY)),
         to_s,
     };
@@ -197,7 +197,7 @@ pub async fn served_usage_leg(
     _graph_name: &str,
     _read_authority: Option<&GraphReadAuthority>,
     plan: &medulla_query_types::wire::Plan,
-) -> Result<Option<Arc<dyn medulla_exec::exec::UsageSource>>, String> {
+) -> Result<Option<Arc<dyn medulla_exec_incremental::exec::UsageSource>>, String> {
     if super::planning::plan_needs_usage(&plan.ops) {
         return Err("USAGE: the usage log is unavailable in this build".to_string());
     }
@@ -217,16 +217,19 @@ struct ServedUsage {
     store: Arc<medulla_tsdb::store::SeriesStore>,
     tenant: String,
     graph: String,
-    window: medulla_exec::exec::UsageWindow,
+    window: medulla_exec_incremental::exec::UsageWindow,
 }
 
 #[cfg(feature = "tsdb")]
-impl medulla_exec::exec::UsageSource for ServedUsage {
-    fn window(&self) -> medulla_exec::exec::UsageWindow {
+impl medulla_exec_incremental::exec::UsageSource for ServedUsage {
+    fn window(&self) -> medulla_exec_incremental::exec::UsageWindow {
         self.window
     }
 
-    fn usage_series(&self, base: &str) -> Result<Vec<medulla_exec::exec::UsageSeries>, String> {
+    fn usage_series(
+        &self,
+        base: &str,
+    ) -> Result<Vec<medulla_exec_incremental::exec::UsageSeries>, String> {
         use medulla_tsdb::store::SeriesKey;
         let unavailable = |_| "ENGINE_UNAVAILABLE: the usage store could not be read".to_string();
         let catalog = self
@@ -257,7 +260,7 @@ impl medulla_exec::exec::UsageSource for ServedUsage {
             if uses < 1.0 {
                 continue;
             }
-            out.push(medulla_exec::exec::UsageSeries {
+            out.push(medulla_exec_incremental::exec::UsageSeries {
                 name,
                 uses: uses as u64,
                 last_used_s: u64::try_from(last_ns / NANOS_PER_SECOND).unwrap_or(0),

@@ -20,10 +20,11 @@ use medulla_query_types::wire::{EdgeDir, Op, PropagateModel};
 use petgraph::stable_graph::NodeIndex;
 use serde_json::{Map, Value};
 
-use super::expand::{admitted_edges, EdgeFilter};
 use super::PlanCtx;
-use crate::budget::Budget;
-use crate::rowset::RowSet;
+use medulla_exec_incremental::budget::Budget;
+use medulla_exec_incremental::exec::expand::{admitted_edges, EdgeFilter};
+use medulla_exec_incremental::exec::node_props;
+use medulla_exec_incremental::rowset::RowSet;
 
 /// Edge property carrying a transmission probability.
 pub const TRANSMISSION_PROPERTY: &str = "transmission";
@@ -66,16 +67,6 @@ fn unit_property(props: &Map<String, Value>, key: &str) -> Option<f64> {
         .get(key)
         .and_then(Value::as_f64)
         .filter(|p| (0.0..=1.0).contains(p))
-}
-
-/// Decode a node's object properties from one graph snapshot, returning an empty
-/// object for an absent or undecodable node.
-pub fn node_props(view: &GraphView, id: &str) -> Map<String, Value> {
-    view.node_properties
-        .get(id)
-        .and_then(|blob| medulla_types::msgpack::decode_property_value(blob).ok())
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default()
 }
 
 fn collect_cone(

@@ -1172,7 +1172,7 @@ fn pitr_restore_drill(rt: &tokio::runtime::Runtime) -> Record {
 /// filter column `k` selects exactly 100 rows, through the registered `Sql` source and the
 /// UQL `FOREIGN SCAN ... JOIN` path, p99 <= 400 ms. Every sample checks the 100 joined ids.
 fn external_join(rt: &tokio::runtime::Runtime) -> Record {
-    use medulla_exec::exec::PlanCtx;
+    use medulla_exec_incremental::exec::PlanCtx;
     use medulla_federation::federation_opt::FederatedExec;
     use medulla_federation_engine::federation::ForeignSourceRegistry;
     use medulla_graph_core::graph::GraphCore;

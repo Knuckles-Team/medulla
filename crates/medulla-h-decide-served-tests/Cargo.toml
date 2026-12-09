@@ -58,6 +58,7 @@ medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-store = { path = "../medulla-store", optional = true }
 medulla-h-jobs = { path = "../medulla-h-jobs", optional = true }
 
