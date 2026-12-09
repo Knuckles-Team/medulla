@@ -219,7 +219,7 @@ async fn source_claims_persist_held_and_old_or_other_tenant_members_stay_unbound
         .as_object_mut()
         .unwrap()
         .remove("source_registrations");
-    let legacy: medulla_persistence_records::connector_pack::ConnectorPackMemberRow =
+    let legacy: medulla_persistence_records::connector_pack_rows::ConnectorPackMemberRow =
         serde_json::from_value(legacy).unwrap();
     assert!(legacy.source_registrations.is_empty());
     let unchanged = ok(

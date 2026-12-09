@@ -235,7 +235,7 @@ fn scan_component_search_page(
     let revisions = read.open_owner_table(medulla_storage::AGENT_COMPONENT_REVISIONS)?;
     let pack_heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
     let visible = |component_id: &str| {
-        super::connector_pack::visibility::pack_component_visible(component_id, |connector| {
+        super::connector_pack_rows::visibility::pack_component_visible(component_id, |connector| {
             Ok(pack_heads
                 .get((request.tenant_id.as_str(), connector))
                 .map_err(|error| error.to_string())?
@@ -280,7 +280,7 @@ fn scan_component_search_page(
             // The server filter reads the connector of the pack id, which only this crate
             // parses (ARBORA-FLEET-R073).
             let on_server = request.server_name.as_deref().is_none_or(|wanted| {
-                super::connector_pack::visibility::pack_connector(component_id) == Some(wanted)
+                super::connector_pack_rows::visibility::pack_connector(component_id) == Some(wanted)
             });
             if on_server && request.matches(&entry) && visible(component_id)? {
                 matched.push(entry);
@@ -859,12 +859,12 @@ pub mod tests {
         hex: &str,
         component_id: &str,
         entry_revision: u64,
-    ) -> crate::connector_pack::commit::ConnectorPackHolderCommit {
-        crate::connector_pack::commit::ConnectorPackHolderCommit {
+    ) -> crate::connector_pack_rows::ConnectorPackHolderCommit {
+        crate::connector_pack_rows::ConnectorPackHolderCommit {
             body_sha256: medulla_types_contract::contract::Digest256::parse(hex).unwrap(),
             component_id: component_id.to_string(),
             entry_revision,
-            row: crate::connector_pack::ConnectorPackBodyHolderRow {
+            row: crate::connector_pack_rows::ConnectorPackBodyHolderRow {
                 engine_manifest_digest: format!("sha256:{}", "2".repeat(64)),
                 length: 12,
             },

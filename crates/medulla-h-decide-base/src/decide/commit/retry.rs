@@ -9,7 +9,7 @@
 
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_persistence_records::decision_record::retry_allowance::RetryAllowanceError;
+use medulla_persistence_records::decision_retry_allowance::RetryAllowanceError;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::Nonce;
 use sha2::{Digest, Sha256};

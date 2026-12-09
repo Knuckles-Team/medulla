@@ -49,7 +49,7 @@ impl AgentLibraryStore {
             .map_err(|error| error.to_string())?
             .ok_or_else(|| absent("connector has no pack head"))?;
         let head: ConnectorPackHeadRow =
-            super::undecodable::decode_stored(row.value(), "connector pack head")?;
+            crate::connector_pack_rows::decode_stored(row.value(), "connector pack head")?;
         let evidence = head
             .conformance_evidence
             .ok_or_else(|| absent("the current pack head carries no evidence"))?;
@@ -106,7 +106,7 @@ impl AgentLibraryStore {
                 .map_err(|error| error.to_string())?
                 .ok_or_else(|| absent("connector has no pack head"))?;
             let mut head: ConnectorPackHeadRow =
-                super::undecodable::decode_stored(current.value(), "connector pack head")?;
+                crate::connector_pack_rows::decode_stored(current.value(), "connector pack head")?;
             drop(current);
             let mut evidence = head
                 .conformance_evidence

@@ -255,7 +255,7 @@ async fn stage_component_body(
     state: &Arc<RwLock<ServerState>>,
     request: &mut medulla_agent_types::agent_component::AgentComponentPublishRequest,
 ) -> Result<
-    Option<medulla_persistence_records::connector_pack::commit::ConnectorPackHolderCommit>,
+    Option<medulla_persistence_records::connector_pack_rows::ConnectorPackHolderCommit>,
     String,
 > {
     use medulla_agent_types::agent_component::facts::PROMPT_SCHEMA_INVALID;
@@ -333,7 +333,7 @@ async fn stage_prompt_body(
     pin: &str,
     blueprint: String,
 ) -> Result<
-    Option<medulla_persistence_records::connector_pack::commit::ConnectorPackHolderCommit>,
+    Option<medulla_persistence_records::connector_pack_rows::ConnectorPackHolderCommit>,
     String,
 > {
     use medulla_agent_types::agent_component::facts::{
@@ -383,8 +383,7 @@ async fn stage_engine_body(
     sha256: medulla_types_contract::contract::Digest256,
     body: Vec<u8>,
     created_at_ms: u64,
-) -> Result<medulla_persistence_records::connector_pack::commit::ConnectorPackHolderCommit, String>
-{
+) -> Result<medulla_persistence_records::connector_pack_rows::ConnectorPackHolderCommit, String> {
     use medulla_server_blob::blob::BlobStateExt;
 
     let blob = state.read().await.blob_cursors().cloned().ok_or_else(|| {
@@ -404,11 +403,11 @@ async fn stage_engine_body(
         "COMPONENT_BODY_UNAVAILABLE: the engine body store staged no body".to_string()
     })?;
     Ok(
-        medulla_persistence_records::connector_pack::commit::ConnectorPackHolderCommit {
+        medulla_persistence_records::connector_pack_rows::ConnectorPackHolderCommit {
             body_sha256: sha256,
             component_id: component_id.to_string(),
             entry_revision,
-            row: medulla_persistence_records::connector_pack::ConnectorPackBodyHolderRow {
+            row: medulla_persistence_records::connector_pack_rows::ConnectorPackBodyHolderRow {
                 engine_manifest_digest: stored.manifest_digest,
                 length: stored.length,
             },
@@ -425,8 +424,7 @@ async fn stage_engine_body(
     _sha256: medulla_types_contract::contract::Digest256,
     _body: Vec<u8>,
     _created_at_ms: u64,
-) -> Result<medulla_persistence_records::connector_pack::commit::ConnectorPackHolderCommit, String>
-{
+) -> Result<medulla_persistence_records::connector_pack_rows::ConnectorPackHolderCommit, String> {
     Err("COMPONENT_BODY_UNAVAILABLE: the engine body store is disabled".to_string())
 }
 

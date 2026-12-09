@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent_library::AgentLibraryStore;
 use crate::connector_pack::admitted::{PackOwnerWrite, PackWriteEffects, PackWriteIdentity};
-use crate::connector_pack::undecodable::decode_stored;
+use crate::connector_pack_rows::decode_stored;
 
 const CLAIM_SCHEMA: &str = "concept-claim-result.v1";
 const EDGE_SCHEMA: &str = "concept-lineage-edge-result.v1";

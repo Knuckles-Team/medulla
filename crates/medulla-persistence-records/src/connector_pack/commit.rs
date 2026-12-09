@@ -20,7 +20,7 @@ use medulla_protocol_types::protocol::Method;
 use redb::ReadableTable;
 
 use super::admitted::{PackOwnerWrite, PackWriteEffects, PackWriteIdentity, PackWriteStaged};
-use super::{ConnectorPackBodyHolderRow, ConnectorPackHeadRow, ConnectorPackMemberRow};
+use super::{ConnectorPackHeadRow, ConnectorPackMemberRow};
 use crate::agent_component::component_tables;
 use crate::agent_component::ComponentLayer;
 use crate::agent_library::validate_context;
@@ -30,18 +30,12 @@ use crate::agent_revision::revision_key;
 use crate::agent_revision::revision_operations;
 use crate::agent_revision::revision_outbox_headers;
 use crate::agent_revision::RevisionLayer;
+use crate::connector_pack_rows::{apply_holders, ConnectorPackHolderCommit};
 
 pub struct ConnectorPackComponentCommit {
     pub expected_revision: u64,
     pub kind: AgentComponentMutationKind,
     pub entry: AgentComponentEntry,
-}
-
-pub struct ConnectorPackHolderCommit {
-    pub body_sha256: medulla_types_contract::contract::Digest256,
-    pub component_id: String,
-    pub entry_revision: u64,
-    pub row: ConnectorPackBodyHolderRow,
 }
 
 pub struct ConnectorPackCommitPlan {
@@ -370,45 +364,6 @@ pub(super) fn apply_catalog_rows(
             .map_err(|error| error.to_string())?;
     }
     apply_holders(write, tenant, rows.holders)
-}
-
-pub(crate) fn apply_holders(
-    write: &PackOwnerWrite<'_>,
-    tenant: &str,
-    holders_to_write: &[ConnectorPackHolderCommit],
-) -> Result<(), String> {
-    let mut holders = write.open_table(medulla_storage::CONNECTOR_PACK_BODY_HOLDERS)?;
-    for holder in holders_to_write {
-        let body = holder.body_sha256.to_hex();
-        let key = (
-            tenant,
-            body.as_str(),
-            holder.component_id.as_str(),
-            holder.entry_revision,
-        );
-        let bytes = medulla_storage_recovery::codec::encode_bounded(
-            &holder.row,
-            "connector pack body holder",
-        )?;
-        let existing = holders
-            .get(key)
-            .map_err(|error| error.to_string())?
-            .map(|existing| existing.value().to_vec());
-        match existing {
-            Some(existing) if existing != bytes => {
-                return Err(
-                    "connector pack body holder conflicts with retained history".to_string()
-                );
-            }
-            Some(_) => {}
-            None => {
-                holders
-                    .insert(key, bytes.as_slice())
-                    .map_err(|error| error.to_string())?;
-            }
-        }
-    }
-    Ok(())
 }
 
 fn apply_import_record(

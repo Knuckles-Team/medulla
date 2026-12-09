@@ -54,8 +54,7 @@ pub(crate) fn pack_component_visible(
     let Some(bytes) = head(connector)? else {
         return Ok(false);
     };
-    let Ok(row) =
-        super::undecodable::decode_stored::<ConnectorPackHeadRow>(&bytes, "connector pack head")
+    let Ok(row) = super::decode_stored::<ConnectorPackHeadRow>(&bytes, "connector pack head")
     else {
         return Ok(false);
     };

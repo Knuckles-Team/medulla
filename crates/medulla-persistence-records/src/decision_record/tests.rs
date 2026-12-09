@@ -733,7 +733,7 @@ fn shared_commit_is_blocked_by_an_admission_fence() {
 }
 
 #[cfg(test)]
-use super::retry_allowance::{
+use crate::decision_retry_allowance::{
     denial_allowance_transition, DenialAllowanceEvent, DenialAllowanceRequest,
     DenialAllowanceState, RetryAllowanceError,
 };

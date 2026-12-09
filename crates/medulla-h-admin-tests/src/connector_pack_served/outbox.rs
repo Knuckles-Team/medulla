@@ -740,7 +740,7 @@ async fn a_failing_pack_never_delays_a_healthy_pack_and_ends_terminal() {
     use medulla_h_admin::connector_pack_projection::worker::test_access::{
         retry_due, sweep_at, RetryAt,
     };
-    use medulla_persistence_records::connector_pack::projection_retry::RetryKnobs;
+    use medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs;
 
     let served = Served::new();
     let _env = served.with_graph_persistence().await;

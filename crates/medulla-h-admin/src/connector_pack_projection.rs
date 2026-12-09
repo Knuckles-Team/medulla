@@ -552,7 +552,8 @@ pub mod worker {
     #[derive(Clone, Copy)]
     pub(crate) struct RetryAt {
         pub(crate) now_ms: u64,
-        pub(crate) knobs: medulla_persistence_records::connector_pack::projection_retry::RetryKnobs,
+        pub(crate) knobs:
+            medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs,
     }
 
     impl RetryAt {
@@ -560,11 +561,12 @@ pub mod worker {
             let knobs = medulla_server_api_knob_config::knob_config::knobs();
             Self {
                 now_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
-                knobs: medulla_persistence_records::connector_pack::projection_retry::RetryKnobs {
-                    max_attempts: u32::try_from(knobs.connector_pack_projection_max_attempts)
-                        .unwrap_or(u32::MAX),
-                    backoff_ms: knobs.connector_pack_projection_backoff_ms,
-                },
+                knobs:
+                    medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs {
+                        max_attempts: u32::try_from(knobs.connector_pack_projection_max_attempts)
+                            .unwrap_or(u32::MAX),
+                        backoff_ms: knobs.connector_pack_projection_backoff_ms,
+                    },
             }
         }
     }
@@ -583,7 +585,7 @@ pub mod worker {
     ) -> Result<(), String> {
         let retryable =
             crate::admin::connector_pack::reproject::is_retryable_projection_error(error);
-        use medulla_persistence_records::connector_pack::projection_retry::next_retry;
+        use medulla_persistence_records::connector_pack_rows::projection_retry::next_retry;
         let plan = store.prepare_connector_pack_projection(tenant, connector)?;
         let prior = store.connector_pack_projection_retry(tenant, connector)?;
         let code = crate::admin::connector_pack::reproject::projection_error_code(error);

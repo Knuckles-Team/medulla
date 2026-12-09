@@ -641,8 +641,8 @@ pub(crate) async fn seed_server_only_import(
     };
     use medulla_persistence_records::connector_pack::commit::ConnectorPackCommitPlan;
     use medulla_persistence_records::connector_pack::commit::ConnectorPackComponentCommit;
-    use medulla_persistence_records::connector_pack::commit::ConnectorPackHolderCommit;
-    use medulla_persistence_records::connector_pack::ConnectorPackBodyHolderRow;
+    use medulla_persistence_records::connector_pack_rows::ConnectorPackBodyHolderRow;
+    use medulla_persistence_records::connector_pack_rows::ConnectorPackHolderCommit;
 
     let index = &pack.0;
     let donor = Served::new();

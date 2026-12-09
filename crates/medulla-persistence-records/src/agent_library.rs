@@ -44,6 +44,7 @@ pub mod admission;
 mod admission_tests;
 mod batch;
 pub mod context;
+mod control_rows;
 mod history;
 mod list;
 #[cfg(test)]

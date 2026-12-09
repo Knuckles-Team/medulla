@@ -111,15 +111,17 @@ impl AgentLibraryStore {
                 "PACK_PROJECTION_NO_HEAD: connector has no committed pack".to_string()
             })?;
         let head: ConnectorPackHeadRow =
-            super::undecodable::decode_stored(head.value(), "connector pack head")?;
+            crate::connector_pack_rows::decode_stored(head.value(), "connector pack head")?;
         let record = imports
             .get((tenant_id, connector.as_str(), head.head.binding_revision))
             .map_err(|error| error.to_string())?
             .ok_or_else(|| {
                 "CORRUPT_CONNECTOR_PACK: head has no retained import record".to_string()
             })?;
-        let record: PackImportRecord =
-            super::undecodable::decode_stored(record.value(), "connector pack import record")?;
+        let record: PackImportRecord = crate::connector_pack_rows::decode_stored(
+            record.value(),
+            "connector pack import record",
+        )?;
         validate_head_record(tenant_id, connector, &head, &record)?;
 
         let mut bodies = Vec::new();
@@ -135,7 +137,7 @@ impl AgentLibraryStore {
                 break;
             }
             let member: ConnectorPackMemberRow =
-                super::undecodable::decode_stored(value.value(), "connector pack member")?;
+                crate::connector_pack_rows::decode_stored(value.value(), "connector pack member")?;
             surface.extend(PackSurfaceMember::of(&member));
             // The connector declaration is projected too: its contract maps to
             // `cp:` triples in the pack graph (MEDULLA-CQ-CONN-R084.4).
@@ -175,8 +177,10 @@ impl AgentLibraryStore {
                         member.uri
                     )
                 })?;
-            let holder: ConnectorPackBodyHolderRow =
-                super::undecodable::decode_stored(holder.value(), "connector pack body holder")?;
+            let holder: ConnectorPackBodyHolderRow = crate::connector_pack_rows::decode_stored(
+                holder.value(),
+                "connector pack body holder",
+            )?;
             if holder.engine_manifest_digest != member.engine_manifest_digest
                 || holder.length != member.body_length
             {
@@ -362,7 +366,7 @@ impl AgentLibraryStore {
         &self,
         context: AgentLibraryMutationContext,
         plan: &ConnectorPackProjectionPlan,
-        retry: &super::projection_retry::PackProjectionRetry,
+        retry: &crate::connector_pack_rows::projection_retry::PackProjectionRetry,
     ) -> Result<(), String> {
         if context.tenant_id != plan.tenant_id || retry.record_id != plan.record_id {
             return Err("connector pack projection retry differs from its plan".into());
@@ -401,7 +405,7 @@ impl AgentLibraryStore {
                 .map_err(|error| error.to_string())?
                 .ok_or_else(|| "PACK_PLAN_STALE: connector pack head disappeared".to_string())?;
             let mut head: ConnectorPackHeadRow =
-                super::undecodable::decode_stored(current.value(), "connector pack head")?;
+                crate::connector_pack_rows::decode_stored(current.value(), "connector pack head")?;
             drop(current);
             if head.head.record_id != plan.record_id {
                 return Err("PACK_PLAN_STALE: connector pack head changed".into());
@@ -429,7 +433,8 @@ impl AgentLibraryStore {
         &self,
         tenant_id: &str,
         connector: &ResourceId,
-    ) -> Result<Option<super::projection_retry::PackProjectionRetry>, String> {
+    ) -> Result<Option<crate::connector_pack_rows::projection_retry::PackProjectionRetry>, String>
+    {
         medulla_agent_types::agent_library::validate_key(tenant_id, connector.as_str())?;
         let read = self.read()?;
         let heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
@@ -440,7 +445,7 @@ impl AgentLibraryStore {
             return Ok(None);
         };
         let head: ConnectorPackHeadRow =
-            super::undecodable::decode_stored(row.value(), "connector pack head")?;
+            crate::connector_pack_rows::decode_stored(row.value(), "connector pack head")?;
         Ok(head
             .projection_retry
             .filter(|retry| retry.record_id == head.head.record_id))
@@ -465,7 +470,7 @@ impl AgentLibraryStore {
                 break;
             }
             let head: ConnectorPackHeadRow =
-                super::undecodable::decode_stored(value.value(), "connector pack head")?;
+                crate::connector_pack_rows::decode_stored(value.value(), "connector pack head")?;
             let Some(retry) = head.projection_retry.as_ref() else {
                 continue;
             };
@@ -569,7 +574,7 @@ fn apply_projection_rows(
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "PACK_PLAN_STALE: connector pack head disappeared".to_string())?;
     let mut head: ConnectorPackHeadRow =
-        super::undecodable::decode_stored(current.value(), "connector pack head")?;
+        crate::connector_pack_rows::decode_stored(current.value(), "connector pack head")?;
     drop(current);
     if head.head.binding_revision != plan.head.binding_revision
         || head.head.pack_digest != plan.head.pack_digest
@@ -584,7 +589,7 @@ fn apply_projection_rows(
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "PACK_PLAN_STALE: connector pack record disappeared".to_string())?;
     let mut record: PackImportRecord =
-        super::undecodable::decode_stored(current.value(), "connector pack import record")?;
+        crate::connector_pack_rows::decode_stored(current.value(), "connector pack import record")?;
     drop(current);
     validate_head_record(tenant, &plan.connector, &head, &record)?;
     record.projection = projection.clone();

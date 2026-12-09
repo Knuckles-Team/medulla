@@ -8,14 +8,12 @@
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
-
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_catalog_types::{
     connector_pack::ConnectorPackStatus, connector_pack::ConnectorRelationshipMapping,
     connector_pack::ConnectorSchemaMapping, connector_pack::McpCatalogSnapshotBinding,
-    connector_pack::PackEntryKind, connector_pack::PackHeadView, connector_pack::PackImportReceipt,
-    connector_pack::PackMemberCounts, connector_pack::PackProjectionState,
+    connector_pack::PackEntryKind, connector_pack::PackMemberCounts,
+    connector_pack::PackProjectionState,
 };
 use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 
@@ -43,83 +41,17 @@ pub mod descriptor;
 pub(crate) mod outbox;
 mod pins;
 pub mod projection;
-pub mod projection_retry;
 pub mod release;
 pub mod undecodable;
-pub(crate) mod visibility;
 
 pub use declaration::{
     decode_relationship_mappings, decode_schema_mappings, CONNECTOR_DECLARATION_URI,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ConnectorPackHeadRow {
-    pub head: PackHeadView,
-    pub receipt: PackImportReceipt,
-    /// The current revision's conformance evidence (MEDULLA-TYPED-PACKS-R807), written by the
-    /// import commit that wrote this head and changed only by the evidence machine. Rows
-    /// written before the evidence existed carry none and read as absent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conformance_evidence:
-        Option<medulla_catalog_types::connector_pack::conformance_evidence::ConformanceEvidence>,
-    /// The head record's projection retry state (MEDULLA-TYPED-PACKS-R096.2): set by a
-    /// failed projection, cleared when one applies. Rows written before it existed
-    /// carry none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub projection_retry: Option<projection_retry::PackProjectionRetry>,
-    /// The active release summary the next import is diffed against
-    /// (MEDULLA-TYPED-PACKS-R107.3), written by the import commit that wrote this head.
-    /// Rows written before it existed carry none and the next import has no baseline.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub release: Option<medulla_catalog_types::connector_pack::contract_version::PackRelease>,
-    /// The one breaking release held behind a change request; the head never
-    /// moves for it. Cleared by the next import commit.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pending_release:
-        Option<medulla_catalog_types::connector_pack::contract_version::PendingPackRelease>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ConnectorPackMemberRow {
-    pub uri: String,
-    pub kind: PackEntryKind,
-    pub entry_digest: Digest256,
-    pub component_id: String,
-    pub entry_revision: u64,
-    pub definition_digest: String,
-    pub lifecycle: AgentLibraryLifecycle,
-    pub body_sha256: Digest256,
-    pub engine_manifest_digest: String,
-    pub body_length: u64,
-    pub last_record_id: String,
-    #[serde(default)]
-    pub schema_mappings: Option<BTreeMap<String, ConnectorSchemaMapping>>,
-    #[serde(default)]
-    pub relationship_mappings: Option<BTreeMap<String, ConnectorRelationshipMapping>>,
-    /// Authoritative live-read claims; old rows contain none and stay unbound.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub source_registrations: Vec<medulla_catalog_types::connector_pack::PackSourceRegistration>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ConnectorPackBindingRow {
-    pub importer: String,
-    pub bound_by: String,
-    pub bound_at_ms: u64,
-}
-
-/// Liveness link committed with one component revision. Its key carries
-/// `(tenant, body_sha256, component_id, entry_revision)`; the row pins the
-/// engine-owned CAS manifest the read path must verify.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ConnectorPackBodyHolderRow {
-    pub engine_manifest_digest: String,
-    pub length: u64,
-}
+use crate::connector_pack_rows::{
+    ConnectorPackBindingRow, ConnectorPackBodyHolderRow, ConnectorPackHeadRow,
+    ConnectorPackMemberRow,
+};
 
 /// Authoritative connector mapping resolved from the current imported
 /// `connector://resources` declaration, never supplied by the ingestion caller.
@@ -162,20 +94,6 @@ pub struct ResolvedConnectorRelationshipMapping {
     pub catalog: McpCatalogSnapshotBinding,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConnectorPackContentPointer {
-    /// The complete admitted record at the pinned revision, read in the same
-    /// snapshot as the body holder (MEDULLA-TYPED-PACKS-R094.2).
-    pub entry: medulla_agent_types::agent_component::AgentComponentEntry,
-    pub component_id: String,
-    pub entry_revision: u64,
-    pub definition_digest: String,
-    pub body_sha256: Digest256,
-    pub engine_manifest_digest: String,
-    pub length: u64,
-    pub media_type: String,
-}
-
 impl AgentLibraryStore {
     /// Resolve the current published Manifest revision for a checkpoint-only
     /// source observation. Even an empty poll stays bound to a live,
@@ -211,7 +129,7 @@ impl AgentLibraryStore {
                 "ATTACH_PACK_HEAD_UNAVAILABLE: connector has no pack head".to_string()
             })?;
         let head: ConnectorPackHeadRow =
-            undecodable::decode_stored(head.value(), "connector pack head")?;
+            crate::connector_pack_rows::decode_stored(head.value(), "connector pack head")?;
         if let Some(retry) = head
             .projection_retry
             .as_ref()
@@ -244,7 +162,7 @@ impl AgentLibraryStore {
                 break;
             }
             let member: ConnectorPackMemberRow =
-                undecodable::decode_stored(value.value(), "connector pack member")?;
+                crate::connector_pack_rows::decode_stored(value.value(), "connector pack member")?;
             if member.lifecycle != AgentLibraryLifecycle::Published
                 || member.last_record_id != visible_record_id
                 || !matches!(
@@ -311,7 +229,7 @@ impl AgentLibraryStore {
                 break;
             }
             let head: ConnectorPackHeadRow =
-                undecodable::decode_stored(value.value(), "connector pack head")?;
+                crate::connector_pack_rows::decode_stored(value.value(), "connector pack head")?;
             if head.head.visible_record_id.is_none() {
                 continue;
             }
@@ -354,7 +272,7 @@ impl AgentLibraryStore {
                 continue;
             }
             let head: ConnectorPackHeadRow =
-                undecodable::decode_stored(value.value(), "connector pack head")?;
+                crate::connector_pack_rows::decode_stored(value.value(), "connector pack head")?;
             let applied =
                 head.head.visible_record_id.as_deref() == Some(head.head.record_id.as_str());
             return Ok(Some(if applied {
@@ -406,74 +324,6 @@ impl AgentLibraryStore {
         connector: &ResourceId,
     ) -> Result<Vec<ConnectorPackMemberRow>, String> {
         self.connector_pack_members_with(tenant_id, connector, undecodable::UndecodableRows::Refuse)
-    }
-
-    /// Resolve a component revision and its engine-body holder in one Agent
-    /// Library snapshot. A content reference without the exact holder is never
-    /// enough to authorize a Blob read.
-    pub fn connector_pack_content_pointer(
-        &self,
-        tenant_id: &str,
-        component_id: &str,
-        entry_revision: Option<u64>,
-    ) -> Result<ConnectorPackContentPointer, String> {
-        medulla_agent_types::agent_library::validate_key(tenant_id, component_id)?;
-        let read = self.read()?;
-        let heads = read.open_owner_table(medulla_storage::AGENT_COMPONENT_HEADS)?;
-        let revision = match entry_revision {
-            Some(revision) if revision > 0 => revision,
-            Some(_) => return Err("agent component revision must be positive".to_string()),
-            None => heads
-                .get((tenant_id, component_id))
-                .map_err(|error| error.to_string())?
-                .map(|value| value.value())
-                .ok_or_else(|| "agent component does not exist".to_string())?,
-        };
-        let revisions = read.open_owner_table(medulla_storage::AGENT_COMPONENT_REVISIONS)?;
-        let entry = revisions
-            .get((tenant_id, component_id, revision))
-            .map_err(|error| error.to_string())?
-            .ok_or_else(|| {
-                "COMPONENT_REVISION_UNKNOWN: the tenant has no such revision of the component"
-                    .to_string()
-            })?;
-        let entry: medulla_agent_types::agent_component::AgentComponentEntry =
-            undecodable::decode_stored(entry.value(), "agent component revision")?;
-        let body_hex = entry
-            .content_ref
-            .as_deref()
-            .and_then(|reference| reference.strip_prefix("eg-body:sha256:"))
-            .ok_or_else(|| "COMPONENT_BODY_UNAVAILABLE: revision has no engine body".to_string())?;
-        let body_sha256 = Digest256::parse(body_hex)
-            .map_err(|_| "COMPONENT_BODY_UNAVAILABLE: revision body reference is invalid")?;
-        if entry.content_digest != format!("sha256:{body_hex}") {
-            return Err("COMPONENT_BODY_UNAVAILABLE: revision body digests disagree".to_string());
-        }
-        let holders = read.open_owner_table(medulla_storage::CONNECTOR_PACK_BODY_HOLDERS)?;
-        let holder = holders
-            .get((tenant_id, body_hex, component_id, revision))
-            .map_err(|error| error.to_string())?
-            .ok_or_else(|| "COMPONENT_BODY_UNAVAILABLE: revision has no body holder".to_string())?;
-        let holder: ConnectorPackBodyHolderRow =
-            undecodable::decode_stored(holder.value(), "connector pack body holder")?;
-        let media_type = entry
-            .attributes
-            .get(medulla_agent_types::agent_component::COMPONENT_MEDIA_TYPE_ATTRIBUTE)
-            .or_else(|| entry.attributes.get("media_type"))
-            .cloned()
-            .unwrap_or_else(|| {
-                medulla_agent_types::agent_component::DEFAULT_COMPONENT_MEDIA_TYPE.to_string()
-            });
-        Ok(ConnectorPackContentPointer {
-            component_id: entry.component_id.clone(),
-            entry_revision: entry.entry_revision,
-            definition_digest: entry.definition_digest.clone(),
-            body_sha256,
-            engine_manifest_digest: holder.engine_manifest_digest,
-            length: holder.length,
-            media_type,
-            entry,
-        })
     }
 
     /// Read one connector's catalog state from one owner snapshot. A stored
@@ -621,7 +471,7 @@ impl AgentLibraryStore {
                 "UNKNOWN_MAPPING_REFERENCE: connector has no imported pack".to_string()
             })?;
         let head: ConnectorPackHeadRow =
-            undecodable::decode_stored(head.value(), "connector pack head")?;
+            crate::connector_pack_rows::decode_stored(head.value(), "connector pack head")?;
         let mut declaration = None;
         for row in members
             .range((tenant_id, connector.as_str(), "")..)
@@ -633,7 +483,7 @@ impl AgentLibraryStore {
                 break;
             }
             let member: ConnectorPackMemberRow =
-                undecodable::decode_stored(value.value(), "connector pack member")?;
+                crate::connector_pack_rows::decode_stored(value.value(), "connector pack member")?;
             if member.kind == PackEntryKind::Resource
                 && member.uri == CONNECTOR_DECLARATION_URI
                 && member.lifecycle == AgentLibraryLifecycle::Published

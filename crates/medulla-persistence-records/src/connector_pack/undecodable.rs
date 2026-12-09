@@ -20,9 +20,7 @@ use medulla_types_contract::contract::{BoundedVec, ResourceId};
 use super::admitted::PackOwnerWrite;
 use super::{ConnectorPackBindingRow, ConnectorPackHeadRow, ConnectorPackMemberRow};
 use crate::agent_library::AgentLibraryStore;
-
-/// The registered refusal code of a stored pack row that does not decode.
-pub const PACK_RECORD_UNDECODABLE: &str = "PACK_RECORD_UNDECODABLE";
+use crate::connector_pack_rows::{decode_stored, PACK_RECORD_UNDECODABLE};
 
 /// How a read treats a stored head or member row that does not decode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,31 +34,6 @@ pub enum UndecodableRows {
 /// Whether `error` is the typed undecodable-row refusal.
 pub fn is_undecodable(error: &str) -> bool {
     error.starts_with(PACK_RECORD_UNDECODABLE)
-}
-
-/// Decode one stored connector-pack row, refusing with the typed code that
-/// names the row and the decode reason.
-pub(crate) fn decode_stored<T: DeserializeOwned>(bytes: &[u8], what: &str) -> Result<T, String> {
-    crate::agent_row::decode_with_reason(bytes).map_err(|reason| {
-        // A row written in an earlier format (a different schema version) is refused by name
-        // (hard cutover: MEDULLA-TYPED-PACKS-R023), never reported as a bare decode error.
-        match crate::agent_row::decode_with_reason::<StoredVersion>(bytes) {
-            Ok(StoredVersion { schema_version }) => format!(
-                "{PACK_RECORD_UNDECODABLE}: stored {what} has unsupported connector pack schema \
-                 version {schema_version} (current {}): re-import the pack: {reason}",
-                medulla_catalog_types::connector_pack::CONNECTOR_PACK_SCHEMA_VERSION
-            ),
-            Err(_) => {
-                format!("{PACK_RECORD_UNDECODABLE}: stored {what} does not decode: {reason}")
-            }
-        }
-    })
-}
-
-/// The one field every stored pack row leads with, read without the rest of the row.
-#[derive(serde::Deserialize)]
-struct StoredVersion {
-    schema_version: u16,
 }
 
 /// Decode one stored row of `connector`, naming the connector in a refusal.

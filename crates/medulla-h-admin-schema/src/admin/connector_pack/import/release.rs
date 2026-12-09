@@ -22,7 +22,7 @@ use medulla_catalog_types::connector_pack::{
 };
 use medulla_core::stewardship::TargetScopes;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_persistence_records::connector_pack::ConnectorPackMemberRow;
+use medulla_persistence_records::connector_pack_rows::ConnectorPackMemberRow;
 use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 use tokio::sync::RwLock;
 use {

@@ -14,7 +14,7 @@ use super::super::agent_revision::{
     RevisionWrite,
 };
 use super::*;
-use crate::connector_pack::commit::{apply_holders, ConnectorPackHolderCommit};
+use crate::connector_pack_rows::{apply_holders, ConnectorPackHolderCommit};
 
 /// The refusal a publish returns when its staged body does not match its pin
 /// (MEDULLA-TYPED-PACKS-R002.7).
@@ -75,13 +75,51 @@ fn check_staged_body(
     }
 }
 
+/// A `DecisionPolicy` component must carry a policy body that verifies (and a
+/// `PlannerCostHead` a cost-head body that does):
+/// decodable, accepted by the policy's own validating constructor, and digested
+/// to exactly the component's `content_digest`. Checked at publish so a pin can
+/// never name a policy no assembly could read.
+fn verify_policy_component(
+    draft: &medulla_agent_types::agent_component::AgentComponentDraft,
+) -> Result<(), String> {
+    if draft.kind == medulla_agent_types::agent_component::AgentComponentKind::PlannerCostHead {
+        // MEDULLA-FEDERATED-QUERY-R732.5: a cost-head revision verifies against its digest the
+        // same way, so the policy-evolution gate can admit it as a `KnobSet` revision.
+        return medulla_decision_statistical_types::decision::planner_cost_head::verify_cost_head(
+            &draft.attributes,
+            &draft.content_digest,
+        )
+        .map_err(|code| {
+            format!(
+                "{}: the cost-head body does not verify against its content digest",
+                code.as_str()
+            )
+        });
+    }
+    if draft.kind != medulla_agent_types::agent_component::AgentComponentKind::DecisionPolicy {
+        return Ok(());
+    }
+    medulla_decision_statistical_types::decision::policy::policy_from_attributes(
+        &draft.attributes,
+        &draft.content_digest,
+    )
+    .map(|_| ())
+    .map_err(|code| {
+        format!(
+            "{}: the policy body does not verify against its content digest",
+            code.as_str()
+        )
+    })
+}
+
 fn prepare_component_entry(
     txn: &medulla_transaction::AdmittedMutation<'_, medulla_storage::AgentLibraryOwner>,
     request: &AgentComponentPublishRequest,
     next_revision: u64,
     replay_context: &AgentLibraryMutationContext,
 ) -> Result<AgentComponentEntry, String> {
-    super::super::decision_record::verify_policy_component(&request.component)?;
+    verify_policy_component(&request.component)?;
     super::pins::resolve_component_pins_in_write(
         txn,
         &request.context.tenant_id,

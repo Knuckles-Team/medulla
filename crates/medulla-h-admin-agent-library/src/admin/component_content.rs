@@ -66,11 +66,11 @@ pub async fn read_verified_body(
     entry_revision: Option<u64>,
 ) -> Result<
     (
-        medulla_persistence_records::connector_pack::ConnectorPackContentPointer,
+        medulla_persistence_records::connector_pack_rows::content_pointer::ConnectorPackContentPointer,
         Vec<u8>,
     ),
     String,
-> {
+>{
     let pointer = store.connector_pack_content_pointer(tenant_id, component_id, entry_revision)?;
     let blob = match state.read().await.blob_cursors().cloned() {
         Some(blob) => blob,

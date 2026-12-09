@@ -39,11 +39,15 @@ pub mod concept_lineage;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod connector_pack;
 #[cfg(feature = "redb")]
+pub mod connector_pack_rows;
+#[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod decision_jobs;
 #[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod decision_record;
+#[cfg(feature = "redb")]
+pub mod decision_retry_allowance;
 #[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod guardrail_rule;

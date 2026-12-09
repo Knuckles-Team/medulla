@@ -298,9 +298,9 @@ async fn chain_components(served: &Served) -> Vec<AgentComponentEntry> {
 }
 
 type PackSnapshot = Vec<(
-    medulla_persistence_records::connector_pack::ConnectorPackMemberRow,
+    medulla_persistence_records::connector_pack_rows::ConnectorPackMemberRow,
     AgentComponentEntry,
-    Vec<medulla_persistence_records::connector_pack::ConnectorPackContentPointer>,
+    Vec<medulla_persistence_records::connector_pack_rows::content_pointer::ConnectorPackContentPointer>,
 )>;
 
 /// Capture every member, persisted component and historical body-holder pointer.

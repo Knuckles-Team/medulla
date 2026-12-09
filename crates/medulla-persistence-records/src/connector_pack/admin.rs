@@ -243,7 +243,7 @@ impl AgentLibraryStore {
                 break;
             }
             let head: super::ConnectorPackHeadRow =
-                super::undecodable::decode_stored(value.value(), "connector pack head")?;
+                crate::connector_pack_rows::decode_stored(value.value(), "connector pack head")?;
             if let Some(staged) = head.pending_release.and_then(|pending| pending.staged) {
                 held.extend(staged.parts.iter().map(|part| part.sha256));
             }

@@ -324,8 +324,8 @@ async fn topology_denial_accepts_one_followup_request() {
         block_cell, decode_commit, topology_world, verified,
     };
     use medulla_h_decide_base::decide::commit::retry::allowance_context;
-    use medulla_persistence_records::decision_record::retry_allowance::DenialAllowanceState;
     use medulla_persistence_records::decision_record::tests::decided_at;
+    use medulla_persistence_records::decision_retry_allowance::DenialAllowanceState;
 
     #[cfg(any(feature = "security", feature = "raft"))]
     let _env_guard = medulla_kernel::crypto::acquire_test_env_read_lock().await;
@@ -476,7 +476,7 @@ async fn topology_denial_allowance_is_applied_by_the_recovered_abort() {
     use super::certified::Coordinator;
     use crate::decide::commit::handle_decision_commit;
     use crate::decide::stat_tests::commit_admission_tests::{topology_world, verified};
-    use medulla_persistence_records::decision_record::retry_allowance::DenialAllowanceState;
+    use medulla_persistence_records::decision_retry_allowance::DenialAllowanceState;
 
     #[cfg(any(feature = "security", feature = "raft"))]
     let _env_guard = medulla_kernel::crypto::acquire_test_env_read_lock().await;

@@ -12,7 +12,7 @@ use medulla_catalog_types::connector_pack::{
     ConnectorPackImportRequest, PackEntry, PackEntryKind, PackViolation, PackViolationCode,
     SeedImportReceipt,
 };
-use medulla_persistence_records::connector_pack::ConnectorPackMemberRow;
+use medulla_persistence_records::connector_pack_rows::ConnectorPackMemberRow;
 
 use super::validation::violation;
 

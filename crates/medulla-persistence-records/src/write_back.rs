@@ -11,10 +11,10 @@ use medulla_mutation_types::{
     write_back::MAX_WRITE_BACK_RECEIPTS, write_back::WRITE_BACK_SCHEMA_VERSION,
 };
 use medulla_storage::{
-    ledger_scope_key, AgentLibraryOwner, WRITE_BACK_CHANGE_SETS, WRITE_BACK_IDEMPOTENCY,
-    WRITE_BACK_RECEIPTS, WRITE_BACK_RECEIPT_HEADS,
+    AgentLibraryOwner, WRITE_BACK_CHANGE_SETS, WRITE_BACK_IDEMPOTENCY, WRITE_BACK_RECEIPTS,
+    WRITE_BACK_RECEIPT_HEADS,
 };
-use medulla_transaction::{AdmittedOwnerWrite, Begin, MaintenanceBatch};
+use medulla_transaction::AdmittedOwnerWrite;
 use redb::ReadableTable;
 
 use super::agent_library::AgentLibraryStore;
@@ -26,43 +26,6 @@ struct IdempotencyBinding {
 }
 
 impl AgentLibraryStore {
-    /// Apply one bounded Agent Library control-plane write for `tenant_id`.
-    /// Shared by the write-back and decision-artifact rows.
-    pub(super) fn maintain_control_rows<F>(
-        &self,
-        tenant_id: &str,
-        event: &str,
-        apply: F,
-    ) -> Result<(), String>
-    where
-        F: FnOnce(&AdmittedOwnerWrite<'_, AgentLibraryOwner>) -> Result<(), String>,
-    {
-        let owner = self.scope_handle(tenant_id)?;
-        let subject = ledger_scope_key(owner.identity());
-        let write = MaintenanceBatch::new(
-            medulla_mutation_types::mutation_scope::DurabilityDomain::ControlPlane,
-            event,
-            &subject,
-        );
-        let (txn, batch, begun) = self
-            .mutations
-            .admit_current(&owner, |version| write.for_scope_version(&owner, version))?;
-        let source_version = match begun {
-            Begin::Replay(_) => return txn.abort(),
-            Begin::Apply { source_version } => source_version,
-        };
-        let owner_write = txn.owner_rows(&owner, &batch)?;
-        if let Err(error) = apply(&owner_write) {
-            drop(owner_write);
-            txn.abort()?;
-            return Err(error);
-        }
-        owner_write.finish_owner()?;
-        self.mutations
-            .finish(&txn, &batch, None, 0, source_version)?;
-        self.mutations.commit(txn, &batch)
-    }
-
     pub fn create_change_set(
         &self,
         change_set: SourceChangeSet,

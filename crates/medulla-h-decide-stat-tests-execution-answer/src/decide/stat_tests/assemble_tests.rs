@@ -134,12 +134,12 @@ pub fn publish_with(
             body_sha256: Some(hex),
             ..
         } => Some(
-            medulla_persistence_records::connector_pack::commit::ConnectorPackHolderCommit {
+            medulla_persistence_records::connector_pack_rows::ConnectorPackHolderCommit {
                 body_sha256: medulla_types_contract::contract::Digest256::parse(hex)
                     .expect("pinned body digest"),
                 component_id: draft.component_id.clone(),
                 entry_revision: 1,
-                row: medulla_persistence_records::connector_pack::ConnectorPackBodyHolderRow {
+                row: medulla_persistence_records::connector_pack_rows::ConnectorPackBodyHolderRow {
                     engine_manifest_digest: format!("sha256:{}", "2".repeat(64)),
                     length: 12,
                 },

@@ -66,7 +66,7 @@ impl AgentLibraryStore {
         else {
             return Ok(None);
         };
-        match super::undecodable::decode_stored(row.value(), "connector pack head") {
+        match crate::connector_pack_rows::decode_stored(row.value(), "connector pack head") {
             Ok(head) => Ok(Some(head)),
             Err(_) if mode == UndecodableRows::Replace => Ok(None),
             Err(error) => Err(error),
@@ -126,7 +126,7 @@ impl AgentLibraryStore {
                 .map_err(|error| error.to_string())?
                 .ok_or_else(|| "PACK_HEAD_CONFLICT: connector pack head is absent".to_string())?;
             let mut head: ConnectorPackHeadRow =
-                super::undecodable::decode_stored(current.value(), "connector pack head")?;
+                crate::connector_pack_rows::decode_stored(current.value(), "connector pack head")?;
             drop(current);
             if head.head.binding_revision != expected_head.binding_revision
                 || head.head.pack_digest != expected_head.pack_digest

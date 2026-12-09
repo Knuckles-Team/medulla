@@ -39,7 +39,7 @@ fn require_visible_pack_component(
     subject: &str,
     component_id: &str,
 ) -> Result<(), String> {
-    use super::super::connector_pack::visibility::{
+    use super::super::connector_pack_rows::visibility::{
         pack_component_visible, PACK_REVISION_NOT_VISIBLE,
     };
 
