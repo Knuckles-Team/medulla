@@ -47,6 +47,10 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
             Some(_) => WriteShape::Fields(&names),
             None => WriteShape::Whole,
         };
+        // The closure is borrowed by `steward_may_change` (used after this loop)
+        // and re-called per iteration, so it cannot move into the `impl FnOnce`
+        // parameter — the borrow is the only shape that compiles.
+        #[allow(clippy::needless_borrows_for_generic_args)]
         let sees = ctx
             .isolation
             .writer_sees_row(caller, &node_id, &stored, shape, &assignments);
