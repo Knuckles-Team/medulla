@@ -22,7 +22,7 @@
 //!   service-only / approver / admin, [`ScopeClass`]) decides who may reach it;
 //!   a transition that would break a class rule is refused as a whole.
 //!
-//! The RBAC projection ([`IdentityStore::rbac_projection`]) is what the engine
+//! The RBAC projection (`IdentityStore::rbac_projection`) is what the engine
 //! writes into its RBAC image in the SAME durable write as the store change.
 
 use serde::{Deserialize, Serialize};
@@ -63,8 +63,6 @@ pub mod scope;
 pub mod sql_dump;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stamp;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod store;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod text;
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -114,9 +112,8 @@ pub use ownership::{
 };
 pub use password_policy::check_password;
 pub use policy_bundle::{
-    compile as compile_policy_bundle, lower as lower_policy_bundle, CompiledPolicy, PolicyBundleOp,
-    PolicyBundleScope, PolicyRule, PolicyRuleBundle, MAX_POLICY_BUNDLES, MAX_POLICY_RULES,
-    POLICY_BUNDLE_SCHEMA_VERSION,
+    lower as lower_policy_bundle, CompiledPolicy, PolicyBundleOp, PolicyBundleScope, PolicyRule,
+    PolicyRuleBundle, MAX_POLICY_BUNDLES, MAX_POLICY_RULES, POLICY_BUNDLE_SCHEMA_VERSION,
 };
 pub use projection::{
     rbac_role_name, PrincipalResolution, RbacProjection, SessionRecordProjection,
@@ -140,9 +137,6 @@ pub use requests_provision::{
 pub use scope::{ScopeClass, ScopeClassifier};
 pub use sql_dump::{parse_dump, render_dump, DumpRow, MAX_DUMP_BYTES};
 pub use stamp::{IdentityActor, IdentityStamp, PasswordCheck, Secret};
-pub use store::{
-    ApplyContext, DelegatedActor, IdentityStore, RecoveryCode, ThrottleEntry, TOUCH_GRANULARITY_MS,
-};
 pub use text::{
     check_recovery_code, check_token, is_reserved_agent_id, normalize_username,
     validate_principal_id, MIN_RECOVERY_CODE_CHARS, REPLICATION_SLOT_AGENT, RESERVED_AGENT_IDS,
@@ -200,8 +194,6 @@ pub const MAX_DIRECTORY_GROUPS: usize = 4_096;
 pub const MAX_PROVISIONED_CLAIM_BYTES: usize = 16 * 1024;
 /// Most mapping rules per identity provider.
 pub const MAX_MAPPING_RULES: usize = 256;
-/// Most throttle keys tracked (older windows are evicted first).
-pub const MAX_THROTTLE_KEYS: usize = 8_192;
 /// Recovery codes per set.
 pub const RECOVERY_CODES_PER_SET: usize = 10;
 /// Password history depth (reuse check).

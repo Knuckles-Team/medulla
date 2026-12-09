@@ -6,6 +6,9 @@
 //! The authority/replay evidence, source-authority audit, credential use receipt,
 //! served source coverage, knowledge-unit sharing scope, tenancy and denial samples
 //! live in the new crate `medulla-identity-core-types-relations` (same layer).
+//!
+//! The identity store itself (`IdentityStore`, its transitions, the RBAC projection, the
+//! SQL relations and the policy-bundle binding) lives in `medulla-identity-core-types-store`.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

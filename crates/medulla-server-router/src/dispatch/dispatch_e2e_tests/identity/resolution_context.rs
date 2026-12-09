@@ -23,10 +23,10 @@ use {
     medulla_identity_core_types::identity::IdentityRefusal,
     medulla_identity_core_types::identity::IdentityReply,
     medulla_identity_core_types::identity::IdentityStamp,
-    medulla_identity_core_types::identity::IdentityStore,
     medulla_identity_core_types::identity::PrincipalResolution,
     medulla_identity_core_types::identity::SessionOp,
     medulla_identity_core_types::identity::TokenOp, medulla_identity_core_types::identity::UserOp,
+    medulla_identity_core_types_store::store::IdentityStore,
 };
 
 fn policy() -> RequestContextPolicy {

@@ -23,7 +23,7 @@ use super::prelude_std::{Arc, RwLock};
 #[cfg(feature = "security")]
 use medulla_identity_core_types::identity::IdentityActor;
 #[cfg(feature = "security")]
-use medulla_identity_core_types::identity::IdentityStore;
+use medulla_identity_core_types_store::store::IdentityStore;
 use medulla_jobs::JobAuthority;
 use medulla_jobs::JobAuthorityVerdict;
 use medulla_server_api::state::ServerState;

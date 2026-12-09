@@ -16,7 +16,6 @@ use {
     medulla_identity_core_types::identity::IdentityOp,
     medulla_identity_core_types::identity::IdentityRefusal,
     medulla_identity_core_types::identity::IdentityStamp,
-    medulla_identity_core_types::identity::IdentityStore,
     medulla_identity_core_types::identity::IdpOp,
     medulla_identity_core_types::identity::InitializeRequest,
     medulla_identity_core_types::identity::MfaOp,
@@ -26,6 +25,7 @@ use {
     medulla_identity_core_types::identity::SessionOp,
     medulla_identity_core_types::identity::TokenOp, medulla_identity_core_types::identity::UserOp,
     medulla_identity_core_types::identity::DEFAULT_PASSWORD_MIN_CHARS,
+    medulla_identity_core_types_store::store::IdentityStore,
 };
 
 use super::secrets;

@@ -15,7 +15,7 @@ use std::sync::{Arc, OnceLock, RwLock};
 
 use {
     medulla_identity_core_types::identity::IdentityActor,
-    medulla_identity_core_types::identity::IdentityStore,
+    medulla_identity_core_types_store::store::IdentityStore,
 };
 
 use super::authority_context::VerifiedRequestContext;

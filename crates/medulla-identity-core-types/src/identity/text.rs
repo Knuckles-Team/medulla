@@ -2,6 +2,15 @@
 
 use super::{IdentityRefusal, MIN_TOKEN_CHARS};
 use medulla_types_contract::contract::bounded_text_or;
+use sha2::{Digest, Sha256};
+
+/// A domain-separated SHA-256 hex digest.
+pub fn digest_hex(domain: &[u8], body: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(domain);
+    hasher.update(body.as_bytes());
+    hex::encode(hasher.finalize())
+}
 
 /// Longest username (after normalization).
 pub const MAX_USERNAME_BYTES: usize = 64;

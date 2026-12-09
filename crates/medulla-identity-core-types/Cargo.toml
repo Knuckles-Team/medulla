@@ -36,5 +36,4 @@ contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-ide
 test-support = ["medulla-types/test-support"]
 
 [dev-dependencies]
-rmp-serde = "1.3"
 medulla-types = { path = "../medulla-types", features = ["test-support"] }

@@ -331,7 +331,7 @@ none
 ## Production caller chain
 
 - Request admission: `crates/medulla-server-api-knob-config/src/oidc.rs` verifier to `crates/medulla-server-auth/src/auth.rs` to `dispatch_identity_and_access_methods` (`crates/medulla-server-router/src/dispatch/router/identity_access.rs:10`).
-- `Method::Identity` to `dispatch_identity_store_method` (`identity_access.rs:90`) to `IdentityStore` (`crates/medulla-identity-core-types/src/identity/store.rs`).
+- `Method::Identity` to `dispatch_identity_store_method` (`identity_access.rs:90`) to `IdentityStore` (`crates/medulla-identity-core-types-store/src/store.rs`).
 - `Method::RbacAdmin` to the arm at `identity_access.rs:305`, which gains the share and ownership apply calls.
 - `Method::Uql` and `Method::UnifiedQuery` to `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs`) to `run_unified_off_lock_with` (`crates/medulla-h-query-read/src/query/planning.rs`), which gains the tenant predicate and the visible-unit filter.
 - `Method::AgentAssemble` to `handle_agent_assemble` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:25`) to `assemble_for` (line 46), which gains `enforce_scope`.
@@ -341,7 +341,7 @@ none
 ### Machine wiring
 
 - `GovernedChangeMachine`: entry point served governed change methods → `GovernedStatus::apply` → `GovernedStatus::apply` in `crates/medulla-mutation-types-harness-metrics/src/governed_change.rs`, the one assign site → stored state field. Attach points: `governed_change.rs:472,512,549`. Wiring row: MEDULLA-IDENTITY-R720.1. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-IDENTITY-R720.1.
-- `UserStatusMachine`: entry point served identity methods → `transition_status` → `UserStatus::apply` in `crates/medulla-identity-core-types/src/identity/model.rs`, called only by `transition_status` in `crates/medulla-identity-core-types/src/identity/store/users.rs:259` → stored state field. Attach points: `store/users.rs` (`transition_status`), `store/auth.rs`, `store/provision.rs`; the mode-switch write in `store/modes.rs` is deleted. Wiring row: MEDULLA-IDENTITY-R721.1. Hot-path proof row: `no_write_bypasses_transition_status` of MEDULLA-IDENTITY-R721.1.
+- `UserStatusMachine`: entry point served identity methods → `transition_status` → `UserStatus::apply` in `crates/medulla-identity-core-types/src/identity/model.rs`, called only by `transition_status` in `crates/medulla-identity-core-types-store/src/store/users.rs:259` → stored state field. Attach points: `store/users.rs` (`transition_status`), `store/auth.rs`, `store/provision.rs`; the mode-switch write in `store/modes.rs` is deleted. Wiring row: MEDULLA-IDENTITY-R721.1. Hot-path proof row: `no_write_bypasses_transition_status` of MEDULLA-IDENTITY-R721.1.
 - `RbacElevationMachine`: entry point served elevation methods → `move_to` → `ElevationLedger::move_to` at `crates/medulla-identity-types/src/rbac_elevation/ledger.rs:133`, the one assign site (`:137`) → stored state field. Attach points: `rbac_elevation/ledger.rs:133,137`. Wiring row: MEDULLA-IDENTITY-R722.2. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-IDENTITY-R722.2.
 - `ApplicationAdmissionMachine`: entry point `AdmissionRunner` methods → `ApplicationAdmission::advance(event)` → `AdmissionStage::apply` in `crates/medulla-identity-types/src/application_admission_machine.rs` → the `stage` field of `crates/medulla-identity-types/src/platform_admission.rs`. Edges A01 to A05. Wiring and proof row: MEDULLA-IDENTITY-R724.1 (`no_writer_sets_stage_outside_apply`).
 

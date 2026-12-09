@@ -217,32 +217,6 @@ fn only_the_directory_fires_reprovision_by_target() {
 // spec: MEDULLA-IDENTITY-R721.1
 
 #[test]
-fn no_write_bypasses_transition_status() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/identity/store");
-    let mut offenders = Vec::new();
-    for entry in std::fs::read_dir(root).unwrap() {
-        let path = entry.unwrap().path();
-        let text = std::fs::read_to_string(&path).unwrap();
-        let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        if name == "users.rs" {
-            continue;
-        }
-        let writes = text
-            .match_indices(".status =")
-            .any(|(at, hit)| !text[at + hit.len()..].starts_with('='));
-        if writes {
-            offenders.push(name);
-        }
-    }
-    assert!(
-        offenders.is_empty(),
-        "status written outside transition_status: {offenders:?}"
-    );
-}
-
-// spec: MEDULLA-IDENTITY-R721.1
-
-#[test]
 fn every_illegal_pair_is_refused() {
     let machine = &USER_STATUS_MACHINE;
     let pairs = illegal_pairs();

@@ -2429,3 +2429,42 @@ def test_medulla_reasoner_datalog_split_is_within_budget() -> None:
     layers = (REPO / "pyproject.toml").read_text()
     assert '"crates/medulla-reasoner-datalog"' in workspace
     assert '"medulla-reasoner-datalog",' in layers
+
+
+# spec: MEDULLA-CONTRACT-R077.3
+def test_medulla_identity_core_types_store_split_is_within_budget() -> None:
+    """The identity store (IdentityStore, its transitions, projection, SQL relations,
+    policy-bundle binding) and the store tests moved to the store child crate.
+    ABOVE shape: the child depends on the origin; the origin's dependency set excludes
+    the child. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-identity-core-types-store"
+    origin = REPO / "crates" / "medulla-identity-core-types"
+    assert 0 < _rust_lines("medulla-identity-core-types-store") <= 14_500
+    assert 0 < _rust_lines("medulla-identity-core-types") <= 14_500
+    new_manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-identity-core-types" in new_manifest["dependencies"]
+    assert "medulla-identity-core-types-store" not in origin_manifest["dependencies"]
+    assert "medulla-identity-core-types-store" not in origin_manifest.get(
+        "dev-dependencies", {}
+    )
+    for rel in (
+        "store.rs",
+        "store",
+        "tests.rs",
+        "tests",
+        "projection.rs",
+        "relations.rs",
+    ):
+        assert (new / "src" / rel).exists(), rel
+    for rel in ("store.rs", "store"):
+        assert not (origin / "src" / "identity" / rel).exists(), rel
+    origin_identity = (origin / "src" / "identity.rs").read_text()
+    assert "pub mod store;" not in origin_identity
+    assert "pub use store::" not in origin_identity
+    for source in origin.rglob("*.rs"):
+        assert "identity_core_types_store" not in source.read_text(), source
+    workspace = (REPO / "Cargo.toml").read_text()
+    layers = (REPO / "pyproject.toml").read_text()
+    assert '"crates/medulla-identity-core-types-store"' in workspace
+    assert '"medulla-identity-core-types-store",' in layers

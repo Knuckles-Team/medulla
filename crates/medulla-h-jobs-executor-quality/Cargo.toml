@@ -50,6 +50,7 @@ medulla-stream = { path = "../medulla-stream" }
 medulla-tables = { path = "../medulla-tables", optional = true }
 medulla-types = { path = "../medulla-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-store = { path = "../medulla-identity-core-types-store" }
 medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-query-types = { path = "../medulla-query-types" }
@@ -138,6 +139,7 @@ medulla-raft = { path = "../medulla-raft", features = ["test-support"] }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-store = { path = "../medulla-identity-core-types-store" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-work-types = { path = "../medulla-work-types", features = ["test-support"] }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types", features = ["test-support"] }

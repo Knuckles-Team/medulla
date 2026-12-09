@@ -292,6 +292,7 @@ units = [
   "medulla-finance-types",
   "medulla-identity-core-types",
   "medulla-identity-core-types-relations",
+  "medulla-identity-core-types-store",
   "medulla-identity-types",
   "medulla-index-types",
   "medulla-ingestion-types",

@@ -11,7 +11,7 @@ This spec adds identity, scope and metadata types to the engine. Types marked ne
 
 ### Identity mode record
 
-- Fields: the existing `AuthMode { None, Local, External }`, `IdentityConfig { mode, epoch, issuer_kid_current, local_fallback }` and `ConfigOp::Transition { request: ModeTransition { expected_epoch, to, issuer_kid, local_fallback } }` (`MEDULLA-IDENTITY-R003.4`, `crates/medulla-identity-core-types/src/identity/store/modes.rs`).
+- Fields: the existing `AuthMode { None, Local, External }`, `IdentityConfig { mode, epoch, issuer_kid_current, local_fallback }` and `ConfigOp::Transition { request: ModeTransition { expected_epoch, to, issuer_kid, local_fallback } }` (`MEDULLA-IDENTITY-R003.4`, `crates/medulla-identity-core-types-store/src/store/modes.rs`).
 - Rule: a transition commits by compare-and-set on the epoch (`EpochConflict` on a mismatch); a transition to or from `None` refuses `MODE_TRANSITION_FORBIDDEN`; every session and envelope carries `mode_epoch`.
 
 ### Scope bound and run-scope policy node

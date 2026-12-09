@@ -278,7 +278,7 @@ mod tests {
         let first = projection(&dir, &alice, "SELECT id FROM orders");
         medulla_server_api_knob_config::identity_view::publish(
             dir.to_str(),
-            &medulla_identity_core_types::identity::IdentityStore::default(),
+            &medulla_identity_core_types_store::store::IdentityStore::default(),
         );
         let second = projection(&dir, &alice, "SELECT id FROM orders");
         assert!(!Arc::ptr_eq(&first._file, &second._file));

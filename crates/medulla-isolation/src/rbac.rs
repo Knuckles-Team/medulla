@@ -17,7 +17,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use medulla_identity_core_types::identity::IdentityStore;
+use medulla_identity_core_types_store::store::IdentityStore;
 use medulla_identity_types::rbac_elevation::ElevationLedger;
 use medulla_identity_types::resource_grant::ResourceGrantLedger;
 use medulla_mutation_types_harness_metrics::governed_change::GovernedLedger;

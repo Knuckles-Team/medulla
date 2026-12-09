@@ -5,6 +5,7 @@
 use super::*;
 use crate::sql_tables::test_persist_dir;
 use medulla_identity_core_types::identity::*;
+use medulla_identity_core_types_store::store::{ApplyContext, IdentityStore};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 const TENANT: &str = "tenant-identity-view";

@@ -30,6 +30,7 @@ medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-store = { path = "../medulla-identity-core-types-store" }
 medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
@@ -37,7 +38,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
-test-support = ["medulla-identity-core-types/test-support", "medulla-identity-types/test-support"]
+test-support = ["medulla-identity-core-types/test-support", "medulla-identity-core-types-store/test-support", "medulla-identity-types/test-support"]
 security = ["medulla-graph-core/security", "dep:redb", "dep:sha2", "dep:hmac", "dep:medulla-storage", "dep:medulla-transaction", "medulla-protocol-types/security", "medulla-types/security"]
 
 # MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
@@ -49,4 +50,5 @@ path = "tests/integration.rs"
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
+medulla-identity-core-types-store = { path = "../medulla-identity-core-types-store", features = ["test-support"] }
 medulla-identity-types = { path = "../medulla-identity-types", features = ["test-support"] }

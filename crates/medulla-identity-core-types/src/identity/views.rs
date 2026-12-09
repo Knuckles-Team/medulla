@@ -112,7 +112,7 @@ pub struct SessionView {
 /// The handle a session listing shows: the first characters of a re-hash of the session hash.
 /// It names a session for revocation and grants nothing.
 pub fn session_handle(session_hash: &str) -> String {
-    let handle = super::store::digest_hex(b"eg/identity-session-handle/v1\0", session_hash);
+    let handle = super::text::digest_hex(b"eg/identity-session-handle/v1\0", session_hash);
     handle[..super::credentials::SESSION_HANDLE_CHARS].to_string()
 }
 

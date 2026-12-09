@@ -5760,6 +5760,7 @@ dependencies = [
  "medulla-h-txn",
  "medulla-identity-core-types",
  "medulla-identity-core-types-relations",
+ "medulla-identity-core-types-store",
  "medulla-identity-types",
  "medulla-image",
  "medulla-index-types",
@@ -7884,6 +7885,7 @@ dependencies = [
  "medulla-graph-core",
  "medulla-identity-core-types",
  "medulla-identity-core-types-relations",
+ "medulla-identity-core-types-store",
  "medulla-identity-types",
  "medulla-ingestion-types",
  "medulla-isolation",
@@ -8403,7 +8405,6 @@ dependencies = [
  "medulla-types",
  "medulla-types-contract",
  "medulla-workspace-hack",
- "rmp-serde",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -8421,6 +8422,20 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "medulla-identity-core-types-store"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "medulla-identity-core-types",
+ "medulla-identity-core-types-relations",
+ "medulla-workspace-hack",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -8501,6 +8516,7 @@ dependencies = [
  "medulla-graph-core",
  "medulla-identity-core-types",
  "medulla-identity-core-types-relations",
+ "medulla-identity-core-types-store",
  "medulla-identity-types",
  "medulla-mutation-types",
  "medulla-mutation-types-harness-metrics",
@@ -10314,6 +10330,7 @@ dependencies = [
  "medulla-graphql",
  "medulla-identity-core-types",
  "medulla-identity-core-types-relations",
+ "medulla-identity-core-types-store",
  "medulla-identity-types",
  "medulla-index-types",
  "medulla-isolation",
@@ -10388,6 +10405,7 @@ dependencies = [
  "medulla-graph-core",
  "medulla-graphql",
  "medulla-identity-core-types",
+ "medulla-identity-core-types-store",
  "medulla-index-types",
  "medulla-isolation",
  "medulla-kernel",
@@ -10734,6 +10752,7 @@ dependencies = [
  "medulla-decision-statistical-types",
  "medulla-identity-core-types",
  "medulla-identity-core-types-relations",
+ "medulla-identity-core-types-store",
  "medulla-identity-types",
  "medulla-isolation",
  "medulla-kernel",
@@ -11028,6 +11047,7 @@ dependencies = [
  "medulla-h-txn",
  "medulla-identity-core-types",
  "medulla-identity-core-types-relations",
+ "medulla-identity-core-types-store",
  "medulla-identity-types",
  "medulla-isolation",
  "medulla-kernel",
@@ -11232,6 +11252,7 @@ dependencies = [
  "medulla-h-sparql",
  "medulla-h-txn",
  "medulla-identity-core-types",
+ "medulla-identity-core-types-store",
  "medulla-index-types",
  "medulla-ingestion-types",
  "medulla-isolation",
