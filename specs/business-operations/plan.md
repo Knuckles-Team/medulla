@@ -31,7 +31,7 @@ One ontology file, `crates/medulla-core/ontology/business_ops-v1.ttl`, and its s
 - `crates/medulla-core/ontology/business_ops-v1.ttl` and `business_ops-v1.shapes.ttl` (new).
 - `crates/medulla-numeric-business/src/business/` with `rule_spec.rs`, `recurrence.rs`, `threshold.rs`, `reconcile.rs`, `reorder.rs`, `phrase_policy.rs` (new).
 - `crates/medulla-numeric-business/src/business/registry.rs` (`RuleInputs`, `RuleResult`, `evaluate_rule`: one match arm per kind).
-- `crates/medulla-query-types/src/rule_expr.rs`, `crates/medulla-uql/src/parser/evaluate.rs` and `crates/medulla-exec/src/exec/evaluate_rule.rs` (the `EVALUATE RULE` stage).
+- `crates/medulla-query-types/src/rule_expr.rs`, `crates/medulla-uql/src/parser/evaluate.rs` and `crates/medulla-exec-incremental/src/exec/evaluate_rule.rs` (the `EVALUATE RULE` stage).
 - `crates/medulla-source-types/src/business_digest.rs` (the three digest stored queries).
 - Tests as named in `test-spec.md`.
 
@@ -75,7 +75,7 @@ Design answers:
 
 ### Live wiring
 
-Entry: `Method::Uql` → `dispatch_query_family` → `handle_uql` → `medulla_exec::exec::apply` → `evaluate_rule::apply` (`crates/medulla-exec/src/exec/evaluate_rule.rs`) → `crates/medulla-numeric-business/src/business/registry.rs::evaluate_rule` → one file per kind in `crates/medulla-numeric-business/src/business/`. The natural-language path compiles to the same UQL. Medulla adds no second route.
+Entry: `Method::Uql` → `dispatch_query_family` → `handle_uql` → `medulla_exec::exec::apply` → `evaluate_rule::apply` (`crates/medulla-exec-incremental/src/exec/evaluate_rule.rs`) → `crates/medulla-numeric-business/src/business/registry.rs::evaluate_rule` → one file per kind in `crates/medulla-numeric-business/src/business/`. The natural-language path compiles to the same UQL. Medulla adds no second route.
 
 ### Decisions
 

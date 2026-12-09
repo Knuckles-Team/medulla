@@ -322,7 +322,7 @@ New ranking components cannot reinterpret uncalibrated continuation, progress te
 Existing code: `crates/medulla-index-types/src/embedding.rs:47` defines EmbeddingSpaceRef.
 `crates/medulla-exec/src/exec.rs:278` defines the text-only TextEmbedder.
 `crates/medulla-h-query-read/src/query/planning.rs:11` currently binds only an optional deterministic hash embedder.
-`crates/medulla-exec/src/exec/vector_rank.rs:65` and `crates/medulla-exec/src/exec/vector_rank.rs:97` rank authorized candidate vectors.
+`crates/medulla-exec-incremental/src/exec/vector_rank.rs:65` and `crates/medulla-exec-incremental/src/exec/vector_rank.rs:97` rank authorized candidate vectors.
 Reachable today: no, for the complete four-modality contract.
 The generic rank path is reachable; the hash embedder proves no semantic or cross-modal quality.
 
@@ -346,9 +346,9 @@ Acceptance must cover four same-modality and twelve cross-modality pairs with re
 
 #### R040.1 and R039.3: declared hard constraints
 
-Existing code: `crates/medulla-query-types/src/wire_query_core.rs:27` defines Pred; `crates/medulla-exec/src/algebra.rs:21` re-exports it.
+Existing code: `crates/medulla-query-types/src/wire_query_core.rs:27` defines Pred; `crates/medulla-exec-incremental/src/algebra.rs:21` re-exports it.
 `crates/medulla-exec/src/exec.rs:536` invokes optimization and execution.
-`crates/medulla-exec/src/exec/vector_rank.rs:97` accepts a constrained candidate set.
+`crates/medulla-exec-incremental/src/exec/vector_rank.rs:97` accepts a constrained candidate set.
 Reachable today: no, for compilation of the declared entity/relationship contract.
 Generic predicates and filtered ranking exist.
 
@@ -471,7 +471,7 @@ Reject a second binding registry and recommendations based only on global query 
 
 Existing code: `crates/medulla-exec/src/exec.rs:84` defines PlanCtx.
 `crates/medulla-exec/src/exec.rs:848` implements fuse_rrf over ranked branches.
-`crates/medulla-exec/src/exec/vector_rank.rs:65` performs vector scoring.
+`crates/medulla-exec-incremental/src/exec/vector_rank.rs:65` performs vector scoring.
 EmbeddingSpaceRef at `crates/medulla-index-types/src/embedding.rs:47` already defines coordinate identity.
 Reachable today: no, for topic-backend ranking fusion.
 Search terms included topic backend, topic centroid and aggregate embedding.
@@ -967,7 +967,7 @@ R709 adds the GeoSPARQL function set over `crates/medulla-geo`.
 
 ### One plan and one RowSet algebra (R720, R721)
 
-`crates/medulla-exec/src/rowset.rs` defines `RowSet`, the one currency between plan operators. `crates/medulla-modality/src/rowset.rs` defines `RowSetShape` for each modality. The UQL grammar already holds the `CONFIDENCE`, `BELIEF AS OF`, `CONTRADICTS` and `EVIDENCE FOR` stages. R720 adds the `DECAY` and `CLUSTER BY EMBEDDING` stages and the epistemic row fields. `CLUSTER BY EMBEDDING` reuses `crates/medulla-mining/src/mining/cluster.rs`. R721 binds every modality to the contract, the planner and the redb store registry.
+`crates/medulla-exec-incremental/src/rowset.rs` defines `RowSet`, the one currency between plan operators. `crates/medulla-modality/src/rowset.rs` defines `RowSetShape` for each modality. The UQL grammar already holds the `CONFIDENCE`, `BELIEF AS OF`, `CONTRADICTS` and `EVIDENCE FOR` stages. R720 adds the `DECAY` and `CLUSTER BY EMBEDDING` stages and the epistemic row fields. `CLUSTER BY EMBEDDING` reuses `crates/medulla-mining/src/mining/cluster.rs`. R721 binds every modality to the contract, the planner and the redb store registry.
 
 ### MEDULLA-FEDERATED-QUERY-R040.5 — low-storage ANN integration plan
 
@@ -1278,7 +1278,7 @@ Code shapes: new logic goes into the new files listed in Project Structure. No f
 ## Production caller chain
 
 - Query text: served `Uql` → `dispatch_query_family` (`crates/medulla-h-query/src/query/dispatch.rs:66`) → `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`) → `run_statement` (`crates/medulla-plan-uql/src/uql/serve.rs:50`) → `Op` dispatch (`crates/medulla-exec/src/exec/dispatch.rs`).
-- Foreign read: `Op` `FOREIGN` → `foreign_scan` dispatch (`crates/medulla-exec/src/exec/dispatch.rs:364`) → `ForeignExec::foreign_scan` (`crates/medulla-exec/src/exec/foreign.rs:33`) → source adapters of `crates/medulla-federation`.
+- Foreign read: `Op` `FOREIGN` → `foreign_scan` dispatch (`crates/medulla-exec/src/exec/dispatch.rs:364`) → `ForeignExec::foreign_scan` (`crates/medulla-exec-incremental/src/exec/foreign.rs:33`) → source adapters of `crates/medulla-federation`.
 - Retrieval round: `Method::RetrievalRound` → `dispatch_sql_query` (`crates/medulla-h-query/src/query/dispatch.rs:127`) → `handle_retrieval_round` (new) → `run_round` (new, `crates/medulla-plan/src/retrieval_round.rs`).
 - New served methods (`ArgumentMap*`, `LiveArtifact*`, `SynthesizeSearchTask`, `ContextCompile`): `dispatch_request_method` (`crates/medulla-server-router/src/dispatch/router.rs:194`) → `dispatch_query_family` → new arm → handler in `crates/medulla-h-query/src/query/`.
 - SPARQL update: `Method::ApplyMutation` with event type `SPARQL_HTTP_UPDATE_EVENT` → `dispatch_sparql_http_update` (`router.rs:102`) → `coordinated_sparql_http_update` (`crates/medulla-server-graph/src/dispatch/sparql_update.rs:806`). There is no `Method::SparqlUpdate`.

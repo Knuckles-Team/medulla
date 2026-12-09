@@ -424,7 +424,7 @@ RLS context so a filtered result cannot cross an authority boundary.
   memory. Now: `medulla_core::registry::GraphMaterializer::materialize_page` (a seam that
   already existed, unit-tested in isolation, but was never called by the facade/
   server) is wired end to end:
-  - **`MEDULLA_LAZY_OPEN_PAGE_SIZE`** (`crates/medulla-persistence/src/cold_offload.rs::lazy_open_page_size`)
+  - **`MEDULLA_LAZY_OPEN_PAGE_SIZE`** (`crates/medulla-persistence-object-store-backend/src/cold_offload.rs::lazy_open_page_size`)
     — a positive value switches `cold_offload::lazy_open` from a full rehydrate to a
     source-bounded paged load. The unset production default is **4096** records;
     development retains **0**. Incomplete graphs are intentionally not queryable:
@@ -435,7 +435,7 @@ RLS context so a filtered result cannot cross an authority boundary.
     SOURCE-bounded scan — `redb_store::read_graph_dump_page` skips/takes a bounded
     window of the per-graph `nodes`/`edges` table range directly, never collecting
     the whole graph's rows into memory first. `BackendGraphMaterializer::materialize_page`
-    (`crates/medulla-persistence/src/read_through.rs`) routes to it.
+    (`crates/medulla-persistence-object-store-backend/src/read_through.rs`) routes to it.
   - **Lifecycle correctness:** every catalog entry has an immutable incarnation id
     and cancellation token. Create/delete/evict/open serialize on the graph's
     lifecycle lock. Durable pages carry the source incarnation and version captured
