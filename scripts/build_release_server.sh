@@ -8,6 +8,28 @@
 # against the same glibc baseline as the extension modules. On macOS and Windows
 # it runs natively. A binary already present in dist-server-bin/ is reused, so
 # the reproduction pass of a dispatch builds the server once.
+
+# cargo reads CARGO_ENCODED_RUSTFLAGS INSTEAD OF RUSTFLAGS, and every release
+# job sets the encoded variable before this script runs: the identity-neutral
+# path remaps of configure_rust_path_remap.py go there first, and the linker
+# selectors (configure_arm64_linker.sh, configure_macos_linker.sh) append
+# their -Clink-arg flags there too. A plain RUSTFLAGS append from this script
+# would be silently dropped by cargo. EVIDENCED (MEDULLA-CONTRACT-R066.3):
+# dispatch run 48157884012 linked the aarch64 server with NEEDED libduckdb.so
+# and no RUNPATH at all -- the same build's failing rustc invocation carried
+# the remap flags and no link-arg -- and the packaged server then exited 127
+# in the wheel smoke test because it could not resolve the library shipping
+# beside it. Append to whichever variable cargo reads, one \x1f-separated
+# rustc argument at a time, exactly like the linker selectors do.
+medulla_append_rustc_link_arg() {
+    local flag="$1"
+    if [ -n "${CARGO_ENCODED_RUSTFLAGS:-}" ]; then
+        export CARGO_ENCODED_RUSTFLAGS="${CARGO_ENCODED_RUSTFLAGS}"$'\x1f'"${flag}"
+    else
+        export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }${flag}"
+    fi
+}
+
 medulla_build_release_server() {
     local target exe lib target_dir out=dist-server-bin
     target="${MEDULLA_WHEEL_TARGET:-$(rustc -vV | sed -n 's/^host: //p')}"
@@ -38,7 +60,7 @@ medulla_build_release_server() {
         # The GNU build-id is the identity the symbol file keeps (MEDULLA-CONTRACT-R060.1).
         case "$target" in
             *-unknown-linux-*)
-                export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,--build-id=sha1"
+                medulla_append_rustc_link_arg "-Clink-arg=-Wl,--build-id=sha1"
                 ;;
         esac
         # The embedded analytical database links a prebuilt, checksum-pinned library
@@ -48,8 +70,8 @@ medulla_build_release_server() {
         export DUCKDB_LIB_DIR="$duckdb_dir" DUCKDB_INCLUDE_DIR="$duckdb_dir"
         unset DUCKDB_STATIC DUCKDB_DOWNLOAD_LIB
         case "$target" in
-            *-unknown-linux-*) export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-rpath,\$ORIGIN" ;;
-            *-apple-darwin) export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-rpath,@loader_path" ;;
+            *-unknown-linux-*) medulla_append_rustc_link_arg "-Clink-arg=-Wl,-rpath,\$ORIGIN" ;;
+            *-apple-darwin) medulla_append_rustc_link_arg "-Clink-arg=-Wl,-rpath,@loader_path" ;;
         esac
         cargo build --locked --profile release-server --features full,ast-extended,source-duckdb,dataframe \
             --bin medulla-server --target "$target"
