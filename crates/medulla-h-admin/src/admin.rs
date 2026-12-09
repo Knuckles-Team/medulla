@@ -1,4 +1,3 @@
-#[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod cluster;
 #[cfg(all(test, feature = "redb", feature = "blob"))]
@@ -13,7 +12,6 @@ mod workflow_registry_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod connector_pack;
 
-#[cfg(feature = "redb")]
 pub use cluster::try_handle;
 pub use connector_pack::handle_connector_pack;
 pub use connector_pack::release_approval::activate_held_release;

@@ -1213,9 +1213,17 @@ fn state_for(
         .and_then(|member| member.state.clone())
         .expect("requested cluster member is running");
     // The cluster fixture builds its state below the server crate: carry the dispatch seam the
-    // replicated apply path re-enters through.
+    // replicated apply path re-enters through — the boot composition minus the downtime bodies.
+    // The downtime bodies spawn the planner-champion restore, which takes the shared write lock
+    // to lazily open the durable Agent Library at boot. This file seeds that same library
+    // out-of-band (seed_restart_delegate_entry), and a second handle on the same redb file
+    // fails with "Database already open. Cannot acquire lock." under the exclusive per-file
+    // lock — a spawned writer racing the fixture is exactly what the out-of-band seed must
+    // not have. No test in this file exercises a downtime body.
     if let Ok(guard) = state.try_read() {
-        medulla_server::seams_install::install_seams(&guard, &state);
+        medulla_server::seams_install::install_state_seams(&guard);
+        medulla_server::seams_install::install_freshness_search_port(&guard);
+        medulla_server::seams_install::install_walkthrough_seam(&guard, &state);
     }
     state
 }

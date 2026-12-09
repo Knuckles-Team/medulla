@@ -71,7 +71,19 @@ async fn installed_readers_confirm_a_current_revision_and_refuse_another_tenant(
     let artifact_ref = format!("cas:sha256:{}", committed.digest);
 
     let shared = Arc::new(RwLock::new(state));
-    medulla_server::seams_install::install_seams_on(&shared).await;
+    // The boot seam composition minus the downtime bodies. `install_seams`'
+    // downtime bodies spawn the planner-champion restore, which takes the
+    // shared write lock to lazily open the Agent Library at boot. These
+    // readers answer fail-closed — a read whose lock is not acquirable reads
+    // as absent, the contract MEDULLA-ORCH-VOCAB-R013.7.5 specs — so a
+    // spawned background writer would race the single-shot checks below and
+    // flip them false under load. No downtime body is under test here.
+    {
+        let guard = shared.read().await;
+        medulla_server::seams_install::install_state_seams(&guard);
+        medulla_server::seams_install::install_freshness_search_port(&guard);
+        medulla_server::seams_install::install_walkthrough_seam(&guard, &shared);
+    }
     let readers = shared
         .read()
         .await
