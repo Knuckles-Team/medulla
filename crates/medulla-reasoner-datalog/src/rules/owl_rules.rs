@@ -2,7 +2,7 @@
 
 use super::syntax::{iri, OWL_SAME_AS};
 use super::{Atom, RTerm, Rule};
-use crate::owl::Ontology;
+use medulla_reasoner::owl::Ontology;
 
 // ── Built-in OWL 2 RL rules derived from a parsed Ontology ────────────────────
 
@@ -39,7 +39,7 @@ fn var(name: &str) -> RTerm {
 
 /// Named subClassOf (single + conjunctive LHS, named RHS): B(x) [^ …] -> C(x).
 fn push_subclass_rules(ont: &Ontology, rules: &mut Vec<Rule>, n: &mut usize) {
-    use crate::owl::Concept;
+    use medulla_reasoner::owl::Concept;
     for g in &ont.gcis {
         let rhs = match &g.rhs {
             Concept::Named(c) => c.clone(),

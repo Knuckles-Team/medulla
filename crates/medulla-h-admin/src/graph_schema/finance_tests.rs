@@ -118,7 +118,8 @@ fn every_finance_class_is_mapped_and_nothing_external_is_imported() {
 fn listing_signal_and_flip_wiring_entails_their_types() {
     let triples = wired_with_fixture(WIRED_MODULES, FIXTURE);
     let ontology = medulla_reasoner::owl::parse_ontology(&triples);
-    let result = medulla_reasoner::rules::reason_triples(&triples, &ontology, &Default::default());
+    let result =
+        medulla_reasoner_datalog::rules::reason_triples(&triples, &ontology, &Default::default());
     let holds =
         |class: &str, individual: &str| result.holds(&kg(class), &[ex(individual).as_str()]);
     assert!(holds("Listing", "btcusdt"));

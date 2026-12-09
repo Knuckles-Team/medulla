@@ -60,6 +60,7 @@ medulla-isolation = { path = "../medulla-isolation", features = ["security"] }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-mining = { path = "../medulla-mining" }
 medulla-reasoner = { path = "../medulla-reasoner" }
+medulla-reasoner-datalog = { path = "../medulla-reasoner-datalog" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-decision-stats-records = { path = "../medulla-decision-stats-records", features = ["decision"] }
@@ -101,7 +102,7 @@ owl = ["dep:medulla-rdf", "medulla-rdf/owl", "medulla-reasoner/owl", "sparql", "
 query = ["dep:medulla-plan", "medulla-plan/query", "dep:medulla-tsdb", "medulla-tsdb?/arrow-seg", "redb", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-cdc/query", "medulla-server-mutation/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-h-graph-gateway-graph-ops/query"]
 raft = ["redb", "medulla-kernel/raft", "medulla-server-api/raft", "medulla-server-auth/raft", "medulla-server-mutation/raft", "server"]
 rdf = ["dep:medulla-rdf", "medulla-virtual-graph/rdf", "medulla-rdf/rdf", "medulla-reasoner/rdf", "medulla-kernel/rdf", "medulla-persistence-records/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-server-mutation/rdf", "medulla-types/rdf", "server", "medulla-h-graph-gateway-graph-ops/rdf"]
-reasoning = ["medulla-reasoner/reasoning", "medulla-compute-assemble/reasoning", "medulla-kernel/reasoning", "medulla-server-api/reasoning", "medulla-server-cdc/reasoning", "medulla-server-mutation/reasoning", "medulla-h-graph-gateway-graph-ops/reasoning"]
+reasoning = ["medulla-reasoner/reasoning", "medulla-reasoner-datalog/reasoning", "medulla-compute-assemble/reasoning", "medulla-kernel/reasoning", "medulla-server-api/reasoning", "medulla-server-cdc/reasoning", "medulla-server-mutation/reasoning", "medulla-h-graph-gateway-graph-ops/reasoning"]
 redb = ["medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-server-api/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-h-graph-gateway-graph-ops/redb"]
 security = ["redb", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-cdc/security", "medulla-server-ops/security", "medulla-types/security", "medulla-h-graph-gateway-graph-ops/security"]
 shacl = ["rdf", "dep:medulla-shacl", "medulla-kernel/shacl", "medulla-server-api/shacl", "medulla-server-cdc/shacl", "medulla-server-mutation/shacl", "medulla-server-ops/shacl", "owl", "owl-dl", "server", "sparql", "medulla-h-graph-gateway-graph-ops/shacl"]

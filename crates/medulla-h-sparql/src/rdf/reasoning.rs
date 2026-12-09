@@ -20,7 +20,7 @@ use medulla_server_auth::access::check_graph_access;
 /// Run a parameterised custom-rule reasoning request over the request's graph view
 /// (CONCEPT:MEDULLA-KG.ontology.medulla-runtime-swrl-datalog / MEDULLA-023). Read-only: it reasons over an off-lock snapshot (its
 /// folded TBox axioms + asserted facts) plus any inline `ontology_ttl` and the user
-/// `rules`, then returns the inferred facts as a `Raw` [`medulla_reasoner::rules::RuleReasonResponse`].
+/// `rules`, then returns the inferred facts as a `Raw` [`medulla_reasoner_datalog::rules::RuleReasonResponse`].
 /// The snapshot is RLS-filtered to the caller's visible rows BEFORE reasoning, so the
 /// inference cannot surface a forbidden fact.
 #[cfg(feature = "rdf")]
@@ -92,7 +92,7 @@ pub(super) async fn handle_run_rules(request: RunRulesRequest<'_>) -> Response {
     };
     #[cfg(not(feature = "security"))]
     let snap = Arc::new(core.analysis_snapshot());
-    let req = medulla_reasoner::rules::RuleReasonRequest {
+    let req = medulla_reasoner_datalog::rules::RuleReasonRequest {
         ontology_ttl,
         rules,
         query_predicate,
@@ -109,7 +109,7 @@ pub(super) async fn handle_run_rules(request: RunRulesRequest<'_>) -> Response {
         complete = tracing::field::Empty,
     );
     match compute_off_lock(req_id, move || {
-        medulla_reasoner::rules::run_rule_reasoning_on_view(&snap, &req)
+        medulla_reasoner_datalog::rules::run_rule_reasoning_on_view(&snap, &req)
     })
     .await
     {

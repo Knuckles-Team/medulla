@@ -650,7 +650,7 @@ Each line binds one row to its proving test. A test marked planned does not exis
 - `MEDULLA-TYPED-PACKS-R045.5`: `crates/medulla-h-admin-schema/src/admin/connector_pack/import/facts.rs::tests::mcp_hint_read_only_is_unproven` (existing)
 - `MEDULLA-TYPED-PACKS-R045.6`: `crates/medulla-h-decide-base/src/decide/stat_tool_subset.rs::request_body` (existing); `crates/medulla-h-decide-served-tests/src/decide/stat_tests/tool_subset_tests.rs::missing_schema_tokens_abstains` (existing)
 - `MEDULLA-TYPED-PACKS-R045.7`: `crates/medulla-server-served-tests/src/split_tests/medulla_h_decide_harness_config_tests.rs::mcp_hint_read_only_premise_is_unproven`
-- `MEDULLA-TYPED-PACKS-R045.7`: `crates/medulla-reasoner/src/rules/capability/tests.rs::a_read_only_claim_is_certified_only_by_a_trusted_declarer`
+- `MEDULLA-TYPED-PACKS-R045.7`: `crates/medulla-reasoner-datalog/src/rules/capability/tests.rs::a_read_only_claim_is_certified_only_by_a_trusted_declarer`
 - `MEDULLA-TYPED-PACKS-R045.8`: `tests/test_connector_pack_client.py::test_harness_tool_facts_bind_the_annotation_digest_like_rust` (existing)
 - `MEDULLA-TYPED-PACKS-R045.9`: `crates/medulla-server-served-tests/src/split_tests/medulla_h_decide_harness_config_pack_tests.rs::two_tool_pack_subset_respects_budget`
 - `MEDULLA-TYPED-PACKS-R046`: `crates/medulla-h-admin-schema/src/admin/connector_pack/import/annotations.rs::tests::cost_latency_and_model_facts_are_bounded` (existing)

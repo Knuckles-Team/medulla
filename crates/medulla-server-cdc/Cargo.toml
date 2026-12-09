@@ -38,6 +38,7 @@ medulla-query-cache = { path = "../medulla-query-cache" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-reasoner = { path = "../medulla-reasoner" }
+medulla-reasoner-datalog = { path = "../medulla-reasoner-datalog" }
 
 medulla-capabilities = { path = "../medulla-capabilities" }
 medulla-epistemic = { path = "../medulla-epistemic", optional = true }
@@ -64,7 +65,7 @@ modality-serving = ["security", "streaming", "dep:medulla-modality", "medulla-se
 owl = ["dep:medulla-rdf", "medulla-server-api/owl", "medulla-exec/owl", "medulla-plan?/owl", "medulla-protocol-types/owl", "medulla-rdf?/owl", "medulla-reasoner/owl", "medulla-types/owl", "medulla-query-types/owl"]
 query = ["dep:medulla-tsdb", "dep:medulla-plan", "medulla-server-api/query", "medulla-exec/query", "medulla-kernel/query", "medulla-plan?/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-types/query", "medulla-query-types/query"]
 rdf = ["medulla-protocol-types/rdf"]
-reasoning = ["medulla-server-api/reasoning", "medulla-kernel/reasoning", "medulla-reasoner/reasoning"]
+reasoning = ["medulla-server-api/reasoning", "medulla-kernel/reasoning", "medulla-reasoner/reasoning", "medulla-reasoner-datalog/reasoning"]
 result-cache = ["medulla-server-api/result-cache", "medulla-core/result-cache", "medulla-graph-core/result-cache", "medulla-kernel/result-cache", "medulla-query-cache/result-cache"]
 security = ["medulla-server-api/security", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-types/security"]
 shacl = ["dep:medulla-shacl", "medulla-server-api/shacl", "medulla-kernel/shacl", "owl"]

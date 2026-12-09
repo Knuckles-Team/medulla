@@ -64,7 +64,7 @@ mod imp {
             &components,
             &policy(),
             &medulla_reasoner::owl::Ontology::default(),
-            &medulla_reasoner::rules::RuleSet::default(),
+            &medulla_reasoner_datalog::rules::RuleSet::default(),
         );
         let by_component = derived
             .components

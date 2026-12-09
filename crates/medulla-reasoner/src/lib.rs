@@ -25,21 +25,6 @@ pub mod owl;
 #[cfg(feature = "owl")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod owl_wire;
-#[cfg(feature = "reasoning")]
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod reasoning;
-#[cfg(feature = "reasoning")]
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod reasoning_closure;
-/// MEDULLA-021 — user-defined custom rules + instance-level (ABox) OWL 2 RL / Datalog
-/// reasoning with `owl:sameAs` equality, run in one confidence-propagating
-/// forward-chaining fixpoint. The second Stardog-parity gap (custom rules) plus the
-/// instance side of the broader OWL-2 axioms (`owl.rs` covers the TBox/concept side).
-/// [`rules::run_rule_reasoning`] / [`rules::run_rule_reasoning_on_view`] are the
-/// server-op-ready entry points (a `RunRules` op is a thin pass-through). Behind `owl`.
-#[cfg(feature = "owl")]
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod rules;
 /// W5 — the OWL-DL **tableau** reasoner (CONCEPT:MEDULLA-KG.ontology.concept-2). A pure-Rust description-logic
 /// tableau (ALCQO + role hierarchy) that DECIDES the constructs the monotone EL⁺/RL
 /// [`owl`] path cannot: full cardinality restrictions (`≥n`/`≤n`, qualified),

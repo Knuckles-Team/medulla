@@ -6,7 +6,7 @@ use super::builtins::{eval_builtin, swrl_builtin_name};
 use super::proof::{FactKey, Justification};
 use super::syntax::{is_same_as, pred_matches};
 use super::{Atom, RTerm, Rule, RuleSet};
-use crate::owl::Ontology;
+use medulla_reasoner::owl::Ontology;
 
 // ── The fact base + forward-chaining engine ──────────────────────────────────
 

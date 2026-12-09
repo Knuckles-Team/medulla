@@ -96,10 +96,10 @@ fn fixture_triples() -> Vec<Triple> {
 
 /// OWL 2 RL materialization (subclass, sub-property, domain/range, inverse, chains) of
 /// the wired modules plus the fixture.
-fn materialized() -> medulla_reasoner::rules::RuleReasonResult {
+fn materialized() -> medulla_reasoner_datalog::rules::RuleReasonResult {
     let triples = fixture_triples();
     let ontology = medulla_reasoner::owl::parse_ontology(&triples);
-    medulla_reasoner::rules::reason_triples(&triples, &ontology, &Default::default())
+    medulla_reasoner_datalog::rules::reason_triples(&triples, &ontology, &Default::default())
 }
 
 // spec: MEDULLA-TYPED-PACKS-R073

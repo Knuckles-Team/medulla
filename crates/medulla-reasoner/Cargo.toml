@@ -30,7 +30,6 @@ medulla-semantic-index = { path = "../medulla-semantic-index" }
 rand = "0.8"
 tracing = "0.1"
 rand_chacha = "0.3"
-cudarc = { version = "0.17", optional = true, default-features = false, features = ["driver", "nvrtc", "dynamic-loading", "cuda-12060"] }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [[bench]]
@@ -43,13 +42,8 @@ name = "tableau_latency"
 harness = false
 required-features = ["owl-dl"]
 
-[[bench]]
-name = "rule_fixpoint"
-harness = false
-required-features = ["owl"]
-
 [features]
-gpu-cuda = ["dep:cudarc", "reasoning"]
+gpu-cuda = ["reasoning"]
 reasoning = []
 contract = ["owl", "dep:medulla-modality", "medulla-rdf/contract", "medulla-core/contract", "medulla-graph-core/contract"]
 owl = ["rdf", "medulla-rdf/owl", "medulla-types/owl", "medulla-query-types/owl"]
@@ -62,7 +56,3 @@ criterion = { version = "0.8", default-features = false }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-query-types = { path = "../medulla-query-types", features = ["test-support"] }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
-
-# Test-only opt-in cfg (not a feature, so `--all-features` never turns it on).
-[lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(medulla_gpu_device_tests)"] }

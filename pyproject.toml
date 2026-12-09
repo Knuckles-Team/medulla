@@ -428,6 +428,7 @@ units = [
   "medulla-quantum-workloads",
   "medulla-rdf",
   "medulla-reasoner",
+  "medulla-reasoner-datalog",
   "medulla-resource-store",
   "medulla-retrieval",
   "medulla-shacl",

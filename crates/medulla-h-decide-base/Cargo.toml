@@ -51,6 +51,7 @@ medulla-isolation = { path = "../medulla-isolation" }
 medulla-server-mutation = { path = "../medulla-server-mutation" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-reasoner = { path = "../medulla-reasoner" }
+medulla-reasoner-datalog = { path = "../medulla-reasoner-datalog" }
 medulla-decision-policy = { path = "../medulla-decision-policy" }
 medulla-finance = { path = "../medulla-finance" }
 medulla-decision-stats = { path = "../medulla-decision-stats" }
@@ -80,7 +81,7 @@ blob = ["redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medul
 decide = ["raft", "medulla-decision-stats/decision", "medulla-decision-stats-records/decision", "dep:medulla-ann", "medulla-ann?/drift", "solve", "redb", "medulla-compute-assemble/decide", "medulla-persistence-records/decide", "medulla-server-api/decide", "medulla-server-ops/decide", "epistemic", "numeric", "owl", "owl-dl", "query", "rdf", "server", "shacl", "sparql", "statechart"]
 epistemic = ["query", "medulla-exec/epistemic", "medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-server-api/epistemic", "medulla-server-auth/epistemic", "medulla-server-ops/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic"]
 finance = ["medulla-compute-assemble/finance", "medulla-protocol-types/finance", "medulla-types/finance"]
-owl = ["dep:medulla-rdf", "medulla-rdf/owl", "medulla-reasoner/owl", "medulla-exec/owl", "medulla-protocol-types/owl", "medulla-server-api/owl", "medulla-server-ops/owl", "medulla-types/owl", "medulla-query-types/owl", "rdf", "server", "sparql"]
+owl = ["dep:medulla-rdf", "medulla-rdf/owl", "medulla-reasoner/owl", "medulla-reasoner-datalog/owl", "medulla-exec/owl", "medulla-protocol-types/owl", "medulla-server-api/owl", "medulla-server-ops/owl", "medulla-types/owl", "medulla-query-types/owl", "rdf", "server", "sparql"]
 query = ["redb", "medulla-exec/query", "medulla-decision-policy-types/query", "medulla-decision-program-types/query", "medulla-decision-statistical-types/query", "medulla-decision-types/query", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query"]
 raft = ["redb", "medulla-exec/raft", "medulla-kernel/raft", "medulla-server-api/raft", "medulla-server-auth/raft", "server"]
 redb = ["medulla-server-mutation/redb", "medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-server-ops/redb"]
@@ -102,7 +103,7 @@ nl-query = ["medulla-server-api/nl-query", "medulla-server-blob/nl-query", "quer
 tsdb = ["medulla-exec/timeseries", "medulla-server-api/tsdb", "medulla-server-ops/tsdb", "redb", "server"]
 wasm-udf = ["medulla-exec/wasm-udf", "medulla-protocol-types/wasm-udf", "medulla-server-api/wasm-udf", "medulla-server-auth/wasm-udf", "medulla-server-ops/wasm-udf", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf", "server"]
 gpu = ["medulla-ann?/gpu", "medulla-compute-assemble/gpu", "medulla-server-api/gpu", "ann", "query", "redb", "tensor"]
-gpu-cuda = ["medulla-ann?/gpu-cuda", "medulla-compute-assemble/gpu-cuda", "medulla-reasoner/gpu-cuda", "medulla-server-api/gpu-cuda", "ann", "gpu", "query", "redb", "tensor"]
+gpu-cuda = ["medulla-ann?/gpu-cuda", "medulla-compute-assemble/gpu-cuda", "medulla-reasoner/gpu-cuda", "medulla-reasoner-datalog/gpu-cuda", "medulla-server-api/gpu-cuda", "ann", "gpu", "query", "redb", "tensor"]
 owl-plan = ["medulla-exec/owl", "medulla-server-api/owl-plan", "medulla-types/owl-plan", "medulla-query-types/owl-plan", "owl", "query", "rdf", "redb", "server", "sparql"]
 cypher = ["medulla-kernel/cypher", "medulla-server-api/cypher", "medulla-server-auth/cypher"]
 cypher-plan = ["medulla-kernel/cypher-plan", "medulla-server-api/cypher-plan", "cypher"]
