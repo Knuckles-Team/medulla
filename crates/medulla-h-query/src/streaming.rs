@@ -34,6 +34,8 @@ use medulla_server_auth::access::check_graph_access;
 
 /// Pull the CDC hub, or an ERROR response if the engine booted without one (only if a
 /// future build path leaves it `None` — `streaming` builds always construct it).
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn hub_of(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -160,6 +162,8 @@ fn sanitize_watch(authority: &GraphReadAuthority, batch: WatchBatch) -> WatchBat
     }
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn authorized_hub(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -582,6 +586,8 @@ impl<'a> StreamingRequest<'a> {
 
 /// Handle the streaming methods. Returns `Err(method)` for any non-streaming method so
 /// the dispatch chain falls through — though dispatch only routes streaming methods here.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,

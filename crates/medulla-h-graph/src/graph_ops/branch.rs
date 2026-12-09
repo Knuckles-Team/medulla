@@ -289,6 +289,8 @@ fn classify_branches(
 /// `up_to_date` writes nothing. A `fast_forward` and a diverged merge both go
 /// through `publish_merge` (R007), which plans the write and answers a
 /// [`publish::MergeStep`]: the router arm applies the plan in one transaction.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub async fn plan_branch_merge(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
