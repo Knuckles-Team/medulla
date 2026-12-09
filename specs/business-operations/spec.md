@@ -1,5 +1,7 @@
 # MEDULLA-BUSINESS-OPS — Business operations pack and deterministic rule evaluation
 
+Part: eg.bizops — Business operations pack and deterministic rule evaluation
+
 Owner: medulla. Cross-repo IDs to file: ARBORA-OPS (scheduling, approval queue serving, served digest operations), SCION-SDK (connector mappings into the pack), MERISTEM-HARNESS-CYCLE (role-agent runs that call these queries), OVERSTORY-APPS and TUIG (digest views).
 
 ## Outcome and boundary

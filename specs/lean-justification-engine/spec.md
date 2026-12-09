@@ -1,5 +1,7 @@
 # MEDULLA-LEAN-JUSTIFICATION — Lean-backed machine-checked justification for claims
 
+Part: eg.query.reason — Lean-backed machine-checked justification for claims
+
 Owner: Medulla. Cross-repo IDs: cites `MEDULLA-FEDERATED-QUERY`, `MEDULLA-DECISION-ENGINE`, `MEDULLA-TYPED-PACKS` and `CONN-LEAN-MCP` by stable ID; those specs own the cited contracts.
 Public provenance: spec-only change; no implementation lands with this spec.
 
