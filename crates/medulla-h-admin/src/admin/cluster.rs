@@ -43,6 +43,8 @@ use {
 /// Route an M3 admin method (CONCEPT:MEDULLA-KG.backend.m3-admin-dispatch). `Ok(resp)` = handled; `Err(method)` = not an
 /// admin method (unreachable — the dispatch arm only routes admin variants here).
 #[cfg(feature = "redb")]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -184,6 +186,8 @@ fn handle_catalog_list(
 }
 
 #[cfg(feature = "redb")]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_rebalance_plan(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -256,6 +260,8 @@ impl AdminSagaCall<'_> {
 }
 
 #[cfg(feature = "redb")]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_rebalance_execute(
     state: &Arc<RwLock<ServerState>>,
     call: AdminSagaCall<'_>,
@@ -297,6 +303,8 @@ async fn handle_rebalance_execute(
 }
 
 #[cfg(feature = "redb")]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_backup(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -446,6 +454,8 @@ async fn publish_backup_stage(
 }
 
 #[cfg(feature = "redb")]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn handle_restore(
     call: AdminSagaCall<'_>,
     source: String,

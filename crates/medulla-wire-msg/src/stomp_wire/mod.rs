@@ -769,13 +769,10 @@ impl Frame {
             if line.is_empty() {
                 continue;
             }
-            if let Some(colon) = line.iter().position(|&b| b == b':') {
-                let k = decode_header(&line[..colon])?;
-                let v = decode_header(&line[colon + 1..])?;
-                headers.push((k, v));
-            } else {
-                return None;
-            }
+            let colon = line.iter().position(|&b| b == b':')?;
+            let k = decode_header(&line[..colon])?;
+            let v = decode_header(&line[colon + 1..])?;
+            headers.push((k, v));
         }
         Some((
             Frame {

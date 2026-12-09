@@ -54,6 +54,8 @@ pub fn mining_response_to_gateway_result(resp: Response) -> Result<ResultPayload
 /// straight back (`Err(method)`), unchanged, exactly like every other domain
 /// router in `dispatch.rs`'s routing chain.
 #[allow(clippy::too_many_arguments)]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle_gateway(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,

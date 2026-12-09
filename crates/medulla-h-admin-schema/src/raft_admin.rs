@@ -111,6 +111,8 @@ fn raft_admin_result(op: &RaftAdminOp) -> fn(bool) -> ResultPayload {
 }
 
 #[cfg(not(feature = "raft"))]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     _state: &Arc<RwLock<ServerState>>,
     req_id: u64,
