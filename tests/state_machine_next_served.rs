@@ -12,6 +12,9 @@ use medulla_h_query::query::state_machine_next::next_events_sparql;
 use medulla_protocol_types::protocol::{
     GraphType, Method, Response, ResultPayload, SparqlResult, SparqlTerm,
 };
+use medulla_result_types::epistemic_operations::{
+    ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult,
+};
 
 const SECRET: &str = "state-machine-next-served-secret";
 const GRAPH: &str = "next-events";
@@ -76,6 +79,91 @@ async fn seed_work_item(state: &test_support::SharedState, id: u64, node: &str, 
         Method::AddNode {
             node_id: node.to_string(),
             properties_msgpack: test_support::json_bytes(props),
+        },
+    )
+    .await;
+}
+
+/// One work item that reached `succeeded` through the native lifecycle: admitted
+/// `ready`, claimed by a worker, and committed. A terminal status is refused on
+/// generic AddNode (native WorkItem authority, MEDULLA-ORCH-VOCAB-R812.6), so
+/// the terminal state is driven through the WorkItem handlers themselves.
+async fn seed_terminal_work_item(state: &test_support::SharedState, node: &str) {
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("system clock")
+        .as_millis() as u64;
+    let props = serde_json::json!({
+        "node_type": "WorkItem",
+        "tenant": common::TEST_TENANT,
+        "status": "ready",
+        "lease_owner": null,
+        "last_lease_owner": null,
+        "attempt": 0,
+        "lease_epoch": 0,
+        "fencing_token": 0,
+        "lease_expires_at": null,
+        "max_attempts": 5,
+        "created_at": now_ms as f64 / 1000.0,
+        "updated_at": now_ms as f64 / 1000.0,
+        "next_retry_at": 0.0,
+        "prio_bucket": 0,
+        "kind": "next-events",
+        "payload_ref": "next-events-payload",
+    });
+    ok(
+        state,
+        3,
+        GRAPH,
+        Method::AddNode {
+            node_id: node.to_string(),
+            properties_msgpack: test_support::json_bytes(props),
+        },
+    )
+    .await;
+    let claimed = ok(
+        state,
+        6,
+        GRAPH,
+        Method::ClaimWorkItem {
+            request: ClaimWorkItemRequest {
+                schema_version: ClaimWorkItemRequestSchemaVersion::V1,
+                tenant_ref: common::TEST_TENANT.to_string(),
+                work_item_id: Some(node.to_string()),
+                queue_ref: None,
+                resource_class: None,
+                fairness_group: None,
+                worker_ref: "next-events-worker".to_string(),
+                now_ms: now_ms + 1_000,
+                lease_ms: 60_000,
+                max_tenant_in_flight: 10,
+            },
+        },
+    )
+    .await;
+    let Some(ResultPayload::Raw(bytes)) = claimed.result else {
+        panic!("ClaimWorkItem did not answer a typed result");
+    };
+    let claim: ClaimWorkItemResult = rmp_serde::from_slice(&bytes).expect("decode claim result");
+    assert!(claim.claimed, "the work item must be claimable: {claim:?}");
+    ok(
+        state,
+        7,
+        GRAPH,
+        Method::CommitWorkItemResult {
+            tenant: common::TEST_TENANT.to_string(),
+            work_item_id: node.to_string(),
+            worker_id: "next-events-worker".to_string(),
+            lease_epoch: claim.lease_epoch.expect("a lease epoch"),
+            fencing_token: claim.fencing_token.expect("a fencing token"),
+            idempotency_key: format!("next-events-commit-{node}"),
+            outcome: "succeeded".to_string(),
+            result_ref: Some("next-events-result".to_string()),
+            outcome_extension: None,
+            run_completion: None,
+            error_ref: None,
+            retryable: false,
+            now_ms: now_ms + 2_000,
         },
     )
     .await;
@@ -164,8 +252,9 @@ async fn ready_work_item_lists_claim_and_cancel() {
 #[tokio::test(flavor = "multi_thread")]
 async fn terminal_work_item_lists_no_event() {
     let state = served().await;
-    seed_work_item(&state, 3, "wi-done", "succeeded").await;
+    seed_terminal_work_item(&state, "wi-done").await;
     let status = status_of(&state, 4, "wi-done").await;
+    assert_eq!(status, "succeeded", "the committed item is terminal");
     let rows = sparql(
         &state,
         5,
