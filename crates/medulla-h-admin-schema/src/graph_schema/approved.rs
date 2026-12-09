@@ -26,7 +26,8 @@ use medulla_catalog_types::{
     graph_schema::approval::verify_schema_approval, graph_schema::approval::SCHEMA_APPROVAL_ACTION,
     graph_schema::repair::RecordContract,
 };
-use medulla_graph_core::graph::{GraphCore, GraphSchemaSource, GraphSchemaSources};
+use medulla_graph_core::graph::GraphCore;
+use medulla_graph_schema_sources::{GraphSchemaSource, GraphSchemaSources};
 use medulla_mutation_types_harness_metrics::governed_change::{
     governed_change_of_ref, APPROVAL_SPENT_NODE_PREFIX, SOURCE_AUTHORITY_KIND,
 };
@@ -377,8 +378,8 @@ pub fn source(
         .strip_prefix(medulla_catalog_types::graph_schema::approval::APPROVED_SOURCE_PREFIX)
         .ok_or_else(|| "approved schema source id lacks its namespace".to_string())?;
     let shapes = medulla_catalog_types::graph_schema::repair::render_repair_shapes(name, contract);
-    Ok(medulla_graph_core::graph::GraphSchemaSource::new(
-        medulla_graph_core::graph::SchemaSourceOrigin::Approved {
+    Ok(medulla_graph_schema_sources::GraphSchemaSource::new(
+        medulla_graph_schema_sources::SchemaSourceOrigin::Approved {
             name: name.to_string(),
             approval_lease_id: approval.to_string(),
             shadow_report_digest,

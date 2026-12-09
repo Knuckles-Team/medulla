@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use sha2::{Digest as _, Sha256};
 
 use super::ontology_admission;
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_ingestion_types::extracted_fact::{
     AdmissionMode, CandidateClaim, CandidateVerdict, EvidenceSpan, ExtractedFact,
     ExtractionProvenance, FactBatch, FactChunk, FactOutcome, FactReport, FactUnit, GroundingResult,

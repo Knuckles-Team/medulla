@@ -22,11 +22,11 @@ use medulla_rdf::oxrdf::{Graph, NamedOrBlankNode, Term, Triple};
 use medulla_shacl::policy::{IcvPolicy, IcvPolicyRegistry};
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_graph_core::graph::GraphSchemaSource;
-use medulla_graph_core::graph::SchemaSourceOrigin;
-use medulla_graph_core::graph::OPERATOR_SOURCE_ID;
+use medulla_graph_schema_sources::GraphSchemaSource;
+use medulla_graph_schema_sources::SchemaSourceOrigin;
+use medulla_graph_schema_sources::OPERATOR_SOURCE_ID;
 
-pub use medulla_graph_core::graph::IcvMode;
+pub use medulla_graph_schema_sources::IcvMode;
 
 /// The node type of one record of a graph's violation log (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
 pub const ICV_VIOLATION_LABEL: &str = "IcvViolation";

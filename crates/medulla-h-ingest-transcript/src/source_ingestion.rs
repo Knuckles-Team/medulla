@@ -32,7 +32,7 @@ pub struct PrepareContext<'a> {
     pub fencing_token: Option<u64>,
     /// The graph's schema sources, read by the drift gate (R714) for the
     /// `approved:<stream>` contracts in force.
-    pub schema_sources: Arc<medulla_graph_core::graph::GraphSchemaSources>,
+    pub schema_sources: Arc<medulla_graph_schema_sources::GraphSchemaSources>,
     /// The request graph's core, read for the approved quality rules and open incidents an
     /// outside quality score is judged against (MEDULLA-UNIFIED-DATA-PLANE-R762.8).
     pub core: Arc<medulla_graph_core::graph::GraphCore>,
@@ -3707,7 +3707,7 @@ mod tests {
             graph_version: 0,
             placement_epoch: 0,
             fencing_token: None,
-            schema_sources: Arc::new(medulla_graph_core::graph::GraphSchemaSources::default()),
+            schema_sources: Arc::new(medulla_graph_schema_sources::GraphSchemaSources::default()),
             core: Arc::new(medulla_graph_core::graph::GraphCore::new()),
             subclass_closure: None,
         };

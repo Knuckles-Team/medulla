@@ -48,7 +48,7 @@ caller (arbora ask)
 ```text
 crates/medulla-core/ontology/research-v1.ttl               (planned) vocabulary
 crates/medulla-core/ontology/research-v1.shapes.ttl        (planned) claim discipline
-crates/medulla-graph-core/src/graph/schema_sources.rs      (edited)  research-v1 entry
+crates/medulla-graph-schema-sources/src/lib.rs      (edited)  research-v1 entry
 crates/medulla-source-types/src/research_report.rs         (planned) report types
 crates/medulla-h-sparql/src/research_evidence.rs           (planned) handler
 crates/medulla-server-graph/src/dispatch/graph_pipeline/pipeline.rs (edited) dispatch arm

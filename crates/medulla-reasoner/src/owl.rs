@@ -3524,8 +3524,8 @@ ex:AttachedChild rdfs:subClassOf ex:AttachedParent .
         sources
             .attach_dynamic(
                 "admin:owl-test".to_string(),
-                medulla_graph_core::graph::GraphSchemaSource::new(
-                    medulla_graph_core::graph::SchemaSourceOrigin::Admin {
+                medulla_graph_schema_sources::GraphSchemaSource::new(
+                    medulla_graph_schema_sources::SchemaSourceOrigin::Admin {
                         name: "owl-test".to_string(),
                     },
                     None,

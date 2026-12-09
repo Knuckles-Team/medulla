@@ -175,12 +175,12 @@ fn history_impact(core: &GraphCore, revision: usize) -> Option<ChangeImpact> {
         .find(|source| {
             matches!(
                 source.origin,
-                medulla_graph_core::graph::SchemaSourceOrigin::Ontology { .. }
+                medulla_graph_schema_sources::SchemaSourceOrigin::Ontology { .. }
             )
         })
         .unwrap();
     match &source.origin {
-        medulla_graph_core::graph::SchemaSourceOrigin::Ontology { history, .. } => {
+        medulla_graph_schema_sources::SchemaSourceOrigin::Ontology { history, .. } => {
             history[revision].change_impact.clone()
         }
         _ => unreachable!(),

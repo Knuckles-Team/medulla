@@ -2,7 +2,7 @@
 //! each check has a passing and a failing fixture, and the file is registered as
 //! the core source `sdd-row-shapes`.
 
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_shacl::validate_turtle;
 
 const SHAPES: &str = include_str!("../ontology/sdd-row-v1.shapes.ttl");

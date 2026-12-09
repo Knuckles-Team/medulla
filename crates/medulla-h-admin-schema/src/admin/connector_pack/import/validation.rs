@@ -987,7 +987,7 @@ fn class_list_detail(lead: &str, classes: &[String]) -> String {
 pub fn parent_classes() -> &'static BTreeSet<String> {
     static CLASSES: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
     CLASSES.get_or_init(|| {
-        medulla_graph_core::graph::GraphSchemaSources::default()
+        medulla_graph_schema_sources::GraphSchemaSources::default()
             .ontologies()
             .flat_map(|(_, text)| medulla_rdf::pack::declared_classes_and_ontologies(text).0)
             .collect()

@@ -1,4 +1,8 @@
-//! Durable, keyed schema authority for one graph.
+//! medulla-graph-schema-sources: the durable, keyed schema authority for one graph,
+//! split from medulla-graph-core.
+//!
+//! Layer L3 (MEDULLA-CONTRACT-R056.11); it may depend only
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: durable-graph-kernel (graph).
 //!
 //! Core sources are compiled into the engine and replaced only as one catalog
 //! during an engine upgrade. Dynamic sources are graph-local operator, pack, or
@@ -6,12 +10,22 @@
 //! apply only to tenant/operator material and makes it impossible for a generic
 //! detach request to remove an engine-owned source.
 
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
 use medulla_types_contract::contract::Digest256;
 
-use super::LegacyIntegrityPolicy;
+/// Exact legacy v2 graph-scoped integrity-policy shape, retained only by the
+/// read-old/write-current migration decoders.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LegacyIntegrityPolicy {
+    /// The v2 policy's one SHACL shapes document.
+    pub shapes_ttl: String,
+}
 
 /// Closed upper bound for one binary's immutable catalog.  The current catalog
 /// contains the aggregate document, foundation, 31 domain TBoxes (the world model
@@ -34,27 +48,39 @@ use super::LegacyIntegrityPolicy;
 /// 32-source tenant quota, and equal to the wire bound
 /// `medulla_catalog_types::graph_schema::MAX_CORE_GRAPH_SCHEMA_SOURCES`.
 pub const MAX_CORE_SCHEMA_SOURCES: usize = 96;
+/// Byte budget across every dynamic source's documents in one graph.
 pub const MAX_TOTAL_DYNAMIC_SCHEMA_BYTES: usize = 8 << 20;
+/// Most triples one schema document may hold.
 pub const MAX_SCHEMA_DOCUMENT_TRIPLES: usize = 100_000;
+/// Key prefix of every engine-owned core source.
 pub const CORE_SOURCE_PREFIX: &str = "core:";
+/// Key of the operator's one graph integrity-policy source.
 pub const OPERATOR_SOURCE_ID: &str = "operator";
 /// The SHACL shapes of the core virtual-graph vocabulary (`core:virtual-graph-shapes@1`).
 /// An attached authority document is validated against them (MEDULLA-SRC-AUTH-R002.5).
 pub const VIRTUAL_GRAPH_SHAPES: &str =
-    include_str!("../../../medulla-core/ontology/virtual_graph-v1.shapes.ttl");
+    include_str!("../../medulla-core/ontology/virtual_graph-v1.shapes.ttl");
 const COMPOSED_DIGEST_DOMAIN: &[u8] = b"eg/graph-schema-sources/v1";
 const CORE_SET_DIGEST_DOMAIN: &[u8] = b"eg/core-schema-catalog/v1";
 
+/// Who attached a schema source, and under what authority; the closed set of origins.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "origin", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SchemaSourceOrigin {
+    /// An engine-owned module of the immutable core catalog.
     Core {
+        /// Core module name.
         module: String,
+        /// Module version.
         version: u32,
+        /// Digest of the whole core set this module belongs to.
         set_digest: Digest256,
     },
+    /// The operator's graph integrity policy.
     Operator,
+    /// A source an administrator attached by name.
     Admin {
+        /// Name the administrator attached it under.
         name: String,
     },
     /// `tenant` is the verified tenant whose pack head this source composes,
@@ -64,19 +90,27 @@ pub enum SchemaSourceOrigin {
     /// attached before the tenant was recorded carries `None` and counts for
     /// every tenant until its next attach records one.
     Pack {
+        /// Connector whose pack head this source composes.
         connector: String,
+        /// Pack record id, the high-water mark that orders replacements.
         record_id: String,
+        /// Tenant whose pack head this source composes, when recorded.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tenant: Option<String>,
     },
+    /// A source attached by an ingestion mapping.
     Ingestion {
+        /// Mapping that attached the source.
         mapping: String,
+        /// Mapping revision.
         revision: u64,
     },
     /// EH-403: a governed candidate attached under `approved:<name>` by
     /// `GraphSchema.AttachApproved`, which verified `approval_lease_id` first.
     Approved {
+        /// Name of the approved candidate.
         name: String,
+        /// Approval lease verified before the attach.
         approval_lease_id: String,
         /// Digest of the shadow-ingest report the attach was admitted under.
         #[serde(default)]
@@ -88,10 +122,15 @@ pub enum SchemaSourceOrigin {
     /// accepted revision; `history` is metadata only (no earlier bodies), the
     /// newest [`MAX_ONTOLOGY_REVISION_HISTORY`] entries.
     Ontology {
+        /// Connector that owns the ontology.
         connector: String,
+        /// IRI of the ontology.
         ontology_iri: String,
+        /// Active (and only composed) revision.
         revision: u64,
+        /// Principal bound by the first accepted revision.
         importer: String,
+        /// Metadata of the newest earlier revisions (no bodies).
         history: Vec<OntologyRevisionEntry>,
     },
 }
@@ -113,11 +152,16 @@ use medulla_catalog_types::graph_schema::{OntologyRevisionEntry, MAX_ONTOLOGY_RE
     serde::Serialize,
     serde::Deserialize,
 )]
+/// What a source's vocabulary may describe in a connector seed graph.
 #[serde(rename_all = "snake_case")]
 pub enum SchemaSourceRole {
+    /// Identity vocabulary.
     Identity,
+    /// Catalog vocabulary.
     Catalog,
+    /// Reference vocabulary (engine-owned core).
     Reference,
+    /// Domain vocabulary: bulk data, refused in a seed triple.
     #[default]
     Domain,
 }
@@ -172,17 +216,23 @@ impl IcvMode {
     }
 }
 
+/// One schema source: its origin, its SHACL shapes and OWL ontology documents with their digests, and its control state.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GraphSchemaSource {
+    /// Who attached the source.
     pub origin: SchemaSourceOrigin,
     /// Seed-graph role; engine-owned core vocabulary is `Reference`, every
     /// other source starts as `Domain` until the importer says otherwise.
     #[serde(default)]
     pub role: SchemaSourceRole,
+    /// SHACL shapes document, when the source carries one.
     pub shapes_ttl: Option<Arc<str>>,
+    /// OWL ontology document, when the source carries one.
     pub ontology_ttl: Option<Arc<str>>,
+    /// SHA-256 of `shapes_ttl`.
     pub shapes_sha256: Option<Digest256>,
+    /// SHA-256 of `ontology_ttl`.
     pub ontology_sha256: Option<Digest256>,
     /// Validated vocabulary crosswalks committed with this source
     /// (MEDULLA-TYPED-PACKS-R071.1.3). They are references between governed
@@ -226,6 +276,7 @@ pub struct GraphSchemaSource {
 }
 
 impl GraphSchemaSource {
+    /// A new source over the given documents; refused when it carries neither document (an empty `Pack` source is the tombstone exception).
     pub fn new(
         origin: SchemaSourceOrigin,
         shapes_ttl: Option<Arc<str>>,
@@ -310,6 +361,7 @@ impl GraphSchemaSource {
         self
     }
 
+    /// Check the origin, the document presence, the per-document byte bound and both digests.
     pub fn validate(&self) -> Result<(), String> {
         validate_ontology_origin(&self.origin)?;
         if self.shapes_ttl.is_none()
@@ -339,6 +391,7 @@ impl GraphSchemaSource {
         )
     }
 
+    /// Whether both sources carry the same origin, crosswalks, contract and documents; attachment time is ignored.
     pub fn documents_equal(&self, other: &Self) -> bool {
         // Attachment time is provenance, not document identity. Compare each
         // document together with its recorded digest so this remains distinct
@@ -360,6 +413,7 @@ impl GraphSchemaSource {
             )
     }
 
+    /// Bytes of both documents together.
     pub fn byte_len(&self) -> usize {
         self.shapes_ttl.as_deref().map_or(0, str::len)
             + self.ontology_ttl.as_deref().map_or(0, str::len)
@@ -422,6 +476,7 @@ fn validate_document_digest(
     }
 }
 
+/// The schema sources of one graph: the immutable core catalog and the bounded dynamic sources.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GraphSchemaSources {
@@ -441,6 +496,7 @@ impl Default for GraphSchemaSources {
 }
 
 impl GraphSchemaSources {
+    /// The current core catalog plus `dynamic`, validated.
     pub fn with_dynamic(dynamic: BTreeMap<String, GraphSchemaSource>) -> Result<Self, String> {
         let value = Self {
             core: current_core_catalog().clone(),
@@ -457,17 +513,20 @@ impl GraphSchemaSources {
         self.core = current_core_catalog().clone();
     }
 
+    /// [`Self::reconcile_current_core`], then validate.
     pub fn reconciled_current_core(mut self) -> Result<Self, String> {
         self.reconcile_current_core();
         self.validate()?;
         Ok(self)
     }
 
+    /// Check the core catalog against this binary's and the dynamic sources against their bounds.
     pub fn validate(&self) -> Result<(), String> {
         validate_core_sources(&self.core)?;
         validate_dynamic_sources(&self.dynamic)
     }
 
+    /// Digest over every source's scope, id, origin and document digests, in order.
     pub fn composed_digest(&self) -> Digest256 {
         let mut fields = Vec::<Vec<u8>>::new();
         for (scope, sources) in [
@@ -487,6 +546,7 @@ impl GraphSchemaSources {
             .expect("bounded schema fields always fit digest framing")
     }
 
+    /// Every source, core first, with its id.
     pub fn all(&self) -> impl Iterator<Item = (&str, &GraphSchemaSource)> {
         self.core
             .iter()
@@ -494,11 +554,13 @@ impl GraphSchemaSources {
             .map(|(id, source)| (id.as_str(), source))
     }
 
+    /// Every shapes document, with its source id.
     pub fn shapes(&self) -> impl Iterator<Item = (&str, &str)> {
         self.all()
             .filter_map(|(id, source)| source.shapes_ttl.as_deref().map(|document| (id, document)))
     }
 
+    /// Every ontology document, with its source id.
     pub fn ontologies(&self) -> impl Iterator<Item = (&str, &str)> {
         self.all().filter_map(|(id, source)| {
             source
@@ -508,10 +570,12 @@ impl GraphSchemaSources {
         })
     }
 
+    /// Whether any source carries a shapes document.
     pub fn has_shapes(&self) -> bool {
         self.shapes().next().is_some()
     }
 
+    /// Attach or replace one dynamic source. Returns `false` when the same documents are already attached; a refused attach leaves the sources unchanged.
     pub fn attach_dynamic(
         &mut self,
         source_id: String,
@@ -576,6 +640,7 @@ impl GraphSchemaSources {
         }
     }
 
+    /// Remove one dynamic source; returns whether it was present.
     pub fn detach_dynamic(&mut self, source_id: &str) -> bool {
         self.dynamic.remove(source_id).is_some()
     }
@@ -988,6 +1053,7 @@ fn pack_record_sequence(record_id: &str) -> Option<(&str, u64)> {
     Some((prefix, sequence.parse().ok()?))
 }
 
+/// The schema sources a legacy v2 integrity policy maps to: the current core catalog plus the policy as the operator source.
 pub fn lift_v2_integrity_policy(
     policy: Option<LegacyIntegrityPolicy>,
 ) -> Result<Arc<GraphSchemaSources>, String> {
@@ -1010,6 +1076,7 @@ fn current_core_catalog() -> &'static BTreeMap<String, GraphSchemaSource> {
     CATALOG.get_or_init(build_core_catalog)
 }
 
+/// Digest of this binary's required core catalog set.
 pub fn current_core_set_digest() -> Digest256 {
     static DIGEST: OnceLock<Digest256> = OnceLock::new();
     *DIGEST.get_or_init(|| {
@@ -1034,8 +1101,11 @@ pub fn current_core_set_digest() -> Digest256 {
 /// An optional core module: registered with the engine, absent from the default catalog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OptionalCoreModule {
+    /// Core module name.
     pub module: &'static str,
+    /// Module version.
     pub version: u32,
+    /// The module's ontology document.
     pub ontology: &'static str,
 }
 
@@ -1095,9 +1165,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/catalog-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/catalog-v1.ttl")),
         },
         CoreSpec {
             module: "foundation",
@@ -1105,7 +1173,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/core-foundation-v1.ttl"
+                "../../medulla-core/ontology/core-foundation-v1.ttl"
             )),
         },
         // The core-foundation SHACL shapes are their own core source, the
@@ -1115,7 +1183,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/core-foundation-v1.shapes.ttl"
+                "../../medulla-core/ontology/core-foundation-v1.shapes.ttl"
             )),
             ontology: None,
         },
@@ -1125,7 +1193,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/capability-v1.ttl"
+                "../../medulla-core/ontology/capability-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1133,20 +1201,18 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/archimate-v1.shapes.ttl"
+                "../../medulla-core/ontology/archimate-v1.shapes.ttl"
             )),
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/archimate-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/archimate-v1.ttl")),
         },
         CoreSpec {
             module: "dmn",
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/dmn-v1.shapes.ttl"
+                "../../medulla-core/ontology/dmn-v1.shapes.ttl"
             )),
-            ontology: Some(include_str!("../../../medulla-core/ontology/dmn-v1.ttl")),
+            ontology: Some(include_str!("../../medulla-core/ontology/dmn-v1.ttl")),
         },
         CoreSpec {
             module: "enterprise",
@@ -1154,7 +1220,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/enterprise-v1.ttl"
+                "../../medulla-core/ontology/enterprise-v1.ttl"
             )),
         },
         // The enterprise SHACL shapes are their own core source, the same
@@ -1164,7 +1230,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/enterprise-v1.shapes.ttl"
+                "../../medulla-core/ontology/enterprise-v1.shapes.ttl"
             )),
             ontology: None,
         },
@@ -1173,7 +1239,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/governance-core-v1.shapes.ttl"
+                "../../medulla-core/ontology/governance-core-v1.shapes.ttl"
             )),
             ontology: None,
         },
@@ -1182,18 +1248,18 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/a2a-v1.shapes.ttl"
+                "../../medulla-core/ontology/a2a-v1.shapes.ttl"
             )),
-            ontology: Some(include_str!("../../../medulla-core/ontology/a2a-v1.ttl")),
+            ontology: Some(include_str!("../../medulla-core/ontology/a2a-v1.ttl")),
         },
         CoreSpec {
             module: "action",
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/action-v1.shapes.ttl"
+                "../../medulla-core/ontology/action-v1.shapes.ttl"
             )),
-            ontology: Some(include_str!("../../../medulla-core/ontology/action-v1.ttl")),
+            ontology: Some(include_str!("../../medulla-core/ontology/action-v1.ttl")),
         },
         CoreSpec {
             module: "argumentation",
@@ -1201,7 +1267,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/argumentation-v1.ttl"
+                "../../medulla-core/ontology/argumentation-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1209,18 +1275,14 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/calendar-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/calendar-v1.ttl")),
         },
         CoreSpec {
             module: "company",
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/company-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/company-v1.ttl")),
         },
         CoreSpec {
             module: "company_infra",
@@ -1228,7 +1290,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/company_infra-v1.ttl"
+                "../../medulla-core/ontology/company_infra-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1236,9 +1298,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/concepts-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/concepts-v1.ttl")),
         },
         CoreSpec {
             module: "dataplatform",
@@ -1246,7 +1306,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/dataplatform-v1.ttl"
+                "../../medulla-core/ontology/dataplatform-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1255,7 +1315,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/documentation-v1.ttl"
+                "../../medulla-core/ontology/documentation-v1.ttl"
             )),
         },
         // MEDULLA-CQ-CONN-R071.1: the documentation shapes companion, the same
@@ -1265,7 +1325,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/documentation-v1.shapes.ttl"
+                "../../medulla-core/ontology/documentation-v1.shapes.ttl"
             )),
             ontology: None,
         },
@@ -1275,7 +1335,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/energy_geopolitics-v1.ttl"
+                "../../medulla-core/ontology/energy_geopolitics-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1284,7 +1344,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/government-v1.ttl"
+                "../../medulla-core/ontology/government-v1.ttl"
             )),
         },
         // The government SHACL shapes are their own core source, the same
@@ -1294,7 +1354,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/government-v1.shapes.ttl"
+                "../../medulla-core/ontology/government-v1.shapes.ttl"
             )),
             ontology: None,
         },
@@ -1303,27 +1363,23 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/harness-v1.shapes.ttl"
+                "../../medulla-core/ontology/harness-v1.shapes.ttl"
             )),
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/harness-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/harness-v1.ttl")),
         },
         CoreSpec {
             module: "hr",
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!("../../../medulla-core/ontology/hr-v1.ttl")),
+            ontology: Some(include_str!("../../medulla-core/ontology/hr-v1.ttl")),
         },
         CoreSpec {
             module: "identity",
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/identity-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/identity-v1.ttl")),
         },
         // The identity SHACL shapes are their own core source, the same
         // pattern as orchestration-shapes and finance-shapes.
@@ -1332,7 +1388,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/identity-v1.shapes.ttl"
+                "../../medulla-core/ontology/identity-v1.shapes.ttl"
             )),
             ontology: None,
         },
@@ -1341,10 +1397,10 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/infrastructure-v1.shapes.ttl"
+                "../../medulla-core/ontology/infrastructure-v1.shapes.ttl"
             )),
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/infrastructure-v1.ttl"
+                "../../medulla-core/ontology/infrastructure-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1353,7 +1409,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/it4it_delivery-v1.ttl"
+                "../../medulla-core/ontology/it4it_delivery-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1361,16 +1417,14 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/medical-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/medical-v1.ttl")),
         },
         CoreSpec {
             module: "media",
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!("../../../medulla-core/ontology/media-v1.ttl")),
+            ontology: Some(include_str!("../../medulla-core/ontology/media-v1.ttl")),
         },
         CoreSpec {
             module: "native_source_connector",
@@ -1378,7 +1432,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/native_source_connector-v1.ttl"
+                "../../medulla-core/ontology/native_source_connector-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1387,7 +1441,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/orchestration-v1.ttl"
+                "../../medulla-core/ontology/orchestration-v1.ttl"
             )),
         },
         // The orchestration SHACL shapes are their own core source, the same
@@ -1397,7 +1451,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/orchestration-v1.shapes.ttl"
+                "../../medulla-core/ontology/orchestration-v1.shapes.ttl"
             )),
             ontology: None,
         },
@@ -1409,7 +1463,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/state-machines-v1.ttl"
+                "../../medulla-core/ontology/state-machines-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1417,7 +1471,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/state-machines-v1.shapes.ttl"
+                "../../medulla-core/ontology/state-machines-v1.shapes.ttl"
             )),
             ontology: None,
         },
@@ -1428,16 +1482,14 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/machine-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/machine-v1.ttl")),
         },
         CoreSpec {
             module: "machine-shapes",
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/machine-v1.shapes.ttl"
+                "../../medulla-core/ontology/machine-v1.shapes.ttl"
             )),
             ontology: None,
         },
@@ -1450,18 +1502,16 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             // MEDULLA-ORCH-VOCAB-R014.5: the BPMN structural constraints.
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/bpmn-v1.shapes.ttl"
+                "../../medulla-core/ontology/bpmn-v1.shapes.ttl"
             )),
-            ontology: Some(include_str!("../../../medulla-core/ontology/bpmn-v1.ttl")),
+            ontology: Some(include_str!("../../medulla-core/ontology/bpmn-v1.ttl")),
         },
         CoreSpec {
             module: "content",
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/content-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/content-v1.ttl")),
         },
         CoreSpec {
             module: "connector_seed",
@@ -1469,7 +1519,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/connector_seed-v1.ttl"
+                "../../medulla-core/ontology/connector_seed-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1477,9 +1527,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/personal-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/personal-v1.ttl")),
         },
         CoreSpec {
             module: "process_intelligence",
@@ -1487,7 +1535,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/process_intelligence-v1.ttl"
+                "../../medulla-core/ontology/process_intelligence-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1495,9 +1543,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/retrieval-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/retrieval-v1.ttl")),
         },
         // MEDULLA-SDLC-R001.1: the lifecycle edge shapes companion, the same
         // pattern as sdlc_lifecycle and documentation-shapes.
@@ -1506,9 +1552,9 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/sdd-v1.shapes.ttl"
+                "../../medulla-core/ontology/sdd-v1.shapes.ttl"
             )),
-            ontology: Some(include_str!("../../../medulla-core/ontology/sdd-v1.ttl")),
+            ontology: Some(include_str!("../../medulla-core/ontology/sdd-v1.ttl")),
         },
         // MEDULLA-SDLC-R014.5: the spec-driven development pack. Every class
         // extends a core class; the document imports nothing.
@@ -1517,9 +1563,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/sdd-spec-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/sdd-spec-v1.ttl")),
         },
         // MEDULLA-SDLC-R014.11: SHACL shapes that mirror the spec-standard row checks.
         CoreSpec {
@@ -1527,7 +1571,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/sdd-row-v1.shapes.ttl"
+                "../../medulla-core/ontology/sdd-row-v1.shapes.ttl"
             )),
             ontology: None,
         },
@@ -1536,10 +1580,10 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/sdlc_lifecycle-v1.shapes.ttl"
+                "../../medulla-core/ontology/sdlc_lifecycle-v1.shapes.ttl"
             )),
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/sdlc_lifecycle-v1.ttl"
+                "../../medulla-core/ontology/sdlc_lifecycle-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1548,7 +1592,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/service_operations-v1.ttl"
+                "../../medulla-core/ontology/service_operations-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1556,30 +1600,28 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/software-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/software-v1.ttl")),
         },
         CoreSpec {
             module: "system",
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!("../../../medulla-core/ontology/system-v1.ttl")),
+            ontology: Some(include_str!("../../medulla-core/ontology/system-v1.ttl")),
         },
         CoreSpec {
             module: "trm",
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!("../../../medulla-core/ontology/trm-v1.ttl")),
+            ontology: Some(include_str!("../../medulla-core/ontology/trm-v1.ttl")),
         },
         CoreSpec {
             module: "life",
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!("../../../medulla-core/ontology/life-v1.ttl")),
+            ontology: Some(include_str!("../../medulla-core/ontology/life-v1.ttl")),
         },
         CoreSpec {
             module: "environment",
@@ -1587,7 +1629,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/environment-v1.ttl"
+                "../../medulla-core/ontology/environment-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1595,16 +1637,14 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/nutrition-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/nutrition-v1.ttl")),
         },
         CoreSpec {
             module: "world-model-shapes",
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/world_model-v1.shapes.ttl"
+                "../../medulla-core/ontology/world_model-v1.shapes.ttl"
             )),
             ontology: None,
         },
@@ -1617,7 +1657,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/swarm_topology-v1.ttl"
+                "../../medulla-core/ontology/swarm_topology-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1625,7 +1665,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/swarm_topology-v1.shapes.ttl"
+                "../../medulla-core/ontology/swarm_topology-v1.shapes.ttl"
             )),
             ontology: None,
         },
@@ -1636,9 +1676,9 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/placement.shapes.ttl"
+                "../../medulla-core/ontology/placement.shapes.ttl"
             )),
-            ontology: Some(include_str!("../../../medulla-core/ontology/placement.ttl")),
+            ontology: Some(include_str!("../../medulla-core/ontology/placement.ttl")),
         },
         // MEDULLA-IDENTITY-R023.8: the typed principal metadata vocabulary and its
         // bounds, one core source (ontology plus its shapes companion).
@@ -1647,10 +1687,10 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/identity_metadata.shapes.ttl"
+                "../../medulla-core/ontology/identity_metadata.shapes.ttl"
             )),
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/identity_metadata.ttl"
+                "../../medulla-core/ontology/identity_metadata.ttl"
             )),
         },
         CoreSpec {
@@ -1658,16 +1698,14 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/finance-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/finance-v1.ttl")),
         },
         CoreSpec {
             module: "finance-shapes",
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/finance-v1.shapes.ttl"
+                "../../medulla-core/ontology/finance-v1.shapes.ttl"
             )),
             ontology: None,
         },
@@ -1676,9 +1714,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: None,
-            ontology: Some(include_str!(
-                "../../../medulla-core/ontology/worldview-v1.ttl"
-            )),
+            ontology: Some(include_str!("../../medulla-core/ontology/worldview-v1.ttl")),
         },
         // MERISTEM-SEMANTIC-R004: bi-temporal fact invariants (validity window,
         // contradiction/superseded-closure) over the engine's own
@@ -1689,7 +1725,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/temporal-v1.shapes.ttl"
+                "../../medulla-core/ontology/temporal-v1.shapes.ttl"
             )),
             ontology: None,
         },
@@ -1701,7 +1737,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/metadata_catalog-v1.ttl"
+                "../../medulla-core/ontology/metadata_catalog-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1709,7 +1745,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/metadata_catalog-v1.shapes.ttl"
+                "../../medulla-core/ontology/metadata_catalog-v1.shapes.ttl"
             )),
             ontology: None,
         },
@@ -1719,7 +1755,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/virtual_graph-v1.ttl"
+                "../../medulla-core/ontology/virtual_graph-v1.ttl"
             )),
         },
         // MEDULLA-DATAPLAT-VOCAB-R001.4: shared data-platform terms are one immutable
@@ -1733,10 +1769,10 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/data_platform-v1.shapes.ttl"
+                "../../medulla-core/ontology/data_platform-v1.shapes.ttl"
             )),
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/data_platform-v1.ttl"
+                "../../medulla-core/ontology/data_platform-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1754,10 +1790,10 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/commercial-v1.shapes.ttl"
+                "../../medulla-core/ontology/commercial-v1.shapes.ttl"
             )),
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/commercial-v1.ttl"
+                "../../medulla-core/ontology/commercial-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1766,7 +1802,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/supply_chain-v1.ttl"
+                "../../medulla-core/ontology/supply_chain-v1.ttl"
             )),
         },
         // MEDULLA-BUSINESS-OPS-R001: the business operations pack (profile, orders and
@@ -1777,10 +1813,10 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/business_ops-v1.shapes.ttl"
+                "../../medulla-core/ontology/business_ops-v1.shapes.ttl"
             )),
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/business_ops-v1.ttl"
+                "../../medulla-core/ontology/business_ops-v1.ttl"
             )),
         },
         // MEDULLA-TYPED-PACKS-R101.1/R102.1: the connector-pack ingest-contract and
@@ -1792,10 +1828,10 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/connector_pack-v1.shapes.ttl"
+                "../../medulla-core/ontology/connector_pack-v1.shapes.ttl"
             )),
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/connector_pack-v1.ttl"
+                "../../medulla-core/ontology/connector_pack-v1.ttl"
             )),
         },
         // MEDULLA-DECISION-ENGINE-R054.1: the decision contract's ontology and
@@ -1819,10 +1855,10 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/downtime_work-v1.shapes.ttl"
+                "../../medulla-core/ontology/downtime_work-v1.shapes.ttl"
             )),
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/downtime_work-v1.ttl"
+                "../../medulla-core/ontology/downtime_work-v1.ttl"
             )),
         },
         // MEDULLA-TYPED-PACKS-R820: identity merging is an optional module. The default catalog
@@ -1833,7 +1869,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: true,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/identity-links-v1.ttl"
+                "../../medulla-core/ontology/identity-links-v1.ttl"
             )),
         },
     ];

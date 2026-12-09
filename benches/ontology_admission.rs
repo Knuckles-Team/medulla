@@ -13,9 +13,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use medulla_graph_core::graph::{
-    GraphCore, GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin,
-};
+use medulla_graph_core::graph::GraphCore;
+use medulla_graph_schema_sources::{GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin};
 use medulla_h_ingest_repository::source_ingestion::facts::{
     admit_ontology_facts, build_grounding_cache, focus_reader, ontology_inputs, DecodedFacts,
     GroundingInputs, OntologyAdmit,

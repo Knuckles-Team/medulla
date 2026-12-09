@@ -42,7 +42,7 @@ Materialisation is an explicit optimisation with a stated reason, never a prereq
 ```text
 crates/medulla-core/ontology/                  existing: registered ontology modules the vocabulary rows extend
 crates/medulla-core/tests/                     new files: connector_competency_<module>.rs audit tests
-crates/medulla-graph-core/src/graph/schema_sources.rs  existing: GraphSchemaSources::default() registers the modules
+crates/medulla-graph-schema-sources/src/lib.rs  existing: GraphSchemaSources::default() registers the modules
 crates/medulla-h-query/src/query/              existing: Uql, NlQuery and UnifiedQuery dispatch
 crates/medulla-federation/src/federation_opt/  existing: foreign_scan and the source registry
 crates/medulla-h-admin/src/admin/              existing: ConnectorPack import and projection
@@ -279,7 +279,7 @@ creates and registers its companion. Shape children therefore have a home.
 
 ##### Wiring
 
-- Ontology files: `crates/medulla-core/ontology/<file>.ttl`; registration: `CoreSpec` entries in `crates/medulla-graph-core/src/graph/schema_sources.rs` (precedent `governance-shapes`, `personal`, `government`).
+- Ontology files: `crates/medulla-core/ontology/<file>.ttl`; registration: `CoreSpec` entries in `crates/medulla-graph-schema-sources/src/lib.rs` (precedent `governance-shapes`, `personal`, `government`).
 - `catalog-v1.ttl` is generated; it is never hand-edited. The `commercial` module appears in it by regeneration.
 - Connector mappings to the new terms are `vg:VirtualMapping` rows (`virtual_graph-v1.ttl`: `mapsOntologyClass`, `mapsEntity`, `hasPredicateFieldPair`); they belong to the connector lanes, not here.
 - Reassignment rows change the Coverage table and `Vocabulary:` text in `specs/connector-competency` after their producer terms land. They carry exact row-level assertions in both documents.
@@ -367,7 +367,7 @@ none
 - `Method::Uql` (`crates/medulla-protocol-types/src/protocol/method/method_05.rs:119`) to `dispatch_sql_query` (`crates/medulla-h-query/src/query/dispatch.rs:127`) to `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`) to `foreign_scan` (`crates/medulla-federation/src/federation_opt/run.rs:26`) to the connector contract.
 - `Method::UnifiedQuery` (`method_05.rs:95`) to `dispatch_sql_query` to `run_unified_off_lock_with` (`crates/medulla-h-query-read/src/query/planning.rs:877`) to `Op::ForeignScan` (`crates/medulla-exec/src/exec/dispatch.rs:363`) to `FederatedExec::foreign_scan` (`crates/medulla-federation/src/federation_opt/federated.rs:51`).
 - `ConnectorPackOp::Import` (`crates/medulla-h-admin/src/admin/connector_pack.rs:53`) to `serve_import` (:146) to `project` (`crates/medulla-h-admin/src/connector_pack_projection.rs:286`), which writes the pack and catalog nodes.
-- Ontology terms: server bootstrap to `GraphSchemaSources::default()` (`crates/medulla-graph-core/src/graph/schema_sources.rs`) to the registered modules in `crates/medulla-core/ontology/`.
+- Ontology terms: server bootstrap to `GraphSchemaSources::default()` (`crates/medulla-graph-schema-sources/src/lib.rs`) to the registered modules in `crates/medulla-core/ontology/`.
 - Obsolete paths to delete: none; every row adds to an existing path.
 
 ## Cross-repo seams

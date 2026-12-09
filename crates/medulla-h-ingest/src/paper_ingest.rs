@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_protocol_types::protocol::Method;
 use medulla_types_contract::contract::Digest256;
 use medulla_types_contract::refusal_code::RefusalCode;

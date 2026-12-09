@@ -17,8 +17,9 @@ use medulla_catalog_types::graph_schema::{
     ontology_source_key, GraphSchemaCommitted, GraphSchemaOp, OntologyRevisionEntry,
     GRAPH_SCHEMA_RESULT_SCHEMA_VERSION, MAX_ONTOLOGY_REVISION_HISTORY,
 };
-use medulla_graph_core::graph::{
-    GraphCore, GraphSchemaSource, SchemaSourceOrigin, MAX_SCHEMA_DOCUMENT_TRIPLES,
+use medulla_graph_core::graph::GraphCore;
+use medulla_graph_schema_sources::{
+    GraphSchemaSource, SchemaSourceOrigin, MAX_SCHEMA_DOCUMENT_TRIPLES,
 };
 use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 

@@ -2938,3 +2938,30 @@ def test_medulla_persistence_catalog_ledgers_split_is_within_budget() -> None:
                 "write_back",
             ):
                 assert f"medulla_persistence_records::{module}" not in text, source
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_graph_schema_sources_split_is_within_budget() -> None:
+    """The graph's schema-source authority and core catalog moved out of
+    medulla-graph-core into medulla-graph-schema-sources (BELOW: the origin depends on
+    the child; the child never names the origin). Hard cutover, no re-exports: the
+    build script that renders the decision contract moved with the catalog it feeds."""
+    new = REPO / "crates" / "medulla-graph-schema-sources"
+    origin = REPO / "crates" / "medulla-graph-core"
+    _assert_split(["medulla-graph-schema-sources"], budget=14_500)
+    manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    assert "medulla-graph-core" not in manifest["dependencies"]
+    assert "medulla-graph-core" not in manifest.get("dev-dependencies", {})
+    assert (
+        "medulla-graph-schema-sources"
+        in tomllib.loads((origin / "Cargo.toml").read_text())["dependencies"]
+    )
+    for source in new.rglob("*.rs"):
+        assert "medulla_graph_core::" not in source.read_text(), source
+    assert not (origin / "src" / "graph" / "schema_sources.rs").exists()
+    assert not (origin / "build.rs").exists()
+    assert (new / "build.rs").exists()
+    graph = (origin / "src" / "graph.rs").read_text()
+    assert "mod schema_sources;" not in graph
+    assert "pub use medulla_graph_schema_sources" not in graph
+    assert "pub struct LegacyIntegrityPolicy" in (new / "src" / "lib.rs").read_text()

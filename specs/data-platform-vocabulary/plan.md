@@ -39,7 +39,7 @@ crates/medulla-core/ontology/data_platform-v1.ttl             existing: terms
 crates/medulla-core/ontology/data_platform-v1.shapes.ttl      existing: shapes
 crates/medulla-core/ontology/fixtures/data_platform/          existing: eight mapping fixtures and three alignment tables
 crates/medulla-core/ontology/virtual_graph-v1.shapes.ttl      existing: document source kind
-crates/medulla-graph-core/src/graph/schema_sources.rs         existing: data-platform CoreSpec
+crates/medulla-graph-schema-sources/src/lib.rs         existing: data-platform CoreSpec
 crates/medulla-plan/src/virtual_graph_mapping.rs              existing: value-operation mirror
 crates/medulla-core/tests/data_platform_vocab.rs              existing: vocabulary, shape, fixture and alignment tests
 crates/medulla-shacl/tests/data_platform_vocab.rs             existing: document source kind
@@ -264,7 +264,7 @@ none
 
 ## Production caller chain
 
-- Server bootstrap to `GraphSchemaSources::default()` (`crates/medulla-graph-core/src/graph/schema_sources.rs:207`) to the `data-platform` `CoreSpec` (line 1130), which loads `data_platform-v1.ttl` and its shapes into every graph's composed schema.
+- Server bootstrap to `GraphSchemaSources::default()` (`crates/medulla-graph-schema-sources/src/lib.rs:207`) to the `data-platform` `CoreSpec` (line 1130), which loads `data_platform-v1.ttl` and its shapes into every graph's composed schema.
 - Ingest worker write to the mutation gateway SHACL validation under the composed shapes, which enforces the closed secret shapes, the denylist and the mode guards.
 - `GraphSchema.AttachApproved` (`crates/medulla-h-admin-schema/src/graph_schema/approved.rs::handle_gateway`) attaches an approved `dp:StoreMapping`; the operation-bound reader of `MEDULLA-FEDERATED-QUERY-R073` calls the operation it names from `crates/medulla-federation/src/federation_opt/run.rs::foreign_scan`.
 - Obsolete paths to delete: none; every row adds to an existing path.

@@ -133,7 +133,7 @@ impl GraphClassUsage {
 /// Whether `sources` holds `pack:<connector>` composed from `record_id` for
 /// `tenant`. A source with no recorded tenant counts for every tenant.
 fn composes_tenant_pack(
-    sources: &medulla_graph_core::graph::GraphSchemaSources,
+    sources: &medulla_graph_schema_sources::GraphSchemaSources,
     source_id: &str,
     tenant: &str,
     record_id: &str,
@@ -141,7 +141,7 @@ fn composes_tenant_pack(
     sources.dynamic.get(source_id).is_some_and(|source| {
         matches!(
             &source.origin,
-            medulla_graph_core::graph::SchemaSourceOrigin::Pack {
+            medulla_graph_schema_sources::SchemaSourceOrigin::Pack {
                 record_id: composed,
                 tenant: recorded,
                 ..
@@ -239,7 +239,7 @@ impl ClassUsage for GraphClassUsage {
                 (None, None) => continue,
             };
             for source in sources.dynamic.values() {
-                let medulla_graph_core::graph::SchemaSourceOrigin::Ontology {
+                let medulla_graph_schema_sources::SchemaSourceOrigin::Ontology {
                     ontology_iri,
                     importer,
                     ..

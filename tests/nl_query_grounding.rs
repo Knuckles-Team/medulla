@@ -245,7 +245,7 @@ async fn udf_identifiers() {
 #[cfg(all(feature = "owl-plan", feature = "shacl"))]
 #[tokio::test]
 async fn rdf_identifiers() {
-    let sources = medulla_graph_core::graph::GraphSchemaSources::default();
+    let sources = medulla_graph_schema_sources::GraphSchemaSources::default();
     let vocabulary = medulla_h_sparql::rdf::composed_vocabulary(&sources)
         .expect("the core catalog composes a vocabulary");
     let known = vocabulary.terms.iter().next().expect("a core term").clone();

@@ -5,9 +5,9 @@
 
 use std::sync::Arc;
 
-use medulla_graph_core::graph::GraphSchemaSource;
-use medulla_graph_core::graph::GraphSchemaSources;
-use medulla_graph_core::graph::SchemaSourceOrigin;
+use medulla_graph_schema_sources::GraphSchemaSource;
+use medulla_graph_schema_sources::GraphSchemaSources;
+use medulla_graph_schema_sources::SchemaSourceOrigin;
 use medulla_virtual_graph::source_selection::{
     audit_from, fixture_from_schema_sources, select_sources, select_sources_with, AuthorityOrigin,
     AuthorityRow, CoverageFixture, CoverageResult, SelectionQuery,

@@ -734,7 +734,7 @@ pub trait PersistenceBackend: Send + Sync {
     fn graph_catalog_schema_sources(
         &self,
         _graph_fname: &str,
-    ) -> Result<Option<Arc<medulla_graph_core::graph::GraphSchemaSources>>, String> {
+    ) -> Result<Option<Arc<medulla_graph_schema_sources::GraphSchemaSources>>, String> {
         Err("this persistence backend does not read graph catalog schema sources".to_string())
     }
 

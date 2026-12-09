@@ -25,6 +25,7 @@ oxrdf = { version = "0.3", optional = true }
 medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 
 rand = "0.8"

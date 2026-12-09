@@ -435,7 +435,7 @@ fn supports_capability_declared_and_not_the_shared_supports() {
 }
 
 fn commercial_shapes() -> std::sync::Arc<str> {
-    let sources = medulla_graph_core::graph::GraphSchemaSources::default();
+    let sources = medulla_graph_schema_sources::GraphSchemaSources::default();
     sources
         .validate()
         .expect("the default core catalog validates");

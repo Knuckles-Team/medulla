@@ -16,9 +16,9 @@ use super::declarations::declarations_from;
 use super::materialize::{fact_batch, FactOwner};
 use medulla_graph_algos::algorithms::decode_batch_operations;
 use medulla_graph_algos::algorithms::BatchOperation;
-use medulla_graph_core::graph::GraphSchemaSource;
-use medulla_graph_core::graph::GraphSchemaSources;
-use medulla_graph_core::graph::SchemaSourceOrigin;
+use medulla_graph_schema_sources::GraphSchemaSource;
+use medulla_graph_schema_sources::GraphSchemaSources;
+use medulla_graph_schema_sources::SchemaSourceOrigin;
 use medulla_server_obs::obs::LogRecord;
 
 fn node(id: &str, properties: serde_json::Value) -> (String, Vec<u8>) {

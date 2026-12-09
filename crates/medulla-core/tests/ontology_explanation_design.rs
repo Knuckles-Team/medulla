@@ -2,7 +2,7 @@
 //! that reach the core entity, with the keys and properties the served reads depend on.
 
 use crate::sdd_pack_support;
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use sdd_pack_support::{declared_and_parents, hierarchy, registered, KG};
 
 const SOURCE: &str = "core:software@1";

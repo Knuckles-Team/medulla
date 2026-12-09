@@ -296,7 +296,7 @@ fn decode_authoritative_row_delta(
 // graph-local source without confusing "unchanged" with "core-only".
 pub(crate) fn resolve_schema_sources_update(
     staged_state: Option<&AuthoritativeGraphState>,
-) -> Option<std::sync::Arc<medulla_graph_core::graph::GraphSchemaSources>> {
+) -> Option<std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>> {
     match staged_state {
         Some(AuthoritativeGraphState::Snapshot(snapshot)) => {
             Some(std::sync::Arc::clone(&snapshot.schema_sources))

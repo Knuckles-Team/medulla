@@ -5,7 +5,8 @@ use std::sync::Arc;
 use medulla_catalog_types::graph_schema::{
     ontology_source_key, GraphSchemaOp, OntologyRevisionEntry, MAX_ONTOLOGY_REVISION_HISTORY,
 };
-use medulla_graph_core::graph::{GraphCore, GraphSchemaSource, SchemaSourceOrigin};
+use medulla_graph_core::graph::GraphCore;
+use medulla_graph_schema_sources::{GraphSchemaSource, SchemaSourceOrigin};
 use medulla_h_admin_schema::graph_schema::ontology_import::{
     import_ontology, withdraw_ontology, OntologyAuthority,
 };

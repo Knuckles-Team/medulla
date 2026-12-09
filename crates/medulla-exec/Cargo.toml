@@ -44,6 +44,7 @@ medulla-finance = { path = "../medulla-finance" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-mining = { path = "../medulla-mining", features = ["mining"] }
 medulla-reasoner = { path = "../medulla-reasoner" }
 medulla-index-types = { path = "../medulla-index-types" }

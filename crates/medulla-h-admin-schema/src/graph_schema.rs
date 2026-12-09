@@ -583,7 +583,7 @@ pub async fn prevalidate_pack_projection(
 /// [`commit_pack_projection`], so both validate byte-identical sources under one
 /// `composed_digest`.
 pub fn pack_candidate_sources(
-    current: &medulla_graph_core::graph::GraphSchemaSources,
+    current: &medulla_graph_schema_sources::GraphSchemaSources,
     tenant: &str,
     connector: &medulla_types_contract::contract::ResourceId,
     record_id: &str,
@@ -591,7 +591,7 @@ pub fn pack_candidate_sources(
     if_composed_digest: Option<&str>,
 ) -> Result<
     (
-        medulla_graph_core::graph::GraphSchemaSources,
+        medulla_graph_schema_sources::GraphSchemaSources,
         bool,
         Vec<medulla_catalog_types::domain_pack::VocabularyCrosswalk>,
     ),
@@ -630,8 +630,8 @@ pub fn pack_candidate_sources(
     )?;
     let ontology_ttl = compose_pack_documents("ONTOLOGY", ontologies)?;
     let records = parse_pack_crosswalks(&crosswalks)?;
-    let source = medulla_graph_core::graph::GraphSchemaSource::new(
-        medulla_graph_core::graph::SchemaSourceOrigin::Pack {
+    let source = medulla_graph_schema_sources::GraphSchemaSource::new(
+        medulla_graph_schema_sources::SchemaSourceOrigin::Pack {
             connector: connector.as_str().to_string(),
             record_id: record_id.to_string(),
             tenant: Some(tenant.to_string()),
@@ -683,7 +683,7 @@ fn with_object_model_shapes(
 /// pins them; the body never supplies a pin. A refusal returns its `EXTERNAL_*` code
 /// as the first token.
 fn pack_external_coverage(
-    sources: &medulla_graph_core::graph::GraphSchemaSources,
+    sources: &medulla_graph_schema_sources::GraphSchemaSources,
     record_id: &str,
     documents: &[PackSchemaDocument],
 ) -> Result<Vec<medulla_catalog_source_types::external_schema::ExternalOntologyCoverage>, String> {
@@ -691,7 +691,7 @@ fn pack_external_coverage(
         return Ok(Vec::new());
     }
     let schema_revision = sources.composed_digest().to_hex();
-    let platform_revision = medulla_graph_core::graph::GraphSchemaSources::default()
+    let platform_revision = medulla_graph_schema_sources::GraphSchemaSources::default()
         .composed_digest()
         .to_hex();
     let mut coverage = Vec::with_capacity(documents.len());
@@ -759,7 +759,7 @@ fn parse_pack_crosswalks(
 /// Re-validate the head's crosswalks against the composed schema before they
 /// become active, with the same rules the import applied.
 fn revalidate_pack_crosswalks(
-    sources: &medulla_graph_core::graph::GraphSchemaSources,
+    sources: &medulla_graph_schema_sources::GraphSchemaSources,
     records: &[medulla_catalog_types::domain_pack::VocabularyCrosswalk],
 ) -> Result<Option<medulla_catalog_types::domain_pack::CrosswalkCoverage>, String> {
     use crate::admin::connector_pack::import::{crosswalk, vocabulary};
@@ -768,7 +768,7 @@ fn revalidate_pack_crosswalks(
         return Ok(None);
     }
     let pinned = vocabulary::pin_composed(
-        &medulla_graph_core::graph::GraphSchemaSources::default(),
+        &medulla_graph_schema_sources::GraphSchemaSources::default(),
         sources,
     )?;
     crosswalk::coverage_of_set(records, &pinned)
@@ -909,7 +909,7 @@ pub fn apply(
 
 /// The compare-and-set fence: the composed digest the caller last saw.
 fn check_expected_digest(
-    sources: &medulla_graph_core::graph::GraphSchemaSources,
+    sources: &medulla_graph_schema_sources::GraphSchemaSources,
     expected: Option<&str>,
 ) -> Result<(), String> {
     let Some(expected) = expected else {
@@ -954,7 +954,7 @@ mod authority {
             return Ok(());
         }
         let shapes =
-            medulla_shacl::graph_from_turtle(medulla_graph_core::graph::VIRTUAL_GRAPH_SHAPES)
+            medulla_shacl::graph_from_turtle(medulla_graph_schema_sources::VIRTUAL_GRAPH_SHAPES)
                 .map_err(|error| {
                     format!("{invalid}: the virtual-graph shapes do not parse: {error}")
                 })?;
@@ -991,7 +991,7 @@ mod authority {
 
 fn admin_source(
     op: &medulla_catalog_types::graph_schema::GraphSchemaOp,
-) -> Result<medulla_graph_core::graph::GraphSchemaSource, String> {
+) -> Result<medulla_graph_schema_sources::GraphSchemaSource, String> {
     let medulla_catalog_types::graph_schema::GraphSchemaOp::Attach {
         source_id,
         shapes_ttl,
@@ -1001,8 +1001,8 @@ fn admin_source(
     else {
         return Err("admin schema source needs a generic attach".to_string());
     };
-    medulla_graph_core::graph::GraphSchemaSource::new(
-        medulla_graph_core::graph::SchemaSourceOrigin::Admin {
+    medulla_graph_schema_sources::GraphSchemaSource::new(
+        medulla_graph_schema_sources::SchemaSourceOrigin::Admin {
             name: source_id
                 .strip_prefix("admin:")
                 .expect("validated generic schema ids use the admin namespace")

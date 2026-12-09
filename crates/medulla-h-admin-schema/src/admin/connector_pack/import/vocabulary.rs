@@ -86,7 +86,7 @@ fn upper_category(class: &str, vocabulary: &BTreeMap<String, BTreeSet<String>>) 
 #[cfg(feature = "shacl")]
 mod compose {
     use super::*;
-    use medulla_graph_core::graph::{GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin};
+    use medulla_graph_schema_sources::{GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin};
     use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 
     const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";

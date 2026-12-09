@@ -26,6 +26,7 @@ medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

@@ -5,6 +5,7 @@
 
 use aho_corasick::{AhoCorasick, MatchKind};
 use dashmap::DashMap;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use parking_lot::{Mutex, RwLock, RwLockWriteGuard};
 use petgraph::stable_graph::{NodeIndex, StableDiGraph};
 use petgraph::visit::EdgeRef;
@@ -44,7 +45,6 @@ mod core_state;
 mod core_stream_enqueue;
 mod core_trajectory;
 mod node_history;
-mod schema_sources;
 mod snapshot;
 mod txn_edges;
 mod txn_maintenance;
@@ -64,13 +64,7 @@ use core_helpers::{edge_endpoint_not_found, push_ledger_impl, HexLedger};
 pub use node_history::{
     install_node_history_limit, NodeHistory, NodeHistoryError, DEFAULT_NODE_HISTORY_REVISIONS,
 };
-pub use schema_sources::{
-    current_core_set_digest, lift_v2_integrity_policy, optional_core_modules, GraphSchemaSource,
-    GraphSchemaSources, IcvMode, OptionalCoreModule, SchemaSourceOrigin, SchemaSourceRole,
-    CORE_SOURCE_PREFIX, MAX_CORE_SCHEMA_SOURCES, MAX_SCHEMA_DOCUMENT_TRIPLES,
-    MAX_TOTAL_DYNAMIC_SCHEMA_BYTES, OPERATOR_SOURCE_ID, SOURCE_ROLE_VALUES, VIRTUAL_GRAPH_SHAPES,
-};
-pub use snapshot::{GraphSnapshot, LegacyIntegrityPolicy, GRAPH_SNAPSHOT_SCHEMA_VERSION};
+pub use snapshot::{GraphSnapshot, GRAPH_SNAPSHOT_SCHEMA_VERSION};
 pub use version_commits::VersionCommitLog;
 pub use view::GraphView;
 #[cfg(feature = "result-cache")]

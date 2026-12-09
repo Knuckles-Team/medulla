@@ -5,7 +5,10 @@ use petgraph::visit::EdgeRef;
 
 #[cfg(feature = "result-cache")]
 use super::view::ProjectionScope;
-use super::{lift_v2_integrity_policy, GraphCore, GraphSchemaSources, GraphView, Topology};
+use super::{GraphCore, GraphView, Topology};
+use medulla_graph_schema_sources::{
+    lift_v2_integrity_policy, GraphSchemaSources, LegacyIntegrityPolicy,
+};
 
 /// Owned, serializable graph state used for isolated mutation staging and portable
 /// transfer (CONCEPT:MEDULLA-KG.storage.nonblocking-checkpoint). Two properties matter:
@@ -18,14 +21,6 @@ use super::{lift_v2_integrity_policy, GraphCore, GraphSchemaSources, GraphView, 
 /// * **Strict persisted schema:** the mandatory version and unknown-field rejection
 ///   prevent a partial or differently shaped image from being accepted as current.
 pub const GRAPH_SNAPSHOT_SCHEMA_VERSION: u16 = 3;
-
-/// Exact legacy v2 graph-scoped integrity-policy shape, retained only by the
-/// read-old/write-current migration decoders.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LegacyIntegrityPolicy {
-    pub shapes_ttl: String,
-}
 
 /// KNOWN GAP (2026-08-12): does NOT carry `GraphCore::schema_refs` (the A18
 /// TBox/ABox live reverse index) — see that field's own doc for the full
@@ -99,7 +94,7 @@ mod schema_migration_tests {
         assert!(decoded
             .schema_sources
             .dynamic
-            .contains_key(super::super::OPERATOR_SOURCE_ID));
+            .contains_key(medulla_graph_schema_sources::OPERATOR_SOURCE_ID));
         assert!(!decoded.schema_sources.core.is_empty());
         assert_eq!(decoded.nodes[0].0, "n");
     }
@@ -111,8 +106,8 @@ mod schema_migration_tests {
         sources
             .attach_dynamic(
                 "admin:restart".to_string(),
-                super::super::GraphSchemaSource::new(
-                    super::super::SchemaSourceOrigin::Admin {
+                medulla_graph_schema_sources::GraphSchemaSource::new(
+                    medulla_graph_schema_sources::SchemaSourceOrigin::Admin {
                         name: "restart".to_string(),
                     },
                     None,
@@ -137,8 +132,8 @@ mod schema_migration_tests {
         let before = live.schema_sources();
         let mut snapshot = live.snapshot();
         let mut sources = (*snapshot.schema_sources).clone();
-        let mut forged = super::super::GraphSchemaSource::new(
-            super::super::SchemaSourceOrigin::Admin {
+        let mut forged = medulla_graph_schema_sources::GraphSchemaSource::new(
+            medulla_graph_schema_sources::SchemaSourceOrigin::Admin {
                 name: "forged".to_string(),
             },
             Some(Arc::from("@prefix sh: <http://www.w3.org/ns/shacl#> .")),

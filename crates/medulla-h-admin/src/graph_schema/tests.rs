@@ -182,8 +182,8 @@ fn attach_refuses_an_abox_contradiction_the_terminology_scope_admits() {
     candidate
         .attach_dynamic(
             "admin:contradiction".to_string(),
-            medulla_graph_core::graph::GraphSchemaSource::new(
-                medulla_graph_core::graph::SchemaSourceOrigin::Admin {
+            medulla_graph_schema_sources::GraphSchemaSource::new(
+                medulla_graph_schema_sources::SchemaSourceOrigin::Admin {
                     name: "contradiction".to_string(),
                 },
                 None,
@@ -334,7 +334,7 @@ fn internal_pack_projection_owns_identity_and_rejects_regression() {
         .unwrap();
     assert_eq!(
         installed.origin,
-        medulla_graph_core::graph::SchemaSourceOrigin::Pack {
+        medulla_graph_schema_sources::SchemaSourceOrigin::Pack {
             connector: "graph-os".to_string(),
             record_id: "pack:graph-os:1:aaaa".to_string(),
             tenant: Some(PACK_TENANT.to_string()),
@@ -604,7 +604,7 @@ fn attach_pack_into_a_spare_graph_copies_a_static_snapshot() {
     assert_eq!(still.ontology_ttl, snapshot.ontology_ttl);
     assert_eq!(
         still.origin,
-        medulla_graph_core::graph::SchemaSourceOrigin::Pack {
+        medulla_graph_schema_sources::SchemaSourceOrigin::Pack {
             connector: "graph-os".to_string(),
             record_id: "pack:graph-os:1:aaaa".to_string(),
             tenant: Some(PACK_TENANT.to_string()),
@@ -782,7 +782,7 @@ fn core_crosswalk_body(local: &str, target: &str, category: &str) -> Arc<str> {
         source_class_iri: format!("https://knuckles-team.github.io/ontology/core#{local}"),
         target_class_iri: format!("http://schema.org/{target}"),
         relation: VocabularyCrosswalkRelation::SkosExactMatch,
-        source_revision: medulla_graph_core::graph::GraphSchemaSources::default()
+        source_revision: medulla_graph_schema_sources::GraphSchemaSources::default()
             .composed_digest()
             .to_hex(),
         target_vocabulary_revision: "ab".repeat(32),
@@ -854,7 +854,7 @@ fn pack_activation_stores_the_revision_bound_crosswalk_coverage() {
     // The stored report is exactly what the import-side function computes over
     // the same set and the same pin: one function, one answer.
     let pinned = medulla_h_admin_schema::admin::connector_pack::import::vocabulary::pin_composed(
-        &medulla_graph_core::graph::GraphSchemaSources::default(),
+        &medulla_graph_schema_sources::GraphSchemaSources::default(),
         &sources,
     )
     .unwrap();
@@ -970,7 +970,7 @@ fn activation_stores_external_coverage_for_inspection() {
     assert_eq!(coverage.pack_revision, "record-1");
     assert_eq!(
         coverage.platform_vocabulary_revision,
-        medulla_graph_core::graph::GraphSchemaSources::default()
+        medulla_graph_schema_sources::GraphSchemaSources::default()
             .composed_digest()
             .to_hex()
     );

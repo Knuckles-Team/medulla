@@ -25,7 +25,7 @@ This file describes the entities that the rows of `requirements.md` add or rely 
 ### GraphSchemaSource
 
 - Fields: source id, origin, revision, shapes and ontology bytes; the composed digest and policy are derived.
-- Owner: `crates/medulla-graph-core/src/graph/schema_sources.rs`, with the served views in `crates/medulla-catalog-types/src/graph_schema.rs`.
+- Owner: `crates/medulla-graph-schema-sources/src/lib.rs`, with the served views in `crates/medulla-catalog-types/src/graph_schema.rs`.
 - Rule: each shape subject has one owning source; a pack or ingestion revision strictly increases or is an identical no-op.
 
 ### PackContractVersion and ContractBreak

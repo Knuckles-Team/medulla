@@ -201,7 +201,7 @@ pub struct GraphMaterial {
     pub edges: Vec<(String, String, Vec<u8>)>,
     pub semantic: Vec<u8>,
     /// Authoritative graph schema sources restored with the data image.
-    pub schema_sources: Option<Arc<medulla_graph_core::graph::GraphSchemaSources>>,
+    pub schema_sources: Option<Arc<medulla_graph_schema_sources::GraphSchemaSources>>,
     /// Durable incarnation read in the same source snapshot as the rows.
     pub incarnation_id: Option<String>,
     /// Authoritative graph version covered by this material.
@@ -344,7 +344,7 @@ pub struct MaterialPage {
     pub edges: Vec<(String, String, Vec<u8>)>,
     pub semantic: Vec<u8>,
     /// Authoritative graph-control state, attached to the first page only.
-    pub schema_sources: Option<Arc<medulla_graph_core::graph::GraphSchemaSources>>,
+    pub schema_sources: Option<Arc<medulla_graph_schema_sources::GraphSchemaSources>>,
     pub next_cursor: Option<MaterializeCursor>,
     /// Durable incarnation read with this page.  Production materializers must
     /// populate it; `None` is retained for in-memory/test materializers.
@@ -1792,7 +1792,7 @@ mod tests {
 
         let snapshot = GraphSnapshot {
             schema_version: medulla_graph_core::graph::GRAPH_SNAPSHOT_SCHEMA_VERSION,
-            schema_sources: Arc::new(medulla_graph_core::graph::GraphSchemaSources::default()),
+            schema_sources: Arc::new(medulla_graph_schema_sources::GraphSchemaSources::default()),
             nodes: vec![(
                 "restored".to_string(),
                 Arc::new(props(serde_json::json!({"v": 2}))),

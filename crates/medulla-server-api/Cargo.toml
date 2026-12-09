@@ -78,6 +78,7 @@ medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-query-cache = { path = "../medulla-query-cache" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-ann-codes = { path = "../medulla-ann-codes" }
 medulla-reasoner = { path = "../medulla-reasoner" }

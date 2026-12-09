@@ -378,7 +378,7 @@ struct RuntimeOntology {
 /// view is derived from the composed sources on every read, so it never outlives a
 /// revision or a withdrawal.
 fn runtime_ontology_view(core: &GraphCore) -> Result<RuntimeOntology, String> {
-    use medulla_graph_core::graph::SchemaSourceOrigin;
+    use medulla_graph_schema_sources::SchemaSourceOrigin;
     let sources = core.schema_sources();
     let digest = sources.composed_digest().to_hex();
     let mut triples = Vec::new();

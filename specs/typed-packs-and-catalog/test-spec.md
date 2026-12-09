@@ -556,7 +556,7 @@ R085.4–R085.7 preserve their parent obligations as rollups. Their .1 children 
 - `MEDULLA-TYPED-PACKS-R105.10.1`: `tests/test_core_ontology_closed.py::test_every_core_class_reaches_the_root`.
 - `MEDULLA-TYPED-PACKS-R105.10.2`: `tests/test_core_ontology_closed.py::test_every_core_class_has_one_home`.
 - `MEDULLA-TYPED-PACKS-R105.10.3`: `tests/test_core_ontology_closed.py::test_no_local_name_repeats_across_core_namespaces`; `crates/medulla-h-admin-agent-library/src/namespace_migration.rs::tests::every_retired_term_maps_to_a_live_term_under_the_one_base`.
-- `MEDULLA-TYPED-PACKS-R105.10.4`: `crates/medulla-graph-core/src/graph/schema_sources.rs::tests::core_sources_cover_every_packaged_module`.
+- `MEDULLA-TYPED-PACKS-R105.10.4`: `crates/medulla-graph-schema-sources/src/lib.rs::tests::core_sources_cover_every_packaged_module`.
 - `MEDULLA-TYPED-PACKS-R700.7`: `crates/medulla-h-admin-schema/src/admin/connector_pack/import/front_matter.rs::the_skill_type_is_closed`
 - `MEDULLA-TYPED-PACKS-R700.8`: `tests/packs/test_skill_graph_pack_served.py::test_graph_files_import_and_limit_refuses`
 - `MEDULLA-TYPED-PACKS-R701.1`: `crates/medulla-catalog-types/tests/skill_graph.rs::layer_round_trip_and_reject_foreign_iri`
@@ -663,7 +663,7 @@ Each line binds one row to its proving test. A test marked planned does not exis
 - `MEDULLA-TYPED-PACKS-R048.5`: `tests/typed_packs/test_model_harness_facts.py::test_model_profile_round_trip` (existing)
 - `MEDULLA-TYPED-PACKS-R049`: `crates/medulla-catalog-types/src/connector_pack/digest.rs::contract_pin_tests::server_pin_digest_carries_the_declared_sdk_contract_pin_opaquely` (existing)
 - `MEDULLA-TYPED-PACKS-R050`: `crates/medulla-h-admin-tests/src/connector_pack_served/content_model.rs::a_server_contract_version_change_revises_its_pin` (existing); `crates/medulla-h-admin-tests/src/connector_pack_served/content_model.rs::a_package_release_with_identical_content_is_unchanged` (existing)
-- `MEDULLA-TYPED-PACKS-R051`: `crates/medulla-h-admin-schema/src/graph_schema.rs::handle_gateway` (existing); `crates/medulla-graph-core/src/graph/schema_sources.rs::tests::composed_digest_is_ordered_and_excludes_provenance_time` (existing); `tests/packs/test_schema_attach_served.py::test_attach_detach_and_conflict` (planned)
+- `MEDULLA-TYPED-PACKS-R051`: `crates/medulla-h-admin-schema/src/graph_schema.rs::handle_gateway` (existing); `crates/medulla-graph-schema-sources/src/lib.rs::tests::composed_digest_is_ordered_and_excludes_provenance_time` (existing); `tests/packs/test_schema_attach_served.py::test_attach_detach_and_conflict` (planned)
 - `MEDULLA-TYPED-PACKS-R052`: `crates/medulla-h-admin-tests/src/connector_pack_served/outbox.rs::the_worker_consumes_an_import_and_the_operator_can_rewind_it` (existing)
 - `MEDULLA-TYPED-PACKS-R053`: `crates/medulla-h-admin/src/graph_schema/tests.rs::attach_pack_into_a_spare_graph_copies_a_static_snapshot` (existing); `tests/packs/test_schema_attach_served.py::test_static_attach_reports_staleness` (planned)
 - `MEDULLA-TYPED-PACKS-R054`: `crates/medulla-transaction-tests/src/outbox.rs::a_consumer_may_not_change_the_topic_its_cursor_already_names` (existing)
@@ -672,7 +672,7 @@ Each line binds one row to its proving test. A test marked planned does not exis
 - `MEDULLA-TYPED-PACKS-R057`: `crates/medulla-server-api/src/schema_compose/compiled_tests.rs::attach_detach_and_replace_each_change_the_identity` (existing); `crates/medulla-h-admin/src/graph_schema/tests.rs::attach_list_and_detach_share_one_authoritative_source_set` (existing)
 - `MEDULLA-TYPED-PACKS-R058`: `crates/medulla-reasoner/src/owl/budget.rs::tests::exact_budget_completes_and_one_less_is_exhausted` (existing); `tests/packs/test_schema_attach_served.py::test_budget_exhaustion_refuses` (planned)
 - `MEDULLA-TYPED-PACKS-R059`: `crates/medulla-h-admin/src/graph_schema/tests.rs::attach_validates_its_own_writes_and_never_scans_existing_data` (existing); `tests/packs/test_schema_attach_served.py::test_attach_does_not_scan_existing_data` (planned)
-- `MEDULLA-TYPED-PACKS-R061`: `crates/medulla-graph-core/src/graph/schema_sources.rs::tests::low_level_source_seam_enforces_the_document_bound` (existing)
+- `MEDULLA-TYPED-PACKS-R061`: `crates/medulla-graph-schema-sources/src/lib.rs::tests::low_level_source_seam_enforces_the_document_bound` (existing)
 - `MEDULLA-TYPED-PACKS-R062`: `crates/medulla-raft-command/src/command/native/catalog.rs::tests::graph_schema_records_replicate_as_graph_state` (existing); `tests/packs/test_schema_attach_served.py::test_schema_replicates` (planned)
 - `MEDULLA-TYPED-PACKS-R064`: `crates/medulla-h-admin-schema/src/admin/connector_pack/import/facts.rs::tests::tool_facts_carry_both_section_digests` (existing); `crates/medulla-catalog-types/src/connector_pack/digest.rs::tests::framed_digest_vectors_match` (existing)
 - `MEDULLA-TYPED-PACKS-R065`: `crates/medulla-catalog-types/src/connector_pack/digest.rs::contract_pin_tests::server_pin_digest_carries_the_declared_sdk_contract_pin_opaquely` (existing)

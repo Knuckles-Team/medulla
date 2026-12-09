@@ -22,7 +22,7 @@ use medulla_document::structured::{
     fragments_of_markdown, readdress, split_structured, ChunkKind, ChunkRefusal, StructuredChunk,
     StructuredChunking,
 };
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_ingestion_types::ingest_rules::check_atom_provenance;
 use medulla_ingestion_types::knowledge_atom::{
     atom_node_id, KnowledgeAtom, ATOM_NODE_TYPE, ATOM_OF,

@@ -6,8 +6,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_graph_core::graph::GraphSchemaSources;
-use medulla_graph_core::graph::SchemaSourceOrigin;
+use medulla_graph_schema_sources::GraphSchemaSources;
+use medulla_graph_schema_sources::SchemaSourceOrigin;
 use oxrdf::{Term, Triple};
 
 use super::{AuthorityOrigin, AuthorityRow, CoverageFixture, Materialisation};
@@ -387,7 +387,7 @@ pub fn sync_authorities(sources: &GraphSchemaSources) -> Result<Vec<SyncAuthorit
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_graph_core::graph::GraphSchemaSource;
+    use medulla_graph_schema_sources::GraphSchemaSource;
     use std::sync::Arc;
 
     const DOC: &str = r#"
@@ -433,7 +433,7 @@ ex:none a vg:SourceConnection ; vg:foreignSourceName "none-mcp" .
         .collect();
         assert_eq!(
             closed,
-            medulla_graph_core::graph::SOURCE_ROLE_VALUES.to_vec(),
+            medulla_graph_schema_sources::SOURCE_ROLE_VALUES.to_vec(),
             "the attach-time role set is the engine's role set"
         );
     }

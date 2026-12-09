@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use medulla_graph_core::graph::{
+use medulla_graph_schema_sources::{
     GraphSchemaSource, GraphSchemaSources, MAX_SCHEMA_DOCUMENT_TRIPLES,
 };
 use medulla_rdf::oxrdf::{Graph, NamedOrBlankNode, Term, Triple};

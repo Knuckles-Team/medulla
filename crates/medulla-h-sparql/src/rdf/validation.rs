@@ -506,8 +506,8 @@ mod graph_schema_shapes_tests {
     use std::sync::Arc;
 
     use super::*;
-    use medulla_graph_core::graph::GraphSchemaSource;
-    use medulla_graph_core::graph::SchemaSourceOrigin;
+    use medulla_graph_schema_sources::GraphSchemaSource;
+    use medulla_graph_schema_sources::SchemaSourceOrigin;
 
     #[test]
     fn omitted_and_empty_shapes_use_the_same_composed_graph_schema() {
@@ -597,8 +597,8 @@ mod served_shapes_tests {
     use medulla_query_types::wire::{Op, Plan, ShapeKeep};
 
     use super::*;
-    use medulla_graph_core::graph::GraphSchemaSource;
-    use medulla_graph_core::graph::SchemaSourceOrigin;
+    use medulla_graph_schema_sources::GraphSchemaSource;
+    use medulla_graph_schema_sources::SchemaSourceOrigin;
 
     const SHAPES: &str = "@prefix sh: <http://www.w3.org/ns/shacl#> .\n\
                           @prefix ex: <http://example/> .\n\

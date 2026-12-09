@@ -192,7 +192,7 @@ pub fn contract_shapes() -> Option<&'static str> {
     static SHAPES: OnceLock<Option<String>> = OnceLock::new();
     SHAPES
         .get_or_init(|| {
-            medulla_graph_core::graph::GraphSchemaSources::default()
+            medulla_graph_schema_sources::GraphSchemaSources::default()
                 .shapes()
                 .find(|(id, _)| id.starts_with("core:connector-pack@"))
                 .map(|(_, text)| text.to_string())

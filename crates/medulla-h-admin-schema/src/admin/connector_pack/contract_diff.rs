@@ -187,7 +187,7 @@ impl ReleaseStatus {
 fn parse(label: &str, document: &str) -> Result<Vec<Triple>, ContractDiffError> {
     medulla_rdf::mapping::parse_turtle_bounded(
         document,
-        medulla_graph_core::graph::MAX_SCHEMA_DOCUMENT_TRIPLES,
+        medulla_graph_schema_sources::MAX_SCHEMA_DOCUMENT_TRIPLES,
     )
     .map_err(|error| ContractDiffError::Document(format!("ONTOLOGY_INVALID: {label}: {error}")))
 }

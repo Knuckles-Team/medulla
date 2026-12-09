@@ -49,7 +49,7 @@ delete it; replace a snapshot that only diffs against itself with a test of the 
 | `clients/go/medulla_method_codec.wasm` | `scripts/build_method_codec_wasm.py` | Go client `//go:embed` (tests in CI) | embed cannot reach outside the module | built in CI and release before `go test`; gitignored |
 | `clients/js/medulla_method_codec.wasm` | same | JS client at load time (tests in CI) | no build step in the package | built in CI and release before `npm test`; gitignored |
 | `.config/generated-artifacts.toml`, `scripts/generated_artifacts.py` | hand pins | sanitizer exemption, `--check` | pinned the two wasm copies | deleted with the copies |
-| `crates/medulla-core/ontology/decision.ttl`, `decision.shapes.ttl` | decision ontology generator | engine schema sources (`include_str!`) | read at compile time | `medulla-graph-core/build.rs` renders into `OUT_DIR` |
+| `crates/medulla-core/ontology/decision.ttl`, `decision.shapes.ttl` | decision ontology generator | engine schema sources (`include_str!`) | read at compile time | `medulla-graph-schema-sources/build.rs` renders into `OUT_DIR` |
 | `tests/fixtures/wire_vectors/*.json` (rewrite switch only; no file tracked) | wire-vector test | the test itself | compare-to-self | computed and asserted in the test |
 | `tests/fixtures/method_policy_registry_v1.json` | none (hand snapshot) | one golden test | compare-to-self | deleted; the computed test already asserts the rows |
 | `docs/operations/owner-store-formats.md` | `gen_owner_store_formats` example | runbook link | operator reference | example prints it on demand; test asserts the rendering |

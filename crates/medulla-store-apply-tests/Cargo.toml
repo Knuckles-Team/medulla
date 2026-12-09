@@ -34,6 +34,7 @@ sha2 = "0.10"
 tracing = "0.1"
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-resource-store = { path = "../medulla-resource-store", features = ["server"] }
 medulla-work-store = { path = "../medulla-work-store" }

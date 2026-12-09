@@ -54,7 +54,7 @@ fn page_reads_are_independent_of_prefix_length() {
             incarnation_id: "incarnation:test:seek".to_string(),
             source_snapshot_version: 1,
             schema_sources: std::sync::Arc::new(
-                medulla_graph_core::graph::GraphSchemaSources::default(),
+                medulla_graph_schema_sources::GraphSchemaSources::default(),
             ),
             nodes: nodes.clone(),
             edges: Vec::new(),

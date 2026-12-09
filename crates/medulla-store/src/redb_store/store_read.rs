@@ -598,7 +598,7 @@ pub fn encode_meta_with_incarnation(
         name,
         gtype,
         incarnation_id,
-        &medulla_graph_core::graph::GraphSchemaSources::default(),
+        &medulla_graph_schema_sources::GraphSchemaSources::default(),
         None,
     )
 }
@@ -607,7 +607,7 @@ pub fn encode_meta_record(
     name: &str,
     graph_type: GraphType,
     incarnation_id: &str,
-    schema_sources: &medulla_graph_core::graph::GraphSchemaSources,
+    schema_sources: &medulla_graph_schema_sources::GraphSchemaSources,
     importing: Option<&str>,
 ) -> Result<Vec<u8>, String> {
     if name.trim().is_empty() || incarnation_id.trim().is_empty() {
@@ -710,7 +710,7 @@ pub struct GraphMetaRecord {
     pub graph_type: GraphType,
     pub incarnation_id: String,
     /// Required current graph schema authority.
-    pub schema_sources: std::sync::Arc<medulla_graph_core::graph::GraphSchemaSources>,
+    pub schema_sources: std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>,
     /// The knowledge-bundle import still writing this graph (MEDULLA-DURABLE-KERNEL-R877.3).
     /// Absent once the import is `ready`; a row without the field decodes as not importing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -724,7 +724,7 @@ pub struct GraphMetaRecordCurrent {
     pub name: String,
     pub graph_type: GraphType,
     pub incarnation_id: String,
-    pub schema_sources: std::sync::Arc<medulla_graph_core::graph::GraphSchemaSources>,
+    pub schema_sources: std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub importing: Option<String>,
 }
@@ -737,7 +737,7 @@ pub struct LegacyGraphMetaRecordWithPolicy {
     pub graph_type: GraphType,
     pub incarnation_id: String,
     #[serde(deserialize_with = "deserialize_required_option")]
-    pub integrity_policy: Option<medulla_graph_core::graph::LegacyIntegrityPolicy>,
+    pub integrity_policy: Option<medulla_graph_schema_sources::LegacyIntegrityPolicy>,
 }
 
 #[derive(serde::Deserialize)]
@@ -776,7 +776,7 @@ impl<'de> serde::Deserialize<'de> for GraphMetaRecord {
                 name: value.name,
                 graph_type: value.graph_type,
                 incarnation_id: value.incarnation_id,
-                schema_sources: medulla_graph_core::graph::lift_v2_integrity_policy(
+                schema_sources: medulla_graph_schema_sources::lift_v2_integrity_policy(
                     value.integrity_policy,
                 )
                 .map_err(D::Error::custom)?,
@@ -873,7 +873,7 @@ pub fn decode_legacy_meta_record(graph: &str, blob: &[u8]) -> Option<GraphMetaRe
         name: legacy.name,
         graph_type: legacy.graph_type,
         schema_sources: std::sync::Arc::new(
-            medulla_graph_core::graph::GraphSchemaSources::default(),
+            medulla_graph_schema_sources::GraphSchemaSources::default(),
         ),
         importing: None,
     })

@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use medulla_catalog_types::{
     connector_pack::SeedGraphImport, connector_pack::SeedPart, connector_pack::SeedPartKey,
 };
-use medulla_graph_core::graph::{
+use medulla_graph_schema_sources::{
     GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin, SchemaSourceRole,
 };
 use medulla_types_contract::contract::{Digest256, ResourceId};

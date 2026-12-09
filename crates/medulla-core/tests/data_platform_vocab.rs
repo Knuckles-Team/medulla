@@ -1,8 +1,8 @@
 //! Native parser contract for the shared data-platform vocabulary.
 
-use medulla_graph_core::graph::current_core_set_digest;
-use medulla_graph_core::graph::GraphSchemaSources;
-use medulla_graph_core::graph::SchemaSourceOrigin;
+use medulla_graph_schema_sources::current_core_set_digest;
+use medulla_graph_schema_sources::GraphSchemaSources;
+use medulla_graph_schema_sources::SchemaSourceOrigin;
 use medulla_rdf::mapping::parse_turtle;
 use medulla_rdf::oxrdf::{NamedNode, NamedOrBlankNode, Term, Triple};
 use medulla_shacl::validate_turtle;

@@ -10,7 +10,9 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
 /// keyed sources, and nothing else. `GraphSchemaList` and `GraphSchemaClasses`
 /// both read through this one accessor, so the vocabulary read can never show a
 /// source key the list would not (EH-389 visibility ruling, 2026-09-24).
-pub fn disclosed_sources(core: &GraphCore) -> Arc<medulla_graph_core::graph::GraphSchemaSources> {
+pub fn disclosed_sources(
+    core: &GraphCore,
+) -> Arc<medulla_graph_schema_sources::GraphSchemaSources> {
     core.schema_sources()
 }
 
@@ -75,7 +77,7 @@ pub fn list(
         graph_schema::GraphSchemaSourcesView, graph_schema::GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
     };
     let sources = disclosed_sources(core);
-    let project = |source_id: &str, source: &medulla_graph_core::graph::GraphSchemaSource| {
+    let project = |source_id: &str, source: &medulla_graph_schema_sources::GraphSchemaSource| {
         project_source(source_id, source, view)
     };
     let core_sources = sources
@@ -91,7 +93,7 @@ pub fn list(
     Ok(GraphSchemaSourcesView {
         schema_version: GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
         graph: graph_name.to_string(),
-        core_catalog_digest: medulla_graph_core::graph::current_core_set_digest().to_hex(),
+        core_catalog_digest: medulla_graph_schema_sources::current_core_set_digest().to_hex(),
         composed_digest: sources.composed_digest().to_hex(),
         core_sources: medulla_types_contract::contract::BoundedVec::new(core_sources)?,
         dynamic_sources: medulla_types_contract::contract::BoundedVec::new(dynamic_sources)?,
@@ -101,7 +103,7 @@ pub fn list(
 /// The projection of one attached source: its key, origin, digests and document sizes.
 fn project_source(
     source_id: &str,
-    source: &medulla_graph_core::graph::GraphSchemaSource,
+    source: &medulla_graph_schema_sources::GraphSchemaSource,
     view: ProvenanceView,
 ) -> medulla_catalog_types::graph_schema::GraphSchemaSourceView {
     let mut origin = origin_view(&source.origin);
@@ -204,10 +206,10 @@ pub fn get(
 
 /// The wire view of one source's authority origin.
 fn origin_view(
-    origin: &medulla_graph_core::graph::SchemaSourceOrigin,
+    origin: &medulla_graph_schema_sources::SchemaSourceOrigin,
 ) -> medulla_catalog_types::graph_schema::SchemaSourceOriginView {
     use medulla_catalog_types::graph_schema::SchemaSourceOriginView as View;
-    use medulla_graph_core::graph::SchemaSourceOrigin as Origin;
+    use medulla_graph_schema_sources::SchemaSourceOrigin as Origin;
     match origin {
         Origin::Core {
             module,
@@ -260,7 +262,7 @@ fn origin_view(
 #[cfg(test)]
 mod get_tests {
     use super::*;
-    use medulla_graph_core::graph::{GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin};
+    use medulla_graph_schema_sources::{GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin};
     use std::collections::BTreeMap;
 
     fn core_with_admin_source() -> Arc<GraphCore> {

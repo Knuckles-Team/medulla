@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_decision_stats_records::decision::bm25;
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_ingestion_types::extracted_fact::TripleWire;
 use medulla_ingestion_types::ingest_rules::subclass_closure;
 use medulla_ingestion_types::ingestion_wire::{

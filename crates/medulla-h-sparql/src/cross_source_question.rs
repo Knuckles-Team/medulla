@@ -116,7 +116,7 @@ fn items_of(
 /// Plan one question over the request graph's authority rows and assemble its
 /// report. Pure over the schema sources, so it is testable without a server.
 pub fn answer(
-    sources: &medulla_graph_core::graph::GraphSchemaSources,
+    sources: &medulla_graph_schema_sources::GraphSchemaSources,
     question: CrossSourceQuestionId,
     items: Vec<CrossSourceItem>,
 ) -> Result<CrossSourceReport, String> {

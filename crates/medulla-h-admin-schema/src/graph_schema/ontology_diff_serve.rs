@@ -13,7 +13,8 @@ use medulla_catalog_types::graph_schema::{
     GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
 };
 use medulla_core::stewardship::{open_change_request, TargetScopes};
-use medulla_graph_core::graph::{GraphCore, SchemaSourceOrigin};
+use medulla_graph_core::graph::GraphCore;
+use medulla_graph_schema_sources::SchemaSourceOrigin;
 use medulla_types_contract::contract::{Digest256, ServerErrorCode, TenantId};
 use serde_json::json;
 use {

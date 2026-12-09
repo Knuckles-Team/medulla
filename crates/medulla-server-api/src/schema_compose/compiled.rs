@@ -2,7 +2,7 @@
 //!
 //! Composing a graph's schema (Turtle parse, K1–K7, EL⁺/RL terminology
 //! classification) is a pure function of the composed schema's content identity,
-//! [`crate::graph::GraphSchemaSources::composed_digest`]: the ordered scope, id, origin and the
+//! [`medulla_graph_schema_sources::GraphSchemaSources::composed_digest`]: the ordered scope, id, origin and the
 //! shapes/ontology document digests of every core and dynamic source. Callers
 //! validate the sources before asking, so every declared document digest is the
 //! digest of the bytes it travels with, and the core catalog is this binary's.

@@ -35,7 +35,7 @@ crates/medulla-core/ontology/commercial-v1.ttl             existing: commercial 
 crates/medulla-core/ontology/commercial-v1.shapes.ttl      existing: commercial shapes
 crates/medulla-core/ontology/infrastructure-v1.ttl         existing: host limit terms
 crates/medulla-core/ontology/infrastructure-v1.shapes.ttl  existing: HostLimitShape
-crates/medulla-graph-core/src/graph/schema_sources.rs      existing: CoreSpec entries
+crates/medulla-graph-schema-sources/src/lib.rs      existing: CoreSpec entries
 crates/medulla-core-vocabulary/src/ecosystem.rs                       existing: propagate_package_risk
 crates/medulla-core/tests/                                 existing: vocabulary, fixtures, blocking keys
 crates/medulla-rdf/tests/                                  existing: declaration and reasoner tests
@@ -168,7 +168,7 @@ A digest match is an exact key; a name-only match is always a proposal, never au
 
 ### Wiring
 
-- Ontology load: Each `crates/medulla-core/ontology/*-v1.ttl` file is a `CoreSpec` entry in `crates/medulla-graph-core/src/graph/schema_sources.rs`; the `supply_chain`, `commercial` and `infrastructure` entries compose into every graph.
+- Ontology load: Each `crates/medulla-core/ontology/*-v1.ttl` file is a `CoreSpec` entry in `crates/medulla-graph-schema-sources/src/lib.rs`; the `supply_chain`, `commercial` and `infrastructure` entries compose into every graph.
 - Mappings: `vg:VirtualMapping` fixtures under `crates/medulla-core/tests/fixtures/` loaded by the same harness as `MEDULLA-CQ-XSRC-R002.7`.
 - Authority rows (which source wins per class): `MEDULLA-CQ-XSRC-R002.5/.6`, `R003.1-.3`; this spec supplies the per-concept source table below, they declare the rows.
 - Scopes: no new scope; reads use the existing federated-query read scope in the identity registry (`MEDULLA-IDENTITY-R004`).
@@ -290,7 +290,7 @@ none
 
 ## Production caller chain
 
-- Ontology terms: `crates/medulla-graph-core/src/graph/schema_sources.rs` (`CoreSpec` `supply_chain` at line 1162, `commercial` at line 1155, `infrastructure` at line 893) → `GraphSchemaSources::default()` → the composed schema of every graph → `validate_entering_schema` (`crates/medulla-server-api/src/schema_compose.rs:84`).
+- Ontology terms: `crates/medulla-graph-schema-sources/src/lib.rs` (`CoreSpec` `supply_chain` at line 1162, `commercial` at line 1155, `infrastructure` at line 893) → `GraphSchemaSources::default()` → the composed schema of every graph → `validate_entering_schema` (`crates/medulla-server-api/src/schema_compose.rs:84`).
 - Mapping fixtures: attached as operator schema sources → `fixture_from_schema_sources` (`crates/medulla-virtual-graph/src/source_selection/live.rs:198`) → `select_sources_with` for `Method::SourceCoverage` (`MEDULLA-SRC-AUTH-R004.6.1`).
 - Ecosystem risk: `Method::MineRiskPropagation` → `crates/medulla-h-mining/src/mining/gateway_derived.rs:281` → `insight.rs::handle_risk_propagation` (line 205) → `impact.rs::handle_impact` (line 268) → `medulla_core::ecosystem::propagate_package_risk_with`.
 - Obsolete path to delete: none.

@@ -4,7 +4,7 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 
 ## Summary
 
-"How can I execute task XYZ?" is answered when it decomposes into seven separately answerable questions, each answered by one query over the ontology from connected data, and a composed answer carries all seven parts with provenance through the existing assembly handler. The live caller of the question vocabularies is `GraphSchemaSources::default()` in `crates/medulla-graph-core/src/graph/schema_sources.rs`; the composed answer enters at `dispatch_decision_methods` in `crates/medulla-server-router/src/dispatch/router/decision_plane.rs` beside `Method::AgentAssemble`. Reuse candidates found by searching the code first: `assemble_for`, `coverage_for` and `entailment_for` of `crates/medulla-h-decide`, the source-selection model of `crates/medulla-virtual-graph`, and the mining read path of `crates/medulla-h-mining`.
+"How can I execute task XYZ?" is answered when it decomposes into seven separately answerable questions, each answered by one query over the ontology from connected data, and a composed answer carries all seven parts with provenance through the existing assembly handler. The live caller of the question vocabularies is `GraphSchemaSources::default()` in `crates/medulla-graph-schema-sources/src/lib.rs`; the composed answer enters at `dispatch_decision_methods` in `crates/medulla-server-router/src/dispatch/router/decision_plane.rs` beside `Method::AgentAssemble`. Reuse candidates found by searching the code first: `assemble_for`, `coverage_for` and `entailment_for` of `crates/medulla-h-decide`, the source-selection model of `crates/medulla-virtual-graph`, and the mining read path of `crates/medulla-h-mining`.
 
 ## Technical Context
 
@@ -180,7 +180,7 @@ Gates for any change under these rows: `cargo test -p medulla-rdf --test orchest
 
 ## Production caller chain
 
-- Question vocabularies: `GraphSchemaSources::default()` (`crates/medulla-graph-core/src/graph/schema_sources.rs:207`) → `current_core_catalog` (:656) → `core_specs` modules `orchestration` (:930), `capability` (:740), `swarm-topology` (:1047) and the shape modules `orchestration-shapes` (:940) and `swarm-topology-shapes` (:1055).
+- Question vocabularies: `GraphSchemaSources::default()` (`crates/medulla-graph-schema-sources/src/lib.rs:207`) → `current_core_catalog` (:656) → `core_specs` modules `orchestration` (:930), `capability` (:740), `swarm-topology` (:1047) and the shape modules `orchestration-shapes` (:940) and `swarm-topology-shapes` (:1055).
 - Composed answer: `crates/medulla-server-router/src/dispatch/router/decision_plane.rs::dispatch_decision_methods` → `crates/medulla-h-decide/src/decide/execution_answer.rs::handle_execution_answer` (new) → `assemble_for` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:46`).
 - Architecture view: `crates/medulla-server-router/src/dispatch/router.rs::dispatch_request_method_inner` (:208) → `dispatch_graph_op` (`crates/medulla-server-graph/src/dispatch/graph_pipeline.rs:68`) → `crates/medulla-h-mining/src/mining.rs::try_handle` (:80).
 - Workflows: the same graph-op chain → `crates/medulla-h-graph/src/graph_ops/terminal.rs::try_handle_graph_domains` (:14) → the new `process_compile` handler.

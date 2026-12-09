@@ -19,7 +19,7 @@ use medulla_catalog_types::{
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
@@ -289,7 +289,7 @@ fn term_view(
 /// never listed with an older revision number.
 fn active_ontology_revision(sources: &GraphSchemaSources, source_id: &str) -> Option<u64> {
     match sources.dynamic.get(source_id).map(|source| &source.origin) {
-        Some(medulla_graph_core::graph::SchemaSourceOrigin::Ontology { revision, .. }) => {
+        Some(medulla_graph_schema_sources::SchemaSourceOrigin::Ontology { revision, .. }) => {
             Some(*revision)
         }
         _ => None,
@@ -366,8 +366,8 @@ fn declared_position(triple: &Triple) -> Option<GraphSchemaTermPosition> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_graph_core::graph::GraphSchemaSource;
-    use medulla_graph_core::graph::SchemaSourceOrigin;
+    use medulla_graph_schema_sources::GraphSchemaSource;
+    use medulla_graph_schema_sources::SchemaSourceOrigin;
 
     const ADMIN_ONTOLOGY: &str = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n\
         @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n\

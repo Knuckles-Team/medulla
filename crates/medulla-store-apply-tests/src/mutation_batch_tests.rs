@@ -1454,7 +1454,7 @@ fn duplicate_checkpoint_graph_ids_are_rejected_before_pending_mutation() {
             incarnation_id: "incarnation:test:duplicate-checkpoint".to_string(),
             source_snapshot_version: 1,
             schema_sources: std::sync::Arc::new(
-                medulla_graph_core::graph::GraphSchemaSources::default(),
+                medulla_graph_schema_sources::GraphSchemaSources::default(),
             ),
             nodes: Vec::new(),
             edges: Vec::new(),
@@ -1487,7 +1487,7 @@ fn in_place_checkpoint_rejects_attached_native_authority_before_mutation() {
         incarnation_id: "incarnation:test:native-authority-refusal".to_string(),
         source_snapshot_version: 1,
         schema_sources: std::sync::Arc::new(
-            medulla_graph_core::graph::GraphSchemaSources::default(),
+            medulla_graph_schema_sources::GraphSchemaSources::default(),
         ),
         nodes: Vec::new(),
         edges: Vec::new(),
@@ -3621,9 +3621,9 @@ fn staged_row_delta_updates_only_affected_durable_rows() {
     let mut sources = (*after.schema_sources()).clone();
     sources
         .attach_dynamic(
-            medulla_graph_core::graph::OPERATOR_SOURCE_ID.to_string(),
-            medulla_graph_core::graph::GraphSchemaSource::new(
-                medulla_graph_core::graph::SchemaSourceOrigin::Operator,
+            medulla_graph_schema_sources::OPERATOR_SOURCE_ID.to_string(),
+            medulla_graph_schema_sources::GraphSchemaSource::new(
+                medulla_graph_schema_sources::SchemaSourceOrigin::Operator,
                 Some(std::sync::Arc::from(
                     "@prefix sh: <http://www.w3.org/ns/shacl#> .",
                 )),
@@ -3728,9 +3728,9 @@ fn failed_row_delta_commit_does_not_publish_schema_sources() {
     let mut sources = (*after.schema_sources()).clone();
     sources
         .attach_dynamic(
-            medulla_graph_core::graph::OPERATOR_SOURCE_ID.to_string(),
-            medulla_graph_core::graph::GraphSchemaSource::new(
-                medulla_graph_core::graph::SchemaSourceOrigin::Operator,
+            medulla_graph_schema_sources::OPERATOR_SOURCE_ID.to_string(),
+            medulla_graph_schema_sources::GraphSchemaSource::new(
+                medulla_graph_schema_sources::SchemaSourceOrigin::Operator,
                 Some(std::sync::Arc::from(
                     "@prefix sh: <http://www.w3.org/ns/shacl#> .",
                 )),

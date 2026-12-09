@@ -79,7 +79,7 @@ def test_every_new_symbol_has_a_production_caller() -> None:
 @pytest.mark.spec("MEDULLA-MACHINE-R008")
 def test_the_vocabulary_and_the_functions_are_registered() -> None:
     schema_sources = (
-        ROOT / "crates/medulla-graph-core/src/graph/schema_sources.rs"
+        ROOT / "crates/medulla-graph-schema-sources/src/lib.rs"
     ).read_text(encoding="utf-8")
     assert "machine-v1.ttl" in schema_sources
     assert "machine-v1.shapes.ttl" in schema_sources

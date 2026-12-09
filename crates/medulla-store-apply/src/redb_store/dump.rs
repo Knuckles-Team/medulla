@@ -388,7 +388,7 @@ pub struct GraphDumpPage {
     /// convention so a paged replay attaches the semantic store exactly once.
     pub semantic: Vec<u8>,
     /// Authoritative graph-control state, populated on the first page only.
-    pub schema_sources: Option<std::sync::Arc<medulla_graph_core::graph::GraphSchemaSources>>,
+    pub schema_sources: Option<std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>>,
     pub nodes_exhausted: bool,
     pub edges_exhausted: bool,
     /// Effective durable keyset positions after this page. They preserve the
@@ -631,7 +631,7 @@ mod keyset_page_tests {
 
     #[test]
     fn graph_metadata_requires_the_current_version_and_complete_identity() {
-        let sources = medulla_graph_core::graph::GraphSchemaSources::default();
+        let sources = medulla_graph_schema_sources::GraphSchemaSources::default();
         let encoded = encode_meta_record(
             "graph",
             GraphType::Global,
@@ -703,7 +703,7 @@ mod keyset_page_tests {
                 incarnation_id: "incarnation:test:keyset".to_string(),
                 source_snapshot_version: 7,
                 schema_sources: std::sync::Arc::new(
-                    medulla_graph_core::graph::GraphSchemaSources::default(),
+                    medulla_graph_schema_sources::GraphSchemaSources::default(),
                 ),
                 nodes: nodes.clone(),
                 edges: edges.clone(),
@@ -995,7 +995,7 @@ mod graph_meta_migration_tests {
             name: name.to_string(),
             graph_type: gtype,
             incarnation_id: incarnation_id.to_string(),
-            integrity_policy: Some(medulla_graph_core::graph::LegacyIntegrityPolicy {
+            integrity_policy: Some(medulla_graph_schema_sources::LegacyIntegrityPolicy {
                 shapes_ttl: "@prefix sh: <http://www.w3.org/ns/shacl#> .".to_string(),
             }),
         })
@@ -1003,7 +1003,7 @@ mod graph_meta_migration_tests {
     }
 
     fn prior_core_blob(name: &str, gtype: GraphType, incarnation_id: &str) -> Vec<u8> {
-        let mut sources = medulla_graph_core::graph::GraphSchemaSources::default();
+        let mut sources = medulla_graph_schema_sources::GraphSchemaSources::default();
         sources.core.pop_first();
         rmp_serde::to_vec_named(&GraphMetaRecordCurrent {
             schema_version: GRAPH_META_SCHEMA_VERSION,
@@ -1077,7 +1077,7 @@ mod graph_meta_migration_tests {
             name: "g".to_string(),
             graph_type: GraphType::Global,
             incarnation_id: "inc-v2".to_string(),
-            integrity_policy: Some(medulla_graph_core::graph::LegacyIntegrityPolicy {
+            integrity_policy: Some(medulla_graph_schema_sources::LegacyIntegrityPolicy {
                 shapes_ttl: "@prefix sh: <http://www.w3.org/ns/shacl#> .".to_string(),
             }),
         };
@@ -1088,7 +1088,7 @@ mod graph_meta_migration_tests {
         assert!(record
             .schema_sources
             .dynamic
-            .contains_key(medulla_graph_core::graph::OPERATOR_SOURCE_ID));
+            .contains_key(medulla_graph_schema_sources::OPERATOR_SOURCE_ID));
         assert_eq!(record.incarnation_id, "inc-v2");
     }
 
@@ -1166,7 +1166,7 @@ mod graph_meta_migration_tests {
         assert!(migrated
             .schema_sources
             .dynamic
-            .contains_key(medulla_graph_core::graph::OPERATOR_SOURCE_ID));
+            .contains_key(medulla_graph_schema_sources::OPERATOR_SOURCE_ID));
         let raw = catalog.get("graph-prior-core").unwrap().unwrap();
         let migrated: GraphMetaRecord = decode_durable(raw.value()).unwrap();
         migrated.schema_sources.validate().unwrap();

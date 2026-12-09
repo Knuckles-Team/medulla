@@ -19,7 +19,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_graph_core::graph::{GraphSchemaSources, GraphView};
+use medulla_graph_core::graph::GraphView;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 use medulla_rdf::sparql::Projection;
 use medulla_types::shape_report::{Violation, ViolationDetail};
@@ -527,7 +528,8 @@ fn read_document(triples: &[Triple], axioms: &mut Axioms) {
 mod tests {
     use std::sync::Arc;
 
-    use medulla_graph_core::graph::{GraphCore, GraphSchemaSource, SchemaSourceOrigin};
+    use medulla_graph_core::graph::GraphCore;
+    use medulla_graph_schema_sources::{GraphSchemaSource, SchemaSourceOrigin};
     use medulla_semantic_index::semantic::SemanticStore;
     use medulla_types::shape_report::ViolationKind;
 

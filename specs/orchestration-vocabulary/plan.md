@@ -39,6 +39,8 @@ crates/medulla-core-vocabulary/src/spec_folder.rs                      new: Spec
 crates/medulla-core-vocabulary/src/spec_folder/policy.rs               new: parse_policy_document, synthesize_policy_candidates
 crates/medulla-graph-core/src/graph/schema_sources.rs       existing: core_specs entries for the sources
 crates/medulla-h-admin-agent-library/src/agent_library_projection.rs      new: projection worker beside connector_pack_projection.rs
+crates/medulla-graph-schema-sources/src/lib.rs       existing: core_specs entries for the sources
+crates/medulla-h-admin-schema/src/agent_library_projection.rs      new: projection worker beside connector_pack_projection.rs
 crates/medulla-h-graph-gateway-graph-ops/src/harness_admission.rs             existing: run-trace, step, window, unit and gap admission
 crates/medulla-h-query/src/query/                           existing: Uql; new run_views.rs, run_trace_export.rs, session_query.rs
 crates/medulla-h-decide/src/decide/                         existing: assemble.rs, candidates.rs, commit.rs; new family files
@@ -73,7 +75,7 @@ Data entities are in [data-model.md](data-model.md). The shortest served proof i
 
 ### Standard process and decision vocabulary (R014)
 
-Six core terms describe every process. `:ProcessModel` exists in `enterprise-v1.ttl`. `:ProcessStep` and `:ProcessGate` exist in no ontology file today. R014.1 adds them, with `:ProcessEventNode`, `:ProcessSequenceFlow` and `:ProcessLane`, to `orchestration-v1.ttl`: five classes and seven properties, twelve new terms. `:ProcessStep`, `:ProcessGate` and `:ProcessEventNode` subclass the existing `:TaskStep`; flows and lanes subclass `:Concept`. `bpmn-v1.ttl` and `dmn-v1.ttl` hold the BPMN 2.0 and DMN element classes in the core namespace. Their `:Bpmn` and `:Dmn` IRIs are the ones the process engine connector pack already declares, so one term has one IRI. Each class subclasses one core term and neither file uses `owl:imports`. DMN rolls up to the new core terms `:DecisionLogic` and `:DecisionRule` under `:Policy`. The step binding properties (`:usesTool`, `:hasPrompt`, `:evaluatesDecision`, `:approverRole`, `:toolArguments`) are read by the process plan of `MEDULLA-CQ-ORCH-R704`. Both files and their shapes register as core schema sources beside the `archimate` entry of `crates/medulla-graph-core/src/graph/schema_sources.rs` (:889).
+Six core terms describe every process. `:ProcessModel` exists in `enterprise-v1.ttl`. `:ProcessStep` and `:ProcessGate` exist in no ontology file today. R014.1 adds them, with `:ProcessEventNode`, `:ProcessSequenceFlow` and `:ProcessLane`, to `orchestration-v1.ttl`: five classes and seven properties, twelve new terms. `:ProcessStep`, `:ProcessGate` and `:ProcessEventNode` subclass the existing `:TaskStep`; flows and lanes subclass `:Concept`. `bpmn-v1.ttl` and `dmn-v1.ttl` hold the BPMN 2.0 and DMN element classes in the core namespace. Their `:Bpmn` and `:Dmn` IRIs are the ones the process engine connector pack already declares, so one term has one IRI. Each class subclasses one core term and neither file uses `owl:imports`. DMN rolls up to the new core terms `:DecisionLogic` and `:DecisionRule` under `:Policy`. The step binding properties (`:usesTool`, `:hasPrompt`, `:evaluatesDecision`, `:approverRole`, `:toolArguments`) are read by the process plan of `MEDULLA-CQ-ORCH-R704`. Both files and their shapes register as core schema sources beside the `archimate` entry of `crates/medulla-graph-schema-sources/src/lib.rs` (:889).
 
 | Core term | BPMN 2.0 classes | DMN classes |
 |---|---|---|
@@ -129,7 +131,7 @@ none
 
 ## Production caller chain
 
-- Schema: `core_specs` (`crates/medulla-graph-core/src/graph/schema_sources.rs:711`) embeds the orchestration sources; `compose_validated_sources` (`crates/medulla-server-api/src/schema_compose.rs:92`) composes them on every restore and read.
+- Schema: `core_specs` (`crates/medulla-graph-schema-sources/src/lib.rs:711`) embeds the orchestration sources; `compose_validated_sources` (`crates/medulla-server-api/src/schema_compose.rs:92`) composes them on every restore and read.
 - Node write: `Method::AddNode` to `try_handle_gateway` (`crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:57`) to `harness_admission::direct_add_node` (`crates/medulla-h-graph-gateway-graph-ops/src/harness_admission.rs:745`) to the admission functions of that file; run-trace, step, window, unit and gap validation extend `harness_add_node_admission` (`crates/medulla-h-graph-gateway-graph-ops/src/harness_admission.rs:673`).
 - Envelope write: `Method::ApplyChangeEnvelopes` to `dispatch_change_envelopes` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:18`) to `harness_boundary_envelope` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:580`).
 - Read: `Method::Uql` (`crates/medulla-h-query/src/query/dispatch.rs:138`) to `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`).
@@ -142,7 +144,7 @@ none
 ### Machine wiring
 
 - `WorkItemMachine`: entry point served `ClaimWorkItem`, `RenewWorkItemLease`, `CommitWorkItem`, `CancelWorkItem` and `DeferWorkItem` → the store writers `claim.rs`, `lease.rs`, `commit.rs`, `cancel.rs` and `submit.rs` under `crates/medulla-work-store/src/redb_store/work_item/` → `WorkItemStatus::apply` in `crates/medulla-work-types-orchestration/src/work_item_machine.rs` → stored state field. Attach points: `claim.rs:58,91,302,494`, `lease.rs:70`, `commit.rs:78,98,163`, `cancel.rs:136,296`. Wiring row: MEDULLA-ORCH-VOCAB-R812.2. Hot-path proof row: MEDULLA-ORCH-VOCAB-R812.4.
-- Core vocabulary: entry point server bootstrap → `crates/medulla-graph-core/src/graph/schema_sources.rs` (core spec list, beside `bpmn`) → `state-machines-v1.ttl` and its shapes. Wiring row: MEDULLA-ORCH-VOCAB-R811.5. Hot-path proof row: `test_illegal_transition_returns_all_four_fields` of MEDULLA-ORCH-VOCAB-R811.5 and `test_ready_work_item_lists_claim_and_cancel` of MEDULLA-ORCH-VOCAB-R811.7.
+- Core vocabulary: entry point server bootstrap → `crates/medulla-graph-schema-sources/src/lib.rs` (core spec list, beside `bpmn`) → `state-machines-v1.ttl` and its shapes. Wiring row: MEDULLA-ORCH-VOCAB-R811.5. Hot-path proof row: `test_illegal_transition_returns_all_four_fields` of MEDULLA-ORCH-VOCAB-R811.5 and `test_ready_work_item_lists_claim_and_cancel` of MEDULLA-ORCH-VOCAB-R811.7.
 - Lane work item: lane store writers → `WorkItemStatus::apply` of R812.1 → lane row `status` (`types.rs:29`). Wiring row: MEDULLA-ORCH-VOCAB-R813. Hot-path proof row: `terminal_is_derived_from_status` of MEDULLA-ORCH-VOCAB-R813.
 
 ### TransitionRefused on the served path (R811.8)

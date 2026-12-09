@@ -146,7 +146,9 @@ fn main() {
                 graph_version: 0,
                 placement_epoch: 0,
                 fencing_token: None,
-                schema_sources: Arc::new(medulla_graph_core::graph::GraphSchemaSources::default()),
+                schema_sources: Arc::new(
+                    medulla_graph_schema_sources::GraphSchemaSources::default(),
+                ),
                 core: Arc::new(medulla_graph_core::graph::GraphCore::new()),
                 subclass_closure: None,
             },

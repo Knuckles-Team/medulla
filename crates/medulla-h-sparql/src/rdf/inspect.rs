@@ -20,7 +20,7 @@ use {
 };
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
@@ -332,7 +332,7 @@ fn parsed(
         }
         let document_triples = medulla_rdf::mapping::parse_turtle_bounded(
             document,
-            medulla_graph_core::graph::MAX_SCHEMA_DOCUMENT_TRIPLES,
+            medulla_graph_schema_sources::MAX_SCHEMA_DOCUMENT_TRIPLES,
         )
         .map_err(|error| format!("{name} is not Turtle: {error}"))?;
         triples.extend(document_triples);

@@ -38,7 +38,7 @@ crates/medulla-core/ontology/company_infra-v1.ttl                existing: retir
 crates/medulla-core/ontology/core-foundation-v1.ttl              existing: Server comment
 crates/medulla-core/ontology/supply_chain-v1.ttl                 existing: range Machine
 crates/medulla-core/ontology/placement.ttl                       existing: placement Host extends Machine
-crates/medulla-graph-core/src/graph/schema_sources.rs            existing: two CoreSpec entries
+crates/medulla-graph-schema-sources/src/lib.rs            existing: two CoreSpec entries
 crates/medulla-source-types-machine/src/machine/mod.rs                   new
 crates/medulla-source-types-machine/src/machine/identity.rs              new
 crates/medulla-source-types-machine/src/machine/lifecycle.rs             new
@@ -95,7 +95,7 @@ none
 - Lifecycle: `inventory.build` to `machine_lifecycle_derive` and `machine_lifecycle_apply` to `lifecycle.rs`.
 - Hosts file: `inventory.build` to `normalize_hosts_file` to `hosts.rs`.
 - Records: `inventory.build` to SDK `KnowledgeIngest.submit` to `Method::SourceIngest` to `prepare` in `crates/medulla-h-ingest-transcript/src/source_ingestion.rs`.
-- Vocabulary: engine startup to `core_specs()` in `crates/medulla-graph-core/src/graph/schema_sources.rs`.
+- Vocabulary: engine startup to `core_specs()` in `crates/medulla-graph-schema-sources/src/lib.rs`.
 
 Obsolete paths to drop: `infra:Host`, `core:InfrastructureHost`, `kg:HardwareNode`, `infra:NetworkInterface`, `infra:GPUAccelerator`, `infra:hasInterface` and `EntityClass::Host`.
 
