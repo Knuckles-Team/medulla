@@ -4,6 +4,7 @@
 //! `apply`'s own single match; each tier is exactly the arms that theme always had.
 
 use super::*;
+use medulla_exec_incremental::exec::expand;
 
 // EH-196 — the `VALIDATE SHAPE` executor (SHACL focus-node validation of each row).
 #[cfg(feature = "owl")]

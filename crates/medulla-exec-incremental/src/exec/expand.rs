@@ -19,7 +19,7 @@ use crate::budget::Budget;
 use crate::rowset::RowSet;
 
 /// Every node id of the snapshot, sorted (deterministic).
-pub(crate) fn scan_all(view: &GraphView) -> RowSet {
+pub fn scan_all(view: &GraphView) -> RowSet {
     let mut ids: Vec<String> = view.node_properties.keys().cloned().collect();
     ids.sort_unstable();
     RowSet::from_ids(ids)
@@ -109,7 +109,7 @@ fn neighbours(
 }
 
 /// `Op::Expand`: nodes reached from `input` at depth `min..=max` along admitted edges.
-pub(crate) fn expand_op(
+pub fn expand_op(
     view: &GraphView,
     input: &RowSet,
     dir: EdgeDir,

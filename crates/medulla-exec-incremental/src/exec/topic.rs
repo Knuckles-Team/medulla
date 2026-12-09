@@ -72,7 +72,7 @@ pub struct TopicFusion<'a> {
 
 /// A fused ranking: the `(id, score)` pairs in fused order and the receipt that explains them,
 /// absent when no topic policy was bound.
-pub(crate) type FusedRanking = (
+pub type FusedRanking = (
     Vec<(String, f32)>,
     Option<medulla_types::retrieval::TopicReceipt>,
 );
@@ -84,7 +84,7 @@ pub(crate) type FusedRanking = (
 /// against the store's declared space (the retriever). A policy with no backend, no
 /// weight, or a store with no declared space refuses; the topic contribution is never
 /// dropped silently.
-pub(crate) fn fuse_ranked(
+pub fn fuse_ranked(
     ctx: &PlanCtx,
     query: &[f32],
     dense: Vec<(String, f32)>,

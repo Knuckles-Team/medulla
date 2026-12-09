@@ -28,15 +28,17 @@ use medulla_exec_incremental::exec::derive_op;
 use medulla_exec_incremental::exec::motif_op;
 use medulla_exec_incremental::exec::pin_admits;
 use medulla_exec_incremental::exec::rank_op;
+#[cfg(feature = "owl")]
+use medulla_exec_incremental::exec::reason;
 #[cfg(feature = "timeseries")]
 use medulla_exec_incremental::exec::skill_op;
 use medulla_exec_incremental::exec::sql_literal;
 use medulla_exec_incremental::exec::where_clause;
 use medulla_exec_incremental::exec::AsOfPin;
-use medulla_exec_incremental::exec::PlanCtx;
+pub(crate) use medulla_exec_incremental::exec::PlanCtx;
 use medulla_exec_incremental::exec::Reranker;
-use medulla_exec_incremental::exec::TextEmbedder;
-use medulla_exec_incremental::exec::{reason, topic, vector_rank};
+pub use medulla_exec_incremental::exec::TextEmbedder;
+use medulla_exec_incremental::exec::{topic, vector_rank};
 #[cfg(feature = "timeseries")]
 use medulla_exec_incremental::exec::{tsdb_scan_op, CommittedSeries};
 use medulla_exec_incremental::rowset::RowSet;
