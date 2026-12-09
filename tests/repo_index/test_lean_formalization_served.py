@@ -31,6 +31,7 @@ query rather than being half-bound away. Reported as a spec deviation.)
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 import os
@@ -152,11 +153,19 @@ def _binding_batch(
 async def _submit(
     client: MedullaClient, batch: dict[str, Any], key: str
 ) -> SourceIngestionReceipt:
-    payload = await client._send(
-        "SourceIngest",
-        {"request": copy.deepcopy(batch)},
-        idempotency_key=f"{key}:{uuid.uuid4().hex}",
-    )
+    """Submit one batch, retrying a stale scope version the writers can race."""
+    for attempt in range(4):
+        try:
+            payload = await client._send(
+                "SourceIngest",
+                {"request": copy.deepcopy(batch)},
+                idempotency_key=f"{key}:{uuid.uuid4().hex}",
+            )
+            break
+        except EngineResponseError as error:
+            if "STALE_VERSION" not in str(error) or attempt == 3:
+                raise
+            await asyncio.sleep(1 + attempt)
     outcome = TypeAdapter(SourceIngestionOutcome).validate_python(payload)
     assert outcome.outcome == "accepted", outcome
     return outcome.receipt
@@ -192,9 +201,20 @@ async def test_declared_corpus_maps_provision_to_declaration() -> None:
     )
     try:
         # ── The declared corpus ingests under the served IndexRepository ──
-        indexed = await client.graph.index_repository(
-            CORPUS, scope=_scope("lean-corpus", CORPUS)
-        )
+        # A stale scope version commits nothing, so repeating it is the
+        # documented answer for this refusal class (the entailments served
+        # test says so; the machine-inventory scenario retries the same race
+        # on its SourceIngest writes).
+        for attempt in range(4):
+            try:
+                indexed = await client.graph.index_repository(
+                    CORPUS, scope=_scope("lean-corpus", CORPUS)
+                )
+                break
+            except EngineResponseError as error:
+                if "STALE_VERSION" not in str(error) or attempt == 3:
+                    raise
+                await asyncio.sleep(1 + attempt)
         assert len(indexed.file_outcomes) == len(CORPUS), "one outcome per file"
         assert all(
             outcome.verdict is not IndexFileVerdict.UNSUPPORTED
