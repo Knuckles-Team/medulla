@@ -14,7 +14,7 @@ use medulla_h_retrieve::design_read::Props;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_server_graph::dispatch::shared::{
+use medulla_server_graph_request_boundary::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read, typed_response,
 };
 use tokio::sync::RwLock;

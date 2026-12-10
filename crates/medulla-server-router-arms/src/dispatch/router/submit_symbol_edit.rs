@@ -22,7 +22,7 @@ mod served {
     use medulla_mutation_types::branch::BranchRef;
     use medulla_server_auth::access::path_grant;
     use medulla_server_blob::blob::BlobStateExt;
-    use medulla_server_graph::dispatch::shared::{
+    use medulla_server_graph_request_boundary::dispatch::shared::{
         authorized_graph_read, ensure_graph_resident, timed_read,
     };
     use medulla_server_router_arms_request_boundary::dispatch::router::read_tree::RegistryTree;

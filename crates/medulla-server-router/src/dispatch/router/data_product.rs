@@ -26,7 +26,7 @@ use medulla_protocol_types::result_contract::storage::{
     AccessRequestDecide, AccessRequestOpen, DataProductRegister,
 };
 use medulla_server_graph::dispatch::graph_client::GraphTarget;
-use medulla_server_graph::dispatch::shared::typed_response;
+use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
 use medulla_types::access_request_machine::AccessRequestEvent;
 use medulla_types::access_request_machine::AccessRequestState;
 use medulla_types_contract::contract::ServerErrorCode;
@@ -233,7 +233,7 @@ async fn register(
             caller: req.agent_id.as_deref(),
             verified,
         };
-        medulla_server_graph::dispatch::stewardship::open_governed_change(
+        medulla_server_graph_served_methods::dispatch::stewardship::open_governed_change(
             state,
             &target,
             &product.id,
@@ -324,8 +324,10 @@ async fn decider_role(
         caller: req.agent_id.as_deref(),
         verified,
     };
-    let assignments =
-        medulla_server_graph::dispatch::stewardship::load_assignments(state, &target).await?;
+    let assignments = medulla_server_graph_served_methods::dispatch::stewardship::load_assignments(
+        state, &target,
+    )
+    .await?;
     let governs = product.datasets.iter().any(|dataset| {
         let scopes = TargetScopes {
             asset: Some(dataset.clone()),

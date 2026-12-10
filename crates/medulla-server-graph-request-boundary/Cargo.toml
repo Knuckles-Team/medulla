@@ -1,0 +1,58 @@
+[package]
+name = "medulla-server-graph-request-boundary"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: the request boundary of graph dispatch (MessagePack and AST preflight, screen observation decoding, shared residency, read-authority and request-limit helpers), split from medulla-server-graph"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_server_graph_request_boundary"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-observe = { path = "../medulla-observe" }
+medulla-compute-assemble = { path = "../medulla-compute-assemble" }
+medulla-kernel = { path = "../medulla-kernel" }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-result-types = { path = "../medulla-result-types" }
+medulla-server-api = { path = "../medulla-server-api" }
+medulla-types = { path = "../medulla-types" }
+medulla-ingestion-types = { path = "../medulla-ingestion-types" }
+medulla-query-types = { path = "../medulla-query-types" }
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_bytes = "0.11.19"
+tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
+medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-isolation = { path = "../medulla-isolation" }
+medulla-server-auth = { path = "../medulla-server-auth" }
+medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["security"] }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+ast = ["medulla-compute-assemble/ast", "medulla-server-api/ast"]
+knowledge-batch = ["query", "medulla-kernel/knowledge-batch", "medulla-protocol-types/knowledge-batch", "medulla-server-api/knowledge-batch", "medulla-types/knowledge-batch", "medulla-ingestion-types/knowledge-batch"]
+modality-serving = ["redb", "streaming", "medulla-kernel/modality-serving", "medulla-protocol-types/modality-serving", "medulla-server-api/modality-serving", "medulla-server-auth/modality-serving", "medulla-types/modality-serving"]
+query = ["redb", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-types/query", "medulla-query-types/query"]
+rdf = ["medulla-kernel/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-types/rdf"]
+redb = ["medulla-kernel/redb", "medulla-server-api/redb"]
+streaming = ["medulla-protocol-types/streaming", "medulla-server-api/streaming", "medulla-types/streaming", "medulla-query-types/streaming"]
+
+[dev-dependencies]
+medulla-persistence = { path = "../medulla-persistence", features = ["test-support"] }
+tempfile = "3"
+medulla-server = { path = "../medulla-server", features = ["ann", "ann-redb", "ast", "blob", "compute-dist", "cypher", "datascience", "decide", "epistemic", "federation", "finance", "full", "graphlearn", "graphql", "jobs", "knowledge-batch", "matview", "metrics", "mining", "ml-pipeline", "modality-serving", "oidc", "query", "raft", "rdf", "redb", "security", "server", "shacl", "sparql", "sparql-http", "streaming", "test-support", "tsdb", "wasm-udf"] }
+medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }
+medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
+medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
+medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
+medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
+medulla-types = { path = "../medulla-types", features = ["test-support"] }
+rmp-serde = "1.3"
+serde_json = "1.0"
+medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }

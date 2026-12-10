@@ -27,7 +27,7 @@ use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
-use medulla_server_graph::dispatch::shared::{timed_read, typed_response};
+use medulla_server_graph_request_boundary::dispatch::shared::{timed_read, typed_response};
 use medulla_stream::telemetry::incident_authority::{IncidentAuthority, IncidentRefusal};
 use serde_json::Value;
 use tokio::sync::RwLock;
@@ -276,10 +276,14 @@ async fn load(
     if tenant.trim().is_empty() {
         return Err(IncidentRefusal::TenantScopeRequired.code().to_string());
     }
-    medulla_server_graph::dispatch::shared::ensure_graph_resident(state, target.graph).await;
+    medulla_server_graph_request_boundary::dispatch::shared::ensure_graph_resident(
+        state,
+        target.graph,
+    )
+    .await;
     let (core, authority) = {
         let current = timed_read(state).await;
-        medulla_server_graph::dispatch::shared::authorized_graph_read(
+        medulla_server_graph_request_boundary::dispatch::shared::authorized_graph_read(
             &current,
             target.graph,
             target.verified,

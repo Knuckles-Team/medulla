@@ -3,7 +3,7 @@
 //! (MEDULLA-OBSERVE-R007.3).
 
 use super::*;
-use medulla_server_graph::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 /// Process-level service control: liveness, readiness, in-flight request
 /// cancellation and shutdown. None of these resolves a graph.

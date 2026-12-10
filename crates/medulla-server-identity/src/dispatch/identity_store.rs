@@ -59,7 +59,8 @@ pub async fn stamp_identity(
     let server = state.read().await.context.clone();
     derived.session_tenant = resolution_context::record_tenant(&server, context);
     let (store, service_secret) = {
-        let guard = medulla_server_graph::dispatch::shared::timed_read(state).await;
+        let guard =
+            medulla_server_graph_request_boundary::dispatch::shared::timed_read(state).await;
         (
             guard.isolation.rbac().identity_store().clone(),
             guard.auth_secret.clone(),

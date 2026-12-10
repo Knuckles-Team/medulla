@@ -1,10 +1,10 @@
-#[cfg(all(feature = "redb", feature = "security", feature = "sparql-http"))]
-use crate::dispatch::shared::timed_read;
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 use crate::dispatch::*;
 #[cfg(feature = "redb")]
 use medulla_persistence::AsRedb;
+#[cfg(all(feature = "redb", feature = "security", feature = "sparql-http"))]
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 const MAX_PRIVATE_COORDINATOR_PLAN_BYTES: usize = 256 * 1024 * 1024;
@@ -1352,6 +1352,7 @@ pub async fn coordinated_dataset_add_triples(
     ))
 }
 
+/// Refuse a SPARQL HTTP update in a build without durable redb and security support.
 #[cfg(all(
     feature = "sparql-http",
     not(all(feature = "redb", feature = "security"))

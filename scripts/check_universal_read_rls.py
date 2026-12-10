@@ -261,6 +261,8 @@ def served_dispatch_source() -> str:
             "crates/medulla-server-router/src/dispatch.rs",
             "crates/medulla-server-router-arms/src/dispatch.rs",
             "crates/medulla-server-graph/src/dispatch.rs",
+            "crates/medulla-server-graph-request-boundary/src/dispatch.rs",
+            "crates/medulla-server-graph-served-methods/src/dispatch.rs",
         )
     )
 

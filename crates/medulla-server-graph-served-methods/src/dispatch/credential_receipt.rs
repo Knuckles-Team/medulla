@@ -20,8 +20,10 @@ use {
     medulla_identity_core_types_relations::credential_receipt::RECEIPT_NODE_TYPE,
 };
 
-use super::graph_client::{encode, write, GraphTarget, Properties, TENANT_PROPERTY};
-use super::shared::typed_response;
+use medulla_server_graph::dispatch::graph_client::{
+    encode, write, GraphTarget, Properties, TENANT_PROPERTY,
+};
+use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
 
 /// Serve one `CredentialReceipt` op.
 pub async fn dispatch_credential_receipt(

@@ -544,6 +544,8 @@ units = [
   "medulla-server",
   "medulla-server-consensus",
   "medulla-server-graph",
+  "medulla-server-graph-request-boundary",
+  "medulla-server-graph-served-methods",
   "medulla-server-identity",
   "medulla-server-router",
   "medulla-server-router-arms",

@@ -6,14 +6,14 @@
 //! that reference here rather than trusting the digest. A build without the
 //! blob store cannot hold anything, so it fails closed.
 
-#[cfg(feature = "blob")]
-use crate::dispatch::shared::timed_read;
 use medulla_decision_outcome_types::{
     policy_evolution::HeldBlobRef, policy_evolution::PolicyEvolutionRecord,
     policy_evolution::PolicyRefusal,
 };
 #[cfg(feature = "blob")]
 use medulla_server_blob::blob::BlobStateExt;
+#[cfg(feature = "blob")]
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 use super::*;
 

@@ -15,10 +15,10 @@ use medulla_server_graph::dispatch::graph_pipeline::dispatch_knowledge_stream;
 #[cfg(feature = "modality-serving")]
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_served_modality;
 #[cfg(feature = "sparql-http")]
-use medulla_server_graph::dispatch::sparql_update::{
+use medulla_server_graph_served_methods::dispatch::sparql_update::{
     coordinated_rdf_graph_write, coordinated_sparql_http_update,
 };
-use medulla_server_graph::{
+use medulla_server_graph_served_methods::{
     dispatch::policy_evolution::handle_policy_evolution,
     dispatch::policy_evolution::PolicyEvolutionTarget,
 };
@@ -125,12 +125,12 @@ async fn dispatch_sparql_http_update(
             media_type,
             body,
         } => {
-            medulla_server_graph::dispatch::rdf_stage::handle_rdf_stage_chunk(
+            medulla_server_graph_served_methods::dispatch::rdf_stage::handle_rdf_stage_chunk(
                 state,
                 req.id,
                 verified_context,
                 &req.graph,
-                medulla_server_graph::dispatch::rdf_stage::StageChunkCall {
+                medulla_server_graph_served_methods::dispatch::rdf_stage::StageChunkCall {
                     stage_id,
                     seq,
                     media_type,
@@ -148,11 +148,11 @@ async fn dispatch_sparql_http_update(
             chunk_count,
             sha256,
         } => {
-            medulla_server_graph::dispatch::rdf_stage::handle_rdf_stage_commit(
+            medulla_server_graph_served_methods::dispatch::rdf_stage::handle_rdf_stage_commit(
                 state,
                 req.id,
                 verified_context,
-                medulla_server_graph::dispatch::rdf_stage::StageCommitCall {
+                medulla_server_graph_served_methods::dispatch::rdf_stage::StageCommitCall {
                     stage_id,
                     graph,
                     mode,
@@ -417,7 +417,7 @@ async fn dispatch_request_method_inner(
     } = &method
     {
         if let Some(response) =
-            medulla_server_graph::dispatch::sparql_update::coordinated_dataset_add_triples(
+            medulla_server_graph_served_methods::dispatch::sparql_update::coordinated_dataset_add_triples(
                 state,
                 req.id,
                 verified_context,

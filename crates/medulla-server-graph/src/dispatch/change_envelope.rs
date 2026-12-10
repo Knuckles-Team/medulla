@@ -1,10 +1,10 @@
 #[cfg(feature = "redb")]
 use super::graph_pipeline::dispatch_graph_op;
 use super::graph_pipeline::GraphOpRouting;
-#[cfg(feature = "raft")]
-use crate::dispatch::shared::timed_read;
 use crate::dispatch::*;
 use medulla_protocol_types_result_contract::result_contract::transactions as txn_results;
+#[cfg(feature = "raft")]
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 /// Batch envelope coordinator (CONCEPT:MEDULLA-KG.ingest.batched-change-envelopes). Validates
 /// each envelope's context against the verified request authority, groups envelopes

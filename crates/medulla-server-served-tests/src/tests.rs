@@ -1232,10 +1232,11 @@ async fn test_served_change_envelope_admits_document_text_and_codes_refusals() {
     let state = test_state();
     let tenant = test_claims("system").tenant;
     let apply = |id: u64, text: &str| {
-        let draft = medulla_server_graph::dispatch::change_envelope_draft::tests::draft_for(
-            &tenant,
-            serde_json::json!({"type": "Document", "text": text}),
-        );
+        let draft =
+            medulla_server_graph_served_methods::dispatch::change_envelope_draft::tests::draft_for(
+                &tenant,
+                serde_json::json!({"type": "Document", "text": text}),
+            );
         request(
             id,
             "__commons__",

@@ -48,7 +48,7 @@ use framing::{
     encode_bounded_frame, encode_frame, next_request, write_responses, ConnectionLimits, IngressEnd,
 };
 #[cfg(test)]
-use medulla_server_graph::dispatch::request_boundary::preflight::MAX_MSGPACK_NESTING_DEPTH;
+use medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::MAX_MSGPACK_NESTING_DEPTH;
 pub use tls::{prepare_tcp_tls, PreparedTcpTls, TcpTlsConfig};
 
 #[cfg(feature = "server-tls")]

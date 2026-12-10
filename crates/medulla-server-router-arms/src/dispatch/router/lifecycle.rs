@@ -3,8 +3,8 @@
 use super::*;
 #[cfg(feature = "redb")]
 use medulla_persistence_object_store_backend::cold_offload::ColdTrackerStateExt;
-use medulla_server_graph::dispatch::shared::timed_read;
-use medulla_server_graph::dispatch::shared::validate_get_identity_graph;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::validate_get_identity_graph;
 
 /// A `CreateGraph` that finds the graph already resident is either a retry of a
 /// durably-committed create (idempotent success) or a genuine collision.

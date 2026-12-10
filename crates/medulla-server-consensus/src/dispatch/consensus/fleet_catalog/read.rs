@@ -1,7 +1,7 @@
 //! Fleet catalog reads: one consistent view of the `__commons__` records, then
 //! the connector-pack components those records make visible.
 
-use medulla_server_graph::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 use std::collections::BTreeMap;
 
 use medulla_agent_types::agent_component::{AgentComponentEntry, AgentComponentKind};
@@ -111,12 +111,16 @@ async fn load_commons(
     verified: &VerifiedRequestContext,
     grants: &[Digest256],
 ) -> Result<CommonsView, String> {
-    medulla_server_graph::dispatch::shared::ensure_graph_resident(state, REGISTRY_GRAPH).await;
+    medulla_server_graph_request_boundary::dispatch::shared::ensure_graph_resident(
+        state,
+        REGISTRY_GRAPH,
+    )
+    .await;
     let _registry_guard =
         medulla_server_api_knob_config::routed_write_coalescer::lock_graph(REGISTRY_GRAPH).await;
     let (core, authority) = {
         let current = timed_read(state).await;
-        medulla_server_graph::dispatch::shared::authorized_graph_read(
+        medulla_server_graph_request_boundary::dispatch::shared::authorized_graph_read(
             &current,
             REGISTRY_GRAPH,
             verified,
@@ -436,7 +440,7 @@ pub async fn list(
     verified: &VerifiedRequestContext,
     request: FleetCatalogListRequest,
 ) -> Response {
-    medulla_server_graph::dispatch::shared::typed_response::<FleetCatalogList>(
+    medulla_server_graph_request_boundary::dispatch::shared::typed_response::<FleetCatalogList>(
         req_id,
         list_page(state, verified, &request).await,
     )
@@ -448,7 +452,7 @@ pub async fn lookup(
     verified: &VerifiedRequestContext,
     request: FleetCatalogLookupRequest,
 ) -> Response {
-    medulla_server_graph::dispatch::shared::typed_response::<FleetCatalogLookupRows>(
+    medulla_server_graph_request_boundary::dispatch::shared::typed_response::<FleetCatalogLookupRows>(
         req_id,
         lookup_rows(state, verified, &request).await,
     )

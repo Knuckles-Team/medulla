@@ -47,11 +47,11 @@ use {
     medulla_catalog_source_types::glossary::SKOS_IN_SCHEME,
 };
 
-use super::graph_client::{
+use super::stewardship::stored_request;
+use medulla_server_graph::dispatch::graph_client::{
     encode, read_node, took_effect, write, write_batch, GraphTarget, Properties, TENANT_PROPERTY,
 };
-use super::shared::typed_response;
-use super::stewardship::stored_request;
+use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
 
 /// The class of a concept scheme node.
 const SCHEME_CLASS: &str = "http://www.w3.org/2004/02/skos/core#ConceptScheme";
@@ -164,7 +164,7 @@ async fn scheme_terms(
     let mut found = Vec::new();
     let mut after: Option<String> = None;
     loop {
-        let response = super::graph_pipeline::dispatch_graph_op(
+        let response = medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op(
             state,
             target.graph,
             target.req_id,

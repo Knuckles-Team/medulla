@@ -42,7 +42,11 @@ impl DispatchApi for DispatchSeam {
         state: &'a Arc<RwLock<ServerState>>,
         graph: &'a str,
     ) -> SeamFuture<'a, ()> {
-        Box::pin(medulla_server_graph::dispatch::shared::ensure_graph_resident(state, graph))
+        Box::pin(
+            medulla_server_graph_request_boundary::dispatch::shared::ensure_graph_resident(
+                state, graph,
+            ),
+        )
     }
 
     fn ensure_internal_global_graph<'a>(
@@ -466,7 +470,7 @@ pub async fn ensure_internal_global_graph(
     if state.read().await.registry.exists(graph_name) {
         // MEDULLA-DURABLE-KERNEL-R861.3: a catalog record is not a resident
         // graph; open it through the routed lazy-open path or refuse typed.
-        return medulla_server_graph::dispatch::shared::ensure_catalog_graph_resident(
+        return medulla_server_graph_request_boundary::dispatch::shared::ensure_catalog_graph_resident(
             state, graph_name,
         )
         .await;

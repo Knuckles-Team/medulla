@@ -152,7 +152,7 @@ const ROUTE_OWNERS: [(&str, &str); 16] = [
     ),
     (
         "handle_policy_evolution",
-        "crates/medulla-server-graph/src/dispatch/policy_evolution.rs",
+        "crates/medulla-server-graph-served-methods/src/dispatch/policy_evolution.rs",
     ),
     (
         "dispatch_telemetry_methods",
@@ -235,11 +235,13 @@ const LEGACY_COALESCER_METHODS: [&str; 5] = [
     "CompareAndSetNodeFields",
 ];
 
-const DISPATCH_ROOTS: [&str; 6] = [
+const DISPATCH_ROOTS: [&str; 8] = [
     "crates/medulla-server-router/src/dispatch",
     "crates/medulla-server-router-arms/src/dispatch",
     "crates/medulla-server-router-arms-request-boundary/src/dispatch",
     "crates/medulla-server-graph/src/dispatch",
+    "crates/medulla-server-graph-request-boundary/src/dispatch",
+    "crates/medulla-server-graph-served-methods/src/dispatch",
     "crates/medulla-server-consensus/src/dispatch",
     "crates/medulla-server-identity/src/dispatch",
 ];

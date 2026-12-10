@@ -29,6 +29,7 @@ pub const UNSUPPORTED_GRAPH_TYPE: &str = "INVALID_ARGUMENT: unsupported graph ty
 /// alternate graph here would make the signed request's graph claim
 /// meaningless for an identity read-back.
 pub const IDENTITY_GRAPH: &str = "__commons__";
+/// The refusal a `GetIdentity` request receives when it names any graph other than the identity graph.
 pub const IDENTITY_GRAPH_SCOPE_ERROR: &str =
     "INVALID_ARGUMENT: GetIdentity requires the __commons__ graph";
 
@@ -98,6 +99,7 @@ pub async fn ensure_catalog_graph_resident(
     }
 }
 
+/// Resolve one resident graph and the caller-bound read authority for it from the same state view.
 pub fn authorized_graph_read(
     state: &ServerState,
     graph: &str,
@@ -135,6 +137,7 @@ pub fn typed_response<M: medulla_protocol_types_result_contract::result_contract
     }
 }
 
+/// Accept a `GetIdentity` request only when it names the identity graph.
 pub fn validate_get_identity_graph(request_graph: &str) -> Result<(), &'static str> {
     if request_graph == IDENTITY_GRAPH {
         Ok(())
@@ -401,19 +404,33 @@ mod resource_status_privacy_tests {
 // the transport's top-level grammar scan. Keep a second, tighter budget here so
 // every request-controlled inner decoder receives a preflight before serde sees
 // an attacker-controlled collection size hint.
+/// The largest nested MessagePack value, in bytes, an inner decoder is handed.
 pub const MAX_NESTED_MSGPACK_BYTES: usize = 64 * 1024 * 1024;
+/// The most collection items a nested MessagePack value may declare.
 pub const MAX_NESTED_MSGPACK_ITEMS: usize = 1_000_000;
+/// The largest encoded screen observation, in bytes.
 pub const MAX_SCREEN_OBSERVATION_BYTES: usize = 20 * 1024 * 1024;
+/// The most MessagePack items one encoded screen observation may declare.
 pub const MAX_SCREEN_OBSERVATION_ITEMS: usize = 140_128;
+/// The largest screenshot PNG, in bytes, a screen observation may carry.
 pub const MAX_SCREEN_PNG_BYTES: usize = 16 * 1024 * 1024;
+/// The most UI elements one screen observation may list.
 pub const MAX_SCREEN_ELEMENTS: usize = 10_000;
+/// The longest screen session id, in bytes.
 pub const MAX_SCREEN_SESSION_ID_BYTES: usize = 256;
+/// The longest previous-frame id, in bytes.
 pub const MAX_SCREEN_PREVIOUS_ID_BYTES: usize = 512;
+/// The longest UI element role, in bytes.
 pub const MAX_SCREEN_ROLE_BYTES: usize = 256;
+/// The longest UI element name, in bytes.
 pub const MAX_SCREEN_ELEMENT_NAME_BYTES: usize = 4_096;
+/// The most text bytes all UI elements of one observation may carry together.
 pub const MAX_SCREEN_TOTAL_TEXT_BYTES: usize = 4 * 1024 * 1024;
+/// The largest screenshot width or height, in pixels.
 pub const MAX_SCREEN_DIMENSION: u32 = 32_768;
+/// The most pixels one screenshot may hold.
 pub const MAX_SCREEN_PIXELS: u64 = 100_000_000;
+/// The largest absolute UI element coordinate or extent.
 pub const MAX_SCREEN_COORDINATE_ABS: i64 = 10_000_000;
 
 /// Keep the physical host ledger shared across tenants while making status
@@ -464,13 +481,17 @@ pub fn redact_resource_status_result(
 // `url` is an opaque endpoint reference (never a raw credentialed URL -- callers
 // pass the same kind of privacy-safe reference au's `persistence_reference`
 // produces), bounded generously for a reference string.
+/// The longest endpoint reference a `RegisterServer` request may carry, in bytes.
 pub const MAX_REGISTER_SERVER_URL_BYTES: usize = 2_048;
 // `resources_json` is non-sensitive opaque metadata (mirrors au's
 // `_mcp_persistence_resources`), bounded well under the msgpack node-property cap.
+/// The largest `resources_json` a `RegisterServer` request may carry, in bytes.
 pub const MAX_REGISTER_SERVER_RESOURCES_BYTES: usize = 16 * 1024;
 // Lease bounds: at least 1 second, at most 24 hours -- a caller renews well inside
 // this window (the stale-lease reaper never waits longer than the registered TTL).
+/// The shortest server registration lease, in seconds.
 pub const MIN_REGISTER_SERVER_TTL_SECS: u64 = 1;
+/// The longest server registration lease, in seconds.
 pub const MAX_REGISTER_SERVER_TTL_SECS: u64 = 24 * 60 * 60;
 
 #[cfg(all(test, feature = "redb"))]

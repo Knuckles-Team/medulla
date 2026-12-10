@@ -3,13 +3,13 @@ use crate::dispatch::*;
 use medulla_server_consensus::dispatch::consensus::propose_native_mutation;
 #[cfg(feature = "raft")]
 use medulla_server_graph::dispatch::change_envelope::multi_graph_batch_update;
-use medulla_server_graph::dispatch::request_boundary::preflight::{
+use medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::{
     preflight_rdf_body_bound, preflight_request_msgpack,
 };
-use medulla_server_graph::dispatch::shared::timed_read;
-use medulla_server_graph::dispatch::shared::validate_graph_create_type;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::validate_graph_create_type;
 #[cfg(all(feature = "sparql-http", feature = "raft"))]
-use medulla_server_graph::dispatch::sparql_update::{
+use medulla_server_graph_served_methods::dispatch::sparql_update::{
     coordinated_rdf_graph_write, coordinated_sparql_http_update,
 };
 
@@ -338,7 +338,7 @@ pub async fn dispatch_preamble_checks(
     // A client change-envelope draft becomes its governed envelope here, after
     // authorization and before material preflight, consensus and dispatch.
     let req =
-        medulla_server_graph::dispatch::change_envelope_draft::compile_change_envelope_drafts(
+        medulla_server_graph_served_methods::dispatch::change_envelope_draft::compile_change_envelope_drafts(
             state,
             req,
             verified_context,

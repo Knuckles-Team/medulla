@@ -1,7 +1,7 @@
 use super::*;
-use crate::dispatch::shared::redact_resource_status_result;
 #[cfg(feature = "redb")]
 use medulla_persistence::AsRedb;
+use medulla_server_graph_request_boundary::dispatch::shared::redact_resource_status_result;
 
 /// A native durable read must run on the CURRENT placement leader and behind a
 /// read barrier, or a follower would answer from its own stale log. `stale_hint`

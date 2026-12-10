@@ -22,7 +22,7 @@ use medulla_protocol_types_result_contract::result_contract::ingestion::{
 };
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_graph::dispatch::shared::{
+use medulla_server_graph_request_boundary::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read, typed_response,
 };
 use medulla_source_types_machine::schema_drift_methods::{

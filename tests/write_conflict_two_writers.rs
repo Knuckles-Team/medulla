@@ -61,7 +61,9 @@ async fn graph(state: &test_support::SharedState, name: &str, strategy: MergeStr
 /// MEDULLA-DURABLE-KERNEL-R084's neighbour and is not exercised here.
 fn envelope(tag: &str, node: &str, properties: Value, expected: u64) -> Method {
     let mut draft =
-        medulla_server_graph::dispatch::change_envelope_draft::tests::draft_for(TENANT, properties);
+        medulla_server_graph_served_methods::dispatch::change_envelope_draft::tests::draft_for(
+            TENANT, properties,
+        );
     draft.envelope_id = format!("envelope:{tag}");
     draft.mutation.batch_id = format!("batch:{tag}");
     draft.mutation.expected_graph_version = Some(expected);

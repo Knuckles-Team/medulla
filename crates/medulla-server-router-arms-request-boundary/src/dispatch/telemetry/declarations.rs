@@ -32,7 +32,7 @@ use tokio::sync::RwLock;
 
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_graph::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 pub const RESOLUTION_KEYS_PROPERTY: &str = "resolution_keys";
 pub const DECLARED_HEALTH_PROPERTY: &str = "declared_health";
@@ -56,10 +56,11 @@ pub async fn read(
     graph: &str,
     verified: &VerifiedRequestContext,
 ) -> Result<ReadDeclarations, String> {
-    medulla_server_graph::dispatch::shared::ensure_graph_resident(state, graph).await;
+    medulla_server_graph_request_boundary::dispatch::shared::ensure_graph_resident(state, graph)
+        .await;
     let (core, authority) = {
         let current = timed_read(state).await;
-        medulla_server_graph::dispatch::shared::authorized_graph_read(
+        medulla_server_graph_request_boundary::dispatch::shared::authorized_graph_read(
             &current,
             graph,
             verified,

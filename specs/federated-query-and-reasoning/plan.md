@@ -52,7 +52,7 @@ crates/medulla-result-types/src/argument_map.rs         existing (R700.1, R700.2
 crates/medulla-source-types/src/live_artifact.rs        existing (R701.1, R701.2, R701.4)
 crates/medulla-work-types/src/search_task.rs            existing (R702.1, R702.4)
 crates/medulla-rdf/src/update.rs                        existing, audited (R707.1)
-crates/medulla-server-graph/src/dispatch/sparql_update.rs existing (R707.2)
+crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs existing (R707.2)
 ```
 
 ## Phase 0: Research
@@ -1281,7 +1281,7 @@ Code shapes: new logic goes into the new files listed in Project Structure. No f
 - Foreign read: `Op` `FOREIGN` → `foreign_scan` dispatch (`crates/medulla-exec/src/exec/dispatch.rs:364`) → `ForeignExec::foreign_scan` (`crates/medulla-exec-incremental/src/exec/foreign.rs:33`) → source adapters of `crates/medulla-federation`.
 - Retrieval round: `Method::RetrievalRound` → `dispatch_sql_query` (`crates/medulla-h-query/src/query/dispatch.rs:127`) → `handle_retrieval_round` (new) → `run_round` (new, `crates/medulla-plan/src/retrieval_round.rs`).
 - New served methods (`ArgumentMap*`, `LiveArtifact*`, `SynthesizeSearchTask`, `ContextCompile`): `dispatch_request_method` (`crates/medulla-server-router/src/dispatch/router.rs:194`) → `dispatch_query_family` → new arm → handler in `crates/medulla-h-query/src/query/`.
-- SPARQL update: `Method::ApplyMutation` with event type `SPARQL_HTTP_UPDATE_EVENT` → `dispatch_sparql_http_update` (`router.rs:102`) → `coordinated_sparql_http_update` (`crates/medulla-server-graph/src/dispatch/sparql_update.rs:806`). There is no `Method::SparqlUpdate`.
+- SPARQL update: `Method::ApplyMutation` with event type `SPARQL_HTTP_UPDATE_EVENT` → `dispatch_sparql_http_update` (`router.rs:102`) → `coordinated_sparql_http_update` (`crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs:806`). There is no `Method::SparqlUpdate`.
 - Obsolete paths to delete: the legacy query-text method retired by `MEDULLA-FEDERATED-QUERY-R020`, and every `src/server/...` path that predates the crate split.
 
 ### UQL aggregate, order, skip and edge source (R733 to R735)

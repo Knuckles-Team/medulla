@@ -12,9 +12,9 @@ use crate::dispatch::*;
 use medulla_server_api::handlers::{DispatchCtx, DispatchHeader};
 use medulla_server_graph::dispatch::change_envelope::dispatch_change_envelopes;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
-use medulla_server_graph::dispatch::request_boundary::screen::decode_screen_observation;
+use medulla_server_graph_request_boundary::dispatch::request_boundary::screen::decode_screen_observation;
 #[cfg(feature = "ast")]
-use medulla_server_graph::{
+use medulla_server_graph_request_boundary::{
     dispatch::request_boundary::preflight::ast_input_limits,
     dispatch::request_boundary::preflight::decode_ast_files,
     dispatch::request_boundary::preflight::validate_ast_logical_path,

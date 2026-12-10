@@ -10,11 +10,11 @@
 //! (material preflight, consensus, the commit kernel, CDC) sees only the
 //! governed form, so a draft can never bypass what an envelope must satisfy.
 
-use crate::dispatch::shared::timed_read;
 use crate::dispatch::*;
 use medulla_protocol_types::{
     change_envelope::ChangeEnvelope, change_envelope::ChangeEnvelopeDraft,
 };
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 /// The verified facts every draft of one request is compiled under.
 struct DraftAuthority<'a> {
@@ -180,6 +180,7 @@ fn compile_draft_batch(
     Ok(Method::ApplyChangeEnvelopes { envelopes })
 }
 
+/// Test fixtures for change-envelope drafts, shared with the served admission tests.
 #[cfg(any(test, feature = "test-support"))]
 pub mod tests {
     use super::*;
@@ -276,7 +277,7 @@ pub mod tests {
         let method = Method::ApplyChangeEnvelope {
             envelope: Box::new(envelope.clone()),
         };
-        super::super::request_boundary::preflight::preflight_request_msgpack(&method)
+        medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::preflight_request_msgpack(&method)
             .expect("material preflight");
         assert_eq!(
             medulla_protocol_types::mutation_batch::batch_request_number(&envelope.mutation),

@@ -3285,3 +3285,51 @@ def test_medulla_storage_tests_split_is_within_budget() -> None:
     workspace = (REPO / "Cargo.toml").read_text()
     assert '"crates/medulla-storage-tests"' in workspace
     assert '"medulla-storage-tests",' in (REPO / "pyproject.toml").read_text()
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_medulla_server_graph_split_is_within_budget() -> None:
+    """medulla-server-graph splits three ways: the request boundary sits BELOW the
+    origin (the origin depends on it), the served method handlers sit ABOVE it (they
+    depend on the origin). Every side holds at most 15,000 lines; no manifest names an
+    upper crate from a lower one; the moved files are gone from the origin."""
+    origin = "medulla-server-graph"
+    lower = "medulla-server-graph-request-boundary"
+    upper = "medulla-server-graph-served-methods"
+    _assert_split([origin, lower, upper], budget=15_000)
+
+    def deps(crate: str) -> set[str]:
+        manifest = tomllib.loads((REPO / "crates" / crate / "Cargo.toml").read_text())
+        return set(manifest["dependencies"])
+
+    assert lower in deps(origin)
+    assert origin not in deps(lower) and upper not in deps(lower)
+    assert origin in deps(upper) and lower in deps(upper)
+    assert upper not in deps(origin)
+    for source in (REPO / "crates" / lower / "src").rglob("*.rs"):
+        text = source.read_text()
+        assert "medulla_server_graph::" not in text, source
+        assert "medulla_server_graph_served_methods::" not in text, source
+    for source in (REPO / "crates" / origin / "src").rglob("*.rs"):
+        assert "medulla_server_graph_served_methods::" not in source.read_text(), source
+    moved = {
+        lower: ["shared.rs", "request_boundary.rs", "request_boundary"],
+        upper: [
+            "change_envelope_draft.rs",
+            "credential_receipt.rs",
+            "dashboard.rs",
+            "glossary.rs",
+            "policy_evolution.rs",
+            "policy_evolution",
+            "rdf_stage.rs",
+            "rdf_stage",
+            "sparql_update.rs",
+            "stewardship.rs",
+        ],
+    }
+    old = REPO / "crates" / origin / "src" / "dispatch"
+    for crate, names in moved.items():
+        new = REPO / "crates" / crate / "src" / "dispatch"
+        for name in names:
+            assert (new / name).exists(), (crate, name)
+            assert not (old / name).exists(), name

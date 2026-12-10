@@ -39,8 +39,8 @@ use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_graph::dispatch::graph_client::GraphTarget;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
-use medulla_server_graph::dispatch::shared::typed_response;
-use medulla_server_graph::dispatch::stewardship::holds_review_role;
+use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
+use medulla_server_graph_served_methods::dispatch::stewardship::holds_review_role;
 use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 

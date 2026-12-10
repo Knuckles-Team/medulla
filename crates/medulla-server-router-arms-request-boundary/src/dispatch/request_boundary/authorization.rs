@@ -1,5 +1,5 @@
 use super::*;
-use medulla_server_graph::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 #[derive(Clone, Copy)]
 pub struct DispatchAuthority {

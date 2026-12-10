@@ -14,7 +14,7 @@ use medulla_protocol_types::result_contract::query::BookmarkSemanticSearch;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_server_graph::dispatch::shared::{
+use medulla_server_graph_request_boundary::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read, typed_response,
 };
 use medulla_types_contract::bookmark_query::BookmarkSemanticSearchRequest;

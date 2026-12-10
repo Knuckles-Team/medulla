@@ -53,10 +53,11 @@ fn envelope(phase: &str, index: usize) -> Method {
     let tag = format!("{phase}-{index}");
     let node = format!("doc:{tag}");
     let source = format!("source:{tag}");
-    let mut draft = medulla_server_graph::dispatch::change_envelope_draft::tests::draft_for(
-        TENANT,
-        json!({"type": "Document", "title": format!("record {tag}")}),
-    );
+    let mut draft =
+        medulla_server_graph_served_methods::dispatch::change_envelope_draft::tests::draft_for(
+            TENANT,
+            json!({"type": "Document", "title": format!("record {tag}")}),
+        );
     draft.envelope_id = format!("envelope:{tag}");
     draft.mutation.batch_id = format!("batch:{tag}");
     if let Method::AddNode { node_id, .. } = &mut draft.mutation.operations[0].method {

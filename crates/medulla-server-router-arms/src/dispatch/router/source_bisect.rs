@@ -16,7 +16,7 @@ mod served {
     use medulla_h_graph::graph_ops::branch as ops;
     use medulla_mutation_types::branch::BranchRef;
     use medulla_server_auth::access::path_grant;
-    use medulla_server_graph::dispatch::shared::{
+    use medulla_server_graph_request_boundary::dispatch::shared::{
         authorized_graph_read, ensure_graph_resident, timed_read,
     };
     use medulla_source_types::gate_verdict::{

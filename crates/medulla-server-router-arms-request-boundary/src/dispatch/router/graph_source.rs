@@ -12,7 +12,7 @@ use medulla_h_retrieve::semantic_index_runtime::graph_source::{
 use medulla_index_types::semantic_index::GraphTextPropertyRef;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_graph::dispatch::shared::{
+use medulla_server_graph_request_boundary::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read,
 };
 use tokio::sync::RwLock;

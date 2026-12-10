@@ -10,7 +10,7 @@
 use super::lifecycle::{create_graph, GraphLifecycleRequest};
 use super::*;
 #[cfg(feature = "redb")]
-use medulla_server_graph::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 /// The wire fields of `Method::BranchWrite`.
 pub struct BranchWriteFields {

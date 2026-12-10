@@ -1,9 +1,9 @@
 use super::*;
-use crate::dispatch::shared::timed_read;
 #[cfg(feature = "redb")]
 use medulla_persistence_object_store_backend::cold_offload::ColdTrackerStateExt;
 #[cfg(feature = "streaming")]
 use medulla_server_cdc::cdc::CdcStateExt;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 struct GraphDispatchCapture<'a> {
     state: &'a Arc<RwLock<ServerState>>,
     graph_name: &'a str,

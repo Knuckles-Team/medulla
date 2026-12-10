@@ -42,10 +42,10 @@ use medulla_types_contract::dashboard::{
 use serde_json::{json, Value};
 use tokio::sync::RwLock;
 
-use super::graph_client::{
+use medulla_server_graph::dispatch::graph_client::{
     encode, read_node, took_effect, write, write_batch, GraphTarget, Properties, TENANT_PROPERTY,
 };
-use super::shared::typed_response;
+use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
 
 const CAT_LINEAGE_TO: &str = "https://knuckles-team.github.io/ontology/catalog#lineageTo";
 const LINEAGE_EDGE_LABEL: &str = "cat:LineageEdge";

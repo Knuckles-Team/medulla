@@ -62,7 +62,8 @@ pub async fn author_on_pack_activation(
     };
     let authority = CarrierAuthority::from_verified(verified)?;
     // The binding head names the graph's version now (MEDULLA-FEDERATED-QUERY-R756.2).
-    medulla_server_graph::dispatch::shared::ensure_graph_resident(state, graph).await;
+    medulla_server_graph_request_boundary::dispatch::shared::ensure_graph_resident(state, graph)
+        .await;
     let graph_version = state
         .read()
         .await

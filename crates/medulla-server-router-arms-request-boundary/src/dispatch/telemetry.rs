@@ -44,7 +44,7 @@ use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
-use medulla_server_graph::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 use medulla_server_obs::obs::ObsState;
 
 use collect::Window;
@@ -78,7 +78,7 @@ pub async fn handle_telemetry_derive(
     request: DeriveRequest,
 ) -> Response {
     let req_id = target.req_id;
-    medulla_server_graph::dispatch::shared::typed_response::<TelemetryDeriveResult>(
+    medulla_server_graph_request_boundary::dispatch::shared::typed_response::<TelemetryDeriveResult>(
         req_id,
         derive(state, &target, request).await,
     )

@@ -58,7 +58,9 @@ pub fn decode_view(
 
 /// The committed request-graph image one tenant's admission reads.
 pub struct GraphRecords<'a> {
+    /// The committed request-graph core, when the graph is resident.
     pub core: Option<&'a GraphCore>,
+    /// The tenant whose records admission reads.
     pub tenant_id: &'a str,
     /// The Agent Library, where published `DecisionPolicy` components live.
     pub library: Option<Arc<AgentLibraryStore>>,

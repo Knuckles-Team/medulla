@@ -751,7 +751,7 @@ Each entry names a test that does not exist yet. The path is the exact post-spli
 
 ## Internal lifecycle residency
 
-- `MEDULLA-DURABLE-KERNEL-R861.3`: Planned: `crates/medulla-server-graph/src/dispatch/shared.rs::internal_global_graph_residency_tests::cold_catalog_graph_is_rematerialized_by_internal_lifecycle_ensure` (L3) creates, writes and evicts a graph, then ensures it through the internal lifecycle path and asserts residency and content. A graph that fails to open returns a typed refusal naming the graph and the cause.
+- `MEDULLA-DURABLE-KERNEL-R861.3`: Planned: `crates/medulla-server-graph-request-boundary/src/dispatch/shared.rs::internal_global_graph_residency_tests::cold_catalog_graph_is_rematerialized_by_internal_lifecycle_ensure` (L3) creates, writes and evicts a graph, then ensures it through the internal lifecycle path and asserts residency and content. A graph that fails to open returns a typed refusal naming the graph and the cause.
 
 ## Explicit state machine rows (Article XXXI)
 

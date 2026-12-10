@@ -13,7 +13,6 @@
 //! * `store` -- node encoding, and decoding that re-verifies each record's id.
 //! * `blobs` -- held Blob-CAS references.
 
-use crate::dispatch::shared::timed_read;
 use medulla_decision_outcome_types::{
     policy_evolution::PolicyEvolutionRecord, policy_evolution::PolicyRecordGetRequest,
     policy_evolution::PolicyRecordKind, policy_evolution::PolicyRecordReceipt,
@@ -26,9 +25,10 @@ use medulla_protocol_types_result_contract::result_contract::graph::PolicyCaptur
 use medulla_protocol_types_result_contract::result_contract::graph::PolicyEvaluationCommit;
 use medulla_protocol_types_result_contract::result_contract::graph::PolicyRecordGet;
 use medulla_protocol_types_result_contract::result_contract::graph::TrainingRunCommit;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
-use super::graph_pipeline::dispatch_graph_op;
 use crate::dispatch::*;
+use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 
 mod blobs;
 mod gate;
@@ -41,8 +41,11 @@ use store::GraphRecords;
 
 /// Where one policy-evolution request lands: the request graph, and who asked.
 pub struct PolicyEvolutionTarget<'a> {
+    /// The request id the response answers.
     pub req_id: u64,
+    /// The request graph the records are admitted against and written to.
     pub graph: &'a str,
+    /// The verified caller, when the request names one.
     pub caller: Option<&'a str>,
 }
 

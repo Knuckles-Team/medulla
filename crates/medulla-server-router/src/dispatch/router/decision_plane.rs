@@ -884,7 +884,7 @@ async fn dispatch_catalog_admin_methods(
         // MEDULLA-TYPED-PACKS-R801.3: the glossary ops commit through the graph gateway.
         Method::Glossary { op } => {
             dispatch_boxed(async {
-                medulla_server_graph::dispatch::glossary::dispatch_glossary(
+                medulla_server_graph_served_methods::dispatch::glossary::dispatch_glossary(
                     state,
                     medulla_server_graph::dispatch::graph_client::GraphTarget {
                         graph: &req.graph,
@@ -913,7 +913,7 @@ async fn dispatch_catalog_admin_methods(
                     } => Some(request_id.clone()),
                     _ => None,
                 };
-                let response = medulla_server_graph::dispatch::stewardship::dispatch_stewardship(
+                let response = medulla_server_graph_served_methods::dispatch::stewardship::dispatch_stewardship(
                     state, target, *op,
                 )
                 .await;
@@ -938,7 +938,7 @@ async fn dispatch_catalog_admin_methods(
         // MEDULLA-IDENTITY-R753: the credential receipt commits through the graph gateway.
         Method::CredentialReceipt { op } => {
             dispatch_boxed(
-                medulla_server_graph::dispatch::credential_receipt::dispatch_credential_receipt(
+                medulla_server_graph_served_methods::dispatch::credential_receipt::dispatch_credential_receipt(
                     state,
                     medulla_server_graph::dispatch::graph_client::GraphTarget {
                         graph: &req.graph,
@@ -954,7 +954,7 @@ async fn dispatch_catalog_admin_methods(
         // MEDULLA-TYPED-PACKS-R109.3: the dashboard ops commit through the graph gateway.
         Method::DashboardAsset { op } => {
             dispatch_boxed(async {
-                medulla_server_graph::dispatch::dashboard::dispatch_dashboard(
+                medulla_server_graph_served_methods::dispatch::dashboard::dispatch_dashboard(
                     state,
                     medulla_server_graph::dispatch::graph_client::GraphTarget {
                         graph: &req.graph,
@@ -1095,14 +1095,15 @@ async fn activate_held_pack_release(
         caller: req.agent_id.as_deref(),
         verified,
     };
-    let (subject, digest) = match medulla_server_graph::dispatch::stewardship::request_subject(
-        state, &target, request_id,
-    )
-    .await
-    {
-        Ok(subject) => subject,
-        Err(refusal) => return Response::err(req.id, refusal),
-    };
+    let (subject, digest) =
+        match medulla_server_graph_served_methods::dispatch::stewardship::request_subject(
+            state, &target, request_id,
+        )
+        .await
+        {
+            Ok(subject) => subject,
+            Err(refusal) => return Response::err(req.id, refusal),
+        };
     match medulla_h_admin::admin::activate_held_release(state, req.id, verified, &subject, &digest)
         .await
     {
@@ -1189,5 +1190,7 @@ async fn triage_defect(
         })
     }
     .await;
-    medulla_server_graph::dispatch::shared::typed_response::<TriageDefectResult>(req_id, result)
+    medulla_server_graph_request_boundary::dispatch::shared::typed_response::<TriageDefectResult>(
+        req_id, result,
+    )
 }

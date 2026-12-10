@@ -2,7 +2,7 @@
 
 use medulla_protocol_types::protocol::Request;
 use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_server_graph::{
+use medulla_server_graph_request_boundary::{
     dispatch::request_boundary::preflight::HARD_MAX_MSGPACK_ITEMS,
     dispatch::request_boundary::preflight::MAX_MSGPACK_NESTING_DEPTH,
 };

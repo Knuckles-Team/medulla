@@ -15,7 +15,6 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::dispatch::graph_pipeline::dispatch_graph_op;
-use crate::dispatch::shared::{authorized_graph_read, ensure_graph_resident};
 use medulla_core_lifecycle::lifecycle::accept::{
     accept_changeset_edges, changed_span, unresolved_node_id, ChangesetWrites, UnresolvedReference,
     AWAITS, UNRESOLVED_TYPE,
@@ -34,6 +33,9 @@ use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_blob::blob::store::ChunkStore;
+use medulla_server_graph_request_boundary::dispatch::shared::{
+    authorized_graph_read, ensure_graph_resident,
+};
 use medulla_source_types::lifecycle::{
     plan_changeset_node, ChangesetNodeWrite, LifecycleKind, StoredChangesetNode,
 };

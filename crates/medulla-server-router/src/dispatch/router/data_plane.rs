@@ -7,7 +7,7 @@ use super::*;
     feature = "owl",
     feature = "streaming"
 ))]
-use medulla_server_graph::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 #[cfg(feature = "tsdb")]
 use super::data_plane_arms::dispatch_transaction_methods_arm_1;

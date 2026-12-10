@@ -113,15 +113,19 @@ async fn asset_evidence(
         graph_revision: None,
         changed_at_ms,
     };
-    medulla_server_graph::dispatch::shared::ensure_graph_resident(state, graph).await;
+    medulla_server_graph_request_boundary::dispatch::shared::ensure_graph_resident(state, graph)
+        .await;
     {
-        let current = medulla_server_graph::dispatch::shared::timed_read(state).await;
-        if let Ok((core, _)) = medulla_server_graph::dispatch::shared::authorized_graph_read(
-            &current,
-            graph,
-            verified_context,
-            &format!("GRAPH_NOT_FOUND: {graph}"),
-        ) {
+        let current =
+            medulla_server_graph_request_boundary::dispatch::shared::timed_read(state).await;
+        if let Ok((core, _)) =
+            medulla_server_graph_request_boundary::dispatch::shared::authorized_graph_read(
+                &current,
+                graph,
+                verified_context,
+                &format!("GRAPH_NOT_FOUND: {graph}"),
+            )
+        {
             evidence.graph_revision = Some(core.version());
         }
     }
@@ -140,7 +144,8 @@ async fn asset_evidence(
         verified: verified_context,
     };
     if let Ok(assignments) =
-        medulla_server_graph::dispatch::stewardship::load_assignments(state, &target).await
+        medulla_server_graph_served_methods::dispatch::stewardship::load_assignments(state, &target)
+            .await
     {
         let scopes = medulla_core::stewardship::TargetScopes {
             asset: Some(subject),

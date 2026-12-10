@@ -66,7 +66,7 @@ async fn dispatch_get_telemetry_snapshot(ctx: DispatchCtx<'_>, tenant: String) -
     {
         use medulla_server_obs::obs::ObsStateExt;
 
-        let obs = medulla_server_graph::dispatch::shared::timed_read(ctx.state)
+        let obs = medulla_server_graph_request_boundary::dispatch::shared::timed_read(ctx.state)
             .await
             .obs();
         let Some(obs) = obs else {
@@ -89,7 +89,7 @@ async fn dispatch_get_telemetry_snapshot(ctx: DispatchCtx<'_>, tenant: String) -
         .await
         .map_err(|_| "telemetry read worker failed".to_string())
         .and_then(|outcome| outcome);
-        medulla_server_graph::dispatch::shared::typed_response::<
+        medulla_server_graph_request_boundary::dispatch::shared::typed_response::<
             medulla_protocol_types_result_contract::result_contract::ingestion::GetTelemetrySnapshot,
         >(req_id, snapshot)
     }

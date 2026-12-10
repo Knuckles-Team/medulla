@@ -333,11 +333,15 @@ const HARD_AST_MAX_TOTAL_BYTES: usize = 256 * 1024 * 1024;
 #[cfg(feature = "ast")]
 const MAX_AST_LOGICAL_PATH_BYTES: usize = 4_096;
 
+/// The bounds an AST source collection is decoded under.
 #[cfg(feature = "ast")]
 #[derive(Clone, Copy, Debug)]
 pub struct AstInputLimits {
+    /// The most source files one collection may hold.
     pub max_files: usize,
+    /// The largest single source file, in bytes.
     pub max_source_bytes: usize,
+    /// The most source bytes one collection may hold in total.
     pub max_total_bytes: usize,
 }
 
@@ -351,6 +355,7 @@ fn bounded_ast_limit(name: &str, default: usize, hard: usize) -> usize {
         .min(hard)
 }
 
+/// The AST input bounds of this process, read once from the knobs and clamped to the hard limits.
 #[cfg(feature = "ast")]
 pub fn ast_input_limits() -> AstInputLimits {
     static LIMITS: OnceLock<AstInputLimits> = OnceLock::new();
@@ -373,6 +378,7 @@ pub fn ast_input_limits() -> AstInputLimits {
     })
 }
 
+/// Accept only a canonical relative source path: no host path, traversal, or empty or dot segment.
 #[cfg(feature = "ast")]
 pub fn validate_ast_logical_path(path: &str) -> Result<(), String> {
     if path.is_empty() || path.len() > MAX_AST_LOGICAL_PATH_BYTES {
@@ -559,4 +565,104 @@ pub fn decode_ast_sources(
         return Err("AST_INPUT_INVALID: trailing data after source collection".to_string());
     }
     Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn request_preflight_scans_binary_fields_but_not_opaque_payloads() {
+        let bomb = vec![0xdd, 0xff, 0xff, 0xff, 0xff];
+        assert!(preflight_request_msgpack(&Method::AddNode {
+            node_id: "node".to_string(),
+            properties_msgpack: bomb,
+        })
+        .is_err());
+        assert!(preflight_request_msgpack(&Method::Sql {
+            query: "SELECT 1".to_string(),
+            params_msgpack: Vec::new(),
+        })
+        .is_ok());
+    }
+}
+#[cfg(all(test, feature = "ast"))]
+mod ast_input_hardening_tests {
+    use super::*;
+
+    fn limits() -> AstInputLimits {
+        AstInputLimits {
+            max_files: 2,
+            max_source_bytes: 8,
+            max_total_bytes: 12,
+        }
+    }
+
+    fn pack(files: Vec<(String, serde_bytes::ByteBuf)>) -> Vec<u8> {
+        rmp_serde::to_vec(&files).expect("encode AST source fixture")
+    }
+
+    #[test]
+    fn accepts_canonical_bounded_relative_sources() {
+        let encoded = pack(vec![(
+            "src/lib.rs".to_string(),
+            serde_bytes::ByteBuf::from(b"fn x(){}".to_vec()),
+        )]);
+        let decoded = decode_ast_files(&encoded, limits()).expect("valid source collection");
+        assert_eq!(
+            decoded,
+            vec![("src/lib.rs".to_string(), b"fn x(){}".to_vec())]
+        );
+    }
+
+    #[test]
+    fn rejects_host_paths_traversal_duplicates_and_declared_bombs() {
+        for name in [
+            "/private/source.rs",
+            "../source.rs",
+            "C:\\source.rs",
+            "a/./b.rs",
+        ] {
+            let encoded = pack(vec![(
+                name.to_string(),
+                serde_bytes::ByteBuf::from(vec![1]),
+            )]);
+            assert!(
+                decode_ast_files(&encoded, limits()).is_err(),
+                "accepted {name}"
+            );
+        }
+
+        let duplicate = pack(vec![
+            ("a.rs".to_string(), serde_bytes::ByteBuf::from(vec![1])),
+            ("a.rs".to_string(), serde_bytes::ByteBuf::from(vec![2])),
+        ]);
+        assert!(decode_ast_files(&duplicate, limits()).is_err());
+        // Content-keyed (scoped) decoding keeps both entries in order.
+        let sources = decode_ast_sources(&duplicate, limits()).expect("content-keyed sources");
+        assert_eq!(
+            sources,
+            vec![("a.rs".to_string(), vec![1]), ("a.rs".to_string(), vec![2])]
+        );
+
+        // array32 with a huge declared count and no entries: rejection happens
+        // before allocation or element decoding.
+        let declared_bomb = [0xdd, 0xff, 0xff, 0xff, 0xff];
+        assert!(decode_ast_files(&declared_bomb, limits()).is_err());
+    }
+
+    #[test]
+    fn rejects_per_source_and_aggregate_overflow() {
+        let one_too_large = pack(vec![(
+            "a.rs".to_string(),
+            serde_bytes::ByteBuf::from(vec![0; 9]),
+        )]);
+        assert!(decode_ast_files(&one_too_large, limits()).is_err());
+
+        let aggregate = pack(vec![
+            ("a.rs".to_string(), serde_bytes::ByteBuf::from(vec![0; 7])),
+            ("b.rs".to_string(), serde_bytes::ByteBuf::from(vec![0; 7])),
+        ]);
+        assert!(decode_ast_files(&aggregate, limits()).is_err());
+    }
 }

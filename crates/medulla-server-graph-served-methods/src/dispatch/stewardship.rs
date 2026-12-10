@@ -44,10 +44,10 @@ use {
     medulla_catalog_source_types::stewardship::StewardshipTarget,
 };
 
-use super::graph_client::{
+use medulla_server_graph::dispatch::graph_client::{
     encode, read_node, took_effect, write, write_batch, GraphTarget, Properties, TENANT_PROPERTY,
 };
-use super::shared::typed_response;
+use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
 
 /// Node label of an assignment.
 pub use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
@@ -147,7 +147,7 @@ pub async fn load_assignments(
     let mut found = Vec::new();
     let mut after: Option<String> = None;
     loop {
-        let response = super::graph_pipeline::dispatch_graph_op(
+        let response = medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op(
             state,
             target.graph,
             target.req_id,
@@ -716,7 +716,7 @@ async fn has_active_quality_rule(
     let tenant = target.verified.tenant();
     let mut after: Option<String> = None;
     loop {
-        let response = super::graph_pipeline::dispatch_graph_op(
+        let response = medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op(
             state,
             target.graph,
             target.req_id,
@@ -952,7 +952,7 @@ async fn other_trust_flags(
     let mut found = Vec::new();
     let mut after: Option<String> = None;
     loop {
-        let response = super::graph_pipeline::dispatch_graph_op(
+        let response = medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op(
             state,
             target.graph,
             target.req_id,

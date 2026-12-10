@@ -42,7 +42,7 @@ type IndexScope = Box<medulla_ingestion_types::ingestion_wire::IndexRepositorySc
 fn validate_scope_paths(
     scope: &medulla_ingestion_types::ingestion_wire::IndexRepositoryScope,
 ) -> Result<(), String> {
-    use super::super::request_boundary::preflight::validate_ast_logical_path;
+    use medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::validate_ast_logical_path;
     let versions = scope.file_versions.iter().map(|item| item.path.as_str());
     let removed = scope
         .tombstones
@@ -191,7 +191,9 @@ async fn index_scoped(
     ),
     Response,
 > {
-    use super::super::request_boundary::preflight::{ast_input_limits, decode_ast_sources};
+    use medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::{
+        ast_input_limits, decode_ast_sources,
+    };
     let req_id = ctx.req_id;
     // Entries are content-keyed: one path may name several blobs (EH-280).
     let files = decode_ast_sources(&files_msgpack, ast_input_limits())
@@ -606,8 +608,8 @@ fn pending_source_budget(
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::request_boundary::preflight::preflight_request_msgpack;
     use medulla_protocol_types::protocol::Method;
+    use medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::preflight_request_msgpack;
 
     #[cfg(feature = "ast")]
     #[test]

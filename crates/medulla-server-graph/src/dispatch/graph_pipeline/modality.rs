@@ -1,5 +1,5 @@
 use super::*;
-use crate::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 /// The route, graph and verified identity a replicated modality mutation is
 /// bound to. Bundled so each phase helper below stays inside the parameter cap.
 #[cfg(all(feature = "raft", feature = "modality-serving"))]

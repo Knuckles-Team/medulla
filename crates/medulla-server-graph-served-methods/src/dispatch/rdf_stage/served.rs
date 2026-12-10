@@ -21,7 +21,7 @@ use super::{
     append_chunk, expire_stale, finish_stage, read_batch, seal_stage, stage_root, ChunkInput,
     RdfStageLimits, RdfStageRefusal, SealedStage,
 };
-use crate::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 /// One `RdfStageChunk` call.
 pub struct StageChunkCall {

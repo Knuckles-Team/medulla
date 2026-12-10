@@ -139,6 +139,7 @@ fn validate_screen_elements(
     Ok(())
 }
 
+/// Decode one screen observation and refuse it unless every size, session and element bound holds.
 pub fn decode_screen_observation(
     obs_msgpack: &[u8],
 ) -> Result<medulla_compute_assemble::screen::ScreenObservationInput, String> {
@@ -164,4 +165,72 @@ pub fn decode_screen_observation(
         png: wire.png,
         elements: wire.elements,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct Element<'a> {
+        role: &'a str,
+        name: &'a str,
+        x: i64,
+        y: i64,
+        w: i64,
+        h: i64,
+    }
+
+    #[derive(Serialize)]
+    struct ScreenWire<'a> {
+        session_id: &'a str,
+        frame_seq: u64,
+        prev_frame_id: &'a str,
+        prev_hash: u64,
+        png: serde_bytes::ByteBuf,
+        elements: Vec<Element<'a>>,
+    }
+
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+        bytes.extend_from_slice(&13u32.to_be_bytes());
+        bytes.extend_from_slice(b"IHDR");
+        bytes.extend_from_slice(&width.to_be_bytes());
+        bytes.extend_from_slice(&height.to_be_bytes());
+        bytes.extend_from_slice(&[8, 2, 0, 0, 0]);
+        bytes
+    }
+
+    fn screen_blob(session: &str, frame_seq: u64, previous: &str, width: u32) -> Vec<u8> {
+        rmp_serde::to_vec_named(&ScreenWire {
+            session_id: session,
+            frame_seq,
+            prev_frame_id: previous,
+            prev_hash: 0,
+            png: serde_bytes::ByteBuf::from(png(width, 1080)),
+            elements: vec![Element {
+                role: "button",
+                name: "Save",
+                x: 1,
+                y: 2,
+                w: 10,
+                h: 10,
+            }],
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn screen_observation_is_bounded_and_session_local() {
+        let valid = screen_blob("session-1", 2, "screenobservation:session-1:1", 1920);
+        assert!(decode_screen_observation(&valid).is_ok());
+
+        let cross_session = screen_blob("session-1", 2, "screenobservation:session-2:1", 1920);
+        assert!(decode_screen_observation(&cross_session).is_err());
+
+        let oversized_dimensions = screen_blob("session-1", 0, "", 40_000);
+        assert!(decode_screen_observation(&oversized_dimensions).is_err());
+        assert!(decode_screen_observation(&[0xdd, 0xff, 0xff, 0xff, 0xff]).is_err());
+    }
 }

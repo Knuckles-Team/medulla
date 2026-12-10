@@ -639,7 +639,11 @@ async fn read_snapshot(
     state: &SharedState,
     selector: &medulla_index_types::semantic_index::GraphTextPropertyRef,
 ) -> Result<GraphSourceSnapshot, String> {
-    medulla_server_graph::dispatch::shared::ensure_graph_resident(state, &selector.graph_id).await;
+    medulla_server_graph_request_boundary::dispatch::shared::ensure_graph_resident(
+        state,
+        &selector.graph_id,
+    )
+    .await;
     let core = state
         .read()
         .await
