@@ -1003,9 +1003,10 @@ mod colocated_executor_tests {
         (dir, state, store)
     }
 
-    // spec: MEDULLA-IDENTITY-R761.1
+    // spec: MEDULLA-IDENTITY-R761.1.1
+    #[cfg(feature = "security")]
     #[tokio::test]
-    async fn the_runner_mints_a_job_whose_wire_originator_stands_its_record() {
+    async fn an_unresolvable_originator_never_runs_and_fails_with_a_typed_code() {
         use super::super::executor_claim::execute_claim;
         use super::super::job_authority::{gate, JobAuthorityGate};
         use medulla_jobs::model::JobState;
@@ -1013,7 +1014,9 @@ mod colocated_executor_tests {
 
         let (_dir, state, store) = harness_state_with_graph().await;
 
-        // The originator every served Submit records: the submitter's opaque persistence id.
+        // A principal persistence id names no identity whose grants can be read now: the
+        // record does not resolve, so the job never runs under it, and never as System or
+        // the maintenance principal instead.
         let originator = format!("principal:sha256:{}", "ab".repeat(32));
         let job = submitted_job(
             &store,
@@ -1024,7 +1027,7 @@ mod colocated_executor_tests {
                 algorithm: "fpgrowth".to_string(),
             },
             Some(medulla_jobs::JobAuthority {
-                originator: originator.clone(),
+                originator,
                 tenant: TENANT.to_string(),
                 scopes: vec!["work:submit".to_string()],
                 delegation: vec![],
@@ -1045,20 +1048,19 @@ mod colocated_executor_tests {
             .unwrap()
             .expect("the job is claimed");
         assert_eq!(claim.job.job_id, job.job_id);
-        // The gate admits the claim: an opaque persistence id has no standing identity to
-        // lose, so the recorded authority is the originator's whole authority.
         assert!(matches!(
             gate(&state, &claim.job).await,
-            JobAuthorityGate::Run
+            JobAuthorityGate::Fail("JOB_AUTHORITY_REVOKED")
         ));
-        // The whole path then runs the job to success under the record.
         execute_claim(&state, &store, claim).await.unwrap();
         let ended = store.get(&job.job_id).unwrap();
-        assert!(
-            matches!(ended.state, JobState::Succeeded { .. }),
-            "the job succeeded under its recorded authority: {:?}",
-            ended.state
-        );
+        let JobState::Failed { reason, .. } = &ended.state else {
+            panic!(
+                "an unresolvable originator ends the job failed: {:?}",
+                ended.state
+            );
+        };
+        assert_eq!(reason, "JOB_AUTHORITY_REVOKED");
     }
 
     // spec: MEDULLA-IDENTITY-R761.1
