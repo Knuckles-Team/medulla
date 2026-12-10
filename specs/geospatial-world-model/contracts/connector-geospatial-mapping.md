@@ -2,16 +2,15 @@
 
 Provider: medulla MEDULLA-GEOSPATIAL-R001
 Provider: medulla MEDULLA-GEOSPATIAL-R002
-Provider: medulla MEDULLA-GEOSPATIAL-R003
 Consumer: arbora ARBORA-FLEET-R084
 
 The provider side is medulla: the vocabulary module (R001), the shapes (R002)
-and the spatial query method (R003, planned) that served reads consume. The
+that served reads consume. The
 consumer side named here is arbora's served read: ARBORA-FLEET-R084 (the
 `fleet.city.layout` read) is the served-read pattern — a READ effect, a typed
 envelope, the consumer stores nothing, `UNAVAILABLE` when its port is
-unbound — that the future world-query operation family follows over the R003
-method. The geospatial connector repos (seismic, flight, and the future
+unbound — that a future world-query operation family follows. The spatial
+query method itself is an open question in [../research.md](../research.md). The geospatial connector repos (seismic, flight, and the future
 maritime, orbital, weather, fire, air-quality, camera, imagery, news, transit
 and static-infra repos) and scion-sdk's live-feed source adapter convention
 consume the mapping rule below; their consumption rows are filed in their
@@ -33,8 +32,7 @@ one asset join its `:Track` through `:hasFix` in `:fixSequence` order; an
 asset is one of `:Aircraft`, `:Vessel`, `:SpaceObject`, `:GroundStation` or
 `:Camera` with its source-named `:registeredMark` and `:operatedBy`; an
 event is its event class with `:occurredAt` a `:Place`. The shapes (R002)
-validate every ingested record at commit time; served reads consume the R003
-method over these facts in a typed envelope — read-only, the consumer stores
+validate every ingested record at commit time; served reads consume these facts in a typed envelope — read-only, the consumer stores
 nothing (the R084 served-read pattern).
 
 ## Refusal codes
@@ -44,8 +42,6 @@ nothing (the R084 served-read pattern).
 - A stream that re-declares a domain class in its own ontology → the
   connector gate refuses (duplicate authority).
 - An estimated geometry served without `estimateKind` → SHACL refuses.
-- A window fact absent for a high-cadence feed → the feed is admitted with
-  the engine's default window until an operator states one (R005).
 - A served read whose port is unbound refuses `UNAVAILABLE` (the R084
   served-read pattern).
 
@@ -81,9 +77,6 @@ nothing (the R084 served-read pattern).
   and the two sibling bound tests — the six record classes are targeted, the
   fix shape requires exactly its coordinates and time, and `estimateKind` is
   shape-checked with exactly its three kinds.
-- Planned engine vectors (R003–R005), named in
-  [../test-spec.md](../test-spec.md): the served spatial query, entity
-  resolution and window-roll tests.
 - Refusal vectors: an unknown `ontology_class` hint, a redeclared domain
   class and an estimated geometry served as observed each refuse at the
   stage the Refusal codes section names.
@@ -132,7 +125,7 @@ geospatial domain.
 - scion-sdk: the live-feed source-adapter convention (bounded sweeps,
   durable receipts, credit governors as governed facts) — planned `SCION-`
   rows, extending the ARBORA-FLEET-R008.2 live-feed hook.
-- arbora: the served `world.*` operation family over the R003 query method —
+- arbora: the served `world.*` operation family over these facts —
   planned `ARBORA-` rows, following the ARBORA-FLEET-R084 served-read pattern.
 - Connector repos: each `CONN-*` spec cites this contract and the medulla
   rows it maps onto.

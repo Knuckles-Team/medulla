@@ -1,6 +1,7 @@
 # MEDULLA-DECISION-ENGINE — Decision engine
 
 Component: Decision engine
+Part: eg.decide — Decision Engine
 
 ## Outcome
 

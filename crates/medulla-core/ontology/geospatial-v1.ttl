@@ -114,7 +114,7 @@
 
 :Fix a owl:Class ;
     rdfs:label "Fix"@en ;
-    rdfs:comment "One observed position of one asset at one time, from one source: WGS84 coordinates, an optional instantaneous state (course, speed), the :observedAt time the source reports, and the source itself. A SOSA-style sampled Observation; consecutive :Fix of one asset form its :Track. Raw fixes live in a configurable window; derived aggregates outlive the window (MEDULLA-GEOSPATIAL-R005)."@en ;
+    rdfs:comment "One observed position of one asset at one time, from one source: WGS84 coordinates, an optional instantaneous state (course, speed), the :observedAt time the source reports, and the source itself. A SOSA-style sampled Observation; consecutive :Fix of one asset form its :Track."@en ;
     rdfs:subClassOf :Observation ;
     skos:closeMatch sosa:Observation .
 
