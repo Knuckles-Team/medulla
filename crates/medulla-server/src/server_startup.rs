@@ -973,7 +973,7 @@ async fn spawn_post_bind_workers(state: SharedState) {
         feature = "security",
         feature = "redb"
     ))]
-    medulla_h_admin_schema::admin::introspect::log_build_identity();
+    medulla_h_admin_agent_library::admin::introspect::log_build_identity();
     // MEDULLA-OBSERVE-R005.2: the stall watchdog is a registered task of the process.
     medulla_observe::watchdog::spawn_watchdog();
     #[cfg(any(

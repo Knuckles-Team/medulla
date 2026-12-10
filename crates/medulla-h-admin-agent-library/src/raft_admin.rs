@@ -27,6 +27,7 @@ enum RaftAdminOp {
     ChangeMembership { voters: Vec<u64> },
 }
 
+/// Serve one Raft membership operation against the multi-raft handle (leader-only).
 #[cfg(feature = "raft")]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
@@ -108,6 +109,7 @@ fn raft_admin_result(op: &RaftAdminOp) -> fn(bool) -> ResultPayload {
     }
 }
 
+/// Refuse every Raft membership operation: this build has no `raft` feature.
 #[cfg(not(feature = "raft"))]
 pub async fn try_handle(
     _state: &Arc<RwLock<ServerState>>,

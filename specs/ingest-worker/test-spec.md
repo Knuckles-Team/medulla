@@ -137,7 +137,7 @@ Each leaf row names its proof. A test marked `(planned)` in the row does not exi
 | `MEDULLA-INGEST-WORKER-R904.6` | `tests/ingest/test_source_hierarchy_served.py::test_containers_ingest_and_scope` | L3 | planned |
 | `MEDULLA-INGEST-WORKER-R910.1` | `crates/medulla-h-ingest-transcript/src/source_ingestion.rs::tests::stream_object_id_ignores_batch_and_source_name` | L1 | planned |
 | `MEDULLA-INGEST-WORKER-R910.2` | `crates/medulla-h-ingest-transcript/src/source_ingestion.rs::tests::previous_digest_is_none_then_prior_batch_digest` | L2 | planned |
-| `MEDULLA-INGEST-WORKER-R910.3` | `crates/medulla-h-admin/src/admin/connector_pack/tests/scale.rs::a_second_batch_to_the_same_stream_chains_its_content_version` | L3 | exists |
+| `MEDULLA-INGEST-WORKER-R910.3` | `crates/medulla-h-admin-tests/src/connector_pack_served/scale.rs::a_second_batch_to_the_same_stream_chains_its_content_version` | L3 | exists |
 | `MEDULLA-INGEST-WORKER-R910.4` | `tests/ingest/test_source_stream_versions_served.py::test_racing_writers_one_stale_refusal` | L3 | planned |
 | `MEDULLA-INGEST-WORKER-R910.5` | `tests/ingest/test_source_stream_versions_served.py::test_receipt_names_digest_chain` | L3 | planned |
 | `MEDULLA-INGEST-WORKER-R910.6` | `tests/ingest/test_source_stream_versions_served.py::test_second_batch_on_one_stream_admits` | L3 | planned |

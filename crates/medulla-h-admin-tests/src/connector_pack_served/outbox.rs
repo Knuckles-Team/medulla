@@ -26,8 +26,8 @@ use medulla_mutation_types::{
 use medulla_types_contract::contract::ResourceId;
 
 use super::{bind, build_pack, imported, ok, tool, Content, Served, ADMIN, TENANT};
-use crate::connector_pack_projection::worker::sweep;
-use crate::connector_pack_projection::worker::CONSUMER;
+use medulla_h_admin::connector_pack_projection::worker::sweep;
+use medulla_h_admin::connector_pack_projection::worker::CONSUMER;
 use medulla_protocol_types::protocol::Method;
 
 const CONNECTOR: &str = "pack-outbox";
@@ -627,7 +627,7 @@ async fn failed_projection_records_durable_failed_status() {
 /// served reproject succeeds.
 #[tokio::test]
 async fn rejected_projection_is_visible_and_retried() {
-    use crate::admin::connector_pack::reproject::{
+    use medulla_h_admin::admin::connector_pack::reproject::test_access::{
         is_retryable_projection_error, INJECT_BLOB_UNAVAILABLE, RETRYABLE_PROJECTION_CODES,
     };
     for code in RETRYABLE_PROJECTION_CODES {
@@ -736,8 +736,10 @@ fn ontology_entry(schema: &str) -> Content {
 /// dark, and attach refuses at once with that code.
 #[tokio::test]
 async fn a_failing_pack_never_delays_a_healthy_pack_and_ends_terminal() {
-    use crate::admin::connector_pack::reproject::INJECT_BLOB_UNAVAILABLE;
-    use crate::connector_pack_projection::worker::{retry_due, sweep_at, RetryAt};
+    use medulla_h_admin::admin::connector_pack::reproject::test_access::INJECT_BLOB_UNAVAILABLE;
+    use medulla_h_admin::connector_pack_projection::worker::test_access::{
+        retry_due, sweep_at, RetryAt,
+    };
     use medulla_persistence_records::connector_pack::projection_retry::RetryKnobs;
 
     let served = Served::new();
@@ -909,11 +911,11 @@ async fn publish_native(
 // spec: MEDULLA-TYPED-PACKS-R002.12
 #[tokio::test]
 async fn native_component_event_projects() {
-    use crate::connector_pack_projection::worker::native::sweep as native_sweep;
     use medulla_agent_types::agent_component::{
         AgentComponentFacts, ComponentDependency, PromptMode, PROMPT_SCHEMA_REVISION,
     };
     use medulla_catalog_types::connector_pack::ids::native_component_projection_graph_name;
+    use medulla_h_admin::connector_pack_projection::worker::test_access::native_sweep;
 
     let served = Served::new();
     let _env = served.with_graph_persistence().await;

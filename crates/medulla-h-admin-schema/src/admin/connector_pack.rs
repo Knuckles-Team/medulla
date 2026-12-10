@@ -1,5 +1,3 @@
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod catalog_authority;
 #[cfg(feature = "shacl")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod contract_diff;

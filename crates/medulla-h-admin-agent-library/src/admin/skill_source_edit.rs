@@ -29,8 +29,8 @@ pub fn edit_skill_source(
     source_digest: &str,
     patches: &[SkillSourcePatch],
 ) -> Result<medulla_catalog_source_types::skill_edit::EditedSkill, String> {
-    use super::connector_pack::import::front_matter::front_matter_value;
-    use super::connector_pack::import::validation::valid_skill_frontmatter;
+    use medulla_h_admin_schema::admin::connector_pack::import::front_matter::front_matter_value;
+    use medulla_h_admin_schema::admin::connector_pack::import::validation::valid_skill_frontmatter;
 
     let edited = medulla_catalog_source_types::skill_edit::apply_skill_patches(
         base,
@@ -50,6 +50,7 @@ pub fn edit_skill_source(
     Ok(edited)
 }
 
+/// Serve one lossless skill source edit and publish the edited component revision.
 pub async fn serve_skill_source_edit(
     state: &Arc<RwLock<ServerState>>,
     store: &AgentLibraryStore,

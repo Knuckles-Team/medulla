@@ -10,7 +10,7 @@ use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 use medulla_types_contract::contract::ResourceId;
 
 use super::{bind, build_pack, head_of, imported, tool, Content, Served, ADMIN, TENANT};
-use crate::connector_pack_projection::worker::sweep;
+use medulla_h_admin::connector_pack_projection::worker::sweep;
 
 const CP: &str = "https://knuckles-team.github.io/ontology/connector-pack#";
 
@@ -224,7 +224,7 @@ async fn a_stale_event_projects_the_current_head_and_commits_nothing() {
     let store = medulla_persistence_records::agent_library::shared_agent_library(&served.state)
         .await
         .unwrap();
-    let projected = crate::connector_pack_projection::worker::project(
+    let projected = medulla_h_admin::connector_pack_projection::worker::test_access::project(
         &served.state,
         &store,
         TENANT,

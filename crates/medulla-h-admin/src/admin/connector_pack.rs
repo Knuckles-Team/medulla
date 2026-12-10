@@ -22,7 +22,7 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
-use medulla_h_admin_schema::admin::connector_pack::catalog_authority;
+use medulla_h_admin_agent_library::admin::catalog_authority;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_h_admin_schema::admin::connector_pack::import;
 
@@ -34,11 +34,7 @@ pub(crate) mod reconcile;
 pub mod release_approval;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod reproject;
-#[cfg(all(test, feature = "rdf", feature = "shacl"))]
-mod seed_tests;
 mod self_served_catalog;
-#[cfg(all(test, feature = "redb", feature = "blob"))]
-pub(in crate::admin) mod tests;
 
 /// Route one connector-pack operation to the handler that owns it.
 pub async fn handle_connector_pack(
@@ -563,4 +559,15 @@ fn bootstrap_importer(connector: &str) -> Option<String> {
         }
     }
     fallback
+}
+
+/// Doors the served tests in `medulla-h-admin-tests` use to reach crate-private items.
+#[cfg(all(any(test, feature = "test-support"), feature = "redb"))]
+pub mod test_access {
+    /// Take the per-tenant pack lock the pack writes serialize on.
+    pub async fn tenant_pack_lock(
+        tenant_id: &str,
+    ) -> Result<tokio::sync::OwnedMutexGuard<()>, String> {
+        super::tenant_pack_lock(tenant_id).await
+    }
 }

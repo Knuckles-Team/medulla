@@ -81,10 +81,11 @@ async fn observe(served: &Served, key: &str, pack: &(ConnectorPackIndex, Vec<u8>
     Observation {
         registry_revision: page.registry_revision,
         registry_digest: page.registry_digest,
-        registration_config_digest: medulla_h_admin_schema::admin::connector_pack::catalog_authority::registration_config_digest(
-            view,
-        )
-        .unwrap(),
+        registration_config_digest:
+            medulla_h_admin_agent_library::admin::catalog_authority::registration_config_digest(
+                view,
+            )
+            .unwrap(),
         server_entry_digest: pack.0.server.body.sha256,
         four_family_digest: Digest256::from_bytes([3; 32]),
         expected_catalog_generation: None,

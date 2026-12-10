@@ -25,9 +25,11 @@ pub fn install_freshness_search_port(state: &ServerState) {
     #[cfg(all(feature = "decide", feature = "federation"))]
     {
         use medulla_server_ops::api::query_txn::ForeignStateExt;
-        medulla_h_decide_commit::decide::stat_freshness::register_search_source_port(std::sync::Arc::new(
-            crate::freshness_search_port::FederationSearchPort::new(state.foreign_sources()),
-        ));
+        medulla_h_decide_commit::decide::stat_freshness::register_search_source_port(
+            std::sync::Arc::new(crate::freshness_search_port::FederationSearchPort::new(
+                state.foreign_sources(),
+            )),
+        );
     }
 }
 
@@ -159,7 +161,7 @@ pub fn install_state_seams(state: &ServerState) {
     ))]
     let _ = medulla_server_ops::api::admin::install_admin_seam(
         &state.seams,
-        std::sync::Arc::new(medulla_h_admin_schema::admin::AdminSeam),
+        std::sync::Arc::new(medulla_h_admin_agent_library::admin::AdminSeam),
     );
     #[cfg(any(
         feature = "server",

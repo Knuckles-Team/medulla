@@ -479,7 +479,9 @@ units = [
 name = "handlers"
 units = [
   "medulla-h-admin",
+  "medulla-h-admin-agent-library",
   "medulla-h-admin-schema",
+  "medulla-h-admin-tests",
   "medulla-h-compute",
   "medulla-h-decide",
   "medulla-h-decide-commit",

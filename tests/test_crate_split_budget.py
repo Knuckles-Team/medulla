@@ -92,6 +92,50 @@ def test_h_admin_split_is_within_budget() -> None:
     _assert_split(["medulla-h-admin-schema", "medulla-h-admin"])
 
 
+# spec: MEDULLA-CONTRACT-R077.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_h_admin_agent_library_split_is_within_budget() -> None:
+    _assert_split(["medulla-h-admin-schema", "medulla-h-admin-agent-library"], 14_500)
+    origin = REPO / "crates" / "medulla-h-admin-schema"
+    child = REPO / "crates" / "medulla-h-admin-agent-library"
+    # No upward edge: the schema crate never names the agent-library crate.
+    assert "medulla-h-admin-agent-library" not in (origin / "Cargo.toml").read_text()
+    assert "medulla-h-admin-schema" in (child / "Cargo.toml").read_text()
+    for source in origin.rglob("*.rs"):
+        assert "medulla_h_admin_agent_library" not in source.read_text(), source
+    # The old paths are gone.
+    for moved in (
+        "agent_library_projection.rs",
+        "knowledge_bundle.rs",
+        "namespace_migration.rs",
+        "raft_admin.rs",
+        "admin/agent.rs",
+        "admin/backup.rs",
+        "admin/connector_pack/catalog_authority.rs",
+    ):
+        assert not (origin / "src" / moved).exists(), moved
+    assert (child / "src" / "admin" / "agent.rs").exists()
+    assert (child / "src" / "admin" / "catalog_authority.rs").exists()
+
+
+# spec: MEDULLA-CONTRACT-R077.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_h_admin_tests_split_is_within_budget() -> None:
+    _assert_split(["medulla-h-admin", "medulla-h-admin-tests"], 14_500)
+    origin = REPO / "crates" / "medulla-h-admin"
+    tests = REPO / "crates" / "medulla-h-admin-tests"
+    # No upward edge: the handler crate never names its test crate.
+    assert "medulla-h-admin-tests" not in (origin / "Cargo.toml").read_text()
+    assert "medulla-h-admin" in (tests / "Cargo.toml").read_text()
+    for source in origin.rglob("*.rs"):
+        assert "medulla_h_admin_tests" not in source.read_text(), source
+    # The old paths are gone.
+    assert not (origin / "src" / "admin" / "connector_pack" / "tests.rs").exists()
+    assert not (origin / "src" / "admin" / "connector_pack" / "tests").exists()
+    assert not (origin / "src" / "admin" / "connector_pack" / "seed_tests.rs").exists()
+    assert (tests / "src" / "connector_pack_served.rs").exists()
+
+
 # spec: MEDULLA-CONTRACT-R067.6
 @pytest.mark.spec("MEDULLA-CONTRACT-R067.6")
 def test_compute_split_is_within_budget() -> None:

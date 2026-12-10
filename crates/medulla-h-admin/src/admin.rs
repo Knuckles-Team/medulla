@@ -1,9 +1,5 @@
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod cluster;
-#[cfg(all(test, feature = "redb", feature = "blob"))]
-mod component_content_tests;
-#[cfg(all(test, feature = "redb"))]
-mod package_validation_tests;
 #[cfg(test)]
 mod workflow_registry_tests;
 // Declared in every build -- the dispatch arm that reaches it carries no cfg;

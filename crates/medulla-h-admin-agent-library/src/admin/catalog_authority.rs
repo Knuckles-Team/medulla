@@ -251,6 +251,7 @@ pub async fn serve_reconciliation_receipt(
     }
 }
 
+/// Serve one catalog reconciliation request: admit the attester, then reconcile the registration.
 pub async fn serve(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -295,7 +296,7 @@ fn validate_mounted_attestation(
 #[macro_export]
 macro_rules! observed_registration {
     ($request:expr) => {
-        $crate::admin::connector_pack::catalog_authority::ObservedRegistration {
+        $crate::admin::catalog_authority::ObservedRegistration {
             server_name: &$request.server_name,
             registry_revision: $request.registry_revision,
             registry_digest: $request.registry_digest,
@@ -310,10 +311,15 @@ pub use observed_registration;
 /// The registration an attester observed, which EG re-reads before binding.
 #[cfg(feature = "redb")]
 pub struct ObservedRegistration<'a> {
+    /// The name the server registered under.
     pub server_name: &'a str,
+    /// The registry revision the attester observed.
     pub registry_revision: u64,
+    /// The registry digest the attester observed.
     pub registry_digest: medulla_types_contract::contract::Digest256,
+    /// The digest of the registration configuration the attester observed.
     pub registration_config_digest: medulla_types_contract::contract::Digest256,
+    /// The mutation context the reconciliation commits under.
     pub context: medulla_agent_types::agent_library::AgentLibraryMutationContext,
 }
 

@@ -33,7 +33,7 @@ use super::{
 };
 
 /// What distinguishes one sync fixture from another.
-pub(in crate::admin) struct SyncSpec {
+pub(crate) struct SyncSpec {
     /// The connector name of the pack.
     pub connector: &'static str,
     /// The graph the sync writes.
@@ -55,15 +55,15 @@ pub(in crate::admin) struct SyncSpec {
 }
 
 /// A process-wide unique idempotency key.
-pub(in crate::admin) fn unique(label: &str) -> String {
+pub(crate) fn unique(label: &str) -> String {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     format!("sync:{label}:{}", NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
 /// One served engine, an approved pack source and a durable graph with the authority rows
 /// installed.
-pub(in crate::admin) struct SyncHarness {
-    pub(in crate::admin) served: Served,
+pub(crate) struct SyncHarness {
+    pub(crate) served: Served,
     _env: medulla_kernel::crypto::TestEnvReadGuard,
     approved: ConnectorPackSourceApprovalResult,
     source_name: String,
@@ -71,7 +71,7 @@ pub(in crate::admin) struct SyncHarness {
 }
 
 impl SyncHarness {
-    pub(in crate::admin) async fn new(spec: SyncSpec) -> Self {
+    pub(crate) async fn new(spec: SyncSpec) -> Self {
         let connector = spec.connector;
         let served = Served::new();
         let env = served.with_graph_persistence().await;
@@ -192,7 +192,7 @@ impl SyncHarness {
 
     /// Open, fill and (when `complete`) complete one approved read pinned to the sync plan
     /// digest of `connection` and `class`.
-    pub(in crate::admin) async fn read(
+    pub(crate) async fn read(
         &self,
         connection: &str,
         class: &str,
@@ -278,7 +278,7 @@ impl SyncHarness {
         opened.execution
     }
 
-    pub(in crate::admin) async fn sync_execution(
+    pub(crate) async fn sync_execution(
         &self,
         connection: &str,
         class: &str,
@@ -298,7 +298,7 @@ impl SyncHarness {
             .await
     }
 
-    pub(in crate::admin) async fn sync_response(
+    pub(crate) async fn sync_response(
         &self,
         connection: &str,
         class: &str,
@@ -309,7 +309,7 @@ impl SyncHarness {
     }
 
     /// One complete sync of `records` of `class` against the fixture's own connection.
-    pub(in crate::admin) async fn sync(&self, class: &str, records: &[Value]) -> SyncReport {
+    pub(crate) async fn sync(&self, class: &str, records: &[Value]) -> SyncReport {
         ok(
             "SourceSync",
             self.sync_response(self.spec.connection, class, records)
@@ -317,7 +317,7 @@ impl SyncHarness {
         )
     }
 
-    pub(in crate::admin) async fn version(&self) -> u64 {
+    pub(crate) async fn version(&self) -> u64 {
         self.served
             .state
             .read()
@@ -329,7 +329,7 @@ impl SyncHarness {
             .version()
     }
 
-    pub(in crate::admin) async fn nodes(&self) -> BTreeMap<String, Map<String, Value>> {
+    pub(crate) async fn nodes(&self) -> BTreeMap<String, Map<String, Value>> {
         let state = self.served.state.read().await;
         let core = state.registry.get(self.spec.graph).unwrap().core.clone();
         core.get_nodes()
@@ -343,7 +343,7 @@ impl SyncHarness {
             .collect()
     }
 
-    pub(in crate::admin) async fn nodes_of(&self, class: &str) -> Vec<Map<String, Value>> {
+    pub(crate) async fn nodes_of(&self, class: &str) -> Vec<Map<String, Value>> {
         self.nodes()
             .await
             .into_values()
@@ -353,7 +353,7 @@ impl SyncHarness {
 
     /// Send one write-back op. An approval comes from a second principal: the principal that
     /// queued the change set never approves it (MEDULLA-DECISION-ENGINE-R615.3).
-    pub(in crate::admin) async fn writeback(&self, op: WritebackOp) -> WritebackOutcome {
+    pub(crate) async fn writeback(&self, op: WritebackOp) -> WritebackOutcome {
         let approver = matches!(op, WritebackOp::Approve { .. });
         let method = Method::DecisionLog {
             op: Box::new(DecisionLogOp::Writeback {

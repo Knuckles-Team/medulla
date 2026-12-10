@@ -25,6 +25,7 @@ fn bind_status_context(
         .map_err(|error| Box::new(Response::err(req_id, error)))
 }
 
+/// Bind an Agent Library draft to the verified caller: the draft must name the caller's tenant.
 #[cfg(feature = "redb")]
 pub fn bind_agent_library_draft(
     draft: medulla_agent_types::agent_library::AgentLibraryEntryDraft,
@@ -962,7 +963,9 @@ fn graph_status(
 /// The served response, and the entry a `Publish` committed: the router emits that entry's
 /// catalog nodes through the one emitter (MEDULLA-TYPED-PACKS-R108.3).
 pub struct AgentLibraryOutcome {
+    /// The response served to the caller.
     pub response: Response,
+    /// The entry a `Publish` committed, if the operation published one.
     pub published: Option<medulla_agent_types::agent_library::AgentLibraryEntry>,
 }
 
@@ -975,6 +978,7 @@ impl From<Response> for AgentLibraryOutcome {
     }
 }
 
+/// Serve one Agent Library operation for the verified caller.
 pub async fn handle_agent_library(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,

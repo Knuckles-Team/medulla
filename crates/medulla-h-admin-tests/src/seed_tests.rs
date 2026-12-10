@@ -229,7 +229,7 @@ fn no_writer_sets_content_outside_construction() {
     for (name, source) in [
         (
             "seed.rs",
-            include_str!("../../../../medulla-h-admin-schema/src/admin/connector_pack/seed.rs"),
+            include_str!("../../medulla-h-admin-schema/src/admin/connector_pack/seed.rs"),
         ),
         ("seed_tests.rs", include_str!("seed_tests.rs")),
     ] {
@@ -254,10 +254,10 @@ mod served {
     use medulla_protocol_types::protocol::Method;
     use medulla_types_contract::contract::ResourceId;
 
-    use crate::admin::connector_pack::tests::{
+    use crate::connector_pack_served::{
         bind, build_pack, head_of, import, imported, ok, Content, Served, ADMIN, TENANT,
     };
-    use crate::connector_pack_projection::worker::sweep;
+    use medulla_h_admin::connector_pack_projection::worker::sweep;
 
     const CONNECTOR: &str = "seed-served";
 

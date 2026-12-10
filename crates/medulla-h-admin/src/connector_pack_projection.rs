@@ -731,6 +731,73 @@ pub mod worker {
             created_at_ms: 0,
         }
     }
+
+    /// Doors the served tests in `medulla-h-admin-tests` use to reach crate-private items.
+    #[cfg(any(test, feature = "test-support"))]
+    pub mod test_access {
+        use std::sync::atomic::AtomicBool;
+        use std::sync::Arc;
+
+        use medulla_persistence_records::agent_library::AgentLibraryStore;
+        use medulla_persistence_records::connector_pack::projection_retry::RetryKnobs;
+        use medulla_server_api::state::ServerState;
+        use tokio::sync::RwLock;
+
+        /// When a retry decision is taken and under which knobs.
+        #[derive(Clone, Copy)]
+        pub struct RetryAt {
+            /// The clock the retry backoff is measured against, in milliseconds.
+            pub now_ms: u64,
+            /// The knobs the backoff follows.
+            pub knobs: RetryKnobs,
+        }
+
+        impl From<RetryAt> for super::RetryAt {
+            fn from(at: RetryAt) -> Self {
+                Self {
+                    now_ms: at.now_ms,
+                    knobs: at.knobs,
+                }
+            }
+        }
+
+        /// One sweep judged by `retry_at`.
+        pub async fn sweep_at(
+            state: &Arc<RwLock<ServerState>>,
+            subscribed: &AtomicBool,
+            retry_at: RetryAt,
+        ) -> Result<bool, String> {
+            super::sweep_at(state, subscribed, retry_at.into()).await
+        }
+
+        /// Run every pack retry that is due.
+        pub async fn retry_due(
+            state: &Arc<RwLock<ServerState>>,
+            store: &Arc<AgentLibraryStore>,
+            tenant: &str,
+            at: RetryAt,
+        ) -> bool {
+            super::retry_due(state, store, tenant, at.into()).await
+        }
+
+        /// Project the connector's current head, unless it is already visible.
+        pub async fn project(
+            state: &Arc<RwLock<ServerState>>,
+            store: &Arc<AgentLibraryStore>,
+            tenant: &str,
+            connector: &medulla_types_contract::contract::ResourceId,
+        ) -> Result<bool, String> {
+            super::project(state, store, tenant, connector).await
+        }
+
+        /// One sweep over the deployment tenant's component revision stream.
+        pub async fn native_sweep(
+            state: &Arc<RwLock<ServerState>>,
+            subscribed: &AtomicBool,
+        ) -> Result<bool, String> {
+            super::native::sweep(state, subscribed).await
+        }
+    }
 }
 
 #[cfg(all(test, feature = "jobs", feature = "blob", feature = "shacl"))]

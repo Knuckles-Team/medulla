@@ -34,6 +34,7 @@ fn backup_root() -> Result<std::path::PathBuf, String> {
         .map_err(|_| "ENGINE_UNAVAILABLE: configured backup root is unavailable".to_string())
 }
 
+/// Validate a backup bundle name: a bounded logical name, never a path.
 #[cfg(feature = "redb")]
 pub fn backup_bundle_name(value: &str) -> Result<&str, String> {
     let mut chars = value.chars();
@@ -53,6 +54,7 @@ pub fn backup_bundle_name(value: &str) -> Result<&str, String> {
     Ok(value)
 }
 
+/// Resolve and stage a fresh backup destination under the configured private backup root.
 #[cfg(feature = "redb")]
 pub fn resolve_backup_destination(
     value: &str,
@@ -91,6 +93,7 @@ pub fn resolve_backup_destination(
     Ok((destination, stage))
 }
 
+/// Resolve an existing backup bundle under the configured backup root for a restore.
 #[cfg(feature = "redb")]
 pub fn resolve_backup_source(value: &str) -> Result<std::path::PathBuf, String> {
     let root = backup_root()?;
@@ -110,6 +113,7 @@ pub fn resolve_backup_source(value: &str) -> Result<std::path::PathBuf, String> 
     Ok(source)
 }
 
+/// Remove a backup staging directory after a failed or finished backup.
 #[cfg(feature = "redb")]
 pub fn cleanup_backup_stage(stage: &std::path::Path) {
     if matches!(
@@ -120,6 +124,7 @@ pub fn cleanup_backup_stage(stage: &std::path::Path) {
     }
 }
 
+/// Remove a restore retry staging directory.
 #[cfg(feature = "redb")]
 pub fn cleanup_restore_retry_stage(stage: &std::path::Path) -> Result<(), String> {
     match std::fs::symlink_metadata(stage) {
@@ -143,6 +148,7 @@ pub fn cleanup_restore_retry_stage(stage: &std::path::Path) -> Result<(), String
     }
 }
 
+/// Create a directory readable by its owner only.
 #[cfg(feature = "redb")]
 pub fn create_private_directory(path: &std::path::Path) -> Result<(), String> {
     #[cfg(unix)]
@@ -167,6 +173,7 @@ pub fn now_secs() -> u64 {
     medulla_kernel::kernel::dispatch_support::authoritative_now_secs()
 }
 
+/// An opaque, stable reference derived from `value`, safe to place in paths.
 pub fn opaque_ref(value: &str) -> String {
     let digest = Sha256::digest(value.as_bytes());
     let mut encoded = String::with_capacity(64);

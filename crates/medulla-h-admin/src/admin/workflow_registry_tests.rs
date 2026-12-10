@@ -1,7 +1,7 @@
 //! Workflow registry read proofs (MEDULLA-DECISION-ENGINE-R166.3, R166.4).
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_h_admin_schema::admin::workflow_registry::read_from_core;
+use medulla_h_admin_agent_library::admin::workflow_registry::read_from_core;
 use medulla_work_types_orchestration::orchestration::workflows::{
     WorkflowIdentity, WorkflowLifecycle, WorkflowRegistrationEntry, WorkflowRegistryError,
 };

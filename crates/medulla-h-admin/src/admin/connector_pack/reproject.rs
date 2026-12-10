@@ -39,10 +39,14 @@ pub(crate) fn is_retryable_projection_error(error: &str) -> bool {
 /// Test seam: for each named connector, the number of its next projection body
 /// reads that report the chunk store unavailable. One entry per connector, so
 /// tests that inject different connectors never overwrite each other.
-#[cfg(all(test, feature = "redb", feature = "blob", feature = "shacl"))]
-pub(crate) static INJECT_BLOB_UNAVAILABLE: std::sync::Mutex<
-    std::collections::BTreeMap<String, u32>,
-> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+#[cfg(all(
+    any(test, feature = "test-support"),
+    feature = "redb",
+    feature = "blob",
+    feature = "shacl"
+))]
+pub static INJECT_BLOB_UNAVAILABLE: std::sync::Mutex<std::collections::BTreeMap<String, u32>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 use medulla_h_admin_schema::graph_schema::PackProjectionDocuments;
@@ -208,7 +212,7 @@ async fn materialize_current_projection(
     state: &Arc<RwLock<ServerState>>,
     plan: &ConnectorPackProjectionPlan,
 ) -> Result<PackProjectionDocuments, String> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     {
         use medulla_kernel::lock_recovery::LockRecovery;
         let mut inject = INJECT_BLOB_UNAVAILABLE.lock_or_panic("injected blob failure");
@@ -563,5 +567,24 @@ mod tests {
             projection_error_code("unstructured failure"),
             "PACK_PROJECTION_FAILED"
         );
+    }
+}
+
+/// Doors the served tests in `medulla-h-admin-tests` use to reach crate-private items.
+#[cfg(all(
+    any(test, feature = "test-support"),
+    feature = "redb",
+    feature = "blob",
+    feature = "shacl"
+))]
+pub mod test_access {
+    pub use super::INJECT_BLOB_UNAVAILABLE;
+
+    /// The closed list of retryable projection failure codes.
+    pub const RETRYABLE_PROJECTION_CODES: &[&str] = super::RETRYABLE_PROJECTION_CODES;
+
+    /// Whether a projection failure carries a retryable code.
+    pub fn is_retryable_projection_error(error: &str) -> bool {
+        super::is_retryable_projection_error(error)
     }
 }

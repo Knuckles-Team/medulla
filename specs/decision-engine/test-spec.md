@@ -416,7 +416,7 @@ The following fixtures are planned and unexecuted. Their producer-only tests rem
 |---|---|---|
 | MEDULLA-DECISION-ENGINE-R079.2 | `tests/test_decision_ingestion_acceptance.py::test_ingestion_embedding_admission_and_cheaper_index_skip` (planned) | SPECIFIED; no executed integration proof |
 | MEDULLA-DECISION-ENGINE-R079.3 | `tests/test_decision_ingestion_acceptance.py::test_duplicate_and_oversized_units_do_not_embed` (planned) | SPECIFIED; no executed integration proof |
-| MEDULLA-DECISION-ENGINE-R079.4 | `crates/medulla-h-admin/src/admin/connector_pack/tests/sql_columns.rs::sql_column_kinds_and_cardinality_control_embedding` | L3 served `SourceIngest` |
+| MEDULLA-DECISION-ENGINE-R079.4 | `crates/medulla-h-admin-tests/src/connector_pack_served/sql_columns.rs::sql_column_kinds_and_cardinality_control_embedding` | L3 served `SourceIngest` |
 | MEDULLA-DECISION-ENGINE-R079.5 | `tests/web_document_enrich_served.rs::retrieval_feedback_demotes_unused_content` | SPECIFIED; no executed integration proof |
 | MEDULLA-DECISION-ENGINE-R080.2 | `tests/test_decision_ingestion_acceptance.py::test_real_extractors_follow_the_lowest_sufficient_rung` (planned) | SPECIFIED; no executed integration proof |
 | MEDULLA-DECISION-ENGINE-R102.2 | `crates/medulla-h-admin-schema/src/graph_schema/approved/tests.rs::schema_repair_requires_real_shadow_ingest_before_activation` | SPECIFIED; no executed integration proof |
@@ -539,8 +539,8 @@ Then run `cargo test --lib --features blob storage_acceptance` for the adjacent 
 |---|---|---|
 | `MEDULLA-DECISION-ENGINE-R073.3` | `crates/medulla-persistence-records/src/agent_library/open_tests.rs::fresh_open_initializes_all_pack_tables_and_reopens_empty` | Production open exposes five empty pack tables and an empty catalog before and after reopen. The registry contains 21 owner tables. |
 | `MEDULLA-DECISION-ENGINE-R073.3` | `crates/medulla-persistence-records/src/agent_library/open_tests.rs::production_open_refuses_each_genuine_predecessor_without_writing` | Every declared Agent Library predecessor fails twice by name. Both failures preserve the exact file bytes. |
-| `MEDULLA-DECISION-ENGINE-R073.5` | `crates/medulla-h-admin/src/admin/connector_pack/tests/content_model.rs::a_changed_leaf_revises_transitive_reference_pins_once` and `a_shared_descendant_diamond_revises_each_component_once` | Transitive and diamond references pin the committed revisions once. Repeated imports preserve revisions. |
-| `MEDULLA-DECISION-ENGINE-R073.5` | `crates/medulla-h-admin/src/admin/connector_pack/tests/withdrawal.rs::withdrawn_tool_leaves_search_but_keeps_historical_content` | Signed Search initially returns both tools. Withdrawal removes one; the published control remains. Signed historical Content returns exact bytes. A new pin refuses with `COMPONENT_WITHDRAWN` and creates no component. |
+| `MEDULLA-DECISION-ENGINE-R073.5` | `crates/medulla-h-admin-tests/src/connector_pack_served/content_model.rs::a_changed_leaf_revises_transitive_reference_pins_once` and `a_shared_descendant_diamond_revises_each_component_once` | Transitive and diamond references pin the committed revisions once. Repeated imports preserve revisions. |
+| `MEDULLA-DECISION-ENGINE-R073.5` | `crates/medulla-h-admin-tests/src/connector_pack_served/withdrawal.rs::withdrawn_tool_leaves_search_but_keeps_historical_content` | Signed Search initially returns both tools. Withdrawal removes one; the published control remains. Signed historical Content returns exact bytes. A new pin refuses with `COMPONENT_WITHDRAWN` and creates no component. |
 
 The existing lineage tests retain their independent file-digest and manifest-order assertions.
 The existing admin holder test retains its historical Content assertions.
@@ -1163,7 +1163,7 @@ vectors and `measured_pack_model_digest_preserves_absence_and_binds_provenance`
 pack vector unchanged. Absent/null capabilities must not change those digests.
 
 The signed pack-import module
-`crates/medulla-h-admin/src/admin/connector_pack/tests/model_input_capabilities.rs`
+`crates/medulla-h-admin-tests/src/connector_pack_served/model_input_capabilities.rs`
 adds two producer fixtures. `declared_model_media_facts_round_trip_through_pack_import`
 imports a declaration and reads the complete facts back. It changes only the
 byte bound and checks a new component digest/revision with retained old facts.
@@ -1272,7 +1272,7 @@ Each test below is planned: its path is the post-split location and its name is 
 | `MEDULLA-DECISION-ENGINE-R044.2` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/a2a_route_tests.rs::inbound_task_routes_through_a_recorded_decision` | L3 |
 | `MEDULLA-DECISION-ENGINE-R044.2.2` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/a2a_route_tests.rs::inbound_task_routes_through_a_recorded_decision` | L3 |
 | `MEDULLA-DECISION-ENGINE-R050.2` | `tests/test_generated_models.py::test_model_input_capabilities_round_trip_and_refuse_unknown_mime` | L3 |
-| `MEDULLA-DECISION-ENGINE-R050.3` | `crates/medulla-h-admin/src/admin/connector_pack/tests/model_input_capabilities.rs::four_media_types_at_128_parts_import` | L1/L2 |
+| `MEDULLA-DECISION-ENGINE-R050.3` | `crates/medulla-h-admin-tests/src/connector_pack_served/model_input_capabilities.rs::four_media_types_at_128_parts_import` | L1/L2 |
 | `MEDULLA-DECISION-ENGINE-R054.1` | `crates/medulla-capabilities/tests/decision_ontology.rs::generated_decision_ontology_is_byte_stable_and_covers_every_contract_class` | L1/L2 |
 | `MEDULLA-DECISION-ENGINE-R066.4` | `crates/medulla-h-decide-served-stat-tests/src/decide/stat_tests/retention_tests.rs::graph_summaries_expire_on_policy_window` | L3 |
 | `MEDULLA-DECISION-ENGINE-R072.100` | `crates/medulla-h-decide-served-tests/src/decide/stat_tests/telemetry_tests.rs::served_decide_emits_one_span_per_stage` | L3 |
@@ -1285,8 +1285,8 @@ Each test below is planned: its path is the post-split location and its name is 
 
 Entries for rows whose named test is not yet in the tree.
 
-- **MEDULLA-DECISION-ENGINE-R079.6:** `crates/medulla-h-admin/src/admin/connector_pack/tests/embedding_set.rs::prepare_builds_the_embedding_set_from_admitted_columns` (L1; calls `prepare` directly). Proves the row at its entry point; no receipt is asserted.
-- `MEDULLA-DECISION-ENGINE-R079.4`: L3 `crates/medulla-h-admin/src/admin/connector_pack/tests/sql_columns.rs::sql_column_kinds_and_cardinality_control_embedding` drives `SourceIngest` with one column per kind and asserts each exclusion reason and the 100-sample free-text floor.
+- **MEDULLA-DECISION-ENGINE-R079.6:** `crates/medulla-h-admin-tests/src/connector_pack_served/embedding_set.rs::prepare_builds_the_embedding_set_from_admitted_columns` (L1; calls `prepare` directly). Proves the row at its entry point; no receipt is asserted.
+- `MEDULLA-DECISION-ENGINE-R079.4`: L3 `crates/medulla-h-admin-tests/src/connector_pack_served/sql_columns.rs::sql_column_kinds_and_cardinality_control_embedding` drives `SourceIngest` with one column per kind and asserts each exclusion reason and the 100-sample free-text floor.
 - `MEDULLA-DECISION-ENGINE-R081`: planned L1 `crates/medulla-graph-algos/src/algorithms/community.rs::tests::resolver_confidence_weights_bind_a_community` compares assignments across two confidence levels.
 - `MEDULLA-DECISION-ENGINE-R085.1`: planned L1 `crates/medulla-decision-stats-records/src/decision/legal_option_filter.rs::tests::an_option_failing_the_predicate_is_excluded` plus the admissible pass-through case.
 - `MEDULLA-DECISION-ENGINE-R085.2`: planned L3 `crates/medulla-h-decide-stat-tests-execution-answer/src/decide/stat_tests/consumer_tests.rs::a_caller_asserted_option_violating_a_shape_never_reaches_the_scorer`.
@@ -1518,14 +1518,14 @@ Rows `MEDULLA-DECISION-ENGINE-R154.5` to `MEDULLA-DECISION-ENGINE-R172.12`. Ever
 | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/path_preference_tests.rs::unmeasured_and_stale_paths_refuse` | L3 | `MEDULLA-DECISION-ENGINE-R159.4` | asserts each code, the elimination premise and the abstention when no path remains |
 | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/path_preference_tests.rs::path_success_evidence_binds` | L3 | `MEDULLA-DECISION-ENGINE-R159.5` | asserts the identity, the numerator and denominator, the window and the preference decision |
 | `tests/decide/test_path_success_served.py::test_success_history_drives_preference` | L4 | `MEDULLA-DECISION-ENGINE-R159.6` | asserts the preferred path and the skip through the wire client |
-| `crates/medulla-h-admin/src/admin/package_validation_tests.rs::invalid_packages_refuse_publication` | L3 | `MEDULLA-DECISION-ENGINE-R160`, `MEDULLA-DECISION-ENGINE-R160.1`, `MEDULLA-DECISION-ENGINE-R160.2` | passes |
+| `crates/medulla-h-admin-tests/src/package_validation_tests.rs::invalid_packages_refuse_publication` | L3 | `MEDULLA-DECISION-ENGINE-R160`, `MEDULLA-DECISION-ENGINE-R160.1`, `MEDULLA-DECISION-ENGINE-R160.2` | passes |
 | `crates/medulla-decision-types/src/decision/package_validation.rs::tests::validation_types_round_trip` | L1 | `MEDULLA-DECISION-ENGINE-R160.1` | Proves: Package validation model |
 | `crates/medulla-decision-types/src/decision/package_validation.rs::tests::validation_gates_publication` | L1 | `MEDULLA-DECISION-ENGINE-R160.2` | covers a passing history, a low pass share, a digest mismatch, a short history, a duplicate run and an unparseable digest; the first failing step wins |
-| `crates/medulla-h-admin/src/admin/package_validation_tests.rs::package_validation_routes` | L3 | `MEDULLA-DECISION-ENGINE-R160.3` | records runs with `LearningWrite::PackageRun`, publishes, and asserts the receipt, the replay, the catalog gate (`PACKAGE_UNPUBLISHED` for an unpublished digest) and tenant scoping |
+| `crates/medulla-h-admin-tests/src/package_validation_tests.rs::package_validation_routes` | L3 | `MEDULLA-DECISION-ENGINE-R160.3` | records runs with `LearningWrite::PackageRun`, publishes, and asserts the receipt, the replay, the catalog gate (`PACKAGE_UNPUBLISHED` for an unpublished digest) and tenant scoping |
 | `crates/medulla-h-decide-family-tests/src/decide/stat_tests/package_run_tests.rs::package_run_is_written_once` | L3 | `MEDULLA-DECISION-ENGINE-R160.3` | an equal replay returns the stored run; other content refuses `IDEMPOTENCY_CONFLICT` |
-| `crates/medulla-h-admin/src/admin/package_validation_tests.rs::validation_fails_refuse_publication` | L3 | `MEDULLA-DECISION-ENGINE-R160.4` | asserts each code and that no receipt exists after a refusal |
+| `crates/medulla-h-admin-tests/src/package_validation_tests.rs::validation_fails_refuse_publication` | L3 | `MEDULLA-DECISION-ENGINE-R160.4` | asserts each code and that no receipt exists after a refusal |
 | `crates/medulla-decision-types/src/decision/package_validation.rs::tests::refusal_codes_are_unique_and_registered` | L1 | `MEDULLA-DECISION-ENGINE-R160.4` | asserts each `PublicationRefusal` code and that `REFUSALS` equals the `EXACT_METHOD_ERRORS` entry |
-| `crates/medulla-h-admin/src/admin/package_validation_tests.rs::validation_evidence_binds` | L3 | `MEDULLA-DECISION-ENGINE-R160.5` | reads the receipt, asserts each bound field and recomputes `run_history_digest` from the stored run rows |
+| `crates/medulla-h-admin-tests/src/package_validation_tests.rs::validation_evidence_binds` | L3 | `MEDULLA-DECISION-ENGINE-R160.5` | reads the receipt, asserts each bound field and recomputes `run_history_digest` from the stored run rows |
 | `tests/catalog/test_package_validation_served.py::test_invalid_packages_refuse_publication` | L4 | `MEDULLA-DECISION-ENGINE-R160.6` | asserts the invalid refusal and the recorded valid receipt |
 | `crates/medulla-h-decide-family-tests/src/decide/stat_tests/correction_admission_tests.rs::receipts_gate_correction_admission` | L3 | `MEDULLA-DECISION-ENGINE-R161`, `MEDULLA-DECISION-ENGINE-R161.1`, `MEDULLA-DECISION-ENGINE-R161.2`, `MEDULLA-DECISION-ENGINE-R161.6` | passes |
 | `crates/medulla-decision-types/src/decision/trace_fix_binding.rs::tests::binding_types_round_trip` | L1 | `MEDULLA-DECISION-ENGINE-R161.1` | Proves: Correction binding model |

@@ -19,7 +19,7 @@ use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_protocol_types::protocol::Method;
 use medulla_types_contract::contract::{Digest256, OpaqueId};
 
-use super::connector_pack::tests::{ok, Served, TENANT};
+use crate::connector_pack_served::{ok, Served, TENANT};
 
 fn package(content: &[u8]) -> RenderedSkillPackage {
     RenderedSkillPackage {

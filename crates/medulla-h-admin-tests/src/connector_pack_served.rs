@@ -61,7 +61,6 @@ mod source_sync;
 mod sql_columns;
 mod storage_acceptance;
 #[cfg(all(feature = "owl", feature = "shacl"))]
-#[path = "../../connector_pack_projection/surface_tests.rs"]
 mod surface_tests;
 #[cfg(all(feature = "owl", feature = "shacl"))]
 mod sync_harness;
@@ -70,20 +69,20 @@ mod withdrawal;
 
 const SECRET: &str = "connector-pack-served-fixture-secret"; // sanitizer:ignore
 /// The fixed tenant `auth::request_context_policy` expects under `cfg(test)`.
-pub(in crate::admin) const TENANT: &str = "tenant-shared";
+pub(crate) const TENANT: &str = "tenant-shared";
 /// The System-role agent the harness isolation registers.
-pub(in crate::admin) const ADMIN: &str = "pack-served-admin";
+pub(crate) const ADMIN: &str = "pack-served-admin";
 /// The second System-role agent the harness isolation registers: it approves what ADMIN queued.
-pub(in crate::admin) const SECOND_APPROVER: &str = "pack-served-second-approver";
+pub(crate) const SECOND_APPROVER: &str = "pack-served-second-approver";
 
 /// A third registered agent of the same tenant: a principal other than the one an approval
 /// was issued to, which the verification must refuse by its stored grant.
-pub(in crate::admin) const OTHER_PRINCIPAL: &str = "pack-served-other";
+pub(crate) const OTHER_PRINCIPAL: &str = "pack-served-other";
 
 /// One served engine over a private persist directory.
-pub(in crate::admin) struct Served {
+pub(crate) struct Served {
     dir: tempfile::TempDir,
-    pub(in crate::admin) state: Arc<RwLock<ServerState>>,
+    pub(crate) state: Arc<RwLock<ServerState>>,
 }
 
 /// Request ids and envelope nonces, unique across the whole test process: the
@@ -95,7 +94,7 @@ fn next_id() -> u64 {
 }
 
 impl Served {
-    pub(in crate::admin) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         // The second write-back approver (MEDULLA-DECISION-ENGINE-R615.3) holds admin capability
         // like the admin: the approve op is gated on `admin:decision-head`.
@@ -121,9 +120,7 @@ impl Served {
     /// with schema projects into a `pack__` graph, and graph creation
     /// requires durable persistence. The returned guard holds the ambient
     /// encryption environment still while the backend is open.
-    pub(in crate::admin) async fn with_graph_persistence(
-        &self,
-    ) -> medulla_kernel::crypto::TestEnvReadGuard {
+    pub(crate) async fn with_graph_persistence(&self) -> medulla_kernel::crypto::TestEnvReadGuard {
         let guard = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let root = self.dir.path().join("graphs");
         std::fs::create_dir_all(&root).unwrap();
@@ -137,7 +134,7 @@ impl Served {
     }
 
     /// Send `method` signed as `principal` with `scopes`, under `key`.
-    pub(in crate::admin) async fn call_as(
+    pub(crate) async fn call_as(
         &self,
         principal: &str,
         scopes: &[&str],
@@ -164,7 +161,7 @@ impl Served {
     /// Send `method` as `tenant`'s already-verified context through the dispatch chokepoint,
     /// skipping the door's expected-tenant check (the fixed test policy admits one tenant), so
     /// a foreign tenant's call reaches the handlers.
-    pub(in crate::admin) async fn call_verified_as_tenant(
+    pub(crate) async fn call_verified_as_tenant(
         &self,
         tenant: &str,
         scopes: &[&str],
@@ -216,27 +213,22 @@ impl Served {
     }
 
     /// Send `method` as the admin against the named request `graph`.
-    pub(in crate::admin) async fn call_on(
-        &self,
-        graph: &str,
-        key: &str,
-        method: Method,
-    ) -> Response {
+    pub(crate) async fn call_on(&self, graph: &str, key: &str, method: Method) -> Response {
         self.call_as_on(graph, ADMIN, &["*"], key, method).await
     }
 
     /// Send `method` as the System-role admin with every scope.
-    pub(in crate::admin) async fn call(&self, key: &str, method: Method) -> Response {
+    pub(crate) async fn call(&self, key: &str, method: Method) -> Response {
         self.call_as(ADMIN, &["*"], key, method).await
     }
 
-    pub(in crate::admin) async fn pack(&self, key: &str, op: ConnectorPackOp) -> Response {
+    pub(crate) async fn pack(&self, key: &str, op: ConnectorPackOp) -> Response {
         self.call(key, Method::ConnectorPack { op: Box::new(op) })
             .await
     }
 
     /// Upload `archive` through the Blob CAS and return its blob digest.
-    pub(in crate::admin) async fn upload(&self, archive: &[u8]) -> String {
+    pub(crate) async fn upload(&self, archive: &[u8]) -> String {
         // One identity per upload: re-uploading the same bytes is a new cursor.
         let tag = format!("{}:{}", hex::encode(Sha256::digest(archive)), next_id());
         let cursor: u64 = ok(
@@ -273,7 +265,7 @@ impl Served {
 }
 
 /// The principal persistence id a verified `principal` is compared under.
-pub(in crate::admin) fn persistence_id(principal: &str) -> String {
+pub(crate) fn persistence_id(principal: &str) -> String {
     format!(
         "principal:sha256:{}",
         hex::encode(Sha256::digest(principal.as_bytes()))
@@ -281,7 +273,7 @@ pub(in crate::admin) fn persistence_id(principal: &str) -> String {
 }
 
 /// Decode a successful typed result.
-pub(in crate::admin) fn ok<T: DeserializeOwned>(label: &str, response: Response) -> T {
+pub(crate) fn ok<T: DeserializeOwned>(label: &str, response: Response) -> T {
     assert!(
         response.error.is_none(),
         "{label} was refused: {response:?}"
@@ -302,14 +294,14 @@ pub(in crate::admin) fn ok<T: DeserializeOwned>(label: &str, response: Response)
 }
 
 /// The refusal a request must produce.
-pub(in crate::admin) fn refused(label: &str, response: Response) -> String {
+pub(crate) fn refused(label: &str, response: Response) -> String {
     response
         .error
         .unwrap_or_else(|| panic!("{label} was accepted but must be refused"))
 }
 
 /// A request-body context shell; the engine re-binds every field of it.
-pub(in crate::admin) fn context(
+pub(crate) fn context(
     key: &str,
 ) -> medulla_agent_types::agent_library::AgentLibraryMutationContext {
     medulla_agent_types::agent_library::AgentLibraryMutationContext {
@@ -332,19 +324,19 @@ pub(in crate::admin) fn context(
 
 /// One entry's content, before archive layout.
 #[derive(Clone)]
-pub(in crate::admin) struct Content {
-    pub(in crate::admin) kind: PackEntryKind,
-    pub(in crate::admin) uri: String,
-    pub(in crate::admin) name: String,
-    pub(in crate::admin) media_type: &'static str,
-    pub(in crate::admin) body: Vec<u8>,
-    pub(in crate::admin) input_schema: Option<Vec<u8>>,
-    pub(in crate::admin) annotations: PackAnnotations,
-    pub(in crate::admin) references: Vec<PackRef>,
+pub(crate) struct Content {
+    pub(crate) kind: PackEntryKind,
+    pub(crate) uri: String,
+    pub(crate) name: String,
+    pub(crate) media_type: &'static str,
+    pub(crate) body: Vec<u8>,
+    pub(crate) input_schema: Option<Vec<u8>>,
+    pub(crate) annotations: PackAnnotations,
+    pub(crate) references: Vec<PackRef>,
 }
 
 /// A well-formed tool whose descriptor says `description`.
-pub(in crate::admin) fn tool(connector: &str, name: &str, description: &str) -> Content {
+pub(crate) fn tool(connector: &str, name: &str, description: &str) -> Content {
     Content {
         kind: PackEntryKind::Tool,
         uri: format!("tool://{connector}/{name}"),
@@ -361,7 +353,7 @@ pub(in crate::admin) fn tool(connector: &str, name: &str, description: &str) -> 
 }
 
 /// A well-formed skill using `tools`.
-pub(in crate::admin) fn skill(connector: &str, name: &str, tools: &[&Content]) -> Content {
+pub(crate) fn skill(connector: &str, name: &str, tools: &[&Content]) -> Content {
     let _ = connector;
     Content {
         kind: PackEntryKind::Skill,
@@ -382,7 +374,7 @@ pub(in crate::admin) fn skill(connector: &str, name: &str, tools: &[&Content]) -
     }
 }
 
-pub(in crate::admin) fn server(connector: &str) -> Content {
+pub(crate) fn server(connector: &str) -> Content {
     Content {
         kind: PackEntryKind::McpServer,
         uri: format!("mcp-server://{connector}"),
@@ -430,15 +422,12 @@ fn lay_out(archive: &mut Vec<u8>, content: &Content) -> PackEntry {
 
 /// A complete, digest-honest pack: its index (archive blob digest still to be
 /// filled by the upload) and its archive bytes.
-pub(in crate::admin) fn build_pack(
-    connector: &str,
-    entries: &[Content],
-) -> (ConnectorPackIndex, Vec<u8>) {
+pub(crate) fn build_pack(connector: &str, entries: &[Content]) -> (ConnectorPackIndex, Vec<u8>) {
     build_pack_with_server(connector, &server(connector), entries)
 }
 
 /// Use the same archive and digest layout for a changed server contract.
-pub(in crate::admin) fn build_pack_with_server(
+pub(crate) fn build_pack_with_server(
     connector: &str,
     server_content: &Content,
     entries: &[Content],
@@ -481,7 +470,7 @@ pub(in crate::admin) fn build_pack_with_server(
 }
 
 /// Bind `connector` to `principal`'s persistence id.
-pub(in crate::admin) async fn bind(served: &Served, connector: &str, principal: &str) {
+pub(crate) async fn bind(served: &Served, connector: &str, principal: &str) {
     let key = format!("bind:{connector}:{principal}");
     let _: serde_json::Value = ok(
         "Bind",
@@ -501,7 +490,7 @@ pub(in crate::admin) async fn bind(served: &Served, connector: &str, principal: 
 }
 
 /// Upload and import one pack as the admin, over `expected_head`.
-pub(in crate::admin) async fn import(
+pub(crate) async fn import(
     served: &Served,
     pack: &(ConnectorPackIndex, Vec<u8>),
     expected_head: Option<medulla_catalog_types::connector_pack::PackHeadRef>,
@@ -513,7 +502,7 @@ pub(in crate::admin) async fn import(
 
 /// Approve one held source declaration through the served ConnectorPack op.
 #[cfg(all(feature = "owl", feature = "shacl"))]
-pub(in crate::admin) async fn approve_source(
+pub(crate) async fn approve_source(
     served: &Served,
     connector: &str,
     contract_iri: &str,
@@ -544,7 +533,7 @@ pub(in crate::admin) async fn approve_source(
 }
 
 /// Import an already uploaded pack as the admin, over `expected_head`.
-pub(in crate::admin) async fn import_uploaded(
+pub(crate) async fn import_uploaded(
     served: &Served,
     index: ConnectorPackIndex,
     expected_head: Option<medulla_catalog_types::connector_pack::PackHeadRef>,
@@ -554,7 +543,7 @@ pub(in crate::admin) async fn import_uploaded(
 
 /// Import an already uploaded pack as the admin, with the mass-withdrawal
 /// approval set as given.
-pub(in crate::admin) async fn import_uploaded_with(
+pub(crate) async fn import_uploaded_with(
     served: &Served,
     index: ConnectorPackIndex,
     expected_head: Option<medulla_catalog_types::connector_pack::PackHeadRef>,
@@ -586,7 +575,7 @@ pub(in crate::admin) async fn import_uploaded_with(
 }
 
 /// Import and require a landed receipt.
-pub(in crate::admin) async fn imported(
+pub(crate) async fn imported(
     served: &Served,
     pack: &(ConnectorPackIndex, Vec<u8>),
     expected_head: Option<medulla_catalog_types::connector_pack::PackHeadRef>,
@@ -598,7 +587,7 @@ pub(in crate::admin) async fn imported(
 }
 
 /// The head a receipt names, for the next compare-and-set import.
-pub(in crate::admin) fn head_of(
+pub(crate) fn head_of(
     receipt: &medulla_catalog_types::connector_pack::PackImportReceipt,
 ) -> medulla_catalog_types::connector_pack::PackHeadRef {
     medulla_catalog_types::connector_pack::PackHeadRef {
@@ -615,14 +604,16 @@ async fn a_cancelled_waiter_leaves_the_pack_lock_queue() {
     use medulla_server_api::request_scope::RequestCancel;
     use medulla_server_api::request_scope::CANCELLED;
 
-    let held = super::tenant_pack_lock("eh536-busy-tenant")
+    use medulla_h_admin::admin::connector_pack::test_access::tenant_pack_lock;
+
+    let held = tenant_pack_lock("eh536-busy-tenant")
         .await
         .expect("an uncancelled caller takes the free lock");
     let cancel = RequestCancel::new();
     cancel.cancel();
     let waited = tokio::time::timeout(
         std::time::Duration::from_secs(5),
-        scope(cancel, super::tenant_pack_lock("eh536-busy-tenant")),
+        scope(cancel, tenant_pack_lock("eh536-busy-tenant")),
     )
     .await
     .expect("a cancelled waiter must not wait for the holder");
@@ -634,7 +625,7 @@ async fn a_cancelled_waiter_leaves_the_pack_lock_queue() {
 /// rows and their pins untouched. A fresh served import supplies the canonical
 /// server draft; the existing owner commit writes its revision, body holder,
 /// membership and receipt atomically. No raw tables or hash stand-ins are used.
-pub(in crate::admin) async fn seed_server_only_import(
+pub(crate) async fn seed_server_only_import(
     served: &Served,
     pack: &(ConnectorPackIndex, Vec<u8>),
     previous: &medulla_catalog_types::connector_pack::PackImportReceipt,
