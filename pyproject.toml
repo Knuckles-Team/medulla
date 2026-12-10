@@ -244,6 +244,9 @@ include = [
     # in-tree PEP 517 backend and the helper it imports (scripts/inject_numeric_kernel.py).
     { path = "build_backend.py", format = "sdist" },
     { path = "scripts/configure_rust_path_remap.py", format = "sdist" },
+    # normalize_wheel_build_paths reads the prebuilt-library pin through this helper.
+    { path = "scripts/fetch_duckdb_lib.py", format = "sdist" },
+    { path = "scripts/duckdb-pin.toml", format = "sdist" },
     { path = "scripts/inject_numeric_kernel.py", format = "sdist" },
     { path = "scripts/inject_ontology.py", format = "sdist" },
     { path = "scripts/normalize_wheel_build_paths.py", format = "sdist" },
