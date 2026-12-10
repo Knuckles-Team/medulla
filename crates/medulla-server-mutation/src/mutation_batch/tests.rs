@@ -1375,32 +1375,20 @@ fn a_caller_cannot_name_either_reserved_graph_shard_identifier() {
         )
     };
 
-    #[cfg(feature = "redb")]
-    {
-        let tenant_error = compile_with("__shard__", "graph-a").unwrap_err();
-        assert!(
-            tenant_error.contains("reserved scope tenant"),
-            "{tenant_error}"
-        );
-        let graph_error = compile_with("tenant-a", "__shard_control__").unwrap_err();
-        assert!(
-            graph_error.contains("reserved control scope"),
-            "{graph_error}"
-        );
-    }
-    #[cfg(not(feature = "redb"))]
-    {
-        let tenant_error = compile_with("__shard__", "graph-a").unwrap_err();
-        assert_eq!(
-            tenant_error,
-            "reserved graph-shard identifier cannot be supplied by a caller"
-        );
-        let graph_error = compile_with("tenant-a", "__shard_control__").unwrap_err();
-        assert_eq!(
-            graph_error,
-            "reserved graph-shard identifier cannot be supplied by a caller"
-        );
-    }
+    // The dev-dependencies enable `redb` on medulla-server-api for every test
+    // build, so its redb variant of `reject_reserved_shard_identifiers` is the
+    // one that always compiles here; the slim variant belongs to non-test slim
+    // builds of medulla-server-api itself and is unreachable from this test.
+    let tenant_error = compile_with("__shard__", "graph-a").unwrap_err();
+    assert_eq!(
+        tenant_error,
+        "'__shard__' is the graph shard's reserved scope tenant and cannot be a caller tenant"
+    );
+    let graph_error = compile_with("tenant-a", "__shard_control__").unwrap_err();
+    assert_eq!(
+        graph_error,
+        "'__shard_control__' is the shard's reserved control scope and cannot be a caller graph"
+    );
 
     // The guard is those two exact names, not a `__…__` shape: `__commons__` is
     // a real user-visible graph and must stay compilable.

@@ -601,15 +601,17 @@ async fn dispatch_txn_query_method(
             plan,
             latency_class,
         } => Ok(run_unified_overlaid::<query_results::TxnUnifiedQuery>(
-            ctx.state,
-            ctx.req_id,
-            &txn_id,
+            medulla_h_query_read::query::overlay::OverlaidTxn {
+                state: ctx.state,
+                req_id: ctx.req_id,
+                txn_id: &txn_id,
+                read_authority: ctx.read_authority,
+                caller: ctx.caller,
+                #[cfg(feature = "security")]
+                rls: ctx.rls,
+            },
             plan,
             latency_class,
-            ctx.read_authority,
-            ctx.caller,
-            #[cfg(feature = "security")]
-            ctx.rls,
         )
         .await),
         Method::TxnUql {

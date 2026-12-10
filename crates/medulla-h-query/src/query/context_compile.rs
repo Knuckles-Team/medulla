@@ -337,14 +337,20 @@ struct Compiled {
     cacheable: bool,
 }
 
+/// The outbound access-check sources a compile judges its hits against: the
+/// access servers that decide, and the federation allow-lists that may admit.
+struct AccessSources {
+    servers: BTreeMap<String, String>,
+    federation_allow: Vec<String>,
+}
+
 fn run_compile(
     core: &GraphCore,
     request: &ContextBundleRequest,
     tenant: &str,
     principal: &str,
     policy_digest: &str,
-    access_servers: BTreeMap<String, String>,
-    federation_allow: Vec<String>,
+    access: AccessSources,
     curve: Option<&RerankCurve>,
 ) -> Result<Compiled, Refusal> {
     let knobs = medulla_server_api::knob_config::knobs();
@@ -391,7 +397,7 @@ fn run_compile(
     let filtered = filter_hits(
         hits,
         principal,
-        &mut ForeignAccessCheckPort::new(access_servers, federation_allow),
+        &mut ForeignAccessCheckPort::new(access.servers, access.federation_allow),
         &mut cache,
         now_ms,
     );
@@ -711,8 +717,10 @@ pub(crate) async fn handle_context_compile(
     #[cfg(feature = "result-cache")]
     let started = std::time::Instant::now();
 
-    let access_servers = access_check_servers(ctx).await;
-    let federation_allow = ctx.state.read().await.federation_allow.clone();
+    let access = AccessSources {
+        servers: access_check_servers(ctx).await,
+        federation_allow: ctx.state.read().await.federation_allow.clone(),
+    };
     let core = Arc::clone(ctx.core);
     let principal = ctx.caller.to_string();
     let worker_tenant = tenant.clone();
@@ -724,8 +732,7 @@ pub(crate) async fn handle_context_compile(
             &worker_tenant,
             &principal,
             &policy,
-            access_servers,
-            federation_allow,
+            access,
             curve.as_ref(),
         )
     })

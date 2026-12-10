@@ -1589,6 +1589,7 @@ class MfaCodeRequest(BaseModel):
 class MfaEnrollRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    hash_variant: str | None = None
     session: Secret
     tenant: str
 

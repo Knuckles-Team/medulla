@@ -89,8 +89,12 @@ fn provisioning(
     let account = store
         .user(principal)
         .map_or(principal, |user| user.username.as_str());
+    // The enrolment validated the variant at the store; the URI carries the
+    // label of the variant the record names (MEDULLA-IDENTITY-R707.1).
+    let variant = secrets::TotpVariant::from_stored_name(store.totp_hash_variant_of(principal))
+        .unwrap_or(secrets::TotpVariant::Sha1);
     Ok(IdentityReply::MfaProvisioning(MfaProvisioning {
-        provisioning_uri: secrets::provisioning_uri(&secret, ISSUER, account),
+        provisioning_uri: secrets::provisioning_uri(&secret, ISSUER, account, variant),
     }))
 }
 

@@ -24,7 +24,12 @@ impl IdentityStore {
             | MfaOp::WebauthnCredentials { .. }
             | MfaOp::VerifyWebauthn { .. }
             | MfaOp::RemoveWebauthn { .. } => self.apply_webauthn(op, stamp, ctx),
-            MfaOp::Enroll { request } => self.enroll_totp(&request.tenant, stamp, ctx.now_ms),
+            MfaOp::Enroll { request } => self.enroll_totp(
+                &request.tenant,
+                request.hash_variant.as_deref(),
+                stamp,
+                ctx.now_ms,
+            ),
             MfaOp::Confirm { request } => Ok(IdentityReply::Authenticate(self.confirm_totp(
                 &request.tenant,
                 stamp,
@@ -50,13 +55,24 @@ impl IdentityStore {
     }
 
     /// Store a sealed secret, unconfirmed. A confirmed factor is never
-    /// silently replaced.
+    /// silently replaced. An enrolment names its RFC 6238 hash variant
+    /// (MEDULLA-IDENTITY-R707.1): absent is the `sha1` default, and a name
+    /// outside [`super::super::model::TOTP_HASH_VARIANTS`] refuses
+    /// `IDENTITY_INVALID` before anything is written.
     fn enroll_totp(
         &mut self,
         tenant: &str,
+        hash_variant: Option<&str>,
         stamp: &IdentityStamp,
         now_ms: u64,
     ) -> Result<IdentityReply, IdentityRefusal> {
+        // The refusal names no variant: an unknown name is refused and the
+        // op stores nothing (MEDULLA-IDENTITY-R707.1).
+        if hash_variant
+            .is_some_and(|variant| !super::super::model::TOTP_HASH_VARIANTS.contains(&variant))
+        {
+            return Err(IdentityRefusal::InvalidRequest);
+        }
         let principal = self.mfa_subject(tenant, stamp, now_ms, PendingSession::AllowEnrollment)?;
         let sealed = stamp
             .sealed_secret
@@ -69,6 +85,7 @@ impl IdentityStore {
             principal.clone(),
             TotpRecord {
                 sealed_secret: sealed,
+                hash_variant: hash_variant.map(str::to_string),
                 confirmed_at_ms: None,
                 last_step: 0,
             },
