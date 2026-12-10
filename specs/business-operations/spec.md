@@ -2,9 +2,6 @@
 
 Owner: medulla. Cross-repo IDs to file: ARBORA-OPS (scheduling, approval queue serving, served digest operations), SCION-SDK (connector mappings into the pack), MERISTEM-HARNESS-CYCLE (role-agent runs that call these queries), OVERSTORY-APPS and TUIG (digest views).
 
-Component: business operations pack and deterministic rule evaluation
-Part: eg.business — Business operations
-
 ## Outcome and boundary
 
 A small organization, or one person, runs its operations through role agents on a small local model. The engine holds the organization's facts with full provenance. The engine also computes the answers that a small model computes badly: due dates, thresholds, matches, reorder points and phrase checks. The model asks a question. The engine returns a deterministic answer with the inputs it used.
