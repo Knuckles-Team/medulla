@@ -263,7 +263,7 @@ impl Served {
         let dir = tempfile::tempdir().unwrap();
         let mut state = medulla_server::seams_install::new_state_for_test(
             SECRET,
-            ServerState::test_isolation(ADMIN),
+            ServerState::test_pack_admin_isolation(ADMIN),
         );
         // The text embedder is this state's own: the import authors the bookmark binding from
         // it, and no process environment variable is set.

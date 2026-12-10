@@ -332,6 +332,7 @@ async fn preflight_import(
     request: &medulla_catalog_types::connector_pack::ConnectorPackImportRequest,
 ) -> Result<Preflight, String> {
     validate_import_identity(verified, request)?;
+    require_pack_admin(state, verified).await?;
     let store = agent_library_store(state).await?;
     // An import replaces stored rows that no longer decode (R041.2); every
     // other read refuses them with PACK_RECORD_UNDECODABLE.
@@ -526,6 +527,24 @@ fn honour_self_served_pin(
         }
         None => Ok(()),
     }
+}
+
+/// Only a holder of the pack administration role imports a pack
+/// (MEDULLA-TYPED-PACKS-R074.1); any other caller is refused `ACCESS_DENIED`. An explicit
+/// anonymous local-owner store has one owner, which owns the whole namespace.
+#[cfg(all(feature = "redb", feature = "blob"))]
+async fn require_pack_admin(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &VerifiedRequestContext,
+) -> Result<(), String> {
+    let state = state.read().await;
+    if state.local_anonymous {
+        return Ok(());
+    }
+    crate::connector_pack_projection::pack_admin::require_pack_admin(
+        &state.isolation,
+        verified.agent_id(),
+    )
 }
 
 #[cfg(feature = "redb")]

@@ -763,6 +763,34 @@ impl ServerState {
         isolation
     }
 
+    /// [`Self::test_isolation`] whose one agent holds the pack administration role: the
+    /// isolation of a fixture that imports connector packs (MEDULLA-TYPED-PACKS-R074.1).
+    #[doc(hidden)]
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn test_pack_admin_isolation(agent_id: &str) -> IsolationLayer {
+        let mut isolation = Self::test_isolation(agent_id);
+        Self::provision_test_pack_admin(&mut isolation, agent_id);
+        isolation
+    }
+
+    /// Assign the pack administration role (MEDULLA-TYPED-PACKS-R074.1) to the registered
+    /// `agent_id`, the way an operator provisions a role grant on an identity. A fixture that
+    /// imports packs provisions its importer this way; nothing bypasses the role check.
+    #[doc(hidden)]
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn provision_test_pack_admin(isolation: &mut IsolationLayer, agent_id: &str) {
+        let role = medulla_catalog_types::connector_pack::ids::PACK_ADMIN_ROLE;
+        let mut identity = isolation
+            .get_identity(agent_id)
+            .expect("the pack administrator is registered before it is provisioned");
+        if !identity.roles.iter().any(|held| held == role) {
+            identity.roles.push(role.to_string());
+        }
+        isolation
+            .try_register_agent(identity)
+            .expect("the pack administration role is assigned");
+    }
+
     /// The same isolation with every one of `agent_ids` registered as a System-role agent: a
     /// fixture whose second principal must hold admin capability too (a write-back approver).
     #[doc(hidden)]

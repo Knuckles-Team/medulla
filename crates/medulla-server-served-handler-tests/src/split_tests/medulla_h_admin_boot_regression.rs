@@ -276,7 +276,7 @@ async fn upload(state: &Arc<RwLock<ServerState>>, archive: &[u8]) -> String {
     )
 }
 
-/// Bind `CONNECTOR` to `ADMIN`'s persistence id.
+/// Bind `CONNECTOR` to `ADMIN`'s agent id.
 async fn bind(state: &Arc<RwLock<ServerState>>) {
     let key = format!("bind:{CONNECTOR}");
     let _: serde_json::Value = ok(
@@ -421,7 +421,7 @@ async fn boot_listener_binds_before_the_projection_drain_completes() {
     std::fs::create_dir_all(&blob_dir).unwrap();
     let mut state = medulla_server::seams_install::new_state_for_test(
         SECRET,
-        ServerState::test_isolation(ADMIN),
+        ServerState::test_pack_admin_isolation(ADMIN),
     );
     state.persist_dir = Some(persist.clone());
     state.persistence = Some(backend.clone());

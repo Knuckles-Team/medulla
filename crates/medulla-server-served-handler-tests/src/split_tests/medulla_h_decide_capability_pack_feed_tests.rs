@@ -72,7 +72,7 @@ impl Served {
         let dir = tempfile::tempdir().unwrap();
         let mut state = medulla_server::seams_install::new_state_for_test(
             SECRET,
-            ServerState::test_isolation(ADMIN),
+            ServerState::test_pack_admin_isolation(ADMIN),
         );
         state.persist_dir = Some(dir.path().to_string_lossy().into_owned());
         let blob_dir = dir.path().join("blob");
