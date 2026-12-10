@@ -79,9 +79,16 @@ fn strip_qualifiers(sql: &str) -> String {
     let mut i = 0usize;
     while i < sql.len() {
         if let Some((end, operator)) = qualified_operator(sql, &lower, i) {
-            out.push(' ');
+            // The bare operator keeps exactly one space on each side: pg_dump already
+            // spaces `x OPERATOR(pg_catalog.=) y`, so a space is added only where the
+            // source has none (`x OPERATOR(pg_catalog.=)y` still separates).
+            if !out.ends_with(|c: char| c.is_ascii_whitespace()) {
+                out.push(' ');
+            }
             out.push_str(operator);
-            out.push(' ');
+            if !sql[end..].starts_with(|c: char| c.is_ascii_whitespace()) {
+                out.push(' ');
+            }
             i = end;
             continue;
         }
