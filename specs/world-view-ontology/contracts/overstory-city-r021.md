@@ -1,26 +1,39 @@
-# Contract — Overstory's Medulla-backed world layout (OVERSTORY-CITY-R021)
+# Contract — the city's Medulla-backed world layout (CITY-WORLD-R021)
 
-One cross-repo seam: Overstory's `arbora-city` follow-on row consumes this
-spec's vocabulary and layout to replace its epistemic-graph placeholder with
-Medulla facts; the read travels through arbora's served layout read
-(ARBORA-FLEET-R084).
+One cross-repo seam: the city engine's world layout row consumes this spec's
+vocabulary and layout. The read travels through arbora's served layout read
+(ARBORA-FLEET-R084). The city view moved from overstory to arbora-city, so the
+consumer row is `CITY-WORLD-R021`.
 
-Provider: medulla MEDULLA-WORLD-VIEW-R003 (layout read; MEDULLA-WORLD-VIEW-R001 vocabulary, MEDULLA-WORLD-VIEW-R002 override rules)
-Consumer: overstory OVERSTORY-CITY-R021
+Provider: medulla MEDULLA-WORLD-VIEW-R003
+Consumer: arbora-city CITY-WORLD-R021
 
 ## Wire shape
 
-- Overstory receives the layout through arbora's served layout read; this
-  contract fixes what Medulla must provide behind that read.
-- Spatial facts (districts, buildings, rooms, streets; `locatedIn`,
-  `position`, `hasInterior`) are expressed in the world-view vocabulary, so
-  Overstory's city graph and Medulla's graph share one model of space.
-- The read is single-tenant and stable: the same tenant and catalog yield the
-  same envelope, so recorded sessions can be replayed.
+- The city receives the layout through arbora's served layout read. This
+  contract fixes what Medulla provides behind that read.
+- Spatial facts use the world-view vocabulary (MEDULLA-WORLD-VIEW-R001). The
+  city graph and the Medulla graph share one model of space.
+- The layout is the `WorldEnvelope` of MEDULLA-WORLD-VIEW-R003: districts,
+  buildings and stale overrides. It carries no rooms and no streets.
+- The read is single-tenant and stable. The same catalog and overrides give
+  an equal envelope, so recorded sessions replay.
 
 ## Refusal codes
 
-- Unknown tenant or unknown layout: typed refusal, surfaced by arbora to the
-  city view; the city keeps its current (simulated) layout and labels it as
-  simulated.
-- No partial envelopes: a refused read returns no layout data.
+- `WORLD_VIEW_DUPLICATE_SERVER` and `WORLD_VIEW_REASON_REQUIRED`, as the
+  arbora contract `arbora-fleet-r084.md` states.
+- Both are `ValueError` messages of the Python client, not engine wire codes.
+  A refused read returns no layout data.
+- An operator edit of a building position is an override written with
+  `OverrideStore.put` and a stated reason (MEDULLA-WORLD-VIEW-R002). Removing
+  the override restores the derived placement.
+
+## Authoritative types
+
+`WorldEnvelope`, `WorldDistrict` and `WorldBuilding` in `medulla/world_view.py`.
+
+## Test vectors
+
+`tests/test_world_view_layout.py::test_world_envelope_is_derived_overridden_and_read_only`
+holds the envelope vectors.
