@@ -1,5 +1,7 @@
 # MEDULLA-SRC-AUTH — Source authority: the ontology says which connected source answers a concept
 
+Part: eg.scm.auth — Source authority
+
 Owner: Medulla. Cross-repo IDs: Arbora (served intent tool prints the "sources used and why" block, connected-source list), agent-packages connectors (operation contracts that a pack's mapping proposals cite). Consumers in this repository: `MEDULLA-CQ-XSRC-001` (`R001`, `R005`), `MEDULLA-CQ-ORCH-001` (`.3` children of `R001` to `R007`), `MEDULLA-CQ-CONN-001` (cross-source children).
 
 ## User Scenarios & Testing

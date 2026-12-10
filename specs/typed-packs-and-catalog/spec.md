@@ -1,5 +1,7 @@
 # MEDULLA-TYPED-PACKS — Typed packs and catalog authority
 
+Part: eg.packs — Ontology and Packs
+
 | Field | Value |
 |---|---|
 | Stable spec ID | `typed-packs-and-catalog` |

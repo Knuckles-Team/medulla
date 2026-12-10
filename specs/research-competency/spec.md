@@ -7,6 +7,7 @@ questions), MEDULLA-CQ-DOC-R001 (document ingestion upstream), SCION-SOURCE-INGE
 ## Delivery mapping
 
 Component: competency questions over an ingested research-evidence corpus: claims, their
+Part: eg.packs.cq.research — Research-evidence questions
 evidence status, themes, testable predictions, citations and machine-checked proofs.
 Part: eg.cq.research — Research competency
 
