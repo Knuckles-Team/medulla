@@ -18,9 +18,9 @@
 //! deadline (or tokens under a token cap) abstains `UnknownFact`, never zero.
 //! Two objective levels go FIRST: declared makespan, then total lease amount.
 
-use medulla_agent_types_agent_graph::agent_topology::SlotRole;
-use medulla_agent_types_agent_graph::agent_topology::SlotTopology;
-use medulla_agent_types_agent_graph::agent_topology::TopologyFacts;
+use medulla_agent_graph_types::agent_topology::SlotRole;
+use medulla_agent_graph_types::agent_topology::SlotTopology;
+use medulla_agent_graph_types::agent_topology::TopologyFacts;
 use medulla_decision_statistical_types::decision::DecisionErrorCode;
 use medulla_decision_types::decision::record::AbstainReason;
 use medulla_mutation_types::capacity_lease::CapacityResourceClass;

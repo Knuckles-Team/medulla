@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_types_decision_fixtures::{
+use medulla_decision_run_types::{
     decision::replay::WalkForward, decision::replay::MAX_REPLAY_FOLDS,
 };
 

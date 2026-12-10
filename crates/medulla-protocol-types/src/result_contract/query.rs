@@ -118,7 +118,7 @@ method_results! {
     CodeExplanationNotes(CodeExplanationNotes) => Raw<medulla_types::code_explanation::CodeExplanationNotesAnswer>;
     DesignSkillSequenceRead(DesignSkillSequenceRead) => Raw<medulla_types::design_read::DesignSkillSequenceAnswer>;
     DesignArtifactRead(DesignArtifactRead) => Raw<medulla_types::design_read::DesignArtifactAnswer>;
-    ContextCompile(ContextCompile) => Raw<medulla_decision_types_decision_fixtures::decision::context_bundle::ContextBundle>;
+    ContextCompile(ContextCompile) => Raw<medulla_decision_run_types::decision::context_bundle::ContextBundle>;
     ColumnLineage(ColumnLineage) => Raw<medulla_catalog_source_types::lineage::LineageResult>;
     // MEDULLA-CQ-XSRC-R008.4: the report of one cross-source question.
     CrossSourceQuestion(CrossSourceQuestion) => Raw<medulla_source_types::cross_source_report::CrossSourceReport>;

@@ -10,8 +10,8 @@ use medulla_decision_types::decision::package_validation::{
     package_publication_key, package_run_key, package_run_prefix, PublicationReceipt,
     PublishSkillPackageRequest, RunHistoryEntry, RUN_HISTORY_DIGEST_DOMAIN,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
+use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite,
 };
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;

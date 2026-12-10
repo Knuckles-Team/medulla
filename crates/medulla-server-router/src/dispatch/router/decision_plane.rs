@@ -188,7 +188,7 @@ async fn queue_outbound(
     class: &str,
     response: Response,
 ) -> Response {
-    use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
+    use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
     use medulla_protocol_types_result_contract::result_contract::graph::SourceSync;
     use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_source_types::source_sync::SyncReport;
@@ -403,7 +403,7 @@ async fn dispatch_decision_methods(
                 match *op {
                     // The suite report is a graph node: the job plans it and the router commits it
                     // (MEDULLA-DECISION-ENGINE-R711.3).
-                    medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalOp::SkillEval {
+                    medulla_decision_run_types::decision::jobs::DecisionEvalOp::SkillEval {
                         request,
                     } => {
                         match medulla_h_decide::decide::jobs::handle_skill_eval(
@@ -421,7 +421,7 @@ async fn dispatch_decision_methods(
                         }
                     }
                     // A case is a graph node too (MEDULLA-DECISION-ENGINE-R711.7).
-                    medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalOp::SkillEvalCaseAdd {
+                    medulla_decision_run_types::decision::jobs::DecisionEvalOp::SkillEvalCaseAdd {
                         request,
                     } => {
                         match medulla_h_decide::decide::jobs::handle_skill_eval_case_add(
@@ -438,7 +438,7 @@ async fn dispatch_decision_methods(
                         }
                     }
                     // A critique is recorded on the proposal's node (MEDULLA-DECISION-ENGINE-R038.6).
-                    medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalOp::HeldItemCritique {
+                    medulla_decision_run_types::decision::jobs::DecisionEvalOp::HeldItemCritique {
                         request,
                     } => {
                         match medulla_h_decide::decide::jobs::handle_held_item_critique(
@@ -616,7 +616,7 @@ async fn dispatch_decision_methods(
         // MEDULLA-DECISION-ENGINE-R655.2: a question reads the claim store, which only the decide
         // handler holds; every other participant read is a graph read and continues.
         Method::ParticipantRead { op } => match *op {
-            medulla_decision_types_decision_fixtures::participant_memory::ParticipantReadOp::Ask { question } => {
+            medulla_decision_run_types::participant_memory::ParticipantReadOp::Ask { question } => {
                 dispatch_boxed(async {
                     medulla_h_decide::decide::participant_ask::handle_participant_ask(
                         state,
@@ -630,7 +630,7 @@ async fn dispatch_decision_methods(
                 .await
             }
             // MEDULLA-DECISION-ENGINE-R655.4: a card is filtered through the claim store.
-            medulla_decision_types_decision_fixtures::participant_memory::ParticipantReadOp::Card {
+            medulla_decision_run_types::participant_memory::ParticipantReadOp::Card {
                 subject,
                 observer,
             } => {
@@ -751,7 +751,7 @@ async fn dispatch_catalog_admin_methods(
         // nothing; `Run` continues to the mutation gateway (`Route::DomainPack`).
         Method::DomainPack { op } if !op.is_mutation() => {
             dispatch_boxed(async {
-                medulla_h_graph_gateway_graph_ops::graph_ops::domain_pack::handle_domain_pack(
+                medulla_h_graph_ops::graph_ops::domain_pack::handle_domain_pack(
                     state,
                     req.id,
                     &req.graph,
@@ -771,7 +771,7 @@ async fn dispatch_catalog_admin_methods(
                 unreachable!("only Register mutates");
             };
             dispatch_boxed(async {
-                medulla_h_admin_agent_library::admin::handle_workflow_registry_read(
+                medulla_h_admin_content::admin::handle_workflow_registry_read(
                     state,
                     req.id,
                     &req.graph,
@@ -1007,7 +1007,7 @@ async fn dispatch_catalog_admin_methods(
         }
         Method::PublishSkillPackage { request } => {
             dispatch_boxed(async {
-                medulla_h_admin_agent_library::admin::handle_publish_skill_package(
+                medulla_h_admin_content::admin::handle_publish_skill_package(
                     state,
                     req.id,
                     verified_context,
@@ -1062,7 +1062,7 @@ async fn unregistered_workflow(
 ) -> Option<Response> {
     for identity in identities {
         let response = dispatch_boxed(async {
-            medulla_h_admin_agent_library::admin::handle_workflow_registry_read(
+            medulla_h_admin_content::admin::handle_workflow_registry_read(
                 ctx.state,
                 ctx.req.id,
                 &ctx.req.graph,

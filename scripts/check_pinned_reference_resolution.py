@@ -86,9 +86,9 @@ ADMITTED_WRITE = "open_write"
 CONTRACT_LAYERS = {
     "crates/medulla-agent-types/src/agent_component.rs": "COMPONENT",
     "crates/medulla-agent-types/src/agent_library.rs": "LIBRARY",
-    "crates/medulla-agent-types-agent-graph/src/agent_graph.rs": "GRAPH",
+    "crates/medulla-agent-graph-types/src/agent_graph.rs": "GRAPH",
     "crates/medulla-agent-types/src/agent_template.rs": "TEMPLATE",
-    "crates/medulla-agent-types-agent-graph/src/delegation.rs": None,
+    "crates/medulla-agent-graph-types/src/delegation.rs": None,
 }
 
 # What the id half of a pin names.  Derived from the FIELD, so a new pin to an

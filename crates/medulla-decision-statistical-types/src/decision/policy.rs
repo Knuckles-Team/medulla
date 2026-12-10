@@ -171,10 +171,10 @@ pub struct DecisionPolicy {
     #[serde(default)]
     pub statistical: Option<StatisticalPolicy>,
     /// Topology caps and the per-harness sub-agent opt-in. Absent means the
-    /// engine default ([`medulla_agent_types_agent_graph::agent_topology::TopologyPolicy::engine_default`]),
+    /// engine default ([`medulla_agent_graph_types::agent_topology::TopologyPolicy::engine_default`]),
     /// and keeps an existing policy's digest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub topology: Option<medulla_agent_types_agent_graph::agent_topology::TopologyPolicy>,
+    pub topology: Option<medulla_agent_graph_types::agent_topology::TopologyPolicy>,
     /// The reasoning strategy per task class for thought search
     /// (MEDULLA-DECISION-ENGINE-R750.750). Empty is omitted from the wire and
     /// keeps an existing policy's digest.

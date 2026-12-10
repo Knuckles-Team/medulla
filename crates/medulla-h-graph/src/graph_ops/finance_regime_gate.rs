@@ -16,7 +16,7 @@ use medulla_types_contract::regime_forecast::{
 };
 use sha2::{Digest, Sha256};
 
-use medulla_h_graph_gateway_graph_ops::graph_ops::finance_accounting::datetime_ns;
+use medulla_h_graph_ops::graph_ops::finance_accounting::datetime_ns;
 
 pub(super) type Refusal = (&'static str, String);
 

@@ -4,7 +4,7 @@
 
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_stats_records::decision::route::FAST_PATH_CLASS;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+use medulla_decision_run_types::decision::statistical::log::{
     DecisionOutcomeEvaluation, RecordVisibility, StoredEvaluation, DECISION_LOG_SCHEMA_VERSION,
 };
 use medulla_h_decide_stat_tests::decide::stat_tests::*;

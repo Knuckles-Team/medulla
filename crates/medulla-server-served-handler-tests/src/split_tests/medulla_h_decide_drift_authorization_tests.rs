@@ -3,8 +3,8 @@
 //! caller's scopes before any handler runs.
 
 use medulla_decision_policy_types::decision::statistical::retrieval_drift::RefreshPriority;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningWrite;
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
+use medulla_decision_run_types::decision::statistical::retrieval::LearningWrite;
 use medulla_h_decide::decide::stat_test_support::{Harness, TENANT};
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::support_04::Response;

@@ -5,7 +5,7 @@
 //! receipt.
 
 use medulla_decision_policy_types::decision::statistical::ranking_eval::PinnedSet;
-use medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobStatusRequest;
+use medulla_decision_run_types::decision::jobs::DecisionJobStatusRequest;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::decision_jobs::grounded_pin_key;
 use {

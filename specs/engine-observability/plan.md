@@ -88,9 +88,9 @@ crates/medulla-capabilities/src/scopes.rs                   existing (R006.1, R0
 crates/medulla-server-graph/src/dispatch/graph_pipeline/graph_access.rs existing (R001.1)
 crates/medulla-server-router/src/dispatch/request_boundary.rs existing (R002.3, R006.2)
 crates/medulla-server-router/src/dispatch/router/service_control.rs existing (R007.2, R007.3)
-crates/medulla-h-admin-agent-library/src/admin/introspect.rs              new (R006.1, R006.5, R008.4)
-crates/medulla-h-admin-agent-library/src/admin/profile.rs                 new (R010.1, R010.3)
-crates/medulla-h-admin-agent-library/src/namespace_migration.rs           existing (R003.5, R008.3)
+crates/medulla-h-admin-content/src/admin/introspect.rs              new (R006.1, R006.5, R008.4)
+crates/medulla-h-admin-content/src/admin/profile.rs                 new (R010.1, R010.3)
+crates/medulla-h-admin-content/src/namespace_migration.rs           existing (R003.5, R008.3)
 crates/medulla-h-admin/src/boot_maintenance.rs              existing (R003.6)
 crates/medulla-persistence-object-store-backend/src/cold_offload.rs              existing (R003.3, MEDULLA-DURABLE-KERNEL-R873.1)
 crates/medulla-store-apply/src/redb_store/dump.rs           existing (MEDULLA-DURABLE-KERNEL-R873.2)
@@ -100,7 +100,7 @@ crates/medulla-server-api-knob-config/src/knob_config.rs                existing
 crates/medulla-version/src/build_info.rs                    new (R009.1)
 crates/medulla-pyengine/src/errors.rs                       existing (R001.4)
 crates/medulla-core/ontology/state-machines-v1.ttl          existing (R004.5)
-crates/medulla-server-served-tests-observability/src/split_tests/observability.rs new (served proofs)
+crates/medulla-server-served-observability-tests/src/split_tests/observability.rs new (served proofs)
 scripts/split_release_symbols.sh                            new (MEDULLA-CONTRACT-R060.1)
 scripts/symbolize.sh                                        new (MEDULLA-CONTRACT-R060.3)
 .github/workflows/release.yml                               existing (MEDULLA-CONTRACT-R060.2)
@@ -222,7 +222,7 @@ Code shapes: new logic goes into the new files listed above. No function takes m
 - Boot: `serve_transports` (`crates/medulla-server/src/server_startup.rs:850`) → `spawn_post_bind_maintenance` (`crates/medulla-h-admin/src/boot_maintenance.rs:35`) → `namespace_migration::spawn` (`namespace_migration.rs:259`).
 - Health: `Method::Health` → `health_response` (`crates/medulla-server-router/src/dispatch/router/service_control.rs:62`) → `ReadinessRegistry::report`.
 - Probe: `GET /readyz` → `control_response` (`crates/medulla-server-obs/src/obs/http/mod.rs:356`).
-- Introspect: transport → `dispatch` → admin arm (`crates/medulla-h-admin-agent-library/src/admin.rs:67`) → `introspect::handle`.
+- Introspect: transport → `dispatch` → admin arm (`crates/medulla-h-admin-content/src/admin.rs:67`) → `introspect::handle`.
 - Locks: `lock_graph` (`crates/medulla-server-api-knob-config/src/routed_write_coalescer.rs:352`) and `timed_read` (`crates/medulla-server-graph/src/dispatch/shared.rs:223`) → `LockSite::acquire`.
 - Introspect: transport → `dispatch` → admin arm (`crates/medulla-h-admin-schema/src/admin.rs:67`) → `introspect::handle`.
 - Locks: `lock_graph` (`crates/medulla-server-api-knob-config/src/routed_write_coalescer.rs:352`) and `timed_read` (`crates/medulla-server-graph-request-boundary/src/dispatch/shared.rs:223`) → `LockSite::acquire`.

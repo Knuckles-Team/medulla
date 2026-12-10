@@ -135,7 +135,7 @@ async fn promoted_head(h: &Harness, fixture: &RouteFixture) -> ComponentDependen
             &h.state,
             2,
             &verified(),
-            medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::scorer_tests::scorer_fit(
+            medulla_h_decide_execution_answer_tests::decide::stat_tests::scorer_tests::scorer_fit(
                 fixture, &data,
             ),
         )
@@ -152,7 +152,7 @@ async fn promoted_head(h: &Harness, fixture: &RouteFixture) -> ComponentDependen
         panic!("fit output")
     };
     let passed =
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::scorer_tests::evaluated(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::scorer_tests::evaluated(
             h,
             4,
             (draft_sha256, draft_length),

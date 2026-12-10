@@ -19,7 +19,7 @@ use medulla_decision_types::decision::statistical::retrieval_generation::{
     GenerationCycleReceipt, GenerationCycleRequest, GenerationCycleState,
     GENERATION_BOOTSTRAP_VERDICT, GENERATION_CYCLE_SCHEMA_VERSION,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningRecorded;
+use medulla_decision_run_types::decision::statistical::retrieval::LearningRecorded;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_query_types::solve_scalar::digest_text;

@@ -10,7 +10,7 @@
 
 use super::*;
 use medulla_document::toc::locate_span;
-use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_types_contract::contract::ServerErrorCode;
 use {

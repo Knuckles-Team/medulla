@@ -18,7 +18,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterFitted;
+use medulla_decision_run_types::decision::statistical::retrieval_adapter::AdapterFitted;
 use medulla_graph_core::graph::GraphCore;
 
 use medulla_persistence_records::agent_library::AgentLibraryStore;
@@ -100,7 +100,7 @@ pub async fn served_for(
     core: &GraphCore,
     capability: Option<&str>,
 ) -> Option<Arc<ServedAdapter>> {
-    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterScope;
+    use medulla_decision_run_types::decision::statistical::retrieval_adapter::AdapterScope;
     let tenant = tenant?;
     let mut scopes = Vec::new();
     if let Some(capability) = capability {

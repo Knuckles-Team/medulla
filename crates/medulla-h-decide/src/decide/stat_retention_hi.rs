@@ -5,8 +5,8 @@ use medulla_decision_statistical_types::decision::statistical::errors::Statistic
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_support::refusal;
 use {
-    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogVerification,
-    medulla_decision_types_decision_fixtures::decision::statistical::log::EntryInputs,
+    medulla_decision_run_types::decision::statistical::log::DecisionLogVerification,
+    medulla_decision_run_types::decision::statistical::log::EntryInputs,
 };
 use {
     medulla_h_decide_base::decide::stat_log_reader::visible_entry,

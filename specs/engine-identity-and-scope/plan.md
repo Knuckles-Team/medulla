@@ -45,7 +45,7 @@ crates/medulla-isolation/src/isolation/                      existing: identity 
 crates/medulla-identity-types/src/identity/                  existing: ops, store, segment; new: mode.rs, ownership.rs, metadata.rs, delegation.rs
 crates/medulla-identity-core-types-relations/src/tenancy.rs                 existing: tenant tree, secured read, scope predicate
 crates/medulla-h-query-read-explain-handlers/src/query/segment_filter.rs           new: visible-unit filter and point-read check
-crates/medulla-h-admin-agent-library/src/admin/ownership.rs                new: ownership plan handler
+crates/medulla-h-admin-content/src/admin/ownership.rs                new: ownership plan handler
 crates/medulla-server-router/src/dispatch/router/identity_access.rs  existing: Identity, RbacAdmin and access arms
 crates/medulla-capabilities/src/                             existing: scope registry and method descriptors
 tests/identity/                                              new: served tests
@@ -199,7 +199,7 @@ Metadata reads use the graph authority and R023 principal scope; metadata cannot
 The reviewed source is c0b952776129fd509b9f87b411a298593c2591ec.
 Existing code: `crates/medulla-server-auth/src/auth.rs:901` binds the verified caller; `crates/medulla-server-auth/src/access.rs:702` checks graph access.
 `crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:72` routes structural graph mutations through the existing commit gateway.
-`crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/gateway_graph.rs:151` handles ApplyMutation application.
+`crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs:151` handles ApplyMutation application.
 `crates/medulla-server-api/src/batch_compile/compile.rs:126` defines compile_methods_with_outbox for the canonical write set.
 `crates/medulla-server-mutation/src/mutation_batch/commit/` owns durable commit and projection publication.
 `crates/medulla-h-graph/src/graph_ops/nodes.rs:85` serves GetNodeProperties through the authorized read path.

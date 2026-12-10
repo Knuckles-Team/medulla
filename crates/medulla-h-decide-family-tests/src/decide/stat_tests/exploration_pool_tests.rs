@@ -4,7 +4,7 @@
 
 use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
 use medulla_decision_types::decision::statistical::CandidatePool;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+use medulla_decision_run_types::decision::statistical::log::{
     EntryInputs, RecordVisibility,
 };
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
@@ -64,7 +64,7 @@ fn write_history_at(
     };
     let entry = DecisionLogEntry {
         schema_version:
-            medulla_decision_types_decision_fixtures::decision::statistical::log::DECISION_LOG_SCHEMA_VERSION,
+            medulla_decision_run_types::decision::statistical::log::DECISION_LOG_SCHEMA_VERSION,
         visibility: RecordVisibility::Tenant,
         committed_by: principal.to_string(),
         committed_at_ms: record.created_at_ms,

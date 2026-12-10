@@ -14,7 +14,7 @@ use medulla_decision_statistical_types::decision::QuantScaleTag;
 use medulla_decision_stats::decision::trajectory_ladder::{
     verdict_item, VerdictRow, LADDER_FEATURE_NAMES,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry;
+use medulla_decision_run_types::decision::statistical::log::DecisionLogEntry;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, record_key};
 use medulla_types_contract::contract::BoundedVec;

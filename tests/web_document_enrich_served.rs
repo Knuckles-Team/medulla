@@ -1154,7 +1154,7 @@ async fn committed_executed_retrieval_record(state: &test_support::SharedState) 
     use medulla_agent_types::agent_component::DecisionPolicyRef;
     use medulla_decision_program_types::decision::statistical::body::encode_body;
     use medulla_decision_statistical_types::decision::UnitRationalWire;
-    use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+    use medulla_decision_run_types::decision::statistical::log::{
         DecisionLogCommitted, DecisionLogEntry, DecisionLogOp,
     };
     use medulla_h_decide::decide::stat_test_support::Harness;
@@ -1284,8 +1284,8 @@ fn retrieval_feedback_demotes_unused_content() {
 }
 
 async fn demotion_run() {
-    use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
-    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+    use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
+    use medulla_decision_run_types::decision::statistical::retrieval::{
         LearningWrite, RetrievalOutcome, ReturnedEvidence,
     };
     use medulla_types_contract::contract::BoundedVec;

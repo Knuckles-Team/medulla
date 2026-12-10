@@ -7,8 +7,8 @@ use medulla_agent_types::{
     agent_component::AgentComponentEntry, agent_component::AgentComponentKind,
     agent_component::ComponentDependency,
 };
-use medulla_agent_types_agent_graph::agent_graph::AgentGraphEntry;
-use medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef;
+use medulla_agent_graph_types::agent_graph::AgentGraphEntry;
+use medulla_agent_graph_types::delegation::AgentGraphEntryRef;
 use medulla_decision_policy_types::decision::statistical::retrieval_pointer::PointerState;
 use medulla_decision_statistical_types::decision::policy::policy_from_attributes;
 use {

@@ -6,16 +6,16 @@
 use medulla_decision_types::decision::statistical::feedback::{
     FeedbackEvent, FeedbackOutcome, FEEDBACK_SCHEMA_VERSION,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite,
 };
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::attest,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::clone_executed,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::executed_template,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::outcome,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::attest,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_executed,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::executed_template,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::outcome,
 };
 
 fn event(digest: &str, record: &str, revision: u64) -> FeedbackEvent {
@@ -151,12 +151,12 @@ async fn feedback_event_joins_once_and_refuses_incomplete_joins() {
 // ---- MEDULLA-DECISION-ENGINE-R100.1.2: feedback labels reach the adapter fit ----
 
 use medulla_decision_types::decision::statistical::feedback::{feedback_key, StoredFeedback};
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterFitted;
+use medulla_decision_run_types::decision::statistical::retrieval_adapter::AdapterFitted;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use {
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::embedded_graph,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::fit_request,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::judged_runs,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::embedded_graph,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::fit_request,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::judged_runs,
 };
 
 async fn fit(h: &Harness, space: &str) -> AdapterFitted {

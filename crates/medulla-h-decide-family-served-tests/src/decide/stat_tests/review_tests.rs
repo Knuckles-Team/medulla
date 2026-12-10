@@ -8,12 +8,12 @@ use medulla_decision_outcome_types::decision::revision_list::{
     ReviewDecisionKind, RevisionReviewReceipt, RevisionReviewRecord, RevisionRow, REVIEW_KEY_PREFIX,
 };
 use medulla_decision_policy_types::decision::held_out::ReceiptKind;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+use medulla_decision_run_types::decision::statistical::log::{
     DecisionLogOp, ReviewDecision, RevisionReview,
 };
 use medulla_h_decide_base::decide::stat_proposals::record_revision;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::Digest256;

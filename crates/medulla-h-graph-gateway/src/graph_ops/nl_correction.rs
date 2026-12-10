@@ -11,7 +11,7 @@
 //! changes a certified glossary term.
 
 use super::*;
-use medulla_h_graph_gateway_graph_ops::graph_ops::commit_gateway_coalescable;
+use medulla_h_graph_ops::graph_ops::commit_gateway_coalescable;
 use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
 use medulla_protocol_types::result_contract::query::NlQueryCorrect;
 use medulla_query_types::nl_query::{

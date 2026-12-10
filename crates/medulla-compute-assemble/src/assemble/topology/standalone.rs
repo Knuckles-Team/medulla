@@ -8,9 +8,9 @@
 //! topology choices. The answer is the proven plan and the premises it rests
 //! on, or the typed reasons the template cannot answer.
 
-use medulla_agent_types_agent_graph::agent_topology::TopologyInputs;
-use medulla_agent_types_agent_graph::agent_topology::TopologyPlan;
-use medulla_agent_types_agent_graph::agent_topology::TopologyRequirements;
+use medulla_agent_graph_types::agent_topology::TopologyInputs;
+use medulla_agent_graph_types::agent_topology::TopologyPlan;
+use medulla_agent_graph_types::agent_topology::TopologyRequirements;
 use medulla_decision_policy::solve::{solve, Model};
 use medulla_decision_policy_types::solve::ModelSpec;
 use medulla_decision_policy_types::solve::SolveStatus;

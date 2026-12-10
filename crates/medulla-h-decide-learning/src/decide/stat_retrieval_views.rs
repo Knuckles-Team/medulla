@@ -16,7 +16,7 @@
 //!   of the caller's tenant.
 
 use medulla_decision_policy_types::decision::statistical::retrieval_pointer::PointerEvent;
-use medulla_decision_types_decision_fixtures::{
+use medulla_decision_run_types::{
     decision::statistical::retrieval::ClassUsage, decision::statistical::retrieval::HardNegative,
     decision::statistical::retrieval::ProvenPath,
     decision::statistical::retrieval::RetrievalPathTemplate,

@@ -31,7 +31,7 @@ medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
-medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
+medulla-decision-run-types = { path = "../medulla-decision-run-types" }
 medulla-core = { path = "../medulla-core" }
 medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }

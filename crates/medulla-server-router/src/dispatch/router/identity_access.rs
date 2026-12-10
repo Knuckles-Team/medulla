@@ -44,7 +44,7 @@ pub async fn dispatch_identity_and_access_methods(
         // One graph's read-only ownership plan (MEDULLA-IDENTITY-R700.3), gated `identity:admin`.
         #[cfg(all(feature = "redb", feature = "security"))]
         Method::GraphOwnershipPlan { graph } => {
-            medulla_h_admin_agent_library::admin::ownership::handle_plan(
+            medulla_h_admin_content::admin::ownership::handle_plan(
                 state,
                 req.id,
                 &graph,

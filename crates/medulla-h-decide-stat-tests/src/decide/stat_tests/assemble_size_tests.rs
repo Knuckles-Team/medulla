@@ -28,7 +28,7 @@ use {
     medulla_decision_types::decision::record::DecisionOutcome,
 };
 
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::{
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::assemble_tests::{
     assemble, harness, publish_with, request, seed_with, TENANT,
 };
 

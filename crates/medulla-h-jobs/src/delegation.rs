@@ -15,9 +15,9 @@ use std::sync::Arc;
 #[cfg(feature = "redb")]
 use medulla_agent_types::agent_library::AgentLibraryEntry;
 #[cfg(feature = "redb")]
-use medulla_agent_types_agent_graph::delegation::AgentLibraryEntryRef;
+use medulla_agent_graph_types::delegation::AgentLibraryEntryRef;
 #[cfg(feature = "redb")]
-use medulla_agent_types_agent_graph::{
+use medulla_agent_graph_types::{
     delegation::KgDelegateDecision, delegation::KgDelegateRequest, delegation::KgDelegateResult,
 };
 #[cfg(feature = "redb")]
@@ -94,7 +94,7 @@ mod tests {
     use medulla_agent_types::{
         agent_library::AgentLibraryEntryDraft, agent_library::AgentLibraryLifecycle,
     };
-    use medulla_agent_types_agent_graph::{
+    use medulla_agent_graph_types::{
         delegation::KgDelegateSchemaVersion, delegation::MAX_DELEGATION_IN_FLIGHT,
     };
     use medulla_result_types::{
@@ -211,7 +211,7 @@ mod tests {
             delegation_id: "delegation:1".into(),
             run_id: "run:1".into(),
             trace_id: "trace:run:1".into(),
-            target: medulla_agent_types_agent_graph::delegation::DelegationTarget::Agent {
+            target: medulla_agent_graph_types::delegation::DelegationTarget::Agent {
                 entry: AgentLibraryEntryRef::from_entry(entry),
             },
             input_ref: "cas:input:1".into(),
@@ -501,7 +501,7 @@ mod tests {
     #[cfg(feature = "redb")]
     fn nested_graph(
         store: &AgentLibraryStore,
-    ) -> medulla_agent_types_agent_graph::agent_graph::AgentGraphEntry {
+    ) -> medulla_agent_graph_types::agent_graph::AgentGraphEntry {
         use medulla_persistence_records::agent_graph::tests::child_shape;
         use medulla_persistence_records::agent_graph::tests::parent_shape;
         use medulla_persistence_records::agent_graph::tests::publish_shape;
@@ -527,7 +527,7 @@ mod tests {
 
     #[cfg(feature = "redb")]
     fn graph_request(
-        graph: &medulla_agent_types_agent_graph::agent_graph::AgentGraphEntry,
+        graph: &medulla_agent_graph_types::agent_graph::AgentGraphEntry,
     ) -> KgDelegateRequest {
         KgDelegateRequest {
             schema_version: KgDelegateSchemaVersion::V2,
@@ -535,9 +535,9 @@ mod tests {
             delegation_id: "delegation:1".into(),
             run_id: "run:1".into(),
             trace_id: "trace:run:1".into(),
-            target: medulla_agent_types_agent_graph::delegation::DelegationTarget::Graph {
+            target: medulla_agent_graph_types::delegation::DelegationTarget::Graph {
                 graph: Box::new(
-                    medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef::from_entry(
+                    medulla_agent_graph_types::delegation::AgentGraphEntryRef::from_entry(
                         graph,
                     ),
                 ),
@@ -620,7 +620,7 @@ mod tests {
         let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
         let graph = nested_graph(&store);
         let mut request = graph_request(&graph);
-        let medulla_agent_types_agent_graph::delegation::DelegationTarget::Graph {
+        let medulla_agent_graph_types::delegation::DelegationTarget::Graph {
             graph: reference,
         } = &mut request.target
         else {
@@ -650,7 +650,7 @@ mod tests {
         let graph = nested_graph(&store);
 
         let mut wrong_digest = graph_request(&graph);
-        if let medulla_agent_types_agent_graph::delegation::DelegationTarget::Graph {
+        if let medulla_agent_graph_types::delegation::DelegationTarget::Graph {
             graph: reference,
         } = &mut wrong_digest.target
         {
@@ -710,7 +710,7 @@ mod tests {
         let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
         let graph = nested_graph(&store);
         let mut unprefixed = graph_request(&graph);
-        if let medulla_agent_types_agent_graph::delegation::DelegationTarget::Graph {
+        if let medulla_agent_graph_types::delegation::DelegationTarget::Graph {
             graph: reference,
         } = &mut unprefixed.target
         {

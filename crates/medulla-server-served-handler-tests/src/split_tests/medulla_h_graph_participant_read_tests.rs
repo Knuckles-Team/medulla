@@ -10,7 +10,7 @@
     feature = "security"
 ))]
 mod served {
-    use medulla_decision_types_decision_fixtures::participant_memory::{
+    use medulla_decision_run_types::participant_memory::{
         DerivationStatus, ParticipantReadOp,
     };
     use medulla_protocol_types::protocol::Method;

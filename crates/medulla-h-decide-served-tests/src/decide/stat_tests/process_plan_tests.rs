@@ -5,7 +5,7 @@
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::kernel_request;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::kernel_request;
 use medulla_types::process_import::{
     CanonicalFlow, CanonicalStep, CanonicalWorkflow, ProcessSourceSystem, SourceTrace, StepKind,
 };

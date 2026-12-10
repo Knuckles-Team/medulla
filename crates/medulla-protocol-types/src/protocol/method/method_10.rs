@@ -94,18 +94,18 @@ macro_rules! __eg_method_chunk_10 {
     },
     /// Admin job: fit a decision head into a Blob CAS draft artifact.
     DecisionFit {
-        op: Box<medulla_decision_types_decision_fixtures::decision::jobs::DecisionFitOp>,
+        op: Box<medulla_decision_run_types::decision::jobs::DecisionFitOp>,
     },
     /// Admin job: off-policy and calibration evaluation producing the
     /// promotion receipt a head must carry before it may be published.
     DecisionEval {
-        op: Box<medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalOp>,
+        op: Box<medulla_decision_run_types::decision::jobs::DecisionEvalOp>,
     },
     /// The statistical decision log: commit an acted-on record after
     /// verify-replay, join independent outcome evaluations, and read the
     /// outcome aggregate the log answers.
     DecisionLog {
-        op: Box<medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp>,
+        op: Box<medulla_decision_run_types::decision::statistical::log::DecisionLogOp>,
     },
     /// Human corrections (MEDULLA-DECISION-ENGINE-R702.3): record one correction
     /// with its rule candidate, independent outcome and eval case in one atomic
@@ -348,7 +348,7 @@ macro_rules! __eg_method_chunk_10 {
     /// collision, a malformed id, an unknown endpoint, a self edge and a cycle
     /// by registered code.
     ConceptLineage {
-        op: Box<medulla_agent_types_agent_graph::concept_lineage::ConceptLineageOp>,
+        op: Box<medulla_agent_graph_types::concept_lineage::ConceptLineageOp>,
     },
 
     // ── Graph schema sources and the mutation outbox (X9, X10) ─────────────

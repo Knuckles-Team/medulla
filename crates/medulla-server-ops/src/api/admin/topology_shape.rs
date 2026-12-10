@@ -11,11 +11,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_agent_types_agent_graph::agent_graph::AgentGraphEdgeKind;
-use medulla_agent_types_agent_graph::agent_topology::SlotRole;
-use medulla_agent_types_agent_graph::agent_topology::StopRule;
-use medulla_agent_types_agent_graph::agent_topology::TopologyFacts;
-use medulla_agent_types_agent_graph::{
+use medulla_agent_graph_types::agent_graph::AgentGraphEdgeKind;
+use medulla_agent_graph_types::agent_topology::SlotRole;
+use medulla_agent_graph_types::agent_topology::StopRule;
+use medulla_agent_graph_types::agent_topology::TopologyFacts;
+use medulla_agent_graph_types::{
     agent_graph::AgentGraphDraft, agent_graph::AgentGraphNodeKind,
 };
 

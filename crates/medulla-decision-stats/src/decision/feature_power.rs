@@ -21,8 +21,8 @@ use {
 };
 use {
     medulla_decision_statistical_types::decision::QuantScaleTag,
-    medulla_decision_types_decision_fixtures::decision::replay::FeaturePowerReport,
-    medulla_decision_types_decision_fixtures::decision::replay::IcInterval,
+    medulla_decision_run_types::decision::replay::FeaturePowerReport,
+    medulla_decision_run_types::decision::replay::IcInterval,
 };
 
 use super::quant::{item_rows, q32, raw_value};

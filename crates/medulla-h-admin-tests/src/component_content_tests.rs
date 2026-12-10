@@ -86,8 +86,8 @@ async fn import_envelope_and_identity_checks_name_their_codes() {
     use medulla_agent_types::agent_component::{AgentComponentFacts, BlueprintImportRequest};
     use medulla_types_contract::contract::Nonce;
     use {
-        medulla_h_admin_agent_library::admin::component_content::check_blueprint_envelope,
-        medulla_h_admin_agent_library::admin::component_content::check_blueprint_identity,
+        medulla_h_admin_content::admin::component_content::check_blueprint_envelope,
+        medulla_h_admin_content::admin::component_content::check_blueprint_identity,
     };
 
     let served = Served::new();
@@ -179,7 +179,7 @@ async fn import_envelope_and_identity_checks_name_their_codes() {
 #[test]
 fn prompt_blueprint_reader_checks_pin_and_strict_json() {
     use medulla_agent_types::agent_component::{ComponentProvenance, PromptBlueprintIdentity};
-    use medulla_h_admin_agent_library::admin::component_content::read_prompt_blueprint;
+    use medulla_h_admin_content::admin::component_content::read_prompt_blueprint;
 
     let identity_for = |body: &[u8]| PromptBlueprintIdentity {
         tenant_id: TENANT.to_string(),

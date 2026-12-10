@@ -29,7 +29,7 @@ use medulla_decision_types::decision::statistical::placement::HeavyCapability;
 use medulla_decision_types::decision::statistical::placement_plan::{
     HostBudget, PlacementPlan, ServiceMove, ServicePlacement, ServiceSpec,
 };
-use medulla_decision_types_decision_fixtures::decision::knob_families::placement::PlanKnobs;
+use medulla_decision_run_types::decision::knob_families::placement::PlanKnobs;
 use medulla_types_contract::contract::BoundedVec;
 
 use super::model::{Model, MAX_VARIABLES};

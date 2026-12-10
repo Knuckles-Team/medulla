@@ -189,7 +189,7 @@ async fn dispatch_cluster_admin_methods_arm_2(ctx: DispatchCtx<'_>, method: Meth
             dispatch_boxed(async {
                 let req_id = req.id;
                 {
-                    match medulla_h_admin_agent_library::raft_admin::try_handle(
+                    match medulla_h_admin_content::raft_admin::try_handle(
                         state, req_id, method,
                     )
                     .await
@@ -355,7 +355,7 @@ pub async fn dispatch_agent_library_methods(
                 // Placed on the heap like `dispatch_boxed`, which only takes a `Response` future:
                 // this one answers the outcome that also names the published entry.
                 let outcome = Box::pin(async {
-                    medulla_h_admin_agent_library::admin::handle_agent_library(
+                    medulla_h_admin_content::admin::handle_agent_library(
                         state,
                         req.id,
                         verified_context,
@@ -396,7 +396,7 @@ pub async fn dispatch_agent_library_methods(
             #[cfg(feature = "redb")]
             {
                 dispatch_boxed(async {
-                    medulla_h_admin_agent_library::admin::handle_agent_graph(
+                    medulla_h_admin_content::admin::handle_agent_graph(
                         state,
                         req.id,
                         verified_context,
@@ -419,7 +419,7 @@ pub async fn dispatch_agent_library_methods(
             #[cfg(feature = "redb")]
             {
                 dispatch_boxed(async {
-                    medulla_h_admin_agent_library::admin::handle_agent_component(
+                    medulla_h_admin_content::admin::handle_agent_component(
                         state,
                         req.id,
                         verified_context,
@@ -547,7 +547,7 @@ pub async fn dispatch_agent_library_methods(
             #[cfg(feature = "redb")]
             {
                 dispatch_boxed(async {
-                    medulla_h_admin_agent_library::admin::concept_lineage::handle(
+                    medulla_h_admin_content::admin::concept_lineage::handle(
                         state,
                         req.id,
                         verified_context,
@@ -570,7 +570,7 @@ pub async fn dispatch_agent_library_methods(
             #[cfg(feature = "redb")]
             {
                 dispatch_boxed(async {
-                    medulla_h_admin_agent_library::admin::handle_agent_template(
+                    medulla_h_admin_content::admin::handle_agent_template(
                         state,
                         req.id,
                         verified_context,

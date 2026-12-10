@@ -16,7 +16,7 @@ use medulla_decision_statistical_types::decision::record::premise::PremiseRef;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 #[cfg(test)]
 use medulla_decision_types::decision::record::ResolutionKind;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+use medulla_decision_run_types::decision::statistical::log::{
     DecisionLogCommitted, DecisionLogOp, DecisionOutcomeEvaluation, NamedEvaluator,
 };
 #[cfg(test)]
@@ -164,7 +164,7 @@ pub(super) async fn seed_as(
     )
     .unwrap();
     for (i, success) in outcomes.iter().enumerate() {
-        let _: medulla_decision_types_decision_fixtures::decision::statistical::log::StoredEvaluation = decode(
+        let _: medulla_decision_run_types::decision::statistical::log::StoredEvaluation = decode(
             medulla_h_decide::decide::log::handle_decision_log(
                 &h.state,
                 10,
@@ -362,7 +362,7 @@ async fn seed_aged(
     outcomes: &[bool],
     age_ms: u64,
 ) {
-    use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+    use medulla_decision_run_types::decision::statistical::log::{
         DecisionLogEntry, EntryInputs, RecordVisibility, StoredEvaluation,
         DECISION_LOG_SCHEMA_VERSION,
     };

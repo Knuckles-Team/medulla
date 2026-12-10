@@ -82,7 +82,7 @@ async fn observe(served: &Served, key: &str, pack: &(ConnectorPackIndex, Vec<u8>
         registry_revision: page.registry_revision,
         registry_digest: page.registry_digest,
         registration_config_digest:
-            medulla_h_admin_agent_library::admin::catalog_authority::registration_config_digest(
+            medulla_h_admin_content::admin::catalog_authority::registration_config_digest(
                 view,
             )
             .unwrap(),

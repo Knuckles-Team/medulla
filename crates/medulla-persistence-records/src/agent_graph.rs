@@ -27,7 +27,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
-use medulla_agent_types_agent_graph::{
+use medulla_agent_graph_types::{
     agent_graph::AgentGraphCommittedResult, agent_graph::AgentGraphEntry,
     agent_graph::AgentGraphMutationKind, agent_graph::AgentGraphOutboxEvent,
     agent_graph::AgentGraphPublishRequest, agent_graph::AgentGraphRetireRequest,
@@ -185,8 +185,8 @@ impl AgentLibraryStore {
         &self,
         write: &super::agent_pin_resolution::Write<'_>,
         tenant_id: &str,
-        graph: &medulla_agent_types_agent_graph::agent_graph::AgentGraphDraft,
-    ) -> Result<medulla_agent_types_agent_graph::agent_graph::CompositionFacts, String> {
+        graph: &medulla_agent_graph_types::agent_graph::AgentGraphDraft,
+    ) -> Result<medulla_agent_graph_types::agent_graph::CompositionFacts, String> {
         self.resolve_component_pins_in_write(
             write,
             tenant_id,
@@ -218,7 +218,7 @@ impl AgentLibraryStore {
             "agent graph",
             &templates,
         )?;
-        medulla_agent_types_agent_graph::agent_graph::validate_composition(
+        medulla_agent_graph_types::agent_graph::validate_composition(
             tenant_id,
             &graph.shape,
             |graph_id, shape| self.resolve_composed_graph(write, tenant_id, graph_id, shape),
@@ -281,7 +281,7 @@ impl AgentLibraryStore {
         tenant_id: &str,
         graph_id: &str,
         shape_digest: &str,
-    ) -> Result<medulla_agent_types_agent_graph::agent_graph::ResolvedGraph, String> {
+    ) -> Result<medulla_agent_graph_types::agent_graph::ResolvedGraph, String> {
         let head_revision = txn
             .open_read_table(medulla_storage::AGENT_GRAPH_HEADS)?
             .get((tenant_id, graph_id))?
@@ -310,7 +310,7 @@ impl AgentLibraryStore {
             let entry = decode_revision::<GraphLayer>(value.value())?;
             if entry.shape_digest == shape_digest {
                 return Ok(
-                    medulla_agent_types_agent_graph::agent_graph::ResolvedGraph {
+                    medulla_agent_graph_types::agent_graph::ResolvedGraph {
                         shape: entry.shape,
                         lifecycle: head_lifecycle,
                         tenant_id: entry.tenant_id,

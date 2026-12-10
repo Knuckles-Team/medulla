@@ -1,7 +1,7 @@
 use super::*;
 
 use super::subgraph::decoded_edge_properties;
-use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_result_types::{
     compute_result::algorithms::ClusterExpansion,

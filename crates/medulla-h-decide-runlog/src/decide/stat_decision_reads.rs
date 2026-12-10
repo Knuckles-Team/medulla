@@ -6,7 +6,7 @@
 use medulla_decision_program_types::decision::knob_families::decision_reads::list_page_max;
 use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
 use medulla_decision_types::decision::record::DecisionRecord;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+use medulla_decision_run_types::decision::statistical::log::{
     AssemblyOutcomeState, DecisionListItem, DecisionLogList, DecisionProvenance, DecisionWhyNot,
     InputsState, ProvenanceFact, ProvenancePremise, ProvenanceRule, RecordKind,
 };

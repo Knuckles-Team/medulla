@@ -26,8 +26,8 @@ use medulla_catalog_types::catalog_fixtures::contract_control as control;
 use medulla_catalog_types::catalog_fixtures::contract_pack as pack;
 use medulla_catalog_types::connector_pack::digest as pack_digests;
 use medulla_decision_policy_types::decision_fixtures::contract_solver as solver;
-use medulla_decision_types_decision_fixtures::decision_fixtures::contract_decision as decision;
-use medulla_decision_types_decision_fixtures::decision_fixtures::contract_statistical as statistical;
+use medulla_decision_run_types::decision_fixtures::contract_decision as decision;
+use medulla_decision_run_types::decision_fixtures::contract_statistical as statistical;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol_fixtures::contract_wave::contract_wave_samples;
 use {

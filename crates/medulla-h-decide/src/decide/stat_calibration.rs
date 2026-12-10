@@ -13,7 +13,7 @@ use medulla_decision_policy_types::decision::held_out::RevisionSubject;
 use medulla_decision_statistical_types::decision::codes::CALIBRATION_TOO_FEW_PAIRS;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_stats_records::decision::retrieval::Verdict;
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_calibration::{
+use medulla_decision_run_types::decision::statistical::retrieval_calibration::{
     CalibrationCurve, CalibrationFitRequest, CalibrationFitted, CalibrationKnot,
     CalibrationReceipt, CALIBRATION_SCHEMA_VERSION, MAX_CALIBRATION_KNOTS, PPM,
 };

@@ -22,37 +22,37 @@ use medulla_decision_types::decision::statistical::retrieval_generation::Generat
 #[cfg(test)]
 use medulla_decision_types::decision::statistical::retrieval_generation::ModelRef;
 #[cfg(test)]
-use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
 #[cfg(test)]
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningRecorded;
+use medulla_decision_run_types::decision::statistical::retrieval::LearningRecorded;
 #[cfg(test)]
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningWrite;
+use medulla_decision_run_types::decision::statistical::retrieval::LearningWrite;
 #[cfg(test)]
 use medulla_exec_incremental::exec::TextEmbedder;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::axis;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::axis;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::graph_with;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::graph_with;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::plus;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::plus;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::q16;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::q16;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::space_of;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::space_of;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::attest;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::attest;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::clone_executed;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_executed;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::evaluate_by;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::evaluate_by;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::executed_template;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::executed_template;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::outcome;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::outcome;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::sql;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::sql;
 use medulla_mutation_types::{capacity_lease::CapacityCell, capacity_lease::CapacityResourceClass};
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
@@ -438,7 +438,7 @@ async fn submit_creates_a_job_and_holds_a_lease() {
         },
     };
     let refused = decode::<LearningRecorded>(
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
             &h, "decider", foreign,
         )
         .await,
@@ -532,7 +532,7 @@ async fn refusal_codes() {
         },
     };
     let refused = decode::<LearningRecorded>(
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
             &h, "stranger", stranger,
         )
         .await,

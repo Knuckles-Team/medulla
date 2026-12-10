@@ -3,8 +3,8 @@
 //! A receipt no review holds, another repository's and another tenant's all refuse before the
 //! pointer moves.
 
-use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
+use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite,
 };
 use medulla_h_decide::decide::stat_test_support::{decode, Harness, TENANT};

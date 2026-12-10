@@ -27,21 +27,21 @@ use medulla_types_contract::contract::Nonce;
 use medulla_server_ops::api::admin::saga::begin_admin_saga_with_nonce;
 use medulla_server_ops::api::admin::saga::finish_admin_saga;
 use {
-    medulla_h_admin_agent_library::admin::backup::cleanup_backup_stage,
-    medulla_h_admin_agent_library::admin::backup::cleanup_restore_retry_stage,
-    medulla_h_admin_agent_library::admin::backup::create_private_directory,
-    medulla_h_admin_agent_library::admin::backup::now_secs,
-    medulla_h_admin_agent_library::admin::backup::opaque_ref,
-    medulla_h_admin_agent_library::admin::backup::resolve_backup_destination,
-    medulla_h_admin_agent_library::admin::backup::resolve_backup_source,
+    medulla_h_admin_content::admin::backup::cleanup_backup_stage,
+    medulla_h_admin_content::admin::backup::cleanup_restore_retry_stage,
+    medulla_h_admin_content::admin::backup::create_private_directory,
+    medulla_h_admin_content::admin::backup::now_secs,
+    medulla_h_admin_content::admin::backup::opaque_ref,
+    medulla_h_admin_content::admin::backup::resolve_backup_destination,
+    medulla_h_admin_content::admin::backup::resolve_backup_source,
 };
 use {
-    medulla_h_admin_agent_library::admin::saga::catalog_saga,
-    medulla_h_admin_agent_library::admin::saga::live_graph_loads,
-    medulla_h_admin_agent_library::admin::saga::no_catalog,
-    medulla_h_admin_agent_library::admin::saga::rebalance_opts,
-    medulla_h_admin_agent_library::admin::saga::rebalance_plan_report,
-    medulla_h_admin_agent_library::admin::saga::reshard_report,
+    medulla_h_admin_content::admin::saga::catalog_saga,
+    medulla_h_admin_content::admin::saga::live_graph_loads,
+    medulla_h_admin_content::admin::saga::no_catalog,
+    medulla_h_admin_content::admin::saga::rebalance_opts,
+    medulla_h_admin_content::admin::saga::rebalance_plan_report,
+    medulla_h_admin_content::admin::saga::reshard_report,
 };
 
 /// Route an M3 admin method (CONCEPT:MEDULLA-KG.backend.m3-admin-dispatch). `Ok(resp)` = handled; `Err(method)` = not an
@@ -62,18 +62,18 @@ pub async fn try_handle(
     // The served contract read needs no durable substrates (MEDULLA-CONTRACT-R054):
     // serve it before the backend gate.
     if let Method::DescribeContract { .. } = method {
-        return Ok(medulla_h_admin_agent_library::admin::describe_contract::handle(req_id, method));
+        return Ok(medulla_h_admin_content::admin::describe_contract::handle(req_id, method));
     }
     // The runtime introspection reads process registries, never a substrate
     // (MEDULLA-OBSERVE-R006.1): serve it before the backend gate too.
     if let Method::Introspect { .. } = method {
         return Ok(
-            medulla_h_admin_agent_library::admin::introspect::handle(state, req_id, method).await,
+            medulla_h_admin_content::admin::introspect::handle(state, req_id, method).await,
         );
     }
     // The profile samples the process or reads the same registries: no substrate either.
     if let Method::Profile { .. } = method {
-        return Ok(medulla_h_admin_agent_library::admin::profile::handle(req_id, method).await);
+        return Ok(medulla_h_admin_content::admin::profile::handle(req_id, method).await);
     }
     #[cfg(feature = "redb")]
     {

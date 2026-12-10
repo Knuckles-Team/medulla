@@ -4,7 +4,7 @@
 //! `transfer::REFUSALS` code; the read writes nothing.
 
 use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::OutcomeAggregate;
+use medulla_decision_run_types::decision::statistical::log::OutcomeAggregate;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_policy_types::decision::transfer::BackboneBinding,
@@ -12,9 +12,9 @@ use {
     medulla_decision_policy_types::decision::transfer::TransferRequest,
 };
 use {
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::clone_executed,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::clone_record,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::executed_template,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_executed,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_record,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::executed_template,
 };
 
 fn skill() -> String {

@@ -6,7 +6,7 @@
 //! and the accept-rate drift is recorded beside them.
 
 use medulla_decision_stats_records::decision::entity_resolution::proposal_option_id;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::OutcomeAggregateRequest;
+use medulla_decision_run_types::decision::statistical::log::OutcomeAggregateRequest;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_statistical_types::decision::entity_resolution::ResolutionTier,
@@ -33,12 +33,12 @@ use {
     medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::seed,
 };
 use {
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::resolve_entity_tests::entity,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::resolve_entity_tests::pair_option,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::resolve_entity_tests::pair_request,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::resolve_entity_tests::publish_acting_head,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::resolve_entity_tests::publish_schema,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::resolve_entity_tests::two_pairs,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::resolve_entity_tests::entity,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::resolve_entity_tests::pair_option,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::resolve_entity_tests::pair_request,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::resolve_entity_tests::publish_acting_head,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::resolve_entity_tests::publish_schema,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::resolve_entity_tests::two_pairs,
 };
 
 const OTHER_TENANT: &str = "tenant-other";
@@ -72,7 +72,7 @@ fn node(
 /// tenant's nodes (`near-1`, `near-2`) and one of another tenant that is the
 /// nearest node to `a-left` of all and forges the asking tenant's `tenant_id`.
 async fn entity_graph(h: &Harness) {
-    let core = medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::graph_with(
+    let core = medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::graph_with(
         h,
         GRAPH,
         "er-m",
@@ -217,8 +217,8 @@ async fn resolve_entity_uses_tenant_scoped_candidates() {
     assert!(facts(reviewed, "er:drift:").is_empty());
 
     // The same counts come back from DecisionLog Aggregate per option.
-    let aggregate: medulla_decision_types_decision_fixtures::decision::statistical::log::OutcomeAggregate = decode(
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
+    let aggregate: medulla_decision_run_types::decision::statistical::log::OutcomeAggregate = decode(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
             &h,
             "decider",
             DecisionLogOp::Aggregate {

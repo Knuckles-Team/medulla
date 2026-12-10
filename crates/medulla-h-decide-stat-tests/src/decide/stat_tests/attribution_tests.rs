@@ -5,10 +5,10 @@
 use super::*;
 use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_decision_types::decision::record::SlotAssignment;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+use medulla_decision_run_types::decision::statistical::log::{
     SlateAttribution, SlateAttributionMethod, SlateAttributionRequest,
 };
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::consumer_tests::evaluate_assembly;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::consumer_tests::evaluate_assembly;
 use medulla_persistence_catalog_ledgers::decision_record::tests as v1;
 use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 use {

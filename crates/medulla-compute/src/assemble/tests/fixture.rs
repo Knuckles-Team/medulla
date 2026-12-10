@@ -56,7 +56,7 @@ pub fn candidate(
 ) -> CandidateFacts {
     CandidateFacts {
         fact_premises: bounded(vec![claim(component_id)]),
-        ..medulla_decision_types_decision_fixtures::decision_fixtures::decision::published_candidate(
+        ..medulla_decision_run_types::decision_fixtures::decision::published_candidate(
             component_id,
             kind,
             &digest_of(component_id),

@@ -52,8 +52,8 @@ async fn attest(
     };
     use medulla_persistence_catalog_ledgers::connector_pack::catalog_authority::published_server_content;
     use {
-        medulla_h_admin_agent_library::admin::catalog_authority::admit_catalog_write,
-        medulla_h_admin_agent_library::admin::catalog_authority::require_catalog_attester,
+        medulla_h_admin_content::admin::catalog_authority::admit_catalog_write,
+        medulla_h_admin_content::admin::catalog_authority::require_catalog_attester,
     };
 
     require_catalog_attester(verified, &request.context.tenant_id, true)?;
@@ -68,7 +68,7 @@ async fn attest(
         state,
         req_id,
         verified,
-        medulla_h_admin_agent_library::observed_registration!(request),
+        medulla_h_admin_content::observed_registration!(request),
     )
     .await?;
     super::authorize_importer(&store, verified, &request.connector)?;

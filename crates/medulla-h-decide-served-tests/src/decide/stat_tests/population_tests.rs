@@ -12,10 +12,10 @@ use {
     medulla_decision_policy_types::decision::population::PopulationSpread,
 };
 use {
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::decide_as_other_tenant,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::facts,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::kernel_request,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::persisted_files,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::decide_as_other_tenant,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::facts,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::kernel_request,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::persisted_files,
 };
 
 const ONE: i64 = 1 << 32;

@@ -6,7 +6,7 @@
 use medulla_decision_statistical_types::decision::codes::ADOPTION_NOT_PROVEN;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_stats::decision::promotion::{subject_gate, PromotionGate};
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::ReturnedEvidence;
+use medulla_decision_run_types::decision::statistical::retrieval::ReturnedEvidence;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types_contract::contract::BoundedVec;
 use serde_json::json;
@@ -18,13 +18,13 @@ use {
     medulla_decision_policy_types::decision::held_out::HELD_OUT_EVIDENCE_SCHEMA_VERSION,
 };
 use {
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::attest,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::clone_executed,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::evaluate_by,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::executed_template,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::outcome,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::sql,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::attest,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_executed,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::evaluate_by,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::executed_template,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::outcome,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::sql,
 };
 
 fn sourced(id: &str, source: &str) -> ReturnedEvidence {
@@ -112,7 +112,7 @@ async fn paired_run_adopts_and_refuses() {
     // not is refused with `ADOPTION_NOT_PROVEN`, and another tenant has no such run.
     use medulla_decision_policy_types::decision::skill_evolution::RolloutSet;
     use medulla_decision_stats::decision::promotion::rollout_set_digest;
-    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+    use medulla_decision_run_types::decision::statistical::retrieval::{
         LearningWrite, PointerRef,
     };
     use {
@@ -125,8 +125,8 @@ async fn paired_run_adopts_and_refuses() {
         medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::rollout_set,
     };
     use {
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate,
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::pointer_state,
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::activate,
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::pointer_state,
     };
     let pinned = pins(&h, TENANT);
     let adopted = RolloutSet {

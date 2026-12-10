@@ -7,11 +7,11 @@
 use medulla_decision_types::decision::package_validation::{
     package_run_key, package_run_prefix, RunHistoryEntry,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite,
 };
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
 use medulla_types_contract::contract::{Digest256, OpaqueId};
 
 fn run(id: &str, passed: bool) -> RunHistoryEntry {

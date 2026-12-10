@@ -2,7 +2,7 @@
 //! bounds are the engine constants a plan may never exceed; a knob-set
 //! revision may only tighten them inside `[1, constant]`.
 
-use medulla_agent_types_agent_graph::agent_topology::{
+use medulla_agent_graph_types::agent_topology::{
     TopologyCaps, MAX_SLOT_ROUNDS, MAX_SLOT_WIDTH, MAX_TOPOLOGY_DEPTH,
 };
 

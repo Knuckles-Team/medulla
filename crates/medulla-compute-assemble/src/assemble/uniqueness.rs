@@ -60,7 +60,7 @@ pub(super) fn unique_selection(
 ) -> Proofs {
     let inputs = ladder.inputs;
     let subject =
-        medulla_agent_types_agent_graph::agent_graph::draft_definition_digest(&answer.drafts.1);
+        medulla_agent_graph_types::agent_graph::draft_definition_digest(&answer.drafts.1);
     let mut out = Proofs::default();
     let after = no_good_re_solve(
         &answer.spec,

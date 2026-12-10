@@ -15,8 +15,8 @@ use tracing::Instrument;
 use medulla_decision_types::{
     decision::statistical::StatisticalDecisionRecord, decision::statistical::StatisticalOutcome,
 };
-use medulla_decision_types_decision_fixtures::decision::replay::EvaluationRun;
-use medulla_decision_types_decision_fixtures::{
+use medulla_decision_run_types::decision::replay::EvaluationRun;
+use medulla_decision_run_types::{
     decision::jobs::DecisionEvalReceipt, decision::jobs::DecisionThresholdAssessment,
 };
 

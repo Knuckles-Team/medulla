@@ -1,0 +1,41 @@
+[package]
+name = "medulla-store-apply-development-lane-tests"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: development-lane and restore round-trip store-apply test partitions, split from medulla-store-apply-tests"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_store_apply_development_lane_tests"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-kernel = { path = "../medulla-kernel" }
+medulla-lane-store = { path = "../medulla-lane-store", features = ["server"] }
+medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-resource-store = { path = "../medulla-resource-store", features = ["server"] }
+medulla-result-types = { path = "../medulla-result-types" }
+medulla-storage = { path = "../medulla-storage" }
+medulla-store = { path = "../medulla-store", features = ["redb"] }
+medulla-store-apply = { path = "../medulla-store-apply", features = ["test-support"] }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+
+[features]
+default = ["security"]
+security = ["medulla-store-apply/security", "medulla-store/security", "medulla-protocol-types/security", "medulla-kernel/security", "medulla-resource-store/security", "medulla-lane-store/security"]
+
+[dev-dependencies]
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-types-contract = { path = "../medulla-types-contract" }
+redb = { workspace = true }
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+sha2 = "0.10"
+rmp-serde = "1.3"
+hex = "0.4"
+medulla-transaction = { path = "../medulla-transaction" }

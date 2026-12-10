@@ -41,8 +41,8 @@ crates/medulla-h-admin-schema/src/graph_schema/approved.rs         existing: Att
 crates/medulla-federation-engine/src/federation.rs                 existing: ConnectedSources added here
 crates/medulla-h-query-read-explain-handlers/src/query/source_coverage.rs              new: SourceCoverage handler
 crates/medulla-types/src/source_coverage.rs                 new: request and reply types
-crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/gateway_graph.rs       existing: trust mark stamp added here
-crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/policy_source.rs       new: PolicySourceBind handler
+crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs       existing: trust mark stamp added here
+crates/medulla-h-graph-ops/src/graph_ops/policy_source.rs       new: PolicySourceBind handler
 crates/medulla-types-contract/src/policy_source.rs                   new: PolicySourceBinding
 tests/federated/                                            new: served Python tests
 ```

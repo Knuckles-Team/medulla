@@ -6,16 +6,16 @@
 use medulla_decision_types::decision::statistical::run_credit::{
     RunCreditReceipt, RunOutcome, StepRecord,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite,
 };
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::attest,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::clone_executed,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::executed_template,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::outcome,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::attest,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_executed,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::executed_template,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::outcome,
 };
 
 fn step(idx: u32, capability: &str, reward: i32) -> StepRecord {

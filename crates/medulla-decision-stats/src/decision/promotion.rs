@@ -15,7 +15,7 @@
 use std::collections::BTreeMap;
 
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_types_decision_fixtures::{
+use medulla_decision_run_types::{
     decision::jobs::ClassCoverage, decision::jobs::ClassLabelMetrics,
     decision::jobs::PromotionMetrics,
 };

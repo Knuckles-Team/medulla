@@ -25,11 +25,11 @@ use medulla_finance_types::finance_order::{
     PROPOSAL_REVISION_CONFLICT,
 };
 #[cfg(feature = "finance")]
-use medulla_h_graph_gateway_graph_ops::graph_ops::finance_order_limit_check::{
+use medulla_h_graph_ops::graph_ops::finance_order_limit_check::{
     payload_sha256, reasons_of, verify_proposal, Refusal, TENANT_SCOPE_KEY,
 };
 #[cfg(feature = "finance")]
-use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 
 #[cfg(feature = "finance")]
 const SNAPSHOT_DOMAIN: &str = "finance.order_proposal_snapshot.v1";
@@ -394,7 +394,7 @@ fn check_gates(
 /// re-implemented here.
 #[cfg(feature = "finance")]
 fn check_approver(
-    pinned: &medulla_h_graph_gateway_graph_ops::graph_ops::finance_order_limit_check::PinnedPolicy,
+    pinned: &medulla_h_graph_ops::graph_ops::finance_order_limit_check::PinnedPolicy,
     instrument_id: &str,
     approver: &str,
 ) -> Result<(), Refusal> {

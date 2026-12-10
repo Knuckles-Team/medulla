@@ -1,6 +1,6 @@
 //! Jobs-handler helpers shared by crates below `medulla-h-jobs`.
 
-use medulla_agent_types_agent_graph::delegation::KgDelegateRequest;
+use medulla_agent_graph_types::delegation::KgDelegateRequest;
 
 /// The provenance references a delegation work item retains.
 pub fn provenance_refs(request: &KgDelegateRequest) -> Vec<String> {

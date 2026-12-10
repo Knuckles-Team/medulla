@@ -204,7 +204,7 @@ type CreditRows = Vec<(String, Vec<u8>)>;
 fn credit(
     ctx: &ExecutionContext,
     outcome: &RunOutcome,
-    retrieved: &[medulla_decision_types_decision_fixtures::decision::statistical::retrieval::RetrievalOutcome],
+    retrieved: &[medulla_decision_run_types::decision::statistical::retrieval::RetrievalOutcome],
     outcome_digest: &str,
     weight: KnobValue,
 ) -> Result<(RunCreditReceipt, CreditRows), String> {

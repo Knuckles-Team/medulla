@@ -7,7 +7,7 @@
 use super::path_preference_tests::{pins, run, seed, seed_as, OTHER};
 use super::*;
 use medulla_decision_types::decision::record::ResolutionKind;
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::{
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::{
     facts, kernel_request,
 };
 use {

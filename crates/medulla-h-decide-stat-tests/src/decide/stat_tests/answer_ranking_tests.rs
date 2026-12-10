@@ -6,7 +6,7 @@
 use super::*;
 use medulla_decision_outcome_types::decision::answer_ranking::ANSWER_RANKING_SCHEMA;
 use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op;
 use {
     medulla_decision_program_types::decision::answer_ranking_request::AnswerRankingRequest,
     medulla_decision_program_types::decision::answer_ranking_request::PairwiseComparison,

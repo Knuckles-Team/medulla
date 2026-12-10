@@ -453,7 +453,7 @@ pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
         ),
         (
             "topology_enforcement",
-            medulla_agent_types_agent_graph::agent_topology::enforcement::REFUSALS.to_vec(),
+            medulla_agent_graph_types::agent_topology::enforcement::REFUSALS.to_vec(),
         ),
         (
             "search_task",

@@ -6,7 +6,7 @@
 
 use sha2::{Digest, Sha256};
 
-use medulla_decision_types_decision_fixtures::participant_memory::CardClaim;
+use medulla_decision_run_types::participant_memory::CardClaim;
 
 /// The smallest token budget a card may have; a smaller configured budget is raised to it.
 pub const CARD_TOKEN_FLOOR: u32 = 64;

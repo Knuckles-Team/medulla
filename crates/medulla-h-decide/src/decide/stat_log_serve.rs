@@ -2,7 +2,7 @@
 
 use super::stat_log_commit::commit;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_resolve::resolve;
 use medulla_h_decide_base::decide::stat_support::refusal;
@@ -393,7 +393,7 @@ fn commit_event(
 
 /// Whether a commit answer is a replay of an earlier commit, which is not a new decision.
 fn is_replay(payload: &ResultPayload) -> bool {
-    use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogCommitted;
+    use medulla_decision_run_types::decision::statistical::log::DecisionLogCommitted;
     match payload {
         ResultPayload::Raw(bytes) => rmp_serde::from_slice::<DecisionLogCommitted>(bytes)
             .map(|committed| committed.replayed)

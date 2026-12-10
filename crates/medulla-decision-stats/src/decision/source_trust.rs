@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::RetrievalOutcome;
+use medulla_decision_run_types::decision::statistical::retrieval::RetrievalOutcome;
 
 use medulla_decision_stats_records::decision::retrieval::hard_negatives;
 
@@ -66,7 +66,7 @@ pub fn posterior(judged: &[JudgedUnits]) -> BTreeMap<String, SourceTrust> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::ReturnedEvidence;
+    use medulla_decision_run_types::decision::statistical::retrieval::ReturnedEvidence;
     use medulla_types_contract::contract::BoundedVec;
 
     fn unit(id: &str, source: Option<&str>) -> ReturnedEvidence {

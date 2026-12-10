@@ -46,12 +46,12 @@ use medulla_types_contract::contract::BoundedVec;
 
 use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 use {
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::assemble_with_policy,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::harness,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::publish,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::request,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::ASKER,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::TENANT,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::assemble_tests::assemble_with_policy,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::assemble_tests::harness,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::assemble_tests::publish,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::assemble_tests::request,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::assemble_tests::ASKER,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::assemble_tests::TENANT,
 };
 
 /// The request of the journey: tools only, nothing required.

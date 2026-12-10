@@ -47,7 +47,7 @@ async fn compact_at(
     h: &Harness,
     policy: &ComponentDependency,
     now_ms: u64,
-) -> medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogCompacted {
+) -> medulla_decision_run_types::decision::statistical::log::DecisionLogCompacted {
     let state = h.state.read().await;
     let retention =
         medulla_h_decide_base::decide::stat_retention::Retention::of(&state, &verified());
@@ -101,7 +101,7 @@ async fn library_records_survive_every_retention_window() {
         log_tests::verify_log(&h, &entry.record.record_id)
             .await
             .unwrap(),
-        medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogVerification::Verified { .. }
+        medulla_decision_run_types::decision::statistical::log::DecisionLogVerification::Verified { .. }
     ));
 }
 
@@ -137,7 +137,7 @@ async fn graph_inputs_expire_at_the_configured_boundaries() {
         log_tests::verify_log(&h, &entry.record.record_id)
             .await
             .unwrap(),
-        medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogVerification::InputsRetired { .. }
+        medulla_decision_run_types::decision::statistical::log::DecisionLogVerification::InputsRetired { .. }
     ));
 }
 
@@ -220,7 +220,7 @@ async fn graph_summaries_expire_on_policy_window() {
     let foreign_key = medulla_persistence_records::decision_jobs::record_key(&graph_id);
     let mut foreign_entry = entry.clone();
     foreign_entry.inputs = EntryInputs::Retired {
-        blob: medulla_decision_types_decision_fixtures::decision::statistical::log::InputsBlob {
+        blob: medulla_decision_run_types::decision::statistical::log::InputsBlob {
             sha256: "sha256:00".to_string(),
             manifest_digest: "manifest".to_string(),
             holder_id: "holder".to_string(),

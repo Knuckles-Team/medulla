@@ -3,11 +3,11 @@
 //! every refusal code of the four decisions, and tenant isolation of the
 //! outcome records a decision reads.
 
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+use medulla_decision_run_types::decision::statistical::log::{
     EntryInputs, RecordVisibility,
 };
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::task_plan_tests::task_request;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::task_plan_tests::task_request;
 use medulla_persistence_records::decision_jobs::{encode_artifact, evaluation_key, record_key};
 use {
     medulla_decision_policy_types::decision::task_plan::trajectory_budget::scorer_digest,
@@ -82,7 +82,7 @@ fn write_outcome(
     record.record_digest = digest.to_string();
     let entry = DecisionLogEntry {
         schema_version:
-            medulla_decision_types_decision_fixtures::decision::statistical::log::DECISION_LOG_SCHEMA_VERSION,
+            medulla_decision_run_types::decision::statistical::log::DECISION_LOG_SCHEMA_VERSION,
         visibility: RecordVisibility::Tenant,
         committed_by: "decider".to_string(),
         committed_at_ms: record.created_at_ms,

@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_statistical_types::decision::TraceFidelityLevel;
-use medulla_decision_types_decision_fixtures::{
+use medulla_decision_run_types::{
     decision::statistical::log::FidelityCounts, decision::statistical::log::OptionAggregate,
     decision::statistical::log::StoredEvaluation,
 };
@@ -232,7 +232,7 @@ pub fn aggregate(
 mod tests {
     use super::*;
     use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
-    use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionOutcomeEvaluation;
+    use medulla_decision_run_types::decision::statistical::log::DecisionOutcomeEvaluation;
 
     fn evaluation(
         producer: &str,

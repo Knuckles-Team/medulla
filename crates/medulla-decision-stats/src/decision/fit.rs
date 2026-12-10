@@ -19,7 +19,7 @@ use medulla_decision_types::{
     decision::statistical::head::HeadCalibration, decision::statistical::head::HeadKind,
     decision::statistical::head::DECISION_HEAD_SCHEMA_VERSION,
 };
-use medulla_decision_types_decision_fixtures::decision::jobs::OptimiserSpec;
+use medulla_decision_run_types::decision::jobs::OptimiserSpec;
 use medulla_query_types::solve_scalar::digest_text;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset,

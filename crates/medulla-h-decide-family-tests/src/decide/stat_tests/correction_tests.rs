@@ -548,8 +548,8 @@ async fn independent_outcomes_read_per_rule_candidate() {
 // spec: MEDULLA-DECISION-ENGINE-R059
 #[tokio::test]
 async fn aggregate_joins_the_independent_correction_outcomes() {
-    use medulla_decision_types_decision_fixtures::decision::jobs::RecordWindow;
-    use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+    use medulla_decision_run_types::decision::jobs::RecordWindow;
+    use medulla_decision_run_types::decision::statistical::log::{
         CorrectionLabelRequest, DecisionLogOp, OutcomeAggregate, OutcomeAggregateRequest,
     };
 

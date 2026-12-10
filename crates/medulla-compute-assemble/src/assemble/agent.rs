@@ -18,7 +18,7 @@ use medulla_agent_types::{
 use medulla_agent_types::{
     agent_library::AgentLibraryEntryDraft, agent_library::AgentRuntimeContract,
 };
-use medulla_agent_types_agent_graph::{
+use medulla_agent_graph_types::{
     agent_graph::AgentGraphDraft, agent_graph::AgentGraphEdge, agent_graph::AgentGraphNode,
     agent_graph::AgentGraphNodeKind, agent_graph::AgentGraphShape,
 };
@@ -218,7 +218,7 @@ fn graph_draft(
                 from: AGENT_NODE.to_string(),
                 to: END_NODE.to_string(),
                 condition: None,
-                kind: medulla_agent_types_agent_graph::agent_graph::AgentGraphEdgeKind::Feeds,
+                kind: medulla_agent_graph_types::agent_graph::AgentGraphEdgeKind::Feeds,
             }],
             max_iterations: 2,
         },

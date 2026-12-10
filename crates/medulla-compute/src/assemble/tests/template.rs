@@ -2,8 +2,8 @@
 //! templates are filled slot by slot, the best topology wins, and each losing
 //! template is explained with its own optimum.
 
-use medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef;
-use medulla_agent_types_agent_graph::{
+use medulla_agent_graph_types::delegation::AgentGraphEntryRef;
+use medulla_agent_graph_types::{
     agent_graph::AgentGraphEdge, agent_graph::AgentGraphNode, agent_graph::AgentGraphNodeKind,
     agent_graph::AgentGraphShape,
 };
@@ -36,7 +36,7 @@ fn edge(from: &str, to: &str) -> AgentGraphEdge {
         from: from.to_string(),
         to: to.to_string(),
         condition: None,
-        kind: medulla_agent_types_agent_graph::agent_graph::AgentGraphEdgeKind::Feeds,
+        kind: medulla_agent_graph_types::agent_graph::AgentGraphEdgeKind::Feeds,
     }
 }
 

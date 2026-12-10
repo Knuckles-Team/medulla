@@ -11,12 +11,12 @@ use {
     medulla_decision_policy_types::decision::statistical::retrieval_drift::RegionRef,
 };
 
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite,
 };
 use medulla_h_decide_base::decide::drift_registry::install;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
 use medulla_mutation_types::{capacity_lease::CapacityCell, capacity_lease::CapacityResourceClass};
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
@@ -275,7 +275,7 @@ async fn documents(
     graph: &str,
     count: usize,
 ) -> std::sync::Arc<medulla_graph_core::graph::GraphCore> {
-    let core = medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::graph_with(
+    let core = medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::graph_with(
         h,
         graph,
         "1",

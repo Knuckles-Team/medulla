@@ -56,7 +56,7 @@ async fn commit_would_dispatch(
     record: WouldDispatch,
 ) -> Result<LifecycleRecordStored, String> {
     use medulla_decision_policy_types::decision::statistical::lifecycle_record::LifecycleRecordWrite;
-    use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
+    use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
     let response = medulla_h_decide::decide::log::handle_decision_log(
         state,
         target.req_id,

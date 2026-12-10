@@ -290,7 +290,7 @@ def main() -> None:
         read_module_tree(path, root_dir=ROOT)
         for path in (
             "crates/medulla-h-graph-gateway/src/graph_ops.rs",
-            "crates/medulla-h-graph-gateway-graph-ops/src/graph_ops.rs",
+            "crates/medulla-h-graph-ops/src/graph_ops.rs",
             "crates/medulla-h-graph/src/graph_ops.rs",
         )
     )

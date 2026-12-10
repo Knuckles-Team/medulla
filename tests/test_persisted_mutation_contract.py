@@ -224,15 +224,13 @@ def test_decode_json_object_has_one_visible_owner_and_two_consumers() -> None:
         "crates/medulla-h-graph-gateway/src/graph_ops.rs"
     )
     lower_family = module.read_compiler_family(
-        "crates/medulla-h-graph-gateway-graph-ops/src/graph_ops.rs"
+        "crates/medulla-h-graph-ops/src/graph_ops.rs"
     )
     family_code = module._rust_code_mask(
         upper_family.production + "\n" + lower_family.production
     )
     owner = module._rust_code_mask(
-        module.read(
-            "crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/gateway_graph.rs"
-        )
+        module.read("crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs")
     )
     routes = module._rust_code_mask(
         module.read(
@@ -240,9 +238,7 @@ def test_decode_json_object_has_one_visible_owner_and_two_consumers() -> None:
         )
     )
     semantic = module._rust_code_mask(
-        module.read(
-            "crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/semantic.rs"
-        )
+        module.read("crates/medulla-h-graph-ops/src/graph_ops/semantic.rs")
     )
 
     assert len(re.findall(r"\bfn\s+decode_json_object\s*\(", family_code)) == 1

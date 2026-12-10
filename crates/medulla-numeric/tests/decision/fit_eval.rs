@@ -7,7 +7,7 @@ use medulla_decision_types::decision::statistical::CalibrationMethod;
 use medulla_decision_types::{
     decision::statistical::head::DecisionHeadBody, decision::statistical::head::HeadKind,
 };
-use medulla_decision_types_decision_fixtures::{
+use medulla_decision_run_types::{
     decision::jobs::OpeEstimatorKind, decision::jobs::OptimiserSpec,
 };
 use {

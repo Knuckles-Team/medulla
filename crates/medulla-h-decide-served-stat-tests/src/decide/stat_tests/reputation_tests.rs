@@ -6,13 +6,13 @@
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use serde_json::{json, Value};
 use {
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::clone_executed,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::clone_record,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::evaluate_by,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::executed_template,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::grant,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::principal_of,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::sql,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_executed,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_record,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::evaluate_by,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::executed_template,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::grant,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::principal_of,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::sql,
 };
 
 /// `n` executed `plan-hyde` records, `successes` of them independently judged good.
@@ -144,7 +144,7 @@ const DENSE: &str = "dense-opt";
 #[cfg(feature = "epistemic")]
 fn put_option_record(
     h: &Harness,
-    template: &medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry,
+    template: &medulla_decision_run_types::decision::statistical::log::DecisionLogEntry,
     tenant: &str,
     record_id: &str,
     option: &str,
@@ -168,7 +168,7 @@ fn put_option_record(
 #[cfg(feature = "epistemic")]
 async fn labelled_option(
     h: &Harness,
-    template: &medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry,
+    template: &medulla_decision_run_types::decision::statistical::log::DecisionLogEntry,
     option: &str,
     n: usize,
     successes: usize,
@@ -187,12 +187,12 @@ async fn labelled_option(
 #[cfg(feature = "epistemic")]
 fn foreign_dense_history(
     h: &Harness,
-    template: &medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry,
+    template: &medulla_decision_run_types::decision::statistical::log::DecisionLogEntry,
     option: &str,
     n: usize,
 ) {
     use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
-    use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+    use medulla_decision_run_types::decision::statistical::log::{
         DecisionOutcomeEvaluation, StoredEvaluation,
     };
     use medulla_types::evidence_class::EvidenceClass;

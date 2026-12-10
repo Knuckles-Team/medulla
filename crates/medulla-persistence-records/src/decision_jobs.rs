@@ -377,7 +377,7 @@ impl AgentLibraryStore {
             after = Some(last.clone());
             let full = page.len() == OUTCOME_PAGE_ROWS;
             for (_, bytes) in &page {
-                let stored: medulla_decision_types_decision_fixtures::decision::statistical::retrieval::StoredRetrievalOutcome =
+                let stored: medulla_decision_run_types::decision::statistical::retrieval::StoredRetrievalOutcome =
                     decode_artifact(bytes, "retrieval outcome")?;
                 if stored.recorded_at_ms >= since_ms {
                     cited.extend(stored.outcome.cited.as_slice().iter().cloned());
@@ -451,7 +451,7 @@ pub fn read_calibration(
     tenant: &str,
     curve_digest: &str,
 ) -> Result<
-    Option<medulla_decision_types_decision_fixtures::decision::statistical::retrieval_calibration::CalibrationFitted>,
+    Option<medulla_decision_run_types::decision::statistical::retrieval_calibration::CalibrationFitted>,
     String,
 >{
     store
@@ -469,10 +469,10 @@ pub fn champion_calibration(
     tenant: &str,
     scorer_version: &str,
 ) -> Result<
-    Option<medulla_decision_types_decision_fixtures::decision::statistical::retrieval_calibration::CalibrationFitted>,
+    Option<medulla_decision_run_types::decision::statistical::retrieval_calibration::CalibrationFitted>,
     String,
 >{
-    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_calibration::champion_pointer_key;
+    use medulla_decision_run_types::decision::statistical::retrieval_calibration::champion_pointer_key;
     let (_, state) = read_pointer(store, tenant, &champion_pointer_key(scorer_version))?;
     let Some(digest) = state.target() else {
         return Ok(None);
@@ -505,7 +505,7 @@ pub fn require_head_receipt(
         .ok_or_else(|| {
             EvaluationReceiptMismatch.refusal("no evaluation receipt with that digest")
         })?;
-    let receipt: medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt =
+    let receipt: medulla_decision_run_types::decision::jobs::DecisionEvalReceipt =
         decode_artifact(&bytes, "evaluation receipt")?;
     if !receipt.passed {
         return Err(EvaluationReceiptMismatch.refusal(format!(

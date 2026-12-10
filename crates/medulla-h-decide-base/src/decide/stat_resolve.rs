@@ -9,7 +9,7 @@
 //! must be one the record already held, so an escalation can never add an
 //! option the decision's legal set did not have.
 
-use medulla_decision_types_decision_fixtures::{
+use medulla_decision_run_types::{
     decision::statistical::log::AbstentionResolution,
     decision::statistical::log::AbstentionResolver, decision::statistical::log::StoredResolution,
 };

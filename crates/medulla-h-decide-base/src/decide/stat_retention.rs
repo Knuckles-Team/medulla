@@ -35,11 +35,11 @@ use {
     medulla_decision_types::decision::statistical::StatisticalDecisionRecord,
 };
 use {
-    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogCompacted,
-    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry,
-    medulla_decision_types_decision_fixtures::decision::statistical::log::EntryInputs,
-    medulla_decision_types_decision_fixtures::decision::statistical::log::InputsBlob,
-    medulla_decision_types_decision_fixtures::decision::statistical::log::MAX_COMPACT_PER_CALL,
+    medulla_decision_run_types::decision::statistical::log::DecisionLogCompacted,
+    medulla_decision_run_types::decision::statistical::log::DecisionLogEntry,
+    medulla_decision_run_types::decision::statistical::log::EntryInputs,
+    medulla_decision_run_types::decision::statistical::log::InputsBlob,
+    medulla_decision_run_types::decision::statistical::log::MAX_COMPACT_PER_CALL,
 };
 
 /// The blob store and the authority its holder changes are made under.

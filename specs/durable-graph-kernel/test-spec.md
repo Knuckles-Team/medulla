@@ -638,7 +638,7 @@ Each entry names a test that does not exist yet. The path is the exact post-spli
 |---|---|
 | `MEDULLA-DURABLE-KERNEL-R042.3`, `MEDULLA-DURABLE-KERNEL-R042.5` | `benches/common/claim.rs::write_receipt` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R028.4.2` | `benches/redb_write_latency_bench/work_items.rs::run_owner_recovery` |
-| `MEDULLA-DURABLE-KERNEL-R094.7` | `crates/medulla-h-admin-agent-library/src/admin/concept_lineage.rs::handle` |
+| `MEDULLA-DURABLE-KERNEL-R094.7` | `crates/medulla-h-admin-content/src/admin/concept_lineage.rs::handle` |
 | `MEDULLA-DURABLE-KERNEL-R043.100.2` | `crates/medulla-h-graph/src/graph_ops/graph_change_feed.rs::open_snapshot` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R043.100.3` | `crates/medulla-h-graph/src/graph_ops/graph_change_feed.rs::read_changes` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R700.2` | `crates/medulla-h-graph-gateway/src/graph_ops/retention_cleanup.rs::step_examines_batch_in_id_order` (planned) |
@@ -730,7 +730,7 @@ Each entry names a test that does not exist yet. The path is the exact post-spli
 | `MEDULLA-DURABLE-KERNEL-R872` | `crates/medulla-h-retrieve/src/semantic_index_runtime/upgrade.rs::tests::every_transition_and_refusal_is_covered` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R872.1` | `crates/medulla-h-retrieve/src/semantic_index_runtime/upgrade.rs::tests::edge_x01_inspect_begin_install`, `crates/medulla-h-retrieve/src/semantic_index_runtime/upgrade.rs::tests::edge_x02_installing_finish_install`, `crates/medulla-h-retrieve/src/semantic_index_runtime/upgrade.rs::tests::every_illegal_pair_is_refused`, `crates/medulla-h-retrieve/src/semantic_index_runtime/upgrade.rs::tests::refusal_carries_machine_from_event`, `crates/medulla-h-retrieve/src/semantic_index_runtime/upgrade.rs::tests::no_writer_sets_state_outside_apply` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R872.2` | `crates/medulla-rdf/tests/state_machine_vocabulary.rs::semantic_index_upgrade_machine_matches_edge_table`, `crates/medulla-rdf/tests/state_machine_vocabulary.rs::semantic_index_upgrade_machine_classes_extend_core` |
-| `MEDULLA-DURABLE-KERNEL-R873` | `crates/medulla-server-served-tests-observability/src/split_tests/observability.rs::frozen_paging_cursor_ends_typed_and_degrades_graph` (planned) |
+| `MEDULLA-DURABLE-KERNEL-R873` | `crates/medulla-server-served-observability-tests/src/split_tests/observability.rs::frozen_paging_cursor_ends_typed_and_degrades_graph` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R873.1` | `crates/medulla-persistence-tests/src/cold_offload_tests.rs::admission_tests::frozen_cursor_ends_with_no_progress_and_marks_manifest_failed` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R873.2` | `crates/medulla-store-apply/tests/dump_page_seek.rs::page_reads_are_independent_of_prefix_length` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R865` | `tests/test_child_input_served.py::test_child_input_record_reads_over_the_wire` (planned) |
@@ -788,22 +788,22 @@ Each entry names a test that does not exist yet. The path is the exact post-spli
 - `MEDULLA-DURABLE-KERNEL-R038.3`: `crates/medulla-server-blob/tests/kv_dispatch.rs::kv_ephemeral_namespace_is_served_from_memory_and_not_declared_over_durable_rows` (L3): an ephemeral namespace reads, writes and scans, loses its rows at restart and keeps its declaration; a namespace holding durable rows refuses to become ephemeral.
 - `MEDULLA-DURABLE-KERNEL-R038.3`: `crates/medulla-types/src/durability_class.rs::redeclaration_never_weakens_and_never_crosses_ephemeral` (L1).
 - `MEDULLA-DURABLE-KERNEL-R038.100`: `crates/medulla-types/src/deployment_profile.rs::profile_parses_its_two_values_and_refuses_the_rest` (L1).
-- `MEDULLA-DURABLE-KERNEL-R876`: `crates/medulla-server-served-tests-observability/src/split_tests/neighborhood_tests.rs::neighborhood_journey` (planned, L3): proves: One bounded neighborhood read serves interactive graph exploration (rollup)
+- `MEDULLA-DURABLE-KERNEL-R876`: `crates/medulla-server-served-observability-tests/src/split_tests/neighborhood_tests.rs::neighborhood_journey` (planned, L3): proves: One bounded neighborhood read serves interactive graph exploration (rollup)
 - `MEDULLA-DURABLE-KERNEL-R876.1`: `crates/medulla-types/src/types.rs::tests::neighborhood_result_round_trips_with_golden_vector` (planned, L1): proves: Model
 - `MEDULLA-DURABLE-KERNEL-R876.2`: `crates/medulla-graph-neighborhood/src/neighborhood.rs::tests::order_limits_and_hidden_counts_are_deterministic` (planned, L1): proves: Behavior
-- `MEDULLA-DURABLE-KERNEL-R876.3`: `crates/medulla-server-served-tests-observability/src/split_tests/neighborhood_tests.rs::read_is_classified_and_tenant_filtered` (planned, L3): proves: Wiring
-- `MEDULLA-DURABLE-KERNEL-R876.4`: `crates/medulla-server-served-tests-observability/src/split_tests/neighborhood_tests.rs::refusals_and_visibility` (planned, L3): proves: Refusal
-- `MEDULLA-DURABLE-KERNEL-R876.5`: `crates/medulla-server-served-tests-observability/src/split_tests/neighborhood_tests.rs::audit_line_carries_counts_only` (planned, L3): proves: Evidence
-- `MEDULLA-DURABLE-KERNEL-R876.6`: `crates/medulla-server-served-tests-observability/src/split_tests/neighborhood_tests.rs::hub_pages_to_completion` (planned, L3): proves: Hot-path proof and budget
+- `MEDULLA-DURABLE-KERNEL-R876.3`: `crates/medulla-server-served-observability-tests/src/split_tests/neighborhood_tests.rs::read_is_classified_and_tenant_filtered` (planned, L3): proves: Wiring
+- `MEDULLA-DURABLE-KERNEL-R876.4`: `crates/medulla-server-served-observability-tests/src/split_tests/neighborhood_tests.rs::refusals_and_visibility` (planned, L3): proves: Refusal
+- `MEDULLA-DURABLE-KERNEL-R876.5`: `crates/medulla-server-served-observability-tests/src/split_tests/neighborhood_tests.rs::audit_line_carries_counts_only` (planned, L3): proves: Evidence
+- `MEDULLA-DURABLE-KERNEL-R876.6`: `crates/medulla-server-served-observability-tests/src/split_tests/neighborhood_tests.rs::hub_pages_to_completion` (planned, L3): proves: Hot-path proof and budget
 - `MEDULLA-DURABLE-KERNEL-R876.7`: `crates/medulla-types/src/types.rs::tests::a_subgraph_node_and_edge_carry_their_stored_type` (L1): proves: model: a subgraph node and edge carry their stored type.
 
 ## Knowledge bundle (R877)
 
 - `MEDULLA-DURABLE-KERNEL-R877`: `tests/durable/test_bundle_served.py::test_export_import_round_trip_between_tenants` (planned, L4): proves a knowledge bundle moves one scoped dataset between deployments (rollup). The owning change adds it at this exact path.
 - `MEDULLA-DURABLE-KERNEL-R877.1`: `crates/medulla-types/src/knowledge_bundle.rs::tests::manifest_round_trips_and_digest_covers_every_part` (planned, L1): proves model: the bundle manifest and parts. The owning change adds it at this exact path.
-- `MEDULLA-DURABLE-KERNEL-R877.2`: `crates/medulla-h-admin-agent-library/src/knowledge_bundle.rs::tests::export_then_plan_carries_every_part_and_remaps_documents` (planned, L3): proves behavior: export reads one snapshot, import commits one batch. The owning change adds it at this exact path.
-- `MEDULLA-DURABLE-KERNEL-R877.2`: `crates/medulla-h-admin-agent-library/src/knowledge_bundle.rs::tests::export_hides_rls_nodes_and_import_is_atomic` (planned, L3): proves behavior: a hidden row never enters a bundle and a failed part leaves the target unchanged. The owning change adds it at this exact path.
-- `MEDULLA-DURABLE-KERNEL-R877.3`: `crates/medulla-h-admin-agent-library/src/knowledge_bundle.rs::tests::each_refusal_names_its_code_and_writes_nothing` (planned, L2): proves refusal: bundle codes. The owning change adds it at this exact path.
+- `MEDULLA-DURABLE-KERNEL-R877.2`: `crates/medulla-h-admin-content/src/knowledge_bundle.rs::tests::export_then_plan_carries_every_part_and_remaps_documents` (planned, L3): proves behavior: export reads one snapshot, import commits one batch. The owning change adds it at this exact path.
+- `MEDULLA-DURABLE-KERNEL-R877.2`: `crates/medulla-h-admin-content/src/knowledge_bundle.rs::tests::export_hides_rls_nodes_and_import_is_atomic` (planned, L3): proves behavior: a hidden row never enters a bundle and a failed part leaves the target unchanged. The owning change adds it at this exact path.
+- `MEDULLA-DURABLE-KERNEL-R877.3`: `crates/medulla-h-admin-content/src/knowledge_bundle.rs::tests::each_refusal_names_its_code_and_writes_nothing` (planned, L2): proves refusal: bundle codes. The owning change adds it at this exact path.
 - `MEDULLA-DURABLE-KERNEL-R877.3`: `tests/bundle_import_recovery_served.rs::a_crashed_import_is_deleted_by_the_recovery_pass` (planned, L3): proves refusal: durable import state. The owning change adds it at this exact path.
 - `MEDULLA-DURABLE-KERNEL-R877.3`: `crates/medulla-server-auth/src/access/importing.rs::tests::a_marked_graph_is_hidden_outside_its_own_import_only` (planned, L2): proves refusal: an `importing` graph is hidden from every read outside its own import.
 - `MEDULLA-DURABLE-KERNEL-R877.3`: `tests/bundle_import_recovery_served.rs::a_restarted_process_hides_a_marked_graph_before_any_recovery_pass` (planned, L3): proves refusal: a restarted process hides a marked graph before any recovery pass.

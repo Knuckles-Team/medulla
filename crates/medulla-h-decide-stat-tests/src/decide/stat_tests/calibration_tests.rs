@@ -4,18 +4,18 @@
 //! pointer move with its own passing receipt, and a thin fit is refused.
 
 use super::*;
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::ReturnedEvidence;
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+use medulla_decision_run_types::decision::statistical::retrieval::ReturnedEvidence;
+use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite, PointerMovement, PointerRef,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_calibration::{
+use medulla_decision_run_types::decision::statistical::retrieval_calibration::{
     CalibrationFitRequest, CalibrationFitted, MAX_CALIBRATION_KNOTS, PPM,
 };
 use medulla_h_decide::decide::stat_calibration::fit_isotonic;
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::{
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::{
     activate, pointer_state,
 };
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::{
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::{
     attest, clone_executed, evaluate_by, executed_template, learn, outcome,
 };
 use medulla_persistence_records::decision_jobs::champion_calibration;

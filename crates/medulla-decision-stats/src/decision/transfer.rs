@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_decision_types_decision_fixtures::decision::statistical::log::StoredEvaluation;
+use medulla_decision_run_types::decision::statistical::log::StoredEvaluation;
 use medulla_numeric_risk::{
     pool_hierarchy, BetaDistribution, ConcentrationBounds, GroupCounts, PoolTree,
 };
@@ -282,7 +282,7 @@ mod tests {
     use super::*;
     use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
     use medulla_decision_policy_types::decision::transfer::BackboneBinding;
-    use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionOutcomeEvaluation;
+    use medulla_decision_run_types::decision::statistical::log::DecisionOutcomeEvaluation;
     use medulla_types::evidence_class::EvidenceClass;
 
     const SKILL: &str = "a";

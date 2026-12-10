@@ -349,7 +349,7 @@ fn decide_with_runtime(
         0,
         // The verified principal's persistence id, as the served path seals it,
         // so `DecisionLog.commit` by "decider" accepts the record.
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::principal_of("decider"),
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::principal_of("decider"),
         std::time::Instant::now(),
     )
     .map(|batch| batch.records.as_slice()[0].clone())
@@ -510,7 +510,7 @@ fn outcome_op(
 
 async fn send_outcome(h: &Harness, op: DecisionLogOp) -> Result<CapabilityOutcomeApplied, String> {
     decode(
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
             h, "decider", op,
         )
         .await,
@@ -949,13 +949,13 @@ async fn pack_target_refusals() {
 
 // --- the active adapter re-aims the task embedding before rank ------------
 
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+use medulla_decision_run_types::decision::statistical::retrieval::{
     PointerMovement, PointerRef,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::{
+use medulla_decision_run_types::decision::statistical::retrieval_adapter::{
     AdapterDirection, QueryAdapterBody,
 };
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::{
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::{
     activate, embedded_graph, fit_request, judged_runs, pointer_state, GRAPH,
 };
 use medulla_server_ops::api::admin::served_adapter::ServedAdapter;
@@ -1269,11 +1269,11 @@ async fn committed_library_write_is_visible_to_next_question() {
             "m", "1", "sha256:w", "sha256:p", 3, false,
         )
         .unwrap();
-        assert_eq!(space.digest, medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::space_of("1", 3));
+        assert_eq!(space.digest, medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::space_of("1", 3));
         core.semantic_store.write().declare_space(space).unwrap();
     }
     let version =
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::space_of(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::space_of(
             "1", 3,
         );
     assert!(designated(&h, &version).await.is_empty());
@@ -1367,17 +1367,17 @@ async fn designation_journey() {
     assert_eq!(ranked_ids(base), vec!["agent-n", "agent-p"]);
     assert!(adapter_premises(base).is_empty());
 
-    let fitted = match medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn(
+    let fitted = match medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn(
         &h,
         "decider",
-        medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningWrite::FitAdapter {
+        medulla_decision_run_types::decision::statistical::retrieval::LearningWrite::FitAdapter {
             request: Box::new(fit_request(&space)),
         },
     )
     .await
     .unwrap()
     {
-        medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningRecorded::Fitted(f) => *f,
+        medulla_decision_run_types::decision::statistical::retrieval::LearningRecorded::Fitted(f) => *f,
         other => panic!("fit: {other:?}"),
     };
     assert!(fitted.receipt.passed, "{:?}", fitted.receipt);
@@ -1701,7 +1701,7 @@ async fn descriptor_designation(h: &Harness) -> StatisticalDecisionRecord {
 // spec: MEDULLA-DECISION-ENGINE-R650.5
 #[tokio::test]
 async fn descriptor_evidence_reads_back_through_decision_log() {
-    use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+    use medulla_decision_run_types::decision::statistical::log::{
         DecisionLogEntry, RecordVisibility,
     };
 
@@ -1730,7 +1730,7 @@ async fn descriptor_evidence_reads_back_through_decision_log() {
     let entry = DecisionLogEntry {
         schema_version: 1,
         record: Box::new(sealed.clone()),
-        committed_by: medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::principal_of("decider"),
+        committed_by: medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::principal_of("decider"),
         committed_at_ms: 1_000,
         visibility: RecordVisibility::Tenant,
         inputs: Default::default(),
@@ -1742,7 +1742,7 @@ async fn descriptor_evidence_reads_back_through_decision_log() {
         .put_decision_artifacts(TENANT, &[(key, bytes)])
         .unwrap();
     let got: Option<DecisionLogEntry> = decode(
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
             &h,
             "reader",
             DecisionLogOp::Get {

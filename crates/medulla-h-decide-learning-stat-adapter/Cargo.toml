@@ -24,7 +24,7 @@ medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-knowledge-flag = { path = "../medulla-decision-knowledge-flag" }
 medulla-decision-types = { path = "../medulla-decision-types" }
-medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
+medulla-decision-run-types = { path = "../medulla-decision-run-types" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-numeric = { path = "../medulla-numeric", optional = true }

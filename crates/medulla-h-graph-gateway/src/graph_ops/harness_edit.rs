@@ -12,7 +12,7 @@
 //! `HARNESS_EDIT_UNKNOWN` envelope, so a caller learns nothing about another tenant's edits.
 
 use super::*;
-use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use medulla_protocol_types_result_contract::result_contract::coordination::{
     HarnessEditCreate, HarnessEditGet, HarnessEditTransition,
 };
@@ -282,7 +282,7 @@ pub async fn handle_mutation(
     let plan = MutationPlan::for_method(&write);
     let (tenant, edit_id, owned) = (tenant.to_string(), edit_id.clone(), write.clone());
     Some(
-        medulla_h_graph_gateway_graph_ops::graph_ops::commit_gateway_coalescable(
+        medulla_h_graph_ops::graph_ops::commit_gateway_coalescable(
             ctx,
             &plan,
             &write,

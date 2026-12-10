@@ -7,16 +7,16 @@ use medulla_decision_statistical_types::decision::codes::PROMOTION_EVAL_TOO_SMAL
 use medulla_decision_stats::decision::promotion::rollout_set_digest;
 use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+use medulla_decision_run_types::decision::statistical::log::{
     DecisionLogCommitted, DecisionLogOp,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningWrite, PointerRef,
 };
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
 use medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use serde_json::json;
@@ -34,8 +34,8 @@ use {
     medulla_decision_statistical_types::decision::promotion_tier::TIER_SELF_REVIEW,
 };
 use {
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::pointer_state,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::activate,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::pointer_state,
 };
 
 use {

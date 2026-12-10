@@ -10,8 +10,8 @@
 
 use medulla_decision_stats_records::decision::participant_card::confidence_ppm;
 use medulla_decision_types::decision::record::outcome::{AbstainReason, RefusalSurface};
-use medulla_decision_types_decision_fixtures::decision::knob_families::participant::default_u64;
-use medulla_decision_types_decision_fixtures::participant_memory::{
+use medulla_decision_run_types::decision::knob_families::participant::default_u64;
+use medulla_decision_run_types::participant_memory::{
     ParticipantAnswer, ParticipantQuestion,
 };
 use medulla_h_decide_base::decide::SharedState;

@@ -13,7 +13,7 @@ Medulla refuses a malformed path request with a stable code. A refusal changes n
 
 ## Authoritative types
 
-`DecisionOutcomeEvaluation` in `crates/medulla-decision-types-decision-fixtures/src/decision/statistical/log.rs`.
+`DecisionOutcomeEvaluation` in `crates/medulla-decision-run-types/src/decision/statistical/log.rs`.
 
 ## Test vectors
 

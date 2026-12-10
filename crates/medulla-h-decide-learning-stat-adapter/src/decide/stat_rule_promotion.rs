@@ -24,7 +24,7 @@ use medulla_agent_types::agent_guardrail::{
 };
 use medulla_agent_types::agent_library::{AgentLibraryLifecycle, AgentLibraryMutationContext};
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+use medulla_decision_run_types::decision::statistical::log::{
     AbstentionResolver, RulePromotionResult, StoredResolution,
 };
 use medulla_persistence_records::agent_library::current_agent_library_policy_digest;

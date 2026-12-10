@@ -22,7 +22,7 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
-use medulla_h_admin_agent_library::admin::catalog_authority;
+use medulla_h_admin_content::admin::catalog_authority;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_h_admin_schema::admin::connector_pack::import;
 use medulla_persistence_catalog_ledgers::connector_pack::catalog_authority::McpCatalogAuthorityExt;

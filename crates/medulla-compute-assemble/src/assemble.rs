@@ -60,7 +60,7 @@ mod validate;
 pub mod why_not;
 
 use medulla_agent_types::agent_library::AgentLibraryEntryDraft;
-use medulla_agent_types_agent_graph::agent_graph::AgentGraphDraft;
+use medulla_agent_graph_types::agent_graph::AgentGraphDraft;
 use medulla_decision_policy_types::solve::ModelSpec;
 use {
     medulla_decision_statistical_types::decision::DecisionErrorCode,

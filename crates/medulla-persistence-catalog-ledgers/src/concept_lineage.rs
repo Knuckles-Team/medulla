@@ -11,7 +11,7 @@
 use std::collections::BTreeSet;
 
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
-use medulla_agent_types_agent_graph::concept_lineage::{
+use medulla_agent_graph_types::concept_lineage::{
     ConceptEdgeRecord, ConceptReadResult, ConceptRecord,
 };
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};

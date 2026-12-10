@@ -12,12 +12,12 @@ use medulla_decision_adapter::adapter::AdapterKernel;
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleRequest;
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalRequest;
 use medulla_decision_types::decision::statistical::retrieval_generation::IndexAdapterRef;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::{
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
+use medulla_decision_run_types::decision::statistical::retrieval_adapter::{
     AdapterFitRequest, AdapterMonitorRequest, AdapterScope,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_calibration::CalibrationFitRequest;
-use medulla_decision_types_decision_fixtures::{
+use medulla_decision_run_types::decision::statistical::retrieval_calibration::CalibrationFitRequest;
+use medulla_decision_run_types::{
     decision::statistical::retrieval::LearningRecorded,
     decision::statistical::retrieval::LearningWrite,
     decision::statistical::retrieval::PointerMovement,

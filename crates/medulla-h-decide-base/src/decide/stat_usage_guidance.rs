@@ -17,8 +17,8 @@ use medulla_decision_stats::decision::usage_guidance::ToolRate;
 use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, QuestionSafety, TypedValue,
 };
-use medulla_decision_types_decision_fixtures::decision::jobs::RecordWindow;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::OutcomeAggregateRequest;
+use medulla_decision_run_types::decision::jobs::RecordWindow;
+use medulla_decision_run_types::decision::statistical::log::OutcomeAggregateRequest;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {

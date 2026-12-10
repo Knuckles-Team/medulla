@@ -5,7 +5,7 @@
 //! missing, and every chosen component carries its own premise.
 
 use medulla_decision_outcome_types::decision::load_set::AgentCandidate;
-use medulla_decision_types_decision_fixtures::decision::load_set_knobs::KNOBS as LOAD_SET_KNOBS;
+use medulla_decision_run_types::decision::load_set_knobs::KNOBS as LOAD_SET_KNOBS;
 use medulla_h_decide_base::decide::stat_load_set::LoadSetRead;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types_contract::contract::{OpaqueId, TenantId};

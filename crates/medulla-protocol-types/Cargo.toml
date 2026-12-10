@@ -36,9 +36,9 @@ medulla-decision-friction = { path = "../medulla-decision-friction" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-knowledge-flag = { path = "../medulla-decision-knowledge-flag" }
 medulla-decision-types = { path = "../medulla-decision-types" }
-medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
+medulla-decision-run-types = { path = "../medulla-decision-run-types" }
 medulla-agent-types = { path = "../medulla-agent-types" }
-medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph" }
+medulla-agent-graph-types = { path = "../medulla-agent-graph-types" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-index-types = { path = "../medulla-index-types" }
@@ -94,7 +94,7 @@ sparql = ["medulla-protocol-types-result-contract/sparql", "rdf", "medulla-types
 sqlite-file = ["medulla-protocol-types-result-contract/sqlite-file", "query", "medulla-types/sqlite-file"]
 statechart = ["medulla-protocol-types-result-contract/statechart", "medulla-work-types/statechart"]
 streaming = ["medulla-protocol-types-result-contract/streaming", "medulla-types/streaming", "medulla-query-types/streaming"]
-test-support = ["medulla-protocol-types-result-contract/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-identity-core-types/test-support", "medulla-identity-types/test-support", "medulla-agent-types/test-support", "medulla-work-types/test-support", "medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-source-types/test-support", "medulla-source-types-machine/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-decision-types/test-support", "medulla-decision-outcome-types/test-support", "medulla-finance-types/test-support", "medulla-ingestion-types/test-support", "medulla-decision-types-decision-fixtures/test-support"]
+test-support = ["medulla-protocol-types-result-contract/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-identity-core-types/test-support", "medulla-identity-types/test-support", "medulla-agent-types/test-support", "medulla-work-types/test-support", "medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-source-types/test-support", "medulla-source-types-machine/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-decision-types/test-support", "medulla-decision-outcome-types/test-support", "medulla-finance-types/test-support", "medulla-ingestion-types/test-support", "medulla-decision-run-types/test-support"]
 viz = ["medulla-protocol-types-result-contract/viz", "medulla-query-types/viz"]
 wasm-udf = ["medulla-protocol-types-result-contract/wasm-udf", "query", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf"]
 
@@ -112,7 +112,7 @@ medulla-decision-friction = { path = "../medulla-decision-friction" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types", features = ["test-support"] }
 medulla-decision-knowledge-flag = { path = "../medulla-decision-knowledge-flag" }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support"] }
-medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures", features = ["test-support"] }
+medulla-decision-run-types = { path = "../medulla-decision-run-types", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }

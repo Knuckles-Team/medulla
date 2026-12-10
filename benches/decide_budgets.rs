@@ -37,7 +37,7 @@ use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_agent_types::agent_component::{
     MeasuredFact, ObservationRef, ShellProficiency, StoppingBehaviour,
 };
-use medulla_agent_types_agent_graph::agent_topology::{
+use medulla_agent_graph_types::agent_topology::{
     LeasePlan, SlotPlan, StopRule, TopologyPlan, TopologyPolicy,
 };
 use medulla_compute_assemble::assemble::admit_topology;
@@ -54,8 +54,8 @@ use medulla_decision_types::decision::request::LibraryCandidateScope;
 use medulla_decision_types::decision::statistical::harness_config::{
     HarnessConfigEvaluationEvidence, HarnessEvidenceLimits,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningWrite;
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
+use medulla_decision_run_types::decision::statistical::retrieval::LearningWrite;
 use medulla_h_decide::decide::stat_test_support::{
     declared_request, decode, publish_route_schema, request, Harness, TENANT,
 };
@@ -1153,7 +1153,7 @@ fn bench_insight_selection(
     report: &mut BTreeMap<String, serde_json::Value>,
 ) {
     use medulla_decision_program_types::decision::program_store::RunRecord;
-    use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
+    use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
     use {
         medulla_decision_statistical_types::decision::program_store::insight::Insight,
         medulla_decision_statistical_types::decision::program_store::insight::INSIGHT_SCHEMA_VERSION,

@@ -142,9 +142,11 @@ def _kind_sources() -> tuple[str, str]:
     )
     paths = [
         ROOT / "crates/medulla-agent-types/src/agent_library.rs",
-        ROOT / "crates/medulla-agent-types-agent-graph/src/agent_graph.rs",
+        ROOT / "crates/medulla-agent-graph-types/src/agent_graph.rs",
     ]
-    paths.extend((ROOT / "crates/medulla-agent-types-agent-graph/src/agent_graph").rglob("*.rs"))
+    paths.extend(
+        (ROOT / "crates/medulla-agent-graph-types/src/agent_graph").rglob("*.rs")
+    )
     return component, "\n".join(path.read_text(encoding="utf-8") for path in paths)
 
 

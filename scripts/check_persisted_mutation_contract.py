@@ -1165,11 +1165,11 @@ def check_served_carrier_mutations(sources: Mapping[str, str]) -> None:
 
 
 _GRAPH_GATEWAY_DIR = "crates/medulla-h-graph-gateway/src/graph_ops"
-_GRAPH_GATEWAY_GRAPH_OPS_DIR = "crates/medulla-h-graph-gateway-graph-ops/src/graph_ops"
+_GRAPH_GATEWAY_GRAPH_OPS_DIR = "crates/medulla-h-graph-ops/src/graph_ops"
 _MINING_GATEWAY_DIR = "crates/medulla-h-mining/src/mining"
 #: The reviewed gateway family: the graph-ops gateway files in
 #: `medulla-h-graph-gateway`, the moved gateway handlers in
-#: `medulla-h-graph-gateway-graph-ops`, and the mining gateway files in
+#: `medulla-h-graph-ops`, and the mining gateway files in
 #: `medulla-h-mining` (its `gateway.rs` is the mining router,
 #: `gateway_derived.rs` the derived-mining router).
 _GRAPH_GATEWAY_FILES = (
@@ -1268,7 +1268,7 @@ def mutation_inventory_sources() -> dict[str, str]:
             "crates/medulla-h-graph-gateway/src/graph_ops.rs", include_tests=False
         )
         | read_module_paths(
-            "crates/medulla-h-graph-gateway-graph-ops/src/graph_ops.rs",
+            "crates/medulla-h-graph-ops/src/graph_ops.rs",
             include_tests=False,
         )
         | read_module_paths(

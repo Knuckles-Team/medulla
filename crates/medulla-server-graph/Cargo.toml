@@ -75,7 +75,7 @@ medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
-medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
+medulla-decision-run-types = { path = "../medulla-decision-run-types" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-source-types = { path = "../medulla-source-types" }
@@ -114,7 +114,7 @@ medulla-h-ingest-transcript = { path = "../medulla-h-ingest-transcript" }
 medulla-h-jobs-executor-quality = { path = "../medulla-h-jobs-executor-quality" }
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
-medulla-h-graph-gateway-graph-ops = { path = "../medulla-h-graph-gateway-graph-ops" }
+medulla-h-graph-ops = { path = "../medulla-h-graph-ops" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["security"] }
 
 [features]

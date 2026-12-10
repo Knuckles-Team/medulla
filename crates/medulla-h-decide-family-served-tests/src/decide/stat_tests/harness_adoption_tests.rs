@@ -9,7 +9,7 @@ use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_outcome_types::decision::promotion::RevisionStage;
 use medulla_decision_outcome_types::decision::revision_list::RevisionRow;
 use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+use medulla_decision_run_types::decision::statistical::log::{
     DecisionLogCommitted, DecisionLogOp, HarnessAdoptionStored, HarnessAdoptionWrite,
     HarnessLessonQuery, HarnessLessonsFound,
 };
@@ -20,22 +20,22 @@ use medulla_work_types_orchestration::orchestration::improvement::{
 use medulla_work_types_orchestration::orchestration::HarnessComponentKind;
 
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op;
 use {
     medulla_decision_statistical_types::decision::run_governance::StepKind,
     medulla_decision_statistical_types::decision::run_governance::StepOutcome,
 };
 use {
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::commit_trace,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::contrast_request,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::contrast_schema,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::decide_contrast,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::graph_view,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::ledger,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::option,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::trace_record,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::BASELINE,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::CONDITIONS,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::commit_trace,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::contrast_request,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::contrast_schema,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::decide_contrast,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::graph_view,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::ledger,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::option,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::trace_record,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::BASELINE,
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::CONDITIONS,
 };
 
 const A: &str = "harness-component:prompt:a";

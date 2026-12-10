@@ -18,10 +18,10 @@ pub use statechart::*;
 pub use statechart_instance_machine::*;
 pub use work_items::*;
 
-use medulla_agent_types_agent_graph::delegation::KgDelegateResult;
-use medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobRecord;
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningRecorded;
-use medulla_decision_types_decision_fixtures::{
+use medulla_agent_graph_types::delegation::KgDelegateResult;
+use medulla_decision_run_types::decision::jobs::DecisionJobRecord;
+use medulla_decision_run_types::decision::statistical::retrieval::LearningRecorded;
+use medulla_decision_run_types::{
     decision::statistical::log::DecisionLogCommitted,
     decision::statistical::log::DecisionLogCompacted, decision::statistical::log::DecisionLogEntry,
     decision::statistical::log::DecisionLogVerification,
@@ -234,9 +234,9 @@ method_results! {
     DecisionEvalCertifyLocalSkill(DecisionEval / "certify_local_skill") => Raw<DecisionJobRecord>;
     DecisionEvalHeldItemCritique(DecisionEval / "held_item_critique") => Raw<medulla_decision_types::decision::held_item::HeldItemCritiqueRecorded>;
     DecisionEvalCertification(DecisionEval / "certification") => Raw<medulla_decision_types::decision::local_certification::CertificationReadAnswer>;
-    DecisionEvalReceiptGet(DecisionEval / "receipt") => Raw<Option<medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt>>;
-    DecisionEvalReceipts(DecisionEval / "receipts") => Raw<medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptPage>;
-    DecisionEvalTimeline(DecisionEval / "timeline") => Raw<medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptTimelinePage>;
+    DecisionEvalReceiptGet(DecisionEval / "receipt") => Raw<Option<medulla_decision_run_types::decision::jobs::DecisionEvalReceipt>>;
+    DecisionEvalReceipts(DecisionEval / "receipts") => Raw<medulla_decision_run_types::decision::jobs::DecisionReceiptPage>;
+    DecisionEvalTimeline(DecisionEval / "timeline") => Raw<medulla_decision_run_types::decision::jobs::DecisionReceiptTimelinePage>;
     DecisionEvalSkillEval(DecisionEval / "skill_eval") => Raw<medulla_decision_policy_types::skill_eval::SkillEvalOutcome>;
     DecisionEvalSkillEvalCaseAdd(DecisionEval / "skill_eval_case_add") => Raw<medulla_decision_policy_types::skill_eval::SkillEvalCaseAdded>;
     DecisionEvalSkillEvalReport(DecisionEval / "skill_eval_report") => Raw<medulla_decision_policy_types::skill_eval::SkillEvalReportAnswer>;
@@ -250,7 +250,7 @@ method_results! {
     DecisionLogVerify(DecisionLog / "verify") => Raw<DecisionLogVerification>;
     DecisionLogResolve(DecisionLog / "resolve") => Raw<StoredResolution>;
     DecisionLogLearn(DecisionLog / "learn") => Raw<LearningRecorded>;
-    DecisionLogPromoteRule(DecisionLog / "promote_rule") => Raw<medulla_decision_types_decision_fixtures::decision::statistical::log::RulePromotionResult>;
+    DecisionLogPromoteRule(DecisionLog / "promote_rule") => Raw<medulla_decision_run_types::decision::statistical::log::RulePromotionResult>;
     DecisionLogProposeRule(DecisionLog / "propose_rule") => Raw<medulla_agent_types::agent_guardrail::RuleVersion>;
     DecisionLogApproveRule(DecisionLog / "approve_rule") => Raw<medulla_agent_types::agent_guardrail::RuleVersion>;
     DecisionLogRevokeRule(DecisionLog / "revoke_rule") => Raw<medulla_agent_types::agent_guardrail::RuleVersion>;
@@ -261,15 +261,15 @@ method_results! {
     DecisionLogGenerationSpace(DecisionLog / "generation_space") => Raw<medulla_decision_types::decision::statistical::retrieval_generation::GenerationSpaceRead>;
     DecisionLogWritebackAudit(DecisionLog / "writeback_audit") => Raw<medulla_decision_program_types::decision::statistical::writeback::WritebackAuditRows>;
     DecisionLogFeedbackContinuation(DecisionLog / "feedback_continuation") => Raw<medulla_decision_program_types::decision::checker_feedback::ContinuationRead>;
-    DecisionLogHarnessAdoption(DecisionLog / "harness_adoption") => Raw<medulla_decision_types_decision_fixtures::decision::statistical::log::HarnessAdoptionStored>;
-    DecisionLogHarnessLessons(DecisionLog / "harness_lessons") => Raw<medulla_decision_types_decision_fixtures::decision::statistical::log::HarnessLessonsFound>;
+    DecisionLogHarnessAdoption(DecisionLog / "harness_adoption") => Raw<medulla_decision_run_types::decision::statistical::log::HarnessAdoptionStored>;
+    DecisionLogHarnessLessons(DecisionLog / "harness_lessons") => Raw<medulla_decision_run_types::decision::statistical::log::HarnessLessonsFound>;
     DecisionLogPointer(DecisionLog / "pointer") => Raw<medulla_decision_outcome_types::decision::promotion::ChampionPointer>;
     DecisionLogReview(DecisionLog / "review") => Raw<medulla_decision_outcome_types::decision::revision_list::RevisionReviewReceipt>;
     DecisionLogLifecycleRecord(DecisionLog / "lifecycle_record") => Raw<medulla_decision_policy_types::decision::statistical::lifecycle_record::LifecycleRecordStored>;
     DecisionLogLifecycleRecords(DecisionLog / "lifecycle_records") => Raw<medulla_decision_policy_types::decision::statistical::lifecycle_record::LifecycleRecordsFound>;
-    DecisionLogList(DecisionLog / "list") => Raw<medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogList>;
-    DecisionLogProvenance(DecisionLog / "provenance") => Raw<medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionProvenance>;
-    DecisionLogWhyNot(DecisionLog / "why_not") => Raw<medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionWhyNot>;
+    DecisionLogList(DecisionLog / "list") => Raw<medulla_decision_run_types::decision::statistical::log::DecisionLogList>;
+    DecisionLogProvenance(DecisionLog / "provenance") => Raw<medulla_decision_run_types::decision::statistical::log::DecisionProvenance>;
+    DecisionLogWhyNot(DecisionLog / "why_not") => Raw<medulla_decision_run_types::decision::statistical::log::DecisionWhyNot>;
     FeatureLedgerOpen(FeatureLedger / "open") => Raw<medulla_decision_statistical_types::decision::feature_match::FeatureLedgerView>;
     FeatureLedgerPlan(FeatureLedger / "plan") => Raw<medulla_decision_statistical_types::decision::feature_match::FeatureLedgerView>;
     FeatureLedgerClose(FeatureLedger / "close") => Raw<medulla_decision_statistical_types::decision::feature_match::FeatureLedgerView>;
@@ -361,10 +361,10 @@ method_results! {
     ParticipantCompleteDerivation(Participant / "complete_derivation") => Raw<medulla_decision_statistical_types::memory_events::DerivationCompleted>;
     ParticipantReadGet(ParticipantRead / "get") => Raw<medulla_work_types::participant::Participant>;
     ParticipantReadList(ParticipantRead / "list") => Raw<Vec<medulla_work_types::participant::Participant>>;
-    ParticipantReadAsk(ParticipantRead / "ask") => Raw<medulla_decision_types_decision_fixtures::participant_memory::ParticipantAnswer>;
-    ParticipantReadCard(ParticipantRead / "card") => Raw<medulla_decision_types_decision_fixtures::participant_memory::ParticipantCard>;
-    ParticipantReadStatus(ParticipantRead / "status") => Raw<Vec<medulla_decision_types_decision_fixtures::participant_memory::DerivationStatus>>;
-    ParticipantReadDeriveInput(ParticipantRead / "derive_input") => Raw<medulla_decision_types_decision_fixtures::participant_memory::DeriveInput>;
+    ParticipantReadAsk(ParticipantRead / "ask") => Raw<medulla_decision_run_types::participant_memory::ParticipantAnswer>;
+    ParticipantReadCard(ParticipantRead / "card") => Raw<medulla_decision_run_types::participant_memory::ParticipantCard>;
+    ParticipantReadStatus(ParticipantRead / "status") => Raw<Vec<medulla_decision_run_types::participant_memory::DerivationStatus>>;
+    ParticipantReadDeriveInput(ParticipantRead / "derive_input") => Raw<medulla_decision_run_types::participant_memory::DeriveInput>;
     AssistantProfilePutProfile(AssistantProfile / "put_profile") => Raw<medulla_identity_types::assistant_profile::AssistantProfile>;
     AssistantProfilePutDocumentSet(AssistantProfile / "put_document_set") => Raw<medulla_identity_types::assistant_profile::DocumentSet>;
     AssistantProfileGetProfile(AssistantProfile / "get_profile") => Raw<medulla_identity_types::assistant_profile::AssistantProfile>;

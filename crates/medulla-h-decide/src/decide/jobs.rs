@@ -13,7 +13,7 @@ pub async fn handle_decision_fit(
     state: &SharedState,
     req_id: u64,
     verified: &VerifiedRequestContext,
-    op: medulla_decision_types_decision_fixtures::decision::jobs::DecisionFitOp,
+    op: medulla_decision_run_types::decision::jobs::DecisionFitOp,
 ) -> Response {
     #[cfg(feature = "decide")]
     {
@@ -31,7 +31,7 @@ pub async fn handle_decision_eval(
     state: &SharedState,
     req_id: u64,
     verified: &VerifiedRequestContext,
-    op: medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalOp,
+    op: medulla_decision_run_types::decision::jobs::DecisionEvalOp,
 ) -> Response {
     #[cfg(feature = "decide")]
     {

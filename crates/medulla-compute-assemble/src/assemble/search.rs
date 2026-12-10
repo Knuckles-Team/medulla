@@ -9,7 +9,7 @@
 
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_agent_types::agent_library::AgentLibraryEntryDraft;
-use medulla_agent_types_agent_graph::agent_graph::AgentGraphDraft;
+use medulla_agent_graph_types::agent_graph::AgentGraphDraft;
 use medulla_decision_policy_types::solve::Certificate;
 use medulla_decision_policy_types::solve::ConstraintBody;
 use medulla_decision_policy_types::solve::ConstraintSpec;

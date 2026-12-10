@@ -110,7 +110,7 @@ fn agent_library_policy(op: &medulla_agent_types::agent_library::AgentLibraryOp)
 /// privilege from publishing one agent, and collapsing them would mean anyone
 /// who can publish an agent can also wire arbitrary agents together.
 fn agent_graph_policy(
-    op: &medulla_agent_types_agent_graph::agent_graph::AgentGraphOp,
+    op: &medulla_agent_graph_types::agent_graph::AgentGraphOp,
 ) -> MethodPolicy {
     let mutates = op.is_mutation();
     native_owner_policy(
@@ -148,7 +148,7 @@ fn agent_component_policy(
 /// Concept ids and lineage edges live in the Agent Library owner beside the
 /// components they name, so the op owns the read/write split and the grant.
 fn concept_lineage_policy(
-    op: &medulla_agent_types_agent_graph::concept_lineage::ConceptLineageOp,
+    op: &medulla_agent_graph_types::concept_lineage::ConceptLineageOp,
 ) -> MethodPolicy {
     native_owner_policy(
         op.is_mutation(),

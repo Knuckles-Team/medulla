@@ -323,7 +323,7 @@ macro_rules! __eg_method_chunk_0 {
     /// owner (RF-ADR-008). `AgentLibrary` records what one agent IS; this
     /// records how several of them are composed to do a task.
     AgentGraph {
-        op: medulla_agent_types_agent_graph::agent_graph::AgentGraphOp,
+        op: medulla_agent_graph_types::agent_graph::AgentGraphOp,
     },
 
     /// Publish, retire, inspect, or SEARCH one durable agent component --
@@ -379,7 +379,7 @@ macro_rules! __eg_method_chunk_0 {
         /// Boxed: a pinned delegation request carries the whole Agent Library
         /// entry reference and would otherwise set the size of EVERY `Method`.
         /// `Box` is transparent to serde, so the wire form is unchanged.
-        request: Box<medulla_agent_types_agent_graph::delegation::KgDelegateRequest>,
+        request: Box<medulla_agent_graph_types::delegation::KgDelegateRequest>,
     },
 
     /// Bounded all-or-nothing WorkItem admission batch.

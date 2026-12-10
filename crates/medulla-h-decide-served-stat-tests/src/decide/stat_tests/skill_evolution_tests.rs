@@ -125,7 +125,7 @@ async fn decide_routes_skill_evolution() {
     publish_skill(&h, TENANT, "skill-b", &["cap-1", "cap-2", "cap-3", "cap-4"]);
     publish_skill(&h, TENANT, "skill-c", &["cap-1", "cap-2", "cap-3"]);
     publish_skill(&h, OTHER_TENANT, "skill-x", &["cap-1", "cap-2", "cap-3"]);
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::graph_with(
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::graph_with(
         &h,
         VECTORS,
         "m1",
@@ -274,7 +274,7 @@ async fn candidate_cites_traces_and_library_rows() {
             None,
         )
         .unwrap();
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::graph_with(
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::graph_with(
         &h,
         VECTORS,
         "m1",
@@ -357,7 +357,7 @@ async fn candidates_are_proposals_only() {
     publish_skill(&h, TENANT, "skill-b", &["cap-1", "cap-2", "cap-3", "cap-4"]);
     publish_acting_skill(&h, TENANT, "skill-w", &["cap-1", "cap-2", "cap-3"]);
     publish_skill(&h, OTHER_TENANT, "skill-x", &["cap-1", "cap-2", "cap-3"]);
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::graph_with(
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::graph_with(
         &h,
         VECTORS,
         "m1",
@@ -464,10 +464,10 @@ fn skill_draft(
 async fn rollout_and_spec_refusals() {
     use medulla_decision_policy_types::decision::skill_evolution::Rollout;
     use medulla_decision_stats::decision::promotion::rollout_set_digest;
-    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningWrite;
+    use medulla_decision_run_types::decision::statistical::retrieval::LearningWrite;
     use medulla_h_decide_base::decide::stat_promotion::rollouts_key;
     use medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::rollout_set;
-    use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
+    use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
 
     let h = Harness::new().await;
     let record = |set: RolloutSet| {
@@ -596,12 +596,12 @@ async fn spec_proposal_start_before_approval_refuses() {
 #[tokio::test]
 async fn rollout_evidence_reads_back_field_for_field() {
     use medulla_decision_stats::decision::promotion::rollout_set_digest;
-    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+    use medulla_decision_run_types::decision::statistical::retrieval::{
         LearningRecorded, LearningWrite,
     };
     use medulla_h_decide_base::decide::stat_promotion::rollouts_key;
     use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
-    use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
+    use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
     use medulla_persistence_records::decision_jobs::decode_artifact;
     use {
         medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit,
@@ -695,11 +695,11 @@ async fn rollout_evidence_reads_back_field_for_field() {
 async fn served_skill_evolution_journey() {
     use medulla_decision_policy_types::decision::held_out::RevisionSubject;
     use medulla_decision_stats::decision::promotion::rollout_set_digest;
-    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+    use medulla_decision_run_types::decision::statistical::retrieval::{
         LearningRecorded, LearningWrite, PointerMovement, PointerRef,
     };
     use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
-    use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
+    use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
     use {
         medulla_decision_policy_types::decision::skill_evolution::Rollout,
         medulla_decision_policy_types::decision::skill_evolution::ROLLOUT_SET_SCHEMA_VERSION,
@@ -709,8 +709,8 @@ async fn served_skill_evolution_journey() {
         medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request,
     };
     use {
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate,
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::pointer_state,
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::activate,
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::pointer_state,
     };
 
     const PAIRS: u64 = 200;

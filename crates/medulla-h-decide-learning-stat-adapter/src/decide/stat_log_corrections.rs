@@ -3,8 +3,8 @@
 use medulla_h_decide_base::decide::SharedState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
-    medulla_decision_types_decision_fixtures::decision::statistical::log::CorrectionLabel,
-    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp,
+    medulla_decision_run_types::decision::statistical::log::CorrectionLabel,
+    medulla_decision_run_types::decision::statistical::log::DecisionLogOp,
 };
 
 /// The independent correction outcomes an aggregate request asks to join (MEDULLA-DECISION-ENGINE-R059):

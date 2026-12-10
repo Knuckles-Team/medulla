@@ -8,7 +8,7 @@
 
 use super::*;
 use medulla_decision_statistical_types::claims::ObserverRef;
-use medulla_decision_types_decision_fixtures::participant_memory::ParticipantCard;
+use medulla_decision_run_types::participant_memory::ParticipantCard;
 use medulla_isolation::profile_access::read_stored;
 use medulla_work_types::participant::ParticipantId;
 use {

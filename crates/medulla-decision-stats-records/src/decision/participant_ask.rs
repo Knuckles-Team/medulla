@@ -5,7 +5,7 @@
 //! is one claim's statement and carries that claim's id and the turn ids of its evidence. No model
 //! is asked.
 
-use medulla_decision_types_decision_fixtures::participant_memory::Citation;
+use medulla_decision_run_types::participant_memory::Citation;
 
 /// The shortest word that counts when matching.
 const MIN_WORD_CHARS: usize = 3;

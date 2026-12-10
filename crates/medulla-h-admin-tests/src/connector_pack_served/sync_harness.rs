@@ -17,7 +17,7 @@ use medulla_catalog_types::foreign_read::{
     ForeignReadCompleteResult, ForeignReadExecutionRef, ForeignReadLimits, ForeignReadOpenRequest,
     ForeignReadOpenResult, ForeignReadRow, FOREIGN_READ_SCHEMA_VERSION,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
 use medulla_graph_schema_sources::{GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin};
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{GraphType, Response};

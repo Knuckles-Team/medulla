@@ -62,18 +62,18 @@ use {
 use {
     medulla_decision_statistical_types::decision::QuantScaleTag,
     medulla_decision_types::decision::record::CandidateSourceRecord,
-    medulla_decision_types_decision_fixtures::decision::jobs::RecordWindow,
+    medulla_decision_run_types::decision::jobs::RecordWindow,
 };
 use {
-    medulla_decision_types_decision_fixtures::decision::statistical::log::CorrectionLabel,
-    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry,
-    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp,
-    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionOutcomeEvaluation,
-    medulla_decision_types_decision_fixtures::decision::statistical::log::OutcomeAggregate,
-    medulla_decision_types_decision_fixtures::decision::statistical::log::OutcomeAggregateRequest,
-    medulla_decision_types_decision_fixtures::decision::statistical::log::RecordVisibility,
-    medulla_decision_types_decision_fixtures::decision::statistical::log::StoredEvaluation,
-    medulla_decision_types_decision_fixtures::decision::statistical::log::DECISION_LOG_SCHEMA_VERSION,
+    medulla_decision_run_types::decision::statistical::log::CorrectionLabel,
+    medulla_decision_run_types::decision::statistical::log::DecisionLogEntry,
+    medulla_decision_run_types::decision::statistical::log::DecisionLogOp,
+    medulla_decision_run_types::decision::statistical::log::DecisionOutcomeEvaluation,
+    medulla_decision_run_types::decision::statistical::log::OutcomeAggregate,
+    medulla_decision_run_types::decision::statistical::log::OutcomeAggregateRequest,
+    medulla_decision_run_types::decision::statistical::log::RecordVisibility,
+    medulla_decision_run_types::decision::statistical::log::StoredEvaluation,
+    medulla_decision_run_types::decision::statistical::log::DECISION_LOG_SCHEMA_VERSION,
 };
 
 pub fn executed_option(outcome: &StatisticalOutcome) -> Option<&str> {

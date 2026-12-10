@@ -585,7 +585,7 @@ fn harness_boundary_envelope(
     core: &Arc<medulla_graph_core::graph::GraphCore>,
 ) -> Result<(), String> {
     let mut state =
-        medulla_h_graph_gateway_graph_ops::harness_admission::HarnessBoundaryState::default();
+        medulla_h_graph_ops::harness_admission::HarnessBoundaryState::default();
     state.check_envelope(envelope, core)
 }
 
@@ -1098,7 +1098,7 @@ async fn apply_change_envelope_batch(
     // so a supersession may name a version written by an earlier envelope of
     // the same write.
     let mut harness =
-        medulla_h_graph_gateway_graph_ops::harness_admission::HarnessBoundaryState::default();
+        medulla_h_graph_ops::harness_admission::HarnessBoundaryState::default();
     for (index, envelope) in envelopes.iter().enumerate() {
         if let Err(error) = harness.check_envelope(envelope, &core) {
             // The check error already carries its declared refusal code

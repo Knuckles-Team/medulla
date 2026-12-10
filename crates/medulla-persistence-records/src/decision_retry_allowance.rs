@@ -15,7 +15,7 @@
 //! transaction through [`issue_in_table`]; the decision record's admitted writes issue
 //! and take it through the same transition function.
 
-use medulla_agent_types_agent_graph::agent_topology::capacity_commit::RetryAllowance;
+use medulla_agent_graph_types::agent_topology::capacity_commit::RetryAllowance;
 use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };

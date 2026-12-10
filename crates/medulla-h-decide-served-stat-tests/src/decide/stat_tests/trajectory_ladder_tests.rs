@@ -8,7 +8,7 @@ use medulla_decision_types::decision::record::ResolutionKind;
 use medulla_decision_types::decision::statistical::head::{
     DecisionHeadBody, FeatureStandardisation, FittedRegime, HeadKind, DECISION_HEAD_SCHEMA_VERSION,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+use medulla_decision_run_types::decision::statistical::log::{
     DecisionLogEntry, EntryInputs, RecordVisibility, DECISION_LOG_SCHEMA_VERSION,
 };
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
@@ -189,7 +189,7 @@ fn width_head(h: &Harness) -> ComponentDependency {
         synthetic: false,
         scorer: None,
     };
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::resolve_entity_tests::publish_head_behind_receipt(
+    medulla_h_decide_execution_answer_tests::decide::stat_tests::resolve_entity_tests::publish_head_behind_receipt(
         h,
         "head-ladder",
         "ladder head",
@@ -203,7 +203,7 @@ async fn write_verdict(h: &Harness, verdict: PairedVerdict) -> Result<RunRecordS
         record: RunRecord::PairedVerdict { verdict },
     };
     decode(
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
             h, "ladderer", op,
         )
         .await,
@@ -404,9 +404,9 @@ fn verdict_fit(
     pin: &ComponentDependency,
     key: &str,
     gold_set_digest: String,
-) -> medulla_decision_types_decision_fixtures::decision::jobs::DecisionFitRequest {
-    use medulla_decision_types_decision_fixtures::decision::jobs::{DatasetSource, LabelRegime};
-    medulla_decision_types_decision_fixtures::decision::jobs::DecisionFitRequest {
+) -> medulla_decision_run_types::decision::jobs::DecisionFitRequest {
+    use medulla_decision_run_types::decision::jobs::{DatasetSource, LabelRegime};
+    medulla_decision_run_types::decision::jobs::DecisionFitRequest {
         tenant_id: TENANT.to_string(),
         idempotency_key: key.to_string(),
         head_kind: HeadKind::ListwiseLogistic,
@@ -425,13 +425,13 @@ fn verdict_fit(
 
 async fn submit(
     h: &Harness,
-    request: medulla_decision_types_decision_fixtures::decision::jobs::DecisionFitRequest,
+    request: medulla_decision_run_types::decision::jobs::DecisionFitRequest,
 ) -> medulla_protocol_types_result_contract::support_04::Response {
     medulla_h_decide::decide::jobs::handle_decision_fit(
         &h.state,
         7,
         &verified(),
-        medulla_decision_types_decision_fixtures::decision::jobs::DecisionFitOp::Submit {
+        medulla_decision_run_types::decision::jobs::DecisionFitOp::Submit {
             request: Box::new(request),
         },
     )
@@ -441,7 +441,7 @@ async fn submit(
 // spec: MEDULLA-DECISION-ENGINE-R134.12.1
 #[tokio::test]
 async fn fit_reads_stored_verdicts_as_the_ladder_dataset() {
-    use medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobRecord;
+    use medulla_decision_run_types::decision::jobs::DecisionJobRecord;
     let h = Harness::new().await;
     let (pin, schema_digest) = ladder_schema(&h);
 
@@ -516,7 +516,7 @@ async fn fit_reads_stored_verdicts_as_the_ladder_dataset() {
     let digest = medulla_h_decide_learning::decide::stat_jobs::dataset_digest(&dataset).unwrap();
     let job: DecisionJobRecord =
         decode(submit(&h, verdict_fit(&pin, "fit-verdicts", digest.clone())).await).unwrap();
-    let medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobOutput::Fit {
+    let medulla_decision_run_types::decision::jobs::DecisionJobOutput::Fit {
         draft,
         ..
     } = succeeded(&job)
@@ -562,7 +562,7 @@ async fn fit_reads_stored_verdicts_as_the_ladder_dataset() {
     let digest = medulla_h_decide_learning::decide::stat_jobs::dataset_digest(&grown).unwrap();
     let job: DecisionJobRecord =
         decode(submit(&h, verdict_fit(&pin, "fit-verdicts-grown", digest)).await).unwrap();
-    let medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobOutput::Fit {
+    let medulla_decision_run_types::decision::jobs::DecisionJobOutput::Fit {
         draft,
         ..
     } = succeeded(&job)

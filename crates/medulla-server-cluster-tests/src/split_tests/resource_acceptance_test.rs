@@ -828,14 +828,14 @@ fn delegation_method(entry: &medulla_agent_types::agent_library::AgentLibraryEnt
             .to_string()
     };
     Method::KgDelegate {
-        request: Box::new(medulla_agent_types_agent_graph::delegation::KgDelegateRequest {
-            schema_version: medulla_agent_types_agent_graph::delegation::KgDelegateSchemaVersion::V2,
+        request: Box::new(medulla_agent_graph_types::delegation::KgDelegateRequest {
+            schema_version: medulla_agent_graph_types::delegation::KgDelegateSchemaVersion::V2,
             context,
             delegation_id: "rmdd27-delegation".to_string(),
             run_id: "rmdd27-run".to_string(),
             trace_id: "rmdd27-trace".to_string(),
-            target: medulla_agent_types_agent_graph::delegation::DelegationTarget::Agent {
-                entry: medulla_agent_types_agent_graph::delegation::AgentLibraryEntryRef::from_entry(entry),
+            target: medulla_agent_graph_types::delegation::DelegationTarget::Agent {
+                entry: medulla_agent_graph_types::delegation::AgentLibraryEntryRef::from_entry(entry),
             },
             input_ref: "cas:rmdd27-delegate-input".to_string(),
             command_digest: IMMUTABLE_DIGEST.to_string(),
@@ -871,7 +871,7 @@ fn replayable_delegation_method(
 #[cfg(feature = "redb")]
 fn decode_delegation_result(
     response: medulla_protocol_types_result_contract::support_04::Response,
-) -> medulla_agent_types_agent_graph::delegation::KgDelegateResult {
+) -> medulla_agent_graph_types::delegation::KgDelegateResult {
     assert!(response.error.is_none(), "delegation failed: {response:?}");
     let payload = response.result.expect("delegation result");
     let bytes = match payload {
@@ -990,11 +990,11 @@ fn restart_delegate_method(
     let raw_digest = |seed: char| seed.to_string().repeat(64);
     let now_ms = unix_ms();
     let agent_entry =
-        medulla_agent_types_agent_graph::delegation::AgentLibraryEntryRef::from_entry(entry);
+        medulla_agent_graph_types::delegation::AgentLibraryEntryRef::from_entry(entry);
     let unprefixed = |digest: &str| digest.strip_prefix("sha256:").unwrap().to_string();
     Method::KgDelegate {
-        request: Box::new(medulla_agent_types_agent_graph::delegation::KgDelegateRequest {
-            schema_version: medulla_agent_types_agent_graph::delegation::KgDelegateSchemaVersion::V2,
+        request: Box::new(medulla_agent_graph_types::delegation::KgDelegateRequest {
+            schema_version: medulla_agent_graph_types::delegation::KgDelegateSchemaVersion::V2,
             context: medulla_result_types::epistemic_operations::RequestContext {
                 schema_version: medulla_result_types::epistemic_operations::RequestContextSchemaVersion::V2,
                 request_id: "rmdd27-restart-delegate-request".to_string(),
@@ -1015,7 +1015,7 @@ fn restart_delegate_method(
             delegation_id: "rmdd27-restart-delegation".to_string(),
             run_id: "rmdd27-restart-run".to_string(),
             trace_id: "rmdd27-restart-trace".to_string(),
-            target: medulla_agent_types_agent_graph::delegation::DelegationTarget::Agent { entry: agent_entry },
+            target: medulla_agent_graph_types::delegation::DelegationTarget::Agent { entry: agent_entry },
             input_ref: "cas:rmdd27-restart-input".to_string(),
             command_digest: raw_digest('2'),
             capability_digest: unprefixed(&entry.tool_surface_digest()),
@@ -1041,8 +1041,8 @@ fn missing_authority_delegate_method() -> Method {
     let prefixed_digest = |seed: char| format!("sha256:{}", raw_digest(seed));
     let now_ms = unix_ms();
     Method::KgDelegate {
-        request: Box::new(medulla_agent_types_agent_graph::delegation::KgDelegateRequest {
-            schema_version: medulla_agent_types_agent_graph::delegation::KgDelegateSchemaVersion::V2,
+        request: Box::new(medulla_agent_graph_types::delegation::KgDelegateRequest {
+            schema_version: medulla_agent_graph_types::delegation::KgDelegateSchemaVersion::V2,
             context: medulla_result_types::epistemic_operations::RequestContext {
                 schema_version: medulla_result_types::epistemic_operations::RequestContextSchemaVersion::V2,
                 request_id: "rmdd27-missing-authority-request".to_string(),
@@ -1063,8 +1063,8 @@ fn missing_authority_delegate_method() -> Method {
             delegation_id: "rmdd27-missing-authority-delegation".to_string(),
             run_id: "rmdd27-missing-authority-run".to_string(),
             trace_id: "rmdd27-missing-authority-trace".to_string(),
-            target: medulla_agent_types_agent_graph::delegation::DelegationTarget::Agent {
-                entry: medulla_agent_types_agent_graph::delegation::AgentLibraryEntryRef {
+            target: medulla_agent_graph_types::delegation::DelegationTarget::Agent {
+                entry: medulla_agent_graph_types::delegation::AgentLibraryEntryRef {
                     tenant_id: TENANT.to_string(),
                     agent_id: "rmdd27-selected-agent".to_string(),
                     entry_revision: 1,
@@ -2479,7 +2479,7 @@ async fn kg_delegate_public_dispatch_replicates_and_replays_after_failover_scena
     );
     assert_eq!(
         accepted.decision,
-        medulla_agent_types_agent_graph::delegation::KgDelegateDecision::Accepted
+        medulla_agent_graph_types::delegation::KgDelegateDecision::Accepted
     );
     assert_eq!(accepted.work_item_id, DELEGATE_WORK_ITEM);
 
@@ -2501,7 +2501,7 @@ async fn kg_delegate_public_dispatch_replicates_and_replays_after_failover_scena
     );
     assert_eq!(
         native_replay.decision,
-        medulla_agent_types_agent_graph::delegation::KgDelegateDecision::Replayed
+        medulla_agent_graph_types::delegation::KgDelegateDecision::Replayed
     );
     let nonce_replay = dispatch_bounded(&state_for(&cluster, leader), same_envelope).await;
     let refusal = nonce_replay
@@ -2618,7 +2618,7 @@ async fn kg_delegate_public_dispatch_replicates_and_replays_after_failover_scena
     );
     assert_eq!(
         replayed.decision,
-        medulla_agent_types_agent_graph::delegation::KgDelegateDecision::Replayed
+        medulla_agent_graph_types::delegation::KgDelegateDecision::Replayed
     );
     assert_eq!(replayed.work_item_id, accepted.work_item_id);
     assert_eq!(replayed.outbox_id, accepted.outbox_id);
@@ -2661,7 +2661,7 @@ async fn kg_delegate_public_dispatch_replicates_and_replays_after_failover_scena
     );
     assert_eq!(
         reopened.decision,
-        medulla_agent_types_agent_graph::delegation::KgDelegateDecision::Replayed
+        medulla_agent_graph_types::delegation::KgDelegateDecision::Replayed
     );
     assert_eq!(reopened.work_item_id, accepted.work_item_id);
     assert_eq!(reopened.outbox_id, accepted.outbox_id);
@@ -2787,17 +2787,17 @@ async fn kg_delegate_public_dispatch_first_request_after_restart_scenario() {
         .await
         .expect("restarted single-node cluster elects a leader");
     let response = dispatch_method(&cluster, leader, 1, restart_delegate_method(&entry)).await;
-    let result: medulla_agent_types_agent_graph::delegation::KgDelegateResult =
+    let result: medulla_agent_graph_types::delegation::KgDelegateResult =
         decode_raw(response, "KgDelegate after restart");
     assert_eq!(
         result.decision,
-        medulla_agent_types_agent_graph::delegation::KgDelegateDecision::Accepted,
+        medulla_agent_graph_types::delegation::KgDelegateDecision::Accepted,
         "first post-restart delegation must commit through native admission"
     );
     assert_eq!(
         result.target,
-        medulla_agent_types_agent_graph::delegation::DelegationTarget::Agent {
-            entry: medulla_agent_types_agent_graph::delegation::AgentLibraryEntryRef::from_entry(
+        medulla_agent_graph_types::delegation::DelegationTarget::Agent {
+            entry: medulla_agent_graph_types::delegation::AgentLibraryEntryRef::from_entry(
                 &entry
             ),
         }

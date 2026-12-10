@@ -11,7 +11,7 @@ fn bounded<T, const N: usize>(values: Vec<T>) -> BoundedVec<T, N> {
 }
 
 fn candidate(component_id: &str, classification: &[&str]) -> CandidateFacts {
-    medulla_decision_types_decision_fixtures::decision_fixtures::decision::published_candidate(
+    medulla_decision_run_types::decision_fixtures::decision::published_candidate(
         component_id,
         AgentComponentKind::Tool,
         ONTOLOGY,

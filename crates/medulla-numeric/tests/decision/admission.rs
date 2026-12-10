@@ -12,7 +12,7 @@ use {
 };
 use {
     medulla_decision_statistical_types::decision::TraceFidelityLevel,
-    medulla_decision_types_decision_fixtures::decision::jobs::RecordWindow,
+    medulla_decision_run_types::decision::jobs::RecordWindow,
 };
 use {
     medulla_decision_stats_records::decision::admission::admit,

@@ -17,8 +17,8 @@
 
 use std::collections::BTreeSet;
 
-use medulla_agent_types_agent_graph::agent_topology::SchemaAuthority;
-use medulla_agent_types_agent_graph::agent_topology::TopologyAdmission;
+use medulla_agent_graph_types::agent_topology::SchemaAuthority;
+use medulla_agent_graph_types::agent_topology::TopologyAdmission;
 use medulla_types_contract::contract::BoundedVec;
 
 /// The engine's admissibility role.

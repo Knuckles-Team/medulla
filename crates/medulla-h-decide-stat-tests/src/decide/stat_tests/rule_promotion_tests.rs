@@ -9,7 +9,7 @@ use medulla_agent_types::agent_guardrail::RuleInvariant;
 #[cfg(test)]
 use medulla_agent_types::agent_guardrail::RulePromotionVerdict;
 #[cfg(test)]
-use medulla_decision_types_decision_fixtures::decision::statistical::log::RulePromotionResult;
+use medulla_decision_run_types::decision::statistical::log::RulePromotionResult;
 use medulla_persistence_catalog_ledgers::guardrail_rule::GuardrailRuleExt;
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_persistence_records::agent_fixtures::mutation_context;
@@ -58,8 +58,8 @@ pub fn publish_invariant(h: &Harness, tenant: &str, invariant: &RuleInvariant) {
 /// and return their ids.
 #[cfg(test)]
 async fn resolutions(h: &Harness, human: usize, model: usize) -> Vec<String> {
-    use medulla_decision_types_decision_fixtures::decision::statistical::log::AbstentionResolver;
-    use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::consumer_tests::{
+    use medulla_decision_run_types::decision::statistical::log::AbstentionResolver;
+    use medulla_h_decide_execution_answer_tests::decide::stat_tests::consumer_tests::{
         logged_abstention, resolution, resolve,
     };
     let record_id = logged_abstention(h).await.record_id;
@@ -104,7 +104,7 @@ async fn promote(
     ids: &[String],
 ) -> Result<RulePromotionResult, String> {
     decode(
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
             h,
             "decider",
             promote_op(rule_id, ids),
@@ -180,7 +180,7 @@ async fn attach_point_reads_published_invariants() {
         resolution_ids: BoundedVec::default(),
     };
     assert!(decode::<RulePromotionResult>(
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
             &h, "decider", empty
         )
         .await
@@ -356,7 +356,7 @@ async fn rule_op(
     op: DecisionLogOp,
 ) -> Result<medulla_agent_types::agent_guardrail::RuleVersion, String> {
     decode(
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
             h, who, op,
         )
         .await,

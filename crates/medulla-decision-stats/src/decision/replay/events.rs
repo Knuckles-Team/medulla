@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_types_decision_fixtures::decision::replay::ReplayEvent;
+use medulla_decision_run_types::decision::replay::ReplayEvent;
 use {
     medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
     medulla_decision_program_types::decision::statistical::body::content_digest_of,

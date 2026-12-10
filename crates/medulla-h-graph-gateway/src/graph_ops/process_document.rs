@@ -31,8 +31,8 @@ use medulla_core_exchange::process_exchange::dmn_read::parse_dmn;
 use medulla_core_exchange::process_exchange::dmn_write::write_dmn;
 use medulla_core_exchange::process_exchange::workflow_bpmn::workflow_to_bpmn;
 use medulla_core_exchange::process_exchange::xml_tree::XmlLimits;
-use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
-use medulla_h_graph_gateway_graph_ops::graph_ops::process_compile::{
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::process_compile::{
     batch, commit_version, refuse, stored_workflow, Admitted,
 };
 use medulla_protocol_types_result_contract::result_contract::coordination::{

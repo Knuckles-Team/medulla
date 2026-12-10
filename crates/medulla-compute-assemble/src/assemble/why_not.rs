@@ -9,7 +9,7 @@
 //! the record's `eliminated` list.
 
 use medulla_agent_types::agent_component::AgentComponentKind;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+use medulla_decision_run_types::decision::statistical::log::{
     OptionExplanation, WhyNotReason, WhyNotVerdict,
 };
 use {

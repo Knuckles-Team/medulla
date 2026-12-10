@@ -972,8 +972,8 @@ mod tests {
         ("CatalogRemove", "prepared/committed admin MutationBatch saga around the durable tenant catalog"),
         ("RebalanceExecute", "prepared/committed admin MutationBatch saga around cluster-wide rebalance"),
         ("Restore", "prepared/committed admin MutationBatch saga around online restore/PITR"),
-        ("RaftAddLearner", "leader-only openraft add_learner via medulla_h_admin_agent_library::raft_admin::try_handle against MultiRaft directly -- no GraphCore/graph_name in scope, cluster-wide like Reshard/CatalogAssign above"),
-        ("RaftChangeMembership", "leader-only openraft change_membership via medulla_h_admin_agent_library::raft_admin::try_handle against MultiRaft directly -- no GraphCore/graph_name in scope, cluster-wide like Reshard/CatalogAssign above"),
+        ("RaftAddLearner", "leader-only openraft add_learner via medulla_h_admin_content::raft_admin::try_handle against MultiRaft directly -- no GraphCore/graph_name in scope, cluster-wide like Reshard/CatalogAssign above"),
+        ("RaftChangeMembership", "leader-only openraft change_membership via medulla_h_admin_content::raft_admin::try_handle against MultiRaft directly -- no GraphCore/graph_name in scope, cluster-wide like Reshard/CatalogAssign above"),
         // W2.5 fleet server registry: self-translates into `Method::AddNode` against
         // `__commons__` from its own top-level dispatch.rs arm (see the
         // `Method::RegisterServer` match), exactly like `ApplyMultisigMutation` above
@@ -1325,7 +1325,7 @@ mod tests {
     fn pack_and_agent_layer_write_methods_are_the_local_only_five() {
         // Only the mutating ops are LocalOnly: the capability policy is
         // runtime-conditional, so Status/Current reads classify ReadOnly.
-        let ctx = medulla_agent_types_agent_graph::agent_fixtures::agent_library::mutation_context;
+        let ctx = medulla_agent_graph_types::agent_fixtures::agent_library::mutation_context;
         let methods: [(&str, Method); 5] = [
             (
                 "ConnectorPack",
@@ -1352,8 +1352,8 @@ mod tests {
             (
                 "AgentGraph",
                 Method::AgentGraph {
-                    op: medulla_agent_types_agent_graph::agent_graph::AgentGraphOp::Retire {
-                        request: medulla_agent_types_agent_graph::agent_graph::AgentGraphRetireRequest {
+                    op: medulla_agent_graph_types::agent_graph::AgentGraphOp::Retire {
+                        request: medulla_agent_graph_types::agent_graph::AgentGraphRetireRequest {
                             context: ctx(),
                             graph_id: "graph-a".to_string(),
                         },

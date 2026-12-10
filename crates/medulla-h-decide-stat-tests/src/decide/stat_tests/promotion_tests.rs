@@ -48,29 +48,29 @@ use medulla_decision_types::decision::statistical::CalibrationMethod;
 use medulla_decision_types::decision::statistical::CalibrationStatement;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
 #[cfg(test)]
-use medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt;
+use medulla_decision_run_types::decision::jobs::DecisionEvalReceipt;
 #[cfg(test)]
-use medulla_decision_types_decision_fixtures::decision::jobs::FullLabelMetrics;
+use medulla_decision_run_types::decision::jobs::FullLabelMetrics;
 #[cfg(test)]
-use medulla_decision_types_decision_fixtures::decision::jobs::LabelExclusions;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+use medulla_decision_run_types::decision::jobs::LabelExclusions;
+use medulla_decision_run_types::decision::statistical::log::{
     DecisionLogCommitted, DecisionLogOp,
 };
 #[cfg(test)]
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningRecorded;
+use medulla_decision_run_types::decision::statistical::retrieval::LearningRecorded;
 #[cfg(test)]
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningWrite;
+use medulla_decision_run_types::decision::statistical::retrieval::LearningWrite;
 #[cfg(test)]
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerRef;
+use medulla_decision_run_types::decision::statistical::retrieval::PointerRef;
 #[cfg(test)]
 use medulla_graph_core::graph::GraphView;
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::kernel_request;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::kernel_request;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::activate;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::pointer_state;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::pointer_state;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
 #[cfg(test)]
 use medulla_persistence_records::decision_jobs::encode_artifact;
 #[cfg(test)]
@@ -534,7 +534,7 @@ async fn paired_rollouts_promote_a_skill_revision() {
 // spec: MEDULLA-DECISION-ENGINE-R805.4
 #[tokio::test]
 async fn promotion_refusals() {
-    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerMovement;
+    use medulla_decision_run_types::decision::statistical::retrieval::PointerMovement;
     let h = Harness::new().await;
     let pins = pins(&h, TENANT);
     let champion = PointerRef::Champion { subject: subject() };
@@ -617,7 +617,7 @@ async fn promotion_refusals() {
 // spec: MEDULLA-DECISION-ENGINE-R805.3
 #[tokio::test]
 async fn promote_then_roll_back_every_subject_kind() {
-    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerMovement;
+    use medulla_decision_run_types::decision::statistical::retrieval::PointerMovement;
     let h = Harness::new().await;
     let pins = pins(&h, TENANT);
     let subjects = [
@@ -709,7 +709,7 @@ async fn promote_then_roll_back_every_subject_kind() {
 // spec: MEDULLA-DECISION-ENGINE-R805.5
 #[tokio::test]
 async fn pointer_history_replays() {
-    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerMovement;
+    use medulla_decision_run_types::decision::statistical::retrieval::PointerMovement;
     use medulla_h_decide_base::decide::stat_pointer::pointer_events;
     use medulla_persistence_records::decision_jobs::read_pointer;
     use {
@@ -847,7 +847,7 @@ async fn harness_component_current_is_the_champion() {
     use medulla_decision_outcome_types::decision::promotion::RevisionStage;
     use medulla_decision_outcome_types::decision::revision_list::RevisionRow;
     use medulla_decision_policy_types::decision::statistical::retrieval_pointer::PointerTransition;
-    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerMovement;
+    use medulla_decision_run_types::decision::statistical::retrieval::PointerMovement;
     use medulla_work_types_orchestration::orchestration::{
         register_version, HarnessComponentKind, HarnessComponentVersion,
     };
@@ -996,7 +996,7 @@ const BUNDLE_GRAPH: &str = "bundle-evidence";
 /// reads it through its `graph` param and the commit replays over the same graph.
 #[cfg(test)]
 async fn serve_bundle_graph(h: &Harness) {
-    use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::{seed_served_graph, BASELINE};
+    use medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::{seed_served_graph, BASELINE};
     seed_served_graph(h, BUNDLE_GRAPH, &[], &[], &[(BASELINE, 0.5, "human")]).await;
 }
 
@@ -1017,7 +1017,7 @@ fn naming_bundle_graph(mut request: DecideRequest) -> DecideRequest {
 /// graph that scores the baseline)`.
 #[cfg(test)]
 fn seed_harness_bundle(h: &Harness) -> (RevisionSubject, Vec<String>, GraphView) {
-    use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::{graph_view, BASELINE};
+    use medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::{graph_view, BASELINE};
     use medulla_decision_outcome_types::decision::promotion::RevisionStage;
     use medulla_decision_outcome_types::decision::revision_list::RevisionRow;
     use medulla_work_types_orchestration::orchestration::improvement::{AdoptedHarness, HarnessContrast};
@@ -1092,8 +1092,8 @@ fn seed_harness_bundle(h: &Harness) -> (RevisionSubject, Vec<String>, GraphView)
 // spec: MEDULLA-DECISION-ENGINE-R805.12
 #[tokio::test]
 async fn harness_definitions_promote_and_roll_back() {
-    use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::{decide_contrast, graph_view, BASELINE};
-    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerMovement;
+    use medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::{decide_contrast, graph_view, BASELINE};
+    use medulla_decision_run_types::decision::statistical::retrieval::PointerMovement;
 
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
@@ -1343,8 +1343,8 @@ async fn pointer_read_returns_champion_and_refuses_unknown_key() {
 #[tokio::test]
 async fn served_promotion_journey() {
     use medulla_decision_outcome_types::decision::promotion::ChampionPointer;
-    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerMovement;
-    use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::decide_contrast;
+    use medulla_decision_run_types::decision::statistical::retrieval::PointerMovement;
+    use medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::decide_contrast;
 
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
@@ -1503,7 +1503,7 @@ async fn served_promotion_journey() {
     #[cfg(feature = "query")]
     {
         let rows =
-            medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::sql(
+            medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::sql(
                 &h,
                 "decider",
                 "SELECT pointer_key, transition FROM decision_pointers ORDER BY seq",

@@ -6,7 +6,7 @@ use medulla_agent_types::agent_component::{
     AgentComponentKind, AgentComponentPublishRequest, ComponentDependency,
 };
 use medulla_decision_stats::decision::replay::cursor_of;
-use medulla_decision_types_decision_fixtures::decision::replay::{
+use medulla_decision_run_types::decision::replay::{
     AllocationRule, EvalMode, EvaluationRun, RefitSpec, ReplayEnvironment, ReplayEvent, ReplaySpec,
     SharedCap, TrialLog, WalkForward,
 };

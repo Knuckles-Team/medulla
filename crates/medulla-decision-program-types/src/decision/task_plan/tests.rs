@@ -1104,7 +1104,7 @@ fn independence_is_the_empty_dependency_closure() {
     // The concurrency ceiling caps the count; the topology question gets the count.
     assert_eq!(proposal.max_concurrency, MAX_CONCURRENCY);
     let requirements = topology_requirements(
-        medulla_agent_types_agent_graph::agent_fixtures::topology::requirements(1),
+        medulla_agent_graph_types::agent_fixtures::topology::requirements(1),
         &proposal,
     );
     assert_eq!(requirements.subtasks, 12);

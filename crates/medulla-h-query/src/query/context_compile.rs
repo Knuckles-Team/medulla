@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::retrieval_round::{reranker_binding, RerankerBinding};
 use super::*;
-use medulla_decision_types_decision_fixtures::decision::context_bundle::{
+use medulla_decision_run_types::decision::context_bundle::{
     BundleKey, Citation, ContextBundle, ContextBundleRequest, ContextMode, DroppedReason,
     DroppedRecord, ExcludedItem, ExclusionReason, ProofEdge, MAX_TOP_N,
 };
@@ -552,7 +552,7 @@ async fn champion_rerank_curve(ctx: &QueryHandlerCtx<'_>) -> Option<RerankCurve>
         }
     };
     let scale = f64::from(
-        medulla_decision_types_decision_fixtures::decision::statistical::retrieval_calibration::PPM,
+        medulla_decision_run_types::decision::statistical::retrieval_calibration::PPM,
     );
     let knots = fitted
         .curve

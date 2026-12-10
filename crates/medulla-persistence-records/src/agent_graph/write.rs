@@ -43,7 +43,7 @@ impl AgentLibraryStore {
         let (expected_revision, owner) = revision_scope(self, &request.context, GraphLayer::NOUN)?;
         let txn = self.mutations.open_write(&owner)?;
         let draft_digest =
-            medulla_agent_types_agent_graph::agent_graph::draft_definition_digest(&request.graph);
+            medulla_agent_graph_types::agent_graph::draft_definition_digest(&request.graph);
         write_revision::<GraphLayer>(
             self,
             txn,

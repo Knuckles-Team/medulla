@@ -161,7 +161,7 @@ pub fn install_state_seams(state: &ServerState) {
     ))]
     let _ = medulla_server_ops::api::admin::install_admin_seam(
         &state.seams,
-        std::sync::Arc::new(medulla_h_admin_agent_library::admin::AdminSeam),
+        std::sync::Arc::new(medulla_h_admin_content::admin::AdminSeam),
     );
     #[cfg(any(
         feature = "server",

@@ -52,7 +52,7 @@ fn harness_config_sample() -> Method {
     };
 
     let mut request =
-        medulla_decision_types_decision_fixtures::decision_fixtures::contract_statistical::decide_request();
+        medulla_decision_run_types::decision_fixtures::contract_statistical::decide_request();
     request.question.kind = QuestionKind::HarnessConfig;
     request.question.question_id = "harness.configuration".into();
     request.head = None;

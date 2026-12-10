@@ -5,7 +5,7 @@ use medulla_graph_algos::graph_algos::{
     synergy_bridges, AdjacencyGraph, HyperedgeError, LabeledGraph, QualityFunction,
     TopologyKernelError,
 };
-use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_protocol_types_result_contract::support_01::CommunityQualityFunction;
 use medulla_query_types::topology::{

@@ -17,7 +17,7 @@ use medulla_decision_types::{
 use medulla_decision_types::{
     decision::statistical::CalibrationMethod, decision::statistical::StatisticalOutcome,
 };
-use medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt;
+use medulla_decision_run_types::decision::jobs::DecisionEvalReceipt;
 use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,

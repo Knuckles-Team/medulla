@@ -295,7 +295,7 @@ fn program_of(stored: &RunRecordStored) -> CompiledProgram {
 
 pub async fn commit_op(f: &Fixture, op: DecisionLogOp) -> Result<RunRecordStored, String> {
     decode(
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
             &f.h, "recorder", op,
         )
         .await,
@@ -771,7 +771,7 @@ mod preplan {
             },
         };
         decode(
-            medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
+            medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
                 h, "recorder", op,
             )
             .await,

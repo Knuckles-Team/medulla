@@ -9,7 +9,7 @@ use medulla_agent_types::{
     agent_component::AgentComponentKind, agent_component::AgentComponentPublishRequest,
     agent_component::ModalityFacts, agent_component::PromptMode, agent_component::ToolEffect,
 };
-use medulla_agent_types_agent_graph::agent_graph::AgentGraphPublishRequest;
+use medulla_agent_graph_types::agent_graph::AgentGraphPublishRequest;
 #[cfg(test)]
 use medulla_decision_types::decision::record::DecisionOutcome;
 use medulla_types_contract::contract::BoundedVec;

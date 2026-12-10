@@ -17,7 +17,7 @@ pub use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFi
 pub use medulla_decision_program_types::decision::statistical::body::encode_body;
 pub use medulla_decision_types::decision::statistical::FeatureMatrixRef;
 pub use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
-pub use medulla_decision_types_decision_fixtures::{
+pub use medulla_decision_run_types::{
     decision::statistical::log::DecisionLogCommitted, decision::statistical::log::DecisionLogEntry,
     decision::statistical::log::DecisionLogOp,
     decision::statistical::log::DecisionOutcomeEvaluation, decision::statistical::log::EntryInputs,
@@ -101,14 +101,14 @@ pub async fn decide_and_assert_abstains(
 pub async fn receipt_timeline_first_page(
     h: &Harness,
     req_id: u64,
-) -> medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptTimelinePage {
+) -> medulla_decision_run_types::decision::jobs::DecisionReceiptTimelinePage {
     decode(
         medulla_h_decide::decide::jobs::handle_decision_eval(
             &h.state,
             req_id,
             &verified(),
             DecisionEvalOp::Timeline {
-                request: medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptTimelineRequest {
+                request: medulla_decision_run_types::decision::jobs::DecisionReceiptTimelineRequest {
                     tenant_id: TENANT.to_string(),
                     after: None,
                     limit: 1,
@@ -246,7 +246,7 @@ pub async fn inline_human_labels_cannot_publish_threshold(
                     source: DatasetSource::Inline {
                         dataset: Box::new(heldout),
                     },
-                    mode: medulla_decision_types_decision_fixtures::decision::replay::EvalMode::OffPolicy,
+                    mode: medulla_decision_run_types::decision::replay::EvalMode::OffPolicy,
                     gold_guarantee: None,
                 }),
             },
@@ -263,13 +263,13 @@ pub async fn inline_human_labels_cannot_publish_threshold(
             && cal.method
                 == medulla_decision_types::decision::statistical::CalibrationMethod::Conformal
     }));
-    let timeline: medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptTimelinePage = decode(
+    let timeline: medulla_decision_run_types::decision::jobs::DecisionReceiptTimelinePage = decode(
         medulla_h_decide::decide::jobs::handle_decision_eval(
             &h.state,
             59,
             &verified(),
             DecisionEvalOp::Timeline {
-                request: medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptTimelineRequest {
+                request: medulla_decision_run_types::decision::jobs::DecisionReceiptTimelineRequest {
                     tenant_id: TENANT.to_string(),
                     after: None,
                     limit: 10,
@@ -445,7 +445,7 @@ pub async fn fit_evaluate_publish_and_decide_end_to_end() {
         source: DatasetSource::Inline {
             dataset: Box::new(data),
         },
-        mode: medulla_decision_types_decision_fixtures::decision::replay::EvalMode::OffPolicy,
+        mode: medulla_decision_run_types::decision::replay::EvalMode::OffPolicy,
         gold_guarantee: None,
     };
     let job: DecisionJobRecord = decode(
@@ -469,13 +469,13 @@ pub async fn fit_evaluate_publish_and_decide_end_to_end() {
         "gates: {:?}",
         receipt.failed_gates.as_slice()
     );
-    let read: Option<medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt> = decode(
+    let read: Option<medulla_decision_run_types::decision::jobs::DecisionEvalReceipt> = decode(
         medulla_h_decide::decide::jobs::handle_decision_eval(
             &h.state,
             51,
             &verified(),
             DecisionEvalOp::Receipt {
-                request: medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptGetRequest {
+                request: medulla_decision_run_types::decision::jobs::DecisionReceiptGetRequest {
                     tenant_id: TENANT.to_string(),
                     receipt_digest: receipt.receipt_digest.clone(),
                 },
@@ -485,13 +485,13 @@ pub async fn fit_evaluate_publish_and_decide_end_to_end() {
     )
     .unwrap();
     assert_eq!(read.as_ref(), Some(&receipt));
-    let page: medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptPage = decode(
+    let page: medulla_decision_run_types::decision::jobs::DecisionReceiptPage = decode(
         medulla_h_decide::decide::jobs::handle_decision_eval(
             &h.state,
             52,
             &verified(),
             DecisionEvalOp::Receipts {
-                request: medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptListRequest {
+                request: medulla_decision_run_types::decision::jobs::DecisionReceiptListRequest {
                     tenant_id: TENANT.to_string(),
                     after: None,
                     limit: 1,
@@ -545,7 +545,7 @@ pub async fn fit_evaluate_publish_and_decide_end_to_end() {
         source: DatasetSource::Inline {
             dataset: Box::new(human_data),
         },
-        mode: medulla_decision_types_decision_fixtures::decision::replay::EvalMode::OffPolicy,
+        mode: medulla_decision_run_types::decision::replay::EvalMode::OffPolicy,
         gold_guarantee: None,
     };
     let human_job: DecisionJobRecord = decode(
@@ -595,13 +595,13 @@ pub async fn fit_evaluate_publish_and_decide_end_to_end() {
         .unwrap()
         .is_none());
     inline_human_labels_cannot_publish_threshold(&h, &schema_pin, heldout_data).await;
-    let foreign = decode::<Option<medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt>>(
+    let foreign = decode::<Option<medulla_decision_run_types::decision::jobs::DecisionEvalReceipt>>(
         medulla_h_decide::decide::jobs::handle_decision_eval(
             &h.state,
             53,
             &verified(),
             DecisionEvalOp::Receipt {
-                request: medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptGetRequest {
+                request: medulla_decision_run_types::decision::jobs::DecisionReceiptGetRequest {
                     tenant_id: "foreign".into(),
                     receipt_digest: receipt.receipt_digest.clone(),
                 },
@@ -818,7 +818,7 @@ pub async fn graph_candidates_are_read_through_acl_rls_and_a_select_only_plan() 
         schema_version: FEATURE_SCHEMA_VERSION,
         features: BoundedVec::new(vec![
             number_feature("score"),
-            medulla_decision_types_decision_fixtures::decision_fixtures::decision::summary_text_feature(),
+            medulla_decision_run_types::decision_fixtures::decision::summary_text_feature(),
         ])
         .unwrap(),
     };
@@ -947,7 +947,7 @@ pub async fn graph_log_record(h: &Harness) -> StatisticalDecisionRecord {
         schema_version: FEATURE_SCHEMA_VERSION,
         features: BoundedVec::new(vec![
             number_feature("score"),
-            medulla_decision_types_decision_fixtures::decision_fixtures::decision::summary_text_feature(),
+            medulla_decision_run_types::decision_fixtures::decision::summary_text_feature(),
         ])
         .unwrap(),
     };
@@ -1032,7 +1032,7 @@ mod assemble_size_tests;
 #[cfg(test)]
 mod assemble_vocabulary_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op;
+pub use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op;
 
 #[allow(missing_docs)]
 // docs pending: reached across the crate split

@@ -1227,7 +1227,7 @@ fn knob_premises(sealing: &Sealing) -> Vec<PremiseRef> {
             medulla_decision_statistical_types::decision::comparative_analysis::KNOBS
         }
         QuestionKind::ProbeVerdict | QuestionKind::ProbeSelection => {
-            medulla_decision_types_decision_fixtures::decision::knob_families::red_team::KNOBS
+            medulla_decision_run_types::decision::knob_families::red_team::KNOBS
         }
         QuestionKind::TrajectoryLadder => {
             medulla_decision_policy_types::decision::knob_families::trajectory::KNOBS

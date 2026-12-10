@@ -22,7 +22,7 @@ medulla-decision-statistical-types = { path = "../medulla-decision-statistical-t
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-agent-types = { path = "../medulla-agent-types" }
-medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph" }
+medulla-agent-graph-types = { path = "../medulla-agent-graph-types" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }

@@ -2,7 +2,7 @@
 //! would-dispatch decision are records of the one decision log, a repeat replays, an
 //! incomplete scenario run refuses and writes nothing, and a read lists the newest run first.
 
-use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
 use medulla_source_types::delivery::WouldDispatch;
 use medulla_source_types::lifecycle::{ProjectMode, ScenarioResult, ScenarioRun};
 use {
@@ -14,7 +14,7 @@ use {
 };
 
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op;
 
 fn run(phase: &str, commit: &str, result: ScenarioResult) -> ScenarioRun {
     ScenarioRun {

@@ -23,7 +23,7 @@ medulla-decision-statistical-types = { path = "../medulla-decision-statistical-t
 medulla-decision-stats = { path = "../medulla-decision-stats" }
 medulla-decision-stats-records = { path = "../medulla-decision-stats-records" }
 medulla-decision-types = { path = "../medulla-decision-types" }
-medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
+medulla-decision-run-types = { path = "../medulla-decision-run-types" }
 medulla-epistemic = { path = "../medulla-epistemic", optional = true }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-h-decide-base = { path = "../medulla-h-decide-base" }

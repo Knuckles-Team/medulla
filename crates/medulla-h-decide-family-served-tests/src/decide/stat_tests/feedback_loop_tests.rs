@@ -349,7 +349,7 @@ async fn the_served_continuation_read_is_the_committers_own() {
         let h = &h;
         async move {
             decode::<ContinuationRead>(
-                medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
+                medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
                     h,
                     who,
                     DecisionLogOp::FeedbackContinuation {

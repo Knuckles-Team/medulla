@@ -14,7 +14,7 @@
 //! stored record read after its `expires_at_ms` answers `VISUAL_STATE_STALE`.
 
 use super::*;
-use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
 use medulla_protocol_types_result_contract::result_contract::coordination::{
     ObservationStateGet, ObservationStatePut,
@@ -168,7 +168,7 @@ pub async fn handle_put(
             let plan = MutationPlan::for_method(&write);
             let owned = write.as_ref().clone();
             Some(
-                medulla_h_graph_gateway_graph_ops::graph_ops::commit_gateway_coalescable(
+                medulla_h_graph_ops::graph_ops::commit_gateway_coalescable(
                     ctx,
                     &plan,
                     &write,

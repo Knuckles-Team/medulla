@@ -9,7 +9,7 @@
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_stats_records::decision::ranking_eval::evaluate_ranking;
-use medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobOutput;
+use medulla_decision_run_types::decision::jobs::DecisionJobOutput;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use {
     medulla_decision_policy_types::decision::knob_families::ranking_eval::RankingEvalKnobs,
