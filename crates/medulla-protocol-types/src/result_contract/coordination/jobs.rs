@@ -57,24 +57,6 @@ pub struct JobPolicy {
     pub policy_fingerprint: String,
     pub resources: JobResourceBudget,
     pub placement: JobPlacement,
-    /// The originator's authority captured at enqueue (MEDULLA-PLACEMENT-R790.1). Absent
-    /// only on a housekeeping job.
-    #[serde(default)]
-    pub authority: Option<JobAuthority>,
-    /// The housekeeping marker (MEDULLA-PLACEMENT-R790.2).
-    #[serde(default)]
-    pub housekeeping: bool,
-}
-
-/// The authority a job runs under, captured at enqueue (MEDULLA-PLACEMENT-R790.1).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub struct JobAuthority {
-    pub originator: String,
-    pub tenant: String,
-    pub scopes: Vec<String>,
-    pub delegation: Vec<String>,
 }
 
 /// The full algorithm lineage a job's result is bound to.
