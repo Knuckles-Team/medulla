@@ -88,7 +88,10 @@ fn captured_authority(
     tenant: &str,
     spec: &SubmitJobSpec,
 ) -> Option<medulla_jobs::JobAuthority> {
-    if authority.agent_id() == SCHEDULER_SERVICE_ACTOR && !spec.actor.is_empty() {
+    if authority.agent_id() == SCHEDULER_SERVICE_ACTOR {
+        // The schedule's originator (MEDULLA-IDENTITY-R761.1.3). A schedule with none records
+        // no authority, so its fired job fails at the runner's gate, never runs as the
+        // scheduler.
         return medulla_jobs::actor_authority::actor_authority(
             &spec.actor,
             tenant,
@@ -125,9 +128,13 @@ pub(super) const SCHEDULER_SERVICE_ACTOR: &str = "service:scheduler";
 /// cancel the work. Any other caller's `tenant` and `actor` are ignored.
 fn job_owner(authority: &CarrierAuthority, spec: &SubmitJobSpec) -> (String, String) {
     if authority.agent_id() == SCHEDULER_SERVICE_ACTOR && !spec.actor.is_empty() {
+        // The tick names the owner by its originator agent id; the owner scope is that
+        // principal's persistence id (MEDULLA-IDENTITY-R761.1.3).
         return (
             medulla_server_api::carrier::tenant_scope_of(&spec.tenant),
-            spec.actor.clone(),
+            medulla_server_api::mutation_batch::identity_metadata::principal_persistence_id(
+                &spec.actor,
+            ),
         );
     }
     (

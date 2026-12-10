@@ -1253,7 +1253,11 @@ mod colocated_executor_tests {
         // originator is the owner and the scope set is exactly the tick's row, with no
         // delegation. The substitution is the scheduler's alone — every other submitter's
         // record still captures the submitter's own held set.
-        let owner = format!("principal:sha256:{}", "a".repeat(64));
+        // The tick names the owner by the schedule's resolvable originator (its agent id,
+        // MEDULLA-IDENTITY-R761.1.3); the owner scope is that principal's persistence id.
+        let owner = "agent:schedule-owner".to_string();
+        let owner_scope =
+            medulla_server_api::mutation_batch::identity_metadata::principal_persistence_id(&owner);
         let scheduler_context = VerifiedRequestContext::verified_for_test(
             super::super::submit::SCHEDULER_SERVICE_ACTOR,
         );
@@ -1319,8 +1323,8 @@ mod colocated_executor_tests {
         );
         assert!(record.delegation.is_empty(), "the owner is not delegated");
         assert_eq!(
-            submitted.policy.actor, owner,
-            "the owner owns the fired job"
+            submitted.policy.actor, owner_scope,
+            "the owner's scope owns the fired job"
         );
 
         // The substitution does not leak: a plain submitter naming someone else in the

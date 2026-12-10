@@ -172,6 +172,22 @@ async fn core_of(
         .map_err(|response| response.refusal_text().unwrap_or_default())
 }
 
+/// The resolvable originator a schedule's fired jobs record (MEDULLA-IDENTITY-R761.1.3): the
+/// writer's verified agent id, when the owner scope is that agent's own persistence id. The
+/// tick submits the originator, and the served Submit derives the fired job's owner scope
+/// from it, so the two must agree. A writer acting under a delegation whose agent is not the
+/// owning principal records none, and its fired jobs fail rather than run as someone else.
+fn schedule_originator(authority: &CarrierAuthority) -> String {
+    let agent = authority.agent_id();
+    if medulla_server_api::mutation_batch::identity_metadata::principal_persistence_id(agent)
+        == authority.actor_scope()
+    {
+        agent.to_string()
+    } else {
+        String::new()
+    }
+}
+
 pub(super) async fn create(
     call: ScheduleCall<'_>,
     graph: String,
@@ -193,6 +209,7 @@ pub(super) async fn create(
             name,
             // The owner's hashed principal scope: the key its fired jobs are owned by.
             owner: call.authority.actor_scope().to_string(),
+            originator: schedule_originator(call.authority),
             tenant,
             spec: parse_spec(spec)?,
             task_kind,
@@ -239,6 +256,9 @@ pub(super) async fn update(
             budget: policy.budget(Some(existing.budget)),
             exclusion_group: policy.exclusion_group.or(existing.exclusion_group.clone()),
             min_spacing_s: policy.min_spacing_s.unwrap_or(existing.min_spacing_s),
+            // The owner's update re-binds the originator (a schedule stored before the field
+            // gains one the moment its owner updates it).
+            originator: schedule_originator(call.authority),
             ..existing
         };
         record.validate().map_err(refuse)?;

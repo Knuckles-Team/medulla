@@ -758,9 +758,11 @@ async fn submit_scheduled_job(
     let job = job_for_task_kind(&record.task_kind).map_err(|e| e.to_string())?;
     let spec = SubmitJobSpec {
         graph: graph.to_string(),
-        // The fired job belongs to the schedule's owner, not to this service.
+        // The fired job belongs to the schedule's owner, not to this service. The tick names
+        // the owner by its resolvable originator; the served Submit derives the owner scope
+        // from it and records it as the job's originator (MEDULLA-IDENTITY-R761.1.3).
         tenant: record.tenant.clone(),
-        actor: record.owner.clone(),
+        actor: record.originator.clone(),
         purpose: format!("schedule:{}", record.name),
         priority: 0,
         deadline_unix_ms: None,
@@ -1249,6 +1251,7 @@ mod schedule_lifecycle_tick_tests {
 
     #[tokio::test]
     // spec: MEDULLA-PLACEMENT-R751.759
+    // spec: MEDULLA-IDENTITY-R761.1.3
     async fn an_owned_schedule_runs_pauses_skips_and_reports_on_an_injected_clock() {
         let dir = tempfile::tempdir().unwrap();
         let mut server = medulla_server::seams_install::new_state_for_test(
@@ -1323,6 +1326,20 @@ mod schedule_lifecycle_tick_tests {
             );
             assert_eq!(list.ticks[0].reason, "", "{name}");
         }
+        // The fired job records the schedule's creator, a resolvable agent, as its originator,
+        // never the owner's persistence id (MEDULLA-IDENTITY-R761.1.3); the owner's own cancel
+        // below succeeds because the owner scope is derived from that same originator.
+        let fired = ticks(&state, &clock, "runs").await.ticks[0]
+            .work_item_id
+            .clone()
+            .expect("the fired tick links its job");
+        let status: medulla_protocol_types::result_contract::coordination::AnalyticsJobRecord =
+            body(job_op(&state, &clock, JobOp::Status { job_id: fired }).await);
+        let authority = status
+            .policy
+            .authority
+            .expect("the fired job records its originator's authority");
+        assert_eq!(authority.originator, ISSUER);
 
         // Window 1: a run that finished charged the budget, so the budget schedule skips; the
         // remote run is still active, so it skips for overlap; the finished run fires again.

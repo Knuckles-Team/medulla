@@ -172,7 +172,7 @@ Each leaf row binds the tests below. A test marked `(planned)` does not exist ye
 | `MEDULLA-IDENTITY-R760.3` | `crates/medulla-isolation/src/isolation/maintenance.rs::tests::the_maintenance_principal_sees_no_user_row_and_is_not_system` (planned) |
 | `MEDULLA-IDENTITY-R761.1` | `crates/medulla-server-api/src/authority_context.rs::tests::a_job_context_is_the_originators_with_the_runner_recorded`; `crates/medulla-h-jobs/src/jobs/graph_tests.rs::a_revoked_originator_fails_the_job_with_a_typed_code` (planned) |
 | `MEDULLA-IDENTITY-R761.1.1` | `crates/medulla-h-jobs/src/jobs/graph_tests.rs::an_unresolvable_originator_never_runs_and_fails_with_a_typed_code` (planned) |
-| `MEDULLA-IDENTITY-R761.1.2` | `crates/medulla-h-jobs/src/jobs/submit.rs::tests::a_served_submit_records_the_verified_agent_as_the_originator` (planned) |
-| `MEDULLA-IDENTITY-R761.1.3` | `crates/medulla-h-jobs/src/jobs/schedule_tick.rs::schedule_lifecycle_tick_tests::an_owned_schedule_runs_pauses_skips_and_reports_on_an_injected_clock` (planned) |
+| `MEDULLA-IDENTITY-R761.1.2` | `crates/medulla-h-jobs/src/jobs/submit.rs::tests::a_served_submit_records_the_verified_agent_as_the_originator` |
+| `MEDULLA-IDENTITY-R761.1.3` | `crates/medulla-h-jobs/src/jobs/schedule_tick.rs::schedule_lifecycle_tick_tests::an_owned_schedule_runs_pauses_skips_and_reports_on_an_injected_clock` |
 | `MEDULLA-IDENTITY-R761.1.4` | `crates/medulla-h-jobs/src/jobs/graph_tests.rs::an_originator_whose_hold_cannot_be_evaluated_never_runs` (planned) |
 | `MEDULLA-IDENTITY-R762` | `crates/medulla-server-api/tests/no_service_actor_minting.rs::service_identities_are_built_only_in_the_job_runner` (planned) |
