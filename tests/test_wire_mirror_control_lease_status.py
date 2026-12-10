@@ -2,8 +2,8 @@
 
 MEDULLA-PLACEMENT-R785.2: the control lease views type `status` as the
 `ControlLeaseStatus` enum, mirrored from the Rust `ControlLeaseStatus`
-(`crates/medulla-work-types-orchestration/src/control_lease.rs`); a word outside the enum is
-refused when decoded, and the mirror holds no transition function.
+(`crates/medulla-work-types-orchestration/src/control_lease.rs`); a word outside
+the enum is refused when decoded, and the mirror holds no transition function.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from medulla.generated import models
 RUST_SOURCE = (
     Path(__file__).resolve().parents[1]
     / "crates"
-    / "medulla-work-types"
+    / "medulla-work-types-orchestration"
     / "src"
     / "control_lease.rs"
 )

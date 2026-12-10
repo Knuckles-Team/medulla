@@ -5,8 +5,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / "docs" / "interfaces" / "incremental-views.md"
-KNOBS = ROOT / "crates" / "medulla-server-api" / "src" / "knob_config.rs"
-ERRORS = ROOT / "crates" / "medulla-types" / "src" / "contract" / "server_error_code.rs"
+KNOBS = ROOT / "crates" / "medulla-server-api-knob-config" / "src" / "knob_config.rs"
+ERRORS = (
+    ROOT
+    / "crates"
+    / "medulla-types-contract"
+    / "src"
+    / "contract"
+    / "server_error_code.rs"
+)
 SERIES = ROOT / "crates" / "medulla-kernel" / "src" / "metrics" / "series.rs"
 CATALOG = ROOT / "crates" / "medulla-sql" / "src" / "sql" / "catalog_matviews.rs"
 JOIN = (

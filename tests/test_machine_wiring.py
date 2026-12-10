@@ -19,7 +19,7 @@ pytestmark = pytest.mark.no_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 MACHINE_FILES = sorted(
-    (ROOT / "crates" / "medulla-source-types" / "src" / "machine").glob("*.rs")
+    (ROOT / "crates" / "medulla-source-types-machine" / "src" / "machine").glob("*.rs")
 ) + [ROOT / "crates" / "medulla-pyengine" / "src" / "machine.rs"]
 PUBLIC_FN = re.compile(r"^\s*pub fn (\w+)", re.MULTILINE)
 TEST_MODULE = re.compile(r"#\[cfg\(test\)\]\s*(?:pub )?mod \w+ \{")

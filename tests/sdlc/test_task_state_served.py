@@ -24,7 +24,9 @@ pytestmark = (
 )  # The derivation runs in the scoped crate test, not the shared engine.
 
 ROOT = Path(__file__).resolve().parents[2]
-STATUS_RS = ROOT / "crates" / "medulla-core" / "src" / "lifecycle" / "status.rs"
+STATUS_RS = (
+    ROOT / "crates" / "medulla-core-lifecycle" / "src" / "lifecycle" / "status.rs"
+)
 DERIVE_TEST = "lifecycle::status::tests::task_state_follows_checkbox_and_blockers"
 
 
@@ -35,7 +37,7 @@ def _run_engine_derivation() -> dict[str, str]:
             "cargo",
             "test",
             "-p",
-            "medulla-core",
+            "medulla-core-lifecycle",
             "--lib",
             "--",
             "--exact",
