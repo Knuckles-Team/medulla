@@ -223,7 +223,7 @@ Code shapes: new logic goes into the new files listed above. No function takes m
 - Health: `Method::Health` → `health_response` (`crates/medulla-server-router/src/dispatch/router/service_control.rs:62`) → `ReadinessRegistry::report`.
 - Probe: `GET /readyz` → `control_response` (`crates/medulla-server-obs/src/obs/http/mod.rs:356`).
 - Introspect: transport → `dispatch` → admin arm (`crates/medulla-h-admin-content/src/admin.rs:67`) → `introspect::handle`.
-- Locks: `lock_graph` (`crates/medulla-server-api-knob-config/src/routed_write_coalescer.rs:352`) and `timed_read` (`crates/medulla-server-graph/src/dispatch/shared.rs:223`) → `LockSite::acquire`.
+- Locks: `lock_graph` (`crates/medulla-server-api-knob-config/src/routed_write_coalescer.rs:352`) and `timed_read` (`crates/medulla-server-graph-request-boundary/src/dispatch/shared.rs`) → `LockSite::acquire`.
 - Introspect: transport → `dispatch` → admin arm (`crates/medulla-h-admin-schema/src/admin.rs:67`) → `introspect::handle`.
 - Locks: `lock_graph` (`crates/medulla-server-api-knob-config/src/routed_write_coalescer.rs:352`) and `timed_read` (`crates/medulla-server-graph-request-boundary/src/dispatch/shared.rs:223`) → `LockSite::acquire`.
 - Logs: `medulla_kernel::otel::init` (`crates/medulla-kernel/src/otel.rs:52`, `:107`).

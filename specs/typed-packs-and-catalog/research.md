@@ -22,7 +22,7 @@
 **Decision.** `Method::DomainPack` carries the manifest inline. `Preview` is a catalog-admin read; `Run` commits one `BatchUpdate` through the mutation gateway (`Route::DomainPack`), the route the finance factor record uses. A relation target must be an entity of the same run or a stored node of the writer's tenant; a node of another tenant is never overwritten.
 
 **Why.** There is no second registry for manifests: the request is the manifest, and its `integrity_sha256` is what makes it trustworthy. One gateway batch gives the durable log, audit and CDC the same view as every other write, without minting a `ChangeEnvelope` inside a handler (envelopes are compiled at the request boundary from a verified context).
-- Decision (R002.7, R094.2): the blueprint travels in an optional `blueprint` field of the publish request, not inside the `SystemPrompt` facts, because the facts carry only the pin (`body_sha256`, `schema_revision`) and the digest of the definition covers them. The body is canonical JSON (sorted keys, no whitespace) so the pin, the stored bytes and the export agree whatever key order the caller sent. The export carries numbers past double precision as decimal strings with their JSON Pointers, so it is lossless without a second number encoding.
+- Decision (R002.7, R094.2): the blueprint travels in the optional `body` field of the publish request. It is a `ComponentBody::PromptBlueprint`, not part of the `SystemPrompt` facts. The facts carry only the pin (`body_sha256`, `schema_revision`), and the digest of the definition covers them. The body is canonical JSON (sorted keys, no whitespace) so the pin, the stored bytes and the export agree whatever key order the caller sent. The export carries numbers past double precision as decimal strings with their JSON Pointers, so it is lossless without a second number encoding.
 - Decision (R094.3): an import is a publish of the base revision's own draft with only the blueprint pin and body replaced, committed through the one publish path with the base revision as the compare-and-set head. The base is checked against the head before staging (`BLUEPRINT_STALE_BASE`) and again by the owner write, whose `PROMPT_HEAD_STALE` is renamed for the import. A profile refusal (`PROMPT_SCHEMA_INVALID`) is renamed `BLUEPRINT_MALFORMED`. There is no separate operation id: the verified request's idempotency key already makes a retried import one write.
 - Decision (R094.8): the receipt fact lives in the existing tenant-scoped write-back idempotency table (`write_back_idempotency`, already documented as one binding per source effect), keyed `source-effect:<component>:<revision>:<receipt digest>`, not in a new table, so the owner layout and its pinned digest do not change. The digest is the key, so a replay is a no-op and the same digest with other bytes is `RECEIPT_DIGEST_REUSED`. The revision existence check reads the committed revision row first (revisions are append-only). The graph edge `cp:appliedToSource` is projected from these rows by R002.12.
 - Decision (R002.9): the export and the render share one pinned-prompt reader (`read_pinned_prompt`), so there is one place that checks the revision row, its pin and its engine body. The receipt scope is the verified request tenant, and `receipt_digest` (framed pins, then variables digest, then scope) is one pure function in `medulla-agent-types` so R002.13 recomputes it without a cross-crate call. A schema revision other than the revision's own is `PROMPT_SCHEMA_INVALID`; an unavailable body store is `PROMPT_PRODUCER_UNAVAILABLE`.
@@ -35,7 +35,7 @@
 
 ## R105: one parent-catalog link rule, no standalone ontology
 
-**Decision.** Every connector ontology joins the core through `rdfs:subClassOf` edges. One module, `crates/medulla-h-admin/src/ontology_link.rs`, holds the rule for both entry points, `ConnectorPack.Import` and `GraphSchema.ImportOntology`. An `owl:imports` of the parent catalog or one of its modules refuses with `ONTOLOGY_PACK_IMPORTS_CORE`. A declared class with no subclass path to a parent class refuses with `ONTOLOGY_ORPHAN`. Composition keeps no `pack:` exception for a parent import. There is no `standalone` request, no standalone grant, no warn mode and no environment switch.
+**Decision.** Every connector ontology joins the core through `rdfs:subClassOf` edges. Two functions in `crates/medulla-rdf/src/pack.rs` hold the rule: `is_parent_ontology_iri` (`:98`) and `ontology_orphan_classes`. Both entry points use them: `ConnectorPack.Import` and `GraphSchema.ImportOntology`. An `owl:imports` of the parent catalog or one of its modules refuses with `ONTOLOGY_PACK_IMPORTS_CORE`. A declared class with no subclass path to a parent class refuses with `ONTOLOGY_ORPHAN`. Composition still keeps one `pack:` exception for a parent import (`crates/medulla-server-api/src/schema_compose.rs:249`); C-4 records it. There is no `standalone` request, no standalone grant, no warn mode and no environment switch.
 
 **Why.** An import edge pulls the whole core into a pack's identity and lets a pack look linked when its classes are not. A subclass edge is the only link a class query can follow. `R105` and `R107` disagreed about a governed `standalone` exception. `R105` wins (decision TYPED-PACKS-NO-STANDALONE): an orphan can never be stored, so a grant has nothing to cover. The parent-import test of `R105.1` now asserts the refusal. Its row named the earlier acceptance only as a test name. The `ontology-import:` pack requirement that names the parent catalog stays a resolved claim (`R105.1`). It is a requirement annotation, not an `owl:imports` edge.
 
@@ -141,3 +141,89 @@ Decision: a `UsageCluster` analytics job clusters the `asset_usage.reads` series
 - R-11: R090.1 cited `to_turtle` at line 45 and the fixture constant at 110; they are at 80 and 216. Closed by: MEDULLA-TYPED-PACKS-R090.1
 - R-12: R108.3 said three arms call `commit_asset`; `data_product.rs` calls it too. Closed by: MEDULLA-TYPED-PACKS-R108.3
 - R-13: five added Outcome sentences ran past 20 words. Closed by: MEDULLA-TYPED-PACKS-R110.6
+## Grounding
+
+- Caller: the served `ConnectorPack` method reaches `handle_connector_pack` (`crates/medulla-h-admin/src/admin/connector_pack.rs:44`), which routes every `ConnectorPackOp` variant.
+- Entry point: `serve_import` (`crates/medulla-h-admin/src/admin/connector_pack.rs:163`) runs `bind_import_context` (`:299`), `preflight_import` (`:329`) and `validate_and_commit` (`crates/medulla-h-admin-schema/src/admin/connector_pack/import.rs:78`).
+- Index validation: `validate_index` (`crates/medulla-h-admin-schema/src/admin/connector_pack/import/validation.rs:34`).
+- Tenant binding: `validate_import_identity` refuses `ACCESS_DENIED` when the request tenant differs from the verified tenant (`crates/medulla-h-admin/src/admin/connector_pack.rs:364`).
+- Pack key: `pack_tenant_key` returns the verified request tenant (`crates/medulla-persistence-catalog-ledgers/src/connector_pack.rs`).
+- Importer authority: `authorize_importer` (`crates/medulla-h-admin/src/admin/connector_pack.rs:532`) refuses `IMPORTER_MISMATCH`; `bootstrap_importer` (`:548`) reads the environment bootstrap value.
+- Action map: `ConnectorPackOp::authz_action` (`crates/medulla-catalog-types/src/connector_pack/ops.rs:241`) maps import to `agent:pack-control` and the admin operations to `admin:connector-pack`.
+- Capability row: `crates/medulla-capabilities/src/domains/storage.rs:28` declares `ConnectorPack` with `DurabilityDomain::ControlRedb`.
+- Data store: the pack head and member tables of `AgentLibraryStore`, read by `connector_pack_importer` (`crates/medulla-persistence-catalog-ledgers/src/connector_pack.rs`).
+- Projection: `prepare_connector_pack_projection` (`crates/medulla-persistence-catalog-ledgers/src/connector_pack/projection.rs`) plans one head and `commit_connector_pack_projection` (`:223`) commits it.
+- Projection graph: `pack_projection_graph_name` (`crates/medulla-catalog-types/src/connector_pack/ids.rs:27`) derives the graph name from the tenant and the connector.
+- Projection actor: `originator_context` (`crates/medulla-h-admin/src/connector_pack_projection.rs:657`) commits as the importer under `CONNECTOR_PACK_PROJECTION_SCOPES` (`crates/medulla-jobs/src/actor_authority.rs:55`).
+- System tenant: `RESERVED_SYSTEM_TENANT` (`crates/medulla-mutation-types/src/mutation_scope/identity.rs:13`).
+- Parent catalog rule: `is_parent_ontology_iri` (`crates/medulla-rdf/src/pack.rs:98`) and `validate_ontology_imports` (`crates/medulla-rdf/src/pack.rs:60`).
+- Clustered refusal: `LOCAL_ONLY_METHODS` (`crates/medulla-server-mutation/src/mutation/plan.rs:760`).
+- Existing rows: MEDULLA-TYPED-PACKS-R001 (contract types), MEDULLA-TYPED-PACKS-R003 (import boundary), MEDULLA-TYPED-PACKS-R007 (importer binding), MEDULLA-TYPED-PACKS-R015 (importer authority), MEDULLA-TYPED-PACKS-R074 (projection grant), MEDULLA-TYPED-PACKS-R105 (parent link).
+- Cross-repo rows: MEDULLA-PLACEMENT-R790.3 names the originator a background projection commits as.
+
+## Assumptions
+
+- A-1: A served import binds the pack to the verified request tenant. Status: resolved-by-fact `crates/medulla-h-admin/src/admin/connector_pack.rs:358`. Decision: the code refuses `ACCESS_DENIED` on a tenant mismatch today, and D-1 moves pack ownership to the system tenant.
+- A-2: Import authority today is a per-connector importer binding. Status: resolved-by-fact `crates/medulla-h-admin/src/admin/connector_pack.rs:532`. Decision: D-1 replaces the binding with a pack-administration role grant.
+- A-3: The background projection commits as the importer named on the import record. Status: resolved-by-fact `crates/medulla-h-admin/src/connector_pack_projection.rs:657`. Decision: D-1 adds the role check on that originator.
+- A-4: Row status markers stay as written. Status: decided D-3. Decision: status is computed from evidence, so this pass changes no `(planned)` marker.
+- A-5: The core catalog size in rows follows the code assertion. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs`. Decision: MEDULLA-TYPED-PACKS-R105.10.4 states 74 sources.
+
+## Gap sweep
+
+- crud: MEDULLA-TYPED-PACKS-R007
+- consumers: MEDULLA-TYPED-PACKS-R018
+- config: MEDULLA-TYPED-PACKS-R807
+- docs: MEDULLA-TYPED-PACKS-R067
+- observability: MEDULLA-TYPED-PACKS-R108.8
+- security-privacy: MEDULLA-TYPED-PACKS-R087
+- performance: MEDULLA-TYPED-PACKS-R058
+- deploy: MEDULLA-TYPED-PACKS-R012
+- non-goals: MEDULLA-TYPED-PACKS-R020
+
+## Contradictions
+
+- same-repo: C-1, C-2, C-3, C-4, C-5, C-6
+- cross-repo-index: none found; MEDULLA-PLACEMENT-R790.3 names the same originator rule that the projection follows, and no other repository owns a `MEDULLA-TYPED-PACKS-` row
+- constitution: none found; every row routes through the one dispatch chokepoint and keeps refusals typed
+- ecosystem-boundaries: none found; medulla owns records, storage and ontology, and the pack client rows stay in this repository's Python package
+- C-1: Pack heads, members and projection graphs are keyed to the verified request tenant (`crates/medulla-persistence-catalog-ledgers/src/connector_pack.rs`, `crates/medulla-catalog-types/src/connector_pack/ids.rs:27`). Rows MEDULLA-TYPED-PACKS-R101.9, MEDULLA-TYPED-PACKS-R041.1, MEDULLA-TYPED-PACKS-R106.6, MEDULLA-TYPED-PACKS-R107.6 and spec.md User Story 2 assume per-tenant packs. Owner decision D3 puts connector pack graphs in the engine's system tenant, read by every tenant. Resolution: decided D-1; owner decision D3 sets the target.
+- C-2: Rows MEDULLA-TYPED-PACKS-R015, MEDULLA-TYPED-PACKS-R020 and MEDULLA-TYPED-PACKS-R038 and `authorize_importer` (`crates/medulla-h-admin/src/admin/connector_pack.rs:532`) take import authority from a per-connector importer binding with an environment bootstrap. Owner decision D3 takes it from a pack-administration role grant. Resolution: decided D-1; owner decision D3 sets the target.
+- C-3: The projection job commits as the importer under the scopes `kg:read` and `kg:write` (`crates/medulla-jobs/src/actor_authority.rs:55`), with no role check. It refuses a missing importer with `CONNECTOR_PACK_NO_ORIGINATOR`. Owner decision D3 requires the originator to hold the pack-administration role, else `ACCESS_DENIED`. Resolution: decided D-1; owner decision D3 sets the target.
+- C-4: MEDULLA-TYPED-PACKS-R105 refuses a pack `owl:imports` of the core with `ONTOLOGY_PACK_IMPORTS_CORE`. The runtime accepts that import (`crates/medulla-rdf/src/pack.rs:77`) and composition keeps it (`crates/medulla-server-api/src/schema_compose.rs:249`). Only the build check `refuse_modules_importing_core` (`crates/medulla-core/src/ontology_codegen.rs:176`) refuses it. Resolution: decided D-2; the row keeps its specified refusal.
+- C-5: MEDULLA-TYPED-PACKS-R107.1 says no standalone grant record exists, but `StandaloneGrant` is declared at `crates/medulla-catalog-types/src/connector_pack/contract_version.rs:41`. Resolution: decided D-4; the no-standalone decision of R105 stands.
+- C-6: Some row texts state behaviour that the code does not have, and the readiness clauses follow the code. Examples: MEDULLA-TYPED-PACKS-R040 truncates violations after collecting them (`crates/medulla-h-admin-schema/src/admin/connector_pack/import/planning.rs:828`). MEDULLA-TYPED-PACKS-R073 names 64 core sources, but the bound is 96 (`crates/medulla-catalog-types/src/graph_schema.rs:36`). MEDULLA-TYPED-PACKS-R094.1 refuses `BODY_DIGEST_MISMATCH`, not `CONTENT_DIGEST_MISMATCH`. MEDULLA-TYPED-PACKS-R108.3 logs a failed emit and returns no `CATALOG_EMIT_FAILED` (`crates/medulla-server-router-arms/src/dispatch/router/catalog_emit.rs:66`). Resolution: decided D-5; clauses follow the code, row text keeps the target.
+
+## Decisions
+
+- D-1: Owner decision D3 is binding. Connector pack graphs belong to the engine's system tenant, and every tenant reads them. Only the served pack import writes them. Import authority comes from a pack-administration role grant. A background import job commits as its originator, who must hold that role, else `ACCESS_DENIED`. Rows R007, R015, R020, R038, R074 and R101.9 carry a `Target (D-1):` sentence with this end state. Their other text and their readiness clauses state the current code. The gap is the open work of those rows.
+- D-2: MEDULLA-TYPED-PACKS-R105 keeps its specified refusal as the target behaviour, and its served test stays planned. The runtime acceptance and the composition exception are the current state that the row removes.
+- D-3: This pass writes readiness clauses from the code and fixes stale paths and line numbers. It changes no status marker and no row meaning.
+- D-4: The decision TYPED-PACKS-NO-STANDALONE of MEDULLA-TYPED-PACKS-R105 stands. No served path issues a `StandaloneGrant`; only a test builds one (`crates/medulla-types/tests/pack_contract.rs:26`).
+
+- D-5: A row text keeps its specified behaviour, and its readiness clauses state the current code. The gap between them is the open work of that row. Its bound test proves the row when the code changes. Stale paths and line numbers are fixed in the row text, because they change no meaning.
+- D-6: The D-1 move of existing pack heads, members and graphs into the system tenant needs a stored-data migration. No row of this spec defines it yet. The owner files that row before the D-1 code change lands. Until then the upgrade cell of R101.9 states the current key format.
+
+## Alternatives
+
+- Keep per-tenant pack graphs, one copy per tenant. Rejected: owner decision D3 puts one copy in the system tenant, and per-tenant copies multiply storage and drift.
+- Keep the per-connector importer binding as the import authority. Rejected: owner decision D3 names a role grant, which the one authorization model already checks.
+- Let the projection job act as a service identity. Rejected: MEDULLA-PLACEMENT-R790.3 requires a job to commit as its originator.
+- Rewrite the whole row text to the D3 target now. Rejected: the clauses must state the current code, so each row adds one target sentence instead.
+
+## Review
+
+- Author: spec-readiness author agent T
+- Reviewer: spec-readiness reviewer agent TPC-R
+- R-1: The clauses of R002.11, R803.1, R108.12 and R109.7 sat inside code spans after the pipe repair. Closed by: MEDULLA-TYPED-PACKS-R109.7
+- R-2: The repair also dropped a space before an escaped pipe in R087 and added spaces in R803.1 and R108.12. Closed by: MEDULLA-TYPED-PACKS-R087
+- R-3: R019 listed R700.8 while R700.8 lists R019, a new dependency cycle. Closed by: MEDULLA-TYPED-PACKS-R019
+- R-4: R019 limited supporting files to graph skills, but `validate_skill_file` accepts them for any skill. Closed by: MEDULLA-TYPED-PACKS-R019
+- R-5: Rollup R096 listed R074 while R074 lists R096, a dependency cycle. Closed by: MEDULLA-TYPED-PACKS-R096
+- R-6: Rollup R105 listed R071.2 and R102.3, which close two cycles back to R105. Closed by: MEDULLA-TYPED-PACKS-R105
+- R-7: R108.14 listed R109 while R109 extends R108.14 and lists it, a dependency cycle. Closed by: MEDULLA-TYPED-PACKS-R108.14
+- R-8: D-1 left the D3 end state in no row, so an implementer had no row to build. Closed by: decided D-1
+- R-9: The D3 tenant move needs a stored-data migration that no row defines. Closed by: decided D-6
+- R-10: R003 cited `preflight_import` at line 308, but it starts at line 329. Closed by: MEDULLA-TYPED-PACKS-R003
+- R-11: R007 named absent functions `serve_bind`, `serve_unbind`, `serve_retire` and stale lines 201 and 229. Closed by: MEDULLA-TYPED-PACKS-R007
+- R-12: The C-1 to C-3 code facts were checked against the cited lines and hold. Closed by: MEDULLA-TYPED-PACKS-R101.9

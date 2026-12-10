@@ -151,9 +151,9 @@ Layers: L = local pre-commit stage, P = local pre-push stage, M = manual stage (
 - Refusal: `crates/medulla-h-decide/src/decide/stat_decide.rs:197` returns the `ACCESS_DENIED` tenant-mismatch refusal that MEDULLA-CONTRACT-R002.1 proves.
 - Caller: `medulla/decision_client.py:2281` (`DecisionClient.decide`) is the generated sender the served tests call.
 - Caller: `medulla/client.py:20024` (`MedullaClient.call`) is the generic call of MEDULLA-CONTRACT-R059.1.
-- Contract: `crates/medulla-types/src/contract_catalog.rs:19` holds `is_wire_callable` of the served catalog (MEDULLA-CONTRACT-R054, MEDULLA-CONTRACT-R057).
+- Contract: `crates/medulla-types-contract/src/contract_catalog.rs` holds `is_wire_callable` of the served catalog (MEDULLA-CONTRACT-R054, MEDULLA-CONTRACT-R057).
 - Contract: `crates/medulla-protocol-types/src/protocol/method/carrier.rs:43` decides wire callability per method.
-- Config: `crates/medulla-server-api/src/knob_config.rs:175` holds `KnobConfig` and `KNOB_TABLE` of MEDULLA-CONTRACT-R058.
+- Config: `crates/medulla-server-api-knob-config/src/knob_config.rs` holds `KnobConfig` and `KNOB_TABLE` of MEDULLA-CONTRACT-R058.
 - Observability: `crates/medulla-server-obs/src/obs/http/mod.rs:25` refuses an oversize log batch as `LOG_BATCH_TOO_LARGE` (MEDULLA-CONTRACT-R050).
 - Docs check: `tests/test_documentation_privacy.py:17` declares `PUBLIC_SURFACES` (MEDULLA-CONTRACT-R003).
 - Build profiles: `Cargo.toml:2610` (`release-server`), `Cargo.toml:2624` (`release-internal`) and `Cargo.toml:2671` (`dev`) back MEDULLA-CONTRACT-R053.5, MEDULLA-CONTRACT-R068.1 and MEDULLA-CONTRACT-R073.1.
@@ -198,7 +198,7 @@ Layers: L = local pre-commit stage, P = local pre-push stage, M = manual stage (
 - C-7: MEDULLA-CONTRACT-R074.9 asks for a measured 14 GiB run, and its evidence test asserts the status `NOT MEASURED`. Resolution: decided D-5.
 - C-8: The compiler-cache document of MEDULLA-CONTRACT-R079.2 names an active compiler wrapper, and MEDULLA-CONTRACT-R075.9 removes it. Resolution: decided D-6.
 - C-9: MEDULLA-CONTRACT-R040 names an entropy scan, and the privacy scanner has none. MEDULLA-CONTRACT-R043 says no allow-list exists, and the secret scanner keeps a reviewed-exceptions register. Resolution: decided D-5.
-- C-10: MEDULLA-CONTRACT-R072.1 named `AUDIT_IDEMPOTENCY_CONFLICT`, and `crates/medulla-server-graph/src/dispatch/sparql_update.rs:210` refuses `IDEMPOTENCY_KEY_REUSED`. Resolution: resolved `crates/medulla-server-graph/src/dispatch/sparql_update.rs:290`, the row text now names the served code.
+- C-10: MEDULLA-CONTRACT-R072.1 named `AUDIT_IDEMPOTENCY_CONFLICT`, and `crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs` refuses `IDEMPOTENCY_KEY_REUSED`. Resolution: resolved `crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs`, the row text now names the served code.
 - C-3: Constitution article R-III asks every row for latency and memory budgets and a benchmark. The build and gate rows of this spec state none. Resolution: decided D-4.
 
 ## Decisions

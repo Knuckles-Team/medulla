@@ -198,6 +198,94 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 | `verify_release_tag.py` | xtask (build/release/bench tooling) | .github/actions/publish-distribution/action.yml, docs/development/pypi-tombstones.md, tests/test_normal_releas | 1614 |
 | `wheel_privacy_gate.sh` | xtask (wheel/sdist) | .config/pre-commit.yaml, Cargo.toml | 4567 |
 
+## Grounding
+
+- Lifecycle routing: `crates/medulla-server-router/src/dispatch/router.rs:189` registers the `sdlc` plane handler, and `crates/medulla-server-router-arms/src/dispatch/router/sdlc.rs:92` (`dispatch_sdlc_methods`) serves MEDULLA-SDLC-R002.3, MEDULLA-SDLC-R005.3 and MEDULLA-SDLC-R006.3.
+- Edge derivation: `crates/medulla-core-lifecycle/src/lifecycle/derive.rs` (`derive_lifecycle_edges`) and `crates/medulla-core-lifecycle/src/lifecycle/accept.rs` (`accept_changeset_edges`) own MEDULLA-SDLC-R001.2 and MEDULLA-SDLC-R001.3.
+- Changeset accept hook: `crates/medulla-server-graph/src/dispatch/changeset_lifecycle.rs:493` (`accept_edges`) writes the derived edges (MEDULLA-SDLC-R001.3).
+- Defect machine: `crates/medulla-source-types/src/lifecycle.rs:1293` (`DefectStatus`) and the writes at `crates/medulla-core-lifecycle/src/lifecycle/defect.rs` and line 157 (MEDULLA-SDLC-R030.3).
+- Defect transitions served: `crates/medulla-source-types/src/lifecycle.rs:1588` (`handle_transition_defect`) answers MEDULLA-SDLC-R003.4.
+- Triage kernel: `crates/medulla-decision-outcome-types/src/decision/defect_triage.rs:252` (`decide_triage`) owns MEDULLA-SDLC-R004.8.
+- Spec status: `crates/medulla-core-lifecycle/src/lifecycle/status.rs` (`derive_spec_status`) and line 176 (`answer_spec_status`) own MEDULLA-SDLC-R005.2.
+- Trace: `crates/medulla-core-lifecycle/src/lifecycle/trace.rs` (`lifecycle_trace`) and `crates/medulla-source-types/src/lifecycle.rs:1873` (`handle_lifecycle_trace`) own MEDULLA-SDLC-R006.2 and MEDULLA-SDLC-R006.7.
+- Spec artifacts: `crates/medulla-compute-assemble/src/parser/spec_artifacts.rs:121` (`parse_spec_dir`) owns MEDULLA-SDLC-R014.1.
+- Contract and bundle projection: `crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs:400` (`project_contracts`) and line 495 (`project_bundles`) back MEDULLA-SDLC-R014.4 and MEDULLA-SDLC-R018.1.
+- Delivery mandate: `crates/medulla-sdlc/src/lifecycle/delivery/mandate.rs:16` (`revalidate_mandate`) backs MEDULLA-SDLC-R019.6.
+- Policy resolution: `crates/medulla-decision-policy/src/policy.rs:93` (`resolve_policy`) backs MEDULLA-SDLC-R006.7.
+- Served filing: `crates/medulla-server-router-arms/src/dispatch/router/sdlc.rs:787` (`file_defect`) and `crates/medulla-core-lifecycle/src/lifecycle/defect.rs` (the new id) ground C-5 and MEDULLA-SDLC-R003.3.
+- Triage read: `crates/medulla-h-decide-base/src/decide/triage_read.rs:105` matches a defect by id only, which grounds C-6 and MEDULLA-SDLC-R004.3.
+- Served spec index: `crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs:2017` passes `Unresolved::Skip`, and line 2238 drops removal operations (C-9).
+- Refusal codes: every `Refuses:` code is in the engine refusal tables or already named in its row, for example `DEFECT_TRANSITION_ILLEGAL` of MEDULLA-SDLC-R003.4.
+
+## Assumptions
+
+- A-1: A row whose code refuses nothing coded says `Refuses: none`. Status: resolved-by-fact `crates/medulla-core-lifecycle/src/lifecycle/status.rs`. Decision: `derive_spec_status` has no error path, so MEDULLA-SDLC-R005.2 refuses nothing.
+- A-2: A `planned` or `new` marker in a row may lag the code. Status: decided D-1. Decision: the clauses follow the code, and the markers stay for the owning lane to clear.
+- A-3: A `Depends:` line below a row was the row author's intent. Status: decided D-2. Decision: each such line moved into its row cell, merged with the short-form IDs the cell already held.
+- A-4: A failure-mode cell cites only rows of this spec. Status: decided D-4. Decision: cells that need another spec's row name the nearest row of this spec.
+
+## Gap sweep
+
+- crud: MEDULLA-SDLC-R002.7, MEDULLA-SDLC-R002.8, MEDULLA-SDLC-R003.2
+- consumers: MEDULLA-SDLC-R031, MEDULLA-SDLC-R019.17
+- config: MEDULLA-SDLC-R004.7, MEDULLA-SDLC-R006.7
+- docs: MEDULLA-SDLC-R020.1
+- observability: MEDULLA-SDLC-R006.5, MEDULLA-SDLC-R003.5
+- security-privacy: MEDULLA-SDLC-R019.14, MEDULLA-SDLC-R017.4
+- performance: MEDULLA-SDLC-R006.6, MEDULLA-SDLC-R001.6, MEDULLA-SDLC-R014.13
+- deploy: MEDULLA-SDLC-R002.3, MEDULLA-SDLC-R002.7
+- non-goals: n/a: the retired rows record what moved out, for example MEDULLA-SDLC-R011 and MEDULLA-SDLC-R012.4
+
+## Contradictions
+
+- same-repo: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12, C-13
+- cross-repo-index: none found; every foreign `Depends:` ID of this spec is in the cross-repository row index or in this repository's specs
+- constitution: none found; the benches of MEDULLA-SDLC-R005.6 and MEDULLA-SDLC-R006.6 are absent, but each row still names its budget and bench, as article R-III asks
+- ecosystem-boundaries: none found; research and pull-request calls reach connectors through arbora, for example MEDULLA-SDLC-R016.3 and MEDULLA-SDLC-R017.8
+- C-1: Rows cited router files that moved. Resolution: resolved `crates/medulla-server-router-arms/src/dispatch/router/sdlc.rs:92`; the rows now name that file, `changeset_lifecycle.rs` in `medulla-server-graph`, and `router.rs:189`.
+- C-2: Rows cited stale line numbers, for example `DefectStatus` at `lifecycle.rs:378`. Resolution: resolved `crates/medulla-source-types/src/lifecycle.rs:1293`; the rows now cite the current lines.
+- C-3: MEDULLA-SDLC-R001.3 says an edge to an absent record drops. The code stores an `UnresolvedReference` node that waits. Resolution: decided D-3; see `crates/medulla-server-graph/src/dispatch/changeset_lifecycle.rs:493`.
+- C-4: MEDULLA-SDLC-R002.3 names the node `deployment:<digest>`. The code hashes environment, workload, image digest and start time. MEDULLA-SDLC-R002.4 refuses a repeat, but a byte-identical repeat replays. Resolution: decided D-3.
+- C-5: MEDULLA-SDLC-R030.1 lets a rejected defect reopen through D09. `DefectBook::find` never matches a rejected defect, so a filing creates a new defect. The new id counts the visible defects of the repository. Concurrent filings, a defect of another tenant or the read cap can therefore mint an existing `defect:<repo>/<id>`. MEDULLA-SDLC-R003.3 calls that node id graph-unique. Resolution: decided D-3; reported to the orchestrator as a defect.
+- C-6: MEDULLA-SDLC-R004.3 reads a defect by id only, across every repository of a graph. The decision record commits before the separate edge batch. Resolution: decided D-3; reported to the orchestrator.
+- C-7: MEDULLA-SDLC-R006.4 and MEDULLA-SDLC-R017.2 name `LIFECYCLE_KIND_UNKNOWN` and `PROPOSAL_KIND_UNKNOWN`. The served decode fails earlier through serde. Resolution: decided D-3; the codes stay because the rows name them.
+- C-8: MEDULLA-SDLC-R014.4, MEDULLA-SDLC-R014.6.1 and MEDULLA-SDLC-R018.1 expect served contract and bundle projection. `project_contracts` and `project_bundles` have no production caller. Resolution: decided D-3.
+- C-9: MEDULLA-SDLC-R012.2, MEDULLA-SDLC-R014.2 and MEDULLA-SDLC-R014.12.1 expect removals and unresolved refusals. The served index skips both. Resolution: decided D-3.
+- C-10: MEDULLA-SDLC-R019.6 names `MANDATE_REVOKED`, which the served arm never returns. MEDULLA-SDLC-R019.14 names `lifecycle:write` for reads that need `lifecycle:read`. Resolution: decided D-3.
+- C-11: MEDULLA-SDLC-R030.3 names the events Fire and File. The code's `DefectEvent` has one event per edge, and the served path maps `TRANSITION_REFUSED` to `DEFECT_TRANSITION_ILLEGAL`. Resolution: decided D-3.
+- C-12: MEDULLA-SDLC-R006.7 says `resolve_policy` is `pub(super)` today. The function already lives in the decision policy crate. Resolution: resolved `crates/medulla-decision-policy/src/policy.rs:93`.
+- C-13: MEDULLA-SDLC-R007 calls the scanners pre-commit hooks. Four of the five hooks run only in the manual stage. MEDULLA-SDLC-R009 projects under `IndexRepository`, not `SourceIngest`. Resolution: decided D-3.
+
+## Decisions
+
+- D-1: Status markers stay as written. Status is computed, so this lane adds clauses and fixes paths only.
+- D-2: A stray `Depends:` line is the author's dependency. It merges with the cell's own IDs, and a rollup target yields to a more specific child.
+- D-3: Where a row and its code disagree on behaviour, the clauses describe the code. The row text keeps the specified behaviour for the owning lane.
+- D-4: A failure-mode cell names a row of this spec or an `n/a` reason. The spec standard resolves only those references.
+- D-5: The stray `Depends:` line below MEDULLA-SDLC-R014.6.2 repeated the list of MEDULLA-SDLC-R014.6. That list stays with MEDULLA-SDLC-R014.6, its rollup.
+- D-6: A cell with no guard in the code says `n/a: no guard exists` and names its contradiction. It never cites a row that does not cover the failure.
+
+## Alternatives
+
+- Rewrite each disagreeing row to match the code. Rejected: that changes a specified behaviour without its owner.
+- Drop the stray `Depends:` lines. Rejected: they carried the author's dependency graph.
+- Invent codes for uncoded refusals. Rejected: a `Refuses:` code must exist in the engine tables or the row text.
+
+## Review
+
+- Author: spec-readiness author agent DL
+- Reviewer: spec-readiness reviewer agent DL-R
+- R-1: The stray `Depends:` line below MEDULLA-SDLC-R012.7 named MEDULLA-SDLC-R005, and the merge dropped it. Closed by: MEDULLA-SDLC-R012.7
+- R-2: The stray line below MEDULLA-SDLC-R014.6.2 merged into its rollup, which no decision recorded. Closed by: decided D-5
+- R-3: C-5 misread MEDULLA-SDLC-R003.2, which reopens only closed defects. It also missed the tenant and read-cap collisions. Closed by: MEDULLA-SDLC-R003.3
+- R-4: The concurrency cell of MEDULLA-SDLC-R030.3 claimed the borrow checker serializes filings. Each served call builds its own book. Closed by: MEDULLA-SDLC-R030.3
+- R-5: The concurrency cells of MEDULLA-SDLC-R003.2 and MEDULLA-SDLC-R003.3 cited rows that do not prevent the id race. Closed by: decided D-6
+- R-6: The cells of MEDULLA-SDLC-R009, MEDULLA-SDLC-R014.7 and MEDULLA-SDLC-R014.12.1 claimed served removal of stale records. Closed by: MEDULLA-SDLC-R014.2
+- R-7: The partial-failure cell of MEDULLA-SDLC-R004.3 hid the record commit before the edge batch. Closed by: MEDULLA-SDLC-R004.3
+- R-8: A-4 cited MEDULLA-SDLC-R031 as its fact, which does not state the rule. Closed by: decided D-4
+- R-9: C-13 said the hooks run on every commit, which MEDULLA-SDLC-R007 does not state. Closed by: MEDULLA-SDLC-R007
+- R-10: Checked C-1 to C-13, the grounding lines, the 57 merged `Depends:` lines and the renumbered task IDs. No file references an old task ID. Closed by: MEDULLA-SDLC-R003.2
+
 ## Decision: where the triage kernel lives (MEDULLA-SDLC-R004.8)
 
 The triage kernel (`keep_frames`, `rank_suspects`, `pick_owner`, `decide_triage`) stays in
@@ -207,7 +295,7 @@ from a numeric crate, and moving it would split one small module across two crat
 The functions that apply a bound take `&TriageKnobs`; `pick_owner` applies none. A duplicate is the
 lowest-id open defect of the same repository whose suspect set reaches the overlap knob; blame
 times are epoch milliseconds so the window compares against `as_of_ms` directly.
-## Access control moves with its only dependent in medulla-types (R021.4)
+
 ## Access control moves with its only dependent in medulla-types (R021.4)
 Decision: `acl` and `assistant_profile` move together into `medulla-identity-types`. `assistant_profile` reads the grant vocabulary of `acl` and has no other dependency, so leaving it behind would make `medulla-types` depend on the crate that depends on it. `medulla-identity-types` no longer names `medulla-query-types`; the dependency runs from the query slice to the identity slice, which is declared first in the `contract` layer.
 

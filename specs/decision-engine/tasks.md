@@ -1064,3 +1064,14 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1057 [US6] MEDULLA-DECISION-ENGINE-R038.5 A held-item admission answers a typed outcome.
 - [ ] T1058 [US9] MEDULLA-DECISION-ENGINE-R711.7 Case add, report and calibrate are ops of the `skill_eval` family; ablation and canary stay on their one route.
 - [ ] T1059 MEDULLA-DECISION-ENGINE-R901 Agent goals: a durable record, its iterations and one state machine; list, iterations, run, cancel.
+- [ ] T1053 [US6] MEDULLA-DECISION-ENGINE-R031.101 An advisory paper admission answers a typed list of admitted papers
+- [ ] T1054 [US7] MEDULLA-DECISION-ENGINE-R169.7 Serve the latest feedback continuation as a read
+- [ ] T1055 [US6] MEDULLA-DECISION-ENGINE-R615.7 Read one stored write-back queue
+- [ ] T1056 [US9] MEDULLA-DECISION-ENGINE-R801.9 The usage rollup groups by model, project or agent and reports currency, latency and a watermark
+- [ ] T1057 [US6] MEDULLA-DECISION-ENGINE-R038.4 A tool-action admission answers a typed verdict
+- [ ] T1058 [US6] MEDULLA-DECISION-ENGINE-R038.5 A held-item admission answers a typed outcome
+- [ ] T1059 [US6] MEDULLA-DECISION-ENGINE-R832 Credential reuse family
+- [ ] T1060 [US9] MEDULLA-DECISION-ENGINE-R711.7 Case add, report and calibrate are ops of the skill_eval family
+- [ ] T1061 [US6] MEDULLA-DECISION-ENGINE-R901 Agent goals: a durable record, its iterations and one state machine
+- [ ] T1062 [US4] MEDULLA-DECISION-ENGINE-R805.14 A promotion record seals a typed verdict, champion and challenger
+- [ ] T1063 [US6] MEDULLA-DECISION-ENGINE-R824.1 The Python profile mirrors the capacity proposal shapes

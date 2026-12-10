@@ -13,12 +13,12 @@ This file describes the entities of the backend spec and of the object-root layo
 ### VersionManifest
 
 - Fields: `schema_version`, `tenant`, `graph`, `version`, `parent_version`, `snapshot`, `batches`, `digest`.
-- Owner: new `crates/medulla-storage/src/object/manifest.rs`. Stored at `<root>/<tenant>/<graph>/manifests/<version:020>.json`; immutable.
+- Owner: `crates/medulla-storage-recovery/src/object/fetch.rs`. Stored at `<root>/<tenant>/<graph>/manifests/<version:020>.json`; immutable.
 
 ### SegmentRef and BatchSegment
 
 - `SegmentRef`: `{ key, bytes, sha256 }` with 64 lowercase hex characters. Segments live at `segments/<sha256>.seg` and are written once.
-- `BatchSegment`: a MessagePack list of `MutationBatchRecord`.
+- `BatchSegment`: a MessagePack list of `BatchSegmentEntry`. Each entry holds a `MutationBatchRecord` and its `CommitMaterial`.
 
 ### HEAD
 

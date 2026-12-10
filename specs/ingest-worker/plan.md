@@ -18,6 +18,10 @@ connector    --> SourceIngest > prepare > resolve_mappings > match batch.kind > 
 | Queue producer and depth report | `crates/medulla-h-ingest-repository/src/ingest_queue.rs`, router arms in `crates/medulla-server-router/src/dispatch/router/source_ingest.rs` | `MEDULLA-INGEST-WORKER-R001.4`, `MEDULLA-INGEST-WORKER-R001.4.1`, `MEDULLA-INGEST-WORKER-R001.11` |
 | Ingest ack and claim rules (pure) | `crates/medulla-source-types-machine/src/ingest_job.rs` (`on_ingest_ack`, `on_ingest_claim`, `ingest_lane_of_queue`) | `MEDULLA-INGEST-WORKER-R001.9`, `MEDULLA-INGEST-WORKER-R001.12` |
 | Task store, load, dead letter, claim admission | `crates/medulla-jobs/src/store/task_queue.rs`, `crates/medulla-h-jobs-executor-quality/src/task_queue.rs`, `crates/medulla-h-jobs-executor-quality/src/worker_admission.rs` | `MEDULLA-INGEST-WORKER-R001.4.1`, `MEDULLA-INGEST-WORKER-R001.9`, `MEDULLA-INGEST-WORKER-R001.12`, `MEDULLA-INGEST-WORKER-R604.3` |
+| Job types, lanes, retry | `crates/medulla-source-types-machine/src/ingest_job.rs` | `MEDULLA-INGEST-WORKER-R001.1` to `MEDULLA-INGEST-WORKER-R001.8` |
+| Queue producer and depth report | `crates/medulla-h-ingest-repository/src/ingest_queue.rs`, router arms in `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs` | `MEDULLA-INGEST-WORKER-R001.4`, `MEDULLA-INGEST-WORKER-R001.4.1`, `MEDULLA-INGEST-WORKER-R001.11` |
+| Ingest ack and claim rules (pure) | `crates/medulla-source-types-machine/src/ingest_job.rs` (`on_ingest_ack`, `on_ingest_claim`, `ingest_lane_of_queue`) | `MEDULLA-INGEST-WORKER-R001.9`, `MEDULLA-INGEST-WORKER-R001.12` |
+| Task store, load, dead letter, claim admission | `crates/medulla-jobs/src/store/task_queue.rs`, `crates/medulla-h-jobs-executor-quality/src/task_queue.rs`, `crates/medulla-h-jobs-executor-quality/src/worker_admission.rs` | `MEDULLA-INGEST-WORKER-R001.4.1`, `MEDULLA-INGEST-WORKER-R001.9`, `MEDULLA-INGEST-WORKER-R001.12`, `MEDULLA-INGEST-WORKER-R604.3` |
 | Metrics | `crates/medulla-kernel/src/metrics/ingest.rs` | `MEDULLA-INGEST-WORKER-R001.13`, `MEDULLA-INGEST-WORKER-R604.5` |
 | Drains | `crates/medulla-h-ingest-repository/src/ingest_drain.rs` | `MEDULLA-INGEST-WORKER-R605.2` |
 | Documents and transcripts | `crates/medulla-h-ingest/src/source_ingestion/documents.rs`, `transcript.rs` | `MEDULLA-INGEST-WORKER-R003.8`, `MEDULLA-INGEST-WORKER-R003.14` |
@@ -57,7 +61,7 @@ crates/medulla-document/src/                         existing: processing, trans
 crates/medulla-compute-assemble/src/sketch.rs                 existing: MinHashSketch (LshIndex added)
 crates/medulla-core/src/                             new: source_hierarchy
 crates/medulla-kernel/src/metrics/                   existing: outbox; new: ingest
-crates/medulla-server-router/src/dispatch/router/source_ingest.rs  existing: dispatch arms
+crates/medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs  existing: dispatch arms
 crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs  existing: SourceIngest route
 crates/medulla-server-ops/src/api/ingest.rs          existing: IngestApi and JobsApi seams
 tests/ingest/                                        new: served Python tests
@@ -165,6 +169,8 @@ none
 ## Production caller chain
 
 - `Method::IngestEnqueue` arm (`crates/medulla-server-router/src/dispatch/router/source_ingest.rs::dispatch_source_ingest_methods`, new) to `enqueue_ingest_job` (`crates/medulla-h-ingest-repository/src/ingest_queue.rs`, new) to `jobs_seam` (`crates/medulla-server-ops/src/api/ingest.rs`) to `JobsSeam::enqueue_ingest_task` (`crates/medulla-h-jobs-executor-quality/src/jobs.rs`) to `JobStore::submit_task` (R001.4.1).
+- `Method::TaskQueueAck` and `TaskQueueClaim` arms of `MEDULLA-DURABLE-KERNEL-R072` (`crates/medulla-h-jobs-executor-quality/src/task_queue.rs::ack` and `claim`) to the pure `on_ingest_ack` and `on_ingest_claim` of `crates/medulla-source-types-machine/src/ingest_job.rs`; the claim first runs `admit_reserved_worker_task` over `worker_admission::admission_inputs` (R604.3).
+- `Method::IngestEnqueue` arm (`crates/medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs::dispatch_source_ingest_methods`, new) to `enqueue_ingest_job` (`crates/medulla-h-ingest-repository/src/ingest_queue.rs`, new) to `jobs_seam` (`crates/medulla-server-ops/src/api/ingest.rs`) to `JobsSeam::enqueue_ingest_task` (`crates/medulla-h-jobs/src/jobs.rs`) to `JobStore::submit_task` (R001.4.1).
 - `Method::TaskQueueAck` and `TaskQueueClaim` arms of `MEDULLA-DURABLE-KERNEL-R072` (`crates/medulla-h-jobs-executor-quality/src/task_queue.rs::ack` and `claim`) to the pure `on_ingest_ack` and `on_ingest_claim` of `crates/medulla-source-types-machine/src/ingest_job.rs`; the claim first runs `admit_reserved_worker_task` over `worker_admission::admission_inputs` (R604.3).
 - `Method::SourceIngest` (`crates/medulla-protocol-types/src/protocol/method/method_10.rs`) to `route_source_ingestion_or_resources` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs`) to `route_source_ingestion_dispatch` to `route_source_ingestion_request` to `prepare` (`crates/medulla-h-ingest/src/source_ingestion.rs`) to the admission function for the batch kind, then `apply_one_change_envelope` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs`) and `finish`.
 - `Method::AtomContext`, `Method::SourceDrainStatus` and `Method::IngestQueueDepth` arms of `source_ingest.rs` (new) to `atom_context`, `drain_status` and `queue_depth_report` (fed by `JobsApi::task_queue_load`) in `crates/medulla-h-ingest/src/`.

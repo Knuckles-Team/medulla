@@ -57,7 +57,6 @@ Decision: the `Password` verifier is the SCRAM salted credential, not the bare s
 
 A login record names a tenant. The connection's verified authority carries one tenant (the deployment's request policy). After the actor is bound, the two must be equal; a mismatch refuses the first query with `PLAN_SCOPE_UNVERIFIED` (SQLSTATE `28000`, one row in the sqlstate table) and no read runs. Wire reads add no second filter: the principal is the actor of the existing authorized read path, and the served test compares it with `Method::Uql` for three principals.
 
-## R007.3 login budget group
 ## R007.3 login budget group (parked foundation)
 
 The `engine_parity/pgwire_login` bench group lives in `benches/engine_parity.rs` and
@@ -79,7 +78,6 @@ A trigger is a statechart embedded in its table's schema record (`TriggerSpec.ma
 ## R011.1 deferred foreign keys
 
 A deferred key is checked by one pass after the last op of the transaction, over the keys the transaction recorded, never over whole tables: an insert or update records the child keys its rows carry (skipping a key that did not change), and a delete or update records the parent keys its rows held. The pass checks each recorded key once. A child key resolves when the parent holds it; when it does not, the child still has to carry it for the key to refuse, so a row a later op removed or moved never refuses. A parent key is clear when the parent still holds it or no child carries it. Lookups use a secondary index on the key's first column when one exists, and one scan otherwise (the same cost as an immediate key's per-row check). The pending set is a registry knob (`tables.deferred_fk_pending_max`) because the store cannot see the registry: the composition root installs the resolved value on the store, as it installs the change-feed sink, and a store without an installed value (an ephemeral store, a test store) uses the knob's registry default, never zero: the default is one constant in `medulla-tables` that the registry takes as its default, so there is one source and no `DEFERRED_FK_LIMIT_UNSET` refusal. The row's count probe is an engine metric (`deferred_fk_keys_checked`), not a test seam. Cascading and SET NULL actions stay immediate; only NO ACTION is deferred, as in PostgreSQL. The four violation codes are carried as message prefixes (`UNIQUE_VIOLATION`, `FOREIGN_KEY_VIOLATION`, `CHECK_VIOLATION`, `NOT_NULL_VIOLATION`), which the R006.1 table maps to SQLSTATE; a NOT NULL refusal names its column and a foreign-key refusal names its constraint. No layout change (the new fields are skipped when false).
-A deferred key is checked by one pass after the last op of the transaction: the pass re-validates, through the existing `validate_existing_fk_children_in`, every row of each table the transaction wrote (or whose deferred key references a written table). That finds an unresolved reference whichever op left it (a child inserted before its parent, a parent deleted without its children). Cascading and SET NULL actions stay immediate; only NO ACTION is deferred, as in PostgreSQL. The four violation codes are carried as message prefixes (`UNIQUE_VIOLATION`, `FOREIGN_KEY_VIOLATION`, `CHECK_VIOLATION`, `NOT_NULL_VIOLATION`), which the R006.1 table maps to SQLSTATE; a NOT NULL refusal names its column and a foreign-key refusal names its constraint. No layout change (the new fields are skipped when false).
 
 ## R010.2 index statements and the partial-index planner
 
@@ -90,7 +88,6 @@ The planner step lives in `UserTableProvider::scan`. Each query conjunct that is
 ## R009.2 refusing a form outside the matrix
 
 The refusal sits where classification finds no served kind, not at the top of `classify`: a statement that a classifier arm serves never pays a second lookup, and the form name is derived from the parsed statement's leading keywords (`CREATE TRIGGER ...` is `create_trigger`). `refuse_form` consults one cached `PgCompatibilityMatrix::with_served_forms()`; a `Refused` or absent form reads "`<form>` is not supported", and a served form whose particular shape no arm decodes keeps its detail. Both carry the `FEATURE_NOT_SUPPORTED` code, which the one SQLSTATE table maps to `0A000`. The matrix now lists `copy_out` (the R006.1 form the R009.1 list had missed) and `create_index`; `every_supported_entry_has_a_test` holds one sample per `Supported` or `Partial` entry (statements classify to their own form; functions are reads, and those with pinned argument shapes run) and fails when a matrix entry has no sample or a sample names a form the matrix does not serve.
-`InstanceStatus`, `StatechartInstanceStatus` and `SqlFormState` are real closed state sets, so each gets an explicit machine. `InstanceStatus` follows the instance configuration (a parallel chart can enter and leave a final state while another region fires), so no state is terminal and the events are `Remain`, `ReachFinal`, `LeaveFinal` and `RemainFinal`; the store settles the status with `InstanceStatus::settle`, which picks the event from the current state and the configuration and applies it. `SqlFormState` starts `Refused` (the matrix is closed) and moves by `ServePartially`, `ServeFully`, `Narrow` and `Withdraw`; entries are built with `SqlFormEntry::served_as`.
 
 ## R013.2: serial columns allocate through named sequences
 
@@ -114,22 +111,13 @@ The stock `process_socket` ends a connection on any frame decode error, and the 
 
 ### R019.2 outside databases are sources only (design calls)
 The check of a write-back change set's `target_class` runs before the actor and key checks: it depends only on the class, so a refusal carries no information about the caller's other claims and writes nothing. A class names a durable engine store by file name (`rbac.redb`), by stem (`rbac`) or as the Agent Library physical store, through the one list `durable_stores::DURABLE_STORES`; there is no second list. `target_class` is optional and skipped in the encoding and digest when unset, so a change set without it keeps its digest. The endpoint-scheme refusal is one function (`check_endpoint_scheme`) used by `validate` (secret reference carrying a url) and by a caller that has resolved the endpoint; `admit_backend_setting` maps it to `EXTERNAL_PLACEMENT_FORBIDDEN`. The served test does not attach a source: the engine never calls a source, so "no write to the source" is shown by the refused change set leaving no row and the engine refusing to open a backend placed in an outside database.
+
+### R011.3 served constraint test
 The served test drives pgwire only: 16 sessions insert disjoint valid rows into one table with a primary key, a foreign key and a check, wait on a barrier, then each probes a key another session owns, a missing parent and a negative balance. The bench group `constraints` compares single-row insert commits into a constrained and an unconstrained table in one store, so the 15 percent budget measures the checks alone; its baseline entry sits in `benches/baselines/engine_parity.json`.
 
-## spec/fw802 compile state at park (2026-11-13)
-Three writer-check rounds ran after the rebase onto train/next (lockfile, deferred-key shapes, redb read trait). The last round's four errors were fixed after it and are not yet compile-checked: the two foreign-key assertions in `medulla-sql-lang/src/sql/classify.rs` name `deferrable: false, initially_deferred: false`; `EngineAuthSource` in `medulla-wire/src/pgwire/auth.rs` has a hand-written `Debug` that prints neither the secret nor the login source; and the auth handler imports `futures::SinkExt` for `send`.
 ## Decision: status markers that follow a configuration or a catalog (R021.1 to R021.3)
 
 `InstanceStatus`, `StatechartInstanceStatus` and `SqlFormState` are real closed state sets, so each gets an explicit machine. `InstanceStatus` follows the instance configuration (a parallel chart can enter and leave a final state while another region fires), so no state is terminal and the events are `Remain`, `ReachFinal`, `LeaveFinal` and `RemainFinal`; the store settles the status with `InstanceStatus::settle`, which picks the event from the current state and the configuration and applies it. `SqlFormState` starts `Refused` (the matrix is closed) and moves by `ServePartially`, `ServeFully`, `Narrow` and `Withdraw`; entries are built with `SqlFormEntry::served_as`.
-`benches/baselines/engine_parity.json`). The row's L3 test
-`tests/pgwire_roundtrip.rs::login_maps_to_principal` covers Password and Token over
-pgwire; the Certificate leg needs an mTLS listener harness in the test binary (a
-generated CA and client leaf, pgwire TLS configured through the listener's explicit
-TLS material rather than environment) and is the remaining work before R007.3
-enters a trailer.
-A deferred key is checked by one pass after the last op of the transaction: the pass re-validates, through the existing `validate_existing_fk_children_in`, every row of each table the transaction wrote (or whose deferred key references a written table). That finds an unresolved reference whichever op left it (a child inserted before its parent, a parent deleted without its children). Cascading and SET NULL actions stay immediate; only NO ACTION is deferred, as in PostgreSQL. The four violation codes are carried as message prefixes (`UNIQUE_VIOLATION`, `FOREIGN_KEY_VIOLATION`, `CHECK_VIOLATION`, `NOT_NULL_VIOLATION`), which the R006.1 table maps to SQLSTATE; a NOT NULL refusal names its column and a foreign-key refusal names its constraint. No layout change (the new fields are skipped when false).
-A deferred key is checked by one pass after the last op of the transaction, over the keys the transaction recorded, never over whole tables: an insert or update records the child keys its rows carry (skipping a key that did not change), and a delete or update records the parent keys its rows held. The pass checks each recorded key once. A child key resolves when the parent holds it; when it does not, the child still has to carry it for the key to refuse, so a row a later op removed or moved never refuses. A parent key is clear when the parent still holds it or no child carries it. Lookups use a secondary index on the key's first column when one exists, and one scan otherwise (the same cost as an immediate key's per-row check). The pending set is a registry knob (`tables.deferred_fk_pending_max`) because the store cannot see the registry: the composition root installs the resolved value on the store, as it installs the change-feed sink, and a store without it refuses a transaction that touches a deferred key. The row's count probe is an engine metric (`deferred_fk_keys_checked`), not a test seam. Cascading and SET NULL actions stay immediate; only NO ACTION is deferred, as in PostgreSQL. The four violation codes are carried as message prefixes (`UNIQUE_VIOLATION`, `FOREIGN_KEY_VIOLATION`, `CHECK_VIOLATION`, `NOT_NULL_VIOLATION`), which the R006.1 table maps to SQLSTATE; a NOT NULL refusal names its column and a foreign-key refusal names its constraint. No layout change (the new fields are skipped when false).
-Decision: a serial value comes from the column's sequence `<table>_<column>_seq`, allocated inside the insert statement's own write transaction (the high mark advances with the statement and rolls back with it), not from the in-memory block that `nextval` serves. The block cache exists to avoid a durable write per `nextval` call; an insert already holds the write transaction, so the allocation is free and a refused statement leaves at most a gap. Values drawn by `nextval` from a cached block are always below the persisted high mark, so the two paths never issue the same value. The per-table `rowid` counter stays as the physical row key only and is no longer read to derive a serial value. Existing tables created before this change have no sequence; consistent with CQ-ORCH-R810.4 there is no at-open migration, and an insert that omits the serial column refuses `SEQUENCE_UNKNOWN`. The point-get pushdown on serial equality in `crates/medulla-sql/src/provider.rs` stays correct because it already re-verifies the fetched row and falls back to the scan.
 
 ## R016.2 replay admits a stored batch as already bound
 
@@ -153,3 +141,85 @@ Decision: replay decides "already in the bundle" by batch id, and rebases each r
 - R-2: R014.1 named `fn matview_column_type`, which does not exist; `matview_result_schema` maps types through `PgColType::stored_column_type`. Closed by: MEDULLA-ENGINE-PARITY-R014.1
 - R-3: R014.1 Shape placed `__sql_matviews__` only in the owner registry; the store opens `MATVIEWS` of the table catalog layout. Closed by: MEDULLA-ENGINE-PARITY-R014.1
 - R-4: R016.4 cited R016.2 for upgrade, which does not cover the manifest field; expiry also runs after a failed pass. Closed by: MEDULLA-ENGINE-PARITY-R016.4
+## Grounding
+
+- Entry point: `crates/medulla-wire/src/pgwire/mod.rs:1089` (`do_query`, simple protocol) and `:1920` (extended protocol) serve every outside SQL tool.
+- Entry point: `crates/medulla-wire/src/pgwire/auth.rs:358` (`on_startup`) binds a wire login to an engine principal.
+- Caller: `crates/medulla-wire-core/src/wire/mod.rs:1057` calls `commit_txn_batch_retrying` for a wire `COMMIT`.
+- Data store: `crates/medulla-table-store/src/tables/store.rs:2417` (`commit_txn_batch_inner`) commits every user-table transaction.
+- Data store: `crates/medulla-transaction-occ/src/occ.rs` (`TxnFootprint::validate`) checks the footprint of a transaction.
+- Data store: `crates/medulla-persistence/src/redb_backend.rs:542` (`RedbGroupCommitConfig`) holds the group-commit bounds.
+- Classifier: `crates/medulla-sql-lang/src/sql/classify.rs:671` (`classify`) and `:712` (`refuse_form`).
+- Matrix: `crates/medulla-mutation-types-harness-metrics/src/pg_operational_surface.rs` (`PgCompatibilityMatrix`).
+- Change feed: `crates/medulla-server-cdc/src/cdc.rs:163` (`CdcHub`).
+- Recovery: `crates/medulla-persistence-shardops/src/backup.rs` (`restore_bundle`) and `crates/medulla-persistence/src/backup_replay.rs:219` (the native-scope refusal).
+- Capability report: `crates/medulla-catalog-source-types/src/engine_capabilities.rs:69` (`for_build`).
+- Knobs: `crates/medulla-server-api-knob-config/src/knob_config.rs` (`tables.trigger_depth_max`) and `:1143` (`archive.retain_s`).
+- Contract: `contracts/arbora-wire-logins.md:1` names `MEDULLA-ENGINE-PARITY-R007.4` and `ARBORA-OPS-R858.1`.
+- Existing rows: `MEDULLA-DURABLE-KERNEL-R035`, `MEDULLA-DURABLE-KERNEL-R099`, `MEDULLA-FEDERATED-QUERY-R706`, `MEDULLA-UNIFIED-DATA-PLANE-R013`.
+- Cross-repo row: `ARBORA-OPS-R858.1` issues outside client identities through `MEDULLA-ENGINE-PARITY-R007.4`.
+
+## Assumptions
+
+- A-1: Every outside SQL tool reaches the engine through the one pgwire listener. Status: resolved-by-fact `crates/medulla-wire/src/pgwire/mod.rs:1089`. Decision: the wire rows wire through `do_query`.
+- A-2: Every user-table write commits through one function. Status: resolved-by-fact `crates/medulla-table-store/src/tables/store.rs:2417`. Decision: footprints, constraints and triggers run inside `commit_txn_batch_inner`.
+- A-3: A restore replays native-scope records of the archive. Status: decided D-1. Decision: the restore keeps the bundle state of native stores and counts the skipped records.
+- A-4: The capability report states restore to a target. Status: decided D-2. Decision: `pitr` turns true in the change that completes `MEDULLA-ENGINE-PARITY-R016.2`.
+- A-5: The object archive has one name. Status: decided D-3. Decision: the variable `MEDULLA_ARCHIVE_BACKEND` names it.
+- A-6: Test names marked planned may already exist. Status: decided D-4. Decision: the generator computes status, and the markers stay as written.
+
+## Gap sweep
+
+- crud: MEDULLA-ENGINE-PARITY-R014.1
+- consumers: MEDULLA-ENGINE-PARITY-R007.4
+- config: MEDULLA-ENGINE-PARITY-R012.2
+- docs: MEDULLA-ENGINE-PARITY-R009.1
+- observability: MEDULLA-ENGINE-PARITY-R001.2
+- security-privacy: MEDULLA-ENGINE-PARITY-R007.2
+- performance: MEDULLA-ENGINE-PARITY-R005.1
+- deploy: n/a: the rows change the engine library and its server binary only, and add no service
+- non-goals: n/a: spec.md Scope lists the non-goals, and the retired rows record them
+
+## Contradictions
+
+- same-repo: C-1, C-2, C-3, C-4
+- cross-repo-index: none found; `ARBORA-OPS-R858.1` matches `contracts/arbora-wire-logins.md` (scope `identity:admin`, salted credential only)
+- constitution: none found; R-II holds through the enqueue timeout of R001.2, and R-III holds through the R005 suite
+- ecosystem-boundaries: none found; medulla owns storage, query and the wire front end, and arbora issues identities
+- C-1: `MEDULLA-ENGINE-PARITY-R016.2` skips and counts native-scope records, but `backup_replay.rs:219` refuses them. Resolution: decided D-1.
+- C-2: `MEDULLA-ENGINE-PARITY-R020.2` says R016.2 sets `pitr` true, but `engine_capabilities.rs:106` keeps it false. Resolution: decided D-2.
+- C-3: `MEDULLA-ENGINE-PARITY-R016.2` adds no flag, but `src/offline_tools/restore.rs:96` has `--archive`. Resolution: decided D-3.
+- C-4: research.md held two passes for deferred keys, one over whole tables. Resolution: resolved MEDULLA-ENGINE-PARITY-R011.1; the code checks only recorded keys.
+
+## Decisions
+
+- D-1: The row stands. The refusal at `backup_replay.rs:219` is the open work of `MEDULLA-ENGINE-PARITY-R016.2`.
+- D-2: `pitr` stays false until `MEDULLA-ENGINE-PARITY-R016.2` is complete, and the same change sets it true.
+- D-3: `--archive` names the bundle directory of `MEDULLA-DURABLE-KERNEL-R007.1`, not the object archive.
+- D-4: The status markers stay as written, because status is computed.
+- D-5: `MEDULLA-ENGINE-PARITY-R007.4` does not list `IDENTITY_ILLEGAL_TRANSITION`. The revoke path returns early for a revoked record, so `WireLoginRecord::apply` cannot refuse there.
+
+## Alternatives
+
+- A second database engine beside the store. Rejected: the spec keeps one library, and no data syncs into a second engine.
+- A separate table for named sequences. Rejected: it needs a storage layout change and an offline upgrade.
+- A second change-feed method for table rows. Rejected: `ReadGraphChanges` already serves the feed.
+- Replay with an unversioned expectation. Rejected: it drops the check that the archive preserves.
+
+## Review
+
+- Author: spec-readiness author agent EP
+- Reviewer: spec-readiness reviewer agent EP-R
+- R-1: The author added `Depends:` to seven rollups (R006, R008, R010, R013, R014, R015, R020). A rollup lists its children or none, so each now says none. No cycle exists, relative IDs included. Closed by: MEDULLA-ENGINE-PARITY-R006
+- R-2: `IdentityStore::authorize` and the tenant check refuse `IDENTITY_NOT_AUTHORIZED` on the grant and revoke path. Refuses lacked it, and the trigger named only an administrator. Closed by: MEDULLA-ENGINE-PARITY-R007.4
+- R-3: `apply` refuses `IDENTITY_ILLEGAL_TRANSITION` only for a revoked record, which the revoke path never reaches. Closed by: decided D-5
+- R-4: The R012.1 trigger named only row writes, but `TRIGGER_EXISTS` and `TRIGGER_UNKNOWN` come from `create_trigger_in` and `drop_trigger_in`. Closed by: MEDULLA-ENGINE-PARITY-R012.1
+- R-5: The R013.2 trigger did not reach `SQL_FORMAT_UPGRADE_REQUIRED`, which a normal open of an older file refuses. Closed by: MEDULLA-ENGINE-PARITY-R013.2
+- R-6: research.md still held a deferred-key paragraph that said a store without the knob refuses. `DEFERRED_FK_PENDING_MAX_DEFAULT` applies instead, so the paragraph was removed. Closed by: MEDULLA-ENGINE-PARITY-R011.1
+- R-7: research.md held a serial paragraph that said no upgrade exists. `SQL_BEFORE_NAMED_SEQUENCES` exists, so the stale copy was removed. Closed by: MEDULLA-ENGINE-PARITY-R013.2
+- R-8: research.md said the certificate login test was open work, but `certificate_login_maps_to_principal` exists. The fragment and a duplicate heading were removed. Closed by: MEDULLA-ENGINE-PARITY-R007.3
+- R-9: research.md held a dated compile-state note with internal branch names, and a duplicate state machine paragraph. Both were removed. Closed by: MEDULLA-ENGINE-PARITY-R021.1
+- R-10: The C-4 removals dropped only the whole-table deferred-key pass, which the code does not run. Nothing true was lost. Closed by: MEDULLA-ENGINE-PARITY-R011.1
+- R-11: C-1 to C-3 match the code. `backup_replay.rs:219` refuses native records, `pitr` is false, and `--archive` names the bundle directory. Closed by: MEDULLA-ENGINE-PARITY-R016.2
+- R-12: New prose named a storage library, a query engine and a codec. Generic terms replace them. Closed by: MEDULLA-ENGINE-PARITY-R001.1
+- R-13: The R016.2 outcome had 21 words. The sentence is shorter now. Closed by: MEDULLA-ENGINE-PARITY-R016.2

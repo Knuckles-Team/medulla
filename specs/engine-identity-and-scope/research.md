@@ -73,11 +73,6 @@ These are not background actors. A shared credential (a SigV4 key pair, a bearer
 - A verified agent-run delegation already makes a context act as the delegation's principal with the signing host recorded (`VerifiedRequestContext::acting_under_delegation`, `crates/medulla-server-api-knob-config/src/authority_context.rs`). The execution context of a job uses the same shape: the originator's scopes, with the runner recorded as the acting host.
 - `RbacAdmin` already refuses to change a share except as owner or `kg:admin`; the job runner re-check uses the same current-grant reads.
 
-## Decisions
-
-- A commons share is the node's own `_shared_scope = commons`. The copy in the commons graph had no reader (a search of the tree found none), the visibility rule already reads the source node's keys, and the copy made two writes that could diverge. Removing it removes the divergence and the sweep.
-- The steward rule belongs in the row filter, not in a service identity. The filter already decides what a caller sees, and the stewardship store already names who stewards which dataset.
-- Write-time row rules do not exist for node writes: a caller with graph write access can compare-and-set a node it cannot read. The steward rule limits only what a steward's elevated visibility allows. A general write-time row rule is out of scope and recorded as an open gap.
 
 ## Write-time row checks (MEDULLA-IDENTITY-R760.5)
 
@@ -89,7 +84,7 @@ Evidence on the revision where the spec landed.
 | The durable row applier | Judges sealed rows again in the write transaction (`crates/medulla-store/src/redb_store/sealed_rows.rs:44`); no visibility rule. |
 | Reads | `can_see_node` and `filter_view` in `crates/medulla-isolation/src/isolation/access_policy.rs`. |
 
-A principal with graph write can therefore change or remove a node it cannot read. The single function `node_writes` (`crates/medulla-kernel/src/sealed_guard.rs:81`) already lists the node rows a generic write touches, so one guard beside the sealed guard covers the five generic writers. Typed methods that write nodes by another route are the residual; they are found by searching for callers of the store write that do not pass `commit_prepare`.
+A principal with graph write can therefore change or remove a node it cannot read. The single function `node_writes` (`crates/medulla-kernel/src/sealed_guard.rs:103`) already lists the node rows a generic write touches, so one guard beside the sealed guard covers the five generic writers. Typed methods that write nodes by another route are the residual; they are found by searching for callers of the store write that do not pass `commit_prepare`. No list of them exists yet (D-9).
 
 ## Nodes that confer authority (MEDULLA-IDENTITY-R760.4)
 
@@ -108,3 +103,102 @@ A principal with graph write can therefore change or remove a node it cannot rea
 - R-4: R741 omitted `IDENTITY_UNSTAMPED`, which `enroll_totp`, `accept_step` and `provisioning` return. Closed by: MEDULLA-IDENTITY-R741
 - R-5: Seven Trigger or Outcome sentences exceeded 20 words (R003.7, R730, R732, R733, R735, R742, R744) and are shortened. Closed by: MEDULLA-IDENTITY-R730
 - R-6: Every cited path, symbol, refusal code and bound test of the thirteen changed rows exists. The migration `n/a` cells hold, since each new store field is `serde(default)`. Closed by: MEDULLA-IDENTITY-R750
+## Grounding
+
+- Entry point: `crates/medulla-server-router/src/dispatch/router/identity_access.rs:10` (`dispatch_identity_and_access_methods`) serves `Method::Identity`, `Method::RbacAdmin` and the identity reads.
+- Trust list: `crates/medulla-server-api-knob-config/src/oidc.rs` (`IssuerTrustList`) holds the ordered issuers of `MEDULLA-IDENTITY-R001`. Admission still reads `JwtValidator::from_env_primary` at `crates/medulla-server-api-knob-config/src/oidc.rs`.
+- Anonymous mode: `crates/medulla-server-api/src/anonymous.rs:92` (`request_authority`) binds the fixed anonymous authority of `MEDULLA-IDENTITY-R003.1`.
+- Sandbox admission: `crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary.rs` (`admit_sandbox_agent`) serves `MEDULLA-IDENTITY-R003.9`.
+- Identity store writes: `crates/medulla-isolation/src/isolation/identity_store_admin.rs:107` (`try_apply_identity`) applies every identity operation in one save.
+- Mode transition: `crates/medulla-identity-core-types-store/src/store/modes.rs` (`transition`) owns the epoch compare-and-set of `MEDULLA-IDENTITY-R003.4`.
+- Offline conversion: `crates/medulla-server/src/identity_mode_offline.rs:70` (`set_local`) serves `MEDULLA-IDENTITY-R003.7`.
+- Read scope: `crates/medulla-server-api-knob-config/src/read_scope.rs` (`scope_view`) and `crates/medulla-server-api-knob-config/src/read_scope.rs` (`check_unit_read`) are the read chokepoints of `MEDULLA-IDENTITY-R023.3` and `MEDULLA-IDENTITY-R023.4`.
+- Unit visibility: `crates/medulla-identity-core-types-relations/src/segment.rs` (`visible_units`).
+- Read audit: `crates/medulla-server-api-knob-config/src/knob_config.rs` declares `identity.read_audit_queue_depth` of `MEDULLA-IDENTITY-R610.5`.
+- Operation audit: `crates/medulla-store/src/redb_store/operation_audit.rs:442` (`operation_audit_list`) serves `MEDULLA-IDENTITY-R023.14`.
+- Delegation: `crates/medulla-server-api-knob-config/src/authority_context.rs` (`acting_under_delegation`) and `crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/authorization.rs` (`check_agent_run_delegation`).
+- Fixed service actors: `crates/medulla-server-api-knob-config/src/authority_context.rs` (`authenticated_fixed_service_actor`) is the mint site `MEDULLA-IDENTITY-R762` removes.
+- Row visibility: `crates/medulla-isolation/src/isolation/access_policy.rs:274` (`can_see_node`).
+- Row write guard: `crates/medulla-server-mutation/src/mutation/row_write_guard.rs:22` (`refuse_row_writes`) of `MEDULLA-IDENTITY-R760.5`.
+- Job authority: `crates/medulla-h-jobs-executor-quality/src/jobs/executor_claim.rs` calls `job_authority::gate` for `MEDULLA-IDENTITY-R761.1`.
+- Cross-repo rows: `ARBORA-IDENTITY-R004.10.1` consumes `MEDULLA-IDENTITY-R003.9`, and `ARBORA-IDENTITY-R014.1` calls the served transition of `MEDULLA-IDENTITY-R003.7`.
+
+## Assumptions
+
+- A-1: The arbora issuer is one entry of the engine trust list, not a second verifier. Status: resolved-by-fact `crates/medulla-server-api-knob-config/src/oidc.rs`. Decision: `MEDULLA-IDENTITY-R001` wires the one list, and its entry holds the service-only kind.
+- A-2: One engine serves one tenant per door, and sharing across engines goes through arbora federation. Status: resolved-by-fact `MEDULLA-IDENTITY-R727.1`. Decision: the retired rows `R727.2` to `R727.4` stay retired.
+- A-3: A refusal clause names the code the caller receives on the wire. Status: decided D-4. Decision: an internal error type that maps to a wire code is not a refusal code of the row.
+- A-4: A commons share keeps no copy. Status: decided D-1. Decision: `MEDULLA-IDENTITY-R023.13.7` holds, and the copy text of `R023.13.2` is historical.
+- A-5: A background job acts with its originator's authority. Status: decided D-2. Decision: `MEDULLA-IDENTITY-R761.1` owns the rule, and housekeeping uses the one maintenance principal of `MEDULLA-IDENTITY-R760.3`.
+
+## Gap sweep
+
+- crud: MEDULLA-IDENTITY-R733 (SCIM client credentials) and MEDULLA-IDENTITY-R704.1 (resource grants)
+- consumers: MEDULLA-IDENTITY-R003.9 (arbora sandbox) and MEDULLA-IDENTITY-R736 (arbora served operations)
+- config: MEDULLA-IDENTITY-R610.5 (read-audit queue depth knob)
+- docs: n/a: the spec's quickstart.md is the operator guide, and no row adds a separate document
+- observability: MEDULLA-IDENTITY-R023.5 (read audit) and MEDULLA-IDENTITY-R023.14 (operator audit read)
+- security-privacy: MEDULLA-IDENTITY-R002 (atomic audit) and MEDULLA-IDENTITY-R727.1 (tenant separation)
+- performance: MEDULLA-IDENTITY-R003.2 (measured anonymous admission budget)
+- deploy: MEDULLA-IDENTITY-R003.7 (offline conversion of a stopped store)
+- non-goals: n/a: request routing, placement and the arbora door's own admission belong to other specs
+
+## Contradictions
+
+- same-repo: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-12, C-13, C-14
+- cross-repo-index: C-10
+- constitution: C-11
+- ecosystem-boundaries: none found. The engine keeps facts, policy tables and scope registration. Arbora reads them through served methods
+- C-1: `MEDULLA-IDENTITY-R001` and `crates/medulla-server-api-knob-config/src/oidc.rs` say one trust list, but `crates/medulla-server/src/issuer_trust.rs:51` holds a second `IssuerTrustList`, and neither is wired to admission. Resolution: decided D-3; the wiring keeps one list
+- C-2: Rows `R720.1`, `R721.1`, `R721.3` and `R722.2` name `TRANSITION_REFUSED`, but callers receive `GOVERNED_CONFLICT`, `IDENTITY_PRECONDITION_FAILED` and `ELEVATION_CONFLICT`. Resolution: decided D-4; the clauses name the wire codes
+- C-3: Refusal text disagrees with the code in `R700.4` (`IDENTITY_STORE_MANAGED`), `R702` (`IDENTITY_FULL`, `IDENTITY_NOT_FOUND`), `R023.3` (`QUERY_UNSCOPABLE`, `AUDIT_UNAVAILABLE`), `R760.1` (`ACCESS_DENIED`) and `R760.2` (`INVALID_ARGUMENT`). Resolution: decided D-4; the clauses name the wire codes
+- C-4: `MEDULLA-IDENTITY-R706` names `ACCESS_DENIED`, but a filtered read hides the node (`crates/medulla-isolation/src/isolation/access_policy.rs:348`, `filter_view`). Resolution: decided D-5; the row refuses nothing
+- C-5: `MEDULLA-IDENTITY-R023.13.2` describes a commons copy, and `MEDULLA-IDENTITY-R023.13.7` and the code keep none. Resolution: decided D-1; the share keeps no copy
+- C-6: `MEDULLA-IDENTITY-R610.5` says one audit line per read, but `crates/medulla-h-query-read-explain-handlers/src/query/segment_filter.rs` queues a reservation and an outcome. Resolution: resolved `MEDULLA-IDENTITY-R023.5` states the two-phase audit, and the R610.5 clauses follow the code
+- C-7: `MEDULLA-IDENTITY-R760.4` says the durable applier judges again and only `kg:admin` may write. The code judges once in `commit_prepare` and admits a system or admin caller. Resolution: decided D-6; the clauses state the specified behaviour
+- C-8: `MEDULLA-IDENTITY-R003.6` says the serving handler calls `IssuerMaterial::rotate`, which exists only in a test module (`crates/medulla-server-auth/src/auth.rs:1901`). Resolution: decided D-6; the clauses state the specified behaviour
+- C-9: `MEDULLA-IDENTITY-R006` says tenant provisioning grants commons Read, but the identity-store path at `crates/medulla-identity-core-types-store/src/store/tenant.rs` grants none. Resolution: decided D-6; the clauses state the specified behaviour
+- C-10: Three references resolved to no row: `IDENTITY-R004.10.1`, `CONTRACT-R062.5` and `MEDULLA-PLACEMENT-R023`. Resolution: resolved `MEDULLA-IDENTITY-R003.9` now names `ARBORA-IDENTITY-R004.10.1`, `MEDULLA-IDENTITY-R725` names `MEDULLA-CONTRACT-R062.5`, and `MEDULLA-IDENTITY-R610` drops the placement consumer, since no placement crate uses `ShareScope`
+- C-12: `MEDULLA-IDENTITY-R760.5` exempts System and a consensus apply. `refuse_row_writes` also exempts an admin-capability holder (`crates/medulla-server-mutation/src/mutation/row_write_guard.rs:26`). Resolution: decided D-11; the code is the contract
+- C-13: `MEDULLA-IDENTITY-R723` named every served node write. `admit_node_write` gates `AddNode` and `CreateNodeIfAbsent` only (`crates/medulla-server-api-knob-config/src/client_session.rs`). Resolution: resolved `MEDULLA-IDENTITY-R723` names the two methods, and D-8 records the gap
+- C-14: `MEDULLA-IDENTITY-R704.2` to `R704.6` named the deny reasons as refusals. The served method answers them in an ok reply (`crates/medulla-capabilities/src/domains/security.rs:25`). Resolution: decided D-4; the clauses name the wire codes only
+- C-11: Constitution article R-III asks every row for two budgets and a benchmark. Most rows of this spec state none. Resolution: decided D-7; the hot-path rows carry the budgets
+
+## Decisions
+
+- D-1: A commons share is the node's own `_shared_scope = commons`. The copy in the commons graph had no reader. The visibility rule already reads the source node's keys. The copy made two writes that can diverge. Removing it removes the divergence and the sweep.
+- D-2: The steward rule belongs in the row filter, not in a service identity. The filter already decides what a caller sees, and the stewardship store already names who stewards which dataset. A general write-time row rule is `MEDULLA-IDENTITY-R760.5`.
+- D-3: The one trust list is `IssuerTrustList` in `crates/medulla-server-api-knob-config/src/oidc.rs`. The wiring of `MEDULLA-IDENTITY-R001` deletes the copy in `crates/medulla-server` in the same change.
+- D-4: A `Refuses:` clause lists the wire codes the cited code returns. The row prose keeps its historical names, and the clause is the contract.
+- D-5: A hidden row is absent, not refused, so a read reveals no existence. `MEDULLA-IDENTITY-R706` refuses nothing.
+- D-6: Where the cited code is partly built, the clauses state the specified behaviour of the row. The unbuilt half stays in the row, and its status is computed from the tests.
+- D-8: The principal match of `MEDULLA-IDENTITY-R705` and `MEDULLA-IDENTITY-R723` gates the two create writers only. A `CompareAndSetNodeFields`, `RemoveNode` or `BatchUpdate` on a visible session or workstream node passes it. The rows state the built gate. Extending the match to every generic writer is a separate amendment.
+- D-9: The residual typed writers of `MEDULLA-IDENTITY-R760.5` are not listed yet. The row's residual sentence names a next-train sweep. This review invents no list.
+- D-10: The row guards of `MEDULLA-IDENTITY-R760.4` and `MEDULLA-IDENTITY-R760.5` judge the serving projection before the write transaction. A concurrent key change can land between the check and the apply. The specified durable re-judgment of `MEDULLA-IDENTITY-R760.4` closes this race. The visibility rule takes the same re-judgment in that change.
+- D-11: An admin-capability holder is a privileged writer for both row guards. This matches the privileged caller of `MEDULLA-IDENTITY-R760.4`. The code is the contract, and the exemption list of `MEDULLA-IDENTITY-R760.5` is historical.
+- D-7: The latency and memory budgets of this spec live in its hot-path rows (`MEDULLA-IDENTITY-R003.2`, `MEDULLA-IDENTITY-R023.6`, `MEDULLA-IDENTITY-R610.6`). A per-row budget for each control-plane row is a separate amendment, not a readiness edit.
+
+## Alternatives
+
+- One verifier per surface, each with its own issuer. Rejected: two trust authorities can disagree, and `MEDULLA-IDENTITY-R001` needs one ordered list.
+- A copy of each commons share in the commons graph. Rejected: nothing read it, and two writes can diverge.
+- A steward service identity that writes approvals. Rejected: the row filter already decides visibility, and a fixed actor hides the real caller.
+- A distinct refusal for a hidden row. Rejected: the code reveals that the row exists.
+- Fixed service actors for background jobs. Rejected: the job must carry its originator's authority, re-checked at execution.
+
+## Review
+
+- Author: spec-readiness author agent EIS
+- Reviewer: spec-readiness reviewer agent EIS-R
+- R-1: `MEDULLA-IDENTITY-R023.13.5` held its clauses inside a code span of the test cell. An escaped pipe hid the cell boundary. Closed by: MEDULLA-IDENTITY-R023.13.5
+- R-2: `MEDULLA-IDENTITY-R023.13.5` cited `share.rs` in a crate that does not hold it. The file is in `medulla-server-router-arms`. Closed by: MEDULLA-IDENTITY-R023.13.5
+- R-3: `MEDULLA-IDENTITY-R704.2` refused the deny reasons, which the method answers in an ok reply. The wire refusals are the scope gate and the tenant door. Closed by: MEDULLA-IDENTITY-R704.2
+- R-4: `MEDULLA-IDENTITY-R704.3` to `R704.6` refused `RESOURCE_GRANT_MISSING`, which is a reply reason, not a wire code. Closed by: MEDULLA-IDENTITY-R704.3
+- R-5: `MEDULLA-IDENTITY-R726` refused `UNIT_OUT_OF_SCOPE`, but its trigger path hides a unit and refuses nothing. Closed by: MEDULLA-IDENTITY-R726
+- R-6: `MEDULLA-IDENTITY-R723` claimed a gate on every served node write. The code gates two create methods only. Closed by: MEDULLA-IDENTITY-R723
+- R-7: The authz cells of `MEDULLA-IDENTITY-R705` and `MEDULLA-IDENTITY-R723` hid the writers the gate skips. Closed by: decided D-8
+- R-8: `MEDULLA-IDENTITY-R742` refused `IDENTITY_INVALID`, which only the record write returns, not its submit trigger. Closed by: MEDULLA-IDENTITY-R742
+- R-9: The authz cell of `MEDULLA-IDENTITY-R760.5` omitted the admin exemption of the code. Closed by: decided D-11
+- R-10: The race cells of `MEDULLA-IDENTITY-R760.2`, `R760.4` and `R760.5` were `n/a`, but the check runs before the write transaction. Closed by: decided D-10
+- R-11: `MEDULLA-IDENTITY-R760.5` says research.md lists the residual writers, and it lists none. Closed by: decided D-9
+- R-12: The review checked C-1 to C-11, D-1 to D-7 and both cross-repo IDs. It checked every refusal code and authz cell against the code. Closed by: MEDULLA-IDENTITY-R001

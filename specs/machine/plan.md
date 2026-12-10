@@ -97,7 +97,7 @@ none
 - Records: `inventory.build` to SDK `KnowledgeIngest.submit` to `Method::SourceIngest` to `prepare` in `crates/medulla-h-ingest-transcript/src/source_ingestion.rs`.
 - Vocabulary: engine startup to `core_specs()` in `crates/medulla-graph-schema-sources/src/lib.rs`.
 - Records: `inventory.build` to SDK `KnowledgeIngest.submit` to `Method::SourceIngest` to `prepare` in `crates/medulla-h-ingest/src/source_ingestion.rs`.
-- Vocabulary: engine startup to `core_specs()` in `crates/medulla-graph-core/src/graph/schema_sources.rs`.
+- Vocabulary: engine startup to `core_specs()` in `crates/medulla-graph-schema-sources/src/lib.rs`.
 
 Obsolete paths to drop: `infra:Host`, `core:InfrastructureHost`, `kg:HardwareNode`, `infra:NetworkInterface`, `infra:GPUAccelerator`, `infra:hasInterface` and `EntityClass::Host`.
 

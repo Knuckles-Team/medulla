@@ -37,10 +37,10 @@ crates/medulla-core/ontology/swarm_topology-v1.ttl          existing: swarm:feed
 crates/medulla-core/ontology/sdd-v1.ttl                     existing: spec classes of R012 (new classes)
 crates/medulla-core-vocabulary/src/spec_folder.rs                      new: SpecNodeKind, classify_spec_file, parse_requirement_rows
 crates/medulla-core-vocabulary/src/spec_folder/policy.rs               new: parse_policy_document, synthesize_policy_candidates
-crates/medulla-graph-core/src/graph/schema_sources.rs       existing: core_specs entries for the sources
+crates/medulla-graph-schema-sources/src/lib.rs       existing: core_specs entries for the sources
 crates/medulla-h-admin-content/src/agent_library_projection.rs      new: projection worker beside connector_pack_projection.rs
 crates/medulla-graph-schema-sources/src/lib.rs       existing: core_specs entries for the sources
-crates/medulla-h-admin-schema/src/agent_library_projection.rs      new: projection worker beside connector_pack_projection.rs
+crates/medulla-h-admin-content/src/agent_library_projection.rs      new: projection worker beside connector_pack_projection.rs
 crates/medulla-h-graph-ops/src/harness_admission.rs             existing: run-trace, step, window, unit and gap admission
 crates/medulla-h-query/src/query/                           existing: Uql; new run_views.rs, run_trace_export.rs, session_query.rs
 crates/medulla-h-decide/src/decide/                         existing: assemble.rs, candidates.rs, commit.rs; new family files
@@ -115,6 +115,57 @@ The seven design answers that bind every row:
 
 `tasks.md` holds one task per leaf row in table order, producer first. An ontology term precedes the shape that constrains it, a shape precedes the admission that applies it, and an admission precedes the query that reads it. A row lands in one slice with its caller, so no type lands without a production caller. Tasks of different stories run in parallel; a task with no `Depends on:` row carries `[P]`.
 
+### Amendments
+
+#### 2026-11-20: build-lane gaps resolved
+
+Withdrawn rows, each with its reason:
+
+- `MEDULLA-ORCH-VOCAB-R803`: the five run-trace queries are already served by `Method::Uql` through `HARNESS_QUERIES` (R010.1 to R010.5); a second method is a parallel read path with no paging or write of its own, against plan principle 5.
+- `MEDULLA-ORCH-VOCAB-R815.3`: `ChildInputState` has no production writer of its `Apply` event; the record is built once in `Queued` and no served method moves it, so no machine is needed.
+- `MEDULLA-ORCH-VOCAB-R815.1`: `ActionStatus` is a classification, not a lifecycle; an `ActionRun` is created in its final outcome, `Applied` or `Refused`, and never moves.
+- `MEDULLA-ORCH-VOCAB-R815.7`: `WorkItemDeferStatus` is the outcome classification of one `DeferWorkItem` answer, not a stored lifecycle; the work item lifecycle is `WorkItemMachine` (R812).
+- `MEDULLA-ORCH-VOCAB-R815.8`: `WorkOfferView.stage` is the version stamp of the pricing function (`WORK_OFFER_UTILITY_RATE_STAGE`), not a lifecycle state.
+- `MEDULLA-ORCH-VOCAB-R007.2`: the committed assembly is the sealed `DecisionRecord`, served by MEDULLA-CQ-ORCH-R008; a graph copy would need a sync path, and its `swarm:feeds` edges are the template facts R006.5 already projects.
+- `MEDULLA-ORCH-VOCAB-R011.7`: a measured model fact is stored once, as a `MeasuredFact` on the `ModelProfile` component (MEDULLA-TYPED-PACKS-R048.2), where `HarnessConfig` reads it (MEDULLA-DECISION-ENGINE-R128.8); a second graph node has no reader.
+- `MEDULLA-ORCH-VOCAB-R011.8`: `MeasuredFact::validate` already refuses a measured fact without its run at publish (MEDULLA-TYPED-PACKS-R048.2).
+- `MEDULLA-ORCH-VOCAB-R011.1` to `MEDULLA-ORCH-VOCAB-R011.6`: the `:EvaluationRun`, `:MeasuredModelFact`, `:factOfModel`, `:measuredProperty`, `:evidencedByRun` and `:measuredSupersedes` terms and `:MeasuredModelFactShape` have no writer or reader once the fact lives on the `ModelProfile` component; the declarations and their tests are removed.
+- `MEDULLA-ORCH-VOCAB-R011.9`: a measured-fact champion pointer would be a second notion of the current fact; `HarnessConfig` reads the `ModelProfile` head.
+
+Resolved rows:
+
+- `MEDULLA-ORCH-VOCAB-R007.1`: steps are recorded as `DecisionInputs.steps`; only the requirement derivation reads them; `STEP_ORDER_CYCLE` joins `DecisionErrorCode`.
+- `MEDULLA-ORCH-VOCAB-R811.9`: `Response.transition_refused` carries the four fields; `Response::err` fills it from the canonical detail; `IncidentSetStatus` is the proof path.
+- `MEDULLA-ORCH-VOCAB-R006.5`: the R003.6 projection is the one writer of template `swarm:` facts; `AgentGraphEdge.kind` marks a loop back; the publish rules refuse a feeds cycle.
+- `MEDULLA-ORCH-VOCAB-R003.6`: the source is the `A2aAgentCard` component on `medulla.agent-component.revision.v1`, not `AgentLibraryEntry`; a second consumer `agent-component-projection` commits `project_component` triples through the R003.6.1 envelope; the kind is the `agent_kind` attribute, refused at publish with `MALFORMED_A2A_AGENT_CARD` when it is not an IRI.
+- `MEDULLA-ORCH-VOCAB-R002.2`: `:hasAgentKind` carries no domain, so a projected card is not inferred to be an `:Agent`.
+- `MEDULLA-ORCH-VOCAB-R010.100`: one UQL statement `evolution_trace_metrics` in `HARNESS_QUERIES`; the join reads `EvolutionProgress`, `ProgramRevision` and `RunTrace` nodes of one RLS snapshot; the window digest is `Digest256::framed(b"eg/evolution-metric-window/v1", ..)`; the three refusals join `ServerErrorCode` and the `Uql` entry of `EXACT_METHOD_ERRORS`.
+- `MEDULLA-ORCH-VOCAB-R011.10`: one `AgentComponent` `Publish` of the next `ModelProfile` revision per evaluation result; no promotion follows.
+- `MEDULLA-ORCH-VOCAB-R011.11`: `HarnessConfig` cites the measured fact of the `ModelProfile` head (MEDULLA-DECISION-ENGINE-R128.11).
+- `MEDULLA-ORCH-VOCAB-R007.4`: the slot kind is matched against the candidate component's `agent_kind` attribute (R003.6), read from `ReadCandidates.entries`.
+- `MEDULLA-ORCH-VOCAB-R014.3`: the exact triples are in `data-model.md`; the `dmn` core source is registered; each pin moves by a stated delta.
+- `MEDULLA-ORCH-VOCAB-R815.2`, `R815.4` to `R815.6` and `R815.9`: each names its initial state, events, edge table, writers and refusal.
+
+#### 2026-11-20 (pass 3b): wave-3 gap rows resolved
+
+Withdrawn rows, each with its reason:
+
+- `MEDULLA-ORCH-VOCAB-R616.3`: the wiring is the caller chain R616.2 already names; the existing solver decides.
+- `MEDULLA-ORCH-VOCAB-R616.4`: a draft graph's shape is refused at the one `AgentGraph` `Publish` chokepoint (`TOPOLOGY_SHAPE_INVALID`, R006.5); a second check with `SPEC_SHAPE_INVALID` would be a second route.
+- `MEDULLA-ORCH-VOCAB-R801.2`: write-time supersession is replaced by the champion pointer of R801.7.
+
+Resolved rows:
+
+- `MEDULLA-ORCH-VOCAB-R004.4`, `MEDULLA-ORCH-VOCAB-R005.5`: one arm each in R003.6's `project_component`; publish already refuses an unscoped rule (`MALFORMED_GUARDRAIL_RULE`) and a zero window, so no sweep code is added; the window comes from `AgentComponentFacts::ModelProfile`, not an attribute.
+- `MEDULLA-ORCH-VOCAB-R006.5`: graph templates arrive on `medulla.agent-graph.revision.v1`; one generic `ProjectedStream` worker serves the entry, component and graph streams; graph IRI `{CORE}agentGraph/<tenant>/<graph_id>`.
+- `MEDULLA-ORCH-VOCAB-R010.6`: its own statement `harness_config_evidence` with `ConfigEvidence` rows carrying trace ids in provenance; the threshold is the `$min_traces` read parameter (default 20, [5, 1000]), not a stored knob.
+- `MEDULLA-ORCH-VOCAB-R010.100`: `sources: Vec<SourceTrace { run_id, state: TraceState }>` replaces `trace_refs` and `missing_ids`, keeping run order on the wire; the nightly bench is named and registered.
+- `MEDULLA-ORCH-VOCAB-R011.10`: the server binds the whole mutation context except `tenant_id` and `expected_revision`; the helper sends `expected_revision = head.entry_revision` and detects a retry by comparing the head's field.
+- `MEDULLA-ORCH-VOCAB-R750.752`: `TWIN_PIN_MISSING` is a `PARAMETER_INVALID` detail; an excluded offer is an answer, not a refusal; `STATECHART_NO_TRANSITION` and `INSTANCE_DEFINITION_UNREGISTERED` join `ServerErrorCode` and a `Statechart` entry of `EXACT_METHOD_ERRORS`.
+- `MEDULLA-ORCH-VOCAB-R814`, `MEDULLA-ORCH-VOCAB-R805`: a turn is a committed run; timings ride `RunCompletionInput.timings`, so there is no `DecisionLog` entry and no orphan refusal; the session read assigns turn indexes by commit sequence.
+- `MEDULLA-ORCH-VOCAB-R014.6`: `:dmnTable` and `:dmnDecision` are declared as the importer writes them; hit policy, aggregation and requires-decision cycle are shapes; entry counts are refused at `parse_dmn` (`RuleEntriesMismatch`).
+- `MEDULLA-ORCH-VOCAB-R801.7`: versions and adoptions are written with no supersession; `PointerRef::Champion` (MEDULLA-DECISION-ENGINE-R805.3) makes one current; the pointer history is the provenance; R801.1, R801.5 and R801.6 follow the cutover.
+
 ## Complexity Tracking
 
 none
@@ -139,6 +190,14 @@ none
 - Commit: `Method::DecisionCommit` arm to `handle_decision_commit` (`crates/medulla-h-decide-commit/src/decide/commit.rs:22`).
 - Spec folders: `Method::IndexRepository { scope: Some }` to `route_repository_index` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/repository_index.rs:208`).
 - Agent Library projection: `src/main.rs` bootstrap (`src/main.rs:488`) starts the worker beside the connector-pack worker.
+- Schema: `core_specs` (`crates/medulla-graph-schema-sources/src/lib.rs`) embeds the orchestration sources; `compose_validated_sources` (`crates/medulla-server-api/src/schema_compose.rs:100`) composes them on every restore and read.
+- Node write: `Method::AddNode` to `try_handle_gateway` (`crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:57`) to `harness_admission::direct_add_node` (`crates/medulla-h-graph-ops/src/harness_admission.rs`) to the admission functions of that file; run-trace, step, window, unit and gap validation extend `harness_add_node_admission` (`crates/medulla-h-graph-ops/src/harness_admission.rs`).
+- Envelope write: `Method::ApplyChangeEnvelopes` to `dispatch_change_envelopes` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:18`) to `harness_boundary_envelope` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:583`).
+- Read: `Method::Uql` (`crates/medulla-h-query/src/query/dispatch.rs:402`) to `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:28`).
+- Assembly: `Method::AgentAssemble` arm (`crates/medulla-server-router/src/dispatch/router/decision_plane.rs:294`) to `handle_agent_assemble` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:25`) to `assemble_for` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:73`).
+- Commit: `Method::DecisionCommit` arm to `handle_decision_commit` (`crates/medulla-h-decide-commit/src/decide/commit.rs`).
+- Spec folders: `Method::IndexRepository { scope: Some }` to `route_repository_index` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/repository_index.rs:439`).
+- Agent Library projection: `src/main.rs` bootstrap (`src/main.rs:614`) starts the worker beside the connector-pack worker.
 - Obsolete paths to delete in R801.7: the write-time supersession of `register_version`, `current_harness_component`, `HarnessSupersession`, `AdoptionSupersession`, `current_adopted_harness`, the head-relative check of `component_admission` and the `supersedes_id` stamp of `stamp_new_record` for components.
 
 ### Machine wiring

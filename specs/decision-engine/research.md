@@ -1459,3 +1459,143 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - Reviewer: independent-review-split-A
 - R-1: R801.9 was checked against `usage_groups`, `usage_watermark`, `GroupAcc`, `UsageGroupBy`, `UsageGroupRollup`, the currency `PARAMETER_INVALID` and its five tests. All hold; the Outcome is shortened. Closed by: MEDULLA-DECISION-ENGINE-R801.9
 - R-2: R829.4 was checked against `catalog_rank_feature_schema`, `handle_agent_component`, the Python mirror and both tests. All hold, and its `n/a` cells are true. Closed by: MEDULLA-DECISION-ENGINE-R829.4
+## Grounding
+
+- Entry point: `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:283` (`dispatch_decision_methods`) serves every decision method of this spec.
+- Entry point: `Method::Decide` at `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:367` reaches `handle_decide` (`crates/medulla-h-decide/src/decide/stat_decide.rs:87`).
+- Entry point: `Method::AgentAssemble` at `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:294` reaches `handle_agent_assemble` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:25`).
+- Entry point: `Method::DecisionCommit` at `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:355` reaches `handle_decision_commit` (`crates/medulla-h-decide-commit/src/decide/commit.rs`).
+- Entry point: `Method::DecisionFit` and `Method::DecisionEval` at `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:389` and `:401` reach `crates/medulla-h-decide/src/decide/jobs.rs:12` and `:30`.
+- Entry point: `Method::DecisionLog` at `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:470` reaches `handle_decision_log` (`crates/medulla-h-decide/src/decide/log.rs:11`) and then `handle_log` (`crates/medulla-h-decide/src/decide/stat_log_serve.rs:568`).
+- Caller: `serve` (`crates/medulla-h-decide/src/decide/stat_decide.rs:188`) calls `decide_blocking` (`crates/medulla-h-decide/src/decide/stat_decide.rs:699`).
+- Caller: `decide_blocking` calls `execute` (`crates/medulla-h-decide-base/src/decide/stat_executor.rs:409`), which picks the family through `for_kind` (`crates/medulla-h-decide/src/decide/family/registry.rs:104`).
+- Kernel: the statistical ladder `decide` lives at `crates/medulla-decision-stats/src/decision/ladder.rs:243`.
+- Kernel: the exact solver `solve` lives at `crates/medulla-decision-policy/src/solve/search/mod.rs:33`, and its verifier at `crates/medulla-decision-policy/src/solve/verify/mod.rs:27`.
+- Kernel: assembly runs `assemble` (`crates/medulla-compute-assemble/src/assemble.rs:170`) and `decide_one` (`crates/medulla-compute-assemble/src/assemble/conclude.rs:190`).
+- Kernel: off-policy evaluation runs `evaluate` (`crates/medulla-decision-stats/src/decision/evaluate.rs:271`).
+- Contract: the record version check `DecisionRecord::checked` lives at `crates/medulla-decision-types/src/decision/record.rs:452`.
+- Contract: the one refusal taxonomy registers family tables in `module_tables` (`crates/medulla-decision-types/src/decision/code_registry.rs:305`).
+- Config: every decision knob family registers in `REGISTRY` (`crates/medulla-decision-run-types/src/decision/knob_families.rs`).
+- Data store: decision artifacts persist once through `store_once` (`crates/medulla-h-decide-base/src/decide/stat_log_reader.rs:95`).
+- Data store: the evaluation receipts come from `serve_eval` (`crates/medulla-h-decide-learning/src/decide/stat_jobs.rs:758`).
+- Existing rows: `MEDULLA-DECISION-ENGINE-R001` (ladder), `MEDULLA-DECISION-ENGINE-R010.100` (refusal taxonomy) and `MEDULLA-DECISION-ENGINE-R001.101` (family registry).
+- Cross-repo rows: `ARBORA-OPS-R053.3` consumes the retrieval plan of `MEDULLA-DECISION-ENGINE-R029.3`.
+- Cross-repo rows: `MERISTEM-HARNESS-CYCLE-R007.1` consumes the step verdict of `MEDULLA-DECISION-ENGINE-R121.100`.
+- Cross-repo rows: `MEDULLA-SRC-AUTH-R011.2` and `MEDULLA-REPO-INGEST-R006.1` feed `MEDULLA-DECISION-ENGINE-R038.2` and `MEDULLA-DECISION-ENGINE-R826`.
+
+## Assumptions
+
+- A-1: Every decision method enters through one router arm. Status: resolved-by-fact `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:283`. Decision: rows name this arm as the head of each caller chain.
+- A-2: Each question kind has exactly one family. Status: resolved-by-fact `crates/medulla-h-decide/src/decide/family/registry.rs:104`. Decision: a new kind adds one family file and no second route.
+- A-3: A refusal code reaches the wire only when a family table registers it. Status: resolved-by-fact `crates/medulla-decision-types/src/decision/code_registry.rs:305`. Decision: rows name registered codes, see D-3.
+- A-4: A knob takes its value from the pinned decision policy. Status: resolved-by-fact `crates/medulla-decision-run-types/src/decision/knob_families.rs`. Decision: rows name the knob family, never a compiled constant.
+- A-5: A row whose kernel exists but has no production caller is still undelivered. Status: decided D-1. Decision: the row keeps its chain and its delivery wires the caller.
+- A-6: A row that names a bench group needs that group to exist. Status: decided D-2. Decision: the bench clause stays and its delivery adds the group.
+- A-7: A served path may validate before the kernel and shadow kernel codes. Status: decided D-4. Decision: the served reading holds for the listed rows.
+
+## Gap sweep
+
+- crud: MEDULLA-DECISION-ENGINE-R615.7
+- consumers: MEDULLA-DECISION-ENGINE-R029.3
+- config: MEDULLA-DECISION-ENGINE-R179.4
+- docs: MEDULLA-DECISION-ENGINE-R063
+- observability: MEDULLA-DECISION-ENGINE-R902
+- security-privacy: MEDULLA-DECISION-ENGINE-R057
+- performance: MEDULLA-DECISION-ENGINE-R178.3
+- deploy: MEDULLA-DECISION-ENGINE-R067
+- non-goals: n/a: the spec fetches no web pages and serves no admission or auth, which arbora owns
+
+## Contradictions
+
+- same-repo: C-1 to C-10 compare rows with the code they cite.
+- cross-repo-index: C-11 and C-12 come from the cross-repository row index.
+- constitution: C-2 conflicts with article R-III, which needs a named benchmark per row.
+- ecosystem-boundaries: none found; every row keeps facts and decisions in this repository, and the Python client only builds requests.
+- C-1: These rows name a production caller that the code lacks: R085.1, R085.2, R089, R092, R090.1, R093.1, R113.1, R179.4, R180.8, R617.2.2, R617.2.4, R650.2.2, R651.2.2, R651.2.3, R653.2, R700.2, R700.3, R801.4, R831.4, R168.5. Only tests call each kernel today. R801.4 names `USAGE_NEGATIVE_COUNT`, which only a test-called check emits. R168.5 has no served read today. For R831.4 only `revoke_profile_use` lacks a caller, because `DecisionCommit` already reaches `release`. Resolution: decided D-1.
+- C-2: These rows name a bench group or fixture the bench file lacks: R035.751, R136.7, R137.6, R137.12, R138.6, R139.6, R650.6, R653.6. Resolution: decided D-2.
+- C-3: These rows name a refusal code that no family table registers, or that the served path rewraps: R036.103, R128.13.1.1, R128.13.1.2, R128.13.2.1, R128.13.2.2, R134.111.16, R179.8, R814.4, R831.3, R901. Resolution: decided D-3.
+- C-4: These rows name kernel codes that a served pre-check shadows: R704.2, R803.4, R803.7, R035.750.1. Resolution: decided D-4.
+- C-5: R037 says a resolution never re-enters as an observation. The code gives a human resolver `Observation` (`crates/medulla-h-decide-base/src/decide/stat_resolve.rs:41`). Resolution: decided D-5.
+- C-6: These rows state rules the code computes differently: R100.102.2, R144.4, R153.4, R158.2, R826. Resolution: decided D-6.
+- C-7: These rows read sources or params the code does not use: R158.3, R158.7, R172.5.1, R174.7.4. Resolution: decided D-7.
+- C-8: These rows refuse where the code hides or only logs: R150.3, R150.4, R655.3, R801.9, R617.8. Resolution: decided D-8.
+- C-9: These rows specify behaviour the code has not built yet: R001.101.2, R036.104, R038.2, R045.2, R067, R100.100.1, R128.12, R129.5, R134.9, R135.13, R139.4, R160.3, R162.1, R166.7, R172.12.2, R173.7, R174.7.2.1, R174.9.6, R175.2, R176.2, R650.5, R651.7, R651.8, R651.11, R654.2, R708.5, R709.3, R709.5, R710.2, R710.4, R713.7, R752.755, R803.8, R829.1. Resolution: decided D-1.
+- C-10: These rows promise a deletion, rename or test the code still lacks: R138.101.1, R170.6, R175.5, R175.6, R178.3, R706.6, R805.10, R805.11, R814.8, R831.6. Resolution: decided D-9.
+- C-11: R134.111.12 names consumer rows `MERISTEM-BOUNDARY-R043.6.1` and `MERISTEM-BOUNDARY-R043.6.2`, which the index lacks. Resolution: decided D-10.
+- C-12: R652.10 cites `MEDULLA-LEAN-JUSTIFICATION-R007`, which the index lacks. Resolution: resolved `specs/lean-justification-engine/requirements.md:11` defines that row in this repository.
+- C-13: R753.750 says the verdict carries no uncertainty bound. The code has `StepCheck.interval` and the `Uncertain` outcome (`crates/medulla-decision-statistical-types/src/decision/trajectory_verdict.rs:134`). Resolution: decided D-11.
+- C-15: R830.6 claims a loop in two writes, so a partial failure is possible. Resolution: decided D-12.
+- C-14: R615.2.2 now states the merge-by-target rule of `crates/medulla-decision-stats/src/decision/writeback.rs:462`. Resolution: resolved MEDULLA-DECISION-ENGINE-R615.2.2, whose text follows the code.
+
+## Decisions
+
+- D-1: The row text is the target. A missing production caller or unbuilt rule is the open delivery of that row. The row stays undelivered until a production caller and its bound test exist.
+- D-2: Article R-III needs a benchmark per row, so the bench clause stays. The delivery of each listed row adds the group and its baseline entry.
+- D-3: This is the target, not current behaviour: a code a row names is the wire contract. Today some listed codes are unregistered, or the served path rewraps them. The delivery of each listed row registers the code and returns it unchanged.
+- D-4: The served pre-check holds. The served path returns `PARAMETER_INVALID` or sorts the input first. The kernel codes apply to direct kernel callers only. R803.7 also keeps the per-principal trace filter.
+- D-5: The code holds. A human resolution enters as `Observation` and a model resolution enters as `Claim`.
+- D-6: The code holds for each listed rule. A hard negative is a row the answer does not cite, ranked above a cited row. A refused charge leaves the meter unchanged. A span read may refuse after the table read. Thresholds compare in millionths. Allocation stays greedy by cost per paper.
+- D-7: The code holds. Run adjustment reads `RunObservationWindow` nodes with param `run_id`. Rewards come from the store per question. The scope check covers non-graph scopes without a judged retrieval.
+- D-8: The code holds. Recall filters an invisible note and never refuses. A failed card refresh only logs. A ledger without a watermark keeps the keyed read until a rebuild. A speaker outside the stored participants refuses the write.
+- D-9: The row holds under the hard cutover rule. Its delivery removes the old name, restores the wire key or binds the named test.
+- D-10: This row owns the producer side only. The consumer rows belong to the meristem repository. This row depends on none of them.
+- D-11: The code and R121.100 hold. A verdict may carry an interval and answer `uncertain`.
+- D-12: The loop claim writes the statechart state first and the loop record second. A failed record write leaves the state ahead. The delivery of R830.6 must make both one write, or reconcile the record from the state on read.
+- D-13: A `Refuses:` list is a code list, not a sentence. R010.100.4 keeps all 20 of its codes.
+
+## Alternatives
+
+- Rewrite each row to match the code. Rejected: most gaps are unbuilt wiring, and the rows state the intended contract.
+- Drop the bench clauses of unbuilt groups. Rejected: article R-III needs a named benchmark for every row.
+- Add a parallel wire enum for harness replay codes. Rejected: R010.100 allows one refusal taxonomy with no parallel enum.
+- Keep the unregistered refusal names as detail strings. Rejected: a caller cannot branch on a detail string.
+
+## Review
+
+- Author: spec-readiness author agent DE-F
+- Reviewer: spec-readiness reviewer agent DE-R
+- R-1: About 520 `symbol (file:line)` cites named a stale line or a moved file. Closed by: MEDULLA-DECISION-ENGINE-R059
+- R-2: R169.7 placed the served arm in `stat_log.rs`, but it is `stat_log_serve.rs:174`. Closed by: MEDULLA-DECISION-ENGINE-R169.7
+- R-3: R831.4 said no store method has a production caller, but `DecisionCommit` reaches `release`. Closed by: MEDULLA-DECISION-ENGINE-R831.4
+- R-4: R180.8 did not say that no host publishes the mirrored schema body. Closed by: MEDULLA-DECISION-ENGINE-R180.8
+- R-5: R029.1 cited a missing `conclude` and an unrelated `pinned_entry` in its caller chain. Closed by: MEDULLA-DECISION-ENGINE-R029.1
+- R-6: R038.2 kept `require_supported_question_kind`, which the code no longer has. Closed by: MEDULLA-DECISION-ENGINE-R038.2
+- R-7: R174.8.4 cited a missing authorization file for the method policy check. Closed by: MEDULLA-DECISION-ENGINE-R174.8.4
+- R-8: R753.750 cited `step_verdict.rs` in the wrong crate. Closed by: MEDULLA-DECISION-ENGINE-R753.750
+- R-9: R801.1 cited the usage module at a line past the end of the file. Closed by: MEDULLA-DECISION-ENGINE-R801.1
+- R-10: About 50 clause sentences had more than 20 words. Closed by: MEDULLA-DECISION-ENGINE-R706.4
+- R-11: Forty clauses ended with a double period. Closed by: MEDULLA-DECISION-ENGINE-R090.1
+- R-12: R150.1 refused an empty user id but listed no code. Closed by: MEDULLA-DECISION-ENGINE-R150.1
+- R-13: R140.104 listed `PARAMETER_INVALID` twice. Closed by: MEDULLA-DECISION-ENGINE-R140.104
+- R-14: R134.110.4 omitted `TOP_K_OUT_OF_RANGE`, which its own text names. Closed by: MEDULLA-DECISION-ENGINE-R134.110.4
+- R-15: R700.4 omitted the `PARAMETER_INVALID` refusal for a premise outside the pass. Closed by: MEDULLA-DECISION-ENGINE-R700.4
+- R-16: R707.2 omitted `LEDGER_REVISION_CONFLICT` for a stale revision. Closed by: MEDULLA-DECISION-ENGINE-R707.2
+- R-17: R653.8 claimed that two pure functions store their results. Closed by: MEDULLA-DECISION-ENGINE-R653.8
+- R-18: R700.7 omitted `PARAMETER_INVALID`, and its authz cell gave no covering row. Closed by: MEDULLA-DECISION-ENGINE-R700.7
+- R-19: R713.4 omitted `PARAMETER_INVALID` for a missing id, run or pseudonym. Closed by: MEDULLA-DECISION-ENGINE-R713.4
+- R-20: R180.5 omitted `PARAMETER_INVALID` for a missing graph or a malformed table. Closed by: MEDULLA-DECISION-ENGINE-R180.5
+- R-21: R134.111.16 omitted `CONTROL_STEP_INVALID` and `BINDING_NOT_DEPENDENCY`. Closed by: MEDULLA-DECISION-ENGINE-R134.111.16
+- R-22: R710.3 omitted `FRICTION_GROUP_NOT_FOUND`. Closed by: MEDULLA-DECISION-ENGINE-R710.3
+- R-23: R135.16.4 omitted the `PARAMETER_INVALID` lookup refusal its text names. Closed by: MEDULLA-DECISION-ENGINE-R135.16.4
+- R-24: R830.6 omitted `PARAMETER_INVALID` for an empty loop id. Closed by: MEDULLA-DECISION-ENGINE-R830.6
+- R-25: R830.6 claimed no partial failure, but a claim writes state and record separately. Closed by: decided D-12
+- R-26: R801.4 names `USAGE_NEGATIVE_COUNT`, which no served path emits today. Closed by: decided D-1
+- R-27: R146.4 omitted `PARAMETER_INVALID`, which its rule names. Closed by: MEDULLA-DECISION-ENGINE-R146.4
+- R-28: R166.3 omitted `INVALID_ARGUMENT` for an inactive first registration. Closed by: MEDULLA-DECISION-ENGINE-R166.3
+- R-29: R150.3 omitted the remember admission codes, and its migration cell was false. Closed by: MEDULLA-DECISION-ENGINE-R150.3
+- R-30: R135.12 omitted `IDEMPOTENCY_CONFLICT` from `store_once`. Closed by: MEDULLA-DECISION-ENGINE-R135.12
+- R-31: R168.5 named a served read that no `AgentComponent` arm offers. Closed by: MEDULLA-DECISION-ENGINE-R168.5
+- R-32: R157.1 and R157.3 claimed a whole replace, but the stored artifact is decoded first. Closed by: MEDULLA-DECISION-ENGINE-R157.3
+- R-33: R128.13.2.1 placed the harness replay on `DecisionCommit`; it runs on DecisionLog Commit. Closed by: MEDULLA-DECISION-ENGINE-R128.13.2.1
+- R-34: R128.13.1.1 had the same wrong method in its trigger and caller chain. Closed by: MEDULLA-DECISION-ENGINE-R128.13.1.1
+- R-35: R128.13.1.2 had the same wrong method in its trigger and caller chain. Closed by: MEDULLA-DECISION-ENGINE-R128.13.1.2
+- R-36: R121.2 said `DecisionCommit` replays graph rows; DecisionLog Commit does. Closed by: MEDULLA-DECISION-ENGINE-R121.2
+- R-37: R134.12.1 listed a Decide-only code and omitted three store refusals. Closed by: MEDULLA-DECISION-ENGINE-R134.12.1
+- R-38: R066.2 named `DATASET_INVALID`, which only the restore read emits. Closed by: MEDULLA-DECISION-ENGINE-R066.2
+- R-39: R051 listed `FORBIDDEN_COMPONENT_KIND`, which only the publish path emits. Closed by: MEDULLA-DECISION-ENGINE-R051
+- R-40: R010.100.1 listed sample codes that its decode path never emits. Closed by: MEDULLA-DECISION-ENGINE-R010.100.1
+- R-41: R077 tied `WITHDRAWN_NOT_ALLOWED` to a schema version mismatch. Closed by: MEDULLA-DECISION-ENGINE-R077
+- R-42: Thirty-six matrix cells said `DecisionCommit` alone persists every record. Closed by: MEDULLA-DECISION-ENGINE-R017
+- R-43: R100.101.3 gave a mitigation as its migration n/a reason. Closed by: MEDULLA-DECISION-ENGINE-R100.101.3
+- R-44: D-3 read as current behaviour, though the code rewraps some codes. Closed by: decided D-3
+- R-45: R010.100.4 lists 20 codes, which exceeds 20 words. Closed by: decided D-13

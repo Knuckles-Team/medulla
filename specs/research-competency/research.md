@@ -63,8 +63,8 @@ asked which of them it holds.
 
 - Entry point: `crates/medulla-h-sparql/src/rdf/dispatch.rs:29` holds the `CrossSourceQuestion` arm the new method sits beside.
 - Caller: `crates/medulla-h-sparql/src/cross_source_question.rs:182` (`handle`) is the handler the research handler is modelled on.
-- Data store: `crates/medulla-graph-core/src/graph/schema_sources.rs:1769` loads the supply-chain module the research entry sits beside.
-- Reused types: `crates/medulla-source-types/src/supply_chain_report.rs:186` (`SourceUsed`) and `:265` (`ReportAbstention`).
+- Data store: `crates/medulla-graph-schema-sources/src/lib.rs` loads the supply-chain module the research entry sits beside.
+- Reused types: `crates/medulla-source-types-machine/src/supply_chain_report.rs` (`SourceUsed`) and `:265` (`ReportAbstention`).
 - Source selection: `crates/medulla-virtual-graph/src/source_selection.rs:675` (`select_sources_with`).
 - Existing code vocabulary: `crates/medulla-epistemic/src/evidence.rs:90` (`ResearchVerdict`, `MEDULLA-LEAN-JUSTIFICATION-R006`).
 - Existing rows: `MEDULLA-DECISION-ENGINE-R652.10`, `MEDULLA-DECISION-ENGINE-R652.11`, `MEDULLA-DECISION-ENGINE-R652.13`, `MEDULLA-SRC-AUTH-R003.4`, `MEDULLA-CQ-XSRC-R006`.

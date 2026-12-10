@@ -107,7 +107,7 @@ so they are not specified. Each needs these answers before a row is filed.
   holds the coverage-volume `estimateKind` shape.
 - Contract: `contracts/connector-geospatial-mapping.md:1`.
 - Gate: `tests/test_core_ontology_closed.py:100` and `:152`.
-- Refusal code: `crates/medulla-types/src/contract/server_error_code.rs:919`
+- Refusal code: `crates/medulla-types-contract/src/contract/server_error_code.rs`
   (`SHACL_VIOLATION`).
 - Existing rows: `MEDULLA-GEOSPATIAL-R001`, `MEDULLA-GEOSPATIAL-R002`,
   `MEDULLA-WORLD-VIEW-R001`.
@@ -116,7 +116,7 @@ so they are not specified. Each needs these answers before a row is filed.
 ## Assumptions
 
 - A-1: Core-foundation already names `:Place`, `:Event` and `:Observation`. Status: resolved-by-fact `tests/test_core_ontology_closed.py:100`. Decision: extend them; declare no parallel class.
-- A-2: Shape failures surface as one typed refusal. Status: resolved-by-fact `crates/medulla-types/src/contract/server_error_code.rs:919`. Decision: `MEDULLA-GEOSPATIAL-R002` refuses `SHACL_VIOLATION`.
+- A-2: Shape failures surface as one typed refusal. Status: resolved-by-fact `crates/medulla-types-contract/src/contract/server_error_code.rs`. Decision: `MEDULLA-GEOSPATIAL-R002` refuses `SHACL_VIOLATION`.
 
 ## Gap sweep
 

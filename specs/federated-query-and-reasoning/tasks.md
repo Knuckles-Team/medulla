@@ -351,6 +351,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T329 [P] [US2] MEDULLA-FEDERATED-QUERY-R653.9 Behavior: session history of Corpus grep, entity neighbourhood, session history and answer lineage
 - [ ] T330 [P] [US2] MEDULLA-FEDERATED-QUERY-R653.10 Behavior: answer lineage of Corpus grep, entity neighbourhood, session history and answer lineage
 - [ ] T331 [P] [US2] MEDULLA-FEDERATED-QUERY-R654.7 Behavior: symptom diagnosis of Code, operations and deployment context
+- [ ] T563 [US2] MEDULLA-FEDERATED-QUERY-R654.8 Wiring: `CodeNavigation` answers where a symbol is defined and who calls it
 
 ## User Story 3: Reasoning, topology and argument analysis
 
@@ -441,6 +442,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T408 [US5] MEDULLA-FEDERATED-QUERY-R708.6 Hot-path proof of Named stored queries and materialized results
 - [ ] T409 [US5] MEDULLA-FEDERATED-QUERY-R708.7 Shared query workspace (rollup): the root served test, after R708.8, R708.9 and R708.11
 - [ ] T514 [US5] MEDULLA-FEDERATED-QUERY-R708.11 Refresh-period floor knob `stored_query.min_period_s` replaces `MIN_REFRESH_PERIOD_S`; `StoredQuery::validate(min_period_s)`
+- [ ] T564 [US5] MEDULLA-FEDERATED-QUERY-R708.12 Read, list and retire a stored query name
 - [ ] T410 [P] [US5] MEDULLA-FEDERATED-QUERY-R709.1 Model of GeoSPARQL query functions
 - [ ] T411 [US5] MEDULLA-FEDERATED-QUERY-R709.2 Behavior of GeoSPARQL query functions
 - [ ] T412 [US5] MEDULLA-FEDERATED-QUERY-R709.3 Wiring of GeoSPARQL query functions

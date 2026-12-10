@@ -48,3 +48,106 @@ Decision: the why-not of a placement answer is the sealed `WhyNot` of the decisi
 - Reviewer: independent-review-split-B
 - R-1: R781.4 marked four existing tests planned and placed the encrypted-shard tests in the step file. Closed by: MEDULLA-PLACEMENT-R781.4
 - R-2: R781.4 Trigger, Outcome, Refuses and the failure-mode reasons were checked against `reservation_tombstone.rs` and `lineage.rs`; they hold. Closed by: MEDULLA-PLACEMENT-R781.4
+## Grounding
+
+- Placement question: `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:367` serves `Method::Decide`, which reaches `crates/medulla-h-decide/src/decide/stat_decide.rs:188` (`serve`).
+- Placement read and outcome: `crates/medulla-h-decide-base/src/decide/stat_placement.rs:170` (`with_read`) and `:234` (`placement_outcome`), owned by MEDULLA-PLACEMENT-R001.7.
+- Pure feasibility: `crates/medulla-decision-types/src/decision/statistical/placement.rs:258` (`place`) and `:91` (`check`), owned by MEDULLA-PLACEMENT-R001.6 and MEDULLA-PLACEMENT-R001.4.
+- Family registry: `crates/medulla-h-decide/src/decide/family/registry.rs:138` registers the placement family.
+- Placement plan: `crates/medulla-decision-policy/src/solve/placement.rs:98` (`plan_services`) and `crates/medulla-h-decide-base/src/decide/stat_placement_plan.rs:154` (`with_read`), owned by MEDULLA-PLACEMENT-R700.2 and MEDULLA-PLACEMENT-R700.3.
+- Worker admission: `crates/medulla-h-jobs-executor-quality/src/worker_registry.rs` (`try_handle`) calls `crates/medulla-h-jobs-executor-quality/src/worker_admission.rs` (`admit_worker_task`), owned by MEDULLA-PLACEMENT-R002.4.
+- Heavy capability routing: `crates/medulla-h-jobs/src/jobs/host_capabilities.rs:39` (`declared_for`), `:145` (`refuse_uncovered`) and `crates/medulla-jobs/src/store.rs:877` (`claim_next_routed`).
+- Association bound: `crates/medulla-h-jobs/src/jobs/submit.rs:9` (`MAX_ASSOCIATION_DISTINCT_ITEMS`) and `:369` (`validate_association_cardinality`), owned by MEDULLA-PLACEMENT-R003.1.
+- Claim pacing: `crates/medulla-resource/src/admission.rs:97` (`ClaimPacer`) and `:129` (`try_claim`), owned by MEDULLA-PLACEMENT-R750.751.
+- Schedule tick: `crates/medulla-h-jobs/src/jobs/schedule_tick.rs:169` (`tick_pass`) calls `crates/medulla-jobs/src/schedule_run.rs:218` (`decide_window`) and `crates/medulla-jobs/src/leader_lease.rs:248` (`contend`).
+- Schedule machine: `crates/medulla-types-contract/src/schedule_machine.rs` (`ScheduleState::apply`), reached from `crates/medulla-h-jobs/src/jobs/schedules.rs:294` (`set_state`).
+- Capacity lease machine: `crates/medulla-mutation-types/src/capacity_lease.rs:234` (`CapacityLeaseState`) and `:705` (`CapacityLease::fire`), owned by MEDULLA-PLACEMENT-R782.1 and MEDULLA-PLACEMENT-R786.3.
+- Circuit breaker machine: `crates/medulla-resource/src/admission.rs:263` (`CircuitBreaker::apply`), owned by MEDULLA-PLACEMENT-R784.1.
+- Reservation upgrade: `crates/medulla-storage/src/owner/offline_upgrade/reservation_tombstone.rs:92` (`convert`), owned by MEDULLA-PLACEMENT-R781.4.
+- Job authority: `crates/medulla-h-jobs/src/jobs/submit.rs:86` (`captured_authority`), owned by MEDULLA-PLACEMENT-R790.1.
+- Client placement: `medulla/placement.py:315` (`PlacementDirectory`) and `medulla/placement.py:191` (`Breaker`), owned by MEDULLA-PLACEMENT-R611.1.
+
+## Assumptions
+
+- A-1: The placement question reuses the decision record, so it needs no second store. Status: resolved-by-fact `crates/medulla-h-decide-base/src/decide/stat_placement.rs:234`. Decision: the answer rides in the one family answer.
+- A-2: Host capabilities and budgets are graph facts that an operator or a feed connector writes. Status: resolved-by-fact `crates/medulla-h-jobs/src/jobs/host_capabilities.rs:39`. Decision: the engine reads `placement:Host` nodes and keeps no copy.
+- A-3: The readiness clauses state what the code does today, and some row text states more. Status: decided D-1. Decision: the row keeps the specified behaviour as open work.
+- A-4: A refusal code the code returns governs over a planned code in the row text. Status: decided D-2. Decision: the clauses name the returned code.
+- A-5: Most rows state no latency or memory budget. Status: decided D-3. Decision: the hot-path rows carry the measured budgets.
+
+## Gap sweep
+
+- crud: MEDULLA-PLACEMENT-R751.754
+- consumers: MEDULLA-PLACEMENT-R001.11
+- config: MEDULLA-PLACEMENT-R002.2
+- docs: MEDULLA-PLACEMENT-R786.8
+- observability: MEDULLA-PLACEMENT-R751.758
+- security-privacy: MEDULLA-PLACEMENT-R790.1
+- performance: MEDULLA-PLACEMENT-R700.2
+- deploy: MEDULLA-PLACEMENT-R781.4
+- non-goals: n/a: the spec places work and decides admission, and the arbora caller owns deployment actuation
+
+## Contradictions
+
+- same-repo: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12, C-13, C-14
+- cross-repo-index: C-15
+- constitution: C-16
+- ecosystem-boundaries: none found; medulla owns the placement decision, admission and job records, and arbora owns deployment actuation (ARBORA-DEPLOY-R017)
+- C-1: Rows MEDULLA-PLACEMENT-R001.3 and MEDULLA-PLACEMENT-R001.4 name a `Standalone` target. `PlacementTarget` has four members and no `Standalone` (`crates/medulla-decision-types/src/decision/statistical/placement.rs:25`). Resolution: decided D-1.
+- C-2: Row MEDULLA-PLACEMENT-R700.2 said an uncovered capability abstains `Infeasible`. The code abstains `UncoveredCapability`, as MEDULLA-PLACEMENT-R700.4 states. Resolution: resolved `crates/medulla-decision-policy/src/solve/placement.rs:98`; the row text now names `UncoveredCapability`.
+- C-3: Row MEDULLA-PLACEMENT-R002.14 said a value above 32 is clamped and read from an environment variable. The code refuses it and seeds it from a knob. Resolution: resolved `crates/medulla-server-api-knob-config/src/knob_config.rs`; the row text and its bound test now follow the code.
+- C-4: Row MEDULLA-PLACEMENT-R700.5 says Decide writes the plan to the decision log. Decide commits nothing (`crates/medulla-h-decide/src/decide/statistical.rs:10`). Resolution: decided D-1.
+- C-5: Rows MEDULLA-PLACEMENT-R750.752 and MEDULLA-PLACEMENT-R750.753 put the pacer at the top of `claim_next`. The pacer runs after the queue scan selects a job (`crates/medulla-jobs/src/store.rs:926`). Resolution: decided D-1.
+- C-6: Row MEDULLA-PLACEMENT-R751.758 lists a `refused` tick outcome. `TickOutcome` holds only `Fired` and `Skipped` (`crates/medulla-jobs/src/schedule_run.rs:177`). Resolution: decided D-1.
+- C-7: Rows MEDULLA-PLACEMENT-R780.1 to MEDULLA-PLACEMENT-R780.3 say `apply` checks the guards and no procedural check remains. Callers pass an always-true guard, and the finish path still sets `tombstone`. Resolution: decided D-1.
+- C-8: Row MEDULLA-PLACEMENT-R781.3 deletes `tombstone`, but `ResourceReservationSummary` still holds it (`crates/medulla-result-types/src/epistemic_operations/resource_status.rs:170`). Resolution: decided D-1.
+- C-9: Row MEDULLA-PLACEMENT-R781.4 says no upgrade runs at store open. By default the engine runs the declared offline upgrades when it opens the data directory. Resolution: decided D-4.
+- C-10: Row MEDULLA-PLACEMENT-R782.3 refuses an illegal control lease edge with `TRANSITION_REFUSED`. The code answers a `Conflict` outcome (`crates/medulla-work-store/src/redb_store/work_item/control_lease.rs:125`). Resolution: decided D-2.
+- C-11: Row MEDULLA-PLACEMENT-R783.8 deletes `stage_step_is_permitted`. It remains and reads the machine edge table. Row MEDULLA-PLACEMENT-R783.10 names other event names than the drain machine. Resolution: decided D-1.
+- C-12: Row MEDULLA-PLACEMENT-R790.1 refuses a missing originator with `INVALID_ARGUMENT` at enqueue. The code drops that error, and the runner later fails the job with `JOB_AUTHORITY_REVOKED` (`crates/medulla-h-jobs/src/jobs/submit.rs:86`). Resolution: decided D-2.
+- C-13: Rows MEDULLA-PLACEMENT-R790.2 and MEDULLA-PLACEMENT-R790.3 move every background actor onto the job runner. Periodic sweeps still run inline (`src/main.rs:939`), and only the schedule tick narrows scopes. Resolution: decided D-1.
+- C-14: Rows MEDULLA-PLACEMENT-R004.2 and MEDULLA-PLACEMENT-R611.7 name production callers. `route_heavy_job` and `TenantPool.open_routed` have only test callers. Many rows also cited stale line numbers. Resolution: decided D-1; the line numbers now cite the current definitions.
+- C-15: Row MEDULLA-PLACEMENT-R785 cited `CONTRACT-R062.5` without its repository prefix. Resolution: resolved; the row now names `MEDULLA-CONTRACT-R062.5`, which the cross-repo row index holds.
+- C-16: Constitution article R-III asks every row for a latency budget, a memory budget and a benchmark. Most rows state none. Resolution: decided D-3.
+
+## Decisions
+
+- D-1: The row text keeps the specified behaviour, and its bound test proves it. The readiness clauses state what the code does today. The gap stays open work of that row.
+- D-2: The code's refusal codes govern. The readiness clauses name the codes the code returns, and the row keeps its planned codes as specified.
+- D-3: Budgets live on the hot-path rows that state them, for example MEDULLA-PLACEMENT-R611.6 and MEDULLA-PLACEMENT-R700.6. The other rows are bounded pure functions or record checks that those rows measure.
+- D-4: The offline upgrade is the one conversion path. The engine may run it at open by default, and the row keeps its rule that no compatibility reader exists.
+- D-5: Spec prose names no third-party library or store engine. The failure-mode matrix says field default, store transaction and wire form instead.
+
+## Alternatives
+
+- A second placement store for host facts. Rejected: the graph already holds `placement:Host` nodes, and a copy would need a sync.
+- A heuristic solver for large placement plans. Rejected: the exact decomposition keeps the plan optimal and abstains above the variable limit.
+- Rewriting row text to match every code gap. Rejected: the rows state the specified behaviour, and the gaps stay visible as open work.
+
+## Review
+
+- Author: spec-readiness author agent PWP
+- Reviewer: spec-readiness reviewer agent PWP-R
+- R-1: R002.14 said a value above 32 is refused with `SCHEDULER_CONFIG_INVALID`. The knob resolver refuses it first with `KNOB_OUT_OF_RANGE` (`crates/medulla-server-api-knob-config/src/knob_config.rs`). Only a stored policy reaches `AnalyticsWorkersOutOfRange`. Closed by: MEDULLA-PLACEMENT-R002.14
+- R-2: R002.14 labelled its in-file unit test L2, and its served test entry stated the range [1, 32]. The code bound is [0, 32]. Closed by: MEDULLA-PLACEMENT-R002.14
+- R-3: The R002.14 authz cell said the pool has no served entry point. The pool starts inside a served job call (`crates/medulla-h-jobs/src/jobs/submit.rs:297`). Closed by: MEDULLA-PLACEMENT-R002.14
+- R-4: R751.756 listed `TRANSITION_REFUSED` for served pause and resume. `set_state` answers a repeat without a transition, and both other pairs are legal edges. Closed by: MEDULLA-PLACEMENT-R751.756
+- R-5: R785.1 listed `TRANSITION_REFUSED` on the `set_state` path, which cannot reach an illegal pair. Closed by: MEDULLA-PLACEMENT-R785.1
+- R-6: Rollup R750 required children up to `.760`, but only `.750` to `.753` exist. Closed by: MEDULLA-PLACEMENT-R750
+- R-7: Rollup R751 listed children `.750` to `.753` and closed at `.759`, but its children run to `.764`. Closed by: MEDULLA-PLACEMENT-R751
+- R-8: Rollup R780 listed two children, but `.3` exists. Closed by: MEDULLA-PLACEMENT-R780
+- R-9: Rollup R781 listed two children, but `.3` to `.6` exist. Closed by: MEDULLA-PLACEMENT-R781
+- R-10: Rollup R783 listed three children, but `.4` to `.11` exist. Closed by: MEDULLA-PLACEMENT-R783
+- R-11: R004.3 held two `Depends:` clauses, and its Outcome used a modal. One clause now lists all three rows. Closed by: MEDULLA-PLACEMENT-R004.3
+- R-12: R001.4 cited `placement.rs:47` to `:80` and skipped `question_of` in its caller chain. The bodies sit at lines 58 to 90. Closed by: MEDULLA-PLACEMENT-R001.4
+- R-13: R001.3 cited `PlacementTarget` at line 14. The enum sits at line 25. Closed by: MEDULLA-PLACEMENT-R001.3
+- R-14: C-14 claimed current line citations, but several rows still cited `store.rs:742` for `claim_next`. It sits at line 853. Closed by: MEDULLA-PLACEMENT-R750.753
+- R-15: R750.751 cited `set_foreground_active` and `try_claim` at stale lines. They sit at lines 117 and 129. Closed by: MEDULLA-PLACEMENT-R750.751
+- R-16: R750.750 and R750.752 cited `ClaimPacer`, `PriorityClass::parse` and `AdmissionError` at stale lines. Closed by: MEDULLA-PLACEMENT-R750.752
+- R-17: R784.1 cited `CircuitState`, `tick` and `observe` at stale lines. They sit at lines 236, 276 and 286. Closed by: MEDULLA-PLACEMENT-R784.1
+- R-18: R785.1 cited the `JobStore` writers at stale lines. They sit at lines 853, 1079 and 1111. Closed by: MEDULLA-PLACEMENT-R785.1
+- R-19: C-15 named R784 for the prefix fix, but the fixed citation sits in R785. Closed by: MEDULLA-PLACEMENT-R785
+- R-20: The new matrix text and the R004.1 Outcome named third-party libraries. Closed by: decided D-5
+- R-21: The dependency audit compared every row with the base revision, relative IDs and ranges included. No dependency was lost, and no cycle exists. R784 dropped a stray line that named its own children. Closed by: MEDULLA-PLACEMENT-R784
+- R-22: Every code that R001.4 refuses is returned by `check` (`placement.rs:91` to `:109`). The `Standalone` text stays under C-1. Closed by: MEDULLA-PLACEMENT-R001.4
+- R-23: Sampled claims C-3, C-5, C-6, C-9, C-10, C-12, C-13 and D-1 to D-4 hold against the code. Closed by: MEDULLA-PLACEMENT-R751.758

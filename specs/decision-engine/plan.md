@@ -34,7 +34,7 @@ arbora (admission, auth, principal) --> medulla dispatch
 - **Language/Version**: Rust 2021 edition on the pinned toolchain of `rust-toolchain.toml`; Python 3.14 (floor 3.12) for served tests.
 - **Primary Dependencies**: The workspace crates named in the Project Structure section and the standard library. No generative model and no model server.
 - **Storage**: The Agent Library component store holds `DecisionRecord` components. Graph-sourced summaries use RLS-routed graph writes. Decision-owned tables are in the durable kernel.
-- **Testing**: Rust unit tests per crate, the served `Harness` under `crates/medulla-h-decide/src/decide/stat_tests/`, and served Python tests under `tests/decide/`.
+- **Testing**: Rust unit tests per crate, the served `Harness` (`crates/medulla-h-decide/src/decide/stat_test_support.rs`) driven from the `decide/stat_tests/` modules of the medulla-h-decide test crates, and served Python tests under `tests/decide/`.
 - **Target Platform**: Linux x86_64 and aarch64 hosts without AVX2 assumptions; fixed-point arithmetic keeps replay bit-identical.
 - **Project Type**: Library crates and a server handler crate.
 - **Performance Goals**: `Decide` p50 20 ms and p99 150 ms at 64 candidates and 32 capabilities. `AgentAssemble` finishes within its declared node budget (`MEDULLA-DECISION-ENGINE-R178`).
@@ -58,7 +58,7 @@ crates/medulla-decision-policy/src/solve/          existing: 0-1 model, search, 
 crates/medulla-decision-stats/src/decision/        existing: fitted heads, scorer, calibration
 crates/medulla-compute/src/assemble/               existing: AgentAssemble model, conclude, seal
 crates/medulla-h-decide/src/decide/                existing: Decide, commit, jobs, log handlers
-crates/medulla-h-decide/src/decide/stat_tests/     existing: served Rust harness tests
+crates/medulla-h-decide-stat-tests/src/decide/stat_tests/     existing: served Rust harness tests (with the other medulla-h-decide test crates)
 crates/medulla-h-admin/src/admin/connector_pack/   existing: pack projection (project_head)
 crates/medulla-server-router/src/dispatch/router/decision_plane.rs  existing: dispatch arms
 tests/decide/                                      existing: served Python tests
