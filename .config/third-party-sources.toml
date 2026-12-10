@@ -77,6 +77,14 @@ attribution = "Apache Software Foundation"
 archive_sha256 = "313d46c9f5ae70bca26b7c3e3fbb9b639292625f28af73aa016f47e788af9deb"
 provenance = "crates.io archive opendal-service-s3-0.57.0"
 
+[[package]]
+name = "pgwire"
+version = "0.43.0"
+license = "MIT OR Apache-2.0"
+attribution = "pgwire contributors; copyright retained in the upstream LICENSE-MIT and LICENSE-APACHE"
+archive_sha256 = "458e52c23e4afe5f0667263ffdd15207bcc5b8499cc0fab56967c9f7aa9d509a"
+provenance = "crates.io archive pgwire-0.43.0"
+
 [[source]]
 path = "vendor/zstd-parent-patches/apache-avro-0.21.0/Cargo.toml"
 sha256 = "848383179812e11deafb15ee63e905afbb5fad66750a974530306cd762fb0d64"
@@ -5429,6 +5437,510 @@ sha256 = "8ee36f5461e659ee35029a07bfdd82098abccfedc22c575fa4985f1f9b7c2b07"
 package = "opendal-service-s3"
 reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch raises the vulnerable dependency floor."
 
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/Cargo.toml"
+sha256 = "f638dc2fa7172413f70a2942cc960fa3d693b519b7a0e2318160f917d351219d"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/LICENSE-APACHE"
+sha256 = "b766f6f2b82e495bcd69b3802b2584351a2aa1c7517f629c70ebbca05ae60fb1"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/LICENSE-MIT"
+sha256 = "cd989b619a3b69e8e9363ce7839fe8b3b3d16aa9568882057bbdeefda37645b5"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/README.md"
+sha256 = "fee1ee621c1962e7ae4c5d795dc3d1ccf061cadb9731e7f6f81651c80ab3ab23"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/examples/bench.rs"
+sha256 = "14c103cc88ed65ea21f1059947ce5ee880fe79b8b449ff45fafb675d165e8513"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/examples/cancel.rs"
+sha256 = "aefd5e33583991e3e5a43a09abf8b114c5db63d4cbb23ccb0722baef6e69a91d"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/examples/client.rs"
+sha256 = "5dc8460a509237a2f480835262807edeaafb7b8803f314f388a1bc7159819745"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/examples/common/mod.rs"
+sha256 = "49d65d0d54b044290b3509b3bbe1fa28bf5777fabfab56a21186aaf4d89483ce"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/examples/copy.rs"
+sha256 = "f4c2bcb741de8d5ebd66f0c06735f3b86f558544ace352b49d84ef4b5833659f"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/examples/cursor.rs"
+sha256 = "d5ab3c5335ed9c19db85db148412341d48d75b49f2f73ea3de9c0a1095d2df68"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/examples/dynamic_auth.rs"
+sha256 = "baeeb94c868e5a78e46a3c26783d6ae7f094d1c4991a4bd026daa04eda1d5000"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/examples/gluesql.rs"
+sha256 = "580c8af14c7ca2abdc30ce0cf580e418d83ae8edd298bef0c24b13c0462fd827"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/examples/keycloak_oauth.rs"
+sha256 = "ebb934ca13a67d8c482f65cd5d637f76233e853c91cafe2ce9735fd8f0f059c6"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/examples/oauth.rs"
+sha256 = "2d1c5437a8dad2b635c3c426b96348f88165b3d4bf5ea393f8ba12f752e9c374"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/examples/scram.rs"
+sha256 = "a3d8ae6cc185d68bd80ccf019c57b703d79b46cdaf96f43d1be82b4cf0fb4a20"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/examples/secure_server.rs"
+sha256 = "7c385e4b2322b3a5ebf1cc94d63c5197aeddbaa8a6156f102d2b2432e3dfa1ae"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/examples/server.rs"
+sha256 = "6e37b99ec250f0e468d2c085ac450245da44a7fa36f503ef7b079a13425cc012"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/examples/sqlite.rs"
+sha256 = "a28201b9459d6e265b1c4dc8b1f0f26ef94001814ad610b7f44e05b51dca7cd6"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/examples/transaction.rs"
+sha256 = "ce371d27da3c2e92f20f3748820817d0a7796f3fb2423058b9572495f20a7d4b"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/cleartext.rs"
+sha256 = "1aca6d7517874875919efa4256a478d48d30286f5f0eb25f0bcb6d16dfbccd4d"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/driver.rs"
+sha256 = "cce13136b6dabc222e1e315b0c7226e5c40dbd538807a0c122a0cb9d7a4bf234"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/md5pass.rs"
+sha256 = "59787348fcd70c425ca069ece6f06fa3c3209a1b2f9798d7ae499427279f2645"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/mechanism.rs"
+sha256 = "d61b209dc27fc6219b17aa28054db6137666a8009f70f239321ea7b6026bea21"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/mod.rs"
+sha256 = "d5f312175401fdb0e69d4527237f242b98c9a91ec952b0f78847106b53beb78a"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/noop.rs"
+sha256 = "2a9b84fe1b36e7532ca09408d10e0d2fecb4d7d5da44cd04528932ab17da4f2a"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/sasl.rs"
+sha256 = "26f0b7e2c902997623a25da1031e5bdb6852c0ce29a3245808b4f4d90b1fc5e0"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/sasl/oauth.rs"
+sha256 = "e4318dd85e8601b08be3825b8b6141fa708ccded42febe8edbec66936cfbfa2a"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/sasl/scram.rs"
+sha256 = "e580006e8dc9a633dbaabec7201be634cf1871fb3cbdd546d66b6b9bb19a3347"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/sasl/scram/testdata/ecdsa-sha256.crt"
+sha256 = "73fbfb0ced37a400b5eb18dfff5d63f1c130c579782acef6b1c12e4b62f3643a"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/sasl/scram/testdata/ecdsa-sha384.crt"
+sha256 = "6357e6f5cef59cc9713fd3d433e4684cb5c6297b48cc97fc47faa6f78b48e955"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/sasl/scram/testdata/ecdsa-sha512.crt"
+sha256 = "0829ee53250a75c2b66700c42e1cc5da4bbc7349e410b63d6ba9ed0af97d49ca"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/sasl/scram/testdata/ed25519.crt"
+sha256 = "40db1d7a11db483b36811d63715b60dd2531b65f570966ee43e19c0a76fc84fb"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/sasl/scram/testdata/rsa-sha1.crt"
+sha256 = "a4c521d049b266bf7c01ad2bc790dc8f5538ee65f9c277bccea64694f9d80887"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/sasl/scram/testdata/rsa-sha224.crt"
+sha256 = "ce15da52f066e3290669421eb3f9117e556564c2a4403898bb007b84ea401146"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/sasl/scram/testdata/rsa-sha256.crt"
+sha256 = "43fa65d6ff6a424765a16e7815edb88e376a222cd8f84c7e54c8f4a62404dee8"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/sasl/scram/testdata/rsa-sha384.crt"
+sha256 = "f87e20a9072ee3b0a1fdfa0bb38660d99806c8fc2177b7e98c01d26d7943cce1"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/sasl/scram/testdata/rsa-sha512.crt"
+sha256 = "1452bb142160a394082ef0826af28391df14bf45a4c972880249da3727403f52"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/simple_oidc_validator.rs"
+sha256 = "85f6dbec049b0474c72ad817d23c70e8bf2892eac83bcd182f75313ee39698af"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/auth/test_util.rs"
+sha256 = "7ff6232164055652702a570042e9d40cc4c4baa776d1a6b9e148b2e2671407aa"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/cancel.rs"
+sha256 = "96790646b567f5611c371cbba29184800d5d39b85df3c679e78dc083122870c2"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/client/auth.rs"
+sha256 = "e237f00bfe3742f2f761fd7c82c0bc5b7ee968d3771fd53b3065aea7e452381e"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/client/config.rs"
+sha256 = "2e32d86ef89ee7a0a1a40b9e0dd97e1a1f4685b96af09c4a952ff41be78a4d32"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/client/mod.rs"
+sha256 = "c5b001c4e59dc604c515e566f9a275703dbfc8b14531194499748dc73198b088"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/client/query.rs"
+sha256 = "cdebbd4e80c48228b4847c954c2e72801b4c15759adbf47745b7229e9d1d43c1"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/client/result.rs"
+sha256 = "e1b2e811704d84f0a137d1efe2af71c1c47bb22328f1e1cfce4e24b7902b52a0"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/copy.rs"
+sha256 = "7e0196d7fbdbae96f947543b2670095196443007ec498611d5168a5f575d4a5c"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/mod.rs"
+sha256 = "cffb82a9d061f9fab468fbf2d54c1a34687ea66120b3cd3ed092a86ad7358d9c"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/portal.rs"
+sha256 = "6426bb6ebc3a67728bcfd26e649beb688be3021c71271d1e1bc5533f090f0724"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/query.rs"
+sha256 = "f7dbace3f7c4bd7933511aa30d16d1bec132aac41be7b0703198f094262c1cab"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/results.rs"
+sha256 = "693c92fa779f32c8a26f35c9c5eb6164b2f89fcbaaeab22e32855a85e2a119c4"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/stmt.rs"
+sha256 = "f9ae5ef45a80faeb51da540641265b5ce2555c4b52dcfeb506f276c0515d2813"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/store.rs"
+sha256 = "f46e726a4ddf8d971aa1a45de7d6225bf220e419f60bc9cad8b8a03351adf659"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/api/transaction.rs"
+sha256 = "10e71db976018be9318496f04d939f5bc8783ef74c182e6a24f60375b0242de6"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/error.rs"
+sha256 = "d13c00b178716778a24f9eb069a3802bf16084b668c94067aa4f5fa3b4b5de9b"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/lib.rs"
+sha256 = "f106966be2dfe5706e6939d0bf7e8650573ff541fec63366ba01e648d28cf74a"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/messages/cancel.rs"
+sha256 = "427f3c87d8f2fe69fa87b7bb488a79a9c1bda1a8f31612f9eb2f6ff132e323af"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/messages/codec.rs"
+sha256 = "e244314ffc90b2e355e5f1f63a8852a8471913cf9bb297900eb3321a88584f25"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/messages/copy.rs"
+sha256 = "1afd8983c148b0f8ade2422ffdf53c9b2ef457556ba4413b6e6d22acf4f68259"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/messages/data.rs"
+sha256 = "9697f3f85aad03e5e1a109aadf4bce3a3c19b84916762a42d00122af71b35a00"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/messages/extendedquery.rs"
+sha256 = "03fb608e008f3459a08c3f357c22291d6cddd61ec766d24c7aa3e748d3cef12e"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/messages/mod.rs"
+sha256 = "7bc4c0dedcec6b9f0227df8483fc77a216b711fdb1a0c9dc330f16c1f6314344"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/messages/response.rs"
+sha256 = "c0aa5d637b07895d384ef9d135309217b24c564c4a04d4908958fd6bf939e75f"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/messages/simplequery.rs"
+sha256 = "fc3b99aaab319312c8c1f6b9794659d4f20e42f8ab9548d9d3b0b7b7bf9fcd30"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/messages/startup.rs"
+sha256 = "893150f981d3589cd3f21ee5f2df6c14c99e48f6e12d0b96f9f1772f41d02be6"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/messages/terminate.rs"
+sha256 = "28c9592e828e37d3bc685fbe573c7a8c829a05e4a86a8508bf7618108af0c564"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/tokio/client.rs"
+sha256 = "a8ca64004af8ba2acdd673e62f6c73a5c9cedb0883f0028773a5e4bb5ca3e8dc"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/tokio/mod.rs"
+sha256 = "0484cb8625afb512b4068f856da508da45af8dfa669db79ed3813c23450afb6c"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/tokio/server.rs"
+sha256 = "3793b7c6abcefa8fffd47e9e4802c7cc26331cb66dacfb9fbd12f461dff30d1f"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/types/format/bytea_output.rs"
+sha256 = "44c60121d92fa756fa9c320480fad645c612a451030f169341d22ed0ab832912"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/types/format/date_style.rs"
+sha256 = "69bfcd1f71e66693b7a6309f7e48ca3ff7646d0020fa7eda10dba5acbf15af4c"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/types/format/float_digits.rs"
+sha256 = "8f18a620893d605c134400bea40717bf6c0dcc046ff076f00c77fa04c03a1b53"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/types/format/interval_style.rs"
+sha256 = "25e84e3d616123554ed6e5c99f1651d43a56c405f49dec24e5943f6e816e5857"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/types/format/mod.rs"
+sha256 = "3a8844bdd55585594a56630e564fbcd5f2ad646099630e614f0c4d6378ad24a8"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/types/format/string.rs"
+sha256 = "a3f640a4c0c4915a86dfa2d4f3745cb8ed76d2a1f180173d7996fada3586f6de"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/types/from_sql_text.rs"
+sha256 = "f070f94b49b23d9ae1a5cde50048c0c4d18c9e1c3b9e2a7db95e1ac252b89589"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/types/jiff.rs"
+sha256 = "3a353fc34c3673106782aa1bf3dfdfbc8f63819026696c2a54609a4bdc978d86"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/types/mod.rs"
+sha256 = "689e11f3ebae24e601e64deb7c25a59f589c537d3e2b13172adcc6e7b4a6fef6"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/types/postgis.rs"
+sha256 = "ac9771b93517848aedb58a1f620fd9f7a9fa67a8e93d29cfa504426b59d459e0"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/src/types/to_sql_text.rs"
+sha256 = "39a55c1e29ee6e440fa9a7f79772b44ee519800434f3ea4d1837f2be3022815b"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/tests/copy_in_test.rs"
+sha256 = "71a8bf7196943c80f83ea9051b1ff52c19d188804a0cde858e7e548440a16974"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/tests/fatal_error_test.rs"
+sha256 = "f199c55e555c1e47f9232aa6b50789ee27ffa6ad70ffa2db137ff4a6a58a0ac3"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/tests/frame_isolation_test.rs"
+sha256 = "479bbf9f9e784812ee39a1a2afd4d634f656957b08547919e83e51ae513beff0"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/tests/short_message_length_test.rs"
+sha256 = "d33baf4bac29b501df46ac196017c6a2548e95d10a58ef4f48c5a60840051f3f"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
+[[source]]
+path = "vendor/security-patches/pgwire-0.43.0/tests/truncated_message_bodies_test.rs"
+sha256 = "4f39969da9540808e3dd09c3f7fec78ef69252ae34d7bf2f758eade5957de471"
+package = "pgwire"
+reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch drops a duplicate dependency version."
+
 [[finding]]
 path = "vendor/security-patches/opendal-core-0.57.0/src/docs/rfcs/0413_presign.md"
 line = 143
@@ -5620,6 +6132,14 @@ kind = "upstream_privacy_example"
 reason = "Upstream documented metadata/example; preserve licensed attribution and source bytes."
 sha256 = "17c2934268e62219b8b6f6e41229d8ba37fc332ec33d509c0ef09fd908bebd2a"
 content_sha256 = "2c1bf7980758e4d291808814a986f9475ac22ae51fe1a83e0ecd07788937fda5"
+
+[[finding]]
+path = "vendor/security-patches/pgwire-0.43.0/Cargo.toml"
+line = 17
+kind = "upstream_privacy_example"
+reason = "Upstream package author metadata; preserve licensed attribution and source bytes."
+sha256 = "f638dc2fa7172413f70a2942cc960fa3d693b519b7a0e2318160f917d351219d"
+content_sha256 = "4110cd0edd165c0530473a35d22d0f331a9f1ad70f5fbbe890a35d446bf2c046"
 
 [[finding]]
 path = "vendor/zstd-parent-patches/arrow-ipc-58.4.0/Cargo.toml"

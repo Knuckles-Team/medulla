@@ -53,6 +53,7 @@ PATCHED = (
     "opendal-core",
     "opendal-service-s3",
     "iceberg-storage-opendal",
+    "pgwire",
 )
 # The Kafka client's C library has no other TLS library. The second route is the
 # build-time download of `ort` (pulled by `piper-rs`, whose own manifest keeps the
@@ -247,6 +248,21 @@ def test_vendored_security_patches_stay_patched() -> None:
         assert versions[name] == {arrow}, (
             f"{name} {versions[name]} must stay equal to arrow {arrow}"
         )
+
+
+# spec: MEDULLA-CONTRACT-R065.8
+def test_one_untrusted_version() -> None:
+    """The lock holds one `untrusted`: pgwire no longer enables aws-lc-rs defaults."""
+    packages = _lock_packages()
+    versions = _versions(packages)
+    assert len(versions.get("untrusted", set())) == 1, (
+        f"untrusted must have exactly one version: {versions.get('untrusted')}"
+    )
+    pgwire = [p for p in packages if p["name"] == "pgwire"]
+    assert pgwire, "pgwire is not in the lock"
+    assert all("source" not in p for p in pgwire), (
+        "pgwire must resolve to the vendored path source"
+    )
 
 
 # spec: MEDULLA-CONTRACT-R065.3

@@ -28,6 +28,7 @@ third-party = [
     { name = "opendal-core", path = "vendor/security-patches/opendal-core-0.57.0" },
     { name = "opendal-service-s3", path = "vendor/security-patches/opendal-service-s3-0.57.0" },
     { name = "iceberg-storage-opendal", path = "vendor/security-patches/iceberg-storage-opendal-0.10.1" },
+    { name = "pgwire", path = "vendor/security-patches/pgwire-0.43.0" },
 ]
 
 # The build scripts of the DuckDB and ONNX runtime crates download through ureq with native-tls.

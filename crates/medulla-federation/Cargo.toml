@@ -34,8 +34,8 @@ ureq = { version = "3.4.2", optional = true }
 # The explicit outbound TLS configuration (feature `outbound-tls`,
 # MEDULLA-DURABLE-KERNEL-R881.1) has its one home in `medulla-outbound-tls`; this
 # crate re-exports it. The object-store connector (feature
-# `outbound-tls-object-store`, R881.3) hands that configuration to the object
-# store's HTTP client.
+# `outbound-tls-object-store`, MEDULLA-DURABLE-KERNEL-R881.3) hands that
+# configuration to the object store's HTTP client.
 medulla-outbound-tls = { path = "../medulla-outbound-tls", optional = true }
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std", "tls12", "logging"], optional = true }
 object_store = { workspace = true, optional = true, features = ["reqwest"] }
