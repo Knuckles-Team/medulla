@@ -2965,3 +2965,38 @@ def test_graph_schema_sources_split_is_within_budget() -> None:
     assert "mod schema_sources;" not in graph
     assert "pub use medulla_graph_schema_sources" not in graph
     assert "pub struct LegacyIntegrityPolicy" in (new / "src" / "lib.rs").read_text()
+
+
+# spec: MEDULLA-CONTRACT-R077.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_graph_durable_tier_split_is_within_budget() -> None:
+    """The durable-tier seams of the in-memory graph (read-through, the Bloom guard,
+    the cold tier, JSONPath index persistence) moved out of medulla-graph-core into
+    medulla-graph-durable-tier (BELOW: the origin depends on the child; the child never
+    names the origin). Hard cutover, no re-exports; the origin forwards the `cold-tier`
+    and `path-persist` features."""
+    new = REPO / "crates" / "medulla-graph-durable-tier"
+    origin = REPO / "crates" / "medulla-graph-core"
+    _assert_split(["medulla-graph-durable-tier"], budget=14_500)
+    manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    assert "medulla-graph-core" not in manifest["dependencies"]
+    assert "medulla-graph-core" not in manifest.get("dev-dependencies", {})
+    for source in new.rglob("*.rs"):
+        assert "medulla_graph_core::" not in source.read_text(), source
+    for name in (
+        "bloom",
+        "read_through",
+        "cold_tier",
+        "path_persist",
+        "test_scope_grant",
+    ):
+        assert not (origin / "src" / f"{name}.rs").exists(), name
+        assert (new / "src" / f"{name}.rs").exists(), name
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-graph-durable-tier" in origin_manifest["dependencies"]
+    assert origin_manifest["features"]["cold-tier"] == [
+        "medulla-graph-durable-tier/cold-tier"
+    ]
+    assert origin_manifest["features"]["path-persist"] == [
+        "medulla-graph-durable-tier/path-persist"
+    ]

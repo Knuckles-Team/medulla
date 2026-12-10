@@ -120,7 +120,10 @@ impl GraphCore {
     /// behaves exactly as before — the path-index is fully in-memory.
     ///
     /// [`rehydrate_path_index`]: GraphCore::rehydrate_path_index
-    pub fn set_path_index_store(&self, store: Arc<dyn crate::path_persist::PathIndexPersistence>) {
+    pub fn set_path_index_store(
+        &self,
+        store: Arc<dyn medulla_graph_durable_tier::path_persist::PathIndexPersistence>,
+    ) {
         *self.path_index_store.write() = Some(store);
     }
 

@@ -50,7 +50,9 @@ impl NodeReadOutcome {
 /// A durable read the tier could not answer (MEDULLA-DURABLE-KERNEL-R086.1).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadThroughError {
+    /// The node whose durable read failed.
     pub node_id: String,
+    /// Why the durable tier could not answer.
     pub reason: String,
 }
 
@@ -66,7 +68,9 @@ impl std::fmt::Display for ReadThroughError {
 
 impl std::error::Error for ReadThroughError {}
 
+/// A per-graph read-through into the durable tier, injected into each `GraphCore`; only ever consulted on a RAM miss.
 pub trait ReadThrough: std::fmt::Debug + Send + Sync {
+    /// Point-read the node's stored property blob from the durable tier.
     fn read_node_blob(&self, node_id: &str) -> NodeReadOutcome;
 }
 
@@ -77,5 +81,6 @@ pub trait ReadThrough: std::fmt::Debug + Send + Sync {
 /// point. The factory sanitizes the logical name to the durable key itself, so
 /// medulla-core never needs the facade's filename-sanitization rule.
 pub trait ReadThroughFactory: Send + Sync {
+    /// The read-through for one logical graph name.
     fn for_graph(&self, graph_name: &str) -> Arc<dyn ReadThrough>;
 }

@@ -33,7 +33,7 @@ impl GraphCore {
             path_index_store: RwLock::new(None),
             index_manager: crate::index::IndexManager::with_default_indexes(),
             read_through: RwLock::new(None),
-            node_bloom: RwLock::new(crate::bloom::NodeBloomFilter::default()),
+            node_bloom: RwLock::new(medulla_graph_durable_tier::bloom::NodeBloomFilter::default()),
             bloom_complete: std::sync::atomic::AtomicBool::new(false),
             index_stamps: IndexStamps::default(),
             index_rebuilds: std::sync::atomic::AtomicU64::new(0),

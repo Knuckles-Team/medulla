@@ -60,7 +60,7 @@ impl GraphCore {
     pub fn offload_to_cold(
         &self,
         graph_name: &str,
-        tier: &dyn crate::cold_tier::ColdTier,
+        tier: &dyn medulla_graph_durable_tier::cold_tier::ColdTier,
     ) -> Result<usize, String> {
         let bytes = self.to_msgpack()?;
         tier.offload(graph_name, &bytes)?;
@@ -76,7 +76,7 @@ impl GraphCore {
     pub fn rehydrate_from_cold(
         &self,
         graph_name: &str,
-        tier: &dyn crate::cold_tier::ColdTier,
+        tier: &dyn medulla_graph_durable_tier::cold_tier::ColdTier,
     ) -> Result<bool, String> {
         match tier.rehydrate(graph_name)? {
             Some(bytes) => {

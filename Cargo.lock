@@ -5188,6 +5188,7 @@ dependencies = [
  "medulla-core-lifecycle",
  "medulla-core-vocabulary",
  "medulla-graph-core",
+ "medulla-graph-durable-tier",
  "medulla-graph-schema-sources",
  "medulla-identity-core-types",
  "medulla-identity-core-types-relations",
@@ -5774,6 +5775,7 @@ dependencies = [
  "medulla-graph-algos",
  "medulla-graph-community",
  "medulla-graph-core",
+ "medulla-graph-durable-tier",
  "medulla-graph-neighborhood",
  "medulla-graph-schema-sources",
  "medulla-graphql",
@@ -6281,6 +6283,7 @@ dependencies = [
  "medulla-decision-policy-types",
  "medulla-decision-statistical-types",
  "medulla-decision-types",
+ "medulla-graph-durable-tier",
  "medulla-graph-neighborhood",
  "medulla-graph-schema-sources",
  "medulla-index-types",
@@ -6303,6 +6306,21 @@ dependencies = [
  "serde",
  "serde_json",
  "tracing",
+]
+
+[[package]]
+name = "medulla-graph-durable-tier"
+version = "0.1.0"
+dependencies = [
+ "medulla-mutation-types",
+ "medulla-protocol-types",
+ "medulla-storage",
+ "medulla-transaction",
+ "medulla-workspace-hack",
+ "parking_lot",
+ "redb",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -7510,6 +7528,7 @@ dependencies = [
  "medulla-finance-types",
  "medulla-graph-algos",
  "medulla-graph-core",
+ "medulla-graph-durable-tier",
  "medulla-graph-neighborhood",
  "medulla-h-graph-gateway",
  "medulla-h-graph-gateway-graph-ops",
@@ -9249,6 +9268,7 @@ dependencies = [
  "medulla-decision-program-types",
  "medulla-direct-state",
  "medulla-graph-core",
+ "medulla-graph-durable-tier",
  "medulla-identity-types",
  "medulla-isolation",
  "medulla-kernel",
@@ -9310,6 +9330,7 @@ dependencies = [
  "medulla-core-lifecycle",
  "medulla-direct-state",
  "medulla-graph-core",
+ "medulla-graph-durable-tier",
  "medulla-kernel",
  "medulla-persistence",
  "medulla-persistence-object-store-backend",

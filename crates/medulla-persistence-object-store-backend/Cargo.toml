@@ -53,6 +53,7 @@ tracing-subscriber = { version = "0.3", optional = true }
 medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-durable-tier = { path = "../medulla-graph-durable-tier" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-table-store = { path = "../medulla-table-store" }
 medulla-work-types = { path = "../medulla-work-types" }

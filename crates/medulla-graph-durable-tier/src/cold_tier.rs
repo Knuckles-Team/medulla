@@ -64,6 +64,7 @@ pub struct InMemoryColdTier {
 }
 
 impl InMemoryColdTier {
+    /// An empty in-memory cold tier.
     pub fn new() -> Self {
         Self::default()
     }
@@ -118,45 +119,5 @@ mod tests {
         assert_eq!(tier.rehydrate("missing").unwrap(), None);
         // remove is idempotent on absent.
         tier.remove("missing").unwrap();
-    }
-
-    /// Full RAM→cold→RAM round-trip over a real `GraphCore` (CONCEPT:MEDULLA-KG.storage.cold-object-store-tier):
-    /// offload spills the whole serialized graph to the cold tier and HIBERNATES the
-    /// RAM (node count → 0); rehydrate brings every node/edge/property back, exactly
-    /// as before the offload, and drops the cold copy.
-    #[test]
-    fn graphcore_offload_then_rehydrate_preserves_data() {
-        use crate::graph::GraphCore;
-
-        let core = GraphCore::new();
-        for (id, label) in [("n1", "Agent"), ("n2", "Tool"), ("n3", "Agent")] {
-            let props = rmp_serde::to_vec_named(&serde_json::json!({ "type": label })).unwrap();
-            core.add_node(id.into(), props);
-        }
-        core.add_edge("n1".into(), "n2".into(), Vec::new()).ok();
-        let before = core.node_count();
-        assert_eq!(before, 3);
-
-        let tier = InMemoryColdTier::new();
-
-        // OFFLOAD: serialize → cold store → hibernate RAM.
-        let freed = core.offload_to_cold("agent:planner", &tier).unwrap();
-        assert_eq!(freed, 3, "offload frees the resident nodes");
-        assert_eq!(core.node_count(), 0, "RAM is hibernated after offload");
-        assert!(tier.is_offloaded("agent:planner").unwrap());
-
-        // REHYDRATE: fetch → from_msgpack → drop cold copy.
-        let rehydrated = core.rehydrate_from_cold("agent:planner", &tier).unwrap();
-        assert!(rehydrated, "graph was offloaded, so rehydrate returns true");
-        assert_eq!(core.node_count(), before, "all nodes back in RAM");
-        // The edge + a node property survived the round-trip.
-        assert!(core.get_node_properties("n1").is_some());
-        assert!(
-            !tier.is_offloaded("agent:planner").unwrap(),
-            "cold copy removed after rehydrate"
-        );
-
-        // Rehydrating a graph that is NOT offloaded is a no-op (already hot).
-        assert!(!core.rehydrate_from_cold("agent:planner", &tier).unwrap());
     }
 }

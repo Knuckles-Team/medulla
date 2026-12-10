@@ -175,7 +175,10 @@ impl PathIndex {
     /// Convert the live (HashMap) index into its durable, deterministic snapshot form
     /// (CONCEPT:MEDULLA-KG.storage.path-index-store). `stamp` is the source graph's OCC `version()` at persist time.
     /// The BTreeMap conversion normalizes key order so the persisted bytes are stable.
-    fn to_persisted(&self, stamp: u64) -> crate::path_persist::PersistedPathIndex {
+    fn to_persisted(
+        &self,
+        stamp: u64,
+    ) -> medulla_graph_durable_tier::path_persist::PersistedPathIndex {
         let by_value = self
             .by_value
             .iter()
@@ -193,7 +196,7 @@ impl PathIndex {
             .iter()
             .map(|(path, ids)| (path.clone(), ids.clone()))
             .collect();
-        crate::path_persist::PersistedPathIndex {
+        medulla_graph_durable_tier::path_persist::PersistedPathIndex {
             by_value,
             present,
             stamp,
@@ -203,7 +206,7 @@ impl PathIndex {
     /// Rehydrate a live (HashMap) index from its durable snapshot form (CONCEPT:MEDULLA-KG.storage.path-index-store).
     /// An empty snapshot yields the cold in-memory default, so a warm-start over an
     /// empty store is byte-for-byte the pre-MEDULLA-308 boot state.
-    fn from_persisted(snap: &crate::path_persist::PersistedPathIndex) -> Self {
+    fn from_persisted(snap: &medulla_graph_durable_tier::path_persist::PersistedPathIndex) -> Self {
         let by_value = snap
             .by_value
             .iter()
@@ -462,7 +465,8 @@ pub struct GraphCore {
     /// The seam is a dep-free trait object (the redb impl is feature-gated), so the
     /// default/Pi build links nothing extra. `None` (the default) ⇒ the path-index is
     /// fully in-memory and every write-through is a no-op — the pre-MEDULLA-308 behavior.
-    path_index_store: RwLock<Option<Arc<dyn crate::path_persist::PathIndexPersistence>>>,
+    path_index_store:
+        RwLock<Option<Arc<dyn medulla_graph_durable_tier::path_persist::PathIndexPersistence>>>,
     /// The unified secondary-index registry/seam (CONCEPT:AU-KG.retrieval.architecture-report). Owns the
     /// `SecondaryIndex` descriptors (label, property, + discoverable vector /
     /// ontology) so a planner consults ONE registry — `index_for(predicate)` /
@@ -477,8 +481,8 @@ pub struct GraphCore {
     /// consults this to serve the evicted node's stored blob, so eviction can bound
     /// memory WITHOUT making the node unreadable. `None` (the default, and always
     /// off authoritative mode) means a miss is a genuine absence — behavior is then
-    /// byte-for-byte unchanged. See `crate::read_through`.
-    read_through: RwLock<Option<Arc<dyn crate::read_through::ReadThrough>>>,
+    /// byte-for-byte unchanged. See `medulla_graph_durable_tier::read_through`.
+    read_through: RwLock<Option<Arc<dyn medulla_graph_durable_tier::read_through::ReadThrough>>>,
     /// Bloom-filter guard on the `read_through` NEGATIVE-lookup path
     /// (CONCEPT:MEDULLA-KG.storage.bloom-negative-lookup-guard): populated on every
     /// `AddNode` and on every full/complete node-set (re)materialization, so a
@@ -486,8 +490,8 @@ pub struct GraphCore {
     /// point-read entirely. `RwLock` because the filter is replaced wholesale
     /// (resized) on a full re-materialization (`replace_snapshot`); ordinary
     /// inserts only need the read guard (bit words are `AtomicU64`). See
-    /// `crate::bloom`.
-    node_bloom: RwLock<crate::bloom::NodeBloomFilter>,
+    /// `medulla_graph_durable_tier::bloom`.
+    node_bloom: RwLock<medulla_graph_durable_tier::bloom::NodeBloomFilter>,
     /// Whether `node_bloom` currently reflects the COMPLETE known durable node-id
     /// set for this graph (as opposed to only the ids added so far in a
     /// paged-lazy-open still in progress — CONCEPT:MEDULLA-KG.sharding.paged-lazy-open).
@@ -741,7 +745,7 @@ pub struct GraphTxn<'a> {
     /// Read-guard access to `GraphCore::node_bloom` (CONCEPT:MEDULLA-KG.storage.bloom-negative-lookup-guard) —
     /// `add_node` records every id it inserts, lock-free (`fetch_or` on `AtomicU64`
     /// words) under a shared read guard.
-    node_bloom: &'a RwLock<crate::bloom::NodeBloomFilter>,
+    node_bloom: &'a RwLock<medulla_graph_durable_tier::bloom::NodeBloomFilter>,
     /// Shared with `GraphCore::ledger_dropped_total` (BUG A1 follow-up) — every
     /// PRODUCTION ledger write goes through `Self::push_ledger`, which applies
     /// the cap + drop-accounting policy via `push_ledger_impl`.
@@ -1372,8 +1376,8 @@ mod tests {
         let _g = PROP_ENV_LOCK.lock();
         std::env::remove_var("MEDULLA_MAX_INDEXED_JSON_PATHS");
         std::env::remove_var("MEDULLA_INDEXED_JSON_PATHS");
-        let store: Arc<dyn crate::path_persist::PathIndexPersistence> =
-            Arc::new(crate::path_persist::InMemoryPathIndexStore::new());
+        let store: Arc<dyn medulla_graph_durable_tier::path_persist::PathIndexPersistence> =
+            Arc::new(medulla_graph_durable_tier::path_persist::InMemoryPathIndexStore::new());
 
         // Core 1: build the index over real nodes -> write-through persists it.
         let core1 = json_graph();
@@ -1415,8 +1419,8 @@ mod tests {
         let _g = PROP_ENV_LOCK.lock();
         std::env::remove_var("MEDULLA_MAX_INDEXED_JSON_PATHS");
         std::env::remove_var("MEDULLA_INDEXED_JSON_PATHS");
-        let store: Arc<dyn crate::path_persist::PathIndexPersistence> =
-            Arc::new(crate::path_persist::InMemoryPathIndexStore::new());
+        let store: Arc<dyn medulla_graph_durable_tier::path_persist::PathIndexPersistence> =
+            Arc::new(medulla_graph_durable_tier::path_persist::InMemoryPathIndexStore::new());
         let core = json_graph();
         core.set_path_index_store(store.clone());
 
@@ -1672,9 +1676,12 @@ mod tests {
         struct StubStore {
             rows: Mutex<HashMap<String, Vec<u8>>>,
         }
-        impl crate::read_through::ReadThrough for StubStore {
-            fn read_node_blob(&self, node_id: &str) -> crate::read_through::NodeReadOutcome {
-                crate::read_through::NodeReadOutcome::from_option(
+        impl medulla_graph_durable_tier::read_through::ReadThrough for StubStore {
+            fn read_node_blob(
+                &self,
+                node_id: &str,
+            ) -> medulla_graph_durable_tier::read_through::NodeReadOutcome {
+                medulla_graph_durable_tier::read_through::NodeReadOutcome::from_option(
                     self.rows.lock().unwrap().get(node_id).cloned(),
                 )
             }
@@ -1729,10 +1736,13 @@ mod tests {
             rows: Mutex<HashMap<String, Vec<u8>>>,
             calls: AtomicUsize,
         }
-        impl crate::read_through::ReadThrough for CountingStore {
-            fn read_node_blob(&self, node_id: &str) -> crate::read_through::NodeReadOutcome {
+        impl medulla_graph_durable_tier::read_through::ReadThrough for CountingStore {
+            fn read_node_blob(
+                &self,
+                node_id: &str,
+            ) -> medulla_graph_durable_tier::read_through::NodeReadOutcome {
                 self.calls.fetch_add(1, Ordering::SeqCst);
-                crate::read_through::NodeReadOutcome::from_option(
+                medulla_graph_durable_tier::read_through::NodeReadOutcome::from_option(
                     self.rows.lock().unwrap().get(node_id).cloned(),
                 )
             }
@@ -3766,6 +3776,47 @@ mod tests {
             Some(&serde_json::json!("nav2")),
             "props merged on upsert"
         );
+    }
+
+    /// Full RAM→cold→RAM round-trip over a real `GraphCore` (CONCEPT:MEDULLA-KG.storage.cold-object-store-tier):
+    /// offload spills the whole serialized graph to the cold tier and HIBERNATES the
+    /// RAM (node count → 0); rehydrate brings every node/edge/property back, exactly
+    /// as before the offload, and drops the cold copy.
+    #[cfg(feature = "cold-tier")]
+    #[test]
+    fn graphcore_offload_then_rehydrate_preserves_data() {
+        use medulla_graph_durable_tier::cold_tier::{ColdTier, InMemoryColdTier};
+
+        let core = GraphCore::new();
+        for (id, label) in [("n1", "Agent"), ("n2", "Tool"), ("n3", "Agent")] {
+            let props = rmp_serde::to_vec_named(&serde_json::json!({ "type": label })).unwrap();
+            core.add_node(id.into(), props);
+        }
+        core.add_edge("n1".into(), "n2".into(), Vec::new()).ok();
+        let before = core.node_count();
+        assert_eq!(before, 3);
+
+        let tier = InMemoryColdTier::new();
+
+        // OFFLOAD: serialize → cold store → hibernate RAM.
+        let freed = core.offload_to_cold("agent:planner", &tier).unwrap();
+        assert_eq!(freed, 3, "offload frees the resident nodes");
+        assert_eq!(core.node_count(), 0, "RAM is hibernated after offload");
+        assert!(tier.is_offloaded("agent:planner").unwrap());
+
+        // REHYDRATE: fetch → from_msgpack → drop cold copy.
+        let rehydrated = core.rehydrate_from_cold("agent:planner", &tier).unwrap();
+        assert!(rehydrated, "graph was offloaded, so rehydrate returns true");
+        assert_eq!(core.node_count(), before, "all nodes back in RAM");
+        // The edge + a node property survived the round-trip.
+        assert!(core.get_node_properties("n1").is_some());
+        assert!(
+            !tier.is_offloaded("agent:planner").unwrap(),
+            "cold copy removed after rehydrate"
+        );
+
+        // Rehydrating a graph that is NOT offloaded is a no-op (already hot).
+        assert!(!core.rehydrate_from_cold("agent:planner", &tier).unwrap());
     }
 }
 

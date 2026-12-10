@@ -17,6 +17,8 @@ medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-graph-neighborhood = { path = "../medulla-graph-neighborhood" }
 # The graph's schema-source authority and core catalog, split from here (MEDULLA-CONTRACT-R077.3).
 medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
+# The durable-tier seams (read-through, Bloom guard, cold tier, path-index persistence), split from here.
+medulla-graph-durable-tier = { path = "../medulla-graph-durable-tier" }
 # The memory knob family: the importance cap reinforcement honours (MEDULLA-DECISION-ENGINE-R651.8).
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
@@ -49,9 +51,9 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 [features]
 ann = ["medulla-semantic-index/ann"]
 broker = ["medulla-protocol-types/broker", "medulla-types/broker"]
-cold-tier = []
+cold-tier = ["medulla-graph-durable-tier/cold-tier"]
 contract = ["dep:medulla-modality"]
-path-persist = ["dep:redb", "dep:medulla-storage", "dep:medulla-transaction"]
+path-persist = ["medulla-graph-durable-tier/path-persist"]
 result-cache = ["medulla-query-cache/result-cache"]
 security = ["dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "medulla-protocol-types/security", "medulla-types/security"]
 

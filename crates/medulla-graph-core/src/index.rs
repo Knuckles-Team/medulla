@@ -474,7 +474,7 @@ impl SecondaryIndex for VectorIndexDescriptor {
 /// they implement [`SecondaryIndex`] (defined here), so the server layer hands them
 /// in as boxed trait objects.
 ///
-/// Mirrors [`crate::read_through::ReadThroughFactory`]: the [`crate::registry::GraphRegistry`]
+/// Mirrors [`medulla_graph_durable_tier::read_through::ReadThroughFactory`]: the [`crate::registry::GraphRegistry`]
 /// calls [`for_graph`](Self::for_graph) once per graph — for every graph that already
 /// exists when the factory is installed at startup, and for every graph created
 /// afterward — and registers the returned indexes into that graph's `IndexManager`

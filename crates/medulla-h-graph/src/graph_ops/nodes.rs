@@ -197,7 +197,7 @@ fn handle_get_node_properties(
 /// Typed refusal for a durable read-through fault (MEDULLA-DURABLE-KERNEL-R086.3).
 fn durable_read_unavailable(
     req_id: u64,
-    error: &medulla_graph_core::read_through::ReadThroughError,
+    error: &medulla_graph_durable_tier::read_through::ReadThroughError,
 ) -> Response {
     tracing::warn!(
         node_id = %error.node_id,
@@ -448,12 +448,12 @@ mod tests {
         #[derive(Debug)]
         struct FixedReadThrough(Vec<u8>);
 
-        impl medulla_graph_core::read_through::ReadThrough for FixedReadThrough {
+        impl medulla_graph_durable_tier::read_through::ReadThrough for FixedReadThrough {
             fn read_node_blob(
                 &self,
                 node_id: &str,
-            ) -> medulla_graph_core::read_through::NodeReadOutcome {
-                medulla_graph_core::read_through::NodeReadOutcome::from_option(
+            ) -> medulla_graph_durable_tier::read_through::NodeReadOutcome {
+                medulla_graph_durable_tier::read_through::NodeReadOutcome::from_option(
                     (node_id == "shared-node").then(|| self.0.clone()),
                 )
             }

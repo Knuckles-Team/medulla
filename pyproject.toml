@@ -404,6 +404,7 @@ units = [
   "medulla-graph-core",
   "medulla-graph-neighborhood",
   "medulla-graph-schema-sources",
+  "medulla-graph-durable-tier",
   "medulla-isolation",
 ]
 

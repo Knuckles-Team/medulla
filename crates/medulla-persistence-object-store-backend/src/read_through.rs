@@ -13,9 +13,9 @@
 
 use std::sync::Arc;
 
-use medulla_graph_core::read_through::NodeReadOutcome;
-use medulla_graph_core::read_through::ReadThrough;
-use medulla_graph_core::read_through::ReadThroughFactory;
+use medulla_graph_durable_tier::read_through::NodeReadOutcome;
+use medulla_graph_durable_tier::read_through::ReadThrough;
+use medulla_graph_durable_tier::read_through::ReadThroughFactory;
 
 use medulla_kernel::persist::sanitize;
 use medulla_server_api::api::persistence::PersistenceBackend;

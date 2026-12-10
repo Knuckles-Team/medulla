@@ -28,9 +28,9 @@ impl GraphCore {
     /// nodes cannot re-grow the resident set past the cap (memory stays bounded).
     pub(super) fn read_through_get(&self, node_id: &str) -> Option<Vec<u8>> {
         match self.read_through_outcome(node_id) {
-            crate::read_through::NodeReadOutcome::Present(blob) => Some(blob),
-            crate::read_through::NodeReadOutcome::Absent => None,
-            crate::read_through::NodeReadOutcome::Unavailable(reason) => {
+            medulla_graph_durable_tier::read_through::NodeReadOutcome::Present(blob) => Some(blob),
+            medulla_graph_durable_tier::read_through::NodeReadOutcome::Absent => None,
+            medulla_graph_durable_tier::read_through::NodeReadOutcome::Unavailable(reason) => {
                 tracing::warn!("read-through unavailable for node '{node_id}': {reason}");
                 None
             }
@@ -42,15 +42,17 @@ impl GraphCore {
     pub fn get_node_properties_checked(
         &self,
         node_id: &str,
-    ) -> Result<Option<Vec<u8>>, crate::read_through::ReadThroughError> {
+    ) -> Result<Option<Vec<u8>>, medulla_graph_durable_tier::read_through::ReadThroughError> {
         if let Some(a) = self.node_properties.get(node_id) {
             return Ok(Some((**a).clone()));
         }
         match self.read_through_outcome(node_id) {
-            crate::read_through::NodeReadOutcome::Present(blob) => Ok(Some(blob)),
-            crate::read_through::NodeReadOutcome::Absent => Ok(None),
-            crate::read_through::NodeReadOutcome::Unavailable(reason) => {
-                Err(crate::read_through::ReadThroughError {
+            medulla_graph_durable_tier::read_through::NodeReadOutcome::Present(blob) => {
+                Ok(Some(blob))
+            }
+            medulla_graph_durable_tier::read_through::NodeReadOutcome::Absent => Ok(None),
+            medulla_graph_durable_tier::read_through::NodeReadOutcome::Unavailable(reason) => {
+                Err(medulla_graph_durable_tier::read_through::ReadThroughError {
                     node_id: node_id.to_owned(),
                     reason,
                 })
@@ -58,9 +60,12 @@ impl GraphCore {
         }
     }
 
-    fn read_through_outcome(&self, node_id: &str) -> crate::read_through::NodeReadOutcome {
+    fn read_through_outcome(
+        &self,
+        node_id: &str,
+    ) -> medulla_graph_durable_tier::read_through::NodeReadOutcome {
         let Some(rt) = self.read_through.read().clone() else {
-            return crate::read_through::NodeReadOutcome::Absent;
+            return medulla_graph_durable_tier::read_through::NodeReadOutcome::Absent;
         };
         // CONCEPT:MEDULLA-KG.storage.bloom-negative-lookup-guard — only trust a bloom "no"
         // once `node_bloom` reflects the COMPLETE durable node-id set (never during
@@ -73,7 +78,7 @@ impl GraphCore {
             .load(std::sync::atomic::Ordering::Acquire)
             && !self.node_bloom.read().might_contain(node_id)
         {
-            return crate::read_through::NodeReadOutcome::Absent;
+            return medulla_graph_durable_tier::read_through::NodeReadOutcome::Absent;
         }
         rt.read_node_blob(node_id)
     }
@@ -112,15 +117,18 @@ mod tests {
         calls: Mutex<Vec<String>>,
     }
 
-    impl crate::read_through::ReadThrough for LockCheckingStore {
-        fn read_node_blob(&self, node_id: &str) -> crate::read_through::NodeReadOutcome {
+    impl medulla_graph_durable_tier::read_through::ReadThrough for LockCheckingStore {
+        fn read_node_blob(
+            &self,
+            node_id: &str,
+        ) -> medulla_graph_durable_tier::read_through::NodeReadOutcome {
             let core = self.core.upgrade().expect("graph remains alive");
             assert!(
                 core.read_through.try_write().is_some(),
                 "the seam lock must be released before durable access"
             );
             self.calls.lock().unwrap().push(node_id.to_owned());
-            crate::read_through::NodeReadOutcome::from_option(match node_id {
+            medulla_graph_durable_tier::read_through::NodeReadOutcome::from_option(match node_id {
                 "cold" => Some(vec![0, 255, 7]),
                 "not-yet-loaded" => Some(vec![9, 0, 128]),
                 _ => None,
@@ -131,9 +139,12 @@ mod tests {
     #[derive(Debug)]
     struct OutcomeStore;
 
-    impl crate::read_through::ReadThrough for OutcomeStore {
-        fn read_node_blob(&self, node_id: &str) -> crate::read_through::NodeReadOutcome {
-            use crate::read_through::NodeReadOutcome;
+    impl medulla_graph_durable_tier::read_through::ReadThrough for OutcomeStore {
+        fn read_node_blob(
+            &self,
+            node_id: &str,
+        ) -> medulla_graph_durable_tier::read_through::NodeReadOutcome {
+            use medulla_graph_durable_tier::read_through::NodeReadOutcome;
             match node_id {
                 "present" => NodeReadOutcome::Present(vec![4, 2]),
                 "down" => NodeReadOutcome::Unavailable("writer gone".to_owned()),
@@ -145,7 +156,7 @@ mod tests {
     // spec: MEDULLA-DURABLE-KERNEL-R086.1
     #[test]
     fn read_through_model_outcomes() {
-        use crate::read_through::{NodeReadOutcome, ReadThroughError};
+        use medulla_graph_durable_tier::read_through::{NodeReadOutcome, ReadThroughError};
         let core = GraphCore::new();
         core.set_read_through(Arc::new(OutcomeStore));
         assert_eq!(

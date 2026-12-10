@@ -455,7 +455,8 @@ pub struct GraphRegistry {
     /// when present, every `GraphCore` the registry
     /// creates (and every existing one, via `attach_read_through_all`) gains a
     /// per-graph read-through so an evicted node still reads from authority.
-    read_through_factory: Option<Arc<dyn medulla_graph_core::read_through::ReadThroughFactory>>,
+    read_through_factory:
+        Option<Arc<dyn medulla_graph_durable_tier::read_through::ReadThroughFactory>>,
     /// Server-layer secondary-index factory (CONCEPT:MEDULLA-KG.storage.incremental-text /
     /// .incremental-temporal / .incremental-derived-owl). Set once at startup when the
     /// text/tsdb/owl features are active; when present, every `GraphCore` the registry
@@ -578,7 +579,7 @@ impl GraphRegistry {
     /// pick the factory up automatically.
     pub fn set_read_through_factory(
         &mut self,
-        factory: Arc<dyn medulla_graph_core::read_through::ReadThroughFactory>,
+        factory: Arc<dyn medulla_graph_durable_tier::read_through::ReadThroughFactory>,
     ) {
         for entry in self.graphs.values() {
             entry.core.set_read_through(factory.for_graph(&entry.name));
@@ -1580,12 +1581,12 @@ mod tests {
         graph_name: String,
     }
 
-    impl medulla_graph_core::read_through::ReadThrough for RecordingReadThrough {
+    impl medulla_graph_durable_tier::read_through::ReadThrough for RecordingReadThrough {
         fn read_node_blob(
             &self,
             _node_id: &str,
-        ) -> medulla_graph_core::read_through::NodeReadOutcome {
-            medulla_graph_core::read_through::NodeReadOutcome::Present(
+        ) -> medulla_graph_durable_tier::read_through::NodeReadOutcome {
+            medulla_graph_durable_tier::read_through::NodeReadOutcome::Present(
                 self.graph_name.as_bytes().to_vec(),
             )
         }
@@ -1595,11 +1596,11 @@ mod tests {
         attached: Arc<Mutex<Vec<String>>>,
     }
 
-    impl medulla_graph_core::read_through::ReadThroughFactory for RecordingReadThroughFactory {
+    impl medulla_graph_durable_tier::read_through::ReadThroughFactory for RecordingReadThroughFactory {
         fn for_graph(
             &self,
             graph_name: &str,
-        ) -> Arc<dyn medulla_graph_core::read_through::ReadThrough> {
+        ) -> Arc<dyn medulla_graph_durable_tier::read_through::ReadThrough> {
             self.attached.lock().unwrap().push(graph_name.to_string());
             Arc::new(RecordingReadThrough {
                 graph_name: graph_name.to_string(),

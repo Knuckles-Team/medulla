@@ -385,7 +385,7 @@ R086 makes its proof obligations explicit without changing that document or the 
 
 #### Model and reuse
 
-The core owns [ReadThrough and ReadThroughFactory](../../crates/medulla-graph-core/src/read_through.rs).
+The core owns [ReadThrough and ReadThroughFactory](../../crates/medulla-graph-durable-tier/src/read_through.rs).
 The facade implements them in [read_through.rs](../../crates/medulla-persistence-object-store-backend/src/read_through.rs).
 The dependency remains from facade to core. The core does not depend on PersistenceBackend.
 The factory binds a logical graph name to its existing sanitized durable key.

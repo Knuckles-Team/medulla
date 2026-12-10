@@ -9,7 +9,7 @@ use crate::test_support;
 
 use std::sync::Arc;
 
-use medulla_graph_core::read_through::NodeReadOutcome;
+use medulla_graph_durable_tier::read_through::NodeReadOutcome;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::api::persistence::PersistenceBackend;
@@ -236,7 +236,7 @@ async fn evicted_blob_reads_body() {
 
     #[derive(Debug)]
     struct Down;
-    impl medulla_graph_core::read_through::ReadThrough for Down {
+    impl medulla_graph_durable_tier::read_through::ReadThrough for Down {
         fn read_node_blob(&self, _node_id: &str) -> NodeReadOutcome {
             NodeReadOutcome::Unavailable("injected durable fault".to_string())
         }

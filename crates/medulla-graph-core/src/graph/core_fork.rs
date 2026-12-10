@@ -35,7 +35,10 @@ impl GraphCore {
     }
 
     fn copy_fork_bloom(&self, fork: &mut GraphCore) {
-        let filter = crate::bloom::NodeBloomFilter::new(self.node_properties.len(), 0.01);
+        let filter = medulla_graph_durable_tier::bloom::NodeBloomFilter::new(
+            self.node_properties.len(),
+            0.01,
+        );
         for id in self.node_properties.iter().map(|entry| entry.key().clone()) {
             filter.insert(&id);
         }

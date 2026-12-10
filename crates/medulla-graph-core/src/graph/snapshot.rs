@@ -260,7 +260,7 @@ struct PreparedGraphSnapshot {
     ledger: Vec<String>,
     semantic_store: medulla_semantic_index::semantic::SemanticStore,
     schema_sources: Arc<GraphSchemaSources>,
-    node_bloom: crate::bloom::NodeBloomFilter,
+    node_bloom: medulla_graph_durable_tier::bloom::NodeBloomFilter,
 }
 
 fn prepare_graph_snapshot(snapshot: GraphSnapshot) -> Result<PreparedGraphSnapshot, String> {
@@ -312,7 +312,8 @@ fn prepare_graph_snapshot(snapshot: GraphSnapshot) -> Result<PreparedGraphSnapsh
     // bounded `MaterialPage`), so the bloom guard can be rebuilt fresh and
     // trusted immediately (CONCEPT:MEDULLA-KG.storage.bloom-negative-lookup-guard) — sized off this
     // exact cardinality rather than the prior graph's.
-    let node_bloom = crate::bloom::NodeBloomFilter::new(node_properties.len(), 0.01);
+    let node_bloom =
+        medulla_graph_durable_tier::bloom::NodeBloomFilter::new(node_properties.len(), 0.01);
     for (node_id, _) in &node_properties {
         node_bloom.insert(node_id);
     }

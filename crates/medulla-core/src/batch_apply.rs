@@ -252,12 +252,12 @@ mod tests {
     #[derive(Debug)]
     struct DownTier;
 
-    impl medulla_graph_core::read_through::ReadThrough for DownTier {
+    impl medulla_graph_durable_tier::read_through::ReadThrough for DownTier {
         fn read_node_blob(
             &self,
             _node_id: &str,
-        ) -> medulla_graph_core::read_through::NodeReadOutcome {
-            medulla_graph_core::read_through::NodeReadOutcome::Unavailable(
+        ) -> medulla_graph_durable_tier::read_through::NodeReadOutcome {
+            medulla_graph_durable_tier::read_through::NodeReadOutcome::Unavailable(
                 "writer gone".to_string(),
             )
         }
