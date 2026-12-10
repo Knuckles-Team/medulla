@@ -92,13 +92,53 @@ fn read_write_grants(resource: ResourceSelector) -> Vec<RoleGraphGrant> {
         .collect()
 }
 
+/// The prefix of the one role a tenant's principals hold.
+const TENANT_ROLE_PREFIX: &str = "tenant:";
+/// The prefix of a tenant role whose tenant bytes are not an identifier.
+const TENANT_DIGEST_ROLE_PREFIX: &str = "tenant-sha256:";
+
+/// Whether `role` is a tenant role: the role the engine binds to every principal of one tenant,
+/// in either of its two namings (MEDULLA-IDENTITY-R763).
+pub fn is_tenant_role(role: &str) -> bool {
+    [TENANT_ROLE_PREFIX, TENANT_DIGEST_ROLE_PREFIX]
+        .into_iter()
+        .any(|prefix| {
+            role.strip_prefix(prefix)
+                .is_some_and(|rest| !rest.is_empty())
+        })
+}
+
 // Keep ordinary role IDs stable. The disjoint fallback namespace preserves exact
 // tenant bytes without imposing identity identifier limits on graph names.
 fn tenant_role_id(tenant: &str) -> String {
-    let role_id = format!("tenant:{tenant}");
+    let role_id = format!("{TENANT_ROLE_PREFIX}{tenant}");
     if super::super::text::identifier(&role_id).is_ok() {
         role_id
     } else {
-        format!("tenant-sha256:{:x}", Sha256::digest(tenant.as_bytes()))
+        format!(
+            "{TENANT_DIGEST_ROLE_PREFIX}{:x}",
+            Sha256::digest(tenant.as_bytes())
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_tenant_role, tenant_role_id};
+
+    // spec: MEDULLA-IDENTITY-R763
+    #[test]
+    fn both_tenant_role_namings_are_tenant_roles_and_nothing_else_is() {
+        assert!(is_tenant_role(&tenant_role_id("acme")));
+        assert!(is_tenant_role(&tenant_role_id("not an identifier!")));
+        for role in [
+            "tenant:",
+            "tenant-sha256:",
+            "graph-reader-acme",
+            "admin",
+            "tenants:acme",
+        ] {
+            assert!(!is_tenant_role(role), "{role}");
+        }
     }
 }

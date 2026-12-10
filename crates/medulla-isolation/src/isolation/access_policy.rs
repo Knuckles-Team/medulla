@@ -148,6 +148,32 @@ impl IsolationLayer {
         }
     }
 
+    /// Whether `agent_id` is a provisioned identity holding a tenant role
+    /// (MEDULLA-IDENTITY-R763). Read from the same identity source the graph decision
+    /// above reads, so an identity the chokepoint does not know holds no role here either.
+    pub fn holds_tenant_role(&self, agent_id: &str) -> bool {
+        let holds = |identity: &AgentIdentity| {
+            identity
+                .roles
+                .iter()
+                .any(|role| medulla_identity_core_types::identity::is_tenant_role(role))
+        };
+        #[cfg(feature = "security")]
+        {
+            let Some(store) = self.persist.as_ref() else {
+                return false;
+            };
+            let Ok(authority) = store.authority_snapshot() else {
+                return false;
+            };
+            authority.identities().get(agent_id).is_some_and(holds)
+        }
+        #[cfg(not(feature = "security"))]
+        {
+            self.agents.get(agent_id).is_some_and(holds)
+        }
+    }
+
     #[cfg(feature = "security")]
     fn check_non_system_access(
         policy: &crate::rbac::RbacPolicy,

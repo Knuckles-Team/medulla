@@ -66,6 +66,10 @@ pub mod path_grant;
 /// Graphs a knowledge-bundle import is still writing (MEDULLA-DURABLE-KERNEL-R877.3).
 pub mod importing;
 
+/// Tenant principals on the control graph's WorkItems (MEDULLA-IDENTITY-R763).
+mod control_work_items;
+pub use control_work_items::{admits_tenant_control_work_item, CONTROL_GRAPH};
+
 /// Whether a wire `Method::Sql` statement mutates state (CONCEPT:MEDULLA-KG.query.mirrors-pgwire). Reuses the
 /// SAME `medulla_sql::sql::classify` the pgwire shim routes on, so a graph-node DML
 /// (INSERT/UPDATE/DELETE on `nodes`), a user-table DDL/DML (CREATE/ALTER/DROP TABLE,

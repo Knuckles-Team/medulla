@@ -194,7 +194,7 @@ Each leaf row binds the tests below. A test marked `(planned)` does not exist ye
 | `MEDULLA-IDENTITY-R760.3` | `crates/medulla-isolation/src/isolation/maintenance.rs::tests::the_maintenance_principal_sees_no_user_row_and_is_not_system` (planned) |
 | `MEDULLA-IDENTITY-R761.1` | `crates/medulla-server-api/src/authority_context.rs::tests::a_job_context_is_the_originators_with_the_runner_recorded`; `crates/medulla-h-jobs/src/jobs/graph_tests.rs::a_revoked_originator_fails_the_job_with_a_typed_code` (planned) |
 | `MEDULLA-IDENTITY-R762` | `crates/medulla-server-api/tests/no_service_actor_minting.rs::service_identities_are_built_only_in_the_job_runner` (planned) |
-| `MEDULLA-IDENTITY-R763` | `tests/control_workitem_tenant_isolation_served.rs::a_tenant_sees_and_changes_only_its_own_control_work_items` (planned) |
+| `MEDULLA-IDENTITY-R763` | `tests/control_workitem_tenant_isolation_served.rs::a_tenant_sees_and_changes_only_its_own_control_work_items` |
 
 ## Failure modes
 

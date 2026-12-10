@@ -122,10 +122,13 @@ pub fn gate_graph_op_under_lock(
     } = ctx;
     let entry = check_graph_op_access(
         s,
-        req_id,
-        caller,
-        graph_name,
-        access,
+        GraphOpAccess {
+            req_id,
+            caller,
+            graph_name,
+            method,
+            access,
+        },
         state_machine_authorized,
     )?;
     let (read_authority, tenant_scope) =
@@ -178,21 +181,36 @@ pub struct GraphEntryFacts {
     pub incarnation_id: String,
 }
 
+/// The one graph operation [`check_graph_op_access`] gates.
+pub struct GraphOpAccess<'a> {
+    pub req_id: u64,
+    pub caller: Option<&'a str>,
+    pub graph_name: &'a str,
+    pub method: &'a Method,
+    pub access: AccessLevel,
+}
+
 /// Gate one graph operation, in the ORIGINAL order: an unregistered or
 /// unauthenticated caller is denied BEFORE existence is resolved -- never let
 /// "Graph not found" vs "ACCESS_DENIED" tell a caller who could never pass ACL
 /// for any graph whether the target graph exists (see
 /// `access::check_caller_is_known`'s doc). A registered caller falls through to
 /// existence, materialization validity, and then the real graph-type/owner-aware
-/// decision.
+/// decision. The one exception to that decision is MEDULLA-IDENTITY-R763: a tenant
+/// principal's tenant-scoped WorkItem calls on the control graph pass the graph
+/// gate, because the per-row tenant rule below it decides them.
 pub fn check_graph_op_access(
     s: &ServerState,
-    req_id: u64,
-    caller: Option<&str>,
-    graph_name: &str,
-    access: AccessLevel,
+    op: GraphOpAccess<'_>,
     state_machine_authorized: bool,
 ) -> Result<GraphEntryFacts, Box<Response>> {
+    let GraphOpAccess {
+        req_id,
+        caller,
+        graph_name,
+        method,
+        access,
+    } = op;
     check_known_caller(
         &s.isolation,
         req_id,
@@ -208,7 +226,13 @@ pub fn check_graph_op_access(
         )));
     };
     check_materialization_valid(&s.registry, req_id, graph_name)?;
-    if !state_machine_authorized {
+    let row_rule_decides = medulla_server_auth::access::admits_tenant_control_work_item(
+        &s.isolation,
+        caller,
+        graph_name,
+        method,
+    );
+    if !state_machine_authorized && !row_rule_decides {
         if let Err(denied) = check_graph_access(
             &s.isolation,
             caller,
