@@ -326,4 +326,48 @@ mod job_record_tests {
             assert!(!wire.to_string().contains("jobs:submit"), "{wire}");
         }
     }
+
+    /// The served job status — the record a job reader gets — never carries the
+    /// authority record or the housekeeping marker, even when the durable policy
+    /// holds both.
+    // spec: MEDULLA-PLACEMENT-R790.1
+    #[test]
+    fn the_served_job_status_never_carries_the_authority_or_the_housekeeping_marker() {
+        use medulla_protocol_types::protocol::ResultPayload;
+        use medulla_protocol_types::result_contract::coordination::JobStatus;
+        let durable = job(JobPolicy {
+            tenant: "tenant-a".to_string(),
+            actor: "principal:originator".to_string(),
+            authority: Some(JobAuthority {
+                originator: "principal:originator".to_string(),
+                tenant: "tenant-a".to_string(),
+                scopes: vec!["jobs:submit".to_string()],
+                delegation: vec!["engine:runner".to_string()],
+            }),
+            housekeeping: true,
+            ..JobPolicy::default()
+        });
+        let response = super::job_response::<JobStatus>(7, &durable);
+        assert!(response.error.is_none(), "{response:?}");
+        let wire: serde_json::Value = match response.result {
+            Some(ResultPayload::Json(value)) => value,
+            Some(ResultPayload::Raw(bytes)) => {
+                rmp_serde::from_slice(&bytes).expect("the record decodes")
+            }
+            other => panic!("the status answers one typed record: {other:?}"),
+        };
+        let policy = wire["policy"]
+            .as_object()
+            .expect("the record carries its policy");
+        assert_eq!(policy["tenant"], "tenant-a");
+        assert!(!policy.contains_key("authority"), "{wire}");
+        assert!(!policy.contains_key("housekeeping"), "{wire}");
+        let text = wire.to_string();
+        for internal in ["jobs:submit", "engine:runner"] {
+            assert!(
+                !text.contains(internal),
+                "{internal} reached a reader: {wire}"
+            );
+        }
+    }
 }
