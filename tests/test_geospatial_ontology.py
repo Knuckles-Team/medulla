@@ -5,9 +5,8 @@ onto: the real-world vocabulary (assets of movement, the WGS84 fix/track/
 prediction record, geospatial events) placed under the core BFO layer.
 
 Bound to MEDULLA-GEOSPATIAL-R001 (the vocabulary). The shapes (R002) bind
-their tests in tests/test_geospatial_shapes.py; the engine rows R003-R005
-(served spatial query, entity resolution, retention policy) bind their own
-tests when they land; see specs/geospatial-world-model/test-spec.md.
+their tests in tests/test_geospatial_shapes.py; see
+specs/geospatial-world-model/test-spec.md.
 """
 
 from __future__ import annotations
