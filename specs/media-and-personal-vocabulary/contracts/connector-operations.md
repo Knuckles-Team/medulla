@@ -1,11 +1,11 @@
 # Seam: Connector operations and ontology cleanups owned by connector repositories
 
-Provider: audio-transcriber CONN-AUDIO-TRANSCRIBER-CONNECTOR-CONTENT-R003
+Provider: audio-transcriber CONN-AUDIO-TRANSCRIBER-R005
 Consumer: medulla MEDULLA-MEDIA-VOCAB-R028
 
 ## Wire shape
 
-Rows R028 to R033 name one operation or one ontology cleanup each: transcript list and get, per-segment confidence, citing papers, per-engine result counts, and the removal of the shared-namespace `:Episode` and `:Author` declarations. Other owners: scholarx `CONN-SCHOLARX-CONNECTOR-CONTENT-R001`, searxng-mcp `CONN-SEARXNG-MCP-SEARCH-R001`, arr-mcp `CONN-ARR-MCP-CONNECTOR-CONTENT-R001`, jellyfin-mcp `CONN-JELLYFIN-MCP-CONNECTOR-CONTENT-R001` and audiobookshelf-mcp `CONN-AUDIOBOOKSHELF-MCP-CONNECTOR-CONTENT-R001`. The Medulla consumer row is `MEDULLA-CQ-CONN-R067.9`. Until an operation lands, the Medulla test holds a typed abstention that names the operation and its owner.
+Rows R028 to R033 name one operation or one ontology cleanup each: transcript list and get, per-segment confidence, citing papers, per-engine result counts, and the removal of the shared-namespace `:Episode` and `:Author` declarations. Owners per row: audio-transcriber `CONN-AUDIO-TRANSCRIBER-R005` (R028) and `CONN-AUDIO-TRANSCRIBER-CONNECTOR-CONTENT-R003` (R029), scholarx `CONN-SCHOLARX-CONNECTOR-CONTENT-R002` (R030), searxng-mcp `CONN-SEARXNG-MCP-CONNECTOR-CONTENT-R002` (R031), arr-mcp `CONN-ARR-MCP-CONNECTOR-CONTENT-R002` (R032), jellyfin-mcp `CONN-JELLYFIN-MCP-CONNECTOR-CONTENT-R002` and audiobookshelf-mcp `CONN-AUDIOBOOKSHELF-MCP-CONNECTOR-CONTENT-R002` (R033). The Medulla consumer row is `MEDULLA-CQ-CONN-R067.9`. Until an operation lands, the Medulla test holds a typed abstention that names the operation and its owner.
 
 ## Refusal codes
 
