@@ -194,12 +194,37 @@ impl IcebergCatalogConfig {
         &self,
         runtime: iceberg::Runtime,
     ) -> iceberg::Result<iceberg_catalog_rest::RestCatalog> {
+        let object_client = iceberg_object_client(medulla_outbound_tls::operator_ca_file())
+            .map_err(|refusal| iceberg::Error::new(iceberg::ErrorKind::Unexpected, refusal))?;
         RestCatalogBuilder::default()
-            .with_storage_factory(Arc::new(OpenDalResolvingStorageFactory::new()))
+            .with_storage_factory(Arc::new(
+                OpenDalResolvingStorageFactory::new().with_s3_http_client(object_client),
+            ))
             .with_runtime(runtime)
             .load("medulla-federation", self.catalog_props())
             .await
     }
+}
+
+/// The HTTP client every iceberg object read and write goes through
+/// (MEDULLA-DURABLE-KERNEL-R881.5). It carries the one explicit outbound TLS
+/// configuration: the aws-lc-rs provider with the post-quantum hybrid first, the
+/// bundled web PKI roots and the operator CA file. The catalog's S3 storage sends its
+/// object I/O and its credential loading through this client, so no process-wide
+/// crypto provider is installed or needed. An unreadable or invalid operator CA file
+/// refuses with its `OUTBOUND_TLS_*` code before any request is sent.
+// spec: MEDULLA-DURABLE-KERNEL-R881.5
+fn iceberg_object_client(
+    operator_ca: Option<&std::path::Path>,
+) -> Result<opendal::raw::HttpClient, String> {
+    let ca_files: Vec<&std::path::Path> = operator_ca.into_iter().collect();
+    let config =
+        medulla_outbound_tls::client_config(&ca_files).map_err(|refusal| refusal.to_string())?;
+    let client = reqwest::Client::builder()
+        .tls_backend_preconfigured(config)
+        .build()
+        .map_err(|e| format!("ICEBERG_OBJECT_CLIENT_BUILD: {e}"))?;
+    Ok(opendal::raw::HttpClient::with(client))
 }
 
 /// How long one iceberg catalog/table call may take before it is reported as a
@@ -229,10 +254,6 @@ struct FederationRuntime {
 
 impl FederationRuntime {
     fn start() -> DfResult<Arc<Self>> {
-        // The catalog's HTTP stack is built without a bundled crypto provider, so the process
-        // must have one before the first client is built (the ring provider the server's TLS
-        // uses). Another installer winning the race is fine: any installed provider serves.
-        let _ = rustls::crypto::ring::default_provider().install_default();
         let owned = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .worker_threads(2)
@@ -922,5 +943,99 @@ mod tests {
             0,
             "scanned > total must clamp, not panic/wrap"
         );
+    }
+
+    /// An S3 transport that answers every request with 404 and records what it saw,
+    /// so the test proves the catalog's object I/O goes through the injected client.
+    #[derive(Clone, Default)]
+    struct RecordingTransport {
+        seen: Arc<std::sync::Mutex<Vec<(String, String, bool)>>>,
+    }
+
+    impl opendal::raw::HttpFetch for RecordingTransport {
+        async fn fetch(
+            &self,
+            req: http::Request<opendal::Buffer>,
+        ) -> opendal::Result<http::Response<opendal::raw::HttpBody>> {
+            self.seen.lock().expect("recorder").push((
+                req.method().to_string(),
+                req.uri().host().unwrap_or_default().to_string(),
+                req.headers().contains_key(http::header::AUTHORIZATION),
+            ));
+            let body = opendal::raw::HttpBody::new(
+                futures_util::stream::empty::<opendal::Result<opendal::Buffer>>(),
+                Some(0),
+            );
+            Ok(http::Response::builder()
+                .status(http::StatusCode::NOT_FOUND)
+                .body(body)
+                .expect("response"))
+        }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R881.5
+    #[test]
+    fn the_iceberg_object_client_builds_without_a_process_default_provider() {
+        assert!(rustls::crypto::CryptoProvider::get_default().is_none());
+        iceberg_object_client(None).expect("the object client over the explicit config");
+        assert!(
+            rustls::crypto::CryptoProvider::get_default().is_none(),
+            "building the object client installs no process default provider"
+        );
+
+        let dir = tempfile::tempdir().expect("fixture dir");
+        let bad = dir.path().join("operator-ca.pem");
+        std::fs::write(&bad, b"not a certificate").expect("write fixture");
+        let Err(refusal) = iceberg_object_client(Some(&bad)) else {
+            panic!("an invalid operator CA file must refuse");
+        };
+        assert!(refusal.starts_with("OUTBOUND_TLS_CA_INVALID"), "{refusal}");
+        let Err(refusal) = iceberg_object_client(Some(&dir.path().join("absent.pem"))) else {
+            panic!("an unreadable operator CA file must refuse");
+        };
+        assert!(
+            refusal.starts_with("OUTBOUND_TLS_CA_UNREADABLE"),
+            "{refusal}"
+        );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R881.5
+    #[test]
+    fn iceberg_s3_object_io_goes_through_the_injected_client() {
+        use iceberg::io::{StorageConfig, StorageFactory};
+
+        let transport = RecordingTransport::default();
+        let factory = OpenDalResolvingStorageFactory::new()
+            .with_s3_http_client(opendal::raw::HttpClient::with(transport.clone()));
+        let props = HashMap::from([
+            ("s3.endpoint".to_string(), "http://objects.test".to_string()),
+            ("s3.region".to_string(), "us-east-1".to_string()),
+            ("s3.access-key-id".to_string(), "access".to_string()),
+            ("s3.secret-access-key".to_string(), "secret".to_string()),
+            ("s3.disable-config-load".to_string(), "true".to_string()),
+            ("s3.disable-ec2-metadata".to_string(), "true".to_string()),
+        ]);
+        let storage = factory
+            .build(&StorageConfig::from_props(props))
+            .expect("the resolving storage builds");
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("test runtime");
+        let exists = runtime
+            .block_on(storage.exists("s3://bucket/warehouse/data.parquet"))
+            .expect("a 404 answers absent");
+        assert!(!exists);
+        let seen = transport.seen.lock().expect("recorder").clone();
+        assert!(
+            !seen.is_empty(),
+            "the object request reached the injected client"
+        );
+        assert!(
+            seen.iter()
+                .all(|(_, host, signed)| host.ends_with("objects.test") && *signed),
+            "every request is a signed request to the configured endpoint: {seen:?}"
+        );
+        assert!(rustls::crypto::CryptoProvider::get_default().is_none());
     }
 }

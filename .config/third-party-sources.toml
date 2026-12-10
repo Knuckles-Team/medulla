@@ -4765,7 +4765,7 @@ reason = "Licensed upstream source snapshot; preserve exact upstream bytes and a
 
 [[source]]
 path = "vendor/security-patches/opendal-core-0.57.0/src/raw/http_util/client.rs"
-sha256 = "5141e76ce0c672c2afe0f18a10d688b4030f30f32959cabf9faaf35aea4f7873"
+sha256 = "cc6bf277bfbd51c48ac6ae51bc04cbeecc38fe235011143c2547d94293832622"
 package = "opendal-core"
 reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch raises the vulnerable dependency floor."
 

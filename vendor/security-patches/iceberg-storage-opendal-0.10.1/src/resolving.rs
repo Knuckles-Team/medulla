@@ -85,6 +85,8 @@ fn build_storage_for_scheme(
     scheme: &'static str,
     props: &HashMap<String, String>,
     #[cfg(feature = "opendal-s3")] customized_credential_load: &Option<CustomAwsCredentialLoader>,
+    // medulla patch: the injected HTTP client for S3 storage.
+    #[cfg(feature = "opendal-s3")] http_client: &Option<opendal::raw::HttpClient>,
 ) -> Result<OpenDalStorage> {
     match scheme {
         #[cfg(feature = "opendal-s3")]
@@ -93,6 +95,8 @@ fn build_storage_for_scheme(
             Ok(OpenDalStorage::S3 {
                 config: Arc::new(config),
                 customized_credential_load: customized_credential_load.clone(),
+                // medulla patch: carry the injected HTTP client to the storage.
+                http_client: http_client.clone(),
             })
         }
         #[cfg(feature = "opendal-gcs")]
@@ -158,6 +162,10 @@ pub struct OpenDalResolvingStorageFactory {
     #[cfg(feature = "opendal-s3")]
     #[serde(skip)]
     customized_credential_load: Option<CustomAwsCredentialLoader>,
+    // medulla patch: injected HTTP client for every S3 request (see PATCHES.md).
+    #[cfg(feature = "opendal-s3")]
+    #[serde(skip)]
+    s3_http_client: Option<opendal::raw::HttpClient>,
 }
 
 impl Default for OpenDalResolvingStorageFactory {
@@ -172,6 +180,9 @@ impl OpenDalResolvingStorageFactory {
         Self {
             #[cfg(feature = "opendal-s3")]
             customized_credential_load: None,
+            // medulla patch: no injected HTTP client by default.
+            #[cfg(feature = "opendal-s3")]
+            s3_http_client: None,
         }
     }
 
@@ -179,6 +190,15 @@ impl OpenDalResolvingStorageFactory {
     #[cfg(feature = "opendal-s3")]
     pub fn with_s3_credential_loader(mut self, loader: CustomAwsCredentialLoader) -> Self {
         self.customized_credential_load = Some(loader);
+        self
+    }
+
+    // medulla patch: inject the HTTP client S3 storage sends every request with.
+    /// Send every S3 request, credential loading included, with `client`
+    /// instead of opendal's process-wide default client.
+    #[cfg(feature = "opendal-s3")]
+    pub fn with_s3_http_client(mut self, client: opendal::raw::HttpClient) -> Self {
+        self.s3_http_client = Some(client);
         self
     }
 }
@@ -191,6 +211,9 @@ impl StorageFactory for OpenDalResolvingStorageFactory {
             storages: RwLock::new(HashMap::new()),
             #[cfg(feature = "opendal-s3")]
             customized_credential_load: self.customized_credential_load.clone(),
+            // medulla patch: carry the injected HTTP client to the storage.
+            #[cfg(feature = "opendal-s3")]
+            s3_http_client: self.s3_http_client.clone(),
         }))
     }
 }
@@ -212,6 +235,10 @@ pub struct OpenDalResolvingStorage {
     #[cfg(feature = "opendal-s3")]
     #[serde(skip)]
     customized_credential_load: Option<CustomAwsCredentialLoader>,
+    // medulla patch: injected HTTP client for every S3 request (see PATCHES.md).
+    #[cfg(feature = "opendal-s3")]
+    #[serde(skip)]
+    s3_http_client: Option<opendal::raw::HttpClient>,
 }
 
 impl OpenDalResolvingStorage {
@@ -247,6 +274,9 @@ impl OpenDalResolvingStorage {
             &self.props,
             #[cfg(feature = "opendal-s3")]
             &self.customized_credential_load,
+            // medulla patch: the injected HTTP client.
+            #[cfg(feature = "opendal-s3")]
+            &self.s3_http_client,
         )?;
         let storage = Arc::new(storage);
         cache.insert(scheme, storage.clone());
@@ -334,6 +364,9 @@ mod tests {
             storages: RwLock::new(HashMap::new()),
             #[cfg(feature = "opendal-s3")]
             customized_credential_load: None,
+            // medulla patch: no injected HTTP client by default.
+            #[cfg(feature = "opendal-s3")]
+            s3_http_client: None,
         }
     }
 

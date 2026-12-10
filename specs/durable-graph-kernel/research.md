@@ -476,7 +476,15 @@ residency, backend outcome, durable cold reads and the restart read.
 - Not kept: the object store's own client shuffles an endpoint's resolved addresses by default.
   That resolver is private to the object store, so the connector uses the HTTP client's resolver
   and connects in resolution order. Every other client option the builders set is kept.
-- Open: the iceberg catalog's object I/O builds its HTTP client inside the storage dependency, which
-  takes no client and no TLS configuration, so it keeps its process-wide provider until that
-  dependency offers an injection point. The remaining `ureq` clients select ureq's default rustls
-  feature and stay on its bundled provider until each one is moved to the shared configuration.
+- Iceberg object I/O (R881.5): the catalog's S3 storage builds its HTTP client inside the storage
+  dependency, which took no client. The vendored storage crate now takes an injected HTTP client
+  and applies it as the operator's client layer, so object reads, writes and credential loading
+  go through a client built on the explicit configuration. The vendored storage core built its
+  default client whenever an operator was built, and that client needs a process-wide provider,
+  so it now builds that default only on the first request sent through it. Both patches are
+  recorded in each crate's `PATCHES.md` and are dropped once upstream offers an equivalent.
+- One home: the configuration lives in its own leaf crate, below every crate that builds an
+  outbound client. The federation crate sits above the SQL crate, so the SQL crate could not
+  reach the configuration there.
+- Open: the remaining `ureq` clients select ureq's default rustls feature and stay on its bundled
+  provider until each one is moved to the shared configuration.

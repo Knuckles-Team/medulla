@@ -41,6 +41,8 @@ mod tests {
 
         FileIOBuilder::new(Arc::new(OpenDalStorageFactory::S3 {
             customized_credential_load: None,
+            // medulla patch: the injected HTTP client field.
+            http_client: None,
         }))
         .with_props(vec![
             (S3_ENDPOINT, minio_endpoint),
@@ -139,6 +141,8 @@ mod tests {
         // Test that the loader can be used in FileIOBuilder with OpenDalStorageFactory
         let _builder = FileIOBuilder::new(Arc::new(OpenDalStorageFactory::S3 {
             customized_credential_load: Some(custom_loader),
+            // medulla patch: the injected HTTP client field.
+            http_client: None,
         }))
         .with_props(vec![
             (S3_ENDPOINT, "http://localhost:9000".to_string()),
@@ -161,6 +165,8 @@ mod tests {
         // Build FileIO with custom credential loader via OpenDalStorageFactory
         let file_io_with_custom_creds = FileIOBuilder::new(Arc::new(OpenDalStorageFactory::S3 {
             customized_credential_load: Some(custom_loader),
+            // medulla patch: the injected HTTP client field.
+            http_client: None,
         }))
         .with_props(vec![
             (S3_ENDPOINT, minio_endpoint),
@@ -189,6 +195,8 @@ mod tests {
         // Build FileIO with custom credential loader via OpenDalStorageFactory
         let file_io_with_custom_creds = FileIOBuilder::new(Arc::new(OpenDalStorageFactory::S3 {
             customized_credential_load: Some(custom_loader),
+            // medulla patch: the injected HTTP client field.
+            http_client: None,
         }))
         .with_props(vec![
             (S3_ENDPOINT, minio_endpoint),

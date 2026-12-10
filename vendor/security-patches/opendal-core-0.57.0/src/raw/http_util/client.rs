@@ -89,11 +89,24 @@ impl Debug for AccessorInfoHttpSend {
     }
 }
 
+// medulla patch: the default client reaches the global reqwest client only when it
+// sends a request. Building an accessor no longer builds that client, so a caller that
+// injects its own client (`HttpClientLayer`) never needs a process-wide crypto
+// provider (see PATCHES.md).
 impl Default for HttpClient {
     fn default() -> Self {
         Self {
-            fetcher: Arc::new(GLOBAL_REQWEST_CLIENT.clone()),
+            fetcher: Arc::new(GlobalReqwestFetcher),
         }
+    }
+}
+
+// medulla patch: forwards to the global reqwest client, built on first request.
+struct GlobalReqwestFetcher;
+
+impl HttpFetch for GlobalReqwestFetcher {
+    async fn fetch(&self, req: Request<Buffer>) -> Result<Response<HttpBody>> {
+        GLOBAL_REQWEST_CLIENT.fetch(req).await
     }
 }
 

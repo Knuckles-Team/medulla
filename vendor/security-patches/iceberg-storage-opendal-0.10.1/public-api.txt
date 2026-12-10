@@ -15,6 +15,7 @@ pub iceberg_storage_opendal::OpenDalStorage::Oss::config: alloc::sync::Arc<opend
 pub iceberg_storage_opendal::OpenDalStorage::S3
 pub iceberg_storage_opendal::OpenDalStorage::S3::config: alloc::sync::Arc<opendal_service_s3::config::S3Config>
 pub iceberg_storage_opendal::OpenDalStorage::S3::customized_credential_load: core::option::Option<iceberg_storage_opendal::CustomAwsCredentialLoader>
+pub iceberg_storage_opendal::OpenDalStorage::S3::http_client: core::option::Option<opendal_core::raw::http_util::client::HttpClient>
 impl core::clone::Clone for iceberg_storage_opendal::OpenDalStorage
 pub fn iceberg_storage_opendal::OpenDalStorage::clone(&self) -> iceberg_storage_opendal::OpenDalStorage
 impl core::fmt::Debug for iceberg_storage_opendal::OpenDalStorage
@@ -44,6 +45,7 @@ pub iceberg_storage_opendal::OpenDalStorageFactory::Memory
 pub iceberg_storage_opendal::OpenDalStorageFactory::Oss
 pub iceberg_storage_opendal::OpenDalStorageFactory::S3
 pub iceberg_storage_opendal::OpenDalStorageFactory::S3::customized_credential_load: core::option::Option<iceberg_storage_opendal::CustomAwsCredentialLoader>
+pub iceberg_storage_opendal::OpenDalStorageFactory::S3::http_client: core::option::Option<opendal_core::raw::http_util::client::HttpClient>
 impl core::clone::Clone for iceberg_storage_opendal::OpenDalStorageFactory
 pub fn iceberg_storage_opendal::OpenDalStorageFactory::clone(&self) -> iceberg_storage_opendal::OpenDalStorageFactory
 impl core::fmt::Debug for iceberg_storage_opendal::OpenDalStorageFactory
@@ -84,6 +86,7 @@ pub struct iceberg_storage_opendal::OpenDalResolvingStorageFactory
 impl iceberg_storage_opendal::OpenDalResolvingStorageFactory
 pub fn iceberg_storage_opendal::OpenDalResolvingStorageFactory::new() -> Self
 pub fn iceberg_storage_opendal::OpenDalResolvingStorageFactory::with_s3_credential_loader(self, loader: iceberg_storage_opendal::CustomAwsCredentialLoader) -> Self
+pub fn iceberg_storage_opendal::OpenDalResolvingStorageFactory::with_s3_http_client(self, client: opendal_core::raw::http_util::client::HttpClient) -> Self
 impl core::clone::Clone for iceberg_storage_opendal::OpenDalResolvingStorageFactory
 pub fn iceberg_storage_opendal::OpenDalResolvingStorageFactory::clone(&self) -> iceberg_storage_opendal::OpenDalResolvingStorageFactory
 impl core::default::Default for iceberg_storage_opendal::OpenDalResolvingStorageFactory

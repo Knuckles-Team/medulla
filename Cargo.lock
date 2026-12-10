@@ -5803,6 +5803,7 @@ dependencies = [
  "medulla-catalog-source-types",
  "medulla-exec",
  "medulla-identity-core-types",
+ "medulla-outbound-tls",
  "medulla-protocol-types",
  "medulla-query-types",
  "medulla-result-types",
@@ -5812,7 +5813,6 @@ dependencies = [
  "medulla-workspace-hack",
  "object_store 0.14.2",
  "parking_lot",
- "rcgen",
  "reqwest 0.13.5",
  "rmp-serde",
  "rustls",
@@ -5821,12 +5821,10 @@ dependencies = [
  "sha2 0.10.9",
  "sqlparser",
  "sqlx",
- "tempfile",
  "tokio",
  "tracing",
  "ureq",
  "url",
- "webpki-roots",
 ]
 
 [[package]]
@@ -7544,6 +7542,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "medulla-outbound-tls"
+version = "0.1.0"
+dependencies = [
+ "medulla-workspace-hack",
+ "rcgen",
+ "rustls",
+ "tempfile",
+ "webpki-roots",
+]
+
+[[package]]
 name = "medulla-packs"
 version = "0.1.0"
 dependencies = [
@@ -8557,6 +8566,7 @@ dependencies = [
  "medulla-mutation-types",
  "medulla-numeric",
  "medulla-observe",
+ "medulla-outbound-tls",
  "medulla-plan",
  "medulla-program",
  "medulla-protocol-types",
@@ -9593,6 +9603,7 @@ dependencies = [
  "datafusion",
  "futures-util",
  "hex",
+ "http",
  "iceberg",
  "iceberg-catalog-rest",
  "iceberg-storage-opendal",
@@ -9608,6 +9619,7 @@ dependencies = [
  "medulla-lake",
  "medulla-mutation-types",
  "medulla-numeric",
+ "medulla-outbound-tls",
  "medulla-protocol-types",
  "medulla-result-types",
  "medulla-sql-lang",
@@ -9621,14 +9633,17 @@ dependencies = [
  "medulla-types",
  "medulla-workspace-hack",
  "ndarray 0.17.2",
+ "opendal",
  "petgraph",
  "redb",
+ "reqwest 0.13.5",
  "rmp-serde",
  "rustls",
  "serde",
  "serde_json",
  "sha1 0.10.7",
  "sha2 0.10.9",
+ "tempfile",
  "tokio",
  "tracing",
 ]

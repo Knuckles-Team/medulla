@@ -1,0 +1,23 @@
+[package]
+name = "medulla-outbound-tls"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "The one explicit TLS client configuration of every outbound engine client: the aws-lc-rs provider, the post-quantum hybrid key exchange first, the bundled web PKI roots and the operator CA file."
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_outbound_tls"
+path = "src/lib.rs"
+
+[dependencies]
+# MEDULLA-DURABLE-KERNEL-R881.1: the aws-lc-rs provider, with the X25519MLKEM768
+# hybrid first under `prefer-post-quantum`, and the bundled web PKI roots.
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std", "tls12", "logging"] }
+webpki-roots = "1.0.10"
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[dev-dependencies]
+rcgen = { version = "0.13", default-features = false, features = ["pem", "aws_lc_rs"] }
+tempfile = "3"

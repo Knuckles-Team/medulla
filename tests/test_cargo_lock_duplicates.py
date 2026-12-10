@@ -73,8 +73,7 @@ AWS_LC_SURFACES = {
 # The only packages that still reach ring, each with no aws-lc-rs option or an owner
 # that has not moved yet: parquet's `encryption` feature (iceberg's file reader) links
 # ring alone, and rustls/rustls-webpki keep their `ring` provider for the clients that
-# still select it (ureq's default `rustls` feature and the iceberg catalog's object
-# I/O, whose HTTP client takes no injected TLS configuration).
+# still select it (ureq's default `rustls` feature).
 RING_DEPENDENTS = {"parquet", "rustls", "rustls-webpki"}
 
 

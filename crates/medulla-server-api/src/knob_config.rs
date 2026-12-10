@@ -1383,8 +1383,6 @@ pub fn usage_text(key: &str) -> Option<&'static str> {
 /// default: unset means the bundled roots alone.
 pub const TLS_OPERATOR_CA_FILE_KEY: &str = "tls.operator_ca_file";
 
-static TLS_OPERATOR_CA_FILE: OnceLock<std::path::PathBuf> = OnceLock::new();
-
 /// Read `tls.operator_ca_file`: the last `--knob`, else `MEDULLA_TLS_OPERATOR_CA_FILE`,
 /// else `None`. A relative path, or one over 4096 bytes or holding a control character,
 /// refuses startup with `KNOB_INVALID`. The file itself is read when a client is built.
@@ -1415,14 +1413,16 @@ pub fn load_tls_operator_ca_file(
     Ok(Some(path))
 }
 
-/// Hand the startup-loaded operator CA file to the outbound clients; the first install wins.
+/// Hand the startup-loaded operator CA file to the outbound clients; the first install
+/// wins. The value is held by `medulla-outbound-tls`, the one home of the outbound TLS
+/// configuration, so every client builder reads the same file.
 pub fn install_tls_operator_ca_file(path: std::path::PathBuf) {
-    let _ = TLS_OPERATOR_CA_FILE.set(path);
+    medulla_outbound_tls::install_operator_ca_file(path);
 }
 
 /// The configured operator CA file, or `None` while it is unset.
 pub fn tls_operator_ca_file() -> Option<&'static std::path::Path> {
-    TLS_OPERATOR_CA_FILE.get().map(std::path::PathBuf::as_path)
+    medulla_outbound_tls::operator_ca_file()
 }
 
 /// Every list-valued path key, read beside the scalar table.

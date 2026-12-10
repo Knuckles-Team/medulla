@@ -338,3 +338,4 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T347 MEDULLA-DURABLE-KERNEL-R881.2 The operator CA file is one engine knob
 - [ ] T348 MEDULLA-DURABLE-KERNEL-R881.3 The S3 object-store clients run on the explicit configuration
 - [ ] T349 MEDULLA-DURABLE-KERNEL-R881.4 The natural-language endpoint client names its provider
+- [ ] T350 MEDULLA-DURABLE-KERNEL-R881.5 The iceberg object I/O client runs on the explicit configuration

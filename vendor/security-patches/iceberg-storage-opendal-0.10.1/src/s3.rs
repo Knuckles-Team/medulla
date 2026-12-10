@@ -129,6 +129,8 @@ pub(crate) fn s3_config_parse(mut m: HashMap<String, String>) -> Result<S3Config
 pub(crate) fn s3_config_build(
     cfg: &S3Config,
     customized_credential_load: &Option<CustomAwsCredentialLoader>,
+    // medulla patch: the injected HTTP client, applied as a layer when set.
+    http_client: &Option<opendal::raw::HttpClient>,
     path: &str,
 ) -> Result<Operator> {
     let url = Url::parse(path)?;
@@ -150,7 +152,13 @@ pub(crate) fn s3_config_build(
         builder = builder.credential_provider_chain(chain);
     }
 
-    Ok(Operator::new(builder).map_err(from_opendal_error)?.finish())
+    let op = Operator::new(builder).map_err(from_opendal_error)?.finish();
+    // medulla patch: route every request, credential loading included, through the
+    // injected client instead of opendal's process-wide default client.
+    Ok(match http_client {
+        Some(client) => op.layer(opendal::layers::HttpClientLayer::new(client.clone())),
+        None => op,
+    })
 }
 
 /// Custom AWS credential loader.

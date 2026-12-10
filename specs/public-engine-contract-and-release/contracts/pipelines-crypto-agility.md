@@ -33,7 +33,7 @@ No Rust types cross this seam. The authoritative artifacts are the standard docu
   `crates/medulla-server/src/transport/tests.rs::the_tls_listener_prefers_post_quantum_hybrid_key_exchange`
   and `::the_tls_listener_handshakes_with_a_client` (L1, MEDULLA-DURABLE-KERNEL-R860.7) prove the
   provider leads with X25519MLKEM768 and a real handshake negotiates it;
-  `crates/medulla-federation/src/outbound_tls/tests.rs::an_operator_ca_is_trusted_and_the_hybrid_group_is_negotiated`
+  `crates/medulla-outbound-tls/src/tests.rs::an_operator_ca_is_trusted_and_the_hybrid_group_is_negotiated`
   (L1, MEDULLA-DURABLE-KERNEL-R881.1) proves an outbound client negotiates it.
 - pipelines: `tests/test_crypto_agility_doc.py` proves the standard document carries the mandated
   posture (PIPE-GATES-R112.3 / SC-007).

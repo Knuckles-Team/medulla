@@ -31,6 +31,9 @@ medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-numeric = { path = "../medulla-numeric", optional = true }
 medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-federation = { path = "../medulla-federation", optional = true }
+# The operator CA knob (MEDULLA-DURABLE-KERNEL-R881.2) is held beside the outbound TLS
+# configuration it feeds.
+medulla-outbound-tls = { path = "../medulla-outbound-tls" }
 medulla-program = { path = "../medulla-program", optional = true }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
 medulla-shacl = { path = "../medulla-shacl", optional = true }

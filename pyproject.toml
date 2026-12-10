@@ -332,6 +332,7 @@ units = [
   "medulla-lake",
   "medulla-numeric",
   "medulla-observe",
+  "medulla-outbound-tls",
   "medulla-packs",
   "medulla-parity",
   "medulla-placement",

@@ -118,6 +118,10 @@ pub enum OpenDalStorageFactory {
         /// Custom AWS credential loader.
         #[serde(skip)]
         customized_credential_load: Option<s3::CustomAwsCredentialLoader>,
+        // medulla patch: injected HTTP client for every S3 request (see PATCHES.md).
+        /// HTTP client every S3 request is sent with; `None` keeps opendal's default.
+        #[serde(skip)]
+        http_client: Option<opendal::raw::HttpClient>,
     },
     /// GCS storage factory.
     #[cfg(feature = "opendal-gcs")]
@@ -147,9 +151,12 @@ impl StorageFactory for OpenDalStorageFactory {
             #[cfg(feature = "opendal-s3")]
             OpenDalStorageFactory::S3 {
                 customized_credential_load,
+                http_client,
             } => Ok(Arc::new(OpenDalStorage::S3 {
                 config: s3_config_parse(config.props().clone())?.into(),
                 customized_credential_load: customized_credential_load.clone(),
+                // medulla patch: carry the injected HTTP client to the storage.
+                http_client: http_client.clone(),
             })),
             #[cfg(feature = "opendal-gcs")]
             OpenDalStorageFactory::Gcs => Ok(Arc::new(OpenDalStorage::Gcs {
@@ -210,6 +217,10 @@ pub enum OpenDalStorage {
         /// Custom AWS credential loader.
         #[serde(skip)]
         customized_credential_load: Option<s3::CustomAwsCredentialLoader>,
+        // medulla patch: injected HTTP client for every S3 request (see PATCHES.md).
+        /// HTTP client every S3 request is sent with; `None` keeps opendal's default.
+        #[serde(skip)]
+        http_client: Option<opendal::raw::HttpClient>,
     },
     /// GCS storage variant.
     #[cfg(feature = "opendal-gcs")]
@@ -287,8 +298,10 @@ impl OpenDalStorage {
             OpenDalStorage::S3 {
                 config,
                 customized_credential_load,
+                http_client,
             } => {
-                let op = s3_config_build(config, customized_credential_load, path)?;
+                // medulla patch: pass the injected HTTP client to the operator build.
+                let op = s3_config_build(config, customized_credential_load, http_client, path)?;
                 let op_info = op.info();
 
                 // Use the URL scheme in the path for prefix matching. This enables
@@ -677,6 +690,8 @@ mod tests {
         let storage = OpenDalStorage::S3 {
             config: Arc::new(S3Config::default()),
             customized_credential_load: None,
+            // medulla patch: the injected HTTP client field.
+            http_client: None,
         };
 
         // All S3-family schemes are accepted by the same storage instance.
