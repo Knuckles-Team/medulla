@@ -108,6 +108,17 @@ fn stamp_owner(
     false
 }
 
+/// `record` without the keys the write chokepoint stamps on a created node: its tenant and,
+/// under `security`, its owner. A typed record stored as a node reads back through this, so a
+/// record type that refuses unknown fields still decodes its own row.
+pub fn remove_writer_stamps(record: &mut serde_json::Map<String, Value>) {
+    record.remove(NODE_TENANT_PROPERTY);
+    #[cfg(feature = "security")]
+    for key in [RLS_OWNER_KEY, RLS_OWNER_ID_KEY] {
+        record.remove(key);
+    }
+}
+
 /// Refuse a created node that names an owner other than its writer.
 #[cfg(feature = "security")]
 fn refuse_foreign_owner(map: &Properties, node_id: &str, principal: &str) -> Result<(), String> {
