@@ -56,6 +56,8 @@ contract = ["dep:medulla-modality"]
 path-persist = ["medulla-graph-durable-tier/path-persist"]
 result-cache = ["medulla-query-cache/result-cache"]
 security = ["dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "medulla-protocol-types/security", "medulla-types/security"]
+# Test-only accessors for the white-box tests in medulla-graph-core-tests.
+test-support = []
 
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }

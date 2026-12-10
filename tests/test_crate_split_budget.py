@@ -3000,3 +3000,40 @@ def test_graph_durable_tier_split_is_within_budget() -> None:
     assert origin_manifest["features"]["path-persist"] == [
         "medulla-graph-durable-tier/path-persist"
     ]
+
+
+# spec: MEDULLA-CONTRACT-R077.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_graph_core_tests_split_is_within_budget() -> None:
+    """The white-box tests of medulla-graph-core (graph store, concurrency, index
+    manager, typed-edge identity, sealed records) and their thread harness moved to
+    the sibling test crate medulla-graph-core-tests. The origin exposes the private
+    state they read only under its `test-support` feature, so production visibility
+    is unchanged. With the schema-sources and durable-tier cuts, every resulting
+    crate is within 14,500 lines."""
+    new = REPO / "crates" / "medulla-graph-core-tests"
+    origin = REPO / "crates" / "medulla-graph-core"
+    _assert_split(
+        [
+            "medulla-graph-core",
+            "medulla-graph-core-tests",
+            "medulla-graph-schema-sources",
+            "medulla-graph-durable-tier",
+        ],
+        budget=14_500,
+    )
+    manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    assert manifest["package"]["publish"] is False
+    assert "test-support" in manifest["dependencies"]["medulla-graph-core"]["features"]
+    assert "#![cfg(test)]" in (new / "src" / "lib.rs").read_text()
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-graph-core-tests" not in origin_manifest["dependencies"]
+    assert "medulla-graph-core-tests" not in origin_manifest.get("dev-dependencies", {})
+    assert origin_manifest["features"]["test-support"] == []
+    graph = (origin / "src" / "graph.rs").read_text()
+    assert "mod tests {" not in graph
+    assert "mod concurrency_tests {" not in graph
+    assert '#[cfg(any(test, feature = "test-support"))]\nmod core_test_access;' in graph
+    assert "mod tests {" not in (origin / "src" / "index.rs").read_text()
+    assert not (origin / "src" / "test_threads.rs").exists()
+    assert (new / "src" / "test_threads.rs").exists()

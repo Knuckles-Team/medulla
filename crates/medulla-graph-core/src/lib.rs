@@ -62,7 +62,3 @@ pub(crate) mod rls_view_cache;
 /// (`add_scene_object`, `world_transform`, spatial relations) live in `graph`.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod scene;
-#[cfg(test)]
-pub(crate) mod test_threads;
-#[cfg(test)]
-pub(crate) static PROP_ENV_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());

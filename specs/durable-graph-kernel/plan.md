@@ -433,7 +433,7 @@ Preserve a contradictory interleaving as a failure for a separate runtime change
 `authoritative_eviction_never_drops_undurable_node` and
 `read_through_snapshot_triggers_no_writer_commit`.
 Their source is useful coverage evidence. None ran in this definition batch.
-The core seam tests in [graph.rs](../../crates/medulla-graph-core/src/graph.rs) use stub or counting stores.
+The core seam tests in [graph_tests.rs](../../crates/medulla-graph-core-tests/src/graph_tests.rs) use stub or counting stores.
 They cannot replace real durable, scoped, served or restart evidence.
 R086.9 requires the served entry points and the observations in test-spec.md.
 

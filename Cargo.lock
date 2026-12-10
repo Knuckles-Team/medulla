@@ -5775,6 +5775,7 @@ dependencies = [
  "medulla-graph-algos",
  "medulla-graph-community",
  "medulla-graph-core",
+ "medulla-graph-core-tests",
  "medulla-graph-durable-tier",
  "medulla-graph-neighborhood",
  "medulla-graph-schema-sources",
@@ -6306,6 +6307,26 @@ dependencies = [
  "serde",
  "serde_json",
  "tracing",
+]
+
+[[package]]
+name = "medulla-graph-core-tests"
+version = "0.1.0"
+dependencies = [
+ "medulla-catalog-source-types",
+ "medulla-catalog-types",
+ "medulla-graph-core",
+ "medulla-graph-durable-tier",
+ "medulla-graph-schema-sources",
+ "medulla-protocol-types",
+ "medulla-result-types",
+ "medulla-semantic-index",
+ "medulla-types",
+ "medulla-workspace-hack",
+ "parking_lot",
+ "petgraph",
+ "rmp-serde",
+ "serde_json",
 ]
 
 [[package]]

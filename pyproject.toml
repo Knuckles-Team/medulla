@@ -402,6 +402,7 @@ units = [
   "medulla-core-lifecycle",
   "medulla-core-exchange",
   "medulla-graph-core",
+  "medulla-graph-core-tests",
   "medulla-graph-neighborhood",
   "medulla-graph-schema-sources",
   "medulla-graph-durable-tier",
