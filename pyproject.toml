@@ -455,6 +455,7 @@ units = [
   "medulla-table-scope",
   "medulla-table-catalog",
   "medulla-table-constraints",
+  "medulla-table-store-tests",
   "medulla-tensor",
   "medulla-tsdb",
   "medulla-uql",

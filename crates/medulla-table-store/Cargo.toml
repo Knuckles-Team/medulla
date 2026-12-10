@@ -59,6 +59,8 @@ medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-res
 contract = ["dep:medulla-modality"]
 query = ["medulla-types/query", "medulla-query-types/query"]
 dev-scope-grant = ["sql"]
+# MEDULLA-CONTRACT-R077.3: the white-box seams the store's test crate (medulla-table-store-tests) reaches.
+test-support = ["sql"]
 sql = ["dep:medulla-table-catalog", "medulla-table-catalog/sql", "dep:medulla-table-constraints", "medulla-table-constraints/sql", "dep:datafusion", "dep:arrow", "dep:arrow-schema", "dep:tokio", "dep:petgraph", "dep:tracing", "dep:async-trait", "dep:redb", "dep:medulla-storage", "dep:medulla-storage-recovery", "dep:medulla-transaction", "dep:medulla-transaction-occ", "dep:medulla-text", "dep:medulla-ann", "dep:medulla-statechart", "dep:futures-util", "dep:md-5", "dep:sha1", "dep:sha2", "dep:hex", "dep:base64", "dep:ipnet", "medulla-tables/sql", "medulla-protocol-types/query"]
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }

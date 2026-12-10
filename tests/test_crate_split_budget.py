@@ -3107,3 +3107,56 @@ def test_medulla_semantic_index_service_split_is_within_budget() -> None:
     layers = (REPO / "pyproject.toml").read_text()
     assert '"crates/medulla-semantic-index-service"' in workspace
     assert '"medulla-semantic-index-service",' in layers
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_medulla_table_store_second_split_is_within_budget() -> None:
+    """The medulla-table-store second cut (plan row 41): the catalog objects and the
+    owner-file catalog functions move to medulla-table-catalog, the write-path
+    constraint rules to medulla-table-constraints (both BELOW: the store depends on
+    them, neither names it), and the store's white-box tests to
+    medulla-table-store-tests. Every one of the four crates is within 14,500 lines.
+    Hard cutover: the store re-exports nothing it moved."""
+    crates = [
+        "medulla-table-store",
+        "medulla-table-catalog",
+        "medulla-table-constraints",
+        "medulla-table-store-tests",
+    ]
+    _assert_split(crates, budget=14_500)
+    origin = REPO / "crates" / "medulla-table-store"
+    catalog = REPO / "crates" / "medulla-table-catalog"
+    constraints = REPO / "crates" / "medulla-table-constraints"
+    for child in (catalog, constraints):
+        deps = set(tomllib.loads((child / "Cargo.toml").read_text())["dependencies"])
+        assert "medulla-table-store" not in deps, f"{child.name} names its origin"
+        for source in child.rglob("*.rs"):
+            assert "medulla_table_store" not in source.read_text(), source
+    origin_deps = tomllib.loads((origin / "Cargo.toml").read_text())["dependencies"]
+    assert "medulla-table-catalog" in origin_deps
+    assert "medulla-table-constraints" in origin_deps
+    for rel in (
+        "property_graph",
+        "matview_incremental.rs",
+        "embedding_binding.rs",
+        "column_advice.rs",
+        "ann_plan.rs",
+        "index_plan.rs",
+    ):
+        assert not (origin / "src" / "tables" / rel).exists(), rel
+        assert (catalog / "src" / rel).exists(), rel
+    tables = (origin / "src" / "tables" / "mod.rs").read_text()
+    for moved in (
+        "TxnOp",
+        "TableTxn",
+        "MatViewSpec",
+        "PropertyGraphStatement",
+        "AnnIndexPlan",
+    ):
+        assert moved not in tables, f"tables/mod.rs still re-exports {moved}"
+    store = (origin / "src" / "tables" / "store.rs").read_text()
+    assert "mod tests {" not in store, (
+        "the store's white-box tests moved to its test crate"
+    )
+    assert "pub enum TxnOp" not in store
+    assert "pub enum TxnOp" in (catalog / "src" / "txn.rs").read_text()
