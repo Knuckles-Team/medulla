@@ -115,6 +115,7 @@ Independent test: the bound tests of `MEDULLA-FINANCE-PRIMITIVES-R011.2.2` and `
 - **FR-013**: Factor, pattern and strategy research records. Rows: `MEDULLA-FINANCE-PRIMITIVES-R018`, `MEDULLA-FINANCE-PRIMITIVES-R750`, `MEDULLA-FINANCE-PRIMITIVES-R751`.
 - **FR-014**: Immutable order proposals with an atomic admission boundary. Rows: `MEDULLA-FINANCE-PRIMITIVES-R015.1`, `MEDULLA-FINANCE-PRIMITIVES-R015`.
 - **FR-015**: Sizing, distribution-shift and banking risk kernels. Rows: `MEDULLA-FINANCE-PRIMITIVES-R900`, `MEDULLA-FINANCE-PRIMITIVES-R901`, `MEDULLA-FINANCE-PRIMITIVES-R613`.
+- **FR-016**: Volatility, covariance, option and post-trade cost kernels. Rows: `MEDULLA-FINANCE-PRIMITIVES-R002.1.15`, `MEDULLA-FINANCE-PRIMITIVES-R002.1.16`, `MEDULLA-FINANCE-PRIMITIVES-R907`, `MEDULLA-FINANCE-PRIMITIVES-R613.7`.
 
 ## Success Criteria
 

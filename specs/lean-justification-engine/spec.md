@@ -38,7 +38,7 @@ As a governance owner, I need the prover path to refuse non-decidable claims wit
 **Acceptance Scenarios**:
 
 1. **Given** a claim whose content is an empirical measurement or a testimony record, **When** the justification pass dispatches it, **Then** the engine returns `CLAIM_NOT_DECIDABLE` and the claim keeps its prior evidence class unchanged.
-2. **Given** a claim the backend cannot check within budget, **When** the budget is exhausted, **Then** the engine returns `PROVER_BUDGET_EXCEEDED` with a partial proof, never a silent full proof.
+2. **Given** a claim the backend cannot check within budget, **When** the budget is exhausted, **Then** the engine refuses `PROVER_BUDGET_EXCEEDED`, never a silent full proof, and serves no partial proof.
 3. **Given** a proof whose digest does not verify, **When** import or read runs, **Then** the engine returns `PROOF_DIGEST_MISMATCH` and serves no justification for that claim; a `sorry`-marked proof is not a digest mismatch — it travels as its failing receipt, recorded as-is with standing `unproven` (R007).
 4. **Given** the connector refuses a check at tool level (an unknown file, a path outside its workspace, a malformed declaration name), **When** the justification pass runs, **Then** the connector's own typed error passes through to the caller unchanged — never a prover refusal code and never a result.
 
@@ -56,7 +56,7 @@ As a governance owner, I need a machine-checked proof that contradicts a recorde
 - A pack with zero decidable claims completes with an empty justification set, not an error.
 - A theorem statement that parses but whose proof is `sorry`-marked is not a proof: it travels as its receipt (`verdict: fail`, `has_sorry: true`), recorded as-is, standing `unproven` (R007). `PROOF_DIGEST_MISMATCH` stays reserved for actual digest mismatches.
 - A receipt whose `checker_id` is outside the pinned vocabulary (e.g. `lean4-kernel`) refuses `PROOF_RECEIPT_INVALID` at the evidence write (R007).
-- Two backends are never registered: the port has exactly one adapter, and a second registration is a build-time refusal.
+- Two backends are never registered: the port has exactly one adapter, and a second registration refuses `PROVER_BACKEND_ALREADY_REGISTERED`.
 - A claim upgraded to `PROVEN` in one generation keeps that status only while its premises and generation verify; a stale generation refuses with `PROOF_GENERATION_STALE` (the R006 refusal), it does not silently drop to unproven.
 - The door endpoint or the toolchain pin is absent: every check refuses `PROVER_UNAVAILABLE` without a door call; the engine never proves without a pin.
 
@@ -65,14 +65,14 @@ As a governance owner, I need a machine-checked proof that contradicts a recorde
 - **FR-001**: the engine gains one prover-backend port with exactly one adapter — a lean-mcp client adapter: the engine never spawns the Lean toolchain; check execution is the connector's `lean_check` through the arbora door, and a second backend registration is refused. Rows: `MEDULLA-LEAN-JUSTIFICATION-R001`.
 - **FR-002**: the justification pass dispatches decidable claims to the backend and refuses non-decidable claims with `CLAIM_NOT_DECIDABLE`, leaving the claim's evidence class unchanged. Rows: `MEDULLA-LEAN-JUSTIFICATION-R002`.
 - **FR-003**: the receipt rides every justification result; a passing, `sorry`-free receipt binds the R006 proof shape (premises + generation) served unchanged through `WITH PROOF` and the claim-state standing surfaces; no second proof surface exists. Rows: `MEDULLA-LEAN-JUSTIFICATION-R003`.
-- **FR-004**: every backend call is bounded by the existing derivation-budget family (one counter family, no second counter); exhaustion and backend failure fail closed with typed refusals and partial proofs; time bounds stay at their layers. Rows: `MEDULLA-LEAN-JUSTIFICATION-R004`.
+- **FR-004**: every backend call is bounded by the existing derivation-budget family (one counter family, no second counter); exhaustion and backend failure fail closed with typed refusals; time bounds stay at their layers. Rows: `MEDULLA-LEAN-JUSTIFICATION-R004`.
 - **FR-005**: pack import carries proof payloads as typed individuals with the connector check target and verifies their digests at import; a mismatch refuses the payload, and a non-passing receipt is never laundered into a justification. Rows: `MEDULLA-LEAN-JUSTIFICATION-R005`.
 - **FR-006**: the verdict-to-evidence-class mapping is total and additive: `PROVEN` is granted only by a verified proof; testimony, empirical, and contested classes are never upgraded by the prover, and a missing proof never downgrades a claim. Rows: `MEDULLA-LEAN-JUSTIFICATION-R006`.
 - **FR-007**: every justification lands as a `ProofReceipt` through `Claims::RecordEvidence` (one receipt type, one anchor, no mirror); the checker vocabulary is pinned; the connector is the sole axiom source; sorry travels as a receipt; `PROOF_DIGEST_MISMATCH` stays reserved for actual digest mismatches; `JustifyClaim` stays engine-internal. Rows: `MEDULLA-LEAN-JUSTIFICATION-R007`.
 
 ## Success Criteria
 
-- **SC-001**: the three bound tests pass: a decidable pack round-trips to `PROVEN` through the served surfaces; a testimony-only pack returns `CLAIM_NOT_DECIDABLE` with evidence classes unchanged; an exhausted budget returns a typed refusal with a partial proof. Rows: `MEDULLA-LEAN-JUSTIFICATION-R001`, `MEDULLA-LEAN-JUSTIFICATION-R002`, `MEDULLA-LEAN-JUSTIFICATION-R004`.
+- **SC-001**: the three bound tests pass: a decidable pack round-trips to `PROVEN` through the served surfaces; a testimony-only pack returns `CLAIM_NOT_DECIDABLE` with evidence classes unchanged; an exhausted budget returns a typed refusal and no proof. Rows: `MEDULLA-LEAN-JUSTIFICATION-R001`, `MEDULLA-LEAN-JUSTIFICATION-R002`, `MEDULLA-LEAN-JUSTIFICATION-R004`.
 - **SC-002**: the no-duplicate-authority check stays green: one prover port, one client adapter, one receipt type, one proof shape (R006), one budget counter family (R001/R003), one retraction authority (R034), and the engine spawns no `lean` or `lake` process. Rows: `MEDULLA-LEAN-JUSTIFICATION-R001`, `MEDULLA-LEAN-JUSTIFICATION-R003`, `MEDULLA-LEAN-JUSTIFICATION-R004`, `MEDULLA-LEAN-JUSTIFICATION-R007`.
 - **SC-003**: a digest-mismatched proof is refused at import and at read; no served surface reports it proven. A `sorry` receipt is never refused with `PROOF_DIGEST_MISMATCH`: it records as-is and reads `unproven`. Rows: `MEDULLA-LEAN-JUSTIFICATION-R003`, `MEDULLA-LEAN-JUSTIFICATION-R005`, `MEDULLA-LEAN-JUSTIFICATION-R007`.
 - **SC-004**: the served journey consumes the connector-produced receipt end to end — no test-fabricated axioms, no `lean4-kernel` drift, and a failing receipt records with standing `unproven`. Rows: `MEDULLA-LEAN-JUSTIFICATION-R007`.

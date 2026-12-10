@@ -12,14 +12,14 @@ Governing spec: [spec.md](spec.md).
   and is not redeclared; no identity, memory, orchestration or store class is
   introduced. Bound: `MEDULLA-WORLD-VIEW-R001`.
 - `tests/test_world_view_layout.py::test_derived_placement_is_never_stored`
-  (L2) — derives the layout for a tenant catalog (asserts districts
-  grouped by capability and deterministic plot positions); adds one connector
+  (planned) — derives the layout for a tenant catalog (asserts districts
+  grouped by catalog group and deterministic plot positions); adds one connector
   and asserts the derived placement changed while the stored facts contain
   only overrides; stores one override and asserts it supersedes the derived
   placement; removes the connector and asserts the override is reported
   stale, never applied. Bound: `MEDULLA-WORLD-VIEW-R002`.
 - `tests/test_world_view_layout.py::test_world_envelope_is_derived_overridden_and_read_only`
-  (L2) - reads the layout envelope (districts, buildings in placement
+  (planned) - reads the layout envelope (districts, buildings in placement
   order, `overridden` and `reason`, stale overrides) over the in-memory fake
   client, asserts an empty catalog gives the empty envelope and that the read
   sent no write. Bound: `MEDULLA-WORLD-VIEW-R003`.
@@ -36,18 +36,20 @@ Governing spec: [spec.md](spec.md).
 
 - The vocabulary module keeps the existing ontology-gate checks green
   (no duplicate authority, one module per domain).
-- No benchmark row yet: the served method joins the engine's typed-query
-  benchmark lane when it lands; the method is bounded by one district layout.
+- No benchmark row (D-5): the engine serves no spatial method (R003). The override read stops at 1000 `Building` nodes. The presence read stops at 10000 nodes. Neither read refuses when it truncates.
 
 - `MEDULLA-WORLD-VIEW-R004`: `tests/test_world_view_city_state.py::test_snapshot_is_revisioned_and_heartbeat_is_subject_bound_and_fenced` and `::test_heartbeat_stores_activity_and_target_and_refuses_unknown_values` (L2) (planned): proves an unknown `activity_state` refuses `INVALID_ARGUMENT`; a stale revision refuses `REVISION_CONFLICT`; another subject's write refuses; an expired human node is absent from the snapshot.
+- `MEDULLA-WORLD-VIEW-R004.2`: `tests/test_world_view_city_state.py::test_snapshot_is_revisioned_and_heartbeat_is_subject_bound_and_fenced` (L2) (planned): proves the revision is the highest entity revision, the clock instant is reported, and the layout revision follows the stored overrides.
+- `MEDULLA-WORLD-VIEW-R004.3`: `tests/test_world_view_city_state.py::test_snapshot_is_revisioned_and_heartbeat_is_subject_bound_and_fenced` and `::test_heartbeat_stores_activity_and_target_and_refuses_unknown_values` (L2) (planned): proves the create, the fenced update, `REVISION_CONFLICT` on a second create, and no write on a refusal.
 - `MEDULLA-WORLD-VIEW-R004.1`: `tests/test_world_view_city_state.py::test_human_presence_id_is_the_one_name_the_writer_and_reader_use` (L2) (planned).
 
 ## Failure modes
 
-Each line names the row that covers a failure mode, or the reason it does not apply.
-
 | Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
 |---|---|---|---|---|---|---|---|---|
-| `MEDULLA-WORLD-VIEW-R001` | n/a: static Turtle checked at build | n/a: the file is compiled in | n/a: a read-only vocabulary | n/a: one module file | n/a: it writes nothing | n/a: composed once at bootstrap | n/a: public vocabulary | n/a: additive terms |
-| `MEDULLA-WORLD-VIEW-R002` | `MEDULLA-WORLD-VIEW-R002` | `MEDULLA-WORLD-VIEW-R002` | n/a: one node per server id | n/a: one node write per override | n/a: a put rewrites the same node id | `MEDULLA-WORLD-VIEW-R002` | n/a: tenant and principal come from the connection | n/a: additive ontology properties |
-| `MEDULLA-WORLD-VIEW-R003` | `MEDULLA-WORLD-VIEW-R002` | `MEDULLA-WORLD-VIEW-R003` | n/a: a read writes nothing | n/a: a read writes nothing | n/a: a read writes nothing | `MEDULLA-WORLD-VIEW-R002` | n/a: the tenant comes from the connection | `MEDULLA-WORLD-VIEW-R003` |
+| `MEDULLA-WORLD-VIEW-R001` | n/a: the module is a fixed file compiled into the engine; no caller input reaches it | n/a: `include_str!` fails the build when the file is absent, and `:Place` ships in the same catalog | n/a: the catalog builds once behind a `OnceLock` | n/a: the module loads whole or the build fails; nothing is written | n/a: a static catalog; a rebuild gives the same module | n/a: an in-memory string with no network or loop | n/a: vocabulary text grants nothing and serves no method | n/a: the terms are additive in version 1; override nodes keep plain property names, so a rollback strands no data |
+| `MEDULLA-WORLD-VIEW-R002` | MEDULLA-WORLD-VIEW-R002 (a duplicate server id or a blank reason refuses) | n/a: the caller passes the catalog; an empty catalog derives an empty layout | n/a: `put` writes one node per server id, so the last writer wins on that node | n/a: each store call sends one request; no write spans two steps | n/a: a retried `put` rewrites the same node id with the same properties | MEDULLA-WORLD-VIEW-R002 (`list` reads at most 1000 `Building` nodes) | n/a: the connection carries tenant and principal; the dispatch chokepoint authorizes each send | n/a: placement is derived on read, so no stored layout migrates |
+| `MEDULLA-WORLD-VIEW-R003` | MEDULLA-WORLD-VIEW-R002 (a duplicate server id refuses before the override read) | MEDULLA-WORLD-VIEW-R002 (the override read is the one dependency; an empty catalog gives the empty envelope) | n/a: one read and pure functions; nothing shared is written | n/a: a failed override read raises, and no partial envelope returns | n/a: the read writes nothing; a repeat gives the same envelope | MEDULLA-WORLD-VIEW-R002 (the override read caps at 1000 nodes) | n/a: the tenant comes from the connection; the dispatch chokepoint authorizes the read | n/a: `WORLD_ENVELOPE_VERSION` names the wire shape; nothing is stored |
+| `MEDULLA-WORLD-VIEW-R004.1` | MEDULLA-WORLD-VIEW-R004.1 (an empty subject refuses `INVALID_ARGUMENT`) | n/a: a pure function with no clock and no client | n/a: a pure function with no shared state | n/a: it returns a string and writes nothing | n/a: the same subject gives the same id | n/a: one string format with no loop, read or write | n/a: an id grants nothing; the heartbeat writer refuses another subject | n/a: a changed id format strands only human nodes, which expire after 60 seconds |
+| `MEDULLA-WORLD-VIEW-R004.2` | n/a: the read takes no caller value except the ignored `tenant` | MEDULLA-WORLD-VIEW-R002 (`layout_revision` needs the override read; with no store it is 0) | n/a: one read of a stored set; the snapshot answers for one clock instant | n/a: a node without a required property raises and no partial snapshot returns | n/a: the read writes nothing, so a repeat is safe | MEDULLA-WORLD-VIEW-R004.2 (the read stops at 10000 nodes without a refusal) | n/a: the tenant comes from the connection; the dispatch chokepoint authorizes the read | n/a: the node properties are the stored form; the read adds no migration |
+| `MEDULLA-WORLD-VIEW-R004.3` | MEDULLA-WORLD-VIEW-R004.3 (a bad `activity_state` or `target_ref` refuses `INVALID_ARGUMENT` before any write) | MEDULLA-WORLD-VIEW-R004.1 (the node id comes from `human_presence_id`; an absent node refuses `REVISION_CONFLICT`) | MEDULLA-WORLD-VIEW-R004.3 (`CompareAndSetNodeFields` on `:revision` fences two writers; the loser refuses `REVISION_CONFLICT`) | n/a: each heartbeat sends one atomic request, so no write spans two steps | MEDULLA-WORLD-VIEW-R004.3 (a replay with the old expected revision refuses `REVISION_CONFLICT`, so one writer wins) | n/a: one request with the client deadline of the connection | MEDULLA-WORLD-VIEW-R004.3 (a subject other than the principal refuses `SUBJECT_ACCESS_DENIED`; the engine write policy is `node:write`) | n/a: the node is created at revision 1 and expires after 60 seconds, so a rollback strands no data |

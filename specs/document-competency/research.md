@@ -17,7 +17,7 @@ The capability comparison that motivates these questions is in [`../ingest-worke
 ## Assumptions
 
 - A-1: the recorded worker batches stand in for a language model. Status: decided D-1. Decision: the engine calls no model; its proof replays the SDK worker's recorded batches.
-- A-2: the novel is in the public domain. Status: resolved-by-fact: first published 1813; the author died in 1817. Decision: commit chapters 1 to 12 as plain text.
+- A-2: the novel is in the public domain. Status: resolved-by-fact `tests/retrieval/test_corpus_retrieve_served.py:391`. Decision: the engine tests already commit a sentence of this novel. The author died in 1817. Decision: commit chapters 1 to 12 as plain text.
 - A-3: the full stack through the door is proved outside this repository. Status: decided D-2. Decision: the arbora operation rows run the same corpus through the door; this spec proves the engine wire.
 - A-4: the scale corpus is generated, not committed. Status: decided D-3. Decision: `make_corpus.py` writes it from a fixed seed, so the repository holds no generated artifact.
 
@@ -36,9 +36,15 @@ The capability comparison that motivates these questions is in [`../ingest-worke
 ## Contradictions
 
 - same-repo: none found; the capability rows each own one capability and this spec only cites them
-- cross-repo-index: none found with `pipelines-hook spec-id-index`
+- cross-repo-index: none found; every cited row of the ingest, unified data plane, retrieval, typed-packs, connector and arbora specs exists in the index
 - constitution: none found; no model runs inside the engine
 - ecosystem-boundaries: none found; extraction stays in the SDK, admission and reasoning stay in the engine
+
+## Decisions
+
+- D-1: The recorded worker batches stand in for a language model, so the engine calls no model.
+- D-2: The arbora door rows prove the full stack, and this spec proves the engine wire.
+- D-3: The scale corpus is generated from a fixed seed and never committed.
 
 ## Alternatives
 
@@ -49,4 +55,11 @@ The capability comparison that motivates these questions is in [`../ingest-worke
 ## Review
 
 - Author: the spec-doc-intel authoring lane
-- Reviewer: pending
+- Reviewer: spec-readiness reviewer agent DOC-R
+- R-1: A-2 was resolved-by-fact with no citation. Closed by: MEDULLA-CQ-DOC-R001.1
+- R-2: R001.3 named itself as its own missing-dependency cover, so the matrix covered nothing. Closed by: MEDULLA-CQ-DOC-R001.3
+- R-3: R004 and R006 admit batches yet said no partial failure; R005 covers refused statements leaving no graph data. Closed by: MEDULLA-CQ-DOC-R005
+- R-4: The Authz cells said one tenant, which is not an authorization reason. Closed by: MEDULLA-CQ-DOC-R001.3
+- R-5: Checked 7 of 13 leaf rows against code: the named rejection codes, admit and retrieval functions all exist. Closed by: MEDULLA-CQ-DOC-R005
+- R-6: `Method::SourceDrainControl` has no code yet, and the owning row plans it. Closed by: MEDULLA-CQ-DOC-R010
+- R-7: The Contradictions line named an internal tool. Closed by: MEDULLA-CQ-DOC-R001

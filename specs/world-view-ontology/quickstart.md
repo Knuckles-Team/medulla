@@ -1,14 +1,13 @@
 # MEDULLA-WORLD-VIEW — Quickstart
 
-How to run the proof of the served behaviour (MEDULLA-WORLD-VIEW-R003) once
-the served method lands (planned names, per [test-spec.md](test-spec.md)):
+How to run the proof of the layout read (MEDULLA-WORLD-VIEW-R003), per [test-spec.md](test-spec.md):
 
 ```bash
-pytest tests/test_world_view_served.py::test_spatial_query_serves_the_layout_and_refuses_unknown_tenants
+pytest tests/test_world_view_layout.py::test_world_envelope_is_derived_overridden_and_read_only
 ```
 
-Scenario: seed one tenant's connector catalog facts, store one manual override
-with a stated reason, call the served spatial query, and assert the stable
-envelope (districts, buildings, rooms, streets, `locatedIn`, `position`,
-`hasInterior`, the active override) plus the typed refusals for an unknown
-tenant and for an unknown layout, with no write on the read.
+Scenario: build a small connector catalog, store one manual override with a
+stated reason, read the world envelope, and assert the districts, the building
+order, the overridden building and its reason, the stale override and that the
+read sent no write. The engine has no spatial method, so the test uses an
+in-memory fake client.

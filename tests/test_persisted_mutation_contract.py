@@ -95,14 +95,25 @@ def test_graph_ops_facade_declares_complete_non_orphan_module_tree() -> None:
     """
 
     module = _gate_module()
-    facade_path = "crates/medulla-h-graph-gateway/src/graph_ops.rs"
-    facade = module.read(facade_path)
-    family = module.read_compiler_family(facade_path)
+    families = {}
+    # The graph-ops tree is split across the gateway crate and the graph crate;
+    # both facades only declare and re-export.
+    for facade_path in (
+        "crates/medulla-h-graph-gateway/src/graph_ops.rs",
+        "crates/medulla-h-graph/src/graph_ops.rs",
+    ):
+        facade = module.read(facade_path)
+        family = module.read_compiler_family(facade_path)
+        assert any(path.parent.name == "graph_ops" for path in family.all_paths)
+        assert not re.search(
+            r"(?m)^\s*(?:pub\([^)]*\)\s+)?(?:async\s+)?fn\s+", facade
+        ), facade_path
+        families[facade_path] = family
 
-    assert any(path.parent.name == "graph_ops" for path in family.all_paths)
-    assert not re.search(r"(?m)^\s*(?:pub\([^)]*\)\s+)?(?:async\s+)?fn\s+", facade)
-    assert "under_cap_returns_no_error_so_data_is_served" not in family.production
-    assert "under_cap_returns_no_error_so_data_is_served" in family.with_tests
+    # The node handlers and their response-cap test live in the graph crate.
+    nodes = families["crates/medulla-h-graph/src/graph_ops.rs"]
+    assert "under_cap_returns_no_error_so_data_is_served" not in nodes.production
+    assert "under_cap_returns_no_error_so_data_is_served" in nodes.with_tests
 
 
 def test_graph_ops_gateway_families_contribute_real_method_arms() -> None:
@@ -215,42 +226,41 @@ def test_terminal_gateway_guards_have_reachable_control_flow() -> None:
     )
 
 
-def test_decode_json_object_has_one_visible_owner_and_two_consumers() -> None:
-    module = _gate_module()
-    # The split moved the decoder's owner to the graph-ops crate while its
-    # route consumers stayed in the gateway crate; "one visible owner"
-    # counts declarations across both compiler families' production trees.
-    upper_family = module.read_compiler_family(
-        "crates/medulla-h-graph-gateway/src/graph_ops.rs"
-    )
-    lower_family = module.read_compiler_family(
-        "crates/medulla-h-graph-ops/src/graph_ops.rs"
-    )
-    family_code = module._rust_code_mask(
-        upper_family.production + "\n" + lower_family.production
-    )
-    owner = module._rust_code_mask(
-        module.read("crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs")
-    )
-    routes = module._rust_code_mask(
-        module.read(
-            "crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs"
-        )
-    )
-    semantic = module._rust_code_mask(
-        module.read("crates/medulla-h-graph-ops/src/graph_ops/semantic.rs")
-    )
+def test_decode_json_object_has_one_owner_and_every_consumer_calls_it() -> None:
+    """One JSON-object decoder exists, in the graph-ops crate's graph module.
 
-    assert len(re.findall(r"\bfn\s+decode_json_object\s*\(", family_code)) == 1
-    # The routes module reaches the decoder across the crate edge, so the
-    # owner's visibility is restated as pub (the pre-split proof pinned
-    # pub(super)); the owner file holds exactly one occurrence.
-    assert "pub fn decode_json_object(" in owner
-    assert owner.count("decode_json_object(") == 1
-    # The route table is the decoder's largest consumer: 4 call sites, the
-    # real count on both sides of the split (the stale 3 predated it).
-    assert routes.count("decode_json_object(") == 4
-    assert semantic.count("super::gateway_graph::decode_json_object(") == 4
+    The crate split moved the owner to medulla-h-graph-ops; the gateway's route
+    module now sits in another crate, so it names the owner by path like every
+    consumer outside the owner's own module, and no second decoder can appear
+    beside it.
+    """
+    module = _gate_module()
+    owner = "crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs"
+    routes = "crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs"
+    root = Path(__file__).resolve().parents[1]
+    definitions = []
+    consumers = {}
+    for path in sorted((root / "crates").rglob("*.rs")):
+        relative = path.relative_to(root).as_posix()
+        code = module._rust_code_mask(path.read_text(encoding="utf-8"))
+        defined = len(re.findall(r"\bfn\s+decode_json_object\s*\(", code))
+        definitions += [relative] * defined
+        calls = len(re.findall(r"\bdecode_json_object\s*\(", code)) - defined
+        if calls:
+            consumers[relative] = code
+
+    assert definitions == [owner]
+    owner_code = module._rust_code_mask(module.read(owner))
+    assert "pub fn decode_json_object(" in owner_code
+    assert routes in consumers
+    assert "crates/medulla-h-graph-ops/src/graph_ops/semantic.rs" in consumers
+    assert any(name.startswith("crates/medulla-h-graph/") for name in consumers)
+    for consumer, code in consumers.items():
+        if consumer == owner:
+            continue
+        bare = re.findall(r"(?<![:\w])decode_json_object\s*\(", code)
+        assert not bare, consumer
+        assert "gateway_graph::decode_json_object(" in code, consumer
 
 
 def test_mutation_receipts_bind_typed_scope_identity() -> None:
@@ -787,8 +797,14 @@ def test_row_delta_authority_matches_producer_migration_and_validator() -> None:
         ),
         (
             "validator",
-            '"sha256" | "sha256-row-delta-v2" | "sha256-row-delta-schema-sources"',
-            '"sha256" | "sha256-row-delta-v2" | "sha256-row-delta-v4"',
+            '| "sha256-row-delta-schema-sources"',
+            '| "sha256-row-delta-v4"',
+            "accept exactly sha256",
+        ),
+        (
+            "validator",
+            '| "row-delta-segmented-v1"',
+            '| "row-delta-segmented-v9"',
             "accept exactly sha256",
         ),
     ),
@@ -1637,8 +1653,8 @@ def test_balanced_span_rejects_unterminated_rust_block() -> None:
         ),
         (
             "graph_pipeline",
-            "medulla_h_graph::graph_ops::try_handle_gateway(",
-            "medulla_h_graph::graph_ops::removed_gateway(",
+            "medulla_h_graph_gateway::graph_ops::try_handle_gateway(",
+            "medulla_h_graph_gateway::graph_ops::removed_gateway(",
             "dispatch no longer routes graph/query/RDF gateways before the terminal "
             "handler",
         ),
