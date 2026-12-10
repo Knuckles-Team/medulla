@@ -118,6 +118,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T105 MEDULLA-DURABLE-KERNEL-R076.2 Scheduler settings are served and consumed
 - [ ] T106 MEDULLA-DURABLE-KERNEL-R077 Shard-writer width is served
 - [ ] T107 MEDULLA-DURABLE-KERNEL-R078 The mutation chokepoint stamps transaction time and checks the valid interval
+- [ ] T344 MEDULLA-DURABLE-KERNEL-R078.1 A node write takes its transaction time from the commit, once
 - [ ] T108 MEDULLA-DURABLE-KERNEL-R079 As-of reads return the version valid and recorded at an instant
 - [ ] T109 MEDULLA-DURABLE-KERNEL-R080.1 Supersession refuses a missing successor endpoint without closing the prior fact
 - [ ] T110 MEDULLA-DURABLE-KERNEL-R080.2 Supersession refuses a missing or closed prior edge
