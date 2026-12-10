@@ -220,6 +220,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T213 [US1] MEDULLA-CONTRACT-R063.2.7 Raw digest string sites convert in the decide-handler family and every remaining default-built crate, closing the census surface
 - [ ] T214 MEDULLA-CONTRACT-R070.4 The release fails when its artifact set is incomplete, and the Windows server link is memory-bounded.
 - [ ] T215 [US5] MEDULLA-CONTRACT-R069.4 The WASM closure is gated out of the unified set.
+- [ ] T225 [US5] MEDULLA-CONTRACT-R069.5 Release artifacts build from their declared dependency closure, not the unified set.
 - [ ] T219 MEDULLA-CONTRACT-R079.1 The cache size is a disk-aware fraction of the cache filesystem, floored and reserved
 - [ ] T220 MEDULLA-CONTRACT-R079.2 Every build environment sets the ceiling; the host-class defaults are documented
 - [ ] T221 MEDULLA-CONTRACT-R079.3 The shared remote backend decision is recorded in research.md
