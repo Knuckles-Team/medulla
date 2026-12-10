@@ -239,3 +239,6 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T229 MEDULLA-UNIFIED-DATA-PLANE-R030.10 Refusal: resolution errors.
 - [ ] T230 MEDULLA-UNIFIED-DATA-PLANE-R030.11 Evidence: precision and recall on a labelled fixture.
 - [ ] T231 MEDULLA-UNIFIED-DATA-PLANE-R030.12 Hot-path proof: resolve, explain and revert through the wire.
+- [ ] T239 MEDULLA-UNIFIED-DATA-PLANE-R790 Connector source-sync runs: a durable run record, the report and the run list.
+- [ ] T240 MEDULLA-UNIFIED-DATA-PLANE-R791 Source connections and their approved mappings: put, get, list, delete, propose, approve.
+- [ ] T241 MEDULLA-UNIFIED-DATA-PLANE-R792 Action list: the registered actions with their parameter schemas.
