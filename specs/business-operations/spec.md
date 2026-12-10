@@ -17,6 +17,7 @@ Search: `git grep -n -iE "obligation|recurrence|reconcil|reorder|ApprovalMatrix|
 ## Scope
 
 Component: ontology and packs, UQL evaluation stages, stored queries.
+Part: eg.bizops — Business operations
 
 Non-goals:
 - The engine never moves money, files a return or publishes content.
