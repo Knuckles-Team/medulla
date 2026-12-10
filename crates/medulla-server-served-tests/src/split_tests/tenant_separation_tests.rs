@@ -157,11 +157,11 @@ impl Served {
             method,
             trace_id: None,
         };
-        // A reader holds the read scope and the GraphQL query scope its GraphQL leg needs.
+        // A reader holds the read scope and the query scopes its GraphQL and SQL legs need.
         let verified = VerifiedRequestContext::verified_for_test_with_scopes(
             &reader,
             tenant,
-            &["kg:read", "query:graphql"],
+            &["kg:read", "query:graphql", "query:sql"],
         );
         Box::pin(
             medulla_server_router::dispatch::request_boundary::dispatch_verified_request(
