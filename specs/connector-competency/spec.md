@@ -1,6 +1,6 @@
 # MEDULLA-CQ-CONN — Connector competency questions
 
-Part: eg.packs.cq — Competency questions
+Part: eg.packs.cq.conn — Connector questions
 
 **Owner:** Medulla (native Rust) · **State:** proposed
 

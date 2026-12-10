@@ -1,9 +1,8 @@
 # MEDULLA-SDLC — Graph-native development lifecycle
 
-Part: eg.lifecycle — Graph-native development lifecycle
-
 Owner: Medulla (`EG`). Sole owner of the lifecycle records and their derivation rules.
 Component: Development lifecycle
+Part: eg.packs.vocab.sdlc — Development lifecycle vocabulary
 Depends-on: MEDULLA-SCM-R002, MEDULLA-SCM-R008, MEDULLA-ORCH-VOCAB-R012
 References: [MEDULLA-SCM](../source-changesets/spec.md), [MEDULLA-REPO-INGEST](../repository-index-and-ingestion/spec.md), [MEDULLA-ORCH-VOCAB](../orchestration-vocabulary/spec.md), [MEDULLA-UNIFIED-DATA-PLANE](../unified-data-plane/spec.md)
 

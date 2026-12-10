@@ -1,6 +1,6 @@
 # MEDULLA-SUPPLY-VOCAB — Supply-chain and service-impact vocabulary
 
-Part: eg.packs.vocab — Domain vocabularies
+Part: eg.packs.vocab.supply — Supply-chain vocabulary
 
 Owner: Medulla. Cross-repo IDs: agent-packages connectors (`erpnext-agent`, `uptime-kuma-agent`, `container-manager-mcp`, `salesforce-agent`, `fan-manager`: class resolution and access contracts), `MEDULLA-CQ-XSRC-001` (consumer), `MEDULLA-UNIFIED-DATA-PLANE-R030` and `MEDULLA-FEDERATED-QUERY-R072` (mechanism).
 

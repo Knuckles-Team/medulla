@@ -1,13 +1,12 @@
 # MEDULLA-MACHINE — One machine concept, hardware parts, lifecycle and inventory records
 
-Part: eg.machine — Machine inventory vocabulary
-
 Owner: Medulla. Cross-repo IDs: ARBORA-OPS-R959 (arbora, build and describe), SCION-CENTRALIZED-CAPABILITIES-R057 (scion-sdk, observer helper), CONN-TUNNEL-MANAGER-INVENTORY-R008, CONN-CONTAINER-MANAGER-MCP-R025, CONN-FAN-MANAGER-R006, CONN-SYSTEMS-MANAGER-CONNECTOR-CONTENT-R006, CONN-ARCHIVEBOX-API-CONNECTOR-CONTENT-R010, CONN-ANSIBLE-TOWER-MCP-CONNECTOR-CONTENT-R003, CONN-SERVICENOW-API-CONNECTOR-CONTENT-R012 (connector roll-ups).
 Public provenance: the operator decision to model inventory as native graph data.
 
 ## Delivery mapping
 
 Component: Machine inventory vocabulary
+Part: eg.machine — Machine inventory
 
 Extends: [Supply-chain vocabulary](../supply-chain-vocabulary/spec.md)
 References: [Placement](../placement-and-worker-policy/spec.md)

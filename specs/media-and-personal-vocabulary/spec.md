@@ -1,13 +1,12 @@
 # MEDULLA-MEDIA-VOCAB — Media and personal-content vocabulary
 
-Part: eg.packs.vocab — Domain vocabularies
-
 Owner: medulla. Cross-repo IDs: MEDULLA-CQ-CONN (consumer, specs/connector-competency); SCION-SOURCE-INGEST (provider of bookmark and paper envelopes); ARBORA-OPS (served adapters); OVERSTORY-APPS (renderers); MERISTEM-HARNESS-CYCLE (summary receipts).
 Public provenance: gap found by specs/connector-competency, which marked the vocabulary of fifteen media and personal-content connectors MISSING.
 
 ## Delivery mapping
 
 Component: ontology and packs, with the ingest and query entries named by each row.
+Part: eg.packs.vocab.media — Media and personal vocabulary
 
 Depends-on: `MEDULLA-DECISION-ENGINE-R010.100` for the refusal tables, `MEDULLA-DECISION-ENGINE-R651.1` for the memory record, `SCION-SOURCE-INGEST-R005.8` for bookmark envelopes, `SCION-SOURCE-INGEST-R005.1` and `SCION-SOURCE-INGEST-R005.2` for paper records and document receipts. The connector operations that the competency questions need are specified in the connector repositories; until one lands, Medulla answers the affected question with a typed abstention naming the operation and its owner.
 

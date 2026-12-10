@@ -1,6 +1,7 @@
 # MEDULLA-SCM — Source changesets as the source of truth
 
-Part: eg.scm.cs — Source changesets as the source of truth
+Component: source changesets
+Part: eg.scm — Source changesets
 
 Owner: Medulla (`EG`). Sole owner.
 Cross-repo IDs: `ARBORA-OPS-R848.4` (symbol edit serving), `ARBORA-OPS-R851` (git bridge), `MERISTEM-SCM-R001` and `MERISTEM-SCM-R002` (harness side). The served `source.*` operations, the client transport, the gate split and the git mirror sync belong to their owners.
@@ -93,9 +94,9 @@ Independent test: the bound tests of `MEDULLA-SCM-R013.4` run this story through
 - A git export with a failing mid-stream tree read returns no partial pack.
 - A path with no grant is denied.
 
-### User Story 6 - Gates run inside the engine within a compute budget (Priority: P2)
+### User Story 6 - The engine executes and schedules gates within a compute budget (Priority: P2)
 
-The user is a coding agent or a person landing a change. The outcome is that every declared gate runs against the changeset inside the engine: structural gates run over the graph with no working copy, tool gates run on a sparse tree, only affected gates run, identical inputs reuse their verdict, and no worker runs more heavy gates than its declared capacity.
+The user is a coding agent or a person landing a change. The outcome is that the engine executes and schedules every declared gate against the changeset: structural gates run over the graph with no working copy, tool gates run in the meristem sandbox on their input closure only, only affected gates run, identical inputs reuse their verdict, and no worker runs more heavy gates than its declared capacity.
 
 **Acceptance scenarios**
 
@@ -105,7 +106,7 @@ The user is a coding agent or a person landing a change. The outcome is that eve
 
 ### User Story 7 - Release from a changeset through the mirror (Priority: P3)
 
-The user is a release owner. The outcome is a release built by the engine from a green changeset, tagged through the git mirror and published by public CI, with the published artifact checked against the engine build.
+The user is a release owner. The outcome is a release recorded by the engine from a green changeset, tagged through the git mirror and published by public CI, with the published artifact checked against the engine build.
 
 **Acceptance scenarios**
 
@@ -127,8 +128,8 @@ The user is a release owner. The outcome is a release built by the engine from a
 - **FR-011**: Simulation harness over accept, rebase and replay. Rows: `MEDULLA-SCM-R011`.
 - **FR-012**: Agent principals and run provenance. Rows: `MEDULLA-SCM-R012`.
 - **FR-013**: Graph-native code edits. Rows: `MEDULLA-SCM-R013`.
-- **FR-014**: Gates run inside the engine within a declared compute budget. Rows: `MEDULLA-SCM-R015` and `.1` to `.9`.
-- **FR-015**: Builds and releases start from a changeset. Rows: `MEDULLA-SCM-R016` and `.1` to `.3`.
+- **FR-014**: The engine executes, schedules and records gates within a declared compute budget. Rows: `MEDULLA-SCM-R015` and `.1` to `.9`.
+- **FR-015**: Build and release records start from a changeset. Rows: `MEDULLA-SCM-R016` and `.1` to `.3`.
 
 ## Success Criteria
 

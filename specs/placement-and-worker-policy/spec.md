@@ -1,6 +1,7 @@
 # MEDULLA-PLACEMENT — Placement, worker policy and analytics bound
 
-Part: eg.place — Placement, worker policy and analytics bound
+Component: placement and worker policy
+Part: eg.placement — Placement and worker policy
 
 Owner: Medulla. Cross-repo IDs: ARBORA-DEPLOY-R017 (Arbora), MEDULLA-DECISION-ENGINE-R036, R046, R111, MEDULLA-DURABLE-KERNEL-R074 to R077, R082.3, MEDULLA-INGEST-WORKER-R001.
 Public provenance: closes three engine-side design gaps so each keeps one decision authority.

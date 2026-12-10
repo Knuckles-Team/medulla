@@ -48,7 +48,7 @@ tests/packs/test_proof_payload_import.py                           new: served p
 
 ## Phase 0: Research
 
-No unknowns remain: the connector boundary — client-adapter semantics, receipt landing, checker-vocabulary pinning, sorry-as-receipt and time-bound layering — was resolved by the owner decision package before filing, and the connector wire contract is landed and cited (`CONN-LEAN-MCP-R001`). No `research.md` is added.
+The connector boundary questions (client-adapter semantics, receipt landing, checker-vocabulary pinning, sorry-as-receipt, time-bound layering) and the open dependency-direction finding are recorded with their resolutions in [research.md](research.md).
 
 ## Phase 1: Design
 

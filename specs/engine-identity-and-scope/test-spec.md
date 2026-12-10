@@ -201,3 +201,10 @@ Each row below names the row whose text and bound tests cover a failure mode, or
 | `MEDULLA-IDENTITY-R750` | MEDULLA-IDENTITY-R750 | MEDULLA-IDENTITY-R734 | MEDULLA-IDENTITY-R750 | MEDULLA-IDENTITY-R750 | MEDULLA-IDENTITY-R750 | MEDULLA-IDENTITY-R750 | MEDULLA-IDENTITY-R750 | n/a: the payload field is optional on the existing one-time token record |
 | `MEDULLA-IDENTITY-R751` | MEDULLA-IDENTITY-R751 | MEDULLA-IDENTITY-R751 | MEDULLA-IDENTITY-R751 | n/a: a registration writes one key or nothing | MEDULLA-IDENTITY-R751 | MEDULLA-IDENTITY-R751 | MEDULLA-IDENTITY-R751 | n/a: a new table field starts empty and needs no migration |
 | `MEDULLA-IDENTITY-R752` | MEDULLA-IDENTITY-R752 | MEDULLA-IDENTITY-R752 | n/a: a read writes nothing | n/a: a read writes nothing | n/a: a read writes nothing and repeats identically | n/a: a single map lookup with no deadline | MEDULLA-IDENTITY-R752 | n/a: a read adds no stored field |
+| `MEDULLA-IDENTITY-R763` | `tests/control_workitem_tenant_isolation_served.rs::a_tenant_sees_and_changes_only_its_own_control_work_items` (planned) |
+
+## Failure modes
+
+| Row | Failure | Expected |
+|---|---|---|
+| `MEDULLA-IDENTITY-R763` | A tenant principal lists, gets, cancels or submits another tenant's WorkItem on `__control__` | ACCESS_DENIED; the item is unchanged and no detail names the other tenant |

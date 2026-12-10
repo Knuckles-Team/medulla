@@ -1,8 +1,7 @@
 # MEDULLA-ENGINE-PARITY — Relational engine parity inside one library
 
-Part: eg.storage — Relational engine parity inside one library
-
 Component: Storage
+Part: eg.durable — Durable Kernel
 
 ## Outcome
 

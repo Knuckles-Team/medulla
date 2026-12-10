@@ -4,14 +4,13 @@ Owner: Medulla. Cross-repo IDs (planned seams): ARBORA world-query operations
 (family to be filed in the arbora repo), SCION live-feed source adapter
 (family to be filed in the scion-sdk repo), CONN-SEISMIC-EVENTS,
 CONN-FLIGHT-SOURCES, CONN-WORLD-REFERENCE-MCP-GEODATA.
-Public provenance: spec-first change; files the real-world geospatial
-vocabulary that the ecosystem's world queries and geospatial connectors roll
-up onto, per the surpass plan whose decisions (D1–D5) were locked 2026-12-06.
+Public provenance: files the real-world geospatial vocabulary that the
+ecosystem's world queries and geospatial connectors roll up onto.
 
 ## Delivery mapping
 
-Component: the core ontology modules shipped by the engine, and (later rows)
-the engine's spatial query surface.
+Component: the core ontology modules shipped by the engine.
+Part: eg.world — World vocabulary
 
 Depends-on: the shared ontology base and core-foundation vocabulary
 (:Place, :Event, :Observation, :occurredAt, :observedAt, :TemporalFact,
@@ -23,8 +22,7 @@ existing vocabulary modules.
 References: the connector-surface standard (every connector ontology class
 reaches a core class through `rdfs:subClassOf`); the world-reference-mcp
 `ontology_class` mapping pattern.
-Code: none in this row set — vocabulary registration is data, not a new
-crate; rows R003–R005 name engine code when they land.
+Code: none — vocabulary registration is data, not a new crate.
 
 ## User Scenarios & Testing
 
@@ -75,49 +73,6 @@ silently upgrades an estimate.
    at most one registration mark per source and at most one operator, and
    the operator is an organization — never a natural person.
 
-### User Story 3 - One spatial query over stored facts (Priority: P2)
-
-As an agent or a surface (browser, terminal, desktop, city embed), I need
-one spatial query method over the stored world facts — bounding box,
-proximity, track and the active-layer rollup — so that every surface reads
-the same world through the same door instead of fusing feeds per session.
-
-**Acceptance Scenarios** (planned; the row lands with the engine work):
-
-1. **Given** stored fixes, tracks and events, **When** the spatial query
-   method is called with a bounding box or a proximity request, **Then** it
-   answers from stored facts in a stable envelope with typed refusals, and
-   the read performs no write.
-2. **Given** an as-of time, **When** the timeline query is called, **Then**
-   the answer replays the world at that time from the bi-temporal record.
-
-### User Story 4 - One asset, many sources (Priority: P2)
-
-As the world model, I need the same aircraft, vessel or satellite reported
-by two or more public feeds to resolve to one asset identity, with each
-source kept as evidence, so that cross-source facts join without a second
-registry.
-
-**Acceptance Scenarios** (planned; the row lands with the engine work):
-
-1. **Given** fixes for the same registration mark from two feeds, **When**
-   entity resolution runs, **Then** one asset identity holds both as
-   per-source evidence, and a conflicting mark refuses rather than merges.
-
-### User Story 5 - Volume stays governed (Priority: P3)
-
-As an operator of high-cadence feeds, I need raw fixes kept in a governed
-window and derived aggregates (tracks, density, counts) kept durably, so
-that live volume cannot grow the store without limit and the durable layer
-is the derived knowledge, not every raw fix.
-
-**Acceptance Scenarios** (planned; the row lands with the engine work):
-
-1. **Given** a feed whose window fact is set, **When** the window rolls,
-   **Then** raw fixes outside the window are dropped while their derived
-   aggregates remain, and the window size is a governed fact, never a code
-   constant.
-
 ### Edge Cases
 
 - A feed with zero fixes in a window derives an empty track, not an error.
@@ -141,31 +96,12 @@ is the derived knowledge, not every raw fix.
   fixes, a prediction names its subject, a coverage volume names its
   camera, and `estimateKind` takes exactly `observed`, `estimated` or
   `derived`.
-- **FR-003** (row `MEDULLA-GEOSPATIAL-R003`): one spatial query method
-  answers bounding-box, proximity, track and active-layer rollup reads
-  from stored facts in a stable envelope with typed refusals; a read
-  never writes; the timeline replays from the bi-temporal record.
-- **FR-004** (row `MEDULLA-GEOSPATIAL-R004`): entity resolution gives one
-  asset identity per real-world asset across sources, with per-source
-  evidence; conflicts refuse, never merge silently.
-- **FR-005** (row `MEDULLA-GEOSPATIAL-R005`): raw-fix retention is a
-  governed per-connector window fact; derived aggregates outlive the
-  window; window changes are facts with a stated reason.
 
 ## Success Criteria
 
 - **SC-001** (rows `MEDULLA-GEOSPATIAL-R001`, `MEDULLA-GEOSPATIAL-R002`):
   the bound vocabulary and shapes tests pass and the core-closed ontology
   gate stays green with the module loaded.
-- **SC-002** (planned; row `MEDULLA-GEOSPATIAL-R003`): the served spatial
-  query answers a seeded world within the engine's typed-query budget, and
-  every refusal is typed.
-- **SC-003** (planned; row `MEDULLA-GEOSPATIAL-R004`): two feeds for one
-  asset resolve to one identity in the resolution test, and a mark
-  conflict refuses.
-- **SC-004** (planned; row `MEDULLA-GEOSPATIAL-R005`): after a window
-  roll, only derived aggregates remain for the dropped interval, provable
-  from stored facts.
 
 ## Assumptions
 
@@ -179,8 +115,8 @@ is the derived knowledge, not every raw fix.
 - The served world-query operation is arbora's seam over this module's
   read path (the ARBORA-FLEET-R084 pattern); the globe renderers are
   arbora-city's and overstory's seams over the served envelope.
-- Domain maths (propagation, viewshed geometry, distance) stay native in
-  the engine when their rows land; connectors never own domain maths.
+- Domain maths (propagation, viewshed geometry, distance) belong to the
+  engine; connectors never own domain maths.
 
 ## Why a new spec
 
@@ -196,9 +132,9 @@ mapping pattern this module's classes are designed to receive.
 
 ## Scope and interfaces
 
-Owned: the geospatial vocabulary module and its shapes, the catalog
-registration, and (when their rows land) the spatial query method, entity
-resolution and retention policy in the engine. Cited, not re-specified: the
+Owned: the geospatial vocabulary module and its shapes, and the catalog
+registration. The spatial query, entity resolution and retention questions
+are open in [research.md](research.md). Cited, not re-specified: the
 core-closed gate (MEDULLA-TYPED-PACKS-R105.10.x), the city space
 (MEDULLA-WORLD-VIEW-R001..R003), weather (environment-v1), the served
 layout-read pattern (ARBORA-FLEET-R084), the connector-surface standard
@@ -208,10 +144,7 @@ the globe UIs (overstory, arbora-city, tuig, axil), feed fetching
 
 ## Traceability
 
-| Label | Rows | Design section | Test ID | Evidence |
-|---|---|---|---|---|
-| FR-001 | `MEDULLA-GEOSPATIAL-R001` | plan.md Phase 1: Design | `tests/test_geospatial_ontology.py` (7 tests) | bound |
-| FR-002 | `MEDULLA-GEOSPATIAL-R002` | plan.md Phase 1: Design | `tests/test_geospatial_shapes.py` (3 tests) | bound |
-| FR-003 | `MEDULLA-GEOSPATIAL-R003` | plan.md Phase 2: Design | `tests/test_geospatial_served.py` (planned) | PENDING |
-| FR-004 | `MEDULLA-GEOSPATIAL-R004` | plan.md Phase 2: Design | `tests/test_geospatial_resolution.py` (planned) | PENDING |
-| FR-005 | `MEDULLA-GEOSPATIAL-R005` | plan.md Phase 2: Design | `tests/test_geospatial_retention.py` (planned) | PENDING |
+| Label | Rows | Design section | Test ID |
+|---|---|---|---|
+| FR-001 | `MEDULLA-GEOSPATIAL-R001` | plan.md Phase 1: Design | `tests/test_geospatial_ontology.py` (7 tests) |
+| FR-002 | `MEDULLA-GEOSPATIAL-R002` | plan.md Phase 1: Design | `tests/test_geospatial_shapes.py` (3 tests) |

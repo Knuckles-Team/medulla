@@ -1,13 +1,12 @@
 # MEDULLA-INCREMENTAL-VIEWS — Incremental view maintenance
 
-Part: eg.query.views — Incremental view maintenance
-
 Owner: medulla. Sole owner of incremental maintenance for plan views, SQL views and the ontology closure.
 Cross-repo IDs: `ARBORA-OPS-R018` serves `CdcRead` and the SQL entry as generated operations; see [contracts/view-change-feed.md](contracts/view-change-feed.md).
 
 ## Delivery mapping
 
 Component: Query
+Part: eg.query — Query and Reasoning
 Depends-on: MEDULLA-ENGINE-PARITY-R014.1, MEDULLA-ENGINE-PARITY-R014.2, MEDULLA-ENGINE-PARITY-R015.1, MEDULLA-ENGINE-PARITY-R015.2
 References: [MEDULLA-ENGINE-PARITY](../engine-parity/spec.md), [MEDULLA-FEDERATED-QUERY](../federated-query-and-reasoning/spec.md), [MEDULLA-DURABLE-KERNEL](../durable-graph-kernel/spec.md)
 Code: ../../crates/medulla-exec-incremental/src/incremental/circuit.rs ../../crates/medulla-server-cdc/src/matview/manager.rs ../../crates/medulla-h-txn/src/dist_compute.rs ../../crates/medulla-plan/tests/incremental_execute_oracle.rs

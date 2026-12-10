@@ -4,7 +4,7 @@
 
 This table is the inventory behind the rows `MEDULLA-IDENTITY-R760` to `MEDULLA-IDENTITY-R762` and `MEDULLA-PLACEMENT-R790`. It lists every place where the engine acts without a request in hand. Line numbers are on the revision where the spec landed. A mint site is a call of `VerifiedRequestContext::authenticated_fixed_service_actor` or a `ServiceGraphGrant`.
 
-Today there are fifteen fixed service actors, two of them registered as `System` by the commons reconcile and the steward delegate (both removed by the current train), one registered through `ServiceGraphGrant` per graph, and the rest unregistered. Three actors carry `kg:admin`. The classification names the originator each job must act as. A cause is an originator when a verified principal's action started the work. Housekeeping has no such principal.
+Today there are fifteen fixed service actors, two of them registered as `System` by the commons reconcile and the steward delegate (both removed by `MEDULLA-IDENTITY-R760`), one registered through `ServiceGraphGrant` per graph, and the rest unregistered. Three actors carry `kg:admin`. The classification names the originator each job must act as. A cause is an originator when a verified principal's action started the work. Housekeeping has no such principal.
 
 ### Originator-caused actors
 
@@ -89,7 +89,7 @@ Evidence on the revision where the spec landed.
 | The durable row applier | Judges sealed rows again in the write transaction (`crates/medulla-store/src/redb_store/sealed_rows.rs:44`); no visibility rule. |
 | Reads | `can_see_node` and `filter_view` in `crates/medulla-isolation/src/isolation/access_policy.rs`. |
 
-A principal with graph write can therefore change or remove a node it cannot read. The single function `node_writes` (`crates/medulla-kernel/src/sealed_guard.rs:81`) already lists the node rows a generic write touches, so one guard beside the sealed guard covers the five generic writers. This is why the row is current train. Typed methods that write nodes by another route are the residual; they are found by searching for callers of the store write that do not pass `commit_prepare`.
+A principal with graph write can therefore change or remove a node it cannot read. The single function `node_writes` (`crates/medulla-kernel/src/sealed_guard.rs:81`) already lists the node rows a generic write touches, so one guard beside the sealed guard covers the five generic writers. Typed methods that write nodes by another route are the residual; they are found by searching for callers of the store write that do not pass `commit_prepare`.
 
 ## Nodes that confer authority (MEDULLA-IDENTITY-R760.4)
 

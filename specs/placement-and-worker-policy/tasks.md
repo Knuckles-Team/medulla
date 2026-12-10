@@ -120,6 +120,6 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
 - [ ] T115 [US4] MEDULLA-PLACEMENT-R786.8 Describe the build-slot machine in the ontology.
 - [ ] T116 [US4] MEDULLA-PLACEMENT-R786.9 Hot-path proof: two lanes and a land gate share one slot.
 - [ ] T117 [US4] MEDULLA-PLACEMENT-R751.764 Schedule calendar
-- [ ] T118 [US4] MEDULLA-PLACEMENT-R790.1 Every job records its originator's authority at enqueue (next train, first; before identity T102)
-- [ ] T119 [US4] MEDULLA-PLACEMENT-R790.2 The one job runner executes every background actor (next train, after identity T102 and T103)
-- [ ] T120 [US4] MEDULLA-PLACEMENT-R790.3 Each actor of the classification table moves onto the job runner (next train, after T119; identity T106 follows)
+- [ ] T118 [US4] MEDULLA-PLACEMENT-R790.1 Every job records its originator's authority at enqueue (before identity T102)
+- [ ] T119 [US4] MEDULLA-PLACEMENT-R790.2 The one job runner executes every background actor (after identity T102 and T103)
+- [ ] T120 [US4] MEDULLA-PLACEMENT-R790.3 Each actor of the classification table moves onto the job runner (after T119; identity T106 follows)

@@ -1,8 +1,7 @@
 # MEDULLA-OBJECT-STORAGE-BACKEND — Object-storage durable store and comparative cost gate
 
-Part: eg.storage.obj — Object-storage durable store and comparative cost gate
-
 Component: Object-storage backend
+Part: eg.storage.obj — Object storage backend
 
 ## Outcome
 

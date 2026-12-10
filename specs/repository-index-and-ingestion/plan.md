@@ -225,10 +225,9 @@ native code graph mapped to its source provisions.
 expansion ("one grammar entry per new language"), and this family owns the code graph the
 index lowers. Dialect addition therefore extends the owning spec: rollup `R012` with
 children `.1` (dialect), `.2` (graph model) and `.3` (acceptance scenario). No new family
-for the dialect. The design-gated capability of ingesting verification-run outputs
-(obligations, audit-log entries, request bindings) and cross-language mapping edges has no
-owner in this family and is filed as its own family, `MEDULLA-VERIFICATION-ARTIFACTS`
-(`specs/verification-artifacts/`), requirement-level rows only.
+for the dialect. Ingesting verification-run outputs (obligations, audit-log entries,
+request bindings) and cross-language mapping edges has no specified row. Its open questions
+are in [research.md](research.md), "Verification-run artifacts: open questions".
 
 **Parser decision (evidence verified 2026-12-08, static inspection of the published crate).**
 `tree-sitter-lean4` 0.3.0 (MIT; 14 releases, latest published 2026-05-10) declares

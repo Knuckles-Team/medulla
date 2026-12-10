@@ -33,12 +33,14 @@ on:
     - cron: '17 6 * * *'
   workflow_dispatch:
 
-# One in-flight run per pull request: a newer push supersedes the older run, and
-# a newer push to main supersedes an older main run. The nightly schedule, tags
-# and manual dispatch queue behind each other and always finish.
+# One in-flight run per pull request: a newer push supersedes the older run.
+# A main run is never cancelled (MEDULLA-CONTRACT-R053.7): the running main run
+# finishes, and only the newest later push to main waits as the single pending
+# run, so every main run that starts reaches a verdict. The nightly schedule,
+# tags and manual dispatch queue behind each other and always finish.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule-' || '' }}${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

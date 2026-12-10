@@ -1,8 +1,7 @@
 # MEDULLA-ORCH-VOCAB — Orchestration vocabulary
 
-Part: eg.packs.vocab — Domain vocabularies
-
 Component: Orchestration vocabulary
+Part: eg.packs.vocab.orch — Orchestration vocabulary
 
 ## Outcome
 

@@ -1,8 +1,7 @@
 # MEDULLA-BRANCH-MERGE — Agent branching, three-way merge and epistemic conflict resolution
 
-Part: eg.scm.branch — Branching and merge
-
 Component: Branching and merge
+Part: eg.scm.branch — Branches and merges
 
 ## Outcome
 
