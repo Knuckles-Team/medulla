@@ -6,6 +6,7 @@ Public provenance: spec-only change; no implementation lands with this spec.
 ## Delivery mapping
 
 Component: query and reasoning subsystem (epistemic layer + reasoner + served proof surfaces).
+Part: eg.query.prove — Proof justification
 
 - Depends-on: `MEDULLA-FEDERATED-QUERY` (R006 proof contract, R068 `WITH PROOF`, R001/R003 derivation-step budget, R608 reasoning-method recipe), `MEDULLA-DECISION-ENGINE` (R034 proposal-only retraction authority, R652.3 single-writer claim state, R652.10/R652.11 receipt validation and standing), `MEDULLA-TYPED-PACKS` (`ConnectorPack.Import`), `CONN-LEAN-MCP` (R001 `lean_check` and the receipt fields).
 - Extends: the epistemic layer (`crates/medulla-epistemic`: claims, evidence, truth-maintenance, justification) with one new justification source.
