@@ -116,6 +116,9 @@ The reference is a managed document intelligence product. It parses PDF, office,
 - Existing code: `crates/medulla-shacl/src/icv.rs:178` (`check_write_with_inferences`); the reasoner's `is_consistent_within` in `medulla_reasoner::tableau::abox`.
 - Existing code: `crates/medulla-ingestion-types/src/ingest_drain.rs:259` (`DrainState`); `crates/medulla-protocol-types/src/protocol/method/method_11.rs:1057` (`StartSourceDrain`), `:862` (`OntologySlice`).
 - Existing code: `crates/medulla-server-graph/src/dispatch/graph_pipeline/web_ingest.rs:514` (`enqueue_extraction`).
+- Existing code: `crates/medulla-ingestion-types/src/ingest_drain.rs:259` (`DrainState`); `crates/medulla-protocol-types/src/protocol/method/method_11.rs:1032` (`StartSourceDrain`), `:862` (`OntologySlice`).
+- Existing code: `crates/medulla-server-graph/src/dispatch/graph_pipeline/web_ingest.rs:514` (`enqueue_extraction`): one extraction job per chunk, `target` the chunk node id.
+- Existing code: `crates/medulla-h-ingest/src/web_ingest.rs:435` (`lower`) stores `text` on every chunk node; `crates/medulla-h-ingest-repository/src/source_ingestion/facts.rs:211` (`held_chunk`) reads it back.
 - Existing row: `MEDULLA-INGEST-WORKER-R700`, `R701`, `R002`, `R605`, `R913`; `MEDULLA-INCREMENTAL-VIEWS-R011`; `MEDULLA-TYPED-PACKS-R103`; `MEDULLA-SRC-AUTH-R004`.
 - Contract: `contracts/scion-ontology-extraction.md:1`, `contracts/arbora-document-intelligence-ops.md:1`.
 - Cross-repo row: `SCION-SOURCE-INGEST-R908`, `SCION-SOURCE-INGEST-R921`, `SCION-CONNECTOR-CONTROL-R936`, `ARBORA-OPS-R987`, `OVERSTORY-APPS-R055`, `SG-CONTENT-R006`.
@@ -125,6 +128,7 @@ The reference is a managed document intelligence product. It parses PDF, office,
 - A-1: the readers lacked EPUB, plain text and Markdown support when R700.11 and R700.12 were written. Status: resolved-by-fact `crates/medulla-document/src/readers/mod.rs:21`. Decision: R700.11 added `epub.rs` and R700.12 added `text.rs` to the reader registry.
 - A-2: a scanned PDF page yields no text fragment. Status: resolved-by-fact `crates/medulla-document/src/readers/pdf.rs:202`. Decision: the PDF reader lists an image-only page as one `VisualUnit` of kind `ImageOnlyPage` for the worker (R922).
 - A-3: the reasoner's consistency check fits a per-fact budget. Status: decided D-1. Decision: `ingest.admission_reasoning_steps` bounds it (default 200,000); a fact that exhausts it is rejected with its reason, never admitted unchecked.
+- A-5: the extraction worker needs a new served method to read its unit's text. Status: resolved-by-fact `crates/medulla-h-ingest/src/web_ingest.rs:435`: the chunk node already holds `text`, and served `GetNodeProperties` reads it. Decision: `MEDULLA-INGEST-WORKER-R921.10` names the existing read; the engine adds no method.
 - A-4: the portable format's key names match the reference product's export. Status: decided D-2. Decision: the codec's test vector is a captured real export; the SDK rows name the keys and the codec refuses unknown versions.
 
 ## Gap sweep
@@ -161,6 +165,7 @@ The reference is a managed document intelligence product. It parses PDF, office,
 ## Alternatives
 
 - Extend `chunk_text` with table rules. Rejected: it sees text only and cannot know a row boundary once fragments are joined.
+- A dedicated served method that answers a unit's atoms (`MEDULLA-INGEST-WORKER-R921.10`). Rejected: the chunk node already holds the text, and a second read of one node would duplicate `GetNodeProperties`.
 - Validate facts in the SDK worker. Rejected: the SDK holds no SHACL engine and no reasoner, and admission must not trust the worker.
 - Merge resolved entities by rewriting nodes. Rejected: it destroys the evidence and cannot be reverted.
 - Put the ontology codecs in the engine. Rejected: a second parser and a format translation in the fact store.
