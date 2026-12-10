@@ -569,6 +569,21 @@ fn info_key_column_usage_batch(
 fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>)> {
     vec![
         (
+            "pg_roles",
+            vec![
+                ("oid", DataType::Int32),
+                ("rolname", DataType::Utf8),
+                ("rolsuper", DataType::Boolean),
+                ("rolinherit", DataType::Boolean),
+                ("rolcreaterole", DataType::Boolean),
+                ("rolcreatedb", DataType::Boolean),
+                ("rolcanlogin", DataType::Boolean),
+                ("rolreplication", DataType::Boolean),
+                ("rolconnlimit", DataType::Int32),
+                ("rolbypassrls", DataType::Boolean),
+            ],
+        ),
+        (
             "pg_extension",
             vec![
                 ("tableoid", DataType::Int32),
@@ -1406,48 +1421,6 @@ fn pg_namespace_batch() -> Result<(SchemaRef, RecordBatch), String> {
 
 /// `pg_class`: one row per queryable relation. `relkind` is `'r'` for a table and `'v'`
 /// for a view; `relnamespace` points at the `public` schema OID.
-/// `pg_roles`: the one role the engine serves — `postgres`, OID 10, the superuser
-/// every catalog owner column (`relowner`, `nspowner`, `datdba`) already names. A dump
-/// client builds its role map from this relation and refuses an owner OID it cannot
-/// resolve (MEDULLA-DURABLE-KERNEL-R035.2); the engine holds no other role, so the
-/// relation carries exactly this one row. `rolpassword`/`rolvaliduntil` stay NULL: the
-/// engine stores no password hash in the catalog.
-fn pg_roles_batch() -> Result<(SchemaRef, RecordBatch), String> {
-    let schema = Arc::new(Schema::new(vec![
-        Field::new("oid", DataType::Int32, false),
-        Field::new("rolname", DataType::Utf8, false),
-        Field::new("rolsuper", DataType::Boolean, false),
-        Field::new("rolinherit", DataType::Boolean, false),
-        Field::new("rolcreaterole", DataType::Boolean, false),
-        Field::new("rolcreatedb", DataType::Boolean, false),
-        Field::new("rolcanlogin", DataType::Boolean, false),
-        Field::new("rolreplication", DataType::Boolean, false),
-        Field::new("rolbypassrls", DataType::Boolean, false),
-        Field::new("rolconnlimit", DataType::Int32, false),
-        Field::new("rolpassword", DataType::Utf8, true),
-        Field::new("rolvaliduntil", DataType::Utf8, true),
-    ]));
-    RecordBatch::try_new(
-        schema.clone(),
-        vec![
-            Arc::new(Int32Array::from(vec![10])),
-            Arc::new(StringArray::from(vec!["postgres"])),
-            Arc::new(BooleanArray::from(vec![true])),
-            Arc::new(BooleanArray::from(vec![true])),
-            Arc::new(BooleanArray::from(vec![true])),
-            Arc::new(BooleanArray::from(vec![true])),
-            Arc::new(BooleanArray::from(vec![true])),
-            Arc::new(BooleanArray::from(vec![true])),
-            Arc::new(BooleanArray::from(vec![true])),
-            Arc::new(Int32Array::from(vec![-1])),
-            Arc::new(StringArray::from(vec![None::<&str>])),
-            Arc::new(StringArray::from(vec![None::<&str>])),
-        ],
-    )
-    .map(|b| (schema, b))
-    .map_err(|e| format!("pg_roles batch: {e}"))
-}
-
 fn pg_class_batch(rels: &[CatalogRelation]) -> Result<(SchemaRef, RecordBatch), String> {
     let schema = Arc::new(Schema::new(vec![
         Field::new("oid", DataType::Int32, false),
@@ -1737,6 +1710,9 @@ fn pg_type_batch() -> Result<(SchemaRef, RecordBatch), String> {
             Arc::new(StringArray::from(vec!["p"; n])),
             Arc::new(StringArray::from(categories)),
             Arc::new(BooleanArray::from(vec![false; n])),
+            // typdelim: every built-in type delimits array elements with a comma.
+            Arc::new(StringArray::from(vec![Some(","); n])),
+            // typinput .. typsubscript: the engine names no I/O or subscript routine.
             Arc::new(StringArray::from(nulls.clone())),
             Arc::new(StringArray::from(nulls.clone())),
             Arc::new(StringArray::from(nulls.clone())),
@@ -2807,13 +2783,26 @@ fn with_tableoid(table: (SchemaRef, RecordBatch)) -> Result<(SchemaRef, RecordBa
         .map_err(|e| e.to_string())
 }
 
+/// Register a `pg_catalog` relation: a catalog table, so it carries the `tableoid` system
+/// column `pg_dump` selects. `information_schema` and `medulla_catalog` relations are views
+/// in Postgres and carry no system column, so they register through
+/// [`register_syscat_table`] unwidened.
+fn register_pg_catalog_table(
+    provider: &Arc<MemorySchemaProvider>,
+    name: &str,
+    table: (SchemaRef, RecordBatch),
+) -> Result<(), String> {
+    let table = with_tableoid(table).map_err(|e| format!("{name} tableoid: {e}"))?;
+    register_syscat_table(provider, name, table)
+}
+
 /// Register a `MemTable` (one `(schema, batch)`) under a synthetic schema provider.
 fn register_syscat_table(
     provider: &Arc<MemorySchemaProvider>,
     name: &str,
     table: (SchemaRef, RecordBatch),
 ) -> Result<(), String> {
-    let (schema, batch) = with_tableoid(table).map_err(|e| format!("{name} tableoid: {e}"))?;
+    let (schema, batch) = table;
     let mem = MemTable::try_new(schema, vec![vec![batch]])
         .map_err(|e| format!("{name} memtable: {e}"))?;
     provider
@@ -2868,37 +2857,36 @@ pub(crate) async fn register_system_catalogs(
 
     // pg_catalog.*
     let pg_schema = Arc::new(MemorySchemaProvider::new());
-    register_syscat_table(&pg_schema, "pg_namespace", pg_namespace_batch()?)?;
-    register_syscat_table(&pg_schema, "pg_roles", pg_roles_batch()?)?;
-    register_syscat_table(&pg_schema, "pg_class", pg_class_batch(&rels)?)?;
-    register_syscat_table(&pg_schema, "pg_attribute", pg_attribute_batch(&rels)?)?;
-    register_syscat_table(&pg_schema, "pg_type", pg_type_batch()?)?;
-    register_syscat_table(
+    register_pg_catalog_table(&pg_schema, "pg_namespace", pg_namespace_batch()?)?;
+    register_pg_catalog_table(&pg_schema, "pg_class", pg_class_batch(&rels)?)?;
+    register_pg_catalog_table(&pg_schema, "pg_attribute", pg_attribute_batch(&rels)?)?;
+    register_pg_catalog_table(&pg_schema, "pg_type", pg_type_batch()?)?;
+    register_pg_catalog_table(
         &pg_schema,
         "pg_index",
         pg_index_batch(&rels, secondary_indexes)?,
     )?;
-    register_syscat_table(
+    register_pg_catalog_table(
         &pg_schema,
         "pg_constraint",
         pg_constraint_batch(&rels, &constraints)?,
     )?;
     for (name, columns) in shaped_empty_pg_catalog() {
-        register_syscat_table(&pg_schema, name, empty_catalog_batch(name, &columns)?)?;
+        register_pg_catalog_table(&pg_schema, name, empty_catalog_batch(name, &columns)?)?;
     }
-    register_syscat_table(
+    register_pg_catalog_table(
         &pg_schema,
         "pg_stat_activity",
         pg_stat_activity_batch(sessions)?,
     )?;
-    register_syscat_table(
+    register_pg_catalog_table(
         &pg_schema,
         "pg_stat_database",
         pg_stat_database_batch(sessions)?,
     )?;
-    register_syscat_table(&pg_schema, "pg_proc", pg_proc_batch(functions)?)?;
-    register_syscat_table(&pg_schema, "pg_database", pg_database_batch()?)?;
-    register_syscat_table(&pg_schema, "pg_settings", pg_settings_batch()?)?;
+    register_pg_catalog_table(&pg_schema, "pg_proc", pg_proc_batch(functions)?)?;
+    register_pg_catalog_table(&pg_schema, "pg_database", pg_database_batch()?)?;
+    register_pg_catalog_table(&pg_schema, "pg_settings", pg_settings_batch()?)?;
     // `pg_catalog` is on every Postgres search path, so a client may name any of its relations
     // bare (`pg_dump` names `pg_extension` and `pg_namespace` so). A table of the same name in
     // `public` keeps its own meaning.
