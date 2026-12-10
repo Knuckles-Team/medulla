@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use medulla_catalog_source_types::dialect_conformance::ConformanceOutcome;
 use medulla_catalog_types::replay_conformance::compare_replay_to_snapshot;
-use medulla_protocol_types::debezium_bridge::{DebeziumChangeEvent, DebeziumOp};
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_debezium_bridge::debezium_bridge::{DebeziumChangeEvent, DebeziumOp};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 

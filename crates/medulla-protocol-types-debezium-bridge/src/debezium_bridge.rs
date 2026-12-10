@@ -1,13 +1,13 @@
 //! Typed model for a captured Debezium Kafka change-event envelope
 //! (MEDULLA-UNIFIED-DATA-PLANE-R021): the shape EG parses before converting it
-//! into a [`crate::change_envelope::ChangeEnvelope`]. This is the typed-model
+//! into a [`medulla_protocol_types::change_envelope::ChangeEnvelope`]. This is the typed-model
 //! slice (`.1`): the closed operation-code vocabulary, the envelope shape,
 //! and the refusal for an unrecognized operation code.
 //!
 //! `to_draft` (MEDULLA-UNIFIED-DATA-PLANE-R021.2) is the pure-function conversion
 //! slice: a captured [`DebeziumChangeEvent`] becomes a
-//! [`crate::change_envelope::ChangeEnvelopeDraft`] -- the caller-authored half
-//! of a [`crate::change_envelope::ChangeEnvelope`] (operations, content
+//! [`medulla_protocol_types::change_envelope::ChangeEnvelopeDraft`] -- the caller-authored half
+//! of a [`medulla_protocol_types::change_envelope::ChangeEnvelope`] (operations, content
 //! version, cursor, policy proof). It never mints the scope identity, OCC
 //! version expectation or admission envelope that only a live request
 //! boundary can mint (see `change_envelope::draft`'s module doc), so it needs
@@ -22,13 +22,15 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::change_envelope::{ChangeEnvelopeDraft, ChangeMutationDraft, CHANGE_ENVELOPE_VERSION};
+use medulla_protocol_types::change_envelope::{
+    ChangeEnvelopeDraft, ChangeMutationDraft, CHANGE_ENVELOPE_VERSION,
+};
 // MEDULLA-CONTRACT-R076.3 row 8: the leaf items moved down with the result
 // contract; the bridge stays and reaches them through the dependency edge.
-use crate::mutation_batch::MutationOperation;
-use crate::protocol::Method;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
+use medulla_protocol_types::mutation_batch::MutationOperation;
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::change_envelope::{
     ChangeCursor, ContentVersion, ContentVersionPosition, CursorPosition, MaterialOperation,
     PolicyRecord, PrivacyAttestation,
@@ -39,12 +41,16 @@ use medulla_protocol_types_result_contract::change_envelope::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DebeziumOp {
+    /// `c`: a row was created.
     #[serde(rename = "c")]
     Create,
+    /// `u`: a row was updated.
     #[serde(rename = "u")]
     Update,
+    /// `d`: a row was deleted.
     #[serde(rename = "d")]
     Delete,
+    /// `r`: a row was read by the initial snapshot.
     #[serde(rename = "r")]
     Read,
 }
@@ -79,11 +85,14 @@ impl std::error::Error for UnknownDebeziumOp {}
 /// place the event in its source's own change order.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DebeziumSource {
+    /// Source database name.
     pub db: String,
+    /// Source table name.
     pub table: String,
     /// Source-native ordering position (Postgres LSN, MySQL binlog
     /// position, …) as the source emits it, opaque to EG.
     pub position: String,
+    /// Source commit time, in epoch milliseconds.
     pub ts_ms: i64,
 }
 
@@ -92,15 +101,20 @@ pub struct DebeziumSource {
 /// interpret row contents, only the envelope's own shape.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DebeziumChangeEvent {
+    /// The operation the event records.
     pub op: DebeziumOp,
+    /// Where the event sits in its source's change order.
     pub source: DebeziumSource,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The row before the change, when the operation has one.
     pub before: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The row after the change, when the operation has one.
     pub after: Option<serde_json::Value>,
 }
 
 /// An event failed the shape rules a `ChangeEnvelope` conversion depends on.
+/// An event that lacks the row its operation requires.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InvalidDebeziumEvent {
     /// A create/update/read event carried no `after` row.
@@ -256,7 +270,7 @@ impl DebeziumChangeEvent {
                 sanitizer_version: "none".to_string(),
                 sanitized_payload_digest: row_digest,
             },
-            material_class: crate::change_envelope::MaterialClass::Attested,
+            material_class: medulla_protocol_types::change_envelope::MaterialClass::Attested,
         })
     }
 }

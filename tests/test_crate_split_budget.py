@@ -2468,3 +2468,28 @@ def test_medulla_identity_core_types_store_split_is_within_budget() -> None:
     layers = (REPO / "pyproject.toml").read_text()
     assert '"crates/medulla-identity-core-types-store"' in workspace
     assert '"medulla-identity-core-types-store",' in layers
+
+
+# spec: MEDULLA-CONTRACT-R077.3
+def test_medulla_protocol_types_debezium_bridge_split_is_within_budget() -> None:
+    """The Debezium change-event bridge moved to medulla-protocol-types-debezium-bridge.
+    ABOVE shape: the child depends on the origin (the change envelope it converts
+    into); the origin's dependency set excludes the child. Hard cutover."""
+    new = REPO / "crates" / "medulla-protocol-types-debezium-bridge"
+    origin = REPO / "crates" / "medulla-protocol-types"
+    assert 0 < _rust_lines("medulla-protocol-types-debezium-bridge") <= 14_500
+    new_manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-protocol-types" in new_manifest["dependencies"]
+    assert (
+        "medulla-protocol-types-debezium-bridge" not in origin_manifest["dependencies"]
+    )
+    assert (new / "src" / "debezium_bridge.rs").exists()
+    assert not (origin / "src" / "debezium_bridge.rs").exists()
+    assert "pub mod debezium_bridge;" not in (origin / "src" / "lib.rs").read_text()
+    for source in origin.rglob("*.rs"):
+        assert "protocol_types_debezium_bridge" not in source.read_text(), source
+    workspace = (REPO / "Cargo.toml").read_text()
+    layers = (REPO / "pyproject.toml").read_text()
+    assert '"crates/medulla-protocol-types-debezium-bridge"' in workspace
+    assert '"medulla-protocol-types-debezium-bridge",' in layers

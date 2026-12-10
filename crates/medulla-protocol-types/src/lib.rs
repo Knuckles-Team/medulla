@@ -13,11 +13,6 @@
 // aggregate, its validation, drafts and material class stay.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod change_envelope;
-// MEDULLA-UNIFIED-DATA-PLANE-R021.1 — typed Debezium Kafka change-event envelope
-// shape and its op-code/before-after refusal rules. Pure data; the Kafka
-// consumer and the real ChangeEnvelope conversion are later children.
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod debezium_bridge;
 // MEDULLA-CONTRACT-R076.3 row 8: error_registry, messaging_wire and
 // blob_contract moved to medulla-protocol-types-result-contract.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

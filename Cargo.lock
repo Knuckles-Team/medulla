@@ -5787,6 +5787,7 @@ dependencies = [
  "medulla-plan-uql",
  "medulla-program",
  "medulla-protocol-types",
+ "medulla-protocol-types-debezium-bridge",
  "medulla-protocol-types-result-contract",
  "medulla-pyengine",
  "medulla-quantum-core",
@@ -9356,6 +9357,21 @@ dependencies = [
  "sha2 0.10.9",
  "strum 0.28.0",
  "tracing",
+]
+
+[[package]]
+name = "medulla-protocol-types-debezium-bridge"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "medulla-mutation-types",
+ "medulla-protocol-types",
+ "medulla-protocol-types-result-contract",
+ "medulla-workspace-hack",
+ "rmp-serde",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
