@@ -33,6 +33,7 @@ medulla-ingestion-types = { path = "../medulla-ingestion-types" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-numeric = { path = "../medulla-numeric", optional = true }
+medulla-numeric-risk = { path = "../medulla-numeric-risk", optional = true }
 medulla-persistence = { path = "../medulla-persistence" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
@@ -56,7 +57,7 @@ tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sy
 [features]
 ann = ["medulla-graph-core/ann", "medulla-h-decide-base/ann", "medulla-h-decide-families/ann"]
 blob = ["redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob", "server", "medulla-h-decide-base/blob", "medulla-h-decide-families/blob"]
-decide = ["raft", "dep:medulla-numeric", "medulla-numeric/decision", "medulla-decision-stats/decision", "medulla-decision-stats-records/decision", "solve", "redb", "medulla-compute-assemble/decide", "medulla-epistemic/epistemic-causal", "medulla-persistence-records/decide", "medulla-persistence/decide", "medulla-server-api/decide", "medulla-server-ops/decide", "epistemic", "numeric", "owl", "owl-dl", "query", "rdf", "server", "shacl", "sparql", "statechart", "medulla-h-decide-base/decide", "medulla-h-decide-families/decide"]
+decide = ["raft", "dep:medulla-numeric", "dep:medulla-numeric-risk", "medulla-numeric/decision", "medulla-decision-stats/decision", "medulla-decision-stats-records/decision", "solve", "redb", "medulla-compute-assemble/decide", "medulla-epistemic/epistemic-causal", "medulla-persistence-records/decide", "medulla-persistence/decide", "medulla-server-api/decide", "medulla-server-ops/decide", "epistemic", "numeric", "owl", "owl-dl", "query", "rdf", "server", "shacl", "sparql", "statechart", "medulla-h-decide-base/decide", "medulla-h-decide-families/decide"]
 epistemic = ["query", "medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-server-api/epistemic", "medulla-server-ops/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic", "medulla-h-decide-base/epistemic", "medulla-h-decide-families/epistemic"]
 finance = ["medulla-compute-assemble/finance", "medulla-protocol-types/finance", "medulla-types/finance", "medulla-h-decide-base/finance", "medulla-h-decide-families/finance"]
 owl = ["dep:medulla-rdf", "medulla-rdf/owl", "medulla-persistence/owl", "medulla-protocol-types/owl", "medulla-server-api/owl", "medulla-server-ops/owl", "medulla-types/owl", "medulla-query-types/owl", "rdf", "server", "sparql", "medulla-h-decide-base/owl", "medulla-h-decide-families/owl"]
@@ -67,7 +68,7 @@ statechart = ["dep:medulla-epistemic", "dep:medulla-store", "medulla-protocol-ty
 security = ["redb", "dep:medulla-store", "medulla-store/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-ops/security", "medulla-types/security", "medulla-h-decide-base/security", "medulla-h-decide-families/security"]
 solve = ["medulla-compute-assemble/solve", "medulla-h-decide-base/solve", "medulla-h-decide-families/solve"]
 server = ["medulla-kernel/server", "medulla-persistence/server", "medulla-server-api/server", "medulla-h-decide-base/server", "medulla-h-decide-families/server"]
-numeric = ["dep:medulla-numeric", "medulla-kernel/numeric", "medulla-persistence/numeric", "medulla-server-api/numeric", "medulla-h-decide-base/numeric", "medulla-h-decide-families/numeric"]
+numeric = ["dep:medulla-numeric", "dep:medulla-numeric-risk", "medulla-kernel/numeric", "medulla-persistence/numeric", "medulla-server-api/numeric", "medulla-h-decide-base/numeric", "medulla-h-decide-families/numeric"]
 knowledge-batch = ["medulla-kernel/knowledge-batch", "medulla-persistence/knowledge-batch", "medulla-protocol-types/knowledge-batch", "medulla-server-api/knowledge-batch", "medulla-server-ops/knowledge-batch", "medulla-types/knowledge-batch", "query", "redb", "medulla-h-decide-base/knowledge-batch", "medulla-h-decide-families/knowledge-batch"]
 cost-opt = ["medulla-server-api/cost-opt", "query", "redb", "medulla-h-decide-base/cost-opt", "medulla-h-decide-families/cost-opt"]
 par-runtime = ["medulla-server-api/par-runtime", "query", "redb", "medulla-h-decide-base/par-runtime", "medulla-h-decide-families/par-runtime"]

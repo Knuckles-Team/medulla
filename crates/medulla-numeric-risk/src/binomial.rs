@@ -8,7 +8,7 @@
 
 use super::beta::{beta_quantile, regularized_incomplete_beta};
 use super::counts::Counts;
-use crate::detkernel::{validate, Level, StatResult};
+use medulla_numeric::detkernel::{validate, Level, StatResult};
 use std::ops::Deref;
 
 /// `successes` out of `trials`, with `1 <= trials` and `successes <= trials`.

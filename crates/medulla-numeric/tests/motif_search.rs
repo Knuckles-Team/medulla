@@ -2,10 +2,12 @@
 //! brute-force O(n²m) profile, planted motif and discord recovery, the anytime cut, and
 //! seed-independence of a complete profile.
 
-use super::distance::exclusion_zone;
-use super::mass::{mass, Shape};
-use super::matrix_profile::{discords, matrix_profile, motifs, MatrixProfile, ProfileOptions};
-use crate::detkernel::math;
+use medulla_numeric::detkernel::math;
+use medulla_numeric::series::distance::exclusion_zone;
+use medulla_numeric::series::mass::{mass, Shape};
+use medulla_numeric::series::matrix_profile::{
+    discords, matrix_profile, motifs, MatrixProfile, ProfileOptions,
+};
 
 /// Deterministic noise in `[-0.5, 0.5)`.
 fn noise(n: usize, seed: u64) -> Vec<f64> {
@@ -135,11 +137,11 @@ fn a_planted_motif_is_the_top_motif_and_query_match() {
     );
 
     let profile = mass(&pattern(m), &xs).unwrap();
-    let mut best = super::matrix_profile::select(
+    let mut best = medulla_numeric::series::matrix_profile::select(
         &profile,
         2,
         m,
-        super::matrix_profile::Extreme::Nearest,
+        medulla_numeric::series::matrix_profile::Extreme::Nearest,
         &|_| None,
     );
     best.sort_unstable();

@@ -1,7 +1,7 @@
 //! Minimum-sample gates (`n_min`). Below the gate a step makes no coverage or
 //! risk claim: it abstains or returns an explicitly uncalibrated advisory score.
 
-use crate::detkernel::{validate, Level, StatError, StatResult};
+use medulla_numeric::detkernel::{validate, Level, StatError, StatResult};
 use std::collections::BTreeMap;
 
 /// A minimum sample size, at least 1.

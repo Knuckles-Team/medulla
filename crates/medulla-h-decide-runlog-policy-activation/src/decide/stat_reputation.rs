@@ -40,7 +40,7 @@ use medulla_decision_types_decision_fixtures::{
 use medulla_h_decide_base::decide::stat_slate::evaluated_slates;
 use medulla_numeric::calibration::ProperScores;
 use medulla_numeric::detkernel::Level;
-use medulla_numeric::risk::{
+use medulla_numeric_risk::{
     learn_reputation, ConcentrationBounds, Estimate, Observation, Reputation, ReputationRules,
     SampleGate, SubjectReputation,
 };

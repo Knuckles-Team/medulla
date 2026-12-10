@@ -32,7 +32,7 @@ use super::quant::{item_rows, q32, unit_wire, value_of};
 use medulla_decision_stats_records::decision::admission::Regime;
 use medulla_numeric::detkernel::math;
 use medulla_numeric::{calibration::metrics::reliability, calibration::metrics::BinCount};
-use medulla_numeric::{risk::clopper_pearson, risk::BinomialCounts, risk::IntervalSide};
+use medulla_numeric_risk::{clopper_pearson, BinomialCounts, IntervalSide};
 use {
     medulla_decision_stats_records::decision::refusal::bounded,
     medulla_decision_stats_records::decision::refusal::RefusalResult,

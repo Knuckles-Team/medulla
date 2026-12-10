@@ -239,7 +239,5 @@ pub fn apply_nan(spec: Spec, xs: &[f64]) -> Result<Vec<f64>> {
         .collect())
 }
 
-#[cfg(all(test, feature = "motif"))]
-mod motif_tests;
 #[cfg(test)]
 mod tests;

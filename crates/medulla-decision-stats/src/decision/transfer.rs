@@ -8,9 +8,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_decision_types_decision_fixtures::decision::statistical::log::StoredEvaluation;
-use medulla_numeric::{
-    risk::pool_hierarchy, risk::BetaDistribution, risk::ConcentrationBounds, risk::GroupCounts,
-    risk::PoolTree,
+use medulla_numeric_risk::{
+    pool_hierarchy, BetaDistribution, ConcentrationBounds, GroupCounts, PoolTree,
 };
 use medulla_types::evidence_class::EvidenceClass;
 use medulla_types_contract::contract::BoundedVec;

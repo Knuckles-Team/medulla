@@ -6,8 +6,8 @@
 //! bisection on `[0, 1]` that stops only when the midpoint reaches an adjacent
 //! float, so its bits are a pure function of the inputs.
 
-use crate::detkernel::math;
-use crate::detkernel::{validate, Level, StatError, StatResult};
+use medulla_numeric::detkernel::math;
+use medulla_numeric::detkernel::{validate, Level, StatError, StatResult};
 
 const CONTINUED_FRACTION_ITERATIONS: u32 = 100_000;
 const CONTINUED_FRACTION_EPSILON: f64 = 1e-15;

@@ -16,8 +16,8 @@
 
 use super::binomial::{binomial_cdf, clopper_pearson, BinomialCounts, IntervalSide};
 use super::sample_gate::SampleGate;
-use crate::detkernel::reduce::order_descending;
-use crate::detkernel::{validate, Level, StatResult};
+use medulla_numeric::detkernel::reduce::order_descending;
+use medulla_numeric::detkernel::{validate, Level, StatResult};
 
 /// Risk target, confidence and minimum sample size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

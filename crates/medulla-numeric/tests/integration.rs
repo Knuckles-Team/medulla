@@ -9,6 +9,9 @@ mod cluster_memory;
 mod decision;
 #[path = "kernel_inventory.rs"]
 mod kernel_inventory;
+#[cfg(feature = "motif")]
+#[path = "motif_search.rs"]
+mod motif_search;
 #[path = "series_golden.rs"]
 mod series_golden;
 #[path = "stat_kernels.rs"]

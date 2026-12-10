@@ -9,11 +9,11 @@
 //!
 //! Each series' drift and volatility are the maximum-likelihood fit of
 //! arithmetic Brownian motion to its points (seconds on the time axis), and the
-//! law is `medulla_numeric::risk::barrier` — the one kernel every surface uses. A
+//! law is `medulla_numeric_risk::barrier` — the one kernel every surface uses. A
 //! series with fewer than three points is dropped (as `predict_linear` drops one
 //! with fewer than two); so is the metric name.
 
-use medulla_numeric::risk::barrier::{
+use medulla_numeric_risk::barrier::{
     first_passage_cdf, fit_drift_diffusion, time_to_barrier_quantile, Barrier, DriftDiffusion,
 };
 

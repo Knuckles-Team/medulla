@@ -1588,6 +1588,7 @@ components:
     owned_crates:
       - "medulla-numeric"
       - "medulla-numeric-business"
+      - "medulla-numeric-risk"
       - "medulla-ann"
     owned_source_roots:
       - "crates/medulla-numeric/src/cluster"

@@ -11,7 +11,7 @@
   },
   {
    "row": "MEDULLA-FEDERATED-QUERY-R034",
-   "module": "crates/medulla-numeric/src/series/motif_tests.rs"
+   "module": "crates/medulla-numeric/tests/motif_search.rs"
   },
   {
    "row": "MEDULLA-FEDERATED-QUERY-R035",

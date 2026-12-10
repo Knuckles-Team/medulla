@@ -53,7 +53,7 @@ use {
 
 use super::head_eval::top_index;
 use super::quant::{exact_wire, level, q32, unit_wire};
-use medulla_numeric::{risk::clopper_pearson, risk::BinomialCounts, risk::IntervalSide};
+use medulla_numeric_risk::{clopper_pearson, BinomialCounts, IntervalSide};
 use {
     medulla_decision_stats_records::decision::refusal::Refusal,
     medulla_decision_stats_records::decision::refusal::RefusalResult,

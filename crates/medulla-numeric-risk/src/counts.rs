@@ -11,7 +11,7 @@
 //! is `pub(super)`, so nothing outside `risk` can name or build one directly
 //! -- only reach its two accessors through `BinomialCounts`/`GroupCounts`.
 
-use crate::detkernel::{validate, StatResult};
+use medulla_numeric::detkernel::{validate, StatResult};
 
 /// `successes <= trials`; nothing else constrained here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

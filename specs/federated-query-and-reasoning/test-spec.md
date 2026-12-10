@@ -630,8 +630,8 @@ Each row below names the test that proves it as `path::name`. State `exists` mea
 | MEDULLA-FEDERATED-QUERY-R029 | `crates/medulla-plan-uql/src/uql/tests/scrubber.rs::the_temporal_scrubber_query_template_parses_under_the_current_grammar` | exists |
 | MEDULLA-FEDERATED-QUERY-R030 | `crates/medulla-plan-uql/src/tsdb_scan_tests.rs::tsscan_keeps_both_series_at_a_shared_timestamp` | exists |
 | MEDULLA-FEDERATED-QUERY-R031 | `crates/medulla-finance/src/attribution/tests.rs::exact_matches_brute_force_permutations` | exists |
-| MEDULLA-FEDERATED-QUERY-R033 | `crates/medulla-numeric/src/risk/barrier/tests.rs::closed_form_matches_bridge_corrected_monte_carlo` | exists |
-| MEDULLA-FEDERATED-QUERY-R034 | `crates/medulla-numeric/src/series/motif_tests.rs::the_matrix_profile_equals_brute_force` | exists |
+| MEDULLA-FEDERATED-QUERY-R033 | `crates/medulla-numeric-risk/src/barrier/tests.rs::closed_form_matches_bridge_corrected_monte_carlo` | exists |
+| MEDULLA-FEDERATED-QUERY-R034 | `crates/medulla-numeric/tests/motif_search.rs::the_matrix_profile_equals_brute_force` | exists |
 | MEDULLA-FEDERATED-QUERY-R035 | `crates/medulla-plan-uql/src/text_tests.rs::filtered_rank_text_equals_the_brute_force_restricted_ranking` | exists |
 | MEDULLA-FEDERATED-QUERY-R036 | `crates/medulla-server-store-tests/src/split_tests/restart_reopen_partial_materialization.rs::reads_refused_until_ready` | planned |
 | MEDULLA-FEDERATED-QUERY-R037 | `crates/medulla-numeric/src/series/streaming_tests.rs::a_flat_window_reports_exactly_zero_spread_after_any_history` | exists |

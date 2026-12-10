@@ -40,7 +40,6 @@ pub mod reductions;
 // evaluation. Always built: they add only the pinned pure-Rust `libm`.
 pub mod calibration;
 pub mod detkernel;
-pub mod risk;
 // Incremental series kernels (EH-522): the one implementation behind UQL `DERIVE`, the SQL
 // `eg_*` window functions, the coinciding PromQL functions and the finance signals.
 pub mod series;

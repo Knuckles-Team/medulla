@@ -78,6 +78,7 @@ medulla-query-types = { path = "../medulla-query-types", optional = true }
 # and the barrier / time-to-exhaustion law behind the PromQL functions (EH-527).
 # Always in the tree already (medulla-compute's `finance` links it); named directly here.
 medulla-numeric = { path = "../medulla-numeric" }
+medulla-numeric-risk = { path = "../medulla-numeric-risk" }
 # RF-RULING-004: `medulla-storage` is the sole physical owner of `series.redb`
 # (declared `OwnerLayout::TimeSeries`) and `medulla-transaction` the sole writer. Both
 # are gated behind the SAME `redb-store` feature redb itself is behind, so the

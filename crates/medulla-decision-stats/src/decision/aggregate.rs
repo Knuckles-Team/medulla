@@ -22,9 +22,8 @@ use medulla_types::evidence_class::EvidenceClass;
 use medulla_types_contract::contract::BoundedVec;
 
 use super::quant::q32;
-use medulla_numeric::{
-    risk::pool_hierarchy, risk::BetaDistribution, risk::ConcentrationBounds, risk::GroupCounts,
-    risk::PoolTree, risk::PooledNode,
+use medulla_numeric_risk::{
+    pool_hierarchy, BetaDistribution, ConcentrationBounds, GroupCounts, PoolTree, PooledNode,
 };
 use {
     medulla_decision_stats_records::decision::admission::fidelity_rank,

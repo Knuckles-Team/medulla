@@ -19,7 +19,7 @@ use super::pooling::{
     pool_hierarchy, BetaDistribution, ConcentrationBounds, GroupCounts, PoolTree, PooledNode,
 };
 use super::sample_gate::SampleGate;
-use crate::detkernel::{math, Level, StatResult};
+use medulla_numeric::detkernel::{math, Level, StatResult};
 
 /// One independent outcome of a subject.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -11,8 +11,8 @@
 
 use super::beta::beta_interval;
 use super::counts::Counts;
-use crate::detkernel::reduce::serial_sum;
-use crate::detkernel::{validate, Level, StatError, StatResult};
+use medulla_numeric::detkernel::reduce::serial_sum;
+use medulla_numeric::detkernel::{validate, Level, StatError, StatResult};
 use std::collections::BTreeMap;
 use std::ops::Deref;
 

@@ -3,6 +3,10 @@
 //! fixed-sequence testing), minimum-sample gates, beta–binomial pooling, learned,
 //! discounted reputations over pooled priors, and barrier-hit / time-to-exhaustion
 //! first-passage laws.
+//!
+//! Layer above medulla-numeric, which it split from: it uses the deterministic kernels
+//! (`detkernel`) and the normal CDF (`stats`) of medulla-numeric, and medulla-numeric names
+//! nothing here. Budget: 15,000 lines of Rust.
 
 pub mod barrier;
 pub mod beta;

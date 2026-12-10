@@ -32,9 +32,8 @@ use crate::{
 };
 use medulla_decision_stats_records::decision::refusal::RefusalResult;
 use medulla_numeric::detkernel::Propensity;
-use medulla_numeric::{
-    risk::pool_hierarchy, risk::BetaDistribution, risk::ConcentrationBounds, risk::GroupCounts,
-    risk::PoolTree,
+use medulla_numeric_risk::{
+    pool_hierarchy, BetaDistribution, ConcentrationBounds, GroupCounts, PoolTree,
 };
 
 /// Weight cap of clipped IPS.

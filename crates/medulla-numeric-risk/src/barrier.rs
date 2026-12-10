@@ -28,8 +28,8 @@
 use rand::{RngCore, SeedableRng};
 use rand_chacha::ChaCha20Rng;
 
-use crate::detkernel::{math, validate, StatError, StatResult};
-use crate::stats::{norm_cdf, norm_log_cdf};
+use medulla_numeric::detkernel::{math, validate, StatError, StatResult};
+use medulla_numeric::stats::{norm_cdf, norm_log_cdf};
 
 /// Bisection steps of the time-to-barrier quantile (well past f64 resolution).
 const QUANTILE_STEPS: u32 = 200;

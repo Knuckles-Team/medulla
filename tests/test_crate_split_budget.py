@@ -2831,3 +2831,43 @@ def test_core_lifecycle_and_exchange_split_is_within_budget() -> None:
             assert not (origin / "src" / module).exists(), module
         assert f'"crates/{crate}"' in (REPO / "Cargo.toml").read_text()
         assert f'"{crate}",' in (REPO / "pyproject.toml").read_text()
+
+
+# spec: MEDULLA-CONTRACT-R077.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_numeric_risk_split_is_within_budget() -> None:
+    """The risk-control kernels moved out of medulla-numeric into medulla-numeric-risk
+    (ABOVE: the child depends on the origin), and the motif-search oracle tests moved
+    from the library sources to the origin's integration tests. Both crates are within
+    budget; the origin names nothing of the child except as a dev-dependency; the
+    k-means cluster kernel and its test-profile override stay with the origin."""
+    origin = REPO / "crates" / "medulla-numeric"
+    new = REPO / "crates" / "medulla-numeric-risk"
+    for crate in ("medulla-numeric", "medulla-numeric-risk"):
+        lines = _rust_lines(crate)
+        assert 0 < lines <= 14_500, f"{crate} holds {lines} lines"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-numeric-risk" not in origin_manifest["dependencies"]
+    assert "medulla-numeric-risk" in origin_manifest["dev-dependencies"]
+    assert (
+        "medulla-numeric"
+        in tomllib.loads((new / "Cargo.toml").read_text())["dependencies"]
+    )
+    assert not (origin / "src" / "risk").exists()
+    assert "pub mod risk;" not in (origin / "src" / "lib.rs").read_text()
+    for rel in (
+        "lib.rs",
+        "barrier.rs",
+        "beta.rs",
+        "binomial.rs",
+        "pooling.rs",
+        "selective.rs",
+    ):
+        assert (new / "src" / rel).exists(), rel
+    assert (new / "clippy.toml").read_text() == (origin / "clippy.toml").read_text()
+    assert (origin / "src" / "cluster").is_dir()
+    assert "[profile.test.package.medulla-numeric]" in (REPO / "Cargo.toml").read_text()
+    assert not (origin / "src" / "series" / "motif_tests.rs").exists()
+    assert (origin / "tests" / "motif_search.rs").exists()
+    assert '"crates/medulla-numeric-risk"' in (REPO / "Cargo.toml").read_text()
+    assert '"medulla-numeric-risk",' in (REPO / "pyproject.toml").read_text()

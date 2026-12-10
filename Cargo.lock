@@ -5533,6 +5533,7 @@ dependencies = [
  "medulla-decision-types",
  "medulla-decision-types-decision-fixtures",
  "medulla-numeric",
+ "medulla-numeric-risk",
  "medulla-query-types",
  "medulla-source-types",
  "medulla-types",
@@ -5557,6 +5558,7 @@ dependencies = [
  "medulla-decision-types",
  "medulla-decision-types-decision-fixtures",
  "medulla-numeric",
+ "medulla-numeric-risk",
  "medulla-query-types",
  "medulla-types",
  "medulla-types-contract",
@@ -6175,6 +6177,7 @@ dependencies = [
  "hex",
  "medulla-decision-stats-records",
  "medulla-numeric",
+ "medulla-numeric-risk",
  "medulla-result-types",
  "medulla-stream",
  "medulla-workspace-hack",
@@ -7161,6 +7164,7 @@ dependencies = [
  "medulla-isolation",
  "medulla-kernel",
  "medulla-numeric",
+ "medulla-numeric-risk",
  "medulla-persistence",
  "medulla-persistence-records",
  "medulla-protocol-types",
@@ -9007,6 +9011,7 @@ dependencies = [
  "medulla-decision-types",
  "medulla-decision-types-decision-fixtures",
  "medulla-modality",
+ "medulla-numeric-risk",
  "medulla-protocol-types",
  "medulla-query-types",
  "medulla-types",
@@ -9036,6 +9041,16 @@ version = "0.1.0"
 dependencies = [
  "medulla-types-contract",
  "medulla-workspace-hack",
+]
+
+[[package]]
+name = "medulla-numeric-risk"
+version = "0.1.0"
+dependencies = [
+ "medulla-numeric",
+ "medulla-workspace-hack",
+ "rand 0.8.8",
+ "rand_chacha 0.3.1",
 ]
 
 [[package]]
@@ -12587,6 +12602,7 @@ dependencies = [
  "medulla-modality",
  "medulla-mutation-types",
  "medulla-numeric",
+ "medulla-numeric-risk",
  "medulla-protocol-types",
  "medulla-query-types",
  "medulla-result-types",
