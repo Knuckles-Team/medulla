@@ -1,13 +1,13 @@
 """MEDULLA-CONTRACT-R065: one dependency family, one TLS backend per surface,
 reasoned duplicates.
 
-`Cargo.lock` holds one version of each columnar-array crate, selects `ring` on every
-crypto surface except the native TCP TLS listener (whose backend is `aws-lc-rs`,
-confined to the rustls chain under MEDULLA-DURABLE-KERNEL-R860.7), keeps the vendored
-security patches as path packages, and holds every other multi-version package only
-when `scripts/cargo_lock_duplicates.toml` names it with the pinning dependents and a
-reason. The allow-list only shrinks: a stale entry fails, and an entry the merge base
-did not hold fails.
+`Cargo.lock` holds one version of each columnar-array crate, selects `aws-lc-rs` as
+the TLS and crypto backend of every surface (MEDULLA-DURABLE-KERNEL-R860.7, R860.8
+and R881) and keeps `ring` only where a dependency offers no other backend, keeps the
+vendored security patches as path packages, and holds every other multi-version
+package only when `scripts/cargo_lock_duplicates.toml` names it with the pinning
+dependents and a reason. The allow-list only shrinks: a stale entry fails, and an entry
+the merge base did not hold fails.
 """
 
 from __future__ import annotations
@@ -59,10 +59,23 @@ PATCHED = (
 # default `tls-native`), which only the default-off `medulla-tts-piper` crate reaches.
 OPENSSL_DEPENDENTS = {"rdkafka-sys", "native-tls", "openssl"}
 NATIVE_TLS_DEPENDENTS = {"ureq"}
-# The native TCP TLS listener's backend chain (MEDULLA-DURABLE-KERNEL-R860.7):
-# aws-lc-rs enters the lock only through the rustls stack that medulla-server's
-# server-tls feature selects.
-LISTENER_CHAIN = {"rustls", "rustls-webpki", "tokio-rustls"}
+# The surfaces whose backend is aws-lc-rs: the rustls stack of every listener and
+# outbound client, the PostgreSQL wire listener's SCRAM/TLS machinery, the object-store
+# request signing, and the generated test identities.
+AWS_LC_SURFACES = {
+    "rustls",
+    "rustls-webpki",
+    "tokio-rustls",
+    "pgwire",
+    "rcgen",
+    "object_store",
+}
+# The only packages that still reach ring, each with no aws-lc-rs option or an owner
+# that has not moved yet: parquet's `encryption` feature (iceberg's file reader) links
+# ring alone, and rustls/rustls-webpki keep their `ring` provider for the clients that
+# still select it (ureq's default `rustls` feature and the iceberg catalog's object
+# I/O, whose HTTP client takes no injected TLS configuration).
+RING_DEPENDENTS = {"parquet", "rustls", "rustls-webpki"}
 
 
 def _cargo_usable() -> bool:
@@ -165,17 +178,16 @@ def test_one_columnar_array_family() -> None:
 def test_one_tls_and_crypto_backend() -> None:
     packages = _lock_packages()
     versions = _versions(packages)
-    assert "ring" in versions, (
-        "ring is the one TLS and crypto backend of every surface but the"
-        " native TCP TLS listener"
+    # MEDULLA-DURABLE-KERNEL-R860.7, R860.8, R881: aws-lc-rs is the backend of
+    # every TLS and crypto surface, and ring is reached only from the reasoned set.
+    assert "aws-lc-rs" in versions, "aws-lc-rs is the TLS and crypto backend"
+    backend = _dependents(packages, "aws-lc-rs")
+    assert AWS_LC_SURFACES <= backend, (
+        f"surfaces off aws-lc-rs: {sorted(AWS_LC_SURFACES - backend)}"
     )
-    # MEDULLA-DURABLE-KERNEL-R860.7: the listener's backend is aws-lc-rs, and
-    # the lock keeps it confined to the rustls chain under medulla-server's
-    # server-tls feature.
-    assert "aws-lc-rs" in versions, "aws-lc-rs is the native TCP TLS listener backend"
-    listener = _dependents(packages, "aws-lc-rs")
-    assert listener <= LISTENER_CHAIN, (
-        f"aws-lc-rs dependents left the listener chain: {sorted(listener)}"
+    ring = _dependents(packages, "ring")
+    assert ring <= RING_DEPENDENTS, (
+        f"ring dependents outside the reasoned set: {sorted(ring - RING_DEPENDENTS)}"
     )
     sys_side = _dependents(packages, "aws-lc-sys")
     assert sys_side <= {"aws-lc-rs"}, f"aws-lc-sys dependents: {sorted(sys_side)}"
@@ -196,9 +208,7 @@ def test_one_tls_and_crypto_backend() -> None:
         assert proc.returncode != 0 and "did not match" in proc.stderr, (
             f"openssl-sys is in the {features} closure:\n{proc.stdout[:800]}"
         )
-    # The listener backend reaches the full closure through medulla-server's
-    # server-tls; the lock-level confinement above carries the "only the
-    # listener" weight.
+    # The backend reaches the full closure through the listeners and clients.
     proc = subprocess.run(
         [
             "cargo",
@@ -216,8 +226,8 @@ def test_one_tls_and_crypto_backend() -> None:
         text=True,
     )
     assert proc.returncode == 0, (
-        "aws-lc-sys must reach the full closure through medulla-server's "
-        f"server-tls:\n{proc.stderr[:800]}"
+        "aws-lc-sys must reach the full closure as the TLS and crypto backend:"
+        f"\n{proc.stderr[:800]}"
     )
 
 

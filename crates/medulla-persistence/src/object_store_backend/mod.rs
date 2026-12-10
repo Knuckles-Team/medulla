@@ -66,8 +66,12 @@ pub fn archive_from_setting(
     let spec: StorageBackendSpec = serde_json::from_str(raw).map_err(|error| {
         format!("OBJECT_STORE_CLIENT_INVALID: {ARCHIVE_BACKEND_ENV} is not a backend spec: {error}")
     })?;
-    let (store, root) = resolve_object_store_client_with(&spec, lookup)
-        .map_err(|refusal| format!("{}: {refusal:?}", refusal.wire_code()))?;
+    let (store, root) = resolve_object_store_client_with(
+        &spec,
+        lookup,
+        medulla_server_api::knob_config::tls_operator_ca_file(),
+    )
+    .map_err(|refusal| format!("{}: {refusal:?}", refusal.wire_code()))?;
     Ok(Some(medulla_storage::object::archive::ObjectArchive::new(
         store, root,
     )))
@@ -104,8 +108,12 @@ pub fn open_from_setting(
     if matches!(spec, StorageBackendSpec::Local) {
         return Ok(None);
     }
-    let (store, root) = resolve_object_store_client_with(&spec, lookup)
-        .map_err(|refusal| format!("{}: {refusal:?}", refusal.wire_code()))?;
+    let (store, root) = resolve_object_store_client_with(
+        &spec,
+        lookup,
+        medulla_server_api::knob_config::tls_operator_ca_file(),
+    )
+    .map_err(|refusal| format!("{}: {refusal:?}", refusal.wire_code()))?;
     ObjectStoreBackend::open(&spec, store, root)
         .map(Some)
         .map_err(|refusal| format!("{}: {refusal:?}", refusal.wire_code()))

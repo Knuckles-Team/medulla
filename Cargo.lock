@@ -640,6 +640,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "048006790404103c488e6c5616b3e7e702a71292aadda08e8f7698a9e0d2eb53"
 dependencies = [
  "aws-lc-sys",
+ "untrusted 0.7.1",
  "zeroize",
 ]
 
@@ -5498,6 +5499,7 @@ dependencies = [
  "arrow",
  "async-trait",
  "aws-credential-types",
+ "aws-lc-rs",
  "aws-sigv4",
  "bytes",
  "chacha20poly1305",
@@ -5682,7 +5684,6 @@ dependencies = [
  "rcgen",
  "redb",
  "reqwest 0.13.5",
- "ring",
  "rmp-serde",
  "rustix 1.1.6",
  "rustls",
@@ -5798,6 +5799,7 @@ dependencies = [
  "futures-util",
  "hex",
  "hmac 0.12.1",
+ "humantime",
  "medulla-catalog-source-types",
  "medulla-exec",
  "medulla-identity-core-types",
@@ -5808,17 +5810,23 @@ dependencies = [
  "medulla-types",
  "medulla-uql",
  "medulla-workspace-hack",
+ "object_store 0.14.2",
  "parking_lot",
+ "rcgen",
+ "reqwest 0.13.5",
  "rmp-serde",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "sqlparser",
  "sqlx",
+ "tempfile",
  "tokio",
  "tracing",
  "ureq",
  "url",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -7564,6 +7572,7 @@ dependencies = [
  "medulla-decision-outcome-types",
  "medulla-decision-program-types",
  "medulla-direct-state",
+ "medulla-federation",
  "medulla-graph-core",
  "medulla-identity-types",
  "medulla-isolation",
@@ -7618,6 +7627,7 @@ dependencies = [
  "hex",
  "medulla-core",
  "medulla-direct-state",
+ "medulla-federation",
  "medulla-graph-core",
  "medulla-kernel",
  "medulla-persistence",
@@ -10266,6 +10276,7 @@ dependencies = [
  "parking_lot",
  "pgwire",
  "rand 0.8.8",
+ "rcgen",
  "rmp-serde",
  "rustix 1.1.6",
  "serde",
@@ -11055,6 +11066,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1796bc93603f78c5760a69f2d58badc9618d22adade0a95385bb2adbae4eb94"
 dependencies = [
  "async-trait",
+ "aws-lc-rs",
  "base64 0.23.1",
  "bytes",
  "chrono",
@@ -11814,6 +11826,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "458e52c23e4afe5f0667263ffdd15207bcc5b8499cc0fab56967c9f7aa9d509a"
 dependencies = [
  "async-trait",
+ "aws-lc-rs",
  "base64 0.23.1",
  "bytes",
  "derive-new",
@@ -11824,7 +11837,6 @@ dependencies = [
  "pg_interval",
  "postgres-types",
  "rand 0.10.3",
- "ring",
  "rustls-pki-types",
  "ryu",
  "serde_json",
@@ -12927,8 +12939,8 @@ version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "75e669e5202259b5314d1ea5397316ad400819437857b90861765f24c4cf80a2"
 dependencies = [
+ "aws-lc-rs",
  "pem",
- "ring",
  "rustls-pki-types",
  "time",
  "yasna",
@@ -13235,7 +13247,7 @@ dependencies = [
  "cfg-if",
  "getrandom 0.2.17",
  "libc",
- "untrusted",
+ "untrusted 0.9.0",
  "windows-sys 0.52.0",
 ]
 
@@ -13466,7 +13478,7 @@ dependencies = [
  "aws-lc-rs",
  "ring",
  "rustls-pki-types",
- "untrusted",
+ "untrusted 0.9.0",
 ]
 
 [[package]]
@@ -15571,6 +15583,12 @@ name = "unsafe-libyaml"
 version = "0.2.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861"
+
+[[package]]
+name = "untrusted"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a156c684c91ea7d62626509bce3cb4e1d9ed5c4d978f7b4352658f96a4c26b4a"
 
 [[package]]
 name = "untrusted"

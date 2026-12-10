@@ -113,12 +113,18 @@ where
 /// `Once` here gives both the durable-wire fixtures and lifecycle fixtures the same
 /// GOC-70-safe environment discipline without making a caller-specific state helper.
 #[cfg(feature = "redb")]
-/// Installs the process-wide rustls crypto provider the `reqwest` test client needs (the
-/// workspace builds it with `rustls-no-provider`, so no provider is bundled). Another installer
-/// winning the race is fine: any installed provider serves.
+/// The `reqwest` test client on the engine's explicit outbound TLS configuration
+/// (MEDULLA-DURABLE-KERNEL-R881.1): the workspace builds reqwest with
+/// `rustls-no-provider`, and the configuration names its aws-lc-rs provider itself, so
+/// no process-wide provider is installed.
 #[allow(dead_code)]
-pub fn install_tls_provider_once() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+pub fn tls_http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .tls_backend_preconfigured(
+            medulla_federation::outbound_tls::client_config(&[]).expect("outbound TLS config"),
+        )
+        .build()
+        .expect("test HTTP client")
 }
 
 pub fn provision_encryption_key_once(encryption_key: &str) {

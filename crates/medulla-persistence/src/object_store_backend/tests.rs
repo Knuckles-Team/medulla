@@ -505,7 +505,7 @@ fn client_resolves_secret_refs_from_the_lookup() {
         spec: &StorageBackendSpec,
         table: &BTreeMap<String, String>,
     ) -> Result<String, crate::object_store_backend::ObjectStoreOpenRefusal> {
-        resolve_object_store_client_with(spec, &|name| table.get(name).cloned())
+        resolve_object_store_client_with(spec, &|name| table.get(name).cloned(), None)
             .map(|(_client, root)| root)
     }
 
@@ -549,6 +549,53 @@ fn client_resolves_secret_refs_from_the_lookup() {
     )
     .unwrap_err();
     assert_eq!(err.wire_code(), "OBJECT_STORE_SECRET_UNRESOLVED");
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R881.3
+// The served object-store client builds on the explicit TLS configuration with no process-wide
+// crypto provider installed, and an operator CA file that holds no certificate refuses the build
+// with the named outbound TLS error before any request.
+#[test]
+fn the_object_store_client_builds_without_a_process_default_provider() {
+    use crate::object_store_backend::resolve_object_store_client_with;
+    use medulla_storage::SecretRef;
+    use std::collections::BTreeMap;
+
+    let spec = StorageBackendSpec::ObjectStore {
+        endpoint: Some(SecretRef("R881_ENDPOINT".to_string())),
+        bucket: Some(SecretRef("R881_BUCKET".to_string())),
+        root: Some(SecretRef("R881_ROOT".to_string())),
+        durability: Some(DurabilityClass::ObjectStoreConditionalPut),
+        layout_digest: None,
+    };
+    let table = BTreeMap::from([
+        (
+            "R881_ENDPOINT".to_string(),
+            "https://s3.example.invalid".to_string(),
+        ),
+        ("R881_BUCKET".to_string(), "bucket-a".to_string()),
+        ("R881_ROOT".to_string(), "root-a".to_string()),
+    ]);
+    assert!(rustls::crypto::CryptoProvider::get_default().is_none());
+    resolve_object_store_client_with(&spec, &|name| table.get(name).cloned(), None)
+        .expect("the client builds over the explicit TLS configuration");
+    assert!(
+        rustls::crypto::CryptoProvider::get_default().is_none(),
+        "building the client installs no process default provider"
+    );
+
+    let dir = tempfile::tempdir().expect("fixture dir");
+    let bad_ca = dir.path().join("operator-ca.pem");
+    std::fs::write(&bad_ca, b"not a certificate\n").expect("write fixture");
+    let Err(refusal) = resolve_object_store_client_with(
+        &spec,
+        &|name| table.get(name).cloned(),
+        Some(bad_ca.as_path()),
+    ) else {
+        panic!("a CA file without a certificate refuses");
+    };
+    assert_eq!(refusal.wire_code(), "OBJECT_STORE_CLIENT_INVALID");
+    assert!(format!("{refusal:?}").contains("OUTBOUND_TLS_CA_INVALID"));
 }
 
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002

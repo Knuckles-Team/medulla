@@ -94,22 +94,21 @@ async fn spawn_s3() -> String {
 // spec: MEDULLA-DURABLE-KERNEL-R860.4
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn put_get_list_delete() {
-    test_support::install_tls_provider_once();
     let base = spawn_s3().await;
     let client = SignedClient {
         base: base.clone(),
-        http: reqwest::Client::new(),
+        http: test_support::tls_http_client(),
     };
 
     // Unsigned and presigned requests never reach the store.
-    let unsigned = reqwest::Client::new()
+    let unsigned = test_support::tls_http_client()
         .get(format!("{base}/roundtrip/a.txt"))
         .send()
         .await
         .expect("unsigned request");
     assert_eq!(unsigned.status().as_u16(), 403);
     assert!(String::from_utf8_lossy(&unsigned.bytes().await.unwrap()).contains("AccessDenied"));
-    let presigned = reqwest::Client::new()
+    let presigned = test_support::tls_http_client()
         .get(format!(
             "{base}/roundtrip/a.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential={ACCESS_KEY}%2F20260101%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=00"
         ))

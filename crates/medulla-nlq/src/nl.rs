@@ -479,6 +479,9 @@ pub struct UreqNlPlanner {
     /// TLS: path to an additional PEM CA bundle trusted for THIS endpoint (added on top
     /// of the standard webpki roots).
     tls_ca_path: Option<String>,
+    /// TLS: the operator CA file every outbound client trusts (`tls.operator_ca_file`),
+    /// added on top of the standard webpki roots (MEDULLA-DURABLE-KERNEL-R881.4).
+    operator_ca_path: Option<std::path::PathBuf>,
     /// Optional OAuth2 client-credentials token source. When set, a minted+cached bearer
     /// is used instead of the static ``api_key`` (CONCEPT:MEDULLA-KG.query.nl-oauth-token-exchange).
     oauth2: Option<OAuth2ClientCredentials>,
@@ -516,6 +519,7 @@ impl UreqNlPlanner {
             extra_body: Self::default_extra_body(),
             headers: Vec::new(),
             tls_ca_path: None,
+            operator_ca_path: None,
             oauth2: None,
             token_cache: std::sync::Mutex::new(None),
         }
@@ -530,6 +534,12 @@ impl UreqNlPlanner {
     /// Per-endpoint TLS: trust an extra PEM CA bundle on top of the webpki roots (fluent).
     pub fn with_tls_ca_path(mut self, ca_path: Option<String>) -> Self {
         self.tls_ca_path = ca_path;
+        self
+    }
+
+    /// Trust the operator CA file on top of the webpki roots and the endpoint CA (fluent).
+    pub fn with_operator_ca_file(mut self, ca_path: Option<std::path::PathBuf>) -> Self {
+        self.operator_ca_path = ca_path;
         self
     }
 
@@ -600,49 +610,49 @@ impl UreqNlPlanner {
         self
     }
 
-    /// Build the bounded, timeout-guarded `ureq` agent, applying per-endpoint TLS
-    /// (custom CA) when configured. With neither TLS override set the agent
-    /// uses ureq's default rustls verification and patched root certificates.
+    /// Build the bounded, timeout-guarded `ureq` agent on the explicit TLS
+    /// configuration of [`Self::tls_config`].
     fn build_agent(&self) -> Result<ureq::Agent, String> {
-        let mut builder = ureq::Agent::config_builder()
+        let builder = ureq::Agent::config_builder()
             .proxy(None)
             .max_redirects(5)
             .timeout_connect(Some(self.connect_timeout))
             .timeout_recv_response(Some(self.read_timeout))
-            .timeout_recv_body(Some(self.read_timeout));
-        if self.tls_ca_path.is_some() {
-            builder = builder.tls_config(self.tls_config()?);
-        }
+            .timeout_recv_body(Some(self.read_timeout))
+            .tls_config(self.tls_config()?);
         Ok(builder.build().new_agent())
     }
 
-    /// Build a verified TLS configuration for the per-endpoint TLS policy. Uses the SAME `ring`
-    /// crypto provider ureq already links (no aws-lc / no C toolchain — the Pi-tier
-    /// pure-Rust contract). Certificate and hostname verification are mandatory; the
-    /// configured PEM CA bundle augments the standard webpki roots.
+    /// Build the verified TLS configuration of the endpoint client
+    /// (MEDULLA-DURABLE-KERNEL-R881.4). The crypto provider is the explicit aws-lc-rs
+    /// provider of the shared outbound configuration, so no process-wide default is
+    /// consulted. Certificate and hostname verification are mandatory; the endpoint
+    /// CA bundle and the operator CA file augment the standard webpki roots, and an
+    /// unreadable or invalid one refuses with its named outbound TLS error.
     fn tls_config(&self) -> Result<ureq::tls::TlsConfig, String> {
-        let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
-        let mut roots = rustls::RootCertStore::empty();
+        use medulla_federation::outbound_tls;
+
         let mut certs: Vec<ureq::tls::Certificate<'static>> =
             webpki_root_certs::TLS_SERVER_ROOT_CERTS
                 .iter()
                 .map(|cert| ureq::tls::Certificate::from_der(cert.as_ref()).to_owned())
                 .collect();
-        if let Some(path) = &self.tls_ca_path {
-            use rustls::pki_types::{pem::PemObject, CertificateDer};
-
-            let pem = std::fs::read(path)
-                .map_err(|_| "nl-query: TLS CA bundle unavailable".to_string())?;
-            for cert in CertificateDer::pem_slice_iter(&pem) {
-                let cert = cert.map_err(|_| "nl-query: TLS CA bundle invalid".to_string())?;
-                roots
-                    .add(cert.clone())
-                    .map_err(|_| "nl-query: TLS CA bundle invalid".to_string())?;
-                certs.push(ureq::tls::Certificate::from_der(cert.as_ref()).to_owned());
-            }
-        }
+        let ca_files: Vec<&std::path::Path> = self
+            .tls_ca_path
+            .iter()
+            .map(std::path::Path::new)
+            .chain(self.operator_ca_path.as_deref())
+            .collect();
+        let extra = outbound_tls::operator_ca_certificates(&ca_files)
+            .map_err(|error| format!("nl-query: {error}"))?;
+        certs.extend(
+            extra
+                .iter()
+                .map(|cert| ureq::tls::Certificate::from_der(cert.as_ref()).to_owned()),
+        );
         Ok(ureq::tls::TlsConfig::builder()
-            .unversioned_rustls_crypto_provider(provider)
+            .provider(ureq::tls::TlsProvider::Rustls)
+            .unversioned_rustls_crypto_provider(outbound_tls::provider())
             .root_certs(ureq::tls::RootCerts::new_with_certs(&certs))
             .build())
     }
@@ -1134,6 +1144,33 @@ mod tests {
     #[test]
     fn default_tls_builds_agent() {
         assert!(planner().build_agent().is_ok());
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R881.4
+    /// The endpoint client names the aws-lc-rs provider itself, hybrid group first, so it
+    /// builds with no process-wide provider installed; a bad operator CA file refuses.
+    #[test]
+    fn the_endpoint_client_builds_without_a_process_default_provider() {
+        assert!(rustls::crypto::CryptoProvider::get_default().is_none());
+        let tls = planner().tls_config().expect("explicit TLS configuration");
+        let provider = tls
+            .unversioned_rustls_crypto_provider()
+            .as_ref()
+            .expect("the client names its provider");
+        assert_eq!(
+            provider.kx_groups.first().map(|group| group.name()),
+            Some(rustls::NamedGroup::X25519MLKEM768)
+        );
+        assert!(planner().build_agent().is_ok());
+        assert!(
+            rustls::crypto::CryptoProvider::get_default().is_none(),
+            "building the client installs no process default provider"
+        );
+        let missing = std::path::PathBuf::from("/nonexistent/operator-ca.pem");
+        let Err(refusal) = planner().with_operator_ca_file(Some(missing)).tls_config() else {
+            panic!("an unreadable operator CA file refuses");
+        };
+        assert!(refusal.contains("OUTBOUND_TLS_CA_UNREADABLE"), "{refusal}");
     }
 }
 

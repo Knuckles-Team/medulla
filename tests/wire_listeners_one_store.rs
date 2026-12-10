@@ -547,8 +547,7 @@ mod one_store {
         )
         .expect("signable request");
         let (instructions, _) = sign(signable, &params).expect("sign").into_parts();
-        test_support::install_tls_provider_once();
-        let mut request = reqwest::Client::new().request(
+        let mut request = test_support::tls_http_client().request(
             reqwest::Method::from_bytes(method.as_bytes()).expect("method"),
             url.as_str(),
         );

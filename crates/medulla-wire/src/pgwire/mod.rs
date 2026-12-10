@@ -424,14 +424,22 @@ fn build_tls_material_blocking(config: &PgWireTlsConfig) -> std::io::Result<PgWi
     let (certificate_pem, certs) = load_tls_certificates(Path::new(&config.cert_path))?;
     let key = load_tls_private_key(Path::new(&config.key_path))?;
 
-    let _ = pgwire::tokio::tokio_rustls::rustls::crypto::ring::default_provider().install_default();
-    let builder = pgwire::tokio::tokio_rustls::rustls::ServerConfig::builder();
+    // MEDULLA-DURABLE-KERNEL-R860.8: the listener names its aws-lc-rs provider (hybrid
+    // X25519MLKEM768 key exchange first) instead of relying on a process-wide default.
+    let provider =
+        Arc::new(pgwire::tokio::tokio_rustls::rustls::crypto::aws_lc_rs::default_provider());
+    let builder =
+        pgwire::tokio::tokio_rustls::rustls::ServerConfig::builder_with_provider(provider.clone())
+            .with_safe_default_protocol_versions()
+            .map_err(|_| Error::new(ErrorKind::InvalidInput, "pgwire TLS identity invalid"))?;
     let server_config = if let Some(client_ca_path) = &config.client_ca_path {
         let roots = load_tls_client_roots(Path::new(client_ca_path))?;
-        let verifier = pgwire::tokio::tokio_rustls::rustls::server::WebPkiClientVerifier::builder(
-            Arc::new(roots),
-        )
-        .build()
+        let verifier =
+            pgwire::tokio::tokio_rustls::rustls::server::WebPkiClientVerifier::builder_with_provider(
+                Arc::new(roots),
+                provider,
+            )
+            .build()
         .map_err(|_| Error::new(ErrorKind::InvalidInput, "pgwire TLS client CA invalid"))?;
         builder
             .with_client_cert_verifier(verifier)
@@ -2377,6 +2385,50 @@ mod tls_policy_tests {
             Err(error) => assert_eq!(error.to_string(), "test TLS failure"),
         }
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R860.8
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn tls_material_builds_on_aws_lc_rs_without_a_process_default_provider() {
+        use pgwire::tokio::tokio_rustls::rustls::crypto::CryptoProvider;
+        use std::os::unix::fs::PermissionsExt;
+
+        let key = rcgen::KeyPair::generate().expect("fixture key");
+        let certificate = rcgen::CertificateParams::new(vec!["localhost".to_string()])
+            .expect("fixture params")
+            .self_signed(&key)
+            .expect("fixture certificate");
+        let directory = tempfile::tempdir().expect("temporary TLS directory");
+        let write = |name: &str, pem: String| {
+            let path = directory.path().join(name);
+            std::fs::write(&path, pem).expect("write PEM");
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+                .expect("restrict PEM");
+            path
+        };
+        let config = PgWireTlsConfig {
+            cert_path: write("server.pem", certificate.pem())
+                .to_string_lossy()
+                .into_owned(),
+            key_path: write("server.key", key.serialize_pem())
+                .to_string_lossy()
+                .into_owned(),
+            client_ca_path: None,
+        };
+        assert!(CryptoProvider::get_default().is_none());
+        build_tls_material(config)
+            .await
+            .expect("the TLS identity builds on the named aws-lc-rs provider");
+        assert!(
+            CryptoProvider::get_default().is_none(),
+            "building the TLS identity installs no process default provider"
+        );
+        let provider = pgwire::tokio::tokio_rustls::rustls::crypto::aws_lc_rs::default_provider();
+        assert_eq!(
+            provider.kx_groups.first().map(|group| group.name()),
+            Some(pgwire::tokio::tokio_rustls::rustls::NamedGroup::X25519MLKEM768)
+        );
     }
 
     #[tokio::test(flavor = "current_thread")]

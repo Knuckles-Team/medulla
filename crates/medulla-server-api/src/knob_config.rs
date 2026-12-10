@@ -1210,6 +1210,7 @@ pub fn load_knobs(
         if !ROOT_LIST_KEYS.contains(&name)
             && !USAGE_TEXT_KEYS.contains(&name)
             && name != DEFAULT_INGEST_GRAPH_KEY
+            && name != TLS_OPERATOR_CA_FILE_KEY
             && !KNOB_TABLE.iter().any(|spec| spec.name == name)
         {
             return Err(refusal(
@@ -1375,6 +1376,53 @@ pub fn usage_text(key: &str) -> Option<&'static str> {
     usage_text_slot(key)
         .and_then(OnceLock::get)
         .map(String::as_str)
+}
+
+/// The path-valued key naming the operator CA file every outbound TLS client trusts
+/// beside the bundled web PKI roots (MEDULLA-DURABLE-KERNEL-R881.2). There is no
+/// default: unset means the bundled roots alone.
+pub const TLS_OPERATOR_CA_FILE_KEY: &str = "tls.operator_ca_file";
+
+static TLS_OPERATOR_CA_FILE: OnceLock<std::path::PathBuf> = OnceLock::new();
+
+/// Read `tls.operator_ca_file`: the last `--knob`, else `MEDULLA_TLS_OPERATOR_CA_FILE`,
+/// else `None`. A relative path, or one over 4096 bytes or holding a control character,
+/// refuses startup with `KNOB_INVALID`. The file itself is read when a client is built.
+pub fn load_tls_operator_ca_file(
+    args: &[String],
+    env: impl Fn(&str) -> Option<String>,
+) -> Result<Option<std::path::PathBuf>, KnobRefusal> {
+    let from_cli = args.iter().rev().find_map(|arg| {
+        let (name, value) = arg.split_once('=')?;
+        (name.trim() == TLS_OPERATOR_CA_FILE_KEY).then(|| value.trim().to_string())
+    });
+    let Some(raw) = from_cli.or_else(|| env(&root_list_env_name(TLS_OPERATOR_CA_FILE_KEY))) else {
+        return Ok(None);
+    };
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    let path = std::path::PathBuf::from(raw);
+    if raw.len() > 4096 || raw.chars().any(char::is_control) || !path.is_absolute() {
+        return Err(refusal(
+            ServerErrorCode::KnobInvalid,
+            TLS_OPERATOR_CA_FILE_KEY,
+            "value must be an absolute path of at most 4096 bytes with no control character"
+                .to_string(),
+        ));
+    }
+    Ok(Some(path))
+}
+
+/// Hand the startup-loaded operator CA file to the outbound clients; the first install wins.
+pub fn install_tls_operator_ca_file(path: std::path::PathBuf) {
+    let _ = TLS_OPERATOR_CA_FILE.set(path);
+}
+
+/// The configured operator CA file, or `None` while it is unset.
+pub fn tls_operator_ca_file() -> Option<&'static std::path::Path> {
+    TLS_OPERATOR_CA_FILE.get().map(std::path::PathBuf::as_path)
 }
 
 /// Every list-valued path key, read beside the scalar table.
@@ -2078,5 +2126,35 @@ mod entity_link_knob_tests {
         let refusal = load_knobs(&args, none).unwrap_err();
         assert_eq!(refusal.code, ServerErrorCode::KnobInvalid);
         assert_eq!(refusal.knob, "entity_link.auto_link_min");
+    }
+}
+
+#[cfg(test)]
+mod tls_operator_ca_knob_tests {
+    use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R881.2
+    #[test]
+    fn the_operator_ca_knob_reads_cli_then_env_and_refuses_a_relative_path() {
+        let none = |_: &str| None;
+        assert_eq!(load_tls_operator_ca_file(&[], none), Ok(None));
+        let env = |name: &str| {
+            (name == "MEDULLA_TLS_OPERATOR_CA_FILE").then(|| "/etc/operator/env-ca.pem".to_string())
+        };
+        assert_eq!(
+            load_tls_operator_ca_file(&[], env),
+            Ok(Some(std::path::PathBuf::from("/etc/operator/env-ca.pem")))
+        );
+        let args = vec!["tls.operator_ca_file=/etc/operator/cli-ca.pem".to_string()];
+        assert_eq!(
+            load_tls_operator_ca_file(&args, env),
+            Ok(Some(std::path::PathBuf::from("/etc/operator/cli-ca.pem")))
+        );
+        let relative = vec!["tls.operator_ca_file=operator-ca.pem".to_string()];
+        let refusal = load_tls_operator_ca_file(&relative, none).unwrap_err();
+        assert_eq!(refusal.code, ServerErrorCode::KnobInvalid);
+        assert_eq!(refusal.knob, TLS_OPERATOR_CA_FILE_KEY);
+        // The scalar loader accepts the key beside the table rather than refusing it.
+        assert!(load_knobs(&args, none).is_ok());
     }
 }

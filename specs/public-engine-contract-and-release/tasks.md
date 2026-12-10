@@ -138,7 +138,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T124 [US1] MEDULLA-CONTRACT-R064 No workspace manifest names a date-time crate: `medulla-h-ingest` moves to `jiff`, the root drops `chrono`, the four ignores name their transitive dependents
 - [ ] T132 [US5] MEDULLA-CONTRACT-R065 One version of each dependency family, one TLS and crypto backend (rollup).
 - [ ] T133 [US5] MEDULLA-CONTRACT-R065.1 One columnar-array family.
-- [ ] T134 [US5] MEDULLA-CONTRACT-R065.2 One TLS and crypto backend: ring.
+- [ ] T134 [US5] MEDULLA-CONTRACT-R065.2 One TLS and crypto backend: aws-lc-rs on every surface that offers it.
 - [ ] T135 [US5] MEDULLA-CONTRACT-R065.3 Every remaining multi-version package is unavoidable and carries a reason.
 - [ ] T136 [US5] MEDULLA-CONTRACT-R065.4 A gate fails on any duplicate outside the allow-list, and the allow-list only shrinks.
 - [ ] T137 [US5] MEDULLA-CONTRACT-R065.5 The vendored security patches survive unification.

@@ -283,7 +283,7 @@ tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sy
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
-rcgen = { version = "0.13", default-features = false, features = ["pem", "ring"] }
+rcgen = { version = "0.13", default-features = false, features = ["pem", "aws_lc_rs"] }
 tempfile = "3"
 wat = "1"
 

@@ -213,6 +213,10 @@ fn build_planner(
     let planner = UreqNlPlanner::new(settings.endpoint, model, api_key)
         .with_headers(settings.headers)
         .with_tls_ca_path(settings.tls_ca_path)
+        .with_operator_ca_file(
+            medulla_server_api::knob_config::tls_operator_ca_file()
+                .map(std::path::Path::to_path_buf),
+        )
         .with_oauth2(oauth2);
     if let Some(e) = settings.request_error {
         return Err(e);

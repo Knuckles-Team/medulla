@@ -6,12 +6,15 @@
 //! secret. The endpoint, bucket and root resolve first, the endpoint scheme is
 //! checked, and only then is the client built, so every refusal happens before
 //! any request to the store. The client is the same `object_store` S3 builder
-//! the blob store uses; no second client type exists.
+//! the blob store uses; no second client type exists. Its HTTP stack runs on the
+//! explicit outbound TLS configuration with the operator CA file, if one is
+//! configured (MEDULLA-DURABLE-KERNEL-R881.3).
 
+use std::path::Path;
 use std::sync::Arc;
 
 use medulla_storage::{SecretRef, StorageBackendSpec};
-use object_store::aws::{AmazonS3Builder, S3ConditionalPut};
+use object_store::aws::S3ConditionalPut;
 use object_store::ObjectStore;
 
 use super::ObjectStoreOpenRefusal;
@@ -69,13 +72,19 @@ fn is_loopback_host(host: &str) -> bool {
 pub fn resolve_object_store_client(
     spec: &StorageBackendSpec,
 ) -> Result<(Arc<dyn ObjectStore>, String), ObjectStoreOpenRefusal> {
-    resolve_object_store_client_with(spec, &process_env_secret)
+    resolve_object_store_client_with(
+        spec,
+        &process_env_secret,
+        medulla_server_api::knob_config::tls_operator_ca_file(),
+    )
 }
 
-/// [`resolve_object_store_client`] with the secret references resolved through `lookup`.
+/// [`resolve_object_store_client`] with the secret references resolved through `lookup`
+/// and the TLS client trusting `operator_ca` beside the bundled roots.
 pub fn resolve_object_store_client_with(
     spec: &StorageBackendSpec,
     lookup: SecretLookup<'_>,
+    operator_ca: Option<&Path>,
 ) -> Result<(Arc<dyn ObjectStore>, String), ObjectStoreOpenRefusal> {
     let StorageBackendSpec::ObjectStore {
         endpoint,
@@ -105,11 +114,10 @@ pub fn resolve_object_store_client_with(
             })
         }
     };
-    // The S3 client's HTTP stack is built without a bundled crypto provider, so the process
-    // must have one before the first client is built (the ring provider the server's TLS uses).
-    // Another installer winning the race is fine: any installed provider serves.
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let client = AmazonS3Builder::from_env()
+    let client = medulla_federation::outbound_tls::s3_builder_from_env(operator_ca)
+        .map_err(|error| ObjectStoreOpenRefusal::ClientBuild {
+            reason: error.to_string(),
+        })?
         .with_endpoint(endpoint)
         .with_bucket_name(bucket)
         .with_virtual_hosted_style_request(false)

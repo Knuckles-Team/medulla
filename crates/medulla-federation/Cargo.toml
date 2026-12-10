@@ -31,6 +31,16 @@ sha2 = "0.10"
 tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
 tracing = "0.1"
 ureq = { version = "3.4.2", optional = true }
+# The explicit outbound TLS configuration (feature `outbound-tls`,
+# MEDULLA-DURABLE-KERNEL-R881.1): the aws-lc-rs provider with the post-quantum
+# hybrid key exchange first, and the bundled web PKI roots. The object-store
+# connector (feature `outbound-tls-object-store`, R881.3) hands that configuration
+# to the object store's HTTP client.
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std", "tls12", "logging"], optional = true }
+webpki-roots = { version = "1.0.10", optional = true }
+object_store = { workspace = true, optional = true, features = ["reqwest"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"], optional = true }
+humantime = { version = "2.4", optional = true }
 
 sqlx = { version = "0.9", default-features = false, features = [
     "runtime-tokio",
@@ -53,8 +63,12 @@ oidc = ["dep:ureq"]
 federation = ["medulla-exec/federation", "medulla-uql/federation", "medulla-types/federation", "medulla-query-types/federation", "medulla-protocol-types/federation", "dep:ureq", "server"]
 test-support = ["medulla-exec/test-support", "medulla-protocol-types/test-support", "medulla-types/test-support", "medulla-query-types/test-support"]
 federation-sql = ["federation", "dep:sqlx", "dep:futures-util", "dep:sqlparser", "dep:url", "server"]
+outbound-tls = ["dep:rustls", "dep:webpki-roots"]
+outbound-tls-object-store = ["outbound-tls", "dep:object_store", "dep:reqwest", "dep:humantime"]
 text = ["medulla-exec/text", "medulla-types/text", "medulla-query-types/text", "medulla-uql/text"]
 [dev-dependencies]
+rcgen = { version = "0.13", default-features = false, features = ["pem", "aws_lc_rs"] }
+tempfile = "3"
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }

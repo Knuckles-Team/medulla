@@ -24,10 +24,11 @@ medulla-rdf = { path = "../medulla-rdf", optional = true }
 medulla-sql-lang = { path = "../medulla-sql-lang", optional = true }
 medulla-uql = { path = "../medulla-uql" }
 rmp-serde = "1.3"
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"
-ureq = { version = "3.4.2", optional = true }
+# The endpoint client names its crypto provider through the shared outbound TLS
+# configuration (MEDULLA-DURABLE-KERNEL-R881.4), so ureq bundles none.
+ureq = { version = "3.4.2", optional = true, default-features = false, features = ["rustls-no-provider", "gzip"] }
 webpki-root-certs = { version = "1.0.10", optional = true }
 base64 = { version = "0.23", optional = true }
 medulla-graph-core = { path = "../medulla-graph-core" }
@@ -35,7 +36,7 @@ medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
-nl-query = ["medulla-exec/query", "dep:medulla-rdf", "medulla-rdf/sparql", "dep:medulla-sql-lang", "medulla-sql-lang/sql", "dep:ureq", "dep:rustls", "dep:webpki-root-certs", "dep:base64"]
+nl-query = ["medulla-exec/query", "dep:medulla-rdf", "medulla-rdf/sparql", "dep:medulla-sql-lang", "medulla-sql-lang/sql", "dep:ureq", "medulla-federation/outbound-tls", "dep:webpki-root-certs", "dep:base64"]
 epistemic = ["medulla-exec/epistemic", "medulla-uql/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic"]
 federation = ["medulla-exec/federation", "medulla-uql/federation", "medulla-federation/federation", "medulla-types/federation", "medulla-query-types/federation"]
 geo = ["medulla-exec/geo", "medulla-uql/geo", "medulla-types/geo", "medulla-query-types/geo"]
@@ -47,6 +48,8 @@ text = ["medulla-exec/text", "medulla-uql/text", "medulla-federation/text", "med
 timeseries = ["medulla-exec/timeseries", "medulla-uql/timeseries", "medulla-types/timeseries", "medulla-query-types/timeseries"]
 wasm-udf = ["medulla-exec/wasm-udf", "medulla-uql/wasm-udf", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf"]
 [dev-dependencies]
+# Asserts that building the endpoint client installs no process-wide crypto provider.
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std"] }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types", features = ["test-support"] }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support"] }

@@ -15,9 +15,13 @@
 //! Configuration (read at open): `MEDULLA_BLOB_S3_BUCKET` (required),
 //! `MEDULLA_BLOB_S3_PREFIX` (default `cas/chunks`). Endpoint/credentials
 //! come from the standard AWS env (`AWS_ENDPOINT`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`,
-//! `AWS_SECRET_ACCESS_KEY`) — set `AWS_ENDPOINT` to a MinIO URL for MinIO.
+//! `AWS_SECRET_ACCESS_KEY`) — set `AWS_ENDPOINT` to a MinIO URL for MinIO. The
+//! client's HTTP stack runs on the explicit outbound TLS configuration, trusting the
+//! operator CA file (`tls.operator_ca_file`) when one is configured
+//! (MEDULLA-DURABLE-KERNEL-R881.3).
 
-use object_store::aws::AmazonS3Builder;
+use std::path::Path;
+
 use object_store::path::Path as ObjPath;
 use object_store::{ObjectStore, ObjectStoreExt};
 use tokio::runtime::Runtime;
@@ -42,6 +46,21 @@ pub struct S3ChunkStore {
     rt: Runtime,
 }
 
+/// The chunk store's S3 client for `bucket`, built from the standard AWS environment on
+/// the explicit outbound TLS configuration that trusts `operator_ca` beside the bundled
+/// roots. A bad operator CA file refuses with its named outbound TLS error.
+pub fn s3_chunk_client(
+    bucket: String,
+    operator_ca: Option<&Path>,
+) -> Result<Box<dyn ObjectStore>, String> {
+    let store = medulla_federation::outbound_tls::s3_builder_from_env(operator_ca)
+        .map_err(|error| error.to_string())?
+        .with_bucket_name(bucket)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(Box::new(store))
+}
+
 impl S3ChunkStore {
     /// Open the object-store CAS. `persist_dir` holds the redb sidecar (manifests +
     /// refcounts); the chunk bytes go to the configured bucket.
@@ -50,20 +69,16 @@ impl S3ChunkStore {
             .map_err(|_| "MEDULLA_BLOB_S3_BUCKET is required for the blob-s3 backend")?;
         let prefix =
             std::env::var("MEDULLA_BLOB_S3_PREFIX").unwrap_or_else(|_| "cas/chunks".into());
-        // The object-store HTTP client is built without a bundled crypto provider, so the process
-        // must have one before the first client is built (the ring provider the server's TLS
-        // uses). Another installer winning the race is fine: any installed provider serves.
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let store = AmazonS3Builder::from_env()
-            .with_bucket_name(bucket)
-            .build()
-            .map_err(|e| e.to_string())?;
+        let store = s3_chunk_client(
+            bucket,
+            medulla_server_api::knob_config::tls_operator_ca_file(),
+        )?;
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .map_err(|e| e.to_string())?;
         Ok(Self {
-            store: Box::new(store),
+            store,
             prefix,
             sidecar: RedbChunkStore::open_external_chunk_sidecar(persist_dir)?,
             rt,
@@ -266,5 +281,25 @@ impl ChunkStore for S3ChunkStore {
     ) -> Result<ReconcileStats, String> {
         self.sidecar
             .reconcile_holders_batch(request, batch, committed_at_ms)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // spec: MEDULLA-DURABLE-KERNEL-R881.3
+    #[test]
+    fn the_chunk_client_builds_without_a_process_default_provider() {
+        assert!(rustls::crypto::CryptoProvider::get_default().is_none());
+        super::s3_chunk_client("chunks".to_string(), None)
+            .expect("the chunk client builds over the explicit TLS configuration");
+        assert!(
+            rustls::crypto::CryptoProvider::get_default().is_none(),
+            "building the chunk client installs no process default provider"
+        );
+        let missing = std::path::Path::new("/nonexistent/operator-ca.pem");
+        let Err(refusal) = super::s3_chunk_client("chunks".to_string(), Some(missing)) else {
+            panic!("an unreadable operator CA file refuses");
+        };
+        assert!(refusal.contains("OUTBOUND_TLS_CA_UNREADABLE"), "{refusal}");
     }
 }

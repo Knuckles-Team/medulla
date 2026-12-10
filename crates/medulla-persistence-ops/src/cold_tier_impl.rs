@@ -89,7 +89,6 @@ impl ColdTier for RedbColdTier {
 #[cfg(feature = "cold-tier-s3")]
 mod s3 {
     use super::ColdTier;
-    use object_store::aws::AmazonS3Builder;
     use object_store::path::Path as ObjPath;
     use object_store::{ObjectStore, ObjectStoreExt};
     use tokio::runtime::Runtime;
@@ -118,10 +117,15 @@ mod s3 {
                 .map_err(|_| "MEDULLA_BLOB_S3_BUCKET is required for the cold-tier-s3 backend")?;
             let prefix =
                 std::env::var("MEDULLA_COLD_S3_PREFIX").unwrap_or_else(|_| "cold/graphs".into());
-            let store = AmazonS3Builder::from_env()
-                .with_bucket_name(bucket)
-                .build()
-                .map_err(|e| e.to_string())?;
+            // MEDULLA-DURABLE-KERNEL-R881.3: the client runs on the explicit outbound TLS
+            // configuration with the operator CA file.
+            let store = medulla_federation::outbound_tls::s3_builder_from_env(
+                medulla_server_api::knob_config::tls_operator_ca_file(),
+            )
+            .map_err(|error| error.to_string())?
+            .with_bucket_name(bucket)
+            .build()
+            .map_err(|e| e.to_string())?;
             let rt = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()

@@ -94,7 +94,7 @@ members = ["tools/xtask", "crates/medulla-workspace-hack", "crates/medulla-types
 redb = "~4.1"
 # The object_store SDK, shared with the root package's `blob-s3` backend. Only
 # feature-gated members link it; the default build pulls no object-store SDK.
-object_store = { version = "0.14.2", default-features = false, features = ["aws-base", "ring"] }
+object_store = { version = "0.14.2", default-features = false, features = ["aws-base", "aws-lc-rs"] }
 serde_json = "1.0"
 
 [package]
@@ -535,7 +535,7 @@ text = ["medulla-server/text", "medulla-wire/text", "medulla-h-admin/text", "med
 # EXTERNAL source (a REMOTE medulla-engine engine over the same transport, OR a generic
 # HTTP/JSON API) as a RowSet and composes it with the local graph/vector/SQL ops in ONE
 # plan. Pulls medulla-plan's `federation` (the `ForeignSource` trait + the rustls HTTP client
-# `ureq` + hmac/sha2/hex), which IMPLIES `query`. The rustls/ring TLS stack is included
+# `ureq` + hmac/sha2/hex), which IMPLIES `query`. The rustls TLS stack is included
 # in the one main build.
 federation = ["medulla-server/federation", "medulla-h-graph/federation", "medulla-h-graph-gateway/federation", "medulla-wire/federation", "medulla-wire-core/federation", "medulla-h-admin/federation", "medulla-h-admin-schema/federation", "medulla-h-txn/federation", "medulla-h-query/federation", "medulla-h-query-read/federation", "medulla-h-decide/federation", "medulla-h-decide-base/federation", "medulla-h-jobs/federation", "medulla-raft/federation", "medulla-server-api/federation", "medulla-server-auth/federation", "medulla-server-ops/federation", "dep:medulla-plan", "medulla-plan/federation", "medulla-types/federation", "medulla-query-types/federation", "query", "server", "medulla-protocol-types/federation", "medulla-nlq/federation", "medulla-federation/federation", "medulla-uql/federation", "medulla-exec/federation", "medulla-h-mining/federation", "medulla-h-sparql/federation", "medulla-server-served-tests/federation", "medulla-served-test-harness/federation", "medulla-server-served-handler-tests/federation", "medulla-server-router/federation", "medulla-server-graph/federation"]
 # External relational-SQL federation (CONCEPT:KG-2.239): the THIRD `ForeignSource` kind
@@ -1694,11 +1694,12 @@ tokio = { version = "1.53", features = [
     "signal",
     "macros"], optional = true }
 rustls = { version = "0.23", default-features = false, features = [
-    "ring",
+    "aws-lc-rs",
+    "prefer-post-quantum",
     "std",
     "tls12",
     "logging"], optional = true }
-tokio-rustls = { version = "0.26", default-features = false, features = ["logging", "tls12", "ring"], optional = true }
+tokio-rustls = { version = "0.26", default-features = false, features = ["logging", "tls12", "aws-lc-rs"], optional = true }
 clap = { version = "4.6", features = ["derive", "env"], optional = true }
 tracing-subscriber = { version = "0.3", optional = true }
 # `dyn PersistenceBackend` needs object-safe async methods (CONCEPT:KG-2.177);
@@ -1731,7 +1732,7 @@ medulla-sqlite-format = { path = "crates/medulla-sqlite-format", optional = true
 # (RUSTSEC-2026-0194/0195) — the fix an earlier `git` pin to the upstream Apache
 # revision existed to obtain before 0.14.1 was published. Per the crates.io-only
 # dependency edict (AGENTS.md), do not move this back to a `git = `/`rev = ` source.
-object_store = { version = "0.14.2", optional = true, features = ["aws-base", "ring"] }
+object_store = { version = "0.14.2", optional = true, features = ["aws-base", "aws-lc-rs"] }
 # rosbridge-WebSocket client for the CONCEPT:MEDULLA-325 ROS2 bridge. No-TLS pure-Rust build
 # (ws:// to a local rosbridge_server); `connect`+`handshake` only — links NO native-tls/
 # openssl. This dependency is selected only by the `full-extras` source-build layer.
@@ -1766,12 +1767,12 @@ cyclonedds = { version = "1.8.0", optional = true, default-features = false, fea
 # is the line that carries `transfer_leader`, so we pin the alpha exactly.
 openraft = { version = "=0.10.0-alpha.26", features = ["serde"], optional = true }
 # Postgres wire-protocol shim (feature `pgwire`, CONCEPT:KG-2.189). `server-api`
-# is the server-side handler set; `_ring` selects the ring crypto backend for the
-# SCRAM/TLS machinery (we pass tls=None, but the feature must pick a backend to
-# build). default-features off keeps the client API + extra type codecs out.
+# is the server-side handler set; `_aws-lc-rs` selects the aws-lc-rs crypto backend
+# for the SCRAM/TLS machinery (MEDULLA-DURABLE-KERNEL-R860.8). default-features off
+# keeps the client API + extra type codecs out.
 pgwire = { version = "0.43", optional = true, default-features = false, features = [
     "server-api",
-    "_ring"] }
+    "_aws-lc-rs"] }
 # Race-safe TLS material opens for pgwire. `rustix` supplies typed
 # O_NOFOLLOW|O_NONBLOCK flags on Unix; `windows-sys` supplies the typed reparse
 # attribute/flag constants used by the corresponding Windows handle open.
@@ -1927,7 +1928,7 @@ medulla-decision-types = { path = "crates/medulla-decision-types", features = ["
 medulla-decision-memory = { path = "crates/medulla-decision-memory" }
 medulla-catalog-source-types = { path = "crates/medulla-catalog-source-types", features = ["test-support"] }
 medulla-catalog-types = { path = "crates/medulla-catalog-types", features = ["test-support"] }
-medulla-federation = { path = "crates/medulla-federation", features = ["test-support"] }
+medulla-federation = { path = "crates/medulla-federation", features = ["test-support", "outbound-tls"] }
 medulla-agent-types = { path = "crates/medulla-agent-types", features = ["test-support"] }
 medulla-result-types = { path = "crates/medulla-result-types" }
 medulla-index-types = { path = "crates/medulla-index-types" }
@@ -1950,13 +1951,13 @@ tokio-postgres = "0.7"
 # mTLS wire-login proof (MEDULLA-ENGINE-PARITY-R007.3): a generated CA, server leaf and
 # client leaf at test time (no committed key material); the client TLS adapter is
 # ported in-tree under tests/. Tests only; never linked into the engine.
-rcgen = { version = "0.13", default-features = false, features = ["pem", "ring"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rcgen = { version = "0.13", default-features = false, features = ["pem", "aws_lc_rs"] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std", "tls12"] }
 # The ported mTLS client adapter reads the peer certificate to pick the SCRAM
-# channel-binding digest (x509-cert parses, ring hashes) -- the same crates the
+# channel-binding digest (x509-cert parses, aws-lc-rs hashes) -- the same crates the
 # pgwire server side uses, so both sides of the proof share one representation.
 x509-cert = "0.3"
-ring = "0.17"
+aws-lc-rs = "1.19"
 # S3 round-trip test client (MEDULLA-DURABLE-KERNEL-R860.4): Authorization-header SigV4
 # signing over the in-tree reqwest; the full AWS SDK is not added.
 aws-sigv4 = { version = "1", default-features = false, features = ["sign-http", "http1"] }

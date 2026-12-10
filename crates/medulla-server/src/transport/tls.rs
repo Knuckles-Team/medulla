@@ -112,8 +112,8 @@ fn load_client_verifier(
 /// X25519MLKEM768 hybrid under the build's `prefer-post-quantum` feature.
 /// A peer that advertises the hybrid group negotiates it; a peer that does
 /// not negotiates the classical group that follows (X25519). The listener
-/// never depends on a process-wide default provider, which other listeners
-/// of the binary set to ring (MEDULLA-DURABLE-KERNEL-R860.7).
+/// never depends on a process-wide default provider
+/// (MEDULLA-DURABLE-KERNEL-R860.7).
 #[cfg(feature = "server-tls")]
 pub(super) fn tls_provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(rustls::crypto::aws_lc_rs::default_provider())

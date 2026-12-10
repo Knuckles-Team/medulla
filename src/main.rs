@@ -377,6 +377,17 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(2);
         }
     }
+    // MEDULLA-DURABLE-KERNEL-R881.2: the operator CA file every outbound TLS client trusts.
+    match medulla_server_api::knob_config::load_tls_operator_ca_file(&args.knob, |name| {
+        std::env::var(name).ok()
+    }) {
+        Ok(Some(path)) => medulla_server_api::knob_config::install_tls_operator_ca_file(path),
+        Ok(None) => {}
+        Err(refusal) => {
+            eprintln!("error: {refusal}");
+            std::process::exit(2);
+        }
+    }
     // MEDULLA-UNIFIED-DATA-PLANE-R020.2.2: warehouse and lake sources are read by the engine
     // reader, which re-checks a DuckDB path against the resolved allowlist at read time.
     #[cfg(feature = "federation")]

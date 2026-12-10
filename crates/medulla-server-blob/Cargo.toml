@@ -47,15 +47,14 @@ medulla-shacl = { path = "../medulla-shacl", optional = true }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-federation = { path = "../medulla-federation" }
 
-object_store = { version = "0.14.2", optional = true, features = ["aws-base", "ring"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
+object_store = { workspace = true, optional = true }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
 alignment = ["blob", "dep:medulla-modality", "dep:medulla-alignment", "medulla-server-api/alignment"]
 blob = ["redb", "medulla-server-api/blob", "medulla-protocol-types/blob", "medulla-types/blob"]
-blob-s3 = ["blob", "medulla-server-api/blob-s3", "dep:object_store", "dep:rustls"]
+blob-s3 = ["blob", "medulla-server-api/blob-s3", "dep:object_store", "medulla-federation/outbound-tls-object-store"]
 kv = ["redb", "medulla-server-api/kv", "medulla-kernel/kv", "medulla-kernel/security", "medulla-protocol-types/kv", "medulla-types/kv"]
 nl-query = ["dep:medulla-plan", "medulla-server-api/nl-query", "medulla-plan?/nl-query", "redb"]
 rdf-xml = ["dep:medulla-rdf", "medulla-server-api/rdf-xml", "medulla-rdf?/rdf-xml"]
@@ -71,6 +70,8 @@ name = "integration"
 path = "tests/integration.rs"
 
 [dev-dependencies]
+# Asserts that building the S3 chunk client installs no process-wide crypto provider.
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-store = { path = "../medulla-store", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }

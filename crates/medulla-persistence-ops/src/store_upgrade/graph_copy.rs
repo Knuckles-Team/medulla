@@ -334,10 +334,15 @@ pub struct GraphCopyOptions {
 fn object_store_at(to: &str) -> Result<Arc<dyn ObjectStore>, String> {
     if let Some(rest) = to.strip_prefix("s3://") {
         let (bucket, prefix) = rest.split_once('/').unwrap_or((rest, ""));
-        let s3 = object_store::aws::AmazonS3Builder::from_env()
-            .with_bucket_name(bucket)
-            .build()
-            .map_err(|error| format!("GRAPH_COPY_DESTINATION_UNAVAILABLE: {error}"))?;
+        // MEDULLA-DURABLE-KERNEL-R881.3: the client runs on the explicit outbound TLS
+        // configuration with the operator CA file.
+        let s3 = medulla_federation::outbound_tls::s3_builder_from_env(
+            medulla_server_api::knob_config::tls_operator_ca_file(),
+        )
+        .map_err(|error| format!("GRAPH_COPY_DESTINATION_UNAVAILABLE: {error}"))?
+        .with_bucket_name(bucket)
+        .build()
+        .map_err(|error| format!("GRAPH_COPY_DESTINATION_UNAVAILABLE: {error}"))?;
         return Ok(Arc::new(object_store::prefix::PrefixStore::new(
             s3,
             prefix.trim_matches('/'),

@@ -2443,7 +2443,7 @@ mod mtls_client {
     use std::sync::Arc;
     use std::task::{Context, Poll};
 
-    use ring::digest;
+    use aws_lc_rs::digest;
     use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
     use tokio_postgres::tls::{ChannelBinding, MakeTlsConnect, TlsConnect};
     use x509_cert::der::asn1::ObjectIdentifier;
@@ -2665,7 +2665,7 @@ fn mtls_fixture() -> MtlsFixture {
 
     let mut roots = rustls::RootCertStore::empty();
     roots.add(ca.der().clone()).expect("trust the test CA");
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .expect("protocol versions")

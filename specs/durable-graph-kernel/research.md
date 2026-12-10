@@ -456,3 +456,27 @@ residency, backend outcome, durable cold reads and the restart read.
 - Measurement (release build, `crates/medulla-shacl/benches/sparql_constraint_latency.rs`, build host, 2026-12-07): a machine description of about ten thousand triples (211,080 bytes of Turtle) validates against the two `sh:sparql` constraints in **430.7 ms** and conforms — within the 1 s bound.
 - The bound holds because the basic graph pattern is matched through the graph's subject, predicate and object indexes, narrowed by the variables the focus node and earlier patterns already bind: the cost follows the triples the pattern reaches from the focus node, not the size of the data graph. The reports are those of the unindexed evaluation — the same results for the same inputs.
 - No CI job runs this bench (`cargo test` does not run benches); the bench is the row's verification and asserts the bound itself.
+
+## Outbound TLS clients name an aws-lc-rs provider (MEDULLA-DURABLE-KERNEL-R860.8, MEDULLA-DURABLE-KERNEL-R881)
+
+- Decision: aws-lc-rs is the one TLS and crypto backend, with rustls `prefer-post-quantum`. Each
+  listener and outbound client names its provider; nothing installs a process-wide default.
+- Why: ring has no post-quantum KEM path, and rustls offers the X25519MLKEM768 hybrid only through
+  the aws-lc-rs provider. A process-wide default is first-install-wins: before this change the S3,
+  blob, iceberg and PostgreSQL wire paths each installed ring, so a client's posture depended on
+  which path ran first.
+- Shape: the HTTP client library takes a fully built rustls client configuration through
+  `ClientBuilder::tls_backend_preconfigured` (its older name `use_preconfigured_tls` is a deprecated
+  alias). The object store takes an `HttpConnector`, whose `connect` receives the builder's client
+  options, so the connector rebuilds the client the builder would have built on the explicit
+  configuration. The natural-language client's HTTP library cannot take a rustls configuration; it
+  takes a crypto provider and a root certificate list, so it gets the shared provider and roots.
+- Roots: the bundled web PKI roots plus the operator CA file. The platform verifier is not used, so
+  trust does not change with the host's certificate store.
+- Not kept: the object store's own client shuffles an endpoint's resolved addresses by default.
+  That resolver is private to the object store, so the connector uses the HTTP client's resolver
+  and connects in resolution order. Every other client option the builders set is kept.
+- Open: the iceberg catalog's object I/O builds its HTTP client inside the storage dependency, which
+  takes no client and no TLS configuration, so it keeps its process-wide provider until that
+  dependency offers an injection point. The remaining `ureq` clients select ureq's default rustls
+  feature and stay on its bundled provider until each one is moved to the shared configuration.

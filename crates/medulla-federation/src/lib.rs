@@ -73,6 +73,10 @@ pub mod federation_spark;
 #[cfg(feature = "federation")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod federation_ssrf;
+/// The one explicit TLS client configuration of every outbound engine client
+/// (MEDULLA-DURABLE-KERNEL-R881.1).
+#[cfg(feature = "outbound-tls")]
+pub mod outbound_tls;
 /// Learned, provenanced join cardinality statistics for ordering joins across foreign
 /// sources (MEDULLA-FEDERATED-QUERY-R048.1 — typed-model slice of R048).
 #[cfg(feature = "federation")]
