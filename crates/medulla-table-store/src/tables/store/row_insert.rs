@@ -58,8 +58,16 @@ where
             Some(cells),
         )?;
     }
-    // Uniqueness over the post-insert state (reads staged writes through `wtx`).
-    validate_uniqueness_in(wtx, table, &schema)?;
+    // Uniqueness over the post-insert state: one key-directory probe per key written.
+    unique_keys::check_rows_in(
+        wtx,
+        table,
+        &schema,
+        inserted
+            .iter()
+            .enumerate()
+            .map(|(offset, cells)| (first_rowid + offset as u64, cells.as_slice())),
+    )?;
     // CONCEPT:MEDULLA-KG.query.table-schema-constraints/NE-001 — table-level CHECK + outgoing FOREIGN KEY per inserted row.
     for cells in &inserted {
         validate_row_constraints_in(wtx, &schema, cells)?;
