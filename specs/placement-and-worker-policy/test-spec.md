@@ -130,6 +130,7 @@ Each entry below is planned. The test file or function does not exist in the tre
 - `MEDULLA-PLACEMENT-R786.9`: `crates/medulla-server-served-tests/src/split_tests/build_slot_lease_served_tests.rs::two_lanes_one_slot_queue_grant_and_expire_in_order` (planned, L3): proves the sequence above, observed only through served calls and `CapacityStatus`.
 - `MEDULLA-PLACEMENT-R751.764`: `crates/medulla-h-jobs/src/jobs/schedule_tick.rs::tests::the_calendar_lists_enabled_windows_and_recorded_ticks_for_a_bounded_range` (L3): the windows of enabled schedules and the recorded ticks over a bounded range, on an injected clock.
 - `MEDULLA-PLACEMENT-R790.1`: `crates/medulla-jobs/src/model.rs::tests::a_job_authority_is_a_subset_of_the_originators_scopes_and_round_trips` (L2): the record is a subset of the originator's scopes and round-trips.
+- `MEDULLA-PLACEMENT-R790.1.1`: `crates/medulla-jobs/src/actor_authority.rs::tests::an_actor_record_runs_only_while_its_originator_holds_every_needed_scope` (L2): the record makes no hold claim at enqueue; the re-check mints only on a full hold, and refuses a partial or empty one.
 - `MEDULLA-PLACEMENT-R790.2`: `crates/medulla-h-jobs/src/jobs/graph_tests.rs::a_job_runs_as_its_originator_and_a_housekeeping_job_as_the_maintenance_principal` (L3): a job runs as its originator; a housekeeping job runs as the maintenance principal.
 - `MEDULLA-PLACEMENT-R790.3`: `crates/medulla-h-jobs/src/jobs/graph_tests.rs::every_background_actor_runs_as_a_job_with_its_originator` (L3): one case per actor of the classification table.
 

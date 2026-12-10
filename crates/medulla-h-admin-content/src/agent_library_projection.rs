@@ -508,10 +508,9 @@ pub mod worker {
         // The originator of the row: the authenticated caller the gateway
         // recorded on the outbox event (`performing_actor`). Every projection
         // of the row commits as that principal (MEDULLA-PLACEMENT-R790.3).
-        let mut originator = String::new();
         // The row's subject: an agent for the entry stream, a component for the
         // component stream. A row from another tenant is never read.
-        let (event, component) = match stream {
+        let (event, component, originator) = match stream {
             Stream::Entries => {
                 let Ok(event) = medulla_storage_recovery::codec::decode_ledger_record::<
                     AgentLibraryOutboxEvent,
@@ -521,8 +520,8 @@ pub mod worker {
                 if event.validate().is_err() || event.entry.tenant_id != tenant {
                     return Ok(Some(OutboxRejectReason::InvalidEvent));
                 }
-                originator = event.performing_actor.clone();
-                (Some(event), None)
+                let originator = event.performing_actor.clone();
+                (Some(event), None, originator)
             }
             Stream::Components => {
                 let Ok(event) = medulla_storage_recovery::codec::decode_ledger_record::<
@@ -533,8 +532,8 @@ pub mod worker {
                 if event.validate().is_err() || event.component.tenant_id != tenant {
                     return Ok(Some(OutboxRejectReason::InvalidEvent));
                 }
-                originator = event.performing_actor.clone();
-                (None, Some(event.component))
+                let originator = event.performing_actor.clone();
+                (None, Some(event.component), originator)
             }
         };
         let agent_id = match (&event, &component) {

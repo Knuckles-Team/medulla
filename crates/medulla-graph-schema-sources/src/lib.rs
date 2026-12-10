@@ -1709,6 +1709,26 @@ fn core_specs() -> &'static [CoreSpec] {
             )),
             ontology: None,
         },
+        // MEDULLA-GEOSPATIAL-R001/R002: the geospatial world-model vocabulary and its
+        // shapes, rolled up to the core like the finance pair above.
+        CoreSpec {
+            module: "geospatial",
+            version: 1,
+            optional: false,
+            shapes: None,
+            ontology: Some(include_str!(
+                "../../medulla-core/ontology/geospatial-v1.ttl"
+            )),
+        },
+        CoreSpec {
+            module: "geospatial-shapes",
+            version: 1,
+            optional: false,
+            shapes: Some(include_str!(
+                "../../medulla-core/ontology/geospatial-v1.shapes.ttl"
+            )),
+            ontology: None,
+        },
         CoreSpec {
             module: "worldview",
             version: 1,
@@ -1964,8 +1984,9 @@ mod tests {
         sources.validate().unwrap();
         // 74 (counted entries of `core_specs`): +3 for bpmn, content and connector_seed
         // (MEDULLA-TYPED-PACKS-R105.10.4) made 70; the machine vocabulary and its shapes
-        // (MEDULLA-MACHINE-R001.1) and the two later core modules since make 74.
-        assert_eq!(sources.core.len(), 74);
+        // (MEDULLA-MACHINE-R001.1) and the two later core modules since make 74; the
+        // geospatial vocabulary and its shapes (MEDULLA-GEOSPATIAL-R001/R002) make 76.
+        assert_eq!(sources.core.len(), 76);
         assert!(sources.dynamic.is_empty());
         assert!(sources.core.keys().all(|id| id.starts_with("core:")));
     }

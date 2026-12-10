@@ -18,6 +18,10 @@ pub const PACK_COMPONENT_ID_PREFIX: &str = "mcp:";
 
 const PACK_PROJECTION_GRAPH_DOMAIN: &[u8] = b"eg/connector-pack-projection-graph/v1";
 
+/// The role whose holders import connector packs and whose grants write every pack graph and
+/// the commons graph (MEDULLA-TYPED-PACKS-R074.1).
+pub const PACK_ADMIN_ROLE: &str = "pack-admin";
+
 /// Tenant-safe, non-reversible physical graph identity for one connector pack.
 ///
 /// Both inputs are canonical identifiers from verified/typed authority.  The

@@ -1,8 +1,7 @@
 //! Competency checks over a sample extraction (MEDULLA-INGEST-WORKER-R002.13).
 #![cfg(all(feature = "blob", feature = "decide"))]
 
-#[path = "ontology_support/mod.rs"]
-mod ontology_support;
+use crate::ontology_support;
 
 use std::collections::BTreeMap;
 

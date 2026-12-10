@@ -185,6 +185,9 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T169 MEDULLA-INGEST-WORKER-R921.7 Behavior: one served explanation for an asserted, entailed or linked fact.
 - [ ] T170 MEDULLA-INGEST-WORKER-R921.8 Evidence: the receipt counts admission outcomes, and rejected candidates are readable.
 - [ ] T171 MEDULLA-INGEST-WORKER-R921.9 Hot-path proof: only valid facts enter, and entailments explain themselves through the wire.
+- [ ] T182 MEDULLA-INGEST-WORKER-R921.10 The extraction worker reads its unit's text through the served node read; the seam contract names it.
+- [ ] T183 MEDULLA-INGEST-WORKER-R921.11 An extraction job carries the batch context its facts header needs.
+- [ ] T184 MEDULLA-INGEST-WORKER-R922.9 Served read: a visual unit's bytes reach the worker.
 - [ ] T172 MEDULLA-INGEST-WORKER-R922 Image pages and figures become derived text with model provenance (rollup).
 - [ ] T173 MEDULLA-INGEST-WORKER-R922.1 Model: visual units, derived fragments and the document text machine.
 - [ ] T174 MEDULLA-INGEST-WORKER-R922.2 Behavior: readers list visual units.

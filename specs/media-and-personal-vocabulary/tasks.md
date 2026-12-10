@@ -22,6 +22,7 @@ Tasks mirror the leaf rows of requirements.md, producer first: vocabulary, shape
 - [ ] T129 [US5] MEDULLA-MEDIA-VOCAB-R001.101.7 Transcript and summary reads
 - [ ] T016 [US5] MEDULLA-MEDIA-VOCAB-R001.102.1 Model
 - [ ] T017 [US5] MEDULLA-MEDIA-VOCAB-R001.102.2 Search
+- [ ] T130 [US5] MEDULLA-MEDIA-VOCAB-R001.102.2.1 A semantic index refusal names an engine-authored cause from a closed set, and backend text goes only to the log
 - [ ] T018 [US5] MEDULLA-MEDIA-VOCAB-R001.102.3 Relations
 - [ ] T019 [US5] MEDULLA-MEDIA-VOCAB-R001.102.4 Refusals, evidence and served proof
 - [ ] T020 [US2] MEDULLA-MEDIA-VOCAB-R002.1 Add cv:Feed, cv:FeedSubscription, cv:Article (⊑ :Document), cv:ResearchPaper (⊑ :Document, seeAlso bibo:AcademicArticle), cv:SearchQuery

@@ -302,6 +302,7 @@ def test_incomplete_fallback_artifacts_cannot_be_published() -> None:
         "publish-x86",
         "build-sdist",
         "release-fixed-point",
+        "publish-sdist",
     }
     source_steps = jobs["build-sdist"]["steps"]
     assert any(
@@ -393,6 +394,17 @@ def _assert_runner_budget(workflow: Path, name: str, job: dict) -> None:
         assert {row["runner"] for row in job["strategy"]["matrix"]["include"]} == {
             "macos-15",
         }
+    elif (workflow.name, name) == ("release.yml", "verify-release-set"):
+        # MEDULLA-CONTRACT-R070.4: stages the run's artifacts and runs one
+        # pure-Python set check — no compilation. Tag-only and dispatch-only,
+        # so it needs neither the build budget nor a PR split.
+        assert "workflow_dispatch" in job["if"]
+        assert job.get("timeout-minutes") == 15
+    elif (workflow.name, name) == ("release.yml", "publish-sdist"):
+        # Publishes the source archive through the one publish action; like
+        # every uploader in release.yml it is tag-only.
+        assert "github.event_name == 'push'" in job["if"]
+        assert job.get("timeout-minutes") == 30
     else:
         # Native compilation jobs retain the longer PR build budget, including
         # the independent canonical generator. Classification/lint stay short.
@@ -562,11 +574,19 @@ def test_sdist_backend_imports_from_declared_isolated_source_tree(tmp_path):
     closure = {"build_backend.py"}
     pending = ["build_backend.py"]
     while pending:
-        for line in (REPO / pending.pop()).read_text(encoding="utf-8").splitlines():
+        text = (REPO / pending.pop()).read_text(encoding="utf-8")
+        for line in text.splitlines():
             match = re.match(r"\s*from scripts\.(\w+) import", line)
             if match and f"scripts/{match[1]}.py" not in closure:
                 closure.add(f"scripts/{match[1]}.py")
                 pending.append(f"scripts/{match[1]}.py")
+        # A data file a helper opens beside itself ships with it (the pin that
+        # normalize_wheel_build_paths reads through fetch_duckdb_lib).
+        for name in re.findall(r"\"([\w.-]+\.toml)\"", text):
+            if (REPO / "scripts" / name).is_file():
+                closure.add(f"scripts/{name}")
+    assert "scripts/fetch_duckdb_lib.py" in closure
+    assert "scripts/duckdb-pin.toml" in closure
     assert closure <= includes
 
     isolated = tmp_path / "sdist"
@@ -596,9 +616,11 @@ def test_sdist_backend_imports_from_declared_isolated_source_tree(tmp_path):
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R053.9")
 def test_server_build_adds_swap_and_thin_links_aarch64():
-    # Swap and the ARM64/macOS link profile live in the shared wheel pass and the
-    # server build script, so the release legs and ci.yml's warm-cache build both
-    # get them (a cache job without swap was OOM-killed on main).
+    # Swap and the ARM64/macOS/Windows link profile live in the shared wheel
+    # pass and the server build script, so the release legs and ci.yml's
+    # warm-cache build both get them (a cache job without swap was OOM-killed
+    # on main, and the fat-LTO Windows link OOM-killed rustc on the nightly
+    # wheel cache: MEDULLA-CONTRACT-R070.4).
     steps = yaml.safe_load(WHEEL_PASS_ACTION.read_text(encoding="utf-8"))["runs"][
         "steps"
     ]
@@ -607,7 +629,7 @@ def test_server_build_adds_swap_and_thin_links_aarch64():
         "Build engine extension wheel"
     )
     script = (REPO / "scripts/build_release_server.sh").read_text(encoding="utf-8")
-    assert "aarch64-unknown-linux-gnu | *-apple-darwin)" in script
+    assert "aarch64-unknown-linux-gnu | *-apple-darwin | *-windows-*)" in script
     assert "export CARGO_PROFILE_RELEASE_SERVER_LTO=thin" in script
     assert "export CARGO_PROFILE_RELEASE_SERVER_CODEGEN_UNITS=16" in script
     release = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
@@ -631,9 +653,11 @@ def test_tag_pipeline_builds_checks_and_publishes_only() -> None:
         "build-x86",
         "build-sdist",
         "publish-x86",
+        "publish-sdist",
         "server-image",
         "server-manifest",
         "release-fixed-point",
+        "verify-release-set",
         "verify-pypi",
         "symbols-gate",
         "github-release",
@@ -757,7 +781,10 @@ def test_platform_only_code_declares_its_platform_crates():
 
 def test_source_distribution_publishes_after_every_required_wheel():
     # A version must never be source-only on PyPI: an installer on a platform
-    # still waiting for its wheel would build from source instead.
+    # still waiting for its wheel would build from source instead. The archive
+    # publishes on the wheel producers' own chain (publish-sdist), never inside
+    # build-sdist, and never behind the fixed point whose skip left 3.3.4 and
+    # 3.3.5 without an sdist (MEDULLA-CONTRACT-R070.4).
     jobs = yaml.safe_load(
         (REPO / ".github/workflows/release.yml").read_text(encoding="utf-8")
     )["jobs"]
@@ -765,10 +792,14 @@ def test_source_distribution_publishes_after_every_required_wheel():
         "publish-distribution" in str(step.get("uses", ""))
         for step in jobs["build-sdist"]["steps"]
     )
-    names = [step.get("name", "") for step in jobs["verify-pypi"]["steps"]]
-    wheels = names.index("Require the Linux and Windows wheels")
-    sdist = names.index("Publish the source distribution to PyPI")
-    assert sdist > wheels
+    publisher = jobs["publish-sdist"]
+    assert set(publisher["needs"]) == {"build", "build-x86", "build-sdist"}
+    names = [step.get("name", "") for step in publisher["steps"]]
+    assert "Publish the source distribution to PyPI" in names
+    assert not any(
+        "publish-distribution" in str(step.get("uses", ""))
+        for step in jobs["verify-pypi"]["steps"]
+    )
 
 
 def test_build_backend_lock_has_a_windows_path():

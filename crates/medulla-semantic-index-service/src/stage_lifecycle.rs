@@ -1,4 +1,5 @@
 use super::*;
+use medulla_ann_codes::semantic_ann_codes::RefusalCause;
 
 impl SemanticIndexService {
     /// Check the existing outbox lease and canonical S1-S6 identity before an
@@ -115,15 +116,17 @@ impl SemanticIndexService {
         now_ms: u64,
     ) -> Result<SemanticMutationReceipt, SemanticCodeError> {
         let binding = self.store.read_binding()?.ok_or_else(|| {
-            SemanticCodeError::Refused(
+            SemanticCodeError::refusal(
+                RefusalCause::SourceInconsistent,
                 "SQL source completion has no durable semantic binding".to_string(),
             )
         })?;
         let artifact = sql_source_stage_artifact(&binding, transition, source, authorized_at)
             .map_err(|error| {
-                SemanticCodeError::Refused(format!(
-                    "semantic SQL source completion rejected: {error:?}"
-                ))
+                SemanticCodeError::refusal(
+                    RefusalCause::SourceInconsistent,
+                    format!("semantic SQL source completion rejected: {error:?}"),
+                )
             })?;
         self.store
             .complete_stage(lease, transition, &artifact, successor, now_ms)
@@ -150,7 +153,8 @@ impl SemanticIndexService {
         if expected_intent.stage != SemanticStage::SourceCommit
             || expected_intent.scope.source_entity_id().is_none()
         {
-            return Err(SemanticCodeError::Refused(
+            return Err(SemanticCodeError::refusal(
+                RefusalCause::TransitionRefused,
                 "semantic SQL source replay requires one completed entity-scoped S1".to_string(),
             ));
         }
@@ -221,20 +225,28 @@ impl SemanticIndexService {
         if transition.intent.stage != SemanticStage::ReconcileAndActivate
             || !matches!(transition.intent.scope, SemanticStageScope::Generation)
         {
-            return Err(SemanticCodeError::Refused(
+            return Err(SemanticCodeError::refusal(
+                RefusalCause::TransitionRefused,
                 "ANN publication requires a generation-scoped S6 transition".to_string(),
             ));
         }
         let SemanticGenerationArtifact::Activation { target, pointer } = artifact else {
-            return Err(SemanticCodeError::Refused(
+            return Err(SemanticCodeError::refusal(
+                RefusalCause::TransitionRefused,
                 "S6 publication requires the canonical activation artifact".to_string(),
             ));
         };
         target.validate().map_err(|error| {
-            SemanticCodeError::Refused(format!("activation target rejected: {error:?}"))
+            SemanticCodeError::refusal(
+                RefusalCause::TransitionRefused,
+                format!("activation target rejected: {error:?}"),
+            )
         })?;
         pointer.validate().map_err(|error| {
-            SemanticCodeError::Refused(format!("active pointer rejected: {error:?}"))
+            SemanticCodeError::refusal(
+                RefusalCause::TransitionRefused,
+                format!("active pointer rejected: {error:?}"),
+            )
         })?;
         let receipt = self
             .store

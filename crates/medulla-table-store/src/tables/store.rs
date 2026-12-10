@@ -82,6 +82,7 @@ mod secondary_ddl;
 mod sequence;
 mod source_batch;
 mod trigger;
+mod unique_keys;
 
 use ann_durable::{drop_ann_index_in, drop_ann_indexes_for_column_in, put_ann_index_in};
 pub use ann_durable::{GenerationWrite, StoredGeneration};
@@ -3120,6 +3121,7 @@ fn maintain_secondary_row_in(
     new: Option<&[Cell]>,
 ) -> Result<(), String> {
     ann_durable::record_ann_change_in(wtx, table, rowid)?;
+    unique_keys::maintain_row_in(wtx, table, schema, rowid, old, new)?;
     let specs = list_secondary_indexes_write(wtx, tenant_scope, table)?;
     if specs.is_empty() {
         return Ok(());
@@ -3352,7 +3354,6 @@ fn write_cascaded_child_row_in(
             .insert((child.table, row.rowid), blob.as_slice())
             .map_err(map_err)?;
     }
-    validate_uniqueness_in(wtx, child.table, child.schema)?;
     maintain_secondary_row_in(
         wtx,
         tenant_scope,
@@ -3361,7 +3362,8 @@ fn write_cascaded_child_row_in(
         row.rowid,
         Some(row.cells),
         Some(updated),
-    )
+    )?;
+    unique_keys::check_rows_in(wtx, child.table, child.schema, [(row.rowid, updated)])
 }
 
 /// `ON UPDATE CASCADE` for ONE child row: rewrite its FK columns to the parent's
@@ -3710,6 +3712,7 @@ fn ensure_no_child_fk_references_in(wtx: &SqlWrite<'_>, name: &str) -> Result<()
 /// Remove every stored row of `table` inside the open write txn. Row ids are
 /// collected first so the range borrow ends before the removals begin.
 fn delete_all_rows_of_table_in(wtx: &SqlWrite<'_>, table: &str) -> Result<(), String> {
+    unique_keys::forget_table_in(wtx, table)?;
     let mut rows = wtx.open_table(ROWS)?;
     let mut scanned_rows = 0usize;
     let mut scanned_bytes = 0usize;
@@ -4250,6 +4253,7 @@ fn carry_forward_table_sequence_in(
 }
 
 fn rekey_table_rows_in(wtx: &SqlWrite<'_>, table: &str, new_name: &str) -> Result<(), String> {
+    unique_keys::forget_table_in(wtx, table)?;
     let mut rows = wtx.open_table(ROWS)?;
     let items = collect_table_rows_for_rekey_in(&rows, table)?;
     for (rowid, blob) in &items {
@@ -4596,6 +4600,8 @@ fn insert_in_at(
     }
     let schema =
         get_schema_in(wtx, table)?.ok_or_else(|| format!("table `{table}` does not exist"))?;
+    let positional = positional_columns(&schema, table, col_order, rows)?;
+    let col_order = positional.as_deref().unwrap_or(col_order);
     if trigger::insert_has_triggers(&schema) {
         return trigger::insert_triggered_in(
             wtx,
@@ -4644,6 +4650,35 @@ fn insert_plain_in(
 
 /// Resolve a named insert column list to schema indices (shared by the plain and
 /// ON CONFLICT insert paths).
+/// The target columns of a positional `INSERT INTO t VALUES …` (no column list):
+/// the table's leading columns in declaration order, one per value, as in
+/// Postgres. `None` when the statement names its columns. More values than
+/// columns refuses.
+fn positional_columns(
+    schema: &TableSchema,
+    table: &str,
+    col_order: &[String],
+    rows: &[Vec<Value>],
+) -> Result<Option<Vec<String>>, String> {
+    if !col_order.is_empty() {
+        return Ok(None);
+    }
+    let width = rows.first().map_or(0, Vec::len);
+    let columns = schema.columns();
+    if width > columns.len() {
+        return Err(format!(
+            "INSERT has more expressions than target columns: {width} values, table `{table}` has {} columns",
+            columns.len()
+        ));
+    }
+    Ok(Some(
+        columns[..width]
+            .iter()
+            .map(|column| column.name.clone())
+            .collect(),
+    ))
+}
+
 fn resolve_targets(
     schema: &TableSchema,
     table: &str,
@@ -4729,8 +4764,9 @@ fn fill_omitted_insert_cells(
 /// UNIQUE/PK column value already exists (in the committed OR same-batch state), apply
 /// the conflict action — skip (DO NOTHING) or merge the SET assignments into the
 /// existing row (DO UPDATE); otherwise insert a fresh row. Returns the rows that were
-/// inserted-or-updated (for `RETURNING`). Reuses [`validate_uniqueness_in`] as the final
-/// integrity gate so a DO UPDATE that itself introduces a duplicate still aborts.
+/// inserted-or-updated (for `RETURNING`). The key-directory check of every written row
+/// is the final integrity gate, so a DO UPDATE that itself introduces a duplicate still
+/// aborts.
 fn insert_on_conflict_in(
     wtx: &SqlWrite<'_>,
     tenant_scope: &str,
@@ -4745,6 +4781,10 @@ fn insert_on_conflict_in(
             rows.len()
         ));
     }
+    let schema =
+        get_schema_in(wtx, table)?.ok_or_else(|| format!("table `{table}` does not exist"))?;
+    let positional = positional_columns(&schema, table, col_order, rows)?;
+    let col_order = positional.as_deref().unwrap_or(col_order);
     let ctx = prepare_insert_on_conflict_context(wtx, table, col_order)?;
     let mut state = build_conflict_scan_state_in(
         wtx,
@@ -4937,8 +4977,8 @@ fn build_conflict_scan_state_in(
 /// Records one already-committed row (`rowid`, `cells`) into the ON
 /// CONFLICT lookup snapshot: its slot in `existing`, and its unique/
 /// composite key entries (first row wins a duplicate key, mirroring the
-/// pre-extraction scan -- existing corruption is still rejected by the
-/// authoritative final `validate_uniqueness_in` pass).
+/// pre-extraction scan -- a written row that duplicates a stored key is still
+/// rejected by the final key-directory check).
 fn record_existing_row_in_conflict_index(
     rowid: u64,
     cells: Vec<Cell>,
@@ -5270,7 +5310,14 @@ fn finalize_insert_on_conflict(
             new.as_deref(),
         )?;
     }
-    validate_uniqueness_in(wtx, table, schema)?;
+    unique_keys::check_rows_in(
+        wtx,
+        table,
+        schema,
+        index_changes
+            .iter()
+            .filter_map(|(rowid, _, new)| new.as_deref().map(|cells| (*rowid, cells))),
+    )?;
     for cells in affected {
         validate_row_constraints_in(wtx, schema, cells)?;
     }
@@ -5414,7 +5461,14 @@ fn finish_update_pass_in(
             Some(new_cells),
         )?;
     }
-    validate_uniqueness_in(wtx, table, schema)?;
+    unique_keys::check_rows_in(
+        wtx,
+        table,
+        schema,
+        changed
+            .iter()
+            .map(|(rowid, _, new_cells)| (*rowid, new_cells.as_slice())),
+    )?;
     let mut visited = HashSet::new();
     for (rowid, old_cells, new_cells) in changed {
         validate_row_constraints_in(wtx, schema, new_cells)?;

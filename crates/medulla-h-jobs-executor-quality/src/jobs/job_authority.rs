@@ -7,13 +7,18 @@
 //! - `IdentityStore::holds_now` is the one current-grants authority every identity path asks
 //!   (its own doc: "the store says what it holds now, and both must agree"). For a principal
 //!   the identity store owns, disabling, deprovisioning or demoting takes effect on jobs the
-//!   originator already caused. For a principal the store does not own, the store holds no
-//!   record and the recorded authority is the originator's whole authority — the same
-//!   fail-open holds_now documents.
+//!   originator already caused. holds_now is asked only for a principal the store owns: its
+//!   answer for any other principal is the token's own claim, which a job does not carry.
+//! - For a registered engine agent, the hold is read from its RBAC roles: a `System`
+//!   identity holds standing authority, and any other agent holds the scopes its store-backed
+//!   roles confer. An originator no plane can evaluate holds nothing
+//!   (MEDULLA-IDENTITY-R761.1.4).
 //! - The agent registry decides whether a CONCRETE engine identity (a `service:…`,
-//!   `engine:…` or agent id) still exists. A wire principal's opaque persistence id
-//!   (`principal:sha256:…`, the shape the record captures) has no standing identity to lose,
-//!   so nothing can revoke it: its recorded authority stands.
+//!   `engine:…` or agent id) still exists.
+//! - Any other originator is unresolvable and never runs (MEDULLA-IDENTITY-R761.1.1). That
+//!   includes a principal persistence id (`principal:sha256:…`), which names no identity whose
+//!   grants can be read now. The job ends `JOB_AUTHORITY_REVOKED` and never falls back to
+//!   `System` or to the maintenance principal.
 //!
 //! A build without the `security` feature has no identity plane to read; the record is the
 //! authority there, as it is everywhere a principal has no backing record.
@@ -70,7 +75,7 @@ fn recheck(s: &ServerState, authority: &JobAuthority) -> JobAuthorityVerdict {
     {
         let store = s.isolation.rbac().identity_store();
         let registered = registered(s, store, authority);
-        authority.recheck(registered, &held_scopes(store, authority))
+        authority.recheck(registered, &held_scopes(s, store, authority))
     }
     #[cfg(not(feature = "security"))]
     {
@@ -80,44 +85,50 @@ fn recheck(s: &ServerState, authority: &JobAuthority) -> JobAuthorityVerdict {
     }
 }
 
-/// Whether the originator is still registered in the engine's identity plane.
+/// Whether the originator resolves to a standing identity in the engine's identity plane
+/// (MEDULLA-IDENTITY-R761.1.1). A principal the identity store owns is registered while its
+/// record stands; its status (active, current roles) is enforced by the holds probe below.
+/// A concrete engine identity resolves through the agent registry. Nothing else resolves.
 #[cfg(feature = "security")]
 fn registered(s: &ServerState, store: &IdentityStore, authority: &JobAuthority) -> bool {
-    // A principal the identity store owns is registered while its record stands; its status
-    // (active, current roles) is enforced by the holds probe below.
-    if store.manages(&authority.originator) {
-        return true;
-    }
-    // A wire principal's opaque persistence id has no standing identity to lose: its
-    // recorded authority is its whole authority (holds_now's documented semantics).
-    if is_opaque_persistence_id(&authority.originator) {
-        return true;
-    }
-    // A concrete engine identity: the agent registry decides whether it still exists.
-    s.isolation.is_registered(&authority.originator)
+    store.manages(&authority.originator) || s.isolation.is_registered(&authority.originator)
 }
 
-/// Whether `value` is a principal persistence id: `principal:sha256:` plus 64 lowercase hex
-/// digits — the shape the submit carrier records as the originator.
+/// The recorded scopes the originator holds NOW, read from the plane that owns it
+/// (MEDULLA-IDENTITY-R761.1.4). A principal the identity store owns answers through
+/// `IdentityStore::holds_now`. A registered engine agent answers through its RBAC roles: a
+/// `System` identity holds standing authority, and any other agent holds the scopes its
+/// store-backed roles confer (`IdentityStore::scopes_of_rbac_roles`). Anything else holds
+/// nothing. A record is never its own evidence of a hold.
 #[cfg(feature = "security")]
-fn is_opaque_persistence_id(value: &str) -> bool {
-    value
-        .strip_prefix("principal:sha256:")
-        .is_some_and(|digest| {
-            digest.len() == 64
-                && digest
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
-        })
-}
-
-/// The recorded scopes the originator's current identity still substantiates, read through
-/// `IdentityStore::holds_now` — the engine's one current-grants authority. The actor carries
-/// the recorded set plus the wildcard probe forms (`*` and each recorded scope's `domain:*`),
-/// so holds_now's exact-scope gate admits the coverage probes; the store decides every answer.
-#[cfg(feature = "security")]
-fn held_scopes(store: &IdentityStore, authority: &JobAuthority) -> Vec<String> {
+fn held_scopes(s: &ServerState, store: &IdentityStore, authority: &JobAuthority) -> Vec<String> {
     let registry = medulla_capabilities::scopes::ScopeRegistry;
+    if store.manages(&authority.originator) {
+        return store_held_scopes(store, authority, &registry);
+    }
+    let Some(identity) = s.isolation.get_identity(&authority.originator) else {
+        return Vec::new();
+    };
+    if identity.role == medulla_identity_core_types::acl::AgentRole::System {
+        return authority.scopes.clone();
+    }
+    store
+        .scopes_of_rbac_roles(&identity.roles, &registry)
+        .into_iter()
+        .collect()
+}
+
+/// The recorded scopes a store-owned principal's current identity still substantiates, read
+/// through `IdentityStore::holds_now`, the engine's one current-grants authority. The actor
+/// carries the recorded set plus the wildcard probe forms (`*` and each recorded scope's
+/// `domain:*`), so holds_now's exact-scope gate admits the coverage probes; the store decides
+/// every answer.
+#[cfg(feature = "security")]
+fn store_held_scopes(
+    store: &IdentityStore,
+    authority: &JobAuthority,
+    registry: &medulla_capabilities::scopes::ScopeRegistry,
+) -> Vec<String> {
     let mut probes: Vec<String> = authority.scopes.clone();
     for scope in &authority.scopes {
         if let Some((domain, _)) = scope.split_once(':') {
@@ -137,6 +148,6 @@ fn held_scopes(store: &IdentityStore, authority: &JobAuthority) -> Vec<String> {
     };
     probes
         .into_iter()
-        .filter(|scope| store.holds_now(&actor, scope, &registry))
+        .filter(|scope| store.holds_now(&actor, scope, registry))
         .collect()
 }

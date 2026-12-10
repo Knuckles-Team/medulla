@@ -1,21 +1,13 @@
-//! The graph access of the projection actor: exactly one pack graph per bound
-//! connector (PB1).
+//! The graph access of the native-component projection actor: exactly one native
+//! component graph per tenant (MEDULLA-TYPED-PACKS-R002.12).
 //!
-//! The standing grant names the fixed service principal [`PROJECTION_ACTOR`].
-//! The pack projection itself now commits as the principal that imported the
-//! pack (MEDULLA-PLACEMENT-R790.3), and the native-component worker still
-//! signs as this fixed identity; the grant mechanism survives both until the
-//! R762 sweep removes it. Through the same mutation gateway
-//! and RBAC check as any caller -- no bypass, and not a System identity. What
-//! it may write is one engine-provisioned role per pack graph,
-//! `pack-projection:<graph>`, granting Read and Write on that exact graph
-//! (never a `pack__*` pattern). The grant is asserted by the worker for the
-//! connector of the outbox row it is projecting, and only once that
-//! connector has a committed head -- i.e. only after an authorized import --
-//! so there is no window between import and first projection to lose. It
-//! mirrors the tenant-graph provisioning the engine already does at graph
-//! creation (`provision_tenant_graph_access`). The principal that holds the
-//! grant is the principal the worker's writes are verified as.
+//! The standing grant names the fixed service principal [`PROJECTION_ACTOR`], which the
+//! native-component worker signs as until the R762 sweep removes it. No connector pack graph
+//! and not the commons graph: those are written only by a holder of the pack administration
+//! role (`super::pack_admin`, MEDULLA-TYPED-PACKS-R074.1). Through the same mutation gateway
+//! and RBAC check as any caller -- no bypass, and not a System identity. What it may write is
+//! one engine-provisioned role per graph, `pack-projection:<graph>`, granting Read and Write
+//! on that exact graph (never a pattern).
 //!
 //! An empty policy awaiting its signer-backed System bootstrap is never
 //! touched: registering an identity there would consume the bootstrap.
@@ -30,11 +22,6 @@ use medulla_server_api_knob_config::service_grant::ServiceGraphGrant;
 pub(crate) const PROJECTION_SERVICE: &str = "connector-pack-projection";
 /// The fixed service principal the projection worker writes as.
 pub(crate) const PROJECTION_ACTOR: &str = "service:connector-pack-projection";
-
-/// The graph that records the glossary terms packs define
-/// (MEDULLA-FEDERATED-QUERY-R058.9); the actor holds one exact-graph grant on it
-/// beside the pack graphs.
-pub(crate) const COMMONS_GRAPH: &str = "__commons__";
 
 const GRANT: ServiceGraphGrant<'static> = ServiceGraphGrant {
     actor: PROJECTION_ACTOR,
@@ -70,16 +57,21 @@ mod tests {
 
     // spec: MEDULLA-TYPED-PACKS-R074
     #[test]
-    fn the_projection_actor_writes_only_the_pack_graph_it_was_granted() {
+    fn the_projection_actor_writes_only_the_graph_it_was_granted() {
         let mut isolation = policy();
-        ensure(&mut isolation, "pack__aaaa").unwrap();
-        ensure(&mut isolation, "pack__aaaa").unwrap();
-        assert!(may_write(&isolation, "pack__aaaa"));
-        assert!(!may_write(&isolation, "pack__bbbb"), "another pack's graph");
+        let native =
+            medulla_catalog_types::connector_pack::ids::native_component_projection_graph_name(
+                "tenant-a",
+            )
+            .unwrap();
+        ensure(&mut isolation, &native).unwrap();
+        ensure(&mut isolation, &native).unwrap();
+        assert!(may_write(&isolation, &native));
+        assert!(!may_write(&isolation, "pack__bbbb"), "a pack graph");
         assert!(!may_write(&isolation, "__commons__"));
         assert_eq!(
             isolation.get_identity(PROJECTION_ACTOR).unwrap().roles,
-            ["pack-projection:pack__aaaa"]
+            [format!("pack-projection:{native}")]
         );
     }
 

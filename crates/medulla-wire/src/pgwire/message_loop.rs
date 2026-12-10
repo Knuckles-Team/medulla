@@ -203,6 +203,10 @@ pub(super) async fn serve_connection<H>(
 where
     H: PgWireServerHandlers + ReplicationHost,
 {
+    // A response is several protocol messages written one after another; with Nagle on, the
+    // second write waits for the client's delayed ACK (~40 ms) on every statement. The
+    // upstream pgwire socket loop this replaces sets the same option.
+    tcp_socket.set_nodelay(true)?;
     let startup = tokio::time::sleep(startup_timeout);
     tokio::pin!(startup);
     let negotiated = tokio::select! {

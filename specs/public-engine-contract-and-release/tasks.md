@@ -77,6 +77,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T069 [US3] MEDULLA-CONTRACT-R053.7 A tag publishes only a commit main CI already passed
 - [ ] T109 [US3] MEDULLA-CONTRACT-R053.7.1 Whole-repo hooks run at pre-push or in CI, never at commit
 - [ ] T110 [US3] MEDULLA-CONTRACT-R053.7.2 A spec or docs file that a package's sources read selects that package on a pull request
+- [ ] T225 [US3] MEDULLA-CONTRACT-R053.7.3 Both lock files are checked against their manifests on every run
 - [ ] T070 [US3] MEDULLA-CONTRACT-R053.8 The wheel base is the extension crate; each platform publishes independently
 - [ ] T071 [US3] MEDULLA-CONTRACT-R053.9 Every release wheel folds in the server built for its own platform
 - [ ] T072 [US3] MEDULLA-CONTRACT-R053.10 The packaged server reports the release version
@@ -105,6 +106,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T092 [US5] MEDULLA-CONTRACT-R056.15 Structural test: served tests live in `medulla-server-served-tests`, handler crates never name `medulla-server-router`
 - [ ] T093 [US5] MEDULLA-CONTRACT-R056.16 Cargo features map to crates one to one
 - [ ] T094 [US5] MEDULLA-CONTRACT-R056.17 The split leaves no crate-level lint allows
+- [ ] T226 [US5] MEDULLA-CONTRACT-R056.17.1 Unsafe code is allowed only on the listed FFI boundaries
 - [ ] T095 [US5] MEDULLA-CONTRACT-R056.18 The ambient test auth posture does not change behaviour under workspace feature unification
 - [ ] T096 [US1] MEDULLA-CONTRACT-R057 The engine serves its method catalog at run time
 - [ ] T097 [US1] MEDULLA-CONTRACT-R058 A typed server-config knob loader
@@ -172,6 +174,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T165 [US4] MEDULLA-CONTRACT-R065.7 The lock is current: a clean locked resolve succeeds
 - [ ] T166 [US4] MEDULLA-CONTRACT-R066.4 The columnar-dataframe library family is behind its own feature
 - [ ] T167 [US5] MEDULLA-CONTRACT-R066.5 Every CI and release job that builds the DuckDB feature fetches the pinned prebuilt library first.
+- [ ] T224 [US5] MEDULLA-CONTRACT-R066.6 The pinned prebuilt library carries no upstream build root into the wheel.
 - [ ] T168 MEDULLA-CONTRACT-R070 Every release ships a Windows wheel and the version is readable (rollup).
 - [ ] T169 MEDULLA-CONTRACT-R070.1 A publish without the Windows wheel is refused, and the Windows server job is bounded.
 - [ ] T170 MEDULLA-CONTRACT-R070.2 The package exports `medulla_version`.
@@ -222,8 +225,10 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T212 [US1] MEDULLA-CONTRACT-R063.2.6 Raw digest string sites convert in the engine-core and store family: `medulla-agent-types`, `medulla-index-types`, `medulla-types`, `medulla-server-blob`, `medulla-work-types`
 - [ ] T213 [US1] MEDULLA-CONTRACT-R063.2.7 Raw digest string sites convert in the decide-handler family and every remaining default-built crate, closing the census surface
 - [ ] T215 [US5] MEDULLA-CONTRACT-R069.4 The WASM closure is gated out of the unified set.
+- [ ] T225 [US5] MEDULLA-CONTRACT-R069.5 Release artifacts build from their declared dependency closure, not the unified set.
 - [ ] T219 MEDULLA-CONTRACT-R079.1 The cache size is a disk-aware fraction of the cache filesystem, floored and reserved
 - [ ] T220 MEDULLA-CONTRACT-R079.2 Every build environment sets the ceiling; the host-class defaults are documented
 - [ ] T221 MEDULLA-CONTRACT-R079.3 The shared remote backend decision is recorded in research.md
 - [ ] T222 MEDULLA-CONTRACT-R079.4 The lean-build recipe for a modest device is written once
 - [ ] T223 MEDULLA-CONTRACT-R079 The compiler cache scales with the device (rollup)
+- [ ] T214 MEDULLA-CONTRACT-R070.4 The release fails when its artifact set is incomplete, and the Windows server link is memory-bounded.

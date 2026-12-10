@@ -343,8 +343,7 @@ fn run_compile(
     tenant: &str,
     principal: &str,
     policy_digest: &str,
-    access_servers: BTreeMap<String, String>,
-    federation_allow: Vec<String>,
+    mut access: ForeignAccessCheckPort,
     curve: Option<&RerankCurve>,
 ) -> Result<Compiled, Refusal> {
     let knobs = medulla_server_api_knob_config::knob_config::knobs();
@@ -388,13 +387,7 @@ fn run_compile(
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
-    let filtered = filter_hits(
-        hits,
-        principal,
-        &mut ForeignAccessCheckPort::new(access_servers, federation_allow),
-        &mut cache,
-        now_ms,
-    );
+    let filtered = filter_hits(hits, principal, &mut access, &mut cache, now_ms);
     let mut pre_excluded = Vec::new();
     let mut unchecked_dropped = Vec::new();
     let mut gone: BTreeSet<String> = BTreeSet::new();
@@ -712,8 +705,10 @@ pub(crate) async fn handle_context_compile(
     #[cfg(feature = "result-cache")]
     let started = std::time::Instant::now();
 
-    let access_servers = access_check_servers(ctx).await;
-    let federation_allow = ctx.state.read().await.federation_allow.clone();
+    let access = ForeignAccessCheckPort::new(
+        access_check_servers(ctx).await,
+        ctx.state.read().await.federation_allow.clone(),
+    );
     let core = Arc::clone(ctx.core);
     let principal = ctx.caller.to_string();
     let worker_tenant = tenant.clone();
@@ -725,8 +720,7 @@ pub(crate) async fn handle_context_compile(
             &worker_tenant,
             &principal,
             &policy,
-            access_servers,
-            federation_allow,
+            access,
             curve.as_ref(),
         )
     })

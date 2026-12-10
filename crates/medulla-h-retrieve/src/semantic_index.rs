@@ -471,13 +471,14 @@ where
 #[cfg(test)]
 mod error_contract_tests {
     use super::{decode_cursor, semantic_failure_response};
-    use medulla_ann_codes::semantic_ann_codes::{SemanticCodeError, SourceRefusal};
+    use medulla_ann_codes::semantic_ann_codes::{RefusalCause, SemanticCodeError, SourceRefusal};
 
+    // spec: MEDULLA-MEDIA-VOCAB-R001.102.2.1
     #[test]
     fn worker_errors_use_declared_codes_without_backend_text() {
         for (error, expected) in [
             (
-                SemanticCodeError::Refused("private lease".into()),
+                SemanticCodeError::refusal(RefusalCause::LeaseAbsent, "private lease"),
                 "CONFLICT",
             ),
             (
@@ -499,6 +500,10 @@ mod error_contract_tests {
             ),
         ] {
             let response = semantic_failure_response(23, error);
+            // The whole served response, every field and not only the detail, carries no
+            // backend text: the error's own Display keeps it for the log only.
+            let served = format!("{response:?}");
+            assert!(!served.contains("private"), "{served}");
             assert_eq!(response.error.as_deref(), Some(expected));
             assert!(!response
                 .error_detail

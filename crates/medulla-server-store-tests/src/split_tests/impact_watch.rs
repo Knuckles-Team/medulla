@@ -183,17 +183,52 @@ fn persisted_state() -> Arc<RwLock<ServerState>> {
         .into_owned();
     std::fs::create_dir_all(&dir).expect("create test persist dir");
     let backend = RedbBackend::open(dir.clone(), 4096).expect("open test redb backend");
-    let mut state = medulla_server::seams_install::new_state_for_test(
-        SECRET,
-        ServerState::test_isolation("system"),
-    );
+    let mut isolation = ServerState::test_isolation("system");
+    register_operator(&mut isolation);
+    let mut state = medulla_server::seams_install::new_state_for_test(SECRET, isolation);
     state.persist_dir = Some(dir);
     state.persistence = Some(Arc::new(backend));
     Arc::new(RwLock::new(state))
 }
 
-/// Write the fixture through the served, durable write path: the watch's own
-/// writeback links assessments to these nodes and needs durable endpoints.
+/// The operator who declares the watch: an ordinary (non-System) identity holding the
+/// `ops` graph's read and write grants. The watch's writeback runs as the writer of the
+/// watch node, its `_owner_id` (MEDULLA-PLACEMENT-R790.3, the Impact-watch row); a
+/// System write stamps no owner, so a watch only a System caller wrote names no
+/// originator and its runs are refused.
+#[cfg(feature = "redb")]
+const OPERATOR: &str = "impact-watch-operator";
+
+#[cfg(feature = "redb")]
+fn register_operator(isolation: &mut medulla_isolation::isolation::IsolationLayer) {
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+    let role = "impact-watch-operator-ops";
+    // The graph grants are RBAC policy, which exists only in a `security` build.
+    #[cfg(feature = "security")]
+    {
+        use medulla_identity_core_types::acl::{
+            Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+        };
+        isolation.add_role(Role::new(role));
+        for action in [RbacAction::Read, RbacAction::Write] {
+            isolation.add_grant(Grant {
+                role: role.to_string(),
+                resource: ResourceSelector::Graph("ops".to_string()),
+                action,
+                effect: GrantEffect::Allow,
+            });
+        }
+    }
+    isolation.register_agent(AgentIdentity {
+        agent_id: OPERATOR.to_string(),
+        role: AgentRole::Agent,
+        teams: Vec::new(),
+        roles: vec![role.to_string()],
+    });
+}
+
+/// Write the fixture through the served, durable write path as the operator: the
+/// watch's own writeback links assessments to these nodes and needs durable endpoints.
 #[cfg(feature = "redb")]
 async fn populate_served(state: &Arc<RwLock<ServerState>>, queue_status: &str) {
     let (nodes, edges) = fixture(queue_status);
@@ -213,7 +248,7 @@ async fn populate_served(state: &Arc<RwLock<ServerState>>, queue_status: &str) {
     }
     for (id, method) in (1_u64..).zip(writes) {
         let request = medulla_server_auth::auth::build_shared_test_request(
-            SECRET, id, "ops", "system", method,
+            SECRET, id, "ops", OPERATOR, method,
         );
         let response = medulla_server_auth::auth::dispatch_test_on_heap(state, request).await;
         assert!(

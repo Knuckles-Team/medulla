@@ -33,8 +33,11 @@ pub mod provenance;
 
 use std::io::Write;
 
-use medulla_server_blob::blob::store::{BlobManifest, ChunkStore};
-use medulla_server_blob::blob::stream::{stream_blob_get, stream_blob_put_owned};
+use medulla_server_blob::blob::store::{
+    hex_digest, BlobManifest, ChunkStore, BLOB_MANIFEST_VERSION,
+    DEFAULT_CHUNK_SIZE as UPLOAD_CHUNK_SIZE,
+};
+use medulla_server_blob::blob::stream::stream_blob_get;
 use medulla_source_types::source_changeset::{
     ChangedPath, Changeset, ChangesetRefusal, FileMerger, GitOrigin, PathOp,
     SubmitChangesetRequest, SubmitRefusal, SubmittedBlobRef, SubmittedPath, Trailers,
@@ -274,11 +277,30 @@ impl BlobIo for ChunkStoreBlobs<'_> {
         Ok(bytes)
     }
 
+    /// Land `bytes` under the digest `BlobCommit` gives the same bytes uploaded
+    /// at the default chunk size (MEDULLA-SCM-R001: identical bytes, one digest).
+    /// A merged file is therefore the same blob a client uploading the merge
+    /// names, never a second copy under a digest of another manifest shape.
     fn store(&self, bytes: &[u8]) -> Result<SubmittedBlobRef, String> {
-        let blob = stream_blob_put_owned(self.0, std::io::Cursor::new(bytes.to_vec()), 0, self.1)?;
+        let mut manifest = BlobManifest {
+            schema_version: BLOB_MANIFEST_VERSION,
+            owner_scope: self.1.to_string(),
+            chunks: Vec::new(),
+            chunk_lens: Vec::new(),
+            len: bytes.len() as u64,
+            chunk_size: UPLOAD_CHUNK_SIZE as u32,
+        };
+        for chunk in bytes.chunks(UPLOAD_CHUNK_SIZE) {
+            let (digest, _was_new) = self.0.put_chunk(chunk)?;
+            manifest.chunks.push(digest);
+            manifest.chunk_lens.push(chunk.len() as u32);
+        }
+        let encoded = rmp_serde::to_vec_named(&manifest).map_err(|error| error.to_string())?;
+        let digest = hex_digest(&encoded);
+        self.0.put_manifest(&digest, &manifest)?;
         Ok(SubmittedBlobRef {
-            digest: blob.digest,
-            size: blob.manifest.len,
+            digest,
+            size: manifest.len,
         })
     }
 }
@@ -715,6 +737,30 @@ mod tests {
             ),
             Err(ChangesetRefusal::BlobDigestMismatch)
         );
+    }
+
+    // spec: MEDULLA-SCM-R001
+    #[test]
+    fn a_merged_blob_lands_in_the_upload_manifest_shape_under_one_digest() {
+        let store = RedbChunkStore::open_temp().unwrap();
+        let blobs = ChunkStoreBlobs(&store, "carrier-owner:merge");
+        // Larger than one upload chunk, so the cut points are observable.
+        let content: Vec<u8> = (0..UPLOAD_CHUNK_SIZE + 4_096)
+            .map(|i| (i % 251) as u8)
+            .collect();
+        let first = blobs.store(&content).unwrap();
+        let second = blobs.store(&content).unwrap();
+        assert_eq!(first, second, "identical bytes land under one digest");
+        assert_eq!(first.size, content.len() as u64);
+        let manifest = store.get_manifest(&first.digest).unwrap().unwrap();
+        assert_eq!(manifest.chunk_size as usize, UPLOAD_CHUNK_SIZE);
+        assert_eq!(
+            manifest.chunk_lens,
+            vec![UPLOAD_CHUNK_SIZE as u32, 4_096],
+            "the cut points are the upload chunk size, as BlobChunkPut records them"
+        );
+        assert_eq!(manifest.owner_scope, "carrier-owner:merge");
+        assert_eq!(blobs.read(&first.digest).unwrap(), content);
     }
 
     // spec: MEDULLA-SCM-R001

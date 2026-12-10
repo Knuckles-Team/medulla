@@ -983,10 +983,16 @@ async fn signed_public_dispatch_lists_the_tenants_library_in_cursor_pages() {
         list_op("tenant-other", None, None, Some(cursor)),
     )
     .await;
-    assert!(
-        format!("{transplanted:?}").contains("was not minted for this tenant"),
+    // A caller verified for another tenant never reaches the cursor: the deployment binding
+    // refuses its context first (one deployment serves one tenant), so the transplanted cursor
+    // yields a typed tenant refusal and no page. The cursor's own tenant binding is bound at L1
+    // (`agent_library/list.rs::a_list_cursor_resumes_only_for_the_tenant_that_minted_it`).
+    assert_eq!(
+        transplanted.error.as_deref(),
+        Some("AUTH_TENANT_MISMATCH"),
         "{transplanted:?}"
     );
+    assert!(transplanted.result.is_none(), "{transplanted:?}");
 
     // A limit outside its bound and a write-only caller are refused.
     let bad_limit = dispatch_library_op(
@@ -1100,13 +1106,16 @@ async fn signed_public_dispatch_lists_and_gets_the_tool_library_beside_the_agent
     .expect("the agent is held");
     assert_eq!(agent.kind, AgentLibraryKind::Agent);
     // A component of another kind is not a tool, and an absent id answers null.
-    for (kind, id) in [
+    // Each probe is its own request: a signed envelope's nonce is single-use, so a repeated
+    // request id (the nonce derives from it) would be refused as a replay.
+    for (request_id, (kind, id)) in (7041_u64..).zip([
         (AgentLibraryKind::Tool, "prompt:a"),
         (AgentLibraryKind::Tool, "ghost"),
         (AgentLibraryKind::Agent, "ghost"),
-    ] {
-        let absent =
-            head_of(dispatch_library_op(&state, secret, &read_claims, 704, get(kind, id)).await);
+    ]) {
+        let absent = head_of(
+            dispatch_library_op(&state, secret, &read_claims, request_id, get(kind, id)).await,
+        );
         assert!(absent.is_none(), "{kind:?} {id}");
     }
 

@@ -331,6 +331,7 @@ async fn preflight_import(
     request: &medulla_catalog_types::connector_pack::ConnectorPackImportRequest,
 ) -> Result<Preflight, String> {
     validate_import_identity(verified, request)?;
+    require_pack_admin(state, verified).await?;
     let store = agent_library_store(state).await?;
     // An import replaces stored rows that no longer decode (R041.2); every
     // other read refuses them with PACK_RECORD_UNDECODABLE.
@@ -339,7 +340,13 @@ async fn preflight_import(
         &request.index.connector,
         medulla_persistence_catalog_ledgers::connector_pack::undecodable::UndecodableRows::Replace,
     )?;
-    authorize_importer(&store, verified, &request.index.connector)?;
+    let bootstrap = state.read().await.connector_pack_importers.clone();
+    authorize_importer(
+        &store,
+        verified,
+        &request.index.connector,
+        bootstrap.as_deref(),
+    )?;
     if let Some(result) = replay_or_unchanged(request, &status)? {
         return Ok(Preflight::Unchanged(result));
     }
@@ -529,25 +536,50 @@ fn honour_self_served_pin(
     }
 }
 
+/// Only a holder of the pack administration role imports a pack
+/// (MEDULLA-TYPED-PACKS-R074.1); any other caller is refused `ACCESS_DENIED`. An explicit
+/// anonymous local-owner store has one owner, which owns the whole namespace.
+#[cfg(all(feature = "redb", feature = "blob"))]
+async fn require_pack_admin(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &VerifiedRequestContext,
+) -> Result<(), String> {
+    let state = state.read().await;
+    if state.local_anonymous {
+        return Ok(());
+    }
+    crate::connector_pack_projection::pack_admin::require_pack_admin(
+        &state.isolation,
+        verified.agent_id(),
+    )
+}
+
 #[cfg(feature = "redb")]
 fn authorize_importer(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     verified: &VerifiedRequestContext,
     connector: &medulla_types_contract::contract::ResourceId,
+    bootstrap: Option<&str>,
 ) -> Result<(), String> {
-    let principal = verified.principal_persistence_id();
+    // The binding names the importer's verified agent id (MEDULLA-TYPED-PACKS-R074.2); an
+    // unresolved binding refuses CONNECTOR_PACK_IMPORTER_UNRESOLVED here.
     let configured = store
         .connector_pack_importer(verified.tenant(), connector)?
-        .or_else(|| bootstrap_importer(connector.as_str()));
+        .or_else(|| {
+            bootstrap.and_then(|configured| bootstrap_importer(configured, connector.as_str()))
+        });
     match configured {
-        Some(importer) if importer == principal => Ok(()),
-        _ => Err("IMPORTER_MISMATCH: connector is not bound to this principal".to_string()),
+        Some(importer) if importer == verified.agent_id() => Ok(()),
+        _ => Err("IMPORTER_MISMATCH: connector is not bound to this agent".to_string()),
     }
 }
 
+/// The operator's bootstrap importer for a connector with no binding, from
+/// `MEDULLA_CONNECTOR_PACK_IMPORTERS=<connector>=<agent id>,*=<agent id>` as the state read it
+/// once (`ServerState::connector_pack_importers`). Each value is a verified agent id
+/// (MEDULLA-TYPED-PACKS-R074.2), never a principal persistence id.
 #[cfg(feature = "redb")]
-fn bootstrap_importer(connector: &str) -> Option<String> {
-    let configured = std::env::var("MEDULLA_CONNECTOR_PACK_IMPORTERS").ok()?;
+fn bootstrap_importer(configured: &str, connector: &str) -> Option<String> {
     let mut fallback = None;
     for entry in configured.split(',') {
         let (name, principal) = entry.trim().split_once('=')?;

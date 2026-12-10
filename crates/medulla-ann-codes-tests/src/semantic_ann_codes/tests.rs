@@ -23,6 +23,7 @@ use super::SemanticSourceReconciliationEvent;
 use super::{compare_source_revision, validate_sql_source_revision};
 use super::{current_checkpoint_from_tables, GenerationCoordinates};
 use super::{ExistingTenantOwnerOpen, OperationAttribution, SemanticCodeStore};
+use super::{DIGEST_PART, SEMANTIC_BINDING_STATE_TOPIC};
 use crate::test_scope_grant::TestScopeVerifier;
 use crate::test_scope_grant::TEST_PRINCIPAL;
 use crate::test_scope_grant::TEST_PROOF;
@@ -2846,28 +2847,28 @@ fn s6_generation_two_demotes_the_previous_live_binding_in_one_write() {
 
 /// A binding whose generation two is fully proved for S6 and whose live
 /// generation one is still served, with the S6 lease topic subscribed.
-pub(super) struct S6Fixture {
-    pub(super) activation_artifact: SemanticGenerationArtifact,
-    pub(super) ann_stage_key: String,
-    pub(super) codes: SemanticCodeStore,
-    pub(super) consumer: &'static str,
-    pub(super) dir: std::path::PathBuf,
-    pub(super) generation_one_bytes: Vec<u8>,
-    pub(super) generation_one_live: SemanticBinding,
-    pub(super) generation_two: SemanticBinding,
-    pub(super) image: medulla_semantic_index::semantic::SemanticGenerationImage,
-    pub(super) lexical_checkpoint: SemanticGenerationCheckpoint,
-    pub(super) pointer_one: SemanticActivePointer,
-    pub(super) pointer_one_bytes: Vec<u8>,
-    pub(super) revision_two: &'static str,
-    pub(super) s6_checkpoint: SemanticGenerationCheckpoint,
-    pub(super) s6_stage_key: String,
-    pub(super) s6_transition: SemanticStageTransition,
+pub(crate) struct S6Fixture {
+    pub(crate) activation_artifact: SemanticGenerationArtifact,
+    pub(crate) ann_stage_key: String,
+    pub(crate) codes: SemanticCodeStore,
+    pub(crate) consumer: &'static str,
+    pub(crate) dir: std::path::PathBuf,
+    pub(crate) generation_one_bytes: Vec<u8>,
+    pub(crate) generation_one_live: SemanticBinding,
+    pub(crate) generation_two: SemanticBinding,
+    pub(crate) image: medulla_semantic_index::semantic::SemanticGenerationImage,
+    pub(crate) lexical_checkpoint: SemanticGenerationCheckpoint,
+    pub(crate) pointer_one: SemanticActivePointer,
+    pub(crate) pointer_one_bytes: Vec<u8>,
+    pub(crate) revision_two: &'static str,
+    pub(crate) s6_checkpoint: SemanticGenerationCheckpoint,
+    pub(crate) s6_stage_key: String,
+    pub(crate) s6_transition: SemanticStageTransition,
 }
 
 /// Seed [`S6Fixture`]: every durable proof S6 finalization of generation two
 /// reads, beside a live generation one and its active pointer.
-pub(super) fn seeded_s6_publication(tag: &str) -> S6Fixture {
+pub(crate) fn seeded_s6_publication(tag: &str) -> S6Fixture {
     let dir = tmp_dir(tag);
     let codes = open_store(&dir);
     let revision_one =
@@ -3312,6 +3313,324 @@ pub(super) fn seeded_s6_publication(tag: &str) -> S6Fixture {
         s6_stage_key,
         s6_transition,
     }
+}
+
+/// Test-only corruption port (MEDULLA-ANN-INDEX-QUALITY-R003): writes one
+/// generation's five image parts through the store's own serving-scope door,
+/// beside a digest row that does not describe their content — the corruption
+/// a torn or drifted write leaves behind. This is the corruption-injection
+/// pattern of the S6 branch tests, kept here so the production write-door
+/// scan reads only production code.
+pub(crate) fn corrupt_generation_image_for_test(
+    codes: &SemanticCodeStore,
+    tag: &str,
+    generation: u64,
+    image: &medulla_semantic_index::semantic::SemanticGenerationImage,
+) {
+    let digest = SemanticDigest::from_bytes([91; 32]);
+    let batch_id = format!("semantic-index:r003-corrupt:{tag}");
+    let subject = format!("generation:{generation}");
+    codes
+        .door()
+        .commit_metadata_fenced(
+            |version| {
+                codes.metadata_batch(
+                    codes.door().owner(),
+                    version,
+                    MetadataMutation {
+                        batch_id: &batch_id,
+                        event_type: "semantic_r003_corruption_seed",
+                        subject: &subject,
+                        mutation_digest: digest,
+                    },
+                    Vec::new(),
+                    12,
+                )
+            },
+            digest,
+            12,
+            None,
+            |_, rows| {
+                let mut bound = BoundCodeRows::new(
+                    rows.open_table(ANN_CODES).unwrap(),
+                    TENANT,
+                    codes.binding_id(),
+                    generation,
+                );
+                for (part, bytes) in [
+                    ("meta", image.index.codes.meta.as_slice()),
+                    ("codes", image.index.codes.codes.as_slice()),
+                    ("refine", image.index.codes.refine.as_slice()),
+                    ("ids", image.index.ids.as_slice()),
+                    ("manifest", image.manifest.as_slice()),
+                ] {
+                    bound.put_part(part, bytes).unwrap();
+                }
+                // A digest row that does not describe the content: the
+                // generation-digest check refuses this generation.
+                bound
+                    .insert(
+                        (TENANT, codes.binding_id(), generation, DIGEST_PART),
+                        "0".repeat(64).as_bytes(),
+                    )
+                    .unwrap();
+                Ok(())
+            },
+        )
+        .unwrap();
+}
+
+/// Test-only audit port (MEDULLA-ANN-INDEX-QUALITY-R003): subscribes one
+/// consumer to this binding's binding-state topic and claims every pending
+/// engine event on it — the audit trail the corruption trigger and the
+/// binding lifecycle publish.
+pub(crate) fn claim_binding_state_events_for_test(
+    codes: &SemanticCodeStore,
+    consumer: &str,
+    budget: &mut medulla_transaction::OutboxClaimBudget,
+) -> Vec<medulla_mutation_types::mutation_scope::MutationOutboxRecord> {
+    codes
+        .door()
+        .outbox_subscribe(consumer, SEMANTIC_BINDING_STATE_TOPIC)
+        .unwrap();
+    codes
+        .door()
+        .outbox_claim(consumer, budget)
+        .unwrap()
+        .claims
+        .into_iter()
+        .map(|lease| lease.record)
+        .collect()
+}
+
+// spec: MEDULLA-ANN-INDEX-QUALITY-R003
+#[test]
+fn corrupt_generation_triggers_bounded_audited_rebuild() {
+    use medulla_transaction::OutboxClaimBudget;
+
+    let fixture = seeded_s6_publication("r003-corrupt-rebuild");
+    let codes = &fixture.codes;
+
+    // The serving read serves generation one — the pointer names it — and
+    // generation one has no image rows, so it serves nothing yet.
+    assert_eq!(codes.live_generation().unwrap(), Some(1));
+    assert!(codes.read_live().unwrap().is_none());
+
+    // Inject the corruption: generation one's projection rows are present,
+    // but their digest row does not describe their content — the torn or
+    // drifted write the generation-digest check exists to catch.
+    corrupt_generation_image_for_test(codes, "r003-gen-one", 1, &fixture.image);
+
+    // The serving read refuses the corrupt generation and never serves it:
+    // both the live read and the maintenance read answer typed corruption.
+    let refused = codes
+        .read_live()
+        .expect_err("a corrupt live generation is refused from serving");
+    assert!(
+        refused
+            .to_string()
+            .contains("does not describe its content"),
+        "{refused}"
+    );
+    let maintenance = codes
+        .read_generation(1)
+        .expect_err("the maintenance read refuses it too");
+    assert!(
+        maintenance
+            .to_string()
+            .contains("does not describe its content"),
+        "{maintenance}"
+    );
+
+    // The trigger turns the refusal into the existing refuse-then-rebuild
+    // path: the corrupt generation is refused from serving, then re-entered
+    // into the rebuildable-projection machinery for rebuild.
+    let receipt = codes
+        .refuse_corrupt_generation_and_trigger_rebuild(1, 21)
+        .expect("the corruption trigger commits");
+    assert!(
+        receipt.batch_id.contains("corrupt-rebuild-reentry"),
+        "{}",
+        receipt.batch_id
+    );
+
+    // Refused from serving: the active pointer is gone and nothing serves
+    // from the corrupt generation. The refusal is durable: the corrupt rows
+    // still refuse, and a stale trigger is a no-op refusal.
+    assert_eq!(codes.live_generation().unwrap(), None);
+    assert!(codes.read_live().unwrap().is_none());
+    assert!(codes
+        .read_generation(1)
+        .expect_err("the corrupt generation still refuses")
+        .to_string()
+        .contains("does not describe its content"));
+    let stale = codes
+        .refuse_corrupt_generation_and_trigger_rebuild(1, 23)
+        .expect_err("a refused generation is not live again");
+    assert!(
+        stale.to_string().contains("requires the live generation"),
+        "{stale}"
+    );
+
+    // Audited: the engine events name the trigger. The refusal event moves
+    // the generation Live -> Disabled under the corruption reason; the
+    // re-entry event moves it Disabled -> Pending, re-armed for the existing
+    // rebuildable-projection machinery. One claim takes at most a quarter of
+    // the sweep cap per call, so the sweep cap must cover both events.
+    let mut budget = OutboxClaimBudget::new(8, 5_000, 22).unwrap();
+    let events = claim_binding_state_events_for_test(codes, "r003-audit", &mut budget);
+    assert_eq!(events.len(), 2, "the trigger publishes one event per step");
+    let transitions: Vec<SemanticBindingStateTransition> = events
+        .iter()
+        .map(|event| {
+            assert_eq!(event.intent.topic, SEMANTIC_BINDING_STATE_TOPIC);
+            assert_eq!(
+                event.intent.headers.get("actor").map(String::as_str),
+                Some("engine")
+            );
+            let transition =
+                SemanticBindingStateTransition::from_canonical_cbor(&event.intent.payload).unwrap();
+            assert_eq!(transition.generation, 1);
+            transition
+        })
+        .collect();
+    let refusal = transitions
+        .iter()
+        .find(|transition| transition.reason == "generation_digest_corruption")
+        .expect("the refusal event names the corruption trigger");
+    assert_eq!(
+        (refusal.expected, refusal.next),
+        (SemanticBindingState::Live, SemanticBindingState::Disabled)
+    );
+    let reentry = transitions
+        .iter()
+        .find(|transition| transition.reason == "corrupt_generation_rebuild_reentry")
+        .expect("the re-entry event names the rebuild step");
+    assert_eq!(
+        (reentry.expected, reentry.next),
+        (
+            SemanticBindingState::Disabled,
+            SemanticBindingState::Pending
+        )
+    );
+
+    // The rebuild re-derives through the existing machinery: generation two's
+    // S6 finalization — the one admitted activation transition — publishes the
+    // image re-derived from the authoritative state, and serving resumes
+    // safely through the re-derived generation. The refused generation stays
+    // refused: it never serves again.
+    let mut claim_budget = OutboxClaimBudget::new(1, 5_000, 11).unwrap();
+    let lease = codes
+        .claim_stage_leases(fixture.consumer, &mut claim_budget)
+        .unwrap()
+        .claims
+        .into_iter()
+        .next()
+        .expect("the seeded S6 intent is claimable");
+    codes
+        .finalize_generation(
+            &lease,
+            &fixture.s6_transition,
+            &fixture.s6_checkpoint,
+            &fixture.activation_artifact,
+            &fixture.image,
+            24,
+        )
+        .expect("the rebuild publishes through the existing S6 machinery");
+    assert_eq!(codes.live_generation().unwrap(), Some(2));
+    let (generation, served) = codes
+        .read_live()
+        .unwrap()
+        .expect("serving resumes through the re-derived generation");
+    assert_eq!((generation, &served), (2, &fixture.image));
+    assert!(codes
+        .read_generation(1)
+        .expect_err("the corrupt generation never serves again")
+        .to_string()
+        .contains("does not describe its content"));
+
+    let _ = std::fs::remove_dir_all(&fixture.dir);
+}
+
+// spec: MEDULLA-ANN-INDEX-QUALITY-R003
+#[test]
+fn failed_rebuild_keeps_the_typed_refusal_and_serves_nothing() {
+    use medulla_transaction::OutboxClaimBudget;
+
+    let fixture = seeded_s6_publication("r003-rebuild-refused");
+    let codes = &fixture.codes;
+    corrupt_generation_image_for_test(codes, "r003-gen-one-refused", 1, &fixture.image);
+    codes
+        .read_live()
+        .expect_err("a corrupt live generation is refused from serving");
+    codes
+        .refuse_corrupt_generation_and_trigger_rebuild(1, 21)
+        .expect("the corruption trigger commits");
+    assert_eq!(codes.live_generation().unwrap(), None);
+
+    // A rebuild that cannot complete: the S6 finalization is refused before
+    // it publishes, so no generation is re-derived and nothing serves.
+    let mut claim_budget = OutboxClaimBudget::new(1, 5_000, 11).unwrap();
+    let lease = codes
+        .claim_stage_leases(fixture.consumer, &mut claim_budget)
+        .unwrap()
+        .claims
+        .into_iter()
+        .next()
+        .expect("the seeded S6 intent is claimable");
+    let refused = codes
+        .finalize_generation(
+            &lease,
+            &fixture.s6_transition,
+            &fixture.lexical_checkpoint,
+            &fixture.activation_artifact,
+            &fixture.image,
+            24,
+        )
+        .expect_err("a rebuild with a checkpoint that is not the leased publication fails");
+    assert!(
+        refused
+            .to_string()
+            .contains("does not match its leased transition"),
+        "{refused}"
+    );
+
+    // The typed refusal state is kept and audited: the refusal event named
+    // the corruption trigger, and nothing serves from the corrupt
+    // generation — no live pointer, the corrupt rows still refuse, and the
+    // trigger stays a no-op refusal.
+    let mut audit_budget = OutboxClaimBudget::new(8, 5_000, 22).unwrap();
+    let events =
+        claim_binding_state_events_for_test(codes, "r003-audit-refused", &mut audit_budget);
+    assert_eq!(events.len(), 2, "the trigger publishes one event per step");
+    let refusal = events
+        .iter()
+        .find_map(|event| {
+            let transition =
+                SemanticBindingStateTransition::from_canonical_cbor(&event.intent.payload).ok()?;
+            (transition.reason == "generation_digest_corruption").then_some(transition)
+        })
+        .expect("the refusal event names the corruption trigger");
+    assert_eq!(
+        (refusal.expected, refusal.next),
+        (SemanticBindingState::Live, SemanticBindingState::Disabled)
+    );
+    assert_eq!(codes.live_generation().unwrap(), None);
+    assert!(codes.read_live().unwrap().is_none());
+    assert!(codes
+        .read_generation(1)
+        .expect_err("the corrupt generation still refuses")
+        .to_string()
+        .contains("does not describe its content"));
+    let stale = codes
+        .refuse_corrupt_generation_and_trigger_rebuild(1, 25)
+        .expect_err("a refused generation is not live again");
+    assert!(
+        stale.to_string().contains("requires the live generation"),
+        "{stale}"
+    );
+
+    let _ = std::fs::remove_dir_all(&fixture.dir);
 }
 
 #[test]

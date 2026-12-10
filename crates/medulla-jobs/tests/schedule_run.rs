@@ -18,6 +18,7 @@ fn record() -> ScheduleRecord {
     ScheduleRecord {
         name: "nightly".into(),
         owner: "alice".into(),
+        originator: "alice".into(),
         tenant: "t1".into(),
         spec: ScheduleSpec::OneShot { at_ms: 1 },
         task_kind: "association.refresh".into(),

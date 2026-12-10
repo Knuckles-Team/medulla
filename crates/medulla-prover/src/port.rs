@@ -344,7 +344,6 @@ impl ProverRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// A well-formed receipt in the pinned checker vocabulary.
     fn receipt(toolchain_version: &str, verdict: ProofVerdict) -> ProofReceipt {
@@ -361,28 +360,18 @@ mod tests {
 
     /// A test-only backend implementing the port. The receipt-bound check
     /// path is exercised through this double in unit tests; the production
-    /// registry still refuses a second adapter. It counts how many checks
-    /// reached it.
+    /// registry still refuses a second adapter.
     #[derive(Default)]
-    struct TestBackend {
-        checks: AtomicUsize,
-    }
+    struct TestBackend;
 
     impl TestBackend {
         fn new() -> Self {
-            Self {
-                checks: AtomicUsize::new(0),
-            }
-        }
-
-        fn check_count(&self) -> usize {
-            self.checks.load(Ordering::SeqCst)
+            Self
         }
     }
 
     impl ProverBackend for TestBackend {
         fn check(&self, request: &CheckRequest) -> Result<ProofCheck, CheckFailure> {
-            self.checks.fetch_add(1, Ordering::SeqCst);
             Ok(ProofCheck {
                 theorem_digest: format!("digest-of:{}", request.theorem_statement),
                 receipt: Some(receipt("Lean 4.0.0-test", ProofVerdict::Pass)),

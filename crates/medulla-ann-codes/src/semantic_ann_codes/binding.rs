@@ -29,6 +29,14 @@ use medulla_types_contract::contract::Nonce;
 use redb::ReadableTable;
 use std::collections::BTreeMap;
 
+/// MEDULLA-ANN-INDEX-QUALITY-R003: the corruption trigger's typed reasons and
+/// engine actor. The refusal reason names the trigger in the binding-state
+/// event's payload, so the audit trail says why the generation was refused;
+/// the re-entry reason names the rebuild step that re-derives it.
+const CORRUPTION_REFUSAL_REASON: &str = "generation_digest_corruption";
+const CORRUPTION_REBUILD_REENTRY_REASON: &str = "corrupt_generation_rebuild_reentry";
+const ENGINE_REBUILD_ACTOR: &str = "engine";
+
 impl SemanticCodeStore {
     /// Admit the immutable binding definition and publish the first typed
     /// semantic outbox event.  This is the native admission half of S1: it
@@ -191,6 +199,161 @@ impl SemanticCodeStore {
                 let current = self.binding_unchanged_in_write(write, &binding, &race)?;
                 self.write_binding_state(rows, &current, &transition)?;
                 if next == SemanticBindingState::Disabled {
+                    self.remove_active_pointer(rows)?;
+                }
+                Ok(())
+            },
+        )
+    }
+
+    /// MEDULLA-ANN-INDEX-QUALITY-R003: the refuse-then-rebuild trigger for a
+    /// corrupt derived-index generation. The serving read's generation-digest
+    /// check refuses a corrupt image and never serves it; this trigger turns
+    /// that refusal into the existing refuse-then-rebuild path. The corrupt
+    /// generation is refused from serving (its binding leaves `Live` and its
+    /// active pointer is removed), then the binding is re-entered into the
+    /// rebuildable-projection machinery (`Disabled` -> `Pending`) so the
+    /// existing build and stage pipeline can re-derive it from the
+    /// authoritative shard state. Both steps are engine-maintenance mutations
+    /// on the serving scope, and each publishes its binding-state event, so
+    /// the audit trail names the corruption trigger. Fail-closed: the refusal
+    /// commits first, so a trigger that cannot complete leaves the binding
+    /// refused and never serves a possibly-corrupt generation.
+    pub fn refuse_corrupt_generation_and_trigger_rebuild(
+        &self,
+        expected_generation: u64,
+        now_ms: u64,
+    ) -> Result<SemanticMutationReceipt, SemanticCodeError> {
+        // Grounded on the serving read itself: the named generation must be
+        // the live generation the active pointer serves, and the
+        // generation-digest check must actually refuse it. The trigger never
+        // invents a second corruption authority and never refuses a healthy
+        // generation; a stale or already-refused trigger is a no-op refusal.
+        let read = self.door.serving_read()?;
+        if self.live_generation_in(&read)? != Some(expected_generation) {
+            return Err(refused(
+                "corrupt-generation rebuild trigger requires the live generation",
+            ));
+        }
+        match self.read_generation_in(&read, expected_generation) {
+            Ok(_) => {
+                return Err(refused(
+                    "corrupt-generation rebuild trigger: the generation digest check passes",
+                ));
+            }
+            Err(SemanticCodeError::Corrupt(_)) => {}
+            Err(other) => return Err(other),
+        }
+        // The head may name a newer generation while the pointer still serves
+        // this one, so the decided binding is read by generation, not from
+        // the head. `live_generation_in` only answers for a pointer bound to
+        // a `Live` binding, so the decided binding is live here.
+        let binding = self
+            .read_binding_generation_in(&read, expected_generation)?
+            .ok_or_else(|| refused("corrupt-generation rebuild trigger has no durable binding"))?;
+        drop(read);
+        // Refuse first: move the binding out of `Live` and drop its active
+        // pointer, so the corrupt generation stops serving even if the
+        // rebuild below cannot complete.
+        self.commit_refuse_transition(
+            &binding,
+            SemanticBindingState::Disabled,
+            CORRUPTION_REFUSAL_REASON,
+            "semantic_generation_refused_corruption",
+            "refuse-corrupt",
+            now_ms,
+            true,
+        )?;
+        // Then re-enter the binding for rebuild: `Disabled` -> `Pending` puts
+        // it back on the existing rebuildable-projection machinery, which
+        // re-derives the index from the authoritative shard state.
+        let refused_read = self.door.serving_read()?;
+        let disabled = self
+            .read_binding_generation_in(&refused_read, expected_generation)?
+            .ok_or_else(|| {
+                refused("corrupt-generation rebuild trigger lost its refused binding")
+            })?;
+        drop(refused_read);
+        self.commit_refuse_transition(
+            &disabled,
+            SemanticBindingState::Pending,
+            CORRUPTION_REBUILD_REENTRY_REASON,
+            "semantic_generation_rebuild_reentry",
+            "corrupt-rebuild-reentry",
+            now_ms,
+            false,
+        )
+    }
+
+    /// One engine-maintenance binding-state mutation for the corruption
+    /// trigger: re-read the binding inside the admitted write (fencing a
+    /// concurrent change), apply the transition, publish its binding-state
+    /// event so the audit trail names the trigger, and optionally drop the
+    /// active pointer (the refusal step).
+    #[allow(clippy::too_many_arguments)]
+    fn commit_refuse_transition(
+        &self,
+        decided: &SemanticBinding,
+        next: SemanticBindingState,
+        reason: &str,
+        event_type: &'static str,
+        batch_prefix: &'static str,
+        now_ms: u64,
+        remove_pointer: bool,
+    ) -> Result<SemanticMutationReceipt, SemanticCodeError> {
+        let transition = SemanticBindingStateTransition::create(decided, next, reason)
+            .map_err(semantic_contract_error)?;
+        let (_, mutation_digest) = mutation_row(&SemanticIndexMutation::SetBindingState {
+            transition: transition.clone(),
+        })?;
+        let batch_id = format!(
+            "semantic-index:{batch_prefix}:{}:{}",
+            decided.binding_digest, decided.generation
+        );
+        let subject = binding_subject(decided.binding_digest);
+        let outbox = vec![binding_state_event(
+            decided,
+            &transition,
+            ENGINE_REBUILD_ACTOR,
+        )?];
+        self.commit_maintenance(
+            MetadataMutation {
+                batch_id: &batch_id,
+                event_type,
+                subject: &subject,
+                mutation_digest,
+            },
+            outbox,
+            now_ms,
+            None,
+            |_write, rows| {
+                // Re-read the decided generation's row inside the admitted
+                // write (generation-scoped: the head may name a newer
+                // generation while the pointer still serves this one). Any
+                // other value means another writer moved the binding. The
+                // read goes through the owner-write scope like every other
+                // in-write row access, so it sees the write's own state and
+                // is serialized against concurrent writers.
+                let bindings = rows
+                    .open_table(SEMANTIC_BINDINGS)
+                    .map_err(kernel_error)?;
+                let raw = row_bytes(bindings.get((
+                    self.tenant.as_str(),
+                    self.binding.as_str(),
+                    decided.generation,
+                )))?
+                .ok_or_else(|| {
+                    refused("semantic binding disappeared during the corruption rebuild trigger")
+                })?;
+                drop(bindings);
+                let current: SemanticBinding = decode(&raw)?;
+                if current != *decided {
+                    return Err(refused(
+                        "semantic binding state or generation changed during the corruption rebuild trigger",
+                    ));
+                }
+                self.write_binding_state(rows, &current, &transition)?;
+                if remove_pointer {
                     self.remove_active_pointer(rows)?;
                 }
                 Ok(())

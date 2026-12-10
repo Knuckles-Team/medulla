@@ -118,10 +118,13 @@ impl ReadyPlan {
     }
 }
 
+/// Plan one import. `importer` is the verified agent id the import record names: the
+/// projection commits as that agent (MEDULLA-TYPED-PACKS-R074.2).
 pub fn prepare(
     store: &AgentLibraryStore,
     blob: &dyn medulla_server_blob::blob::ChunkStore,
     request: &ConnectorPackImportRequest,
+    importer: &str,
     archive: &[u8],
     prior: Vec<ConnectorPackMemberRow>,
 ) -> Result<Prepared, String> {
@@ -180,7 +183,7 @@ pub fn prepare(
     if !violations.is_empty() {
         return rejected(request, violations);
     }
-    let mut plan = PlanCollector::new(store, blob, request)?;
+    let mut plan = PlanCollector::new(store, blob, request, importer)?;
     plan.relations = declared_relations(&all, &desired);
     for entry in &all {
         let wanted = desired
@@ -292,6 +295,8 @@ struct PlanCollector<'a> {
     store: &'a AgentLibraryStore,
     blob: &'a dyn medulla_server_blob::blob::ChunkStore,
     request: &'a ConnectorPackImportRequest,
+    /// The verified agent id the import record names.
+    importer: &'a str,
     /// The binding revision this import commits at.
     revision: u64,
     record_id: String,
@@ -311,6 +316,7 @@ impl<'a> PlanCollector<'a> {
         store: &'a AgentLibraryStore,
         blob: &'a dyn medulla_server_blob::blob::ChunkStore,
         request: &'a ConnectorPackImportRequest,
+        importer: &'a str,
     ) -> Result<Self, String> {
         let revision = store.connector_pack_next_import_revision(
             &request.context.tenant_id,
@@ -324,6 +330,7 @@ impl<'a> PlanCollector<'a> {
             store,
             blob,
             request,
+            importer,
             revision,
             record_id: pack_record_id(request, revision),
             components: Vec::new(),
@@ -611,6 +618,7 @@ impl<'a> PlanCollector<'a> {
         proof_justifications.truncate(medulla_catalog_types::connector_pack::MAX_PACK_VIOLATIONS);
         let record = import_record(
             self.request,
+            self.importer,
             self.revision,
             self.record_id,
             ImportRecordParts {
@@ -764,6 +772,7 @@ struct ImportRecordParts {
 
 fn import_record(
     request: &ConnectorPackImportRequest,
+    importer: &str,
     revision: u64,
     record_id: String,
     parts: ImportRecordParts,
@@ -798,7 +807,7 @@ fn import_record(
             length: request.index.archive.length,
             sha256: request.index.archive.sha256,
         },
-        importer: request.context.caller_principal.clone(),
+        importer: importer.to_string(),
         committed_at_ms: request.context.created_at_ms,
         projection: projection_for(&entries),
         pages: medulla_catalog_types::connector_pack::paginate(entries)?,

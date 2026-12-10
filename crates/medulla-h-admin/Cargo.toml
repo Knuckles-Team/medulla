@@ -39,6 +39,7 @@ tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sy
 tracing = "0.1"
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
+medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-reasoner = { path = "../medulla-reasoner" }
 medulla-reasoner-datalog = { path = "../medulla-reasoner-datalog" }

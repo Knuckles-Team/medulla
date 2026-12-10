@@ -104,11 +104,44 @@ pub struct ConnectorPackMemberRow {
 #[serde(deny_unknown_fields)]
 pub struct ConnectorPackBindingRow {
     /// The principal bound to import the connector's pack.
-    pub importer: String,
+    pub importer: ConnectorPackImporter,
     /// The principal that made the binding.
     pub bound_by: String,
     /// When the binding was made, in epoch milliseconds.
     pub bound_at_ms: u64,
+}
+
+/// The principal a connector's importer binding names (MEDULLA-TYPED-PACKS-R074.2).
+///
+/// A binding names the importer's verified agent id, never a principal persistence id. A
+/// binding the importer migration could not match to any principal is `Unresolved`: its
+/// connector refuses `CONNECTOR_PACK_IMPORTER_UNRESOLVED` until an administrator rebinds it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectorPackImporter {
+    /// The bound importer's verified agent id.
+    Agent(String),
+    /// A binding no principal matched; it authorizes no importer.
+    Unresolved,
+}
+
+impl ConnectorPackImporter {
+    /// The bound agent id, or the typed refusal of an unresolved binding.
+    pub fn agent_id(
+        &self,
+        connector: &medulla_types_contract::contract::ResourceId,
+    ) -> Result<&str, String> {
+        match self {
+            Self::Agent(agent_id) => Ok(agent_id),
+            Self::Unresolved => Err(format!(
+                "{}: connector '{}' has an importer binding no principal resolves; an \
+                 administrator must rebind it",
+                medulla_catalog_types::connector_pack::PackWriteErrorCode::ConnectorPackImporterUnresolved
+                    .as_str(),
+                connector.as_str()
+            )),
+        }
+    }
 }
 
 /// Liveness link committed with one component revision. Its key carries

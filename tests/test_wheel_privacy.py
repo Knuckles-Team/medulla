@@ -19,7 +19,10 @@ from scripts.configure_rust_path_remap import (
     path_remaps,
 )
 from scripts.normalize_wheel_build_paths import main as normalize_build_paths_main
-from scripts.normalize_wheel_build_paths import normalize_wheel_build_paths
+from scripts.normalize_wheel_build_paths import (
+    normalize_wheel_build_paths,
+    prebuilt_library_roots,
+)
 from scripts.normalize_wheel_sbom import normalize_wheel
 
 # This file's own module docstring says "no engine required" -- every test here
@@ -408,6 +411,38 @@ def test_build_path_normalizer_rewrites_native_payload_and_rebuilds_record(
         )
         == 0
     )
+
+
+# spec: MEDULLA-CONTRACT-R066.6
+def test_build_path_normalizer_removes_the_prebuilt_library_upstream_root(
+    tmp_path: Path,
+):
+    roots = prebuilt_library_roots()
+    # Linux and macOS archives each declare a home-directory parent.
+    assert len(roots) == 2
+    library = "fixture_package/_bin/libduckdb.so"
+    payload = b"ELF\x00" + b"".join(
+        root.encode() + b"/build/release/src/storage/table.cpp\x00" for root in roots
+    )
+    wheel = _wheel(
+        tmp_path,
+        {
+            "fixture_package-1.0.0.dist-info/METADATA": _neutral_metadata(),
+            "fixture_package-1.0.0.dist-info/RECORD": b"stale-record\n",
+            library: payload,
+        },
+    )
+
+    # The audit flags the upstream root with no environment root involved.
+    assert "posix-home-prefix" in _categories(wheel)
+    assert normalize_wheel_build_paths(wheel, environ={}) == len(roots)
+
+    with zipfile.ZipFile(wheel) as archive:
+        normalized = archive.read(library)
+    assert len(normalized) == len(payload)
+    assert all(root.encode() not in normalized for root in roots)
+    assert normalized.count(b"/build/release/src/storage/table.cpp") == len(roots)
+    assert not audit_wheel(wheel, environ={}).findings
 
 
 def test_build_path_normalizer_rewrites_cargo_target_dir(tmp_path: Path):

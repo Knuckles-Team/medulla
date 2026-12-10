@@ -21,6 +21,7 @@ use super::{
     corrupt, ensure, kernel_error, refused, semantic_contract_error, SemanticCodeError,
     SemanticCodeStore, SemanticMutationReceipt,
 };
+use crate::semantic_ann_codes::RefusalCause;
 use medulla_index_types::{
     semantic_index::SemanticActivePointer, semantic_index::SemanticBinding,
     semantic_index::SemanticBindingState, semantic_index::SemanticBindingStateTransition,
@@ -150,7 +151,8 @@ impl SemanticCodeStore {
         _generation: u64,
         _image: &SemanticGenerationImage,
     ) -> Result<(), SemanticCodeError> {
-        Err(SemanticCodeError::Refused(
+        Err(SemanticCodeError::refusal(
+            RefusalCause::TransitionRefused,
             "direct ANN publication is disabled; use the admitted S6 activation transition"
                 .to_string(),
         ))
@@ -160,7 +162,8 @@ impl SemanticCodeStore {
     /// admitted by the binding lifecycle path so a pending delete/tombstone
     /// proof and the active pointer change share one mutation.
     pub fn retire(&self, _generation: u64) -> Result<(), SemanticCodeError> {
-        Err(SemanticCodeError::Refused(
+        Err(SemanticCodeError::refusal(
+            RefusalCause::TransitionRefused,
             "direct ANN retirement is disabled; use the admitted binding lifecycle transition"
                 .to_string(),
         ))
@@ -439,8 +442,10 @@ fn image_parts(image: &SemanticGenerationImage) -> [(&'static str, &[u8]); 5] {
 }
 
 /// `sha256` over the image in a fixed part order, so the batch identity and the
-/// "already durable" decision are both the content.
-fn image_digest(image: &SemanticGenerationImage) -> String {
+/// "already durable" decision are both the content. The serving read
+/// re-computes it to verify a generation's stored digest row
+/// (MEDULLA-ANN-INDEX-QUALITY-R003).
+pub(super) fn image_digest(image: &SemanticGenerationImage) -> String {
     let mut hasher = Sha256::new();
     hasher.update(b"eg/semantic-ann-generation/v1\0");
     for (_, bytes) in image_parts(image) {

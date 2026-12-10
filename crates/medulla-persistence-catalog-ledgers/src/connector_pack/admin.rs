@@ -57,16 +57,19 @@ impl BindingChange<'_> {
     }
 }
 
-/// A principal persistence id: `principal:sha256:<64 lowercase hex>`, the
-/// only form a verified caller is ever compared under.
+/// An importer is a verified agent id (MEDULLA-TYPED-PACKS-R074.2): a bounded, printable
+/// principal id the identity plane can resolve. A principal persistence id
+/// (`principal:sha256:<hex>`) names no agent whose grants can be read, so it is refused.
 pub(crate) fn validate_importer(importer: &str) -> Result<(), String> {
-    let invalid = || "INVALID_IMPORTER: importer must be a principal persistence id".to_string();
-    let digest = importer
-        .strip_prefix("principal:sha256:")
-        .ok_or_else(invalid)?;
-    Digest256::parse(digest).map_err(|_| invalid())?;
-    Ok(())
+    let invalid = || "INVALID_IMPORTER: importer must be a verified agent id".to_string();
+    if importer.starts_with(PERSISTENCE_ID_PREFIX) {
+        return Err(invalid());
+    }
+    medulla_identity_core_types::identity::validate_principal_id(importer).map_err(|_| invalid())
 }
+
+/// The prefix of a principal persistence id, which is never an importer.
+pub(crate) const PERSISTENCE_ID_PREFIX: &str = "principal:sha256:";
 
 /// Importer binding, entry retirement and held-body reads of the ConnectorPack catalog, over the Agent Library store.
 pub trait ConnectorPackAdminExt {
@@ -384,7 +387,7 @@ fn apply_binding(
         });
     };
     let row = ConnectorPackBindingRow {
-        importer: importer.to_string(),
+        importer: super::ConnectorPackImporter::Agent(importer.to_string()),
         bound_by: context.caller_principal.clone(),
         bound_at_ms: context.created_at_ms,
     };
@@ -401,8 +404,7 @@ pub mod tests {
     use medulla_persistence_records::agent_fixtures::mutation_context;
     use medulla_persistence_records::agent_fixtures::open_agent_store;
 
-    const IMPORTER: &str =
-        "principal:sha256:0000000000000000000000000000000000000000000000000000000000000001";
+    const IMPORTER: &str = "agent:connector-sync-01";
 
     fn connector() -> ResourceId {
         ResourceId::new("demo").unwrap()
@@ -412,15 +414,18 @@ pub mod tests {
         mutation_context(store, "tenant-a", key, nonce, 0, "connector-pack:bind")
     }
 
+    // spec: MEDULLA-TYPED-PACKS-R074.2
     #[test]
-    fn importer_must_be_a_principal_persistence_id() {
+    fn importer_must_be_a_verified_agent_id() {
         assert!(validate_importer(IMPORTER).is_ok());
         for bad in [
             "",
+            "agent with space",
+            "agent\u{7}bell",
+            "principal:sha256:0000000000000000000000000000000000000000000000000000000000000001",
             "principal:sha256:",
-            "principal:sha256:XYZ",
-            "agent:connector-sync",
-            &IMPORTER.to_uppercase(),
+            medulla_identity_core_types::identity::REPLICATION_SLOT_AGENT,
+            &"a".repeat(257),
         ] {
             let error = validate_importer(bad).unwrap_err();
             assert!(error.starts_with("INVALID_IMPORTER:"), "{bad}: {error}");

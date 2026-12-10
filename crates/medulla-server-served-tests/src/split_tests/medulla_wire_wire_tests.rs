@@ -1509,8 +1509,11 @@ pub mod wired_catalog_tests {
             .execute("INSERT INTO parts (id, sku) VALUES ('1', 'a')")
             .await
             .expect("seed row");
+        // The defining query carries `ORDER BY`, so it is not incrementally maintained
+        // (MEDULLA-INCREMENTAL-VIEWS-R009.2 refuses it) and keeps the refresh path of R014.2;
+        // a bare projection over one table is maintained in the commit and is never stale.
         owner
-            .execute("CREATE MATERIALIZED VIEW parts_mv AS SELECT id, sku FROM parts")
+            .execute("CREATE MATERIALIZED VIEW parts_mv AS SELECT id, sku FROM parts ORDER BY id")
             .await
             .expect("create the matview");
         let fresh = read_rows(&owner, "SELECT id FROM parts_mv")

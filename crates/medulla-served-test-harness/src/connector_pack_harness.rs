@@ -266,7 +266,7 @@ impl Served {
         let dir = tempfile::tempdir().unwrap();
         let mut state = medulla_server::seams_install::new_state_for_test(
             SECRET,
-            ServerState::test_isolation(ADMIN),
+            ServerState::test_pack_admin_isolation(ADMIN),
         );
         // The text embedder is this state's own: the import authors the bookmark binding from
         // it, and no process environment variable is set.
@@ -620,10 +620,7 @@ impl Served {
                         request: ConnectorPackBindRequest {
                             context: context(&key),
                             connector: ResourceId::new(connector).unwrap(),
-                            importer: format!(
-                                "principal:sha256:{}",
-                                hex::encode(Sha256::digest(ADMIN.as_bytes()))
-                            ),
+                            importer: ADMIN.to_string(),
                         },
                     }),
                 },
