@@ -219,7 +219,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T213 [US1] MEDULLA-CONTRACT-R063.2.7 Raw digest string sites convert in the decide-handler family and every remaining default-built crate, closing the census surface
 - [ ] T215 [US5] MEDULLA-CONTRACT-R069.4 The WASM closure is gated out of the unified set.
 - [ ] T224 MEDULLA-CONTRACT-R078.1 A test dependency never changes the features of a spawned binary, and the object-store chunk backend is linted and tested on every code change
-- [ ] T225 MEDULLA-CONTRACT-R078 Test builds keep the features of the binaries they spawn, and the object-store chunk backend is tested
+- [ ] T225 MEDULLA-CONTRACT-R078 Test builds keep the features of the binaries they spawn, and the object-store chunk backend is tested against a live store
+- [ ] T226 MEDULLA-CONTRACT-R078.2 The object-store chunk backend completes a live round trip against an S3-compatible object store
 - [ ] T219 MEDULLA-CONTRACT-R079.1 The cache size is a disk-aware fraction of the cache filesystem, floored and reserved
 - [ ] T220 MEDULLA-CONTRACT-R079.2 Every build environment sets the ceiling; the host-class defaults are documented
 - [ ] T221 MEDULLA-CONTRACT-R079.3 The shared remote backend decision is recorded in research.md

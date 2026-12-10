@@ -56,6 +56,16 @@ impl S3ChunkStore {
         persist_dir: &str,
         lookup: &dyn Fn(&str) -> Option<String>,
     ) -> Result<Self, String> {
+        Self::open_with(persist_dir, lookup, AmazonS3Builder::from_env())
+    }
+
+    /// [`Self::open_from`] over a given object-store client builder: the endpoint and
+    /// credentials come from `client`, the bucket and prefix from `lookup`.
+    fn open_with(
+        persist_dir: &str,
+        lookup: &dyn Fn(&str) -> Option<String>,
+        client: AmazonS3Builder,
+    ) -> Result<Self, String> {
         let bucket = lookup("MEDULLA_BLOB_S3_BUCKET")
             .ok_or("MEDULLA_BLOB_S3_BUCKET is required for the blob-s3 backend")?;
         let prefix = lookup("MEDULLA_BLOB_S3_PREFIX").unwrap_or_else(|| "cas/chunks".into());
@@ -63,7 +73,7 @@ impl S3ChunkStore {
         // must have one before the first client is built (the ring provider the server's TLS
         // uses). Another installer winning the race is fine: any installed provider serves.
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let store = AmazonS3Builder::from_env()
+        let store = client
             .with_bucket_name(bucket)
             .build()
             .map_err(|e| e.to_string())?;
@@ -298,5 +308,61 @@ mod tests {
             .expect("read persist dir")
             .collect();
         assert!(created.is_empty(), "nothing is created: {created:?}");
+    }
+
+    /// One live round trip against an S3-compatible object store: a chunk is put, read
+    /// back, listed under its prefix, deleted, and is gone on the read after the delete.
+    /// The endpoint, credentials and an existing bucket come from `MEDULLA_TEST_S3_*`
+    /// settings the CI leg provides with a disposable store; the test fails without them.
+    // spec: MEDULLA-CONTRACT-R078.2
+    #[cfg(feature = "live-object-store")]
+    #[test]
+    fn a_chunk_round_trips_through_a_live_object_store() {
+        use super::ChunkStore;
+        use object_store::aws::AmazonS3Builder;
+        use object_store::path::Path as ObjPath;
+        use object_store::ObjectStore;
+
+        let setting = |name: &str| {
+            std::env::var(name).unwrap_or_else(|_| panic!("the live leg provides {name}"))
+        };
+        let bucket = setting("MEDULLA_TEST_S3_BUCKET");
+        let client = AmazonS3Builder::new()
+            .with_endpoint(setting("MEDULLA_TEST_S3_ENDPOINT"))
+            .with_access_key_id(setting("MEDULLA_TEST_S3_ACCESS_KEY"))
+            .with_secret_access_key(setting("MEDULLA_TEST_S3_SECRET_KEY"))
+            .with_region("us-east-1")
+            .with_allow_http(true)
+            .with_virtual_hosted_style_request(false);
+        let dir = tempfile::tempdir().expect("temp dir");
+        let persist = dir.path().to_str().expect("utf-8 temp path");
+        let lookup = |name: &str| match name {
+            "MEDULLA_BLOB_S3_BUCKET" => Some(bucket.clone()),
+            "MEDULLA_BLOB_S3_PREFIX" => Some("round-trip".to_string()),
+            _ => None,
+        };
+        let store = S3ChunkStore::open_with(persist, &lookup, client).expect("store opens");
+
+        let bytes = b"a chunk that travels to the object store and back".to_vec();
+        let (digest, written) = store.put_chunk(&bytes).expect("put");
+        assert!(written, "a new chunk is written");
+        assert_eq!(store.get_chunk(&digest).expect("get"), Some(bytes.clone()));
+
+        let path = store.chunk_path(&digest);
+        let parent = ObjPath::from(format!("round-trip/{}/{}", &digest[0..2], &digest[2..4]));
+        let listed = store
+            .rt
+            .block_on(store.store.list_with_delimiter(Some(&parent)))
+            .expect("list");
+        assert!(
+            listed.objects.iter().any(|object| object.location == path),
+            "the chunk is listed under its prefix: {:?}",
+            listed.objects
+        );
+
+        store
+            .delete_chunk_objects(&std::collections::BTreeSet::from([digest.clone()]))
+            .expect("delete");
+        assert_eq!(store.get_chunk(&digest).expect("read after delete"), None);
     }
 }
