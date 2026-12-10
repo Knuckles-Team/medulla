@@ -30,7 +30,9 @@ const NOT_ISSUED_CODE: &str = "RETRY_ALLOWANCE_NOT_ISSUED";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DenialAllowanceState {
+    /// One further decision is granted and unspent.
     Issued,
+    /// The allowance is spent: the tombstone is kept forever and no event leaves it.
     Consumed,
 }
 
@@ -38,6 +40,7 @@ pub enum DenialAllowanceState {
 /// denied decision uses the allowance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DenialAllowanceEvent {
+    /// The follow-up commit that names the denied decision takes the allowance.
     Take,
 }
 
