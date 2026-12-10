@@ -176,3 +176,10 @@ Each leaf row binds the tests below. A test marked `(planned)` does not exist ye
 | `MEDULLA-IDENTITY-R761.1.3` | `crates/medulla-h-jobs/src/jobs/schedule_tick.rs::schedule_lifecycle_tick_tests::an_owned_schedule_runs_pauses_skips_and_reports_on_an_injected_clock` |
 | `MEDULLA-IDENTITY-R761.1.4` | `crates/medulla-h-jobs/src/jobs/graph_tests.rs::an_originator_whose_hold_cannot_be_evaluated_never_runs` |
 | `MEDULLA-IDENTITY-R762` | `crates/medulla-server-api/tests/no_service_actor_minting.rs::service_identities_are_built_only_in_the_job_runner` (planned) |
+| `MEDULLA-IDENTITY-R763` | `tests/control_workitem_tenant_isolation_served.rs::a_tenant_sees_and_changes_only_its_own_control_work_items` (planned) |
+
+## Failure modes
+
+| Row | Failure | Expected |
+|---|---|---|
+| `MEDULLA-IDENTITY-R763` | A tenant principal lists, gets, cancels or submits another tenant's WorkItem on `__control__` | ACCESS_DENIED; the item is unchanged and no detail names the other tenant |

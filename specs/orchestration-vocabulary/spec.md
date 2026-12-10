@@ -1,6 +1,7 @@
 # MEDULLA-ORCH-VOCAB — Orchestration vocabulary
 
 Component: Orchestration vocabulary
+Part: eg.packs.vocab.orch — Orchestration vocabulary
 
 ## Outcome
 

@@ -27,8 +27,7 @@
       none owns real-world geospatial; "why a new spec" records the search
 - [x] Cross-repo seams are named with the pattern they follow
       (ARBORA-FLEET-R084 served-read; world-reference `ontology_class`)
-- [x] Bound tests exist for the landed rows (R001, R002); planned rows
-      (R003–R005) name their planned tests and stay PENDING
+- [x] Bound tests exist for the rows (R001, R002)
 - [x] The ethics boundary is a requirement, not a comment: no `:Person`
       domain, range or subclass, asserted by a bound test
 - [x] Status is computed at read time; no status.json is committed

@@ -1,5 +1,7 @@
 # MEDULLA-CQ-XSRC — Cross-source competency: supply chain to services
 
+Part: eg.packs.cq.xsrc — Cross-source questions
+
 **Owner:** Medulla (native Rust) · Cross-repo IDs: Arbora (served intent tool, connected-source list, UQL operation), agent-packages connectors (operation contracts for erpnext, uptime and container-manager).
 
 ## Outcome and boundary

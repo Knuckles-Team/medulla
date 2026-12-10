@@ -124,3 +124,6 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
 - [ ] T121 [US4] MEDULLA-PLACEMENT-R790.1.1 A background actor's record names the scopes it needs, and the hold is decided when it runs (next train, with T118)
 - [ ] T119 [US4] MEDULLA-PLACEMENT-R790.2 The one job runner executes every background actor (next train, after identity T102 and T103)
 - [ ] T120 [US4] MEDULLA-PLACEMENT-R790.3 Each actor of the classification table moves onto the job runner (next train, after T119; identity T106 follows)
+- [ ] T118 [US4] MEDULLA-PLACEMENT-R790.1 Every job records its originator's authority at enqueue (before identity T102)
+- [ ] T119 [US4] MEDULLA-PLACEMENT-R790.2 The one job runner executes every background actor (after identity T102 and T103)
+- [ ] T120 [US4] MEDULLA-PLACEMENT-R790.3 Each actor of the classification table moves onto the job runner (after T119; identity T106 follows)

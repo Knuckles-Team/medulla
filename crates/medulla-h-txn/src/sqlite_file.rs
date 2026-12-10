@@ -32,7 +32,7 @@ use medulla_sqlite_format::{ColumnDef as SqliteColumnDef, Reader, Value as Sqlit
 use medulla_table_store::{tables::TableStore, tables::TableTxn, tables::TxnOp};
 use medulla_tables::{schema::Cell, schema::Column, schema::ColumnType, schema::TableSchema};
 use serde_json::Value as JsonValue;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::protocol::Method;
@@ -822,6 +822,7 @@ fn render_vector(v: &[f32]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::sync::atomic::AtomicUsize;
     use std::sync::{Arc, Barrier};
 

@@ -78,5 +78,72 @@ contract is in [contracts/connector-geospatial-mapping.md](contracts/connector-g
 
 The world-view spec established the pattern: the engine owns the query
 method, arbora owns the served operation (ARBORA-FLEET-R084), and the
-renderers consume the served envelope. Row R003 follows the same split;
-the arbora seam row is filed in the arbora repo when the operation lands.
+renderers consume the served envelope. No row of this spec specifies the
+query method yet; see "Open questions".
+
+## Open questions
+
+Three candidate rows named no served method, no refusal codes and no knob,
+so they are not specified. Each needs these answers before a row is filed.
+
+- Q-1 (spatial query): which `Method` variant serves bounding-box,
+  proximity, track and rollup reads; which refusal codes cover an unknown
+  layer and an out-of-window read; which spatial index (cell grid) the
+  ingest path builds; which latency and memory budget and benchmark apply.
+- Q-2 (entity resolution): which pass resolves a source-named
+  `registeredMark`, where it attaches on the ingest path, and which refusal
+  code names a mark conflict with both claims.
+- Q-3 (retention): where the per-connector window fact lives, its starting
+  value, which ingest step drops raw fixes, and which mutation writes the
+  derived aggregates that outlive the window.
+
+## Grounding
+
+- Entry point: `crates/medulla-core/ontology/catalog-v1.ttl:11` imports the
+  geospatial module.
+- Caller: `medulla/ontology/__init__.py:40` (`read`) resolves the module
+  file for the bound tests and connector certification.
+- Data store: `crates/medulla-core/ontology/geospatial-v1.shapes.ttl:72`
+  holds the coverage-volume `estimateKind` shape.
+- Contract: `contracts/connector-geospatial-mapping.md:1`.
+- Gate: `tests/test_core_ontology_closed.py:100` and `:152`.
+- Refusal code: `crates/medulla-types/src/contract/server_error_code.rs:919`
+  (`SHACL_VIOLATION`).
+- Existing rows: `MEDULLA-GEOSPATIAL-R001`, `MEDULLA-GEOSPATIAL-R002`,
+  `MEDULLA-WORLD-VIEW-R001`.
+- Cross-repo row: `ARBORA-FLEET-R084` (the served-read pattern).
+
+## Assumptions
+
+- A-1: Core-foundation already names `:Place`, `:Event` and `:Observation`. Status: resolved-by-fact `tests/test_core_ontology_closed.py:100`. Decision: extend them; declare no parallel class.
+- A-2: Shape failures surface as one typed refusal. Status: resolved-by-fact `crates/medulla-types/src/contract/server_error_code.rs:919`. Decision: `MEDULLA-GEOSPATIAL-R002` refuses `SHACL_VIOLATION`.
+
+## Gap sweep
+
+- crud: n/a: the rows add vocabulary and shapes, not stored records
+- consumers: MEDULLA-GEOSPATIAL-R001
+- config: n/a: the rows add no knob
+- docs: n/a: the spec, plan and quickstart document the module
+- observability: n/a: the module adds no runtime path to observe
+- security-privacy: MEDULLA-GEOSPATIAL-R001
+- performance: n/a: the module loads once at bootstrap
+- deploy: n/a: the module ships in the existing ontology packaging
+- non-goals: n/a: the spatial query, resolution and retention questions are open, and rendering belongs to the front ends
+
+## Contradictions
+
+- same-repo: none found; worldview-v1 and environment-v1 keep their classes
+- cross-repo-index: none found with `pipelines-hook spec-id-index`
+- constitution: none found
+- ecosystem-boundaries: none found; medulla owns the vocabulary, arbora the served operation
+
+## Alternatives
+
+- A second city module. Rejected: worldview-v1 owns city space.
+- Vehicles inside environment-v1. Rejected: weather and motion change for different reasons.
+- Keeping the three engine rows as planned placeholders. Rejected: a row must be fully specified or not exist.
+
+## Review
+
+- Author: the spec hygiene authoring agent
+- Reviewer: pending

@@ -6,6 +6,7 @@ Public provenance: the operator decision to model inventory as native graph data
 ## Delivery mapping
 
 Component: Machine inventory vocabulary
+Part: eg.machine — Machine inventory
 
 Extends: [Supply-chain vocabulary](../supply-chain-vocabulary/spec.md)
 References: [Placement](../placement-and-worker-policy/spec.md)

@@ -1856,28 +1856,36 @@ fn classify_insert_nodes_select(insert: &Insert) -> Result<StatementKind, String
 
 /// Decode an `INSERT INTO <user_table> …` into either a literal [`InsertTable`] (a
 /// `VALUES` body) or an [`InsertSelect`] (a `SELECT`/`WITH` body run through DataFusion).
+///
+/// A `VALUES` insert without a column list is positional, as in Postgres: its
+/// `columns` are empty and the table store targets the table's leading columns in
+/// declaration order, one per value (the store holds the schema; this layer does not).
 fn classify_insert_table(insert: &Insert, table: String) -> Result<StatementKind, String> {
-    if insert.columns.is_empty() {
-        return Err(format!(
-            "INSERT INTO {table} requires an explicit column list"
-        ));
-    }
     let columns: Vec<String> = insert.columns.iter().map(last_ident).collect();
     let source = insert
         .source
         .as_ref()
         .ok_or_else(|| format!("INSERT INTO {table} requires a VALUES or SELECT source"))?;
+    if columns.is_empty() && !matches!(source.body.as_ref(), SetExpr::Values(_)) {
+        return Err(format!(
+            "INSERT INTO {table} … SELECT requires an explicit column list"
+        ));
+    }
     match source.body.as_ref() {
         SetExpr::Values(Values { rows, .. }) => {
             if rows.is_empty() {
                 return Err(format!("INSERT INTO {table} VALUES has no rows"));
             }
+            let width = if columns.is_empty() {
+                rows[0].len()
+            } else {
+                columns.len()
+            };
             let mut out_rows = Vec::with_capacity(rows.len());
             for row in rows {
-                if row.len() != columns.len() {
+                if row.len() != width {
                     return Err(format!(
-                        "INSERT column/value count mismatch: {} columns, {} values",
-                        columns.len(),
+                        "INSERT column/value count mismatch: {width} columns, {} values",
                         row.len()
                     ));
                 }
@@ -4349,6 +4357,27 @@ mod tests {
         assert_eq!(ins.columns, vec!["symbol".to_string(), "px".to_string()]);
         assert_eq!(ins.rows.len(), 2);
         assert_eq!(ins.rows[1][0], Value::String("MSFT".into()));
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R026.3.2
+    #[test]
+    fn a_positional_values_insert_classifies_without_a_column_list() {
+        let k = classify("INSERT INTO person VALUES ('p-0', 'I0', 1), ('p-1', 'I1', 0)").unwrap();
+        let StatementKind::InsertTable(ins) = k else {
+            panic!("expected InsertTable, got {k:?}");
+        };
+        assert!(
+            ins.columns.is_empty(),
+            "the store targets the leading columns"
+        );
+        assert_eq!(ins.rows.len(), 2);
+        let ragged = classify("INSERT INTO person VALUES ('p-0', 'I0'), ('p-1')").unwrap_err();
+        assert!(ragged.contains("count mismatch"), "{ragged}");
+        let select = classify("INSERT INTO person SELECT id FROM nodes").unwrap_err();
+        assert!(
+            select.contains("requires an explicit column list"),
+            "{select}"
+        );
     }
 
     #[test]

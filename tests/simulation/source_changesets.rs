@@ -202,7 +202,9 @@ fn signed(id: u64, graph: &str, idempotency_key: &str, method: Method) -> Reques
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs())
         .unwrap_or(0);
-    let nonce = format!("sim-{}-{id}-{idempotency_key}", std::process::id());
+    // One nonce per request across every seed of the process: the seeds verify
+    // against one shared replay ledger, and each seed restarts its ids and keys.
+    let nonce = format!("sim-{}-{graph}-{id}-{idempotency_key}", std::process::id());
     request.auth_token = compute_verified_envelope_token(
         SECRET,
         &request,
