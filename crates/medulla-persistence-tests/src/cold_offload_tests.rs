@@ -427,9 +427,12 @@ mod admission_tests {
         };
         assert_eq!(core.node_count(), 5, "all 5 nodes survived the round-trip");
         for i in 0..5 {
-            assert_eq!(
-                core.get_node_properties(&format!("n{i}")),
-                Some(props(serde_json::json!({"payload": format!("n{i}")})))
+            let stored = core
+                .get_node_properties(&format!("n{i}"))
+                .unwrap_or_else(|| panic!("node n{i} survived the round-trip"));
+            crate::stamped_blob::assert_user_props(
+                &stored,
+                serde_json::json!({"payload": format!("n{i}")}),
             );
         }
 
@@ -543,14 +546,16 @@ mod admission_tests {
             "page_in eventually lands EVERY node — no data lost across the paged sequence"
         );
         for i in 0..total_nodes {
-            assert_eq!(
-                s.registry
-                    .get("paged:manual")
-                    .unwrap()
-                    .core
-                    .get_node_properties(&format!("n{i}")),
-                Some(props(serde_json::json!({"payload": format!("n{i}")}))),
-                "node n{i} survived the paged round-trip byte-identical to a full rehydrate"
+            let stored = s
+                .registry
+                .get("paged:manual")
+                .unwrap()
+                .core
+                .get_node_properties(&format!("n{i}"))
+                .unwrap_or_else(|| panic!("node n{i} survived the paged round-trip"));
+            crate::stamped_blob::assert_user_props(
+                &stored,
+                serde_json::json!({"payload": format!("n{i}")}),
             );
         }
         drop(s);
@@ -629,9 +634,12 @@ mod admission_tests {
             .core
             .clone();
         for i in 0..total_nodes {
-            assert_eq!(
-                core.get_node_properties(&format!("n{i}")),
-                Some(props(serde_json::json!({"payload": format!("n{i}")})))
+            let stored = core
+                .get_node_properties(&format!("n{i}"))
+                .unwrap_or_else(|| panic!("node n{i} survived the round-trip"));
+            crate::stamped_blob::assert_user_props(
+                &stored,
+                serde_json::json!({"payload": format!("n{i}")}),
             );
         }
 
