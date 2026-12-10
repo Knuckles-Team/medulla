@@ -26,8 +26,8 @@ Each row names its proving test. A test marked planned does not exist yet; its r
 | Requirement | Name | Proving test |
 |---|---|---|
 | `MEDULLA-OBSERVE-R001` | Refusals keep their type from handler to client (rollup) | `crates/medulla-server-served-tests-observability/src/split_tests/observability.rs::typed_refusals_reach_the_client_end_to_end` (planned) |
-| `MEDULLA-OBSERVE-R001.1` | The code `PARTIAL_MATERIALIZATION` is declared and carries typed detail | `crates/medulla-protocol-types/src/protocol/tests.rs::partial_materialization_keeps_its_code_and_json_detail` |
-| `MEDULLA-OBSERVE-R001.2` | An uncoded refusal becomes a correlated `INTERNAL` with a cause reference | `crates/medulla-protocol-types/src/protocol/tests.rs::uncoded_refusal_carries_a_cause_reference_and_counts` |
+| `MEDULLA-OBSERVE-R001.1` | The code `PARTIAL_MATERIALIZATION` is declared and carries typed detail | `crates/medulla-protocol-types-tests/src/protocol_tests.rs::partial_materialization_keeps_its_code_and_json_detail` |
+| `MEDULLA-OBSERVE-R001.2` | An uncoded refusal becomes a correlated `INTERNAL` with a cause reference | `crates/medulla-protocol-types-tests/src/protocol_tests.rs::uncoded_refusal_carries_a_cause_reference_and_counts` |
 | `MEDULLA-OBSERVE-R001.3` | A served test fails when a refusal collapses | `crates/medulla-server-served-tests-observability/src/split_tests/observability.rs::collapsed_refusal_fails_the_harness` (planned) |
 | `MEDULLA-OBSERVE-R001.4` | The Python client surfaces code, detail and cause reference | `tests/test_engine_refusal_mapping.py::test_partial_materialization_and_cause_ref_reach_the_exception` (planned) |
 | `MEDULLA-OBSERVE-R002` | Logs carry module targets and the caller's trace id (rollup) | `crates/medulla-server-served-tests-observability/src/split_tests/observability.rs::one_trace_id_follows_a_request_into_its_spawned_task` (planned) |

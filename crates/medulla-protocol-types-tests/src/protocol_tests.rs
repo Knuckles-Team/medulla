@@ -1,4 +1,4 @@
-use super::*;
+use medulla_protocol_types::protocol::*;
 // MEDULLA-CONTRACT-R076.3 row 8: the support types moved to
 // medulla-protocol-types-result-contract; the registry tests reach them
 // through the dependency edge.

@@ -118,8 +118,10 @@ mod tests {
             MutationScopeIdentity::fixed_graph("tenant-a", "notes", "incarnation-1").unwrap();
         let on_branch =
             MutationScopeIdentity::fixed_graph("tenant-a", &target, "incarnation-1").unwrap();
-        let base_scope = crate::mutation_batch::authority_scope_for(&base).unwrap();
-        let branch_scope = crate::mutation_batch::authority_scope_for(&on_branch).unwrap();
+        let base_scope =
+            medulla_protocol_types::mutation_batch::authority_scope_for(&base).unwrap();
+        let branch_scope =
+            medulla_protocol_types::mutation_batch::authority_scope_for(&on_branch).unwrap();
         assert_eq!(
             branch_scope, base_scope,
             "a branch write is authorised as its base graph"
@@ -137,7 +139,7 @@ mod tests {
             let identity = MutationScopeIdentity::fixed_graph("tenant-a", refused, "incarnation-1");
             if let Ok(identity) = identity {
                 assert!(
-                    crate::mutation_batch::authority_scope_for(&identity).is_err(),
+                    medulla_protocol_types::mutation_batch::authority_scope_for(&identity).is_err(),
                     "{refused} has no base graph authority"
                 );
             }
@@ -163,20 +165,34 @@ mod tests {
             MutationScopeIdentity::fixed_graph("__shard__", &slash_hash_key, "incarnation-1")
                 .unwrap();
 
-        let logical_scope = crate::mutation_batch::authority_scope_for(&logical).unwrap();
+        let logical_scope =
+            medulla_protocol_types::mutation_batch::authority_scope_for(&logical).unwrap();
         assert!(
-            crate::mutation_batch::authority_scope_for(&malformed).is_err(),
+            medulla_protocol_types::mutation_batch::authority_scope_for(&malformed).is_err(),
             "caller authority must reject an unsanitized physical spelling"
         );
         assert!(
-            super::super::authority_scope_for_physical_graph(&malformed).is_err(),
+            medulla_protocol_types::mutation_batch::authority_scope_for_physical_graph_for_test(
+                &malformed
+            )
+            .is_err(),
             "physical conversion must remain reserved to the shard tenant"
         );
-        let physical_scope = super::super::authority_scope_for_physical_graph(&physical).unwrap();
+        let physical_scope =
+            medulla_protocol_types::mutation_batch::authority_scope_for_physical_graph_for_test(
+                &physical,
+            )
+            .unwrap();
         let hashed_scope =
-            super::super::authority_scope_for_physical_graph(&hashed_physical).unwrap();
+            medulla_protocol_types::mutation_batch::authority_scope_for_physical_graph_for_test(
+                &hashed_physical,
+            )
+            .unwrap();
         let escaped_hash_scope =
-            super::super::authority_scope_for_physical_graph(&escaped_hash_physical).unwrap();
+            medulla_protocol_types::mutation_batch::authority_scope_for_physical_graph_for_test(
+                &escaped_hash_physical,
+            )
+            .unwrap();
         let external_alias_scope =
             medulla_identity_core_types_relations::authority::AuthorityScope {
                 kind: medulla_types_contract::contract::ScopeKind::new("graph").unwrap(),

@@ -1,8 +1,6 @@
 //! SQL source-ingestion wire contract. Publication is one SQL-owner transaction;
 //! this module owns no store, cursor, or mutation ledger.
 
-#[cfg(test)]
-mod tests;
 mod values;
 
 // MEDULLA-CONTRACT-R076.3 row 8: the leaf items moved down with the result contract.

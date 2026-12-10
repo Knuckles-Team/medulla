@@ -303,6 +303,7 @@ units = [
   "medulla-protocol-types",
   "medulla-protocol-types-result-contract",
   "medulla-protocol-types-debezium-bridge",
+  "medulla-protocol-types-tests",
   "medulla-query-types",
   "medulla-result-types",
   "medulla-result-freshness",

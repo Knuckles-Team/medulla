@@ -323,6 +323,15 @@ pub(crate) fn authority_scope_for_physical_graph(
     })
 }
 
+/// Test seam: the shard's physical graph authority conversion, for the white-box tests in
+/// `medulla-protocol-types-tests`.
+#[cfg(any(test, feature = "test-support"))]
+pub fn authority_scope_for_physical_graph_for_test(
+    identity: &MutationScopeIdentity,
+) -> Result<AuthorityScope, String> {
+    authority_scope_for_physical_graph(identity)
+}
+
 fn authority_scope_for_bound_identity(
     identity: &MutationScopeIdentity,
 ) -> Result<AuthorityScope, String> {

@@ -1,9 +1,12 @@
-use super::*;
+use medulla_protocol_types::storage_wire::source_batch::*;
+use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
+use medulla_types_contract::contract::{BoundedVec, Digest256, RecordBytes};
 use serde_json::json;
+use std::num::NonZeroU64;
 
-use crate::protocol_fixtures::sql_source::batch as shared_batch;
-use crate::protocol_fixtures::sql_source::id;
-use crate::protocol_fixtures::sql_source::SqlSourceTarget;
+use medulla_protocol_types::protocol_fixtures::sql_source::batch as shared_batch;
+use medulla_protocol_types::protocol_fixtures::sql_source::id;
+use medulla_protocol_types::protocol_fixtures::sql_source::SqlSourceTarget;
 
 /// The shared fixture at its second position, so cursor-advance checks apply.
 fn batch(cells: Vec<SqlSourceCell>) -> SqlSourceBatch {
@@ -245,11 +248,13 @@ fn sql_source_unknown_cell_and_zero_committed_epoch_are_invalid() {
 #[test]
 fn sql_source_method_roundtrip_preserves_checked_typed_batch() {
     let request = SqlSourceBatchRequest::new(batch(vec![SqlSourceCell::Int(i64::MAX)])).unwrap();
-    let method = crate::protocol::Method::SqlSourceBatch {
+    let method = medulla_protocol_types::protocol::Method::SqlSourceBatch {
         batch: request.clone(),
     };
-    let decoded: crate::protocol::Method = rmp_serde::from_slice(&encoded(&method)).unwrap();
-    let crate::protocol::Method::SqlSourceBatch { batch: decoded } = decoded else {
+    let decoded: medulla_protocol_types::protocol::Method =
+        rmp_serde::from_slice(&encoded(&method)).unwrap();
+    let medulla_protocol_types::protocol::Method::SqlSourceBatch { batch: decoded } = decoded
+    else {
         panic!("expected SQL source batch method");
     };
     assert_eq!(decoded, request);

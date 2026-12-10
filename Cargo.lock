@@ -5789,6 +5789,7 @@ dependencies = [
  "medulla-protocol-types",
  "medulla-protocol-types-debezium-bridge",
  "medulla-protocol-types-result-contract",
+ "medulla-protocol-types-tests",
  "medulla-pyengine",
  "medulla-quantum-core",
  "medulla-quantum-gates",
@@ -9418,6 +9419,29 @@ dependencies = [
  "sha2 0.10.9",
  "strum 0.28.0",
  "tracing",
+]
+
+[[package]]
+name = "medulla-protocol-types-tests"
+version = "0.1.0"
+dependencies = [
+ "medulla-catalog-source-types",
+ "medulla-catalog-types",
+ "medulla-identity-core-types",
+ "medulla-identity-core-types-relations",
+ "medulla-mutation-types",
+ "medulla-mutation-types-harness-metrics",
+ "medulla-protocol-types",
+ "medulla-protocol-types-result-contract",
+ "medulla-query-types",
+ "medulla-result-types",
+ "medulla-types",
+ "medulla-types-contract",
+ "medulla-work-types-orchestration",
+ "medulla-workspace-hack",
+ "rmp-serde",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

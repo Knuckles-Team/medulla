@@ -2493,3 +2493,33 @@ def test_medulla_protocol_types_debezium_bridge_split_is_within_budget() -> None
     layers = (REPO / "pyproject.toml").read_text()
     assert '"crates/medulla-protocol-types-debezium-bridge"' in workspace
     assert '"medulla-protocol-types-debezium-bridge",' in layers
+
+
+def test_medulla_protocol_types_tests_split_is_within_budget() -> None:
+    """The white-box tests of the method registry, mutation batch and change envelope
+    moved to medulla-protocol-types-tests; the origin exposes only
+    `test-support` seams for them and names no test crate."""
+    new = REPO / "crates" / "medulla-protocol-types-tests"
+    origin = REPO / "crates" / "medulla-protocol-types"
+    assert 0 < _rust_lines("medulla-protocol-types-tests") <= 14_500
+    new_manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert new_manifest["dependencies"]["medulla-protocol-types"]["features"] == [
+        "test-support"
+    ]
+    assert "medulla-protocol-types-tests" not in origin_manifest["dependencies"]
+    for rel in (
+        "protocol/tests.rs",
+        "protocol/governed_wire_codes.rs",
+        "mutation_batch/model/identity_tests.rs",
+        "storage_wire/source_batch/tests.rs",
+    ):
+        assert not (origin / "src" / rel).exists(), rel
+    for rel in ("protocol_tests.rs", "commit_tests.rs", "source_batch_tests.rs"):
+        assert (new / "src" / rel).exists(), rel
+    for source in origin.rglob("*.rs"):
+        assert "protocol_types_tests" not in source.read_text(), source
+    workspace = (REPO / "Cargo.toml").read_text()
+    layers = (REPO / "pyproject.toml").read_text()
+    assert '"crates/medulla-protocol-types-tests"' in workspace
+    assert '"medulla-protocol-types-tests",' in layers
