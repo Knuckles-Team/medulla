@@ -8,6 +8,7 @@ questions), MEDULLA-CQ-DOC-R001 (document ingestion upstream), SCION-SOURCE-INGE
 
 Component: competency questions over an ingested research-evidence corpus: claims, their
 evidence status, themes, testable predictions, citations and machine-checked proofs.
+Part: eg.cq.research — Research competency
 
 Depends-on:
 
