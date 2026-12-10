@@ -11947,6 +11947,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "medulla-server-semantic-stage-tests"
+version = "0.1.0"
+dependencies = [
+ "medulla-exec",
+ "medulla-h-retrieve",
+ "medulla-index-types",
+ "medulla-kernel",
+ "medulla-observe",
+ "medulla-plan",
+ "medulla-protocol-types",
+ "medulla-protocol-types-result-contract",
+ "medulla-served-test-harness",
+ "medulla-server",
+ "medulla-server-api",
+ "medulla-server-api-knob-config",
+ "medulla-server-ops",
+ "medulla-test-ambient-auth",
+ "medulla-types",
+ "medulla-types-contract",
+ "medulla-workspace-hack",
+ "rmp-serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+]
+
+[[package]]
 name = "medulla-server-served-handler-tests"
 version = "0.1.0"
 dependencies = [

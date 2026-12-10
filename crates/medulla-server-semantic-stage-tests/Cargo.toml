@@ -1,0 +1,58 @@
+[package]
+name = "medulla-server-semantic-stage-tests"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: the served proofs of the engine semantic stage worker, split from medulla-server-served-tests"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_server_semantic_stage_tests"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-exec = { path = "../medulla-exec" }
+medulla-h-retrieve = { path = "../medulla-h-retrieve" }
+medulla-index-types = { path = "../medulla-index-types" }
+medulla-kernel = { path = "../medulla-kernel" }
+medulla-observe = { path = "../medulla-observe", features = ["chaos"] }
+medulla-plan = { path = "../medulla-plan", optional = true }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["epistemic", "owl", "sparql"] }
+medulla-served-test-harness = { path = "../medulla-served-test-harness" }
+medulla-server = { path = "../medulla-server", features = ["test-support"] }
+medulla-server-api = { path = "../medulla-server-api" }
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-server-ops = { path = "../medulla-server-ops" }
+medulla-types = { path = "../medulla-types" }
+medulla-types-contract = { path = "../medulla-types-contract" }
+rmp-serde = "1.3"
+serde_json = "1.0"
+sha2 = "0.10"
+tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+ann = ["medulla-server/ann", "medulla-served-test-harness/ann"]
+ann-redb = ["medulla-server/ann-redb", "ann", "redb", "medulla-h-retrieve/ann-redb", "medulla-server-api/ann-redb", "medulla-server-ops/ann-redb", "medulla-served-test-harness/ann-redb"]
+blob = ["medulla-server/blob", "redb", "server", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob", "medulla-served-test-harness/blob"]
+oidc = ["medulla-server/oidc", "medulla-server-api/oidc", "medulla-served-test-harness/oidc"]
+owl = ["medulla-server/owl", "sparql", "medulla-h-retrieve/owl", "medulla-plan?/owl", "medulla-protocol-types/owl", "medulla-server-api/owl", "medulla-types/owl", "medulla-server-ops/owl", "medulla-exec/owl", "medulla-served-test-harness/owl"]
+query = ["medulla-server/query", "redb", "dep:medulla-plan", "medulla-plan/query", "medulla-h-retrieve/query", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-types/query", "medulla-server-ops/query", "medulla-exec/query", "medulla-served-test-harness/query"]
+rdf = ["medulla-server/rdf", "server", "medulla-kernel/rdf", "medulla-protocol-types/rdf", "medulla-server-api/rdf", "medulla-types/rdf", "medulla-served-test-harness/rdf"]
+redb = ["medulla-server/redb", "medulla-h-retrieve/redb", "medulla-kernel/redb", "medulla-server-api/redb", "medulla-server-ops/redb", "medulla-served-test-harness/redb"]
+security = ["medulla-server/security", "redb", "oidc", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-types/security", "medulla-server-ops/security", "medulla-served-test-harness/security"]
+server = ["medulla-server/server", "medulla-kernel/server", "medulla-server-api/server", "medulla-served-test-harness/server"]
+shacl = ["medulla-server/shacl", "rdf", "medulla-kernel/shacl", "medulla-server-api/shacl", "medulla-server-ops/shacl", "owl", "sparql", "medulla-served-test-harness/shacl"]
+sparql = ["medulla-server/sparql", "rdf", "medulla-kernel/sparql", "medulla-protocol-types/sparql", "medulla-server-api/sparql", "medulla-types/sparql", "medulla-server-ops/sparql", "medulla-served-test-harness/sparql"]
+
+[dev-dependencies]
+medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
+medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
+medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
+medulla-server = { path = "../medulla-server", features = ["test-support"] }
+medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
+medulla-server-ops = { path = "../medulla-server-ops", features = ["test-support"] }
+medulla-types = { path = "../medulla-types", features = ["test-support"] }
+medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }

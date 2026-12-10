@@ -3333,3 +3333,23 @@ def test_medulla_server_graph_split_is_within_budget() -> None:
         for name in names:
             assert (new / name).exists(), (crate, name)
             assert not (old / name).exists(), name
+
+
+# spec: MEDULLA-CONTRACT-R077.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_medulla_server_semantic_stage_tests_split_is_within_budget() -> None:
+    """The served proofs of the semantic stage worker leave medulla-server-served-tests
+    for their own test crate. Both hold at most 15,000 lines, neither names the other,
+    and the moved file is gone from the origin."""
+    origin = "medulla-server-served-tests"
+    child = "medulla-server-semantic-stage-tests"
+    _assert_split([origin, child], budget=15_000)
+    for crate, other in ((origin, child), (child, origin)):
+        manifest = tomllib.loads((REPO / "crates" / crate / "Cargo.toml").read_text())
+        for section in ("dependencies", "dev-dependencies"):
+            assert other not in manifest.get(section, {}), (crate, section)
+    moved = "semantic_stage_worker_tests.rs"
+    assert (REPO / "crates" / child / "src" / moved).exists()
+    assert not (REPO / "crates" / origin / "src" / "split_tests" / moved).exists()
+    split_tests = (REPO / "crates" / origin / "src" / "split_tests.rs").read_text()
+    assert "mod semantic_stage_worker_tests;" not in split_tests
