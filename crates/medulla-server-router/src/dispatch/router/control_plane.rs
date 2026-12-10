@@ -189,10 +189,8 @@ async fn dispatch_cluster_admin_methods_arm_2(ctx: DispatchCtx<'_>, method: Meth
             dispatch_boxed(async {
                 let req_id = req.id;
                 {
-                    match medulla_h_admin_content::raft_admin::try_handle(
-                        state, req_id, method,
-                    )
-                    .await
+                    match medulla_h_admin_content::raft_admin::try_handle(state, req_id, method)
+                        .await
                     {
                         Ok(resp) => resp,
                         // Unreachable: both variants matched above are raft-admin methods.

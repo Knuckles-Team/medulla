@@ -1,14 +1,12 @@
 //! EH-027 / EH-062 / EH-005 / EH-006: a deterministic fit, its calibration,
 //! and the evaluation receipt that gates promotion.
 
+use medulla_decision_run_types::{decision::jobs::OpeEstimatorKind, decision::jobs::OptimiserSpec};
 use medulla_decision_stats::{decision::evaluate::evaluate, decision::evaluate::EvalSpec};
 use medulla_decision_stats::{decision::fit::fit, decision::fit::FitSpec};
 use medulla_decision_types::decision::statistical::CalibrationMethod;
 use medulla_decision_types::{
     decision::statistical::head::DecisionHeadBody, decision::statistical::head::HeadKind,
-};
-use medulla_decision_run_types::{
-    decision::jobs::OpeEstimatorKind, decision::jobs::OptimiserSpec,
 };
 use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,

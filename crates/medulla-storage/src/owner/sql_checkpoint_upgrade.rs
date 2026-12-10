@@ -39,7 +39,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-mod contract;
+pub mod contract;
 pub mod preview;
 mod sequences;
 

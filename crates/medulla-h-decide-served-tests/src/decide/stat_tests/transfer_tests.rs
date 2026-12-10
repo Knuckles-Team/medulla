@@ -3,8 +3,8 @@
 //! of the declared skill enter a backbone group; every refusal is a registered
 //! `transfer::REFUSALS` code; the read writes nothing.
 
-use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
 use medulla_decision_run_types::decision::statistical::log::OutcomeAggregate;
+use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_policy_types::decision::transfer::BackboneBinding,

@@ -695,9 +695,8 @@ pub struct RedbBackend {
     /// is node-local and always safely recomputable. See
     /// `medulla_persistence_auxiliary_stores::cluster_hierarchy_store` for why membership never
     /// rides graph nodes/edges.
-    cluster_hierarchy: Arc<
-        medulla_persistence_auxiliary_stores::cluster_hierarchy_store::ClusterHierarchyStore,
-    >,
+    cluster_hierarchy:
+        Arc<medulla_persistence_auxiliary_stores::cluster_hierarchy_store::ClusterHierarchyStore>,
 }
 /// Rebuild a live [`GraphCore`] from a durable [`GraphDump`] (CONCEPT:MEDULLA-KG.storage.100m-tenant —
 /// tenant rehydration). Uses the SAME `add_node`/`add_edge`/semantic-restore path

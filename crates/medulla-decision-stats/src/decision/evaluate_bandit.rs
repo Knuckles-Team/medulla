@@ -13,10 +13,10 @@
 
 use std::collections::BTreeMap;
 
-use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
 use medulla_decision_run_types::{
     decision::jobs::OpeEstimateView, decision::jobs::OpeEstimatorKind, decision::jobs::PooledRate,
 };
+use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,
     medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset,

@@ -3,12 +3,12 @@
 //! under `skill:<document digest>`, `ProgramLookup` reads it back, an incomplete draft refuses
 //! by name and writes nothing, and the sealed record carries the four premises.
 
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_decision_types::decision::statistical::TypedValue;
-use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::kernel_request;
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op;
+use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_program_types::decision::program_store::program_key,

@@ -14,11 +14,11 @@
 
 use std::collections::BTreeMap;
 
-use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_run_types::{
     decision::jobs::ClassCoverage, decision::jobs::ClassLabelMetrics,
     decision::jobs::PromotionMetrics,
 };
+use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::StatisticalPolicy,

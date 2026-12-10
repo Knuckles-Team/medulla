@@ -98,7 +98,7 @@ pub struct IdentityStore {
     /// `<graph>\0<plan_digest>` → the stored ownership apply (MEDULLA-IDENTITY-R700.5).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) ownership_records:
-        BTreeMap<String, medulla_identity_core_types::identity::ownership::OwnershipRecord>,
+        BTreeMap<String, medulla_identity_core_types::identity::OwnershipRecord>,
     /// Login → wire login record (MEDULLA-ENGINE-PARITY-R007.4). A record is never deleted.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) wire_logins:

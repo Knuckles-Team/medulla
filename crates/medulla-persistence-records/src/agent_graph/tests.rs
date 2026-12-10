@@ -6,13 +6,13 @@ pub use super::super::agent_fixtures::{
 #[cfg(test)]
 use super::super::agent_revision::{decode_status_result, validate_status_record};
 use super::*;
-use medulla_agent_types::agent_component::ComponentDependency;
-#[cfg(test)]
-use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_agent_graph_types::{
     agent_graph::AgentGraphDraft, agent_graph::AgentGraphEdge, agent_graph::AgentGraphNode,
     agent_graph::AgentGraphNodeKind, agent_graph::AgentGraphShape,
 };
+use medulla_agent_types::agent_component::ComponentDependency;
+#[cfg(test)]
+use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 #[cfg(test)]
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 

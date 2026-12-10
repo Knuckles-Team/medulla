@@ -28,11 +28,17 @@ pub const STAGE_FAILED: &str = "SEMANTIC_WORKER_STAGE_FAILED";
 #[derive(Debug, Clone, PartialEq)]
 pub enum EngineStageInput {
     /// S2: the digest of the source text the entity was read at.
-    Projection { source_text_digest: SemanticDigest },
+    Projection {
+        /// The digest of the source text the entity was read at.
+        source_text_digest: SemanticDigest,
+    },
     /// S3: nothing beyond the leased intent.
     Lexical,
     /// S4: the embedder's vector for the entity's text, in the binding's pinned space.
-    Vector { values: Vec<f32> },
+    Vector {
+        /// The embedding, in the binding's pinned space.
+        values: Vec<f32>,
+    },
     /// S5: nothing beyond the leased intent.
     Ann,
 }

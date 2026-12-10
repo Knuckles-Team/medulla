@@ -54,15 +54,9 @@ use {
     medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
 };
 use {
-    medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode,
-    medulla_decision_types::decision::statistical::FeatureMatrixRef,
-    medulla_decision_types::decision::statistical::StatisticalDecisionRecord,
-    medulla_decision_types::decision::statistical::StatisticalOutcome,
-};
-use {
+    medulla_decision_run_types::decision::jobs::RecordWindow,
     medulla_decision_statistical_types::decision::QuantScaleTag,
     medulla_decision_types::decision::record::CandidateSourceRecord,
-    medulla_decision_run_types::decision::jobs::RecordWindow,
 };
 use {
     medulla_decision_run_types::decision::statistical::log::CorrectionLabel,
@@ -74,6 +68,12 @@ use {
     medulla_decision_run_types::decision::statistical::log::RecordVisibility,
     medulla_decision_run_types::decision::statistical::log::StoredEvaluation,
     medulla_decision_run_types::decision::statistical::log::DECISION_LOG_SCHEMA_VERSION,
+};
+use {
+    medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode,
+    medulla_decision_types::decision::statistical::FeatureMatrixRef,
+    medulla_decision_types::decision::statistical::StatisticalDecisionRecord,
+    medulla_decision_types::decision::statistical::StatisticalOutcome,
 };
 
 pub fn executed_option(outcome: &StatisticalOutcome) -> Option<&str> {

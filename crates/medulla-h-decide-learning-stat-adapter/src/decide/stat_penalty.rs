@@ -9,11 +9,11 @@
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_decision_policy_types::decision::importance_penalty::PenaltyReceipt;
 use medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset;
+use medulla_decision_run_types::decision::jobs::DecisionFitRequest;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_stats::decision::quant::value_of;
 use medulla_decision_stats_records::decision::importance_penalty::ImportancePenalty;
 use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
-use medulla_decision_run_types::decision::jobs::DecisionFitRequest;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, penalty_key};
 

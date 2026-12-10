@@ -15,11 +15,11 @@
 
 use std::cell::RefCell;
 
+use medulla_agent_graph_types::agent_graph::{AgentGraphEntry, AgentGraphPublishRequest};
 use medulla_agent_types::agent_component::{
     AgentComponentEntry, AgentComponentKind, AgentComponentMutationKind,
 };
 use medulla_agent_types::agent_library::{AgentLibraryLifecycle, AgentLibraryMutationContext};
-use medulla_agent_graph_types::agent_graph::{AgentGraphEntry, AgentGraphPublishRequest};
 use medulla_decision_policy_types::decision::approval::RecommendationApproval;
 use {
     medulla_decision_statistical_types::decision::DecisionErrorCode,

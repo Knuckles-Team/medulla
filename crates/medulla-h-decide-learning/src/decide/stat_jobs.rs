@@ -18,6 +18,12 @@ use tracing::Instrument;
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset;
 use medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody;
+use medulla_decision_run_types::{
+    decision::jobs::DatasetSource, decision::jobs::DecisionReceiptPage,
+    decision::jobs::DecisionReceiptTimelineEntry, decision::jobs::DecisionReceiptTimelinePage,
+    decision::jobs::DecisionThresholdAssessment, decision::jobs::LabelRegime,
+};
+use medulla_decision_run_types::{decision::replay::EvalMode, decision::replay::ReplaySpec};
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_stats::decision::feature_power::FeaturePowerKnobs;
 use medulla_decision_stats::{
@@ -25,14 +31,6 @@ use medulla_decision_stats::{
 };
 use medulla_decision_stats::{decision::fit::fit, decision::fit::FitSpec};
 use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
-use medulla_decision_run_types::{
-    decision::jobs::DatasetSource, decision::jobs::DecisionReceiptPage,
-    decision::jobs::DecisionReceiptTimelineEntry, decision::jobs::DecisionReceiptTimelinePage,
-    decision::jobs::DecisionThresholdAssessment, decision::jobs::LabelRegime,
-};
-use medulla_decision_run_types::{
-    decision::replay::EvalMode, decision::replay::ReplaySpec,
-};
 use medulla_query_types::solve_scalar::digest_text;
 use medulla_types_contract::contract::BoundedVec;
 use {
@@ -40,8 +38,6 @@ use {
     medulla_decision_program_types::decision::statistical::body::content_digest_of,
 };
 use {
-    medulla_decision_statistical_types::decision::StatisticalPolicy,
-    medulla_decision_statistical_types::decision::DECISION_JOB_SCHEMA_VERSION,
     medulla_decision_run_types::decision::jobs::DecisionEvalOp,
     medulla_decision_run_types::decision::jobs::DecisionEvalReceipt,
     medulla_decision_run_types::decision::jobs::DecisionEvalRequest,
@@ -52,6 +48,8 @@ use {
     medulla_decision_run_types::decision::jobs::DecisionJobOutput,
     medulla_decision_run_types::decision::jobs::DecisionJobRecord,
     medulla_decision_run_types::decision::jobs::EvalCandidate,
+    medulla_decision_statistical_types::decision::StatisticalPolicy,
+    medulla_decision_statistical_types::decision::DECISION_JOB_SCHEMA_VERSION,
 };
 use {
     medulla_decision_stats_records::decision::admission::admit,
@@ -1301,12 +1299,12 @@ mod threshold_tests {
     };
     use medulla_types_contract::contract::BoundedVec;
     use {
+        medulla_decision_run_types::decision::jobs::DecisionEvalReceipt,
         medulla_decision_statistical_types::decision::QuantScaleTag,
         medulla_decision_statistical_types::decision::QuantisedValue,
         medulla_decision_statistical_types::decision::UnitRationalWire,
         medulla_decision_types::decision::statistical::CalibrationMethod,
         medulla_decision_types::decision::statistical::CalibrationStatement,
-        medulla_decision_run_types::decision::jobs::DecisionEvalReceipt,
     };
 
     use super::threshold_assessment;

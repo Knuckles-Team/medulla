@@ -184,9 +184,9 @@ pub mod explain_wire_b;
     feature = "epistemic-causal"
 ))]
 pub use explain_wire_b::*;
+pub mod sql_catalog;
 #[cfg(feature = "query")]
 pub mod sql_matview;
-pub mod sql_catalog;
 pub use sql_catalog::*;
 #[cfg(feature = "query")]
 pub mod entity_link;

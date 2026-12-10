@@ -202,10 +202,9 @@ mod worker {
         // The graph core is needed only for a funded held lease. Idle catalog
         // polling must not materialize every cold graph into the resident cap.
         let cap = medulla_persistence_auxiliary_stores::cold_offload::max_resident_graphs();
-        let page_size =
-            medulla_persistence_auxiliary_stores::cold_offload::lazy_open_page_size_of(
-                &*state.read().await,
-            );
+        let page_size = medulla_persistence_auxiliary_stores::cold_offload::lazy_open_page_size_of(
+            &*state.read().await,
+        );
         if !medulla_persistence_auxiliary_stores::cold_offload::lazy_open(
             state, graph, cap, page_size,
         )

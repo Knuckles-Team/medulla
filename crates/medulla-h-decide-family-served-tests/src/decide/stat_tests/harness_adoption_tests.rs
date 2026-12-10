@@ -8,19 +8,19 @@ use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_outcome_types::decision::promotion::RevisionStage;
 use medulla_decision_outcome_types::decision::revision_list::RevisionRow;
-use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
 use medulla_decision_run_types::decision::statistical::log::{
     DecisionLogCommitted, DecisionLogOp, HarnessAdoptionStored, HarnessAdoptionWrite,
     HarnessLessonQuery, HarnessLessonsFound,
 };
+use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
 use medulla_types_contract::contract::BoundedVec;
 use medulla_work_types_orchestration::orchestration::improvement::{
     AdoptedHarness, HarnessContrast, HarnessLesson, ImprovementLibraryRefusal,
 };
 use medulla_work_types_orchestration::orchestration::HarnessComponentKind;
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op;
+use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_statistical_types::decision::run_governance::StepKind,
     medulla_decision_statistical_types::decision::run_governance::StepOutcome,

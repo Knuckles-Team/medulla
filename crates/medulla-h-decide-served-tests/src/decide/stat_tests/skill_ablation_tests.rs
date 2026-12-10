@@ -3,14 +3,14 @@
 
 use medulla_decision_policy_types::decision::held_out::RevisionSubject;
 use medulla_decision_policy_types::decision::skill_evolution::RolloutSet;
-use medulla_decision_stats::decision::promotion::rollout_set_digest;
-use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
 use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite, PointerRef,
 };
+use medulla_decision_stats::decision::promotion::rollout_set_digest;
+use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
 use {
     medulla_decision_policy_types::skill_eval::AblationArm,
     medulla_decision_policy_types::skill_eval::AblationRecord,
@@ -29,14 +29,14 @@ use {
     medulla_decision_statistical_types::decision::codes::COMPILE_MODEL_UNKNOWN,
 };
 use {
-    medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit,
-    medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request,
-    medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::rollout_set,
-};
-use {
     medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::activate,
     medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::graph_with,
     medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::pointer_state,
+};
+use {
+    medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit,
+    medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request,
+    medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::rollout_set,
 };
 
 const SKILL: &str = "skill:triage@3";

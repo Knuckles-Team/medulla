@@ -356,10 +356,8 @@ async fn rule_op(
     op: DecisionLogOp,
 ) -> Result<medulla_agent_types::agent_guardrail::RuleVersion, String> {
     decode(
-        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
-            h, who, op,
-        )
-        .await,
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(h, who, op)
+            .await,
     )
 }
 

@@ -21,8 +21,8 @@ use medulla_agent_types::{
     agent_component::AgentComponentEntry, agent_component::AgentComponentKind,
     agent_component::AgentComponentSearchRequest,
 };
-use medulla_decision_stats_records::decision::candidate::CandidateView;
 use medulla_decision_run_types::decision::statistical::log::RecordVisibility;
+use medulla_decision_stats_records::decision::candidate::CandidateView;
 use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::statistical::graph_rows::GraphNodeClass,

@@ -454,7 +454,9 @@ impl PropertyGraphStatement {
 /// The fields every property-graph element table carries, and the word a diagnostic calls
 /// that kind of element.
 pub trait ElementTable {
+    /// The word a diagnostic uses for this kind of element (`vertex` or `edge`).
     const KIND: &'static str;
+    /// The labels this element table declares.
     fn labels(&self) -> &[LabelDefinition];
 }
 

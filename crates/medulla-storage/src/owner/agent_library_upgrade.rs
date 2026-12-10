@@ -60,7 +60,7 @@ pub enum UpgradeTarget {
 
 /// The RBAC generation an offline upgrade starts from. Every one ends at the current layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum RbacSource {
+pub enum RbacSource {
     /// Before the profile-use grant records (MEDULLA-DECISION-ENGINE-R036.106).
     BeforeProfileGrants,
     /// Before the data product, contract and access request records (MEDULLA-TYPED-PACKS-R805.3).
@@ -84,7 +84,7 @@ impl RbacSource {
 
 /// The jobs generation an offline upgrade starts from. Every one ends at the current layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum JobsSource {
+pub enum JobsSource {
     /// Before the analytics job machine (MEDULLA-CQ-ORCH-R811.4): every record is converted to
     /// the machine shape.
     LegacyJobs,
@@ -269,8 +269,8 @@ impl UpgradeTarget {
 /// An exact predecessor inspection, tied to the source descriptor and bytes.
 /// This token cannot be cloned or constructed outside the storage kernel.
 pub struct ValidatedOwnerLayoutUpgrade {
-    pub target: UpgradeTarget,
-    pub source: ValidatedUpgradeSource,
+    target: UpgradeTarget,
+    source: ValidatedUpgradeSource,
 }
 pub type ValidatedAgentLibraryUpgrade = ValidatedOwnerLayoutUpgrade;
 pub type ValidatedGraphShardUpgrade = ValidatedOwnerLayoutUpgrade;

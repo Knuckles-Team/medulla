@@ -12,12 +12,12 @@
 
 use std::collections::BTreeMap;
 
-use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_statistical_types::decision::TraceFidelityLevel;
 use medulla_decision_run_types::{
     decision::statistical::log::FidelityCounts, decision::statistical::log::OptionAggregate,
     decision::statistical::log::StoredEvaluation,
 };
+use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
+use medulla_decision_statistical_types::decision::TraceFidelityLevel;
 use medulla_types::evidence_class::EvidenceClass;
 use medulla_types_contract::contract::BoundedVec;
 

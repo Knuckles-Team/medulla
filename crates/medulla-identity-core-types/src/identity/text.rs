@@ -73,7 +73,7 @@ pub fn bounded(value: &str, max: usize) -> Result<(), IdentityRefusal> {
 }
 
 /// An optional bounded text field.
-pub(crate) fn bounded_opt(value: Option<&str>, max: usize) -> Result<(), IdentityRefusal> {
+pub fn bounded_opt(value: Option<&str>, max: usize) -> Result<(), IdentityRefusal> {
     value.map_or(Ok(()), |text| bounded(text, max))
 }
 
@@ -121,7 +121,7 @@ pub fn check_recovery_code(value: &str) -> Result<(), IdentityRefusal> {
 }
 
 /// A minimal e-mail shape check: one `@`, non-empty local part and domain.
-pub(crate) fn email(value: &str) -> Result<(), IdentityRefusal> {
+pub fn email(value: &str) -> Result<(), IdentityRefusal> {
     bounded(value, MAX_EMAIL_BYTES)?;
     match value.split_once('@') {
         Some((local, domain))

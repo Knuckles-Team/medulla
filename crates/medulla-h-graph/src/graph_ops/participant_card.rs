@@ -7,8 +7,8 @@
 //! crate computes the card and the router commits these operations.
 
 use super::*;
-use medulla_decision_statistical_types::claims::ObserverRef;
 use medulla_decision_run_types::participant_memory::ParticipantCard;
+use medulla_decision_statistical_types::claims::ObserverRef;
 use medulla_isolation::profile_access::read_stored;
 use medulla_work_types::participant::ParticipantId;
 use {

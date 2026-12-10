@@ -13,11 +13,10 @@ pub(super) async fn try_handle_graph_domains(
     method = super::context_facts::try_handle_context_facts(ctx, method).await?;
     method = super::read_span::try_handle_read_span(ctx, method).await?;
     method = super::atom_context::try_handle_atom_context(ctx, method).await?;
-    method =
-        medulla_h_graph_ops::graph_ops::architecture_exchange::try_handle_architecture_export(
-            ctx, method,
-        )
-        .await?;
+    method = medulla_h_graph_ops::graph_ops::architecture_exchange::try_handle_architecture_export(
+        ctx, method,
+    )
+    .await?;
     method = medulla_h_graph_ops::graph_ops::process_compile::try_handle_process_model_export(
         ctx, method,
     )
@@ -55,10 +54,8 @@ pub(super) async fn try_handle_graph_domains(
     method = super::memory::try_handle_scene_graph(ctx, method).await?;
     method = super::memory::try_handle_trajectory_memory(ctx, method).await?;
     method = super::nodes::try_handle_node_batch(ctx, method).await?;
-    method = medulla_h_graph_ops::graph_ops::semantic::try_handle_semantic_compute(
-        ctx, method,
-    )
-    .await?;
+    method =
+        medulla_h_graph_ops::graph_ops::semantic::try_handle_semantic_compute(ctx, method).await?;
     method = super::edges::try_handle_edge_writes(ctx, method).await?;
     method = super::edges::try_handle_edge_reads(ctx, method).await?;
     method = super::edges::try_handle_graph_counts(ctx, method).await?;
@@ -77,21 +74,15 @@ pub(super) async fn try_handle_graph_domains(
         .await?;
     #[cfg(feature = "finance")]
     {
-        method = medulla_h_graph_ops::graph_ops::finance_accounting::handle_project(
-            ctx, method,
-        )
-        .await?;
         method =
-            medulla_h_graph_ops::graph_ops::finance_performance::handle_performance(
-                ctx, method,
-            )
-            .await?;
+            medulla_h_graph_ops::graph_ops::finance_accounting::handle_project(ctx, method).await?;
+        method =
+            medulla_h_graph_ops::graph_ops::finance_performance::handle_performance(ctx, method)
+                .await?;
         method = super::finance_regime::handle_regime(ctx, method).await?;
         method =
-            medulla_h_graph_ops::graph_ops::finance_order_limit_check::handle_check(
-                ctx, method,
-            )
-            .await?;
+            medulla_h_graph_ops::graph_ops::finance_order_limit_check::handle_check(ctx, method)
+                .await?;
         method = medulla_h_graph_gateway::graph_ops::finance_order_proposal::handle_receipt_get(
             ctx, method,
         )

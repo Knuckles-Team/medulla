@@ -9,9 +9,6 @@
 //! a generation evaluation probes.
 
 use medulla_decision_adapter::adapter::AdapterKernel;
-use medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleRequest;
-use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalRequest;
-use medulla_decision_types::decision::statistical::retrieval_generation::IndexAdapterRef;
 use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
 use medulla_decision_run_types::decision::statistical::retrieval_adapter::{
     AdapterFitRequest, AdapterMonitorRequest, AdapterScope,
@@ -23,6 +20,9 @@ use medulla_decision_run_types::{
     decision::statistical::retrieval::PointerMovement,
     decision::statistical::retrieval::PointerRef,
 };
+use medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleRequest;
+use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalRequest;
+use medulla_decision_types::decision::statistical::retrieval_generation::IndexAdapterRef;
 
 use super::stat_calibration::{calibration_pointer, fit_calibration, qualified_calibration};
 use super::stat_run_credit::record_run;

@@ -69,10 +69,7 @@ fn frozen_reservation_schema_id(predecessor: &LayoutPredecessor) -> String {
 
 /// Reset to the revision `predecessor` froze every table contract whose logical schema revision
 /// the current layout has moved past, so a predecessor's frozen digest is reproduced exactly.
-pub(crate) fn freeze_logical_revisions(
-    predecessor: &LayoutPredecessor,
-    contracts: &mut [TableContract],
-) {
+pub fn freeze_logical_revisions(predecessor: &LayoutPredecessor, contracts: &mut [TableContract]) {
     if predecessor.layout != OwnerLayout::GraphShard {
         return;
     }

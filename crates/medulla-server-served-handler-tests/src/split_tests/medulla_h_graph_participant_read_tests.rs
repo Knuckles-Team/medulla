@@ -10,9 +10,7 @@
     feature = "security"
 ))]
 mod served {
-    use medulla_decision_run_types::participant_memory::{
-        DerivationStatus, ParticipantReadOp,
-    };
+    use medulla_decision_run_types::participant_memory::{DerivationStatus, ParticipantReadOp};
     use medulla_protocol_types::protocol::Method;
     use medulla_protocol_types_result_contract::support_04::Response;
     use medulla_types_contract::contract::{ResourceId, TenantId};

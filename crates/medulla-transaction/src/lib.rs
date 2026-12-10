@@ -80,3 +80,7 @@ pub use replay::ReplayResolution;
 /// production build exposes exactly the surface above.
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_access;
+
+/// Shared mutation-batch fixtures for the kernel's tests and the white-box suite.
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_fixtures;

@@ -18,8 +18,8 @@ use {
 };
 
 use medulla_decision_program_types::decision::program_store::preplan::PrePlanError;
-use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_run_types::decision::statistical::log::DecisionLogEntry;
+use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_persistence_records::decision_jobs::record_key as decision_record_key;
 use {
     medulla_decision_program_types::decision::program_store::compile_program,
@@ -119,8 +119,8 @@ pub async fn open_graph(
     verified: &VerifiedRequestContext,
     op: &medulla_decision_run_types::decision::statistical::log::DecisionLogOp,
 ) -> Result<Option<Arc<GraphVectors>>, String> {
-    use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
     use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
+    use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
     use medulla_isolation::isolation::AccessLevel;
     let DecisionLogOp::RunRecord {
         record: RunRecord::CompiledProgram { source, .. },

@@ -86,8 +86,7 @@ fn select(
         let Some(blob) = core.get_node_properties(&node_id) else {
             continue;
         };
-        let properties =
-            medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(&blob);
+        let properties = medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(&blob);
         if properties.get("type").and_then(serde_json::Value::as_str) != Some(ATOM_NODE_TYPE) {
             continue;
         }

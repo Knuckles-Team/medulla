@@ -835,7 +835,9 @@ fn delegation_method(entry: &medulla_agent_types::agent_library::AgentLibraryEnt
             run_id: "rmdd27-run".to_string(),
             trace_id: "rmdd27-trace".to_string(),
             target: medulla_agent_graph_types::delegation::DelegationTarget::Agent {
-                entry: medulla_agent_graph_types::delegation::AgentLibraryEntryRef::from_entry(entry),
+                entry: medulla_agent_graph_types::delegation::AgentLibraryEntryRef::from_entry(
+                    entry,
+                ),
             },
             input_ref: "cas:rmdd27-delegate-input".to_string(),
             command_digest: IMMUTABLE_DIGEST.to_string(),
@@ -2797,9 +2799,7 @@ async fn kg_delegate_public_dispatch_first_request_after_restart_scenario() {
     assert_eq!(
         result.target,
         medulla_agent_graph_types::delegation::DelegationTarget::Agent {
-            entry: medulla_agent_graph_types::delegation::AgentLibraryEntryRef::from_entry(
-                &entry
-            ),
+            entry: medulla_agent_graph_types::delegation::AgentLibraryEntryRef::from_entry(&entry),
         }
     );
     assert!(

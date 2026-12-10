@@ -34,7 +34,6 @@ use medulla_protocol_types_result_contract::support_01::*;
 use medulla_protocol_types_result_contract::support_02::*;
 #[cfg(feature = "epistemic")]
 use medulla_protocol_types_result_contract::support_03::*;
-use medulla_protocol_types_result_contract::support_04::*;
 
 /// serde default page size of [`Method::ListWorkItemTransitions`]
 /// (MEDULLA-DURABLE-KERNEL-R028.2.1). It lives here, not in the feature-gated `support_00`,

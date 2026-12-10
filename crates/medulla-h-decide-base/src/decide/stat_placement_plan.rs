@@ -11,6 +11,7 @@
 //! written beyond the sealed decision record.
 
 use medulla_decision_policy::solve::placement::{plan_services, PlanOutcome};
+use medulla_decision_run_types::decision::knob_families::placement::plan_knobs;
 use medulla_decision_types::decision::statistical::placement::{
     HeavyCapability, PLACEMENT_FACTS_INVALID,
 };
@@ -21,7 +22,6 @@ use medulla_decision_types::decision::statistical::placement_plan::{
 use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, QuestionSafety, ScoredOption, StatisticalOutcome, TypedValue,
 };
-use medulla_decision_run_types::decision::knob_families::placement::plan_knobs;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use {

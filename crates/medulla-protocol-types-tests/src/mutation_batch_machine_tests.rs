@@ -1,6 +1,6 @@
 use medulla_protocol_types::mutation_batch::{MutationBatchStatus, MUTATION_BATCH_MACHINE};
-use medulla_types_contract::transition_refused::MachineState;
 use medulla_types_contract::transition_refused::TransitionRefusalReason;
+use medulla_types_contract::transition_refused::{MachineEvent, MachineState};
 
 // spec: MEDULLA-DURABLE-KERNEL-R874.10
 #[test]
@@ -49,11 +49,11 @@ fn no_writer_sets_status_outside_apply() {
     for (name, source) in [
         (
             "medulla-transaction/src/saga.rs",
-            include_str!("../../../../medulla-transaction/src/saga.rs"),
+            include_str!("../../medulla-transaction/src/saga.rs"),
         ),
         (
             "medulla-transaction/src/commit.rs",
-            include_str!("../../../../medulla-transaction/src/commit.rs"),
+            include_str!("../../medulla-transaction/src/commit.rs"),
         ),
     ] {
         let production = source.split("#[cfg(test)]").next().unwrap();

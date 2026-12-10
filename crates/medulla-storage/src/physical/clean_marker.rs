@@ -96,7 +96,7 @@ fn sync_parent(path: &Path) -> std::io::Result<()> {
 
 /// Per-open marker state. Declared as the LAST field of `PhysicalStore` so its
 /// `Drop` runs after the database handle has been dropped.
-pub(crate) struct CleanMarker {
+pub struct CleanMarker {
     database: PathBuf,
     incarnation: StoreIncarnation,
     physical_name: String,
@@ -112,6 +112,7 @@ pub(crate) struct CleanMarker {
 }
 
 impl CleanMarker {
+    /// The marker state of one open of `database`; `present_and_valid` arms it and skips the scan.
     pub fn new(
         database: &Path,
         incarnation: &StoreIncarnation,
@@ -137,7 +138,7 @@ impl CleanMarker {
     /// Rewrite the marker against the file as it is now. Called only while
     /// the marker is still true (valid at open, nothing committed). Best effort:
     /// a failure leaves a stale marker, which only forces the full scan.
-    pub(crate) fn restamp(&self) {
+    pub fn restamp(&self) {
         if self.writable {
             self.write_marker();
         }

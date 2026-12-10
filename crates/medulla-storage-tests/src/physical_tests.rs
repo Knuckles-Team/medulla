@@ -14,7 +14,7 @@ use medulla_storage::owner::domain::{KvOwner, StatechartOwner};
 use medulla_storage::owner::grant::ScopeGrantVerifier;
 use medulla_storage::owner::identity::PhysicalStoreIdentity;
 use medulla_storage::owner::layout::OwnerLayout;
-use medulla_storage::owner::validate_manifest_write;
+use medulla_storage::owner::manifest_io::validate_manifest_write;
 use medulla_storage::physical::binding::{bind_scope_in, binding_for_read, ScopeBinding};
 use medulla_storage::physical::manifest::OwnerManifestDigest;
 use medulla_storage::physical::root::PhysicalStore;

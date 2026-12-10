@@ -1,6 +1,7 @@
 use medulla_storage::owner::jobs_upgrade::*;
 use medulla_storage::owner::registry::ANALYTICS_JOBS_BEFORE_JOB_MACHINE;
 use medulla_storage::owner::registry::ANALYTICS_JOB_RECORDS;
+use redb::ReadableTable;
 use serde_json::json;
 use serde_json::Value;
 

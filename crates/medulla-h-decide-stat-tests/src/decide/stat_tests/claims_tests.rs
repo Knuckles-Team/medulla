@@ -1270,8 +1270,7 @@ async fn ask_as(
     subject: &str,
     observer: ObserverRef,
     text: &str,
-) -> Result<medulla_decision_run_types::participant_memory::ParticipantAnswer, String>
-{
+) -> Result<medulla_decision_run_types::participant_memory::ParticipantAnswer, String> {
     use medulla_decision_run_types::participant_memory::ParticipantQuestion;
     let verified = VerifiedRequestContext::verified_for_test_in_tenant(who, tenant);
     let question = ParticipantQuestion {

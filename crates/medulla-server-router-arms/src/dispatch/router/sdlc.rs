@@ -1132,9 +1132,7 @@ async fn changeset_tree_digest(
     use medulla_mutation_types::branch::BranchRef;
     let registry = {
         let guard = state.read().await;
-        medulla_persistence_auxiliary_stores::branch_registry_store::shared_branch_registry(
-            &guard,
-        )?
+        medulla_persistence_auxiliary_stores::branch_registry_store::shared_branch_registry(&guard)?
     };
     let reference = BranchRef {
         tenant: target.verified.tenant().to_string(),

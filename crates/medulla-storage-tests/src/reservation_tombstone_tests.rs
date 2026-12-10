@@ -1,7 +1,6 @@
 use medulla_storage::owner::graph_shard::RESOURCE_RESERVATIONS;
 use medulla_storage::owner::identity::PhysicalStoreIdentity;
 use medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL;
-use medulla_storage::owner::offline_upgrade::reservation_tombstone::*;
 use medulla_storage::owner::offline_upgrade::{
     registered_offline_upgrade, OfflineUpgradeInspectionOptions,
 };

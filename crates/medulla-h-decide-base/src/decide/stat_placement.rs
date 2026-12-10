@@ -9,6 +9,7 @@
 //! Evaluate-only: nothing is acquired and nothing is written.
 
 use medulla_agent_graph_types::agent_topology::{CapacityHeadroom, CapacityScope};
+use medulla_decision_run_types::decision::knob_families::placement::policy_from_knobs;
 use medulla_decision_types::decision::statistical::placement::{
     cpu_cell, effective_cost_cap, memory_cell, place, PlacementAnswer, PlacementQuestion,
     PlacementRead, PlacementReason, PlacementRequestBody, PlacementTarget, TargetFacts,
@@ -17,7 +18,6 @@ use medulla_decision_types::decision::statistical::placement::{
 use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, QuestionSafety, ScoredOption, StatisticalOutcome, TypedValue,
 };
-use medulla_decision_run_types::decision::knob_families::placement::policy_from_knobs;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use {

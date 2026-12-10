@@ -5,6 +5,9 @@
 
 use super::*;
 use medulla_agent_types::agent_component::AgentComponentKind;
+use medulla_decision_run_types::decision::statistical::log::{
+    DecisionLogCommitted, DecisionLogOp, DecisionOutcomeEvaluation, NamedEvaluator,
+};
 #[cfg(test)]
 use medulla_decision_statistical_types::decision::path_success::RoutingPath;
 #[cfg(test)]
@@ -16,9 +19,6 @@ use medulla_decision_statistical_types::decision::record::premise::PremiseRef;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 #[cfg(test)]
 use medulla_decision_types::decision::record::ResolutionKind;
-use medulla_decision_run_types::decision::statistical::log::{
-    DecisionLogCommitted, DecisionLogOp, DecisionOutcomeEvaluation, NamedEvaluator,
-};
 #[cfg(test)]
 use medulla_persistence_records::decision_jobs::encode_artifact;
 #[cfg(test)]

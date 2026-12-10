@@ -2,11 +2,11 @@
 //! rule stages first; a short turn goes to the fast path, and any other turn
 //! reaches the shared ladder (the learned policy).
 
-use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
-use medulla_decision_stats_records::decision::route::FAST_PATH_CLASS;
 use medulla_decision_run_types::decision::statistical::log::{
     DecisionOutcomeEvaluation, RecordVisibility, StoredEvaluation, DECISION_LOG_SCHEMA_VERSION,
 };
+use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
+use medulla_decision_stats_records::decision::route::FAST_PATH_CLASS;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_catalog_ledgers::usage_ledger::UsageLedgerExt;
 use medulla_persistence_records::decision_jobs::{encode_artifact, evaluation_key, record_key};

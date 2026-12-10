@@ -7,8 +7,8 @@
 use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite,
 };
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
+use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_types_contract::contract::Digest256;
 use {

@@ -5,7 +5,6 @@
 //! the current tables. These do not: each compares the registry with bytes
 //! recorded from the build that had that layout.
 
-use crate::lineage_fixtures;
 use crate::lineage_fixtures::{
     recorded_identity, RecordedLayout, BEFORE_AUDIT_REQUESTS, BEFORE_ENRICHMENT,
 };

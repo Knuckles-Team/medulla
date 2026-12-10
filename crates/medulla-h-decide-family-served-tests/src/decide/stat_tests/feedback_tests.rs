@@ -3,11 +3,11 @@
 //! replay answers the stored row and every incomplete join refuses with its
 //! code and writes nothing. Another tenant never sees the record.
 
-use medulla_decision_types::decision::statistical::feedback::{
-    FeedbackEvent, FeedbackOutcome, FEEDBACK_SCHEMA_VERSION,
-};
 use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite,
+};
+use medulla_decision_types::decision::statistical::feedback::{
+    FeedbackEvent, FeedbackOutcome, FEEDBACK_SCHEMA_VERSION,
 };
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
@@ -150,8 +150,8 @@ async fn feedback_event_joins_once_and_refuses_incomplete_joins() {
 
 // ---- MEDULLA-DECISION-ENGINE-R100.1.2: feedback labels reach the adapter fit ----
 
-use medulla_decision_types::decision::statistical::feedback::{feedback_key, StoredFeedback};
 use medulla_decision_run_types::decision::statistical::retrieval_adapter::AdapterFitted;
+use medulla_decision_types::decision::statistical::feedback::{feedback_key, StoredFeedback};
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use {
     medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::embedded_graph,

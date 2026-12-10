@@ -468,8 +468,7 @@ impl MedullaStore {
                 s.registry.get(&req.graph_name).is_none()
             };
             if miss {
-                let cap =
-                    medulla_persistence_auxiliary_stores::cold_offload::max_resident_graphs();
+                let cap = medulla_persistence_auxiliary_stores::cold_offload::max_resident_graphs();
                 let page_size =
                     medulla_persistence_auxiliary_stores::cold_offload::lazy_open_page_size_of(
                         &*self.ctx.state.read().await,

@@ -1766,15 +1766,16 @@ pub async fn try_handle_memory_surface(
     let answer = match &method {
         Method::MemoryRecall { request } => {
             let now_ms = i64::try_from(authoritative_now_ms()).unwrap_or(i64::MAX);
-            let documents = match medulla_h_graph_ops::graph_ops::assistant_profile::resolve_document_sets(
-                &ctx,
-                &request.document_set_ids,
-            )
-            .await
-            {
-                Ok(allowed) => allowed,
-                Err(error) => return ControlFlow::Break(Response::err(ctx.req_id, error)),
-            };
+            let documents =
+                match medulla_h_graph_ops::graph_ops::assistant_profile::resolve_document_sets(
+                    &ctx,
+                    &request.document_set_ids,
+                )
+                .await
+                {
+                    Ok(allowed) => allowed,
+                    Err(error) => return ControlFlow::Break(Response::err(ctx.req_id, error)),
+                };
             let sessions = match resolve_memory_scope(&ctx, &tenant, request) {
                 Ok(sessions) => sessions,
                 Err(error) => return ControlFlow::Break(Response::err(ctx.req_id, error)),

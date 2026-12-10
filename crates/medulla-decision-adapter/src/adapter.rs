@@ -11,11 +11,11 @@
 //! gets gain zero. Everything is serial over the caller's item order with
 //! correctly rounded IEEE arithmetic only, so a fit replays bit-identically.
 
-use medulla_decision_types::decision::statistical::feedback::{FeedbackEvent, FeedbackOutcome};
 use medulla_decision_run_types::decision::statistical::retrieval_adapter::{
     AdapterDirection, AdapterScope, AdapterSide, QueryAdapterBody, QUERY_ADAPTER_SCHEMA_VERSION,
     UNIT_SCALE_BITS,
 };
+use medulla_decision_types::decision::statistical::feedback::{FeedbackEvent, FeedbackOutcome};
 use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeMap;
 

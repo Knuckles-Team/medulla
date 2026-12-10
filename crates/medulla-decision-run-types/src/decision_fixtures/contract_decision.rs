@@ -4,13 +4,13 @@
 //! to a record makes this file fail to compile instead of making a test pass
 //! against a value that no longer has the shape it claims.
 
+use medulla_agent_graph_types::agent_fixtures::agent_library::mutation_context;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_agent_types::{
     agent_component::AgentComponentFacts, agent_component::AgentComponentKind,
     agent_component::ComponentDependency,
 };
-use medulla_agent_graph_types::agent_fixtures::agent_library::mutation_context;
 use medulla_decision_policy_types::solve::Algorithm;
 use medulla_decision_statistical_types::solve::objective::ObjectiveValue;
 use medulla_query_types::solve_scalar::Scalar;

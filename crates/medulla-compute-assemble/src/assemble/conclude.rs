@@ -1,8 +1,8 @@
 //! Running the ladder and turning its result into a record's conclusion.
 
+use medulla_agent_graph_types::agent_graph::AgentGraphDraft;
 use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_agent_types::agent_library::AgentLibraryEntryDraft;
-use medulla_agent_graph_types::agent_graph::AgentGraphDraft;
 use medulla_decision_outcome_types::{
     decision::derivation::coverage_derivation, decision::derivation::required_capabilities,
     decision::derivation::weakest, decision::derivation::RequiredCapability,
@@ -408,9 +408,7 @@ fn solved(
         eliminated,
         derivations,
         outcome: DecisionOutcome::Solved {
-            graph_digest: medulla_agent_graph_types::agent_graph::draft_definition_digest(
-                &graph,
-            ),
+            graph_digest: medulla_agent_graph_types::agent_graph::draft_definition_digest(&graph),
             slots: BoundedVec::new(slots).expect("a selection fits the slot bound"),
             certificate: Box::new(answer.certificate),
             topology,

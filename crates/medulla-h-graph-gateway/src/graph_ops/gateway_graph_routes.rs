@@ -389,23 +389,32 @@ async fn try_handle_admin(
         Route::WorkflowRegistry => {
             super::workflow_registry::handle_workflow_register(ctx, tenant_id, method).await
         }
-        Route::ArgumentMap => medulla_h_graph_ops::graph_ops::argument_map::handle_put(ctx, tenant_id, method).await,
+        Route::ArgumentMap => {
+            medulla_h_graph_ops::graph_ops::argument_map::handle_put(ctx, tenant_id, method).await
+        }
         Route::RetrievalFeedback => {
-            medulla_h_graph_ops::graph_ops::retrieval_feedback::handle_record(ctx, tenant_id, method).await
+            medulla_h_graph_ops::graph_ops::retrieval_feedback::handle_record(
+                ctx, tenant_id, method,
+            )
+            .await
         }
         Route::ProcessCompile => {
-            medulla_h_graph_ops::graph_ops::process_compile::handle_process_compile(ctx, tenant_id, method).await
+            medulla_h_graph_ops::graph_ops::process_compile::handle_process_compile(
+                ctx, tenant_id, method,
+            )
+            .await
         }
         Route::ProcessModelImport => {
-            medulla_h_graph_ops::graph_ops::process_compile::handle_process_model_import(ctx, tenant_id, method).await
+            medulla_h_graph_ops::graph_ops::process_compile::handle_process_model_import(
+                ctx, tenant_id, method,
+            )
+            .await
         }
         Route::ProcessDocumentImport => {
-            super::process_document::handle_process_document_import(ctx, tenant_id, method)
-                .await
+            super::process_document::handle_process_document_import(ctx, tenant_id, method).await
         }
         Route::ProcessModelDeploy => {
-            super::process_document::handle_process_model_deploy(ctx, tenant_id, method)
-                .await
+            super::process_document::handle_process_model_deploy(ctx, tenant_id, method).await
         }
         Route::IndexHarnessSessionBatch => {
             medulla_h_graph_ops::graph_ops::harness_session::handle_index_harness_session_batch(
@@ -413,32 +422,29 @@ async fn try_handle_admin(
             )
             .await
         }
-        Route::HarnessEdit => {
-            super::harness_edit::handle_mutation(ctx, tenant_id, method).await
-        }
+        Route::HarnessEdit => super::harness_edit::handle_mutation(ctx, tenant_id, method).await,
         Route::ObservationState => {
             super::observation_state::handle_put(ctx, tenant_id, method).await
         }
         Route::MemorySurface => {
-            super::memory_surface::handle_remember(ctx, tenant_id, method, known_digests)
-                .await
+            super::memory_surface::handle_remember(ctx, tenant_id, method, known_digests).await
         }
         Route::AssistantProfile => {
-            medulla_h_graph_ops::graph_ops::assistant_profile::handle_put(ctx, tenant_id, method).await
+            medulla_h_graph_ops::graph_ops::assistant_profile::handle_put(ctx, tenant_id, method)
+                .await
         }
-        Route::NlCorrection => {
-            super::nl_correction::handle_correct(ctx, tenant_id, method).await
-        }
-        Route::Participant => {
-            super::participant_surface::handle(ctx, tenant_id, method).await
-        }
+        Route::NlCorrection => super::nl_correction::handle_correct(ctx, tenant_id, method).await,
+        Route::Participant => super::participant_surface::handle(ctx, tenant_id, method).await,
         Route::ArchitectureExchange => {
-            medulla_h_graph_ops::graph_ops::architecture_exchange::handle_import(ctx, tenant_id, method).await
+            medulla_h_graph_ops::graph_ops::architecture_exchange::handle_import(
+                ctx, tenant_id, method,
+            )
+            .await
         }
-        Route::SchemaProjections => {
-            super::schema_boundary::handle_boundary_put(ctx, method).await
+        Route::SchemaProjections => super::schema_boundary::handle_boundary_put(ctx, method).await,
+        Route::DomainPack => {
+            medulla_h_graph_ops::graph_ops::domain_pack::handle_run(ctx, method).await
         }
-        Route::DomainPack => medulla_h_graph_ops::graph_ops::domain_pack::handle_run(ctx, method).await,
         _ => None,
     }
 }
@@ -510,10 +516,9 @@ async fn try_handle_node_state(
             let (level, child_ids, props_msgpack) =
                 (*level, child_ids.clone(), props_msgpack.clone());
             commit_gateway(ctx, plan, method, move |core| {
-                let props =
-                    medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(
-                        &props_msgpack,
-                    );
+                let props = medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(
+                    &props_msgpack,
+                );
                 let id = core.create_summary_node(level, &child_ids, props);
                 Ok(ResultPayload::String(id))
             })
@@ -537,10 +542,9 @@ async fn try_handle_node_state(
                 return Some(Response::err(ctx.req_id, refusal));
             }
             commit_gateway(ctx, plan, method, move |core| {
-                let props =
-                    medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(
-                        &semantic_props_msgpack,
-                    );
+                let props = medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(
+                    &semantic_props_msgpack,
+                );
                 let id = core.consolidate(&episodic_ids, props);
                 Ok(ResultPayload::String(id))
             })
@@ -585,10 +589,7 @@ async fn try_handle_node_state(
             }
             let operations = operations.clone();
             commit_gateway(ctx, plan, method, move |core| {
-                medulla_h_graph_ops::graph_ops::gateway_graph::apply_batch(
-                    core,
-                    &operations,
-                )
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_batch(core, &operations)
             })
             .await
         }
@@ -741,10 +742,9 @@ async fn try_handle_scene(
         Method::StartTrajectory { props_msgpack } => {
             let props_msgpack = props_msgpack.clone();
             commit_gateway(ctx, plan, method, move |core| {
-                let props =
-                    medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(
-                        &props_msgpack,
-                    );
+                let props = medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(
+                    &props_msgpack,
+                );
                 let id = core.start_trajectory(props);
                 Ok(ResultPayload::String(id))
             })
@@ -796,14 +796,13 @@ async fn try_handle_trajectory(
         }
         Method::AddEmbedding { node_id, embedding } => {
             let (node_id, embedding) = (node_id.clone(), embedding.clone());
-            let scope =
-                medulla_h_graph_ops::graph_ops::gateway_graph::EmbeddingWriteScope {
-                    tenant: ctx.tenant_scope.to_string(),
-                    graph: ctx.graph_name.to_string(),
-                    shard: ctx.persistence.map_or(0, |p| {
-                        p.shard_of(&medulla_kernel::persist::sanitize(ctx.graph_name))
-                    }) as u32,
-                };
+            let scope = medulla_h_graph_ops::graph_ops::gateway_graph::EmbeddingWriteScope {
+                tenant: ctx.tenant_scope.to_string(),
+                graph: ctx.graph_name.to_string(),
+                shard: ctx.persistence.map_or(0, |p| {
+                    p.shard_of(&medulla_kernel::persist::sanitize(ctx.graph_name))
+                }) as u32,
+            };
             commit_gateway(ctx, plan, method, move |core| {
                 medulla_h_graph_ops::graph_ops::gateway_graph::apply_add_embedding(
                     core, node_id, embedding, &scope,
@@ -814,7 +813,9 @@ async fn try_handle_trajectory(
         Method::DeclareEmbeddingSpace { .. } => {
             let declared = method.clone();
             commit_gateway(ctx, plan, method, move |core| {
-                medulla_h_graph_ops::graph_ops::gateway_graph::apply_declare_embedding_space(core, &declared)
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_declare_embedding_space(
+                    core, &declared,
+                )
             })
             .await
         }
@@ -866,21 +867,18 @@ async fn try_handle_edges(
             valid_at,
             tx_now,
         } => {
-            let input =
-                medulla_h_graph_ops::graph_ops::gateway_graph::SupersedeEdgeInput {
-                    source_id: source_id.clone(),
-                    target_id: target_id.clone(),
-                    properties_msgpack: properties_msgpack.clone(),
-                    prior_source: prior_source.clone(),
-                    prior_target: prior_target.clone(),
-                    prior_relationship: prior_relationship.clone(),
-                    valid_at: *valid_at,
-                    tx_now: *tx_now,
-                };
+            let input = medulla_h_graph_ops::graph_ops::gateway_graph::SupersedeEdgeInput {
+                source_id: source_id.clone(),
+                target_id: target_id.clone(),
+                properties_msgpack: properties_msgpack.clone(),
+                prior_source: prior_source.clone(),
+                prior_target: prior_target.clone(),
+                prior_relationship: prior_relationship.clone(),
+                valid_at: *valid_at,
+                tx_now: *tx_now,
+            };
             commit_gateway(ctx, plan, method, move |core| {
-                medulla_h_graph_ops::graph_ops::gateway_graph::apply_supersede_edge(
-                    core, input,
-                )
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_supersede_edge(core, input)
             })
             .await
         }
@@ -1067,7 +1065,9 @@ async fn try_handle_reasoning_policy(
                     .collect(),
             };
             commit_gateway(ctx, plan, method, move |core| {
-                medulla_h_graph_ops::graph_ops::gateway_graph::apply_run_datalog_reasoning(core, input)
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_run_datalog_reasoning(
+                    core, input,
+                )
             })
             .await
         }
@@ -1088,7 +1088,11 @@ async fn try_handle_reasoning_policy(
             )
             .is_ok();
             commit_gateway(ctx, plan, method, move |core| {
-                medulla_h_graph_ops::graph_ops::gateway_graph::apply_run_temporal_rules(core, &text, may_write_derived)
+                medulla_h_graph_ops::graph_ops::gateway_graph::apply_run_temporal_rules(
+                    core,
+                    &text,
+                    may_write_derived,
+                )
             })
             .await
         }

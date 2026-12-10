@@ -90,10 +90,9 @@ pub fn contract_wave_samples() -> Vec<(&'static str, Method)> {
         ),
     ];
     samples.extend(
-        medulla_decision_run_types::decision_fixtures::contract_statistical::fit_ops(
-        )
-        .into_iter()
-        .map(|(label, op)| (label, Method::DecisionFit { op: Box::new(op) })),
+        medulla_decision_run_types::decision_fixtures::contract_statistical::fit_ops()
+            .into_iter()
+            .map(|(label, op)| (label, Method::DecisionFit { op: Box::new(op) })),
     );
     samples.extend(
         medulla_decision_run_types::decision_fixtures::contract_statistical::eval_ops()
@@ -101,10 +100,9 @@ pub fn contract_wave_samples() -> Vec<(&'static str, Method)> {
             .map(|(label, op)| (label, Method::DecisionEval { op: Box::new(op) })),
     );
     samples.extend(
-        medulla_decision_run_types::decision_fixtures::contract_statistical::log_ops(
-        )
-        .into_iter()
-        .map(|(label, op)| (label, Method::DecisionLog { op: Box::new(op) })),
+        medulla_decision_run_types::decision_fixtures::contract_statistical::log_ops()
+            .into_iter()
+            .map(|(label, op)| (label, Method::DecisionLog { op: Box::new(op) })),
     );
     samples.extend(
         medulla_catalog_types::catalog_fixtures::contract_pack::ops()

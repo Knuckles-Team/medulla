@@ -335,9 +335,7 @@ fn validate_graph_target(
     // `shape_digest`. (A composing parent still pins the SHAPE; see
     // `AgentGraphEntryRef`'s type doc for why the two differ.)
     if *graph
-        != medulla_agent_graph_types::delegation::AgentGraphEntryRef::from_entry(
-            retained_graph,
-        )
+        != medulla_agent_graph_types::delegation::AgentGraphEntryRef::from_entry(retained_graph)
     {
         return Err(
             "kg-delegate agent graph is not the retained revision/definition digest".to_string(),

@@ -1,8 +1,8 @@
 //! The served decision-log entry points, split out above the learning dispatch they call.
 
 use super::stat_log_commit::commit;
-use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
+use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_resolve::resolve;
 use medulla_h_decide_base::decide::stat_support::refusal;

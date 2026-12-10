@@ -13,13 +13,13 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 #[cfg(feature = "redb")]
-use medulla_agent_types::agent_library::AgentLibraryEntry;
-#[cfg(feature = "redb")]
 use medulla_agent_graph_types::delegation::AgentLibraryEntryRef;
 #[cfg(feature = "redb")]
 use medulla_agent_graph_types::{
     delegation::KgDelegateDecision, delegation::KgDelegateRequest, delegation::KgDelegateResult,
 };
+#[cfg(feature = "redb")]
+use medulla_agent_types::agent_library::AgentLibraryEntry;
 #[cfg(feature = "redb")]
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 #[cfg(feature = "redb")]
@@ -91,11 +91,11 @@ pub fn context_matches_verified_authority(
 #[cfg(all(test, feature = "redb"))]
 mod tests {
     use super::*;
-    use medulla_agent_types::{
-        agent_library::AgentLibraryEntryDraft, agent_library::AgentLibraryLifecycle,
-    };
     use medulla_agent_graph_types::{
         delegation::KgDelegateSchemaVersion, delegation::MAX_DELEGATION_IN_FLIGHT,
+    };
+    use medulla_agent_types::{
+        agent_library::AgentLibraryEntryDraft, agent_library::AgentLibraryLifecycle,
     };
     use medulla_result_types::{
         epistemic_operations::RequestContext,
@@ -537,9 +537,7 @@ mod tests {
             trace_id: "trace:run:1".into(),
             target: medulla_agent_graph_types::delegation::DelegationTarget::Graph {
                 graph: Box::new(
-                    medulla_agent_graph_types::delegation::AgentGraphEntryRef::from_entry(
-                        graph,
-                    ),
+                    medulla_agent_graph_types::delegation::AgentGraphEntryRef::from_entry(graph),
                 ),
             },
             input_ref: "cas:input:1".into(),
@@ -620,9 +618,8 @@ mod tests {
         let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
         let graph = nested_graph(&store);
         let mut request = graph_request(&graph);
-        let medulla_agent_graph_types::delegation::DelegationTarget::Graph {
-            graph: reference,
-        } = &mut request.target
+        let medulla_agent_graph_types::delegation::DelegationTarget::Graph { graph: reference } =
+            &mut request.target
         else {
             panic!("the fixture builds a graph target");
         };
@@ -650,9 +647,8 @@ mod tests {
         let graph = nested_graph(&store);
 
         let mut wrong_digest = graph_request(&graph);
-        if let medulla_agent_graph_types::delegation::DelegationTarget::Graph {
-            graph: reference,
-        } = &mut wrong_digest.target
+        if let medulla_agent_graph_types::delegation::DelegationTarget::Graph { graph: reference } =
+            &mut wrong_digest.target
         {
             reference.definition_digest = prefixed_digest('9');
         }
@@ -710,9 +706,8 @@ mod tests {
         let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
         let graph = nested_graph(&store);
         let mut unprefixed = graph_request(&graph);
-        if let medulla_agent_graph_types::delegation::DelegationTarget::Graph {
-            graph: reference,
-        } = &mut unprefixed.target
+        if let medulla_agent_graph_types::delegation::DelegationTarget::Graph { graph: reference } =
+            &mut unprefixed.target
         {
             reference.definition_digest = graph
                 .definition_digest

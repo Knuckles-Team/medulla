@@ -2,15 +2,21 @@
 
 use super::*;
 
+/// A preview backend that refuses any write or growth past `maximum` bytes and
+/// poisons the preview on the first refused or failed I/O.
 #[derive(Debug)]
 pub struct BoundedPreviewBackend {
+    /// The native file backend every admitted call delegates to.
     pub inner: FileBackend,
+    /// The exclusive-lock probe handle, held for the preview's lifetime.
     pub reservation: File,
     maximum: u64,
+    /// Set once any call is refused or fails; it survives the backend's drop.
     pub poison: Arc<AtomicBool>,
 }
 
 impl BoundedPreviewBackend {
+    /// Wrap `inner` with the `maximum`-byte cap and the shared `poison` flag.
     pub fn new(
         inner: FileBackend,
         reservation: File,

@@ -6,12 +6,10 @@ use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_agent_types::agent_component::{
     MeasuredFact, ObservationRef, ShellProficiency, StoppingBehaviour,
 };
+use medulla_decision_run_types::decision::statistical::log::DecisionLogEntry;
+use medulla_decision_run_types::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
 use medulla_decision_types::decision::statistical::harness_config::{
     ActionSpace, HarnessConfigAnswer, HarnessPart, PlanScaffold,
-};
-use medulla_decision_run_types::decision::statistical::log::DecisionLogEntry;
-use medulla_decision_run_types::decision::statistical::log::{
-    DecisionLogCommitted, DecisionLogOp,
 };
 use medulla_h_decide::decide::stat_test_support::{
     decode, publish_route_schema, request, Harness, TENANT,
