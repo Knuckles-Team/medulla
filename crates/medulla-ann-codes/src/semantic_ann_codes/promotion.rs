@@ -53,6 +53,7 @@ pub const PROMOTION_BLOCKED: &str = "PROMOTION_BLOCKED";
 /// A failed verdict: the activation is refused and the verdict is stored.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PromotionBlocked {
+    /// The failed verdict, as stored.
     pub verdict: PromotionVerdict,
 }
 

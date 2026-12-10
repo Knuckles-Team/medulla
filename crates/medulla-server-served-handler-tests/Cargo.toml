@@ -65,6 +65,7 @@ uuid = { version = "1.28", features = ["v4"] }
 medulla-document = { path = "../medulla-document" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-ann-codes = { path = "../medulla-ann-codes" }
+medulla-semantic-index-service = { path = "../medulla-semantic-index-service" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-source-types-machine = { path = "../medulla-source-types-machine" }
@@ -94,7 +95,7 @@ obs = ["medulla-server-router/obs", "tsdb", "medulla-served-test-harness/obs"]
 promql = ["medulla-server-router/promql", "obs", "medulla-served-test-harness/promql"]
 modality-serving = ["medulla-h-ingest/modality-serving", "medulla-h-ingest-repository/modality-serving", "medulla-server/modality-serving", "medulla-served-test-harness/modality-serving"]
 ann = ["medulla-server-router/ann", "medulla-server/ann", "medulla-h-decide/ann", "medulla-h-decide-base/ann", "medulla-served-test-harness/ann"]
-ann-redb = ["medulla-server-router/ann-redb", "medulla-server/ann-redb", "ann", "redb", "medulla-h-retrieve/ann-redb", "medulla-h-jobs/ann-redb", "medulla-h-query-read/ann-redb", "medulla-server-api/ann-redb", "medulla-ann-codes/ann-redb", "medulla-server-ops/ann-redb", "medulla-served-test-harness/ann-redb"]
+ann-redb = ["medulla-server-router/ann-redb", "medulla-server/ann-redb", "ann", "redb", "medulla-h-retrieve/ann-redb", "medulla-h-jobs/ann-redb", "medulla-h-query-read/ann-redb", "medulla-server-api/ann-redb", "medulla-ann-codes/ann-redb", "medulla-semantic-index-service/ann-redb", "medulla-server-ops/ann-redb", "medulla-served-test-harness/ann-redb"]
 blob = ["medulla-server-router/blob", "medulla-server/blob", "redb", "server", "medulla-h-admin/blob", "medulla-h-decide/blob", "medulla-h-decide-base/blob", "medulla-h-ingest/blob", "medulla-h-ingest-repository/blob", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob", "medulla-server-blob/blob", "medulla-served-test-harness/blob", "medulla-h-ingest-source/blob"]
 cypher = ["medulla-server/cypher", "medulla-h-decide/cypher", "medulla-h-decide-base/cypher", "medulla-h-ingest/cypher", "medulla-h-ingest-repository/cypher", "medulla-h-jobs/cypher", "medulla-h-query-read/cypher", "medulla-kernel/cypher", "medulla-persistence/cypher", "medulla-server-api/cypher", "medulla-server-auth/cypher", "medulla-served-test-harness/cypher"]
 datascience = ["medulla-server/datascience", "server", "medulla-served-test-harness/datascience"]

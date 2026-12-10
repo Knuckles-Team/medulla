@@ -3,13 +3,13 @@
 //! to the runtime crate DAG; the wire contract mirrors their serialized fields.
 
 use medulla_ann_codes::semantic_ann_codes::SemanticMutationReceipt as RuntimeReceipt;
-use medulla_ann_codes::semantic_index_service::SemanticSqlSourcePageAdmission as RuntimePageAdmission;
-use medulla_ann_codes::semantic_index_service::SemanticSqlSourceReconciliationAdmission as RuntimeReconciliationAdmission;
 use medulla_index_types::semantic_index::SemanticStageTransition;
 use medulla_protocol_types_result_contract::result_contract::ingestion::SemanticMutationReceipt;
 use medulla_protocol_types_result_contract::result_contract::ingestion::SemanticOutboxStatus;
 use medulla_protocol_types_result_contract::result_contract::ingestion::SemanticSqlSourcePageAdmission;
 use medulla_protocol_types_result_contract::result_contract::ingestion::SemanticSqlSourceReconciliationAdmission;
+use medulla_semantic_index_service::SemanticSqlSourcePageAdmission as RuntimePageAdmission;
+use medulla_semantic_index_service::SemanticSqlSourceReconciliationAdmission as RuntimeReconciliationAdmission;
 use medulla_transaction::OutboxStatus;
 
 pub(super) fn receipt(value: RuntimeReceipt) -> SemanticMutationReceipt {

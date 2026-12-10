@@ -600,7 +600,7 @@ Each row below names the test that proves it as `path::name`. State `exists` mea
 | MEDULLA-FEDERATED-QUERY-R002 | `crates/medulla-query-types/src/wire_query_core.rs::kernel_row_schema_carries_no_rejection_reason_field` | exists |
 | MEDULLA-FEDERATED-QUERY-R003 | `crates/medulla-reasoner/src/owl/budget.rs::exact_budget_completes_and_one_less_is_exhausted` | exists |
 | MEDULLA-FEDERATED-QUERY-R004 | `crates/medulla-h-retrieve/src/reasoning_projection.rs::a_dead_lettered_claim_rebuilds_the_projection_before_further_reads` | exists |
-| MEDULLA-FEDERATED-QUERY-R007 | `crates/medulla-ann-codes/src/semantic_index_service/reconciliation_regression.rs::missing_sources_become_tombstones_only_after_complete_snapshot_proof` | exists |
+| MEDULLA-FEDERATED-QUERY-R007 | `crates/medulla-semantic-index-service/src/reconciliation_regression.rs::missing_sources_become_tombstones_only_after_complete_snapshot_proof` | exists |
 | MEDULLA-FEDERATED-QUERY-R009 | `crates/medulla-edge-index/src/edge_index/tests.rs::the_lifecycle_is_visible_in_the_index_manager_and_a_drop_is_fenced` | exists |
 | MEDULLA-FEDERATED-QUERY-R010 | `crates/medulla-h-admin/src/graph_schema/world_model_tests.rs::full_corpus_stays_within_the_recorded_reasoning_budgets` | exists |
 | MEDULLA-FEDERATED-QUERY-R010.1 | `crates/medulla-reasoner/src/tableau/module.rs::tests::module_decisions_equal_whole_ontology_decisions` | L1 |

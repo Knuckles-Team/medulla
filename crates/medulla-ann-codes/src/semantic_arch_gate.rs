@@ -44,11 +44,12 @@ const FORBIDDEN: [&str; 12] = [
 
 /// Regions this gate owns, relative to the workspace root. Both were cleared by
 /// this slice; nothing in either may reacquire a store.
-const REGIONS: [&str; 4] = [
+const REGIONS: [&str; 5] = [
     "crates/medulla-ann/src",
     "crates/medulla-semantic-index/src",
     "crates/medulla-ann-codes/src",
     "crates/medulla-ann-codes-tests/src",
+    "crates/medulla-semantic-index-service/src",
 ];
 
 /// Files exempted from the scan. **Empty, and it must stay empty** — an entry

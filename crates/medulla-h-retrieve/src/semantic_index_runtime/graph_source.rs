@@ -42,7 +42,7 @@ pub struct GraphSourceSnapshot {
 /// another, the next generation at the observed revision becomes the head. Returns the new head,
 /// or `None` when the head already names the observed revision or is not pending.
 pub fn pin_pending_graph_binding(
-    service: &medulla_ann_codes::semantic_index_service::SemanticIndexService,
+    service: &medulla_semantic_index_service::SemanticIndexService,
     binding: &SemanticBinding,
     graph_epoch: u64,
     now_ms: u64,
@@ -71,7 +71,7 @@ pub fn pin_pending_graph_binding(
 /// generation at `observed` (MEDULLA-FEDERATED-QUERY-R756.2). Returns the new head, or `None`
 /// when the head already names `observed` or is not pending.
 pub fn pin_pending_binding(
-    service: &medulla_ann_codes::semantic_index_service::SemanticIndexService,
+    service: &medulla_semantic_index_service::SemanticIndexService,
     binding: &SemanticBinding,
     observed: &str,
     now_ms: u64,

@@ -11,8 +11,8 @@ use super::{
     SemanticSourceReconciliationPhase, SemanticSqlSourceReadPage, SemanticSqlSourceReadPort,
     SemanticSqlSourceRecord, SemanticSqlSourceValue,
 };
-use crate::test_scope_grant::TEST_PRINCIPAL;
-use crate::test_scope_grant::TEST_PROOF;
+use medulla_ann_codes::test_scope_grant::TEST_PRINCIPAL;
+use medulla_ann_codes::test_scope_grant::TEST_PROOF;
 use medulla_index_types::{
     semantic_index::SemanticBinding, semantic_index::SemanticDigest,
     semantic_index::SemanticIndexError, semantic_index::SemanticSourceDirtyIntent,

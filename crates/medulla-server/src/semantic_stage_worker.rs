@@ -22,9 +22,6 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use medulla_ann_codes::semantic_index_service::{
-    EngineStageArtifact, EngineStageInput, SemanticIndexService,
-};
 use medulla_h_retrieve::semantic_index_runtime::graph_source::{
     graph_source_entity_id, GraphSourceSnapshot,
 };
@@ -39,6 +36,7 @@ use medulla_index_types::semantic_index::{
 };
 use medulla_kernel::metrics::semantic_worker::add_in_flight;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
+use medulla_semantic_index_service::{EngineStageArtifact, EngineStageInput, SemanticIndexService};
 use medulla_server_api::state::{SemanticWake, ServerState};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;

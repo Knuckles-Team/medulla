@@ -8,9 +8,9 @@ use std::path::Path;
 use medulla_h_retrieve::semantic_index_runtime::*;
 use std::sync::Arc;
 
-use medulla_ann_codes::semantic_index_service::SemanticIndexService;
+use medulla_semantic_index_service::SemanticIndexService;
 #[cfg(feature = "query")]
-use medulla_ann_codes::semantic_index_service::{
+use medulla_semantic_index_service::{
     sql_source_revision_for_epoch, SemanticSqlSourceReadPage, SemanticSqlSourceReadPort,
     SemanticSqlSourceValue,
 };

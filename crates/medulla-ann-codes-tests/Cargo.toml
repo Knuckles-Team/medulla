@@ -19,6 +19,7 @@ medulla-index-types = { path = "../medulla-index-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
+medulla-semantic-index-service = { path = "../medulla-semantic-index-service" }
 medulla-storage = { path = "../medulla-storage", optional = true }
 medulla-storage-recovery = { path = "../medulla-storage-recovery", optional = true }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
@@ -27,7 +28,7 @@ redb = { workspace = true, optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
-ann-redb = ["medulla-ann-codes/ann-redb", "medulla-semantic-index/ann", "dep:redb", "dep:medulla-storage", "dep:medulla-storage-recovery", "dep:medulla-transaction"]
+ann-redb = ["medulla-ann-codes/ann-redb", "medulla-semantic-index-service/ann-redb", "medulla-semantic-index/ann", "dep:redb", "dep:medulla-storage", "dep:medulla-storage-recovery", "dep:medulla-transaction"]
 
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }

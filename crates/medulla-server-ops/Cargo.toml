@@ -47,7 +47,7 @@ medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-isolation = { path = "../medulla-isolation" }
-medulla-ann-codes = { path = "../medulla-ann-codes" }
+medulla-semantic-index-service = { path = "../medulla-semantic-index-service" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-decision-stats-records = { path = "../medulla-decision-stats-records" }
 medulla-decision-adapter = { path = "../medulla-decision-adapter" }
@@ -81,7 +81,7 @@ medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
-ann-redb = ["redb", "medulla-server-api/ann-redb", "medulla-ann-codes/ann-redb", "medulla-core/ann-redb"]
+ann-redb = ["redb", "medulla-server-api/ann-redb", "medulla-semantic-index-service/ann-redb", "medulla-core/ann-redb"]
 compute-dist = ["medulla-server-api/compute-dist", "medulla-protocol-types/compute-dist", "medulla-types/compute-dist", "redb"]
 decide = ["jobs", "redb", "shacl", "dep:medulla-numeric", "medulla-server-api/decide", "medulla-capabilities/decide", "owl", "sparql"]
 epistemic = ["query", "dep:medulla-plan", "dep:medulla-modality", "dep:medulla-epistemic", "medulla-server-api/epistemic", "medulla-server-auth/epistemic", "medulla-server-mutation/epistemic", "medulla-exec/epistemic", "medulla-kernel/epistemic", "medulla-plan?/epistemic", "medulla-protocol-types/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic"]

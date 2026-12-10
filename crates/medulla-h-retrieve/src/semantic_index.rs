@@ -34,12 +34,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use medulla_ann_codes::semantic_ann_codes::SemanticCodeError;
-use medulla_ann_codes::semantic_index_service::SemanticIndexService;
 use medulla_index_types::embedding::EmbeddingSpaceRef;
 use medulla_index_types::{
     semantic_index::SemanticBinding, semantic_index::SemanticIndexError,
     semantic_index::SemanticIndexOp, semantic_index::SemanticSourceSelector,
 };
+use medulla_semantic_index_service::SemanticIndexService;
 use tokio::sync::RwLock;
 
 use crate::semantic_index_runtime::graph_source::{GraphSourceProvider, GraphSourceSnapshot};

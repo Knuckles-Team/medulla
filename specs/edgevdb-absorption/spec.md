@@ -8,7 +8,7 @@ Public provenance: spec-only change; no implementation lands with this spec. Sou
 Component: vector-index and retrieval subsystem (`crates/medulla-ann`, `crates/medulla-ann-codes`, `crates/medulla-graph-core`).
 
 - Depends-on: `MEDULLA-FEDERATED-QUERY` (R007 semantic-index reconciliation, R008 edge-native text and vector search, R009 durable user-managed graph-index lifecycle, R039 mixed traversal-and-vector `k`-or-typed-shortfall, R040 filter-aware index scans; outcome FQR-07 owns the reopen/rebuild and typed partial-materialization posture).
-- Extends: the HNSW construction path (`crates/medulla-ann/src/hnsw.rs`, `crates/medulla-ann/src/hnsw/search.rs`), the graph-traversal expansion hot path (`crates/medulla-graph-core/src/graph/core_expand.rs`), and the derived-index corruption trigger in the semantic-index service (`crates/medulla-ann-codes/src/semantic_index_service.rs`).
+- Extends: the HNSW construction path (`crates/medulla-ann/src/hnsw.rs`, `crates/medulla-ann/src/hnsw/search.rs`), the graph-traversal expansion hot path (`crates/medulla-graph-core/src/graph/core_expand.rs`), and the derived-index corruption trigger in the semantic-index service (`crates/medulla-semantic-index-service/src/lib.rs`).
 - References: EDGEVDB `hnsw_index.cpp` (Algorithm 4 diversity selection, `VisitedListPool` generation marking), `sync_engine.cpp` (deferred), `BENCHMARKS.md` (honest negatives). Cited by public URL only; no source is vendored.
 - Code: reuse of `crates/medulla-ann/src/hnsw/pruning.rs` (optional fail-closed `PrunePolicy`), `crates/medulla-kvcache/src/policy.rs` (dependency-generation marking precedent), `crates/medulla-ann/benches/recall.rs` (named benchmark), and the existing rebuildable-projection machinery of the semantic-index service.
 

@@ -28,7 +28,6 @@ use super::tests::{
     binding_for_generation, open_store, pending_binding, sql_source_identity, tmp_dir, BINDING,
     TENANT,
 };
-use super::SemanticCodeStoreTestAccess;
 use super::{OperationAttribution, SemanticCodeError, SemanticCodeStore, SemanticMutationReceipt};
 use crate::test_scope_grant::TestScopeVerifier;
 use crate::test_scope_grant::TEST_PRINCIPAL;

@@ -13,10 +13,12 @@ impl SemanticIndexService {
         self.store.validate_stage_lease(lease, consumer, now_ms)
     }
 
+    /// Subscribe a stage consumer to this binding's stage-intent outbox.
     pub fn subscribe_stage_consumer(&self, consumer: &str) -> Result<(), SemanticCodeError> {
         self.store.subscribe_stage_consumer(consumer)
     }
 
+    /// Claim stage-intent leases for `consumer`, within `budget`.
     pub fn claim_stage_leases(
         &self,
         consumer: &str,
@@ -56,6 +58,7 @@ impl SemanticIndexService {
         self.store.discard_superseded_lease(lease, now_ms)
     }
 
+    /// The outbox status of `consumer` on this binding's stage queue.
     pub fn stage_status(
         &self,
         consumer: &str,
@@ -72,10 +75,11 @@ impl SemanticIndexService {
         worker: &str,
         now_ms: u64,
     ) -> Result<Vec<OutboxStatus>, SemanticCodeError> {
-        crate::semantic_ann_codes::SEMANTIC_QUEUE_CLASSES
+        medulla_ann_codes::semantic_ann_codes::SEMANTIC_QUEUE_CLASSES
             .iter()
             .map(|class| {
-                let consumer = crate::semantic_ann_codes::stage_consumer(worker, *class);
+                let consumer =
+                    medulla_ann_codes::semantic_ann_codes::stage_consumer(worker, *class);
                 self.stage_status(&consumer, now_ms)
             })
             .collect()
@@ -192,6 +196,7 @@ impl SemanticIndexService {
             .record_probe_measurement(stage, generation, modality, retrieved, now_ms)
     }
 
+    /// Release a claimed stage lease without acknowledging it, so it can be claimed again.
     pub fn release_stage_lease(
         &self,
         lease: &MutationOutboxLease,

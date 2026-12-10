@@ -75,7 +75,7 @@ impl SemanticCodeStore {
     /// head-moving refresh operation without this intent: a later standalone
     /// wakeup would otherwise leave a crash window between the moved
     /// generation head and its first claimable work.
-    pub(crate) fn refresh_binding_operation_with_s1(
+    pub fn refresh_binding_operation_with_s1(
         &self,
         expected_generation: u64,
         replacement: &SemanticBinding,
@@ -362,7 +362,7 @@ impl SemanticCodeStore {
     /// entity that existed and a new entity enter one generation the same way. The replaced
     /// generation keeps serving through its active pointer until the replacement activates. A
     /// head that is neither `Pending` nor `Live` is never rebased.
-    pub(crate) fn rebase_binding_operation(
+    pub fn rebase_binding_operation(
         &self,
         expected_generation: u64,
         replacement: &SemanticBinding,

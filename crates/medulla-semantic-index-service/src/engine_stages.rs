@@ -49,8 +49,11 @@ pub enum EngineStageArtifact {
 /// `transition.generation_checkpoint`; S2 and S4 carry none.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EngineStageBuild {
+    /// The stage transition this build completes.
     pub transition: SemanticStageTransition,
+    /// The artifact the stage produced.
     pub artifact: EngineStageArtifact,
+    /// The intent of the next stage, if the pipeline continues.
     pub successor: Option<SemanticStageIntent>,
 }
 
@@ -323,7 +326,7 @@ fn build_lexical(
     binding: &SemanticBinding,
     intent: &SemanticStageIntent,
     entity: &str,
-    progress: crate::semantic_ann_codes::StageProgress,
+    progress: medulla_ann_codes::semantic_ann_codes::StageProgress,
     completed_at_ms: u64,
 ) -> Result<EngineStageBuild, SemanticCodeError> {
     let mut completed = transition_of(
@@ -375,7 +378,7 @@ fn build_vector(
     intent: &SemanticStageIntent,
     entity: &str,
     values: Vec<f32>,
-    progress: crate::semantic_ann_codes::StageProgress,
+    progress: medulla_ann_codes::semantic_ann_codes::StageProgress,
     completed_at_ms: u64,
 ) -> Result<EngineStageBuild, SemanticCodeError> {
     let lexical = progress
@@ -432,7 +435,7 @@ fn build_ann(
     binding: &SemanticBinding,
     intent: &SemanticStageIntent,
     entity: &str,
-    progress: crate::semantic_ann_codes::StageProgress,
+    progress: medulla_ann_codes::semantic_ann_codes::StageProgress,
     completed_at_ms: u64,
 ) -> Result<EngineStageBuild, SemanticCodeError> {
     let lexical = progress

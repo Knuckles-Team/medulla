@@ -58,7 +58,7 @@ impl SemanticCodeStore {
     /// mutation are admitted through one serving-owner write. This is kept
     /// separate from `complete_stage` because S6 is a
     /// `SemanticIndexMutation::FinalizeGeneration`, not an entity artifact.
-    pub(crate) fn finalize_generation(
+    pub fn finalize_generation(
         &self,
         lease: &MutationOutboxLease,
         transition: &SemanticStageTransition,

@@ -53,24 +53,6 @@ pub enum SemanticSourceReconciliationPhase {
 /// The source revision and complete snapshot receipt are persisted alongside
 /// the cursors, so a crash resumes from the exact authority/epoch proof rather
 /// than trusting a caller's in-memory page position.
-#[cfg(not(any(test, feature = "test-support")))]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct SemanticSourceReconciliationCheckpoint {
-    pub(crate) source_wakeup_digest: SemanticDigest,
-    pub(crate) source_revision: String,
-    pub(crate) phase: SemanticSourceReconciliationPhase,
-    pub(crate) source_cursor: Option<Vec<u8>>,
-    pub(crate) prior_cursor: Option<String>,
-    pub(crate) rows_seen: u64,
-    pub(crate) source_bytes_seen: u64,
-    pub(crate) pages_seen: u64,
-    pub(crate) complete_snapshot_receipt_digest: Option<SemanticDigest>,
-}
-
-/// The same continuation, declared again as `pub` only under `cfg(test)` or the
-/// `test-support` feature so the white-box tests can build one through
-/// `super::test_access`.
-#[cfg(any(test, feature = "test-support"))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SemanticSourceReconciliationCheckpoint {
     /// The source wakeup the reconciliation answers.
@@ -98,7 +80,7 @@ impl SemanticCodeStore {
     /// binding generation.  The generation/head check is part of the same
     /// serving snapshot as the checkpoint row, so a worker that resumes after
     /// a refresh cannot accidentally continue an obsolete source stream.
-    pub(crate) fn read_source_reconciliation_checkpoint(
+    pub fn read_source_reconciliation_checkpoint(
         &self,
         generation: u64,
     ) -> Result<Option<SemanticSourceReconciliationCheckpoint>, SemanticCodeError> {
@@ -126,7 +108,7 @@ impl SemanticCodeStore {
     /// The `expected` row is compared inside that write, which makes a stale
     /// worker fail before changing source progress or publishing another
     /// continuation.  Repeating an already committed `next` is idempotent.
-    pub(crate) fn write_source_reconciliation_checkpoint(
+    pub fn write_source_reconciliation_checkpoint(
         &self,
         generation: u64,
         expected: Option<&SemanticSourceReconciliationCheckpoint>,
@@ -200,7 +182,7 @@ impl SemanticCodeStore {
     /// Remove a completed reconciliation continuation with an in-write CAS.
     /// A replay of the same clear batch is safe because the first commit has
     /// already consumed the exact expected row.
-    pub(crate) fn clear_source_reconciliation_checkpoint(
+    pub fn clear_source_reconciliation_checkpoint(
         &self,
         generation: u64,
         expected: &SemanticSourceReconciliationCheckpoint,
@@ -244,7 +226,7 @@ impl SemanticCodeStore {
     /// identities.  The returned cursor is the last returned identity, so a
     /// retry after a crash is deterministic and cannot skip the row following
     /// the page boundary.
-    pub(crate) fn list_source_entities_page(
+    pub fn list_source_entities_page(
         &self,
         generation: u64,
         after: Option<&str>,
@@ -308,7 +290,7 @@ impl SemanticCodeStore {
     /// Test whether a source identity has a durable progress row in this
     /// generation.  This is an existence proof for tombstones; it does not
     /// expose arbitrary owner rows to the caller.
-    pub(crate) fn source_entity_exists(
+    pub fn source_entity_exists(
         &self,
         generation: u64,
         source_entity_id: &str,
@@ -332,7 +314,7 @@ impl SemanticCodeStore {
     /// the only durable source identity that may be carried into the
     /// tombstone transition.  The lookup is bounded to one owner-table key;
     /// it never reconstructs a deleted row or scans unrelated history.
-    pub(crate) fn sql_source_manifest(
+    pub fn sql_source_manifest(
         &self,
         generation: u64,
         source_entity_id: &str,
@@ -376,7 +358,7 @@ impl SemanticCodeStore {
     /// Return whether the current, non-superseded progress row was observed at
     /// the supplied source revision.  A row at an older revision remains
     /// useful for history but cannot satisfy a newer reconciliation tombstone.
-    pub(crate) fn source_entity_seen_at_revision(
+    pub fn source_entity_seen_at_revision(
         &self,
         generation: u64,
         source_entity_id: &str,

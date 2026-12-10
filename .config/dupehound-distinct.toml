@@ -7,7 +7,7 @@
 # gate as stale. Nothing here is written or updated by a tool.
 
 [[pair]]
-left_file = "crates/medulla-ann-codes/src/semantic_index_service.rs"
+left_file = "crates/medulla-semantic-index-service/src/lib.rs"
 left_name = "record"
 left_digest = "sha256:0b2602681ecacb7cfa238fb19ed00ddf2c37c66246359c5961bc8d0f0917edec"
 right_file = "crates/medulla-viz-graph-tiles/src/demo.rs"

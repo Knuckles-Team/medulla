@@ -7,8 +7,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_ann_codes::semantic_index_service::SemanticIndexService;
 use medulla_index_types::semantic_index::SemanticModelIdentity;
+use medulla_semantic_index_service::SemanticIndexService;
 use medulla_types_contract::bookmark_query::{
     BookmarkBinding, BookmarkEmbedder, BookmarkHit, BookmarkSearchResult,
     BookmarkSemanticSearchRequest, BOOKMARK_EMBEDDER_AMBIGUOUS, BOOKMARK_EMBEDDING_DIMENSION,

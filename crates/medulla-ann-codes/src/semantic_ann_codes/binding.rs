@@ -34,7 +34,7 @@ impl SemanticCodeStore {
     /// semantic outbox event.  This is the native admission half of S1: it
     /// persists the binding before any consumer can claim work, and it never
     /// performs projection, embedding, ANN, or activation work inline.
-    pub(crate) fn store_binding(
+    pub fn store_binding(
         &self,
         binding: &SemanticBinding,
         now_ms: u64,
@@ -65,7 +65,7 @@ impl SemanticCodeStore {
     /// only by internal lifecycle producers), this path carries the verified
     /// actor, stable idempotency key and attempt nonce into the kernel's
     /// operation replay ledger.
-    pub(crate) fn store_binding_operation(
+    pub fn store_binding_operation(
         &self,
         binding: &SemanticBinding,
         now_ms: u64,
@@ -124,7 +124,7 @@ impl SemanticCodeStore {
     /// binding row is re-read through the admitted write before the transition
     /// and pointer change, so an expected generation/state cannot be bypassed
     /// by a stale request body.
-    pub(crate) fn transition_binding_operation(
+    pub fn transition_binding_operation(
         &self,
         expected_generation: u64,
         next: SemanticBindingState,
@@ -202,7 +202,7 @@ impl SemanticCodeStore {
     /// Disabled/Failed state, then the canonical tombstone and Dropping state
     /// are written in the same caller-attributed mutation. The old binding row
     /// remains as the durable tombstone's identity anchor.
-    pub(crate) fn drop_binding_operation(
+    pub fn drop_binding_operation(
         &self,
         expected_generation: u64,
         now_ms: u64,

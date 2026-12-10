@@ -160,11 +160,11 @@ mod tests {
             ("reconciliation.rs", include_str!("reconciliation.rs")),
             (
                 "source_scan.rs",
-                include_str!("../semantic_index_service/source_scan.rs"),
+                include_str!("../../../medulla-semantic-index-service/src/source_scan.rs"),
             ),
             (
                 "source_turn.rs",
-                include_str!("../semantic_index_service/source_turn.rs"),
+                include_str!("../../../medulla-semantic-index-service/src/source_turn.rs"),
             ),
         ] {
             let production = source.split("#[cfg(test)]").next().unwrap();

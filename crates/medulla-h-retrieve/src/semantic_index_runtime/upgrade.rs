@@ -1014,7 +1014,7 @@ fn hash_field(hasher: &mut Sha256, bytes: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_ann_codes::semantic_index_service::SemanticIndexService;
+    use medulla_semantic_index_service::SemanticIndexService;
     use std::sync::Arc;
 
     fn populated_binding(
@@ -1079,7 +1079,7 @@ mod tests {
     }
 
     fn create_empty_two_binding_owners(root: &Path, tenant: &str) -> Vec<PathBuf> {
-        use medulla_ann_codes::semantic_index_service::SemanticIndexService;
+        use medulla_semantic_index_service::SemanticIndexService;
         use std::sync::Arc;
 
         let (proof, _) = *super::super::semantic_server_secrets();
@@ -1107,7 +1107,7 @@ mod tests {
 
     #[test]
     fn populated_two_binding_observation_is_exact_and_source_mutation_refused() {
-        use medulla_ann_codes::semantic_index_service::SemanticIndexService;
+        use medulla_semantic_index_service::SemanticIndexService;
         use medulla_types_contract::contract::Nonce;
         use std::io::Write;
         use std::sync::Arc;
@@ -1341,7 +1341,7 @@ mod tests {
 
     #[test]
     fn singleton_copy_preserves_source_and_can_be_rolled_back() {
-        use medulla_ann_codes::semantic_index_service::SemanticIndexService;
+        use medulla_semantic_index_service::SemanticIndexService;
         use std::sync::Arc;
 
         let root = std::env::temp_dir().join(format!("semantic-upgrade-{}", uuid::Uuid::new_v4()));

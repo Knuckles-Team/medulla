@@ -1,4 +1,9 @@
-//! Native semantic-index admission and consumer fencing.
+//! medulla-semantic-index-service: the callable semantic index service, native
+//! semantic-index admission and consumer fencing over the durable ANN code tier.
+//!
+//! Layer L3 (MEDULLA-CONTRACT-R056.11), above `medulla-ann-codes`, whose
+//! `semantic_ann_codes::SemanticCodeStore` it drives; it may depend only on
+//! crates of a lower level. The whole crate is behind the `ann-redb` feature.
 //!
 //! This is the EG side of the semantic lifecycle boundary.  It owns typed
 //! binding/S1 admission and the proof checks a future S2-S6 consumer must make
@@ -7,6 +12,8 @@
 //! module deliberately does not create another scheduler or execute a model in
 //! a request path.
 
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
 #![cfg(feature = "ann-redb")]
 
 use std::collections::BTreeSet;
@@ -33,11 +40,11 @@ use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome, OutboxStatus};
 use medulla_types_contract::contract::Nonce;
 use sha2::{Digest, Sha256};
 
-use super::semantic_ann_codes::reconciliation::{
+use medulla_ann_codes::semantic_ann_codes::reconciliation::{
     SemanticSourceReconciliationCheckpoint, SemanticSourceReconciliationPhase,
 };
-use super::semantic_ann_codes::semantic_source_reconciliation_machine::SemanticSourceReconciliationEvent;
-use super::semantic_ann_codes::{
+use medulla_ann_codes::semantic_ann_codes::semantic_source_reconciliation_machine::SemanticSourceReconciliationEvent;
+use medulla_ann_codes::semantic_ann_codes::{
     semantic_contract_error, ExistingTenantOwnerOpen, OperationAttribution, SemanticCodeError,
     SemanticCodeStore, SemanticMutationReceipt, SourceRefusal,
 };
@@ -76,10 +83,14 @@ pub fn graph_source_revision_for_epoch(
 /// derives the content digest and creates the completion manifest later.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SemanticSqlSourceValue {
+    /// The source row exists; its exact bytes as the source owner read them.
     Present {
+        /// The exact source bytes of the row.
         source_bytes: Vec<u8>,
     },
+    /// The source row was deleted, with the proof of that deletion.
     Tombstone {
+        /// The digest of the deletion proof the source owner issued.
         deletion_proof_digest: SemanticDigest,
     },
 }
@@ -87,14 +98,23 @@ pub enum SemanticSqlSourceValue {
 /// One authorized row observation returned by the SQL source owner.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SemanticSqlSourceRecord {
+    /// The identity of the source row.
     pub source_identity: medulla_index_types::semantic_index::SemanticSqlSourceIdentity,
+    /// The tenant-wide source revision the row was read at.
     pub source_revision: String,
+    /// The row's bytes, or the proof that it was deleted.
     pub value: SemanticSqlSourceValue,
+    /// The revision of the source table's schema.
     pub source_schema_revision: u64,
+    /// The digest of the source table's schema.
     pub source_schema_digest: String,
+    /// The digest of the indexed source field set.
     pub source_field_set_digest: String,
+    /// The revision of the source row's access policy.
     pub source_acl_revision: u64,
+    /// The digest of the source row's access policy.
     pub source_acl_digest: String,
+    /// The digest of the receipt that authorized this read.
     pub authorization_receipt_digest: SemanticDigest,
 }
 
@@ -113,16 +133,22 @@ pub struct SemanticSqlSourceReadPage {
     /// A complete scan must carry the authenticated read proof used to derive
     /// deletion tombstones.  Partial pages deliberately carry no such proof.
     pub complete_snapshot_receipt_digest: Option<SemanticDigest>,
+    /// The rows of this page, in source order.
     pub sources: Vec<SemanticSqlSourceRecord>,
+    /// The opaque continuation cursor of a partial page; `None` on a complete page.
     pub next_cursor: Option<Vec<u8>>,
+    /// Whether this page ends the scan.
     pub complete: bool,
 }
 
 /// Receipts and continuation state from one durable source-page admission.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SemanticSqlSourcePageAdmission {
+    /// The receipts of the mutations the page admitted.
     pub receipts: Vec<SemanticMutationReceipt>,
+    /// The cursor of the next page to read; `None` once the scan is complete.
     pub next_cursor: Option<Vec<u8>>,
+    /// Whether the page was the last one of the scan.
     pub complete: bool,
 }
 
@@ -132,8 +158,11 @@ pub struct SemanticSqlSourcePageAdmission {
 /// the native checkpoint retains a continuation.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SemanticSqlSourceReconciliationAdmission {
+    /// The receipts of the mutations this turn admitted.
     pub receipts: Vec<SemanticMutationReceipt>,
+    /// The source revision this reconciliation runs at.
     pub source_revision: String,
+    /// The number of source pages this turn admitted.
     pub page_count: usize,
     /// `false` means the native checkpoint retained a continuation.  The
     /// caller retries the same reconciler entrypoint; it never has to own or
@@ -144,7 +173,9 @@ pub struct SemanticSqlSourceReconciliationAdmission {
     /// still owned by another durable outbox record; callers must retain that
     /// lease and retry after the checkpoint owner completes.
     pub wakeup_consumed: bool,
+    /// The source rows admitted so far by this reconciliation.
     pub rows_seen: u64,
+    /// The source bytes admitted so far by this reconciliation.
     pub source_bytes_seen: u64,
 }
 
@@ -155,6 +186,8 @@ pub struct SemanticSqlSourceReconciliationAdmission {
 /// identity, revision, exact bytes or deletion proof. The cursor is opaque to
 /// EG and is returned unchanged for the next page request.
 pub trait SemanticSqlSourceReadPort {
+    /// Read one bounded page of the binding's current source rows for `wakeup`,
+    /// starting at `cursor` (`None` for the first page).
     fn read_current_sql_source_page(
         &self,
         binding: &SemanticBinding,
@@ -536,6 +569,7 @@ impl SemanticIndexService {
     /// page proof. The owner page size is the same bound as current rows.
     const MAX_SOURCE_RECONCILIATION_TOMBSTONES_PER_TURN: usize = 256;
 
+    /// Open (or create) the binding's durable code store and wrap it as the service.
     pub fn open(
         dir: &Path,
         verifier: Arc<dyn ScopeGrantVerifier>,
@@ -578,6 +612,7 @@ impl SemanticIndexService {
         self.store.store_binding(binding, now_ms)
     }
 
+    /// Admit a binding as one caller-attributed operation, replayed on a retried idempotency key.
     pub fn admit_binding_operation(
         &self,
         binding: &SemanticBinding,
@@ -676,6 +711,7 @@ impl SemanticIndexService {
         )
     }
 
+    /// Move the binding to its next lifecycle state as one caller-attributed operation.
     pub fn transition_binding_operation(
         &self,
         expected_generation: u64,
@@ -695,6 +731,7 @@ impl SemanticIndexService {
         )
     }
 
+    /// Drop the binding as one caller-attributed operation.
     pub fn drop_binding_operation(
         &self,
         expected_generation: u64,
@@ -733,6 +770,7 @@ impl SemanticIndexService {
         self.store.enqueue_stage_intent(&intent, now_ms)
     }
 
+    /// The durable binding this service serves, if one is stored.
     pub fn binding(&self) -> Result<Option<SemanticBinding>, SemanticCodeError> {
         self.store.read_binding()
     }
@@ -777,6 +815,7 @@ impl SemanticIndexService {
         Ok((vec![binding], None))
     }
 
+    /// The generation currently serving reads, if one is live.
     pub fn live_generation(&self) -> Result<Option<u64>, SemanticCodeError> {
         self.store.live_generation()
     }
@@ -801,8 +840,7 @@ impl SemanticIndexService {
 /// and the binding's mint timestamp. Those become parameters; everything
 /// else is the one governed shape both suites already agreed on.
 #[cfg(test)]
-#[allow(clippy::too_many_arguments)]
-pub(super) fn semantic_binding_test_fixture(
+pub(crate) fn semantic_binding_test_fixture(
     tenant_id: &str,
     binding_id: &str,
     table_id: &str,
@@ -830,7 +868,7 @@ pub(super) fn semantic_binding_test_fixture(
 
 /// The test binding over an explicit source selector.
 #[cfg(test)]
-pub(super) fn semantic_binding_test_fixture_over(
+pub(crate) fn semantic_binding_test_fixture_over(
     tenant_id: &str,
     binding_id: &str,
     source_selector: medulla_index_types::semantic_index::SemanticSourceSelector,

@@ -134,7 +134,7 @@ impl SemanticCodeStore {
     /// deliberately separate from predecessor validation so a retry can find
     /// an already-recorded transition and acknowledge a newly reclaimed lease
     /// without treating a completed stage as fresh work.
-    pub(crate) fn parse_stage_lease(
+    pub fn parse_stage_lease(
         &self,
         lease: &MutationOutboxLease,
         consumer: &str,
@@ -155,7 +155,7 @@ impl SemanticCodeStore {
     /// Install one worker's durable subscriptions: one consumer per queue
     /// class (`<worker>#<class>`), each on its own class topic. Idempotent for
     /// the same worker.
-    pub(crate) fn subscribe_stage_consumer(&self, worker: &str) -> Result<(), SemanticCodeError> {
+    pub fn subscribe_stage_consumer(&self, worker: &str) -> Result<(), SemanticCodeError> {
         for class in SEMANTIC_QUEUE_CLASSES {
             self.door
                 .outbox_subscribe(&stage_consumer(worker, class), stage_intent_topic(class))
@@ -166,7 +166,7 @@ impl SemanticCodeStore {
 
     /// Claim every class for one worker, fastest class first, under one
     /// budget. A class that defers does not stop the others.
-    pub(crate) fn claim_stage_leases(
+    pub fn claim_stage_leases(
         &self,
         worker: &str,
         budget: &mut OutboxClaimBudget,
@@ -185,7 +185,7 @@ impl SemanticCodeStore {
     /// Bounded, non-blocking claim of ONE class's consumer for a worker. A
     /// scheduler owns the budget and tenant order; this adapter never loops or
     /// creates an in-memory queue.
-    pub(crate) fn claim_stage_class(
+    pub fn claim_stage_class(
         &self,
         worker: &str,
         class: SemanticQueueClass,
@@ -197,7 +197,7 @@ impl SemanticCodeStore {
 
     /// [`Self::claim_stage_class`], and the number of leases of superseded generations the claim
     /// dropped.
-    pub(crate) fn claim_stage_class_fenced(
+    pub fn claim_stage_class_fenced(
         &self,
         worker: &str,
         class: SemanticQueueClass,
@@ -240,7 +240,7 @@ impl SemanticCodeStore {
     }
 
     /// The operator view of this binding's stage outbox.
-    pub(crate) fn outbox_operator_view(
+    pub fn outbox_operator_view(
         &self,
         view: &medulla_transaction::OutboxView,
         now_ms: u64,
@@ -249,14 +249,15 @@ impl SemanticCodeStore {
     }
 
     /// An operator write on this binding's stage outbox.
-    pub(crate) fn outbox_operator_write(
+    pub fn outbox_operator_write(
         &self,
         write: medulla_transaction::OutboxWrite,
     ) -> Result<medulla_transaction::OutboxWriteReply, SemanticCodeError> {
         self.door.operator_write(write).map_err(kernel_error)
     }
 
-    pub(crate) fn stage_status(
+    /// The outbox status of `consumer` on this binding's stage-intent queue.
+    pub fn stage_status(
         &self,
         consumer: &str,
         now_ms: u64,
@@ -269,7 +270,7 @@ impl SemanticCodeStore {
     /// rechecks the durable epoch/expiry/record and advances the watermark in
     /// the same delivery transaction; fabricated or reclaimed leases therefore
     /// cannot be accepted by this port.
-    pub(crate) fn ack_stage_lease(
+    pub fn ack_stage_lease(
         &self,
         lease: &MutationOutboxLease,
         now_ms: u64,
@@ -281,7 +282,8 @@ impl SemanticCodeStore {
             .map_err(kernel_error)
     }
 
-    pub(crate) fn release_stage_lease(
+    /// Release a claimed stage lease without acknowledging it, so it can be claimed again.
+    pub fn release_stage_lease(
         &self,
         lease: &MutationOutboxLease,
     ) -> Result<(), SemanticCodeError> {
@@ -428,7 +430,7 @@ impl SemanticCodeStore {
     /// way. The envelope is fenced as for any lease, and the generation must be older than the
     /// head's; the acknowledgement keeps the ordered queue moving
     /// (MEDULLA-FEDERATED-QUERY-R756.2).
-    pub(crate) fn discard_superseded_lease(
+    pub fn discard_superseded_lease(
         &self,
         lease: &MutationOutboxLease,
         now_ms: u64,

@@ -380,6 +380,7 @@ name = "storage"
 units = [
   "medulla-ann-codes",
   "medulla-ann-codes-tests",
+  "medulla-semantic-index-service",
   "medulla-direct-state",
   "medulla-durable",
   "medulla-kvcache",

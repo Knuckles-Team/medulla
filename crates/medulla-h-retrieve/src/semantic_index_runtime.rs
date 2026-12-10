@@ -94,14 +94,14 @@ use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use medulla_ann_codes::semantic_index_service::SemanticIndexService;
 #[cfg(feature = "query")]
-use medulla_ann_codes::semantic_index_service::{
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_semantic_index_service::SemanticIndexService;
+#[cfg(feature = "query")]
+use medulla_semantic_index_service::{
     sql_source_deletion_proof, sql_source_revision_for_epoch, SemanticSqlSourceReadPage,
     SemanticSqlSourceReadPort, SemanticSqlSourceRecord, SemanticSqlSourceValue,
 };
-#[cfg(feature = "query")]
-use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(feature = "query")]
 use medulla_server_api::compute::compute_off_lock;
 #[cfg(feature = "query")]
@@ -623,9 +623,8 @@ impl SemanticSqlSourceReadPort for AuthorizedSqlSourceReadPort {
             .validate()
             .map_err(|_| SemanticIndexError::SourceManifestMismatch)?;
         let committed = SemanticDigest::from_bytes(*record.identity.binding_digest().as_bytes());
-        let source_scope_digest = medulla_ann_codes::semantic_index_service::wakeup_scope_digest(
-            binding, record, committed,
-        )?;
+        let source_scope_digest =
+            medulla_semantic_index_service::wakeup_scope_digest(binding, record, committed)?;
         if wakeup.source_scope_digest != source_scope_digest {
             return Err(SemanticIndexError::SourceManifestMismatch);
         }

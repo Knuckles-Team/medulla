@@ -3079,3 +3079,31 @@ def test_medulla_ann_codes_tests_split_is_within_budget() -> None:
     layers = (REPO / "pyproject.toml").read_text()
     assert '"crates/medulla-ann-codes-tests"' in workspace
     assert '"medulla-ann-codes-tests",' in layers
+
+
+# spec: MEDULLA-CONTRACT-R077.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_medulla_semantic_index_service_split_is_within_budget() -> None:
+    """medulla-ann-codes' semantic_index_service module moved into the crate
+    medulla-semantic-index-service, one layer above it (no re-exports). Both
+    crates are within the 14,500-line cap, the origin never names the service,
+    and the old module path is gone."""
+    new = REPO / "crates" / "medulla-semantic-index-service"
+    origin = REPO / "crates" / "medulla-ann-codes"
+    for crate in ("medulla-ann-codes", "medulla-semantic-index-service"):
+        lines = _rust_lines(crate)
+        assert 0 < lines <= 14_500, f"{crate} holds {lines} lines"
+    manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    assert "medulla-ann-codes" in manifest["dependencies"]
+    assert "medulla-ann-codes/ann-redb" in manifest["features"]["ann-redb"]
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    for table in ("dependencies", "dev-dependencies"):
+        assert "medulla-semantic-index-service" not in origin_manifest.get(table, {})
+    assert not (origin / "src" / "semantic_index_service.rs").exists()
+    assert not (origin / "src" / "semantic_index_service").exists()
+    assert "semantic_index_service" not in (origin / "src" / "lib.rs").read_text()
+    assert (new / "src" / "lib.rs").exists()
+    workspace = (REPO / "Cargo.toml").read_text()
+    layers = (REPO / "pyproject.toml").read_text()
+    assert '"crates/medulla-semantic-index-service"' in workspace
+    assert '"medulla-semantic-index-service",' in layers

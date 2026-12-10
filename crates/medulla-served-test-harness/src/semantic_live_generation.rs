@@ -15,9 +15,6 @@
 //! It is shared by the bookmark proofs and every served proof that needs a live semantic index.
 
 use crate::connector_pack_harness::{next_id, ok, Served, TENANT};
-use medulla_ann_codes::semantic_index_service::{
-    EngineStageArtifact, EngineStageBuild, EngineStageInput, SemanticIndexService,
-};
 use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_index_types::semantic_index::{
     SemanticBinding, SemanticBindingState, SemanticIndexOp, SemanticStage, SemanticStageIntent,
@@ -27,6 +24,9 @@ use medulla_index_types::semantic_index::{
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_semantic_index_service::{
+    EngineStageArtifact, EngineStageBuild, EngineStageInput, SemanticIndexService,
+};
 use medulla_server_auth::auth::{compute_verified_envelope_token, VerifiedEnvelopeParams};
 
 /// The consumer the helper claims its leases as.

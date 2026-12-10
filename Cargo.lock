@@ -4946,6 +4946,7 @@ dependencies = [
  "medulla-mutation-types",
  "medulla-protocol-types",
  "medulla-semantic-index",
+ "medulla-semantic-index-service",
  "medulla-storage",
  "medulla-storage-recovery",
  "medulla-transaction",
@@ -5880,6 +5881,7 @@ dependencies = [
  "medulla-result-types",
  "medulla-retrieval",
  "medulla-semantic-index",
+ "medulla-semantic-index-service",
  "medulla-served-test-harness",
  "medulla-server",
  "medulla-server-api",
@@ -8157,7 +8159,6 @@ version = "0.1.0"
 dependencies = [
  "hex",
  "medulla-agent-types",
- "medulla-ann-codes",
  "medulla-capabilities",
  "medulla-catalog-source-types",
  "medulla-catalog-types",
@@ -8199,6 +8200,7 @@ dependencies = [
  "medulla-result-freshness",
  "medulla-result-types",
  "medulla-retrieval",
+ "medulla-semantic-index-service",
  "medulla-server",
  "medulla-server-api",
  "medulla-server-api-knob-config",
@@ -8544,6 +8546,7 @@ dependencies = [
  "medulla-query-types",
  "medulla-rdf",
  "medulla-semantic-index",
+ "medulla-semantic-index-service",
  "medulla-server-api",
  "medulla-server-api-knob-config",
  "medulla-server-auth",
@@ -10489,12 +10492,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "medulla-semantic-index-service"
+version = "0.1.0"
+dependencies = [
+ "medulla-ann-codes",
+ "medulla-catalog-source-types",
+ "medulla-index-types",
+ "medulla-mutation-types",
+ "medulla-semantic-index",
+ "medulla-storage",
+ "medulla-transaction",
+ "medulla-types-contract",
+ "medulla-workspace-hack",
+ "serde",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "medulla-served-test-harness"
 version = "0.1.0"
 dependencies = [
  "hex",
  "medulla-agent-types",
- "medulla-ann-codes",
  "medulla-catalog-types",
  "medulla-h-retrieve",
  "medulla-identity-core-types",
@@ -10505,6 +10524,7 @@ dependencies = [
  "medulla-protocol-types",
  "medulla-protocol-types-result-contract",
  "medulla-query-types",
+ "medulla-semantic-index-service",
  "medulla-server",
  "medulla-server-api",
  "medulla-server-api-knob-config",
@@ -10542,7 +10562,6 @@ dependencies = [
  "jsonwebtoken",
  "medulla-agent-types",
  "medulla-ann",
- "medulla-ann-codes",
  "medulla-capabilities",
  "medulla-catalog-source-types",
  "medulla-compute",
@@ -10618,6 +10637,7 @@ dependencies = [
  "medulla-resource",
  "medulla-result-types",
  "medulla-semantic-index",
+ "medulla-semantic-index-service",
  "medulla-server-api",
  "medulla-server-api-knob-config",
  "medulla-server-auth",
@@ -11429,7 +11449,6 @@ dependencies = [
  "hex",
  "medulla-agent-types",
  "medulla-agent-types-agent-graph",
- "medulla-ann-codes",
  "medulla-capabilities",
  "medulla-catalog-source-types",
  "medulla-catalog-types",
@@ -11463,6 +11482,7 @@ dependencies = [
  "medulla-protocol-types-result-contract",
  "medulla-query-types",
  "medulla-rdf",
+ "medulla-semantic-index-service",
  "medulla-server-api",
  "medulla-server-api-knob-config",
  "medulla-server-auth",
@@ -11857,6 +11877,7 @@ dependencies = [
  "medulla-query-types",
  "medulla-rdf",
  "medulla-result-types",
+ "medulla-semantic-index-service",
  "medulla-served-test-harness",
  "medulla-server",
  "medulla-server-api",

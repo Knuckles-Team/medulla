@@ -44,6 +44,7 @@ medulla-storage = { path = "../medulla-storage", optional = true }
 medulla-storage-recovery = { path = "../medulla-storage-recovery", optional = true }
 uuid = { version = "1.28", features = ["v4"] }
 medulla-ann-codes = { path = "../medulla-ann-codes" }
+medulla-semantic-index-service = { path = "../medulla-semantic-index-service" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-server-auth = { path = "../medulla-server-auth" }
@@ -59,7 +60,7 @@ medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
-ann-redb = ["redb", "medulla-ann-codes/ann-redb", "medulla-core/ann-redb", "medulla-server-api/ann-redb"]
+ann-redb = ["redb", "medulla-ann-codes/ann-redb", "medulla-semantic-index-service/ann-redb", "medulla-core/ann-redb", "medulla-server-api/ann-redb"]
 epistemic-tms = ["dep:medulla-epistemic", "medulla-epistemic?/epistemic-tms", "medulla-kernel/epistemic-tms", "medulla-server-api/epistemic-tms", "query", "redb"]
 geo = ["query", "dep:medulla-plan", "dep:medulla-geo", "medulla-exec/geo", "medulla-plan?/geo", "medulla-server-api/geo", "medulla-types/geo", "medulla-query-types/geo"]
 owl = ["dep:medulla-rdf", "medulla-exec/owl", "medulla-persistence/owl", "medulla-plan?/owl", "medulla-protocol-types/owl", "medulla-rdf?/owl", "medulla-server-api/owl", "medulla-types/owl", "medulla-query-types/owl"]

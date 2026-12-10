@@ -35,7 +35,7 @@ crates/medulla-ann/src/hnsw/search.rs              existing, select_neighbors + 
 crates/medulla-ann/src/hnsw/pruning.rs             existing, PrunePolicy reused unchanged (R001)
 crates/medulla-ann/benches/recall.rs              existing, named benchmark (R001 acceptance)
 crates/medulla-graph-core/src/graph/core_expand.rs existing, expand_hops edited (R002)
-crates/medulla-ann-codes/src/semantic_index_service.rs  existing, corruption trigger wired (R003)
+crates/medulla-semantic-index-service/src/lib.rs  existing, corruption trigger wired (R003)
 crates/medulla-kvcache/src/policy.rs              existing, generation-marking precedent (R002 reuse, not edited)
 crates/medulla-persistence/src/redb_backend.rs    existing, Durability::Immediate authority (R003 reuse, not edited)
 ```
@@ -82,7 +82,7 @@ The change must meet the repository's real gates, with the exact commands:
 
 - R001: index build and refresh call `HnswIndex::insert` (`crates/medulla-ann/src/hnsw.rs`) → `select_neighbors` (`crates/medulla-ann/src/hnsw/search.rs`) → neighbor assignment and reverse-link push (`crates/medulla-ann/src/hnsw.rs`); the effect boundary is the built index, read unchanged by `HnswIndex::search`. The obsolete closest-first-only selection is replaced, not aliased.
 - R002: a served kNN reads through the ANN kNN beam (`crates/medulla-ann/src/hnsw/search.rs`) and a served traversal reads through `expand_hops` (`crates/medulla-graph-core/src/graph/core_expand.rs`); the effect boundary is worker-scoped scratch, invisible to callers. The obsolete per-query visit-container allocation is removed, not wrapped.
-- R003: a derived-index open/read calls into the semantic-index service (`crates/medulla-ann-codes/src/semantic_index_service.rs`) → generation-digest check → refuse → the existing rebuildable-projection rebuild; the effect boundary is the derived index re-derived from authoritative shard state. No obsolete path is deleted; the trigger reuses the existing rebuild.
+- R003: a derived-index open/read calls into the semantic-index service (`crates/medulla-semantic-index-service/src/lib.rs`) → generation-digest check → refuse → the existing rebuildable-projection rebuild; the effect boundary is the derived index re-derived from authoritative shard state. No obsolete path is deleted; the trigger reuses the existing rebuild.
 
 ## Cross-repo seams
 

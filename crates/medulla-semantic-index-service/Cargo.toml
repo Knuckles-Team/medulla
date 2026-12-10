@@ -1,0 +1,31 @@
+[package]
+name = "medulla-semantic-index-service"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: The callable semantic index service: binding and S1 admission, source reconciliation and the S2-S6 stage lifecycle over the durable ANN code tier"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_semantic_index_service"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-ann-codes = { path = "../medulla-ann-codes" }
+medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
+medulla-index-types = { path = "../medulla-index-types" }
+medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-semantic-index = { path = "../medulla-semantic-index" }
+medulla-storage = { path = "../medulla-storage", optional = true }
+medulla-transaction = { path = "../medulla-transaction", optional = true }
+medulla-types-contract = { path = "../medulla-types-contract" }
+serde = { version = "1.0", features = ["derive", "rc"] }
+sha2 = { version = "0.10", optional = true }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+ann-redb = ["medulla-ann-codes/ann-redb", "medulla-semantic-index/ann", "dep:sha2", "dep:medulla-storage", "dep:medulla-transaction"]
+
+[dev-dependencies]
+medulla-ann-codes = { path = "../medulla-ann-codes", features = ["test-support"] }

@@ -61,7 +61,7 @@ serde_json = "1.0"
 sha2 = "0.10"
 parking_lot = "0.12"
 tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
-medulla-ann-codes = { path = "../medulla-ann-codes" }
+medulla-semantic-index-service = { path = "../medulla-semantic-index-service" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-mining = { path = "../medulla-mining", features = ["mining"] }
@@ -88,7 +88,7 @@ medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-res
 [features]
 security = ["medulla-isolation/security", "medulla-server-api/security"]
 default = []
-ann-redb = ["redb", "medulla-ann-codes/ann-redb", "medulla-core/ann-redb", "medulla-server-api/ann-redb", "medulla-server-ops/ann-redb"]
+ann-redb = ["redb", "medulla-semantic-index-service/ann-redb", "medulla-core/ann-redb", "medulla-server-api/ann-redb", "medulla-server-ops/ann-redb"]
 jobs = ["dep:medulla-jobs", "medulla-capabilities/jobs", "medulla-agent-types/jobs", "medulla-persistence/jobs", "medulla-protocol-types/jobs", "medulla-raft/jobs", "medulla-server-api/jobs", "medulla-server-mutation/jobs", "medulla-server-ops/jobs", "medulla-types/jobs", "medulla-work-types/jobs", "medulla-work-types/program-optimization", "epistemic", "query", "redb", "server"]
 knowledge-batch = ["dep:medulla-plan", "medulla-plan/knowledge-batch", "medulla-retrieval/knowledge-batch", "dep:medulla-modality", "medulla-capabilities/knowledge-batch", "query", "medulla-kernel/knowledge-batch", "medulla-persistence/knowledge-batch", "medulla-protocol-types/knowledge-batch", "medulla-raft/knowledge-batch", "medulla-server-api/knowledge-batch", "medulla-server-ops/knowledge-batch", "medulla-types/knowledge-batch"]
 program-optimization = ["jobs", "medulla-agent-types/program-optimization", "medulla-server-api/program-optimization", "medulla-server-mutation/program-optimization", "medulla-types/program-optimization", "medulla-work-types/program-optimization", "epistemic", "query", "redb", "server"]

@@ -64,7 +64,7 @@ pub trait QueryApi: Send + Sync {
         persist_dir: &std::path::Path,
         tenant: &str,
         binding_id: &str,
-    ) -> Result<Arc<medulla_ann_codes::semantic_index_service::SemanticIndexService>, String> {
+    ) -> Result<Arc<medulla_semantic_index_service::SemanticIndexService>, String> {
         Err("this seam method is not built into the installed implementation".to_string())
     }
 

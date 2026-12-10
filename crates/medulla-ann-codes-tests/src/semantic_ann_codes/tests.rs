@@ -500,7 +500,7 @@ fn binding_for_generation_with_id(
 
 #[test]
 fn tenant_owner_merge_preserves_populated_binding_replay_and_outbox_rows() {
-    use medulla_ann_codes::semantic_index_service::SemanticIndexService;
+    use medulla_semantic_index_service::SemanticIndexService;
     use medulla_storage::{merge_semantic_owner_files, strict_recovery_evidence_read_only};
 
     let root = tmp_dir("tenant-owner-populated-merge");

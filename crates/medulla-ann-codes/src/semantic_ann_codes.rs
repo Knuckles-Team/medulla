@@ -85,7 +85,7 @@ mod door;
 mod persist;
 mod predecessor;
 mod promotion;
-pub(crate) mod reconciliation;
+pub mod reconciliation;
 mod reconciliation_codec;
 mod record;
 mod refresh;
@@ -206,10 +206,13 @@ pub use topics::{
 
 pub use promotion::{PromotionBlocked, PROMOTION_BLOCKED};
 
+/// The outbox topic of a stage receipt, emitted when a stage completes.
 pub const SEMANTIC_STAGE_RECEIPT_TOPIC: &str = "engine.semantic-index.stage-receipt.v1";
 
+/// The outbox topic of a binding lifecycle state change.
 pub const SEMANTIC_BINDING_STATE_TOPIC: &str = "engine.semantic-index.binding-state.v1";
 
+/// The outbox topic emitted when a binding is dropped.
 pub const SEMANTIC_BINDING_DROPPED_TOPIC: &str = "engine.semantic-index.binding-dropped.v1";
 
 /// SQL commits emit a source fact first. EG resolves the matching binding and
@@ -217,6 +220,7 @@ pub const SEMANTIC_BINDING_DROPPED_TOPIC: &str = "engine.semantic-index.binding-
 pub const SEMANTIC_SOURCE_DIRTY_TOPIC: &str =
     medulla_index_types::semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC;
 
+/// The outbox topic emitted when a binding is created.
 pub const SEMANTIC_BINDING_CREATED_TOPIC: &str = "engine.semantic-index.binding-created.v1";
 
 /// Canonical tenant-owner basename shared by the offline upgrade, server
@@ -235,14 +239,20 @@ pub fn binding_owner_file_name(tenant: &str, binding: &str) -> String {
 /// connector for every committed semantic mutation.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SemanticMutationReceipt {
+    /// The id of the committed mutation batch.
     pub batch_id: String,
+    /// The digest of the committed mutation.
     pub mutation_digest: SemanticDigest,
+    /// The store version the mutation was applied to.
     pub source_version: u64,
+    /// The store version the mutation produced.
     pub target_version: u64,
+    /// Whether this receipt replays an earlier commit of the same idempotency key.
     pub replayed: bool,
 }
 
-pub(super) fn semantic_contract_error(error: SemanticIndexError) -> SemanticCodeError {
+/// A record the semantic index contract refused, as a store refusal.
+pub fn semantic_contract_error(error: SemanticIndexError) -> SemanticCodeError {
     SemanticCodeError::Refused(format!("semantic contract rejected record: {error:?}"))
 }
 
@@ -257,8 +267,11 @@ pub(super) fn semantic_contract_error(error: SemanticIndexError) -> SemanticCode
 /// an idempotency key belongs.
 #[derive(Clone, Copy)]
 pub struct OperationAttribution<'a> {
+    /// The verified actor that asked for the mutation.
     pub actor: &'a str,
+    /// The key that makes a retry replay rather than reapply.
     pub idempotency_key: &'a str,
+    /// The nonce the kernel's replay seal consumes.
     pub nonce: Nonce,
 }
 
@@ -266,10 +279,15 @@ pub struct OperationAttribution<'a> {
 /// these inputs grants no serving authority: the caller must separately prove
 /// the tenant activation before calling `open_tenant`.
 pub struct ExistingTenantOwnerOpen<'a> {
+    /// The verifier that checks the caller's scope grant.
     pub verifier: Arc<dyn ScopeGrantVerifier>,
+    /// The authenticated principal opening the owner.
     pub principal: &'a str,
+    /// The principal's proof of the grant.
     pub proof: &'a [u8],
+    /// The tenant whose owner is reopened.
     pub tenant: &'a str,
+    /// The binding served from the owner.
     pub binding: &'a str,
 }
 
@@ -333,7 +351,7 @@ impl SemanticCodeStore {
 
     /// Resolve a binding that already exists in one activated tenant owner.
     /// This never creates a file, scope binding or replay-ledger authority.
-    pub(crate) fn open_tenant(
+    pub fn open_tenant(
         path: &Path,
         input: ExistingTenantOwnerOpen<'_>,
     ) -> Result<Self, SemanticCodeError> {

@@ -129,7 +129,7 @@ async fn on_own_lease<T, F>(
 where
     T: Send + 'static,
     F: FnOnce(
-            &medulla_ann_codes::semantic_index_service::SemanticIndexService,
+            &medulla_semantic_index_service::SemanticIndexService,
             &medulla_mutation_types::mutation_scope::MutationOutboxLease,
             u64,
         ) -> Result<T, medulla_ann_codes::semantic_ann_codes::SemanticCodeError>
@@ -291,7 +291,7 @@ async fn complete_sql_source_stage(
 /// present row with UTF-8 text.
 #[cfg(feature = "query")]
 fn committed_document(claim: &AuthorizedSqlSourceClaim) -> Option<(String, String)> {
-    use medulla_ann_codes::semantic_index_service::SemanticSqlSourceValue;
+    use medulla_semantic_index_service::SemanticSqlSourceValue;
     match &claim.source.value {
         SemanticSqlSourceValue::Present { source_bytes } => Some((
             claim.source.source_identity.record_identity_digest.to_hex(),
@@ -397,7 +397,7 @@ async fn authorize_and_replay(
 async fn authorize_replay(
     ctx: &SemanticIndexContext<'_>,
     lease: &medulla_mutation_types::mutation_scope::MutationOutboxLease,
-) -> Result<Arc<medulla_ann_codes::semantic_index_service::SemanticIndexService>, Response> {
+) -> Result<Arc<medulla_semantic_index_service::SemanticIndexService>, Response> {
     own_lease(lease, ctx.authority).map_err(|error| Response::err(ctx.req_id, error))?;
     let binding = current_binding(ctx.req_id, &ctx.service).await?;
     let adapter = SemanticIndexServerAdapter::new(Arc::clone(&ctx.service));

@@ -1963,7 +1963,7 @@ components:
       top_files:
         - "crates/medulla-ann-codes-tests/src/semantic_ann_codes/tests.rs (36)"
         - "crates/medulla-isolation/src/rbac_persist.rs (7)"
-        - "crates/medulla-ann-codes/src/semantic_index_service.rs (4)"
+        - "crates/medulla-semantic-index-service/src/lib.rs (4)"
         - "crates/medulla-graph-core/src/path_persist.rs (4)"
         - "crates/medulla-core-lifecycle/src/persist_lock.rs (4)"
         - "crates/medulla-graph-durable-tier/src/path_persist.rs (4)"

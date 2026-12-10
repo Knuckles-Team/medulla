@@ -1,10 +1,12 @@
 use super::*;
 
 impl SemanticSqlSourceRecord {
+    /// The source entity id this row is indexed under.
     pub fn source_entity_id(&self) -> String {
         self.source_identity.source_entity_id()
     }
 
+    /// Whether this record is a deletion tombstone.
     pub fn is_tombstone(&self) -> bool {
         matches!(self.value, SemanticSqlSourceValue::Tombstone { .. })
     }
@@ -82,6 +84,7 @@ impl SemanticSqlSourceReadPage {
     /// Keep this aligned with `medulla_table_store::tables::ROW_SNAPSHOT_MAX_BYTES`.
     pub(super) const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
 
+    /// Check the page against its own bounds and canonical forms.
     pub fn validate(&self) -> Result<(), SemanticIndexError> {
         if SemanticSourceRevision::parse(&self.source_revision).is_none() {
             return Err(SemanticIndexError::SourceManifestMismatch);

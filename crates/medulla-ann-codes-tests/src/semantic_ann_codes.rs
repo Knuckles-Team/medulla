@@ -3,6 +3,9 @@
 //! name: its public surface, and its crate-private surface through the
 //! `test_access` seam.
 
+use medulla_ann_codes::semantic_ann_codes::reconciliation::{
+    SemanticSourceReconciliationCheckpoint, SemanticSourceReconciliationPhase,
+};
 use medulla_ann_codes::semantic_ann_codes::semantic_source_reconciliation_machine::SemanticSourceReconciliationEvent;
 use medulla_ann_codes::semantic_ann_codes::test_access::{
     advance_checkpoint_head, authoritative_generation_state, compare_source_revision,
@@ -15,8 +18,7 @@ use medulla_ann_codes::semantic_ann_codes::test_access::{
     stage_receipt_headers, stage_receipt_index_key, store_checkpoint,
     validate_reconciliation_checkpoint, validate_six_checkpoint_write,
     validate_sql_source_revision, BoundCodeRows, GenerationCoordinates, MetadataMutation,
-    SemanticCodeStoreTestAccess, SemanticSourceReconciliationCheckpoint,
-    SemanticSourceReconciliationPhase, SEMANTIC_RECONCILIATION_CHECKPOINT_ENTITY,
+    SemanticCodeStoreTestAccess, SEMANTIC_RECONCILIATION_CHECKPOINT_ENTITY,
     SEMANTIC_RECONCILIATION_CHECKPOINT_MAGIC, SEMANTIC_RECONCILIATION_MAX_CURSOR_BYTES,
 };
 use medulla_ann_codes::semantic_ann_codes::{

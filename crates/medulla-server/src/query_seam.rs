@@ -41,7 +41,7 @@ impl medulla_server_ops::api::query_txn::QueryApi for QuerySeam {
         persist_dir: &std::path::Path,
         tenant: &str,
         binding_id: &str,
-    ) -> Result<Arc<medulla_ann_codes::semantic_index_service::SemanticIndexService>, String> {
+    ) -> Result<Arc<medulla_semantic_index_service::SemanticIndexService>, String> {
         medulla_h_retrieve::semantic_index_runtime::existing_semantic_service(
             persist_dir,
             tenant,
