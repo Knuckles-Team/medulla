@@ -44,21 +44,11 @@ Governing spec: [spec.md](spec.md).
   the core-closed gate (`test_every_core_class_reaches_the_root`).
 - A fix shape-valid without `estimateKind` on an estimated geometry is
   refused by the coverage-volume shape.
-- An empty track (zero fixes in a window) is valid and derives empty, not
-  an error (R005 edge case).
+- An empty track (zero fixes) is valid.
 
-## Planned engine tests (rows R003–R005)
+## Failure modes
 
-- `tests/test_geospatial_served.py::test_spatial_query_serves_the_world_and_refuses_unknown_tenants`
-  (planned) — seeded world answers bbox, proximity, track and rollup reads
-  with the full envelope; as-of replay returns the recorded state; unknown
-  tenant, unknown layer and out-of-window reads refuse with typed reasons;
-  no write on read. Bound: `MEDULLA-GEOSPATIAL-R003`.
-- `tests/test_geospatial_resolution.py::test_two_feeds_resolve_to_one_identity_and_conflicts_refuse`
-  (planned) — two feeds for one mark resolve to one identity with two
-  evidence records; a conflicting mark refuses naming both claims. Bound:
-  `MEDULLA-GEOSPATIAL-R004`.
-- `tests/test_geospatial_retention.py::test_window_roll_keeps_derived_aggregates`
-  (planned) — after a window roll, raw fixes outside the window are gone,
-  derived aggregates remain, and the window change is a stored fact with
-  its reason. Bound: `MEDULLA-GEOSPATIAL-R005`.
+| Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
+|---|---|---|---|---|---|---|---|---|
+| `MEDULLA-GEOSPATIAL-R001` | n/a: the module is packaged data with no runtime input | n/a: the core-closed gate fails the build when a parent class is absent | n/a: the catalog loads once at bootstrap | n/a: the catalog load is all or nothing | n/a: reloading the same module yields the same classes | n/a: the module size is fixed by the file | n/a: vocabulary is readable by every tenant | n/a: a vocabulary change ships as a new module version |
+| `MEDULLA-GEOSPATIAL-R002` | MEDULLA-GEOSPATIAL-R002 | n/a: the shapes target only classes MEDULLA-GEOSPATIAL-R001 declares | n/a: validation runs inside each commit | n/a: a record that fails validation is not admitted | n/a: re-validating the same record gives the same verdict | n/a: the existing commit budget bounds validation | n/a: validation runs under the writer's own commit | n/a: a shape change ships as a new module version |

@@ -1,6 +1,6 @@
 # MEDULLA-CQ-RESEARCH research
 
-## Grounding
+## Evidence statuses (domain vocabulary)
 
 This spec family grows out of a standing analysis protocol for frontier energy-physics
 claims, used to read video corpora with an evidence ledger. The protocol takes every claim
@@ -59,32 +59,50 @@ ledger are `EXCLUDED-BY-CONSERVATION` with a reinterpretation (hidden input, sto
 instrument fault). The vocabulary makes these four sentences one schema, so a corpus can be
 asked which of them it holds.
 
+## Grounding
+
+- Entry point: `crates/medulla-h-sparql/src/rdf/dispatch.rs:29` holds the `CrossSourceQuestion` arm the new method sits beside.
+- Caller: `crates/medulla-h-sparql/src/cross_source_question.rs:182` (`handle`) is the handler the research handler is modelled on.
+- Data store: `crates/medulla-graph-core/src/graph/schema_sources.rs:1769` loads the supply-chain module the research entry sits beside.
+- Reused types: `crates/medulla-source-types/src/supply_chain_report.rs:186` (`SourceUsed`) and `:265` (`ReportAbstention`).
+- Source selection: `crates/medulla-virtual-graph/src/source_selection.rs:675` (`select_sources_with`).
+- Existing code vocabulary: `crates/medulla-epistemic/src/evidence.rs:90` (`ResearchVerdict`, `MEDULLA-LEAN-JUSTIFICATION-R006`).
+- Existing rows: `MEDULLA-DECISION-ENGINE-R652.10`, `MEDULLA-DECISION-ENGINE-R652.11`, `MEDULLA-DECISION-ENGINE-R652.13`, `MEDULLA-SRC-AUTH-R003.4`, `MEDULLA-CQ-XSRC-R006`.
+- Cross-repo row: `ARBORA-FLEET-R052.6` (the served intent door).
+
 ## Assumptions
 
-- The claims path (`Method::Claims`) lands claims, evidence and receipts per
-  `MEDULLA-DECISION-ENGINE-R652`; a deployed build that does not serve it is handled by the
-  `EngineUnavailable` abstention of `MEDULLA-CQ-RESEARCH-R004`.
-- Authority seed rows attach through the operator path and are effective only after approval
-  (`MEDULLA-SRC-AUTH-R003.4`).
-- The served intent door belongs to Arbora (`ARBORA-FLEET-R052.6`); this repository supplies
-  the engine method.
+- A-1: The claims path serves claims, evidence and receipts. Status: resolved-by-fact `MEDULLA-DECISION-ENGINE-R652.13`. Decision: a build that does not serve it yields the `EngineUnavailable` abstention of `MEDULLA-CQ-RESEARCH-R004`.
+- A-2: Authority seed rows take effect only after approval. Status: resolved-by-fact `MEDULLA-SRC-AUTH-R003.4`. Decision: the seed attaches through the operator path.
+- A-3: Arbora serves the intent door and medulla supplies the method. Status: resolved-by-fact `ARBORA-FLEET-R052.6`. Decision: `MEDULLA-CQ-RESEARCH-R010` holds only the engine side.
 
 ## Gap sweep
 
-- Swept 2026-12-06 against the repository specs: no existing row owns the research-evidence
-  status vocabulary, the claim-discipline shapes or these five questions; the search is
-  recorded in `spec.md`.
-- Overlap with `MEDULLA-CQ-DOC` (document ingestion) stops at the admission boundary: this
-  family consumes admitted facts and never splits or ingests documents.
-- Overlap with `MEDULLA-DECISION-ENGINE-R652` stops at the claims and receipt boundary: this
-  family reads claims and receipts through the served path and stores no second copy.
-- Overlap with `MEDULLA-SRC-AUTH` stops at the authority vocabulary: the seed rows here name
-  connected sources but define no new authority semantics.
+- crud: MEDULLA-CQ-RESEARCH-R001.2
+- consumers: MEDULLA-CQ-RESEARCH-R010
+- config: n/a: the rows add no knob
+- docs: n/a: the spec, plan and quickstart document the questions
+- observability: n/a: the served method reuses the existing request tracing
+- security-privacy: MEDULLA-CQ-RESEARCH-R009
+- performance: n/a: the questions reuse the existing query budget
+- deploy: n/a: the rows add no service
+- non-goals: n/a: document ingestion belongs to `MEDULLA-CQ-DOC`, and claim promotion to the decision engine
 
-## Public references
+## Contradictions
 
-- Quantum energy teleportation as the validated vacuum-extraction anchor: Ikeda,
-  arXiv:2505.04689; arXiv:2409.03973.
-- Conservation-ledger discipline and machine-checkable proofs: `MEDULLA-DECISION-ENGINE`
-  rows R652.10–R652.14 (this repository).
-- Report and abstention pattern: `MEDULLA-CQ-XSRC` rows R006 and R008 (this repository).
+- same-repo: C-1 below
+- cross-repo-index: none found with `pipelines-hook spec-id-index`
+- constitution: none found
+- ecosystem-boundaries: none found; arbora serves the door and medulla answers the question
+- C-1: `MEDULLA-CQ-RESEARCH-R001.1` adds the ontology class `:EvidenceStatus` with five statuses, while `crates/medulla-epistemic/src/evidence.rs:90` already holds the `ResearchVerdict` enum of `MEDULLA-LEAN-JUSTIFICATION-R006` with the same five plus two more. One concept has two names. Resolution: open; the owner picks the canonical vocabulary before `R001.1` lands.
+
+## Alternatives
+
+- Free-text statuses. Rejected: a closed set lets the shapes refuse an unknown status at admission.
+- A second receipt store for the machine-checked question. Rejected: `MEDULLA-CQ-RESEARCH-R008` projects the served `ProvenClaims` read.
+- Silent omission of unavailable rows. Rejected: every missing thing is a typed abstention.
+
+## Review
+
+- Author: the research competency authoring agent
+- Reviewer: pending

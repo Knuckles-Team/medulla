@@ -82,10 +82,6 @@ Before and after (disk is `target/debug`; "after" is an estimate until R074.9):
 
 **Decision.** The one-binary layout reuses `orphan-modules` for a forgotten file and `registry-test-ownership` for ownership; the only new gates are the target count (`test-layout`) and the size budget (`build-footprint`). Rejected: a generated `integration.rs` (a generator is a second source of truth for a list the compiler already checks), and a per-package binary count above one for `medulla-engine` before R074.9 shows the compile of the merged crate needs it.
 
-## Open questions
-
-- Does the merged `medulla-engine` test crate compile within 6 GiB? Recommended answer: yes at opt-level 0; if R074.9 shows more, split into two binaries named `integration` and `integration_served` by file prefix and raise the R074.4 limit to 2 for that package only.
-
 ## Validation pipeline: time baselines, duplicated checks and result reuse
 
 Sources: validator round logs (rounds R12 to R13: cargo timing reports, nextest summaries, phase records), `gh run view` job timings of recent `ci.yml` runs, and a read of `.config/pre-commit.yaml`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, the reusable workflows of the pipelines repository that this repository calls, and `scripts/push_gate_evidence.py`. Nothing was built or run. "Not measured" means no log or timing exists; MEDULLA-CONTRACT-R075.8 records it.
@@ -148,3 +144,89 @@ Layers: L = local pre-commit stage, P = local pre-push stage, M = manual stage (
 ## Decision: Compiler cache scale-up
 
 **Decision.** The compiler cache scales with the device, not with per-host tuning: `scripts/sccache_env.sh` sizes `SCCACHE_CACHE_SIZE` as a floored, reserved fraction of the cache filesystem's free space (MEDULLA-CONTRACT-R079.1); every build environment sets the ceiling, so eviction is always the bound (R079.2); and the lean-build recipe (R079.4) makes a 16 GiB / 200 GB laptop a first-class build device. sccache's shared backends — `SCCACHE_REDIS` (Redis) and `SCCACHE_BUCKET` (object storage) — are the only path whose aggregate cache grows beyond any single host, and the scale-up path beyond the biggest server, on which a laptop draws a server's hits without storing them locally. They stay opt-in per host by env: the local disk-aware cache is the default everywhere and the local ceiling always bounds any local staging; standing up a shared backend is a fleet-infrastructure change with its own owner; and no repository code reads shared-backend state. Rejected: per-host size literals in the repository (one formula carries every class; the host class carries the documented default), and a repository-side cache coordinator (the backend choice is an env on the host that owns the disk).
+
+## Grounding
+
+- Entry point: `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:283` (`dispatch_decision_methods`) routes `Method::Decide` for MEDULLA-CONTRACT-R002.1.
+- Refusal: `crates/medulla-h-decide/src/decide/stat_decide.rs:197` returns the `ACCESS_DENIED` tenant-mismatch refusal that MEDULLA-CONTRACT-R002.1 proves.
+- Caller: `medulla/decision_client.py:2281` (`DecisionClient.decide`) is the generated sender the served tests call.
+- Caller: `medulla/client.py:20024` (`MedullaClient.call`) is the generic call of MEDULLA-CONTRACT-R059.1.
+- Contract: `crates/medulla-types/src/contract_catalog.rs:19` holds `is_wire_callable` of the served catalog (MEDULLA-CONTRACT-R054, MEDULLA-CONTRACT-R057).
+- Contract: `crates/medulla-protocol-types/src/protocol/method/carrier.rs:43` decides wire callability per method.
+- Config: `crates/medulla-server-api/src/knob_config.rs:175` holds `KnobConfig` and `KNOB_TABLE` of MEDULLA-CONTRACT-R058.
+- Observability: `crates/medulla-server-obs/src/obs/http/mod.rs:25` refuses an oversize log batch as `LOG_BATCH_TOO_LARGE` (MEDULLA-CONTRACT-R050).
+- Docs check: `tests/test_documentation_privacy.py:17` declares `PUBLIC_SURFACES` (MEDULLA-CONTRACT-R003).
+- Build profiles: `Cargo.toml:2610` (`release-server`), `Cargo.toml:2624` (`release-internal`) and `Cargo.toml:2671` (`dev`) back MEDULLA-CONTRACT-R053.5, MEDULLA-CONTRACT-R068.1 and MEDULLA-CONTRACT-R073.1.
+- Release: `.github/workflows/release.yml:68` declares the `guard` job of MEDULLA-CONTRACT-R053.7.
+- Version: `medulla/__init__.py:132` exports `medulla_version` (MEDULLA-CONTRACT-R070.2).
+- Gates: `tools/xtask/src/crate_size_budget.rs:14`, `tools/xtask/src/test_layout.rs:14`, `tools/xtask/src/crate_digest.rs:18` and `tools/xtask/src/repo_root_parity.rs:10` name the xtask checks of MEDULLA-CONTRACT-R067.1, MEDULLA-CONTRACT-R074.4, MEDULLA-CONTRACT-R075.2 and MEDULLA-CONTRACT-R008.2.
+- Build environment: `scripts/sccache_env.sh:68` prints the sized cache ceiling of MEDULLA-CONTRACT-R079.1.
+- Workspace hack: `Cargo.toml:1884` declares `medulla-workspace-hack` (MEDULLA-CONTRACT-R069.1).
+- Cross-repo row: PIPE-GATES-R110 owns the result-reuse mechanism that MEDULLA-CONTRACT-R075.1 to MEDULLA-CONTRACT-R075.8 consume.
+- Cross-repo row: SCION-CENTRALIZED-CAPABILITIES-R018 consumes the typed models through the SDK adapter (MEDULLA-CONTRACT-R001.5).
+- Same-repo row: MEDULLA-DURABLE-KERNEL-R860.7 owns the native TCP TLS listener backend that MEDULLA-CONTRACT-R065.2 keeps.
+
+## Assumptions
+
+- A-1: The engine wire catalog describes capability, not a grant. Status: resolved-by-fact `crates/medulla-protocol-types/src/protocol/method/carrier.rs:43`. Decision: external applications check authorization in their own service layer, as spec.md Scope states.
+- A-2: Every release artifact builds only from pinned inputs. Status: decided D-1. Decision: MEDULLA-CONTRACT-R053.14 builds one tag twice and compares digests before publication.
+- A-3: The merged `medulla-engine` test crate compiles within 6 GiB at opt-level 0. Status: decided D-2. Decision: R074.9 measures it, and a larger peak splits the crate into `integration` and `integration_served` by file prefix.
+
+## Gap sweep
+
+- crud: MEDULLA-CONTRACT-R072.1
+- consumers: MEDULLA-CONTRACT-R001.5
+- config: MEDULLA-CONTRACT-R058
+- docs: MEDULLA-CONTRACT-R052.1
+- observability: MEDULLA-CONTRACT-R075.7
+- security-privacy: MEDULLA-CONTRACT-R014.1
+- performance: MEDULLA-CONTRACT-R074.9
+- deploy: MEDULLA-CONTRACT-R053.11
+- non-goals: n/a: spec.md Scope lists them, no second method registry, error classifier, model hierarchy or signing implementation
+
+## Contradictions
+
+- same-repo: C-4 to C-10 below; stale line numbers and file paths were fixed in the row text from the code
+- cross-repo-index: C-1 and C-2 below
+- constitution: C-3 below
+- ecosystem-boundaries: none found. The engine serves its own method catalog (MEDULLA-CONTRACT-R057), and arbora's registry stays the operation authority, because `is_wire_callable` grants nothing.
+- C-1: MEDULLA-CONTRACT-R050 names the caller `MERISTEM-BOUNDARY-R028.6`, and the cross-repo row index holds no such row. The meristem repository keeps the ID only as a legacy landing record. Resolution: decided D-3.
+- C-2: MEDULLA-CONTRACT-R065.2 cites the crypto-agility standard `PIPE-GATES-R112`, and the cross-repo row index holds no such row. The index is older than the row. Resolution: resolved pipelines `specs/gates/requirements.md` row PIPE-GATES-R112 on main.
+- C-4: MEDULLA-CONTRACT-R047 says every main push publishes the rolling wheel, and the `engine-main-wheel` job of `.github/workflows/ci.yml` runs on the schedule event only. Resolution: decided D-5.
+- C-5: MEDULLA-CONTRACT-R055 places the reachability check in the `gates` CI job, and `.config/pre-commit.yaml:466` runs it only as a manual-stage hook. No CI job runs it. Resolution: decided D-5.
+- C-6: MEDULLA-CONTRACT-R018 and MEDULLA-CONTRACT-R002.3 name the release workflow, and the code places both steps in `.github/workflows/ci.yml:778` and `.github/workflows/ci.yml:511`. Resolution: decided D-5.
+- C-7: MEDULLA-CONTRACT-R074.9 asks for a measured 14 GiB run, and its evidence test asserts the status `NOT MEASURED`. Resolution: decided D-5.
+- C-8: The compiler-cache document of MEDULLA-CONTRACT-R079.2 names an active compiler wrapper, and MEDULLA-CONTRACT-R075.9 removes it. Resolution: decided D-6.
+- C-9: MEDULLA-CONTRACT-R040 names an entropy scan, and the privacy scanner has none. MEDULLA-CONTRACT-R043 says no allow-list exists, and the secret scanner keeps a reviewed-exceptions register. Resolution: decided D-5.
+- C-10: MEDULLA-CONTRACT-R072.1 named `AUDIT_IDEMPOTENCY_CONFLICT`, and `crates/medulla-server-graph/src/dispatch/sparql_update.rs:210` refuses `IDEMPOTENCY_KEY_REUSED`. Resolution: resolved `crates/medulla-server-graph/src/dispatch/sparql_update.rs:290`, the row text now names the served code.
+- C-3: Constitution article R-III asks every row for latency and memory budgets and a benchmark. The build and gate rows of this spec state none. Resolution: decided D-4.
+
+## Decisions
+
+- D-1: A release is a fixed point. The tag builds twice and publication requires equal digests (MEDULLA-CONTRACT-R053.14).
+- D-2: The merged engine test crate keeps one binary unless R074.9 measures a peak above 6 GiB. Then the R074.4 limit rises to 2 for that package only.
+- D-3: A cited cross-repo row that the index lacks stays as rationale only. The medulla row behaviour does not depend on it, and the owning repository must file the row.
+- D-4: Runtime rows carry R-III budgets. Build, gate and release rows carry stage time and size budgets instead (MEDULLA-CONTRACT-R067.1, MEDULLA-CONTRACT-R074.5, MEDULLA-CONTRACT-R075.7).
+
+- D-5: Where the code differs from a row by placement or scope, the Trigger and Outcome clauses describe the code. The row text stays the specified target until a change lands it, and status stays computed.
+- D-6: MEDULLA-CONTRACT-R075.9 governs the shared validator. The compiler-cache document must describe the wrapper as opt-in, and the owning change edits the document.
+
+## Alternatives
+
+- A committed method-body vector file. Rejected: a second copy of the codec output can drift from the codec (MEDULLA-CONTRACT-R061).
+- A second distribution for the server executable. Rejected: one `medulla` wheel per platform carries the server (MEDULLA-CONTRACT-R053.3).
+- A typed `IngestRunTrace` method. Rejected: it duplicates the served `AddNode` route (retired MEDULLA-CONTRACT-R051).
+- A content-hash identity for graph facts. Rejected: a corrected fact gets a new identity, and supersession breaks.
+
+## Review
+
+- Author: spec-readiness author agent P
+- Reviewer: spec-readiness reviewer agent PEC-R
+- R-1: A merge script left the Trigger, Outcome and Refuses clauses inside code spans of five rows. Each clause sat before an escaped pipe. Closed by: MEDULLA-CONTRACT-R063.2.4, MEDULLA-CONTRACT-R066.5, MEDULLA-CONTRACT-R072.1, MEDULLA-CONTRACT-R074.1, MEDULLA-CONTRACT-R075.4
+- R-2: The R055 Trigger named pre-push or CI. The hook runs only in the manual pre-commit stage. Closed by: MEDULLA-CONTRACT-R055
+- R-3: The R060.3 Refuses clause named one code. `scripts/symbolize.sh` also emits SYMBOL_ARTIFACT_DIGEST_MISMATCH, SYMBOL_FILE_MISSING and BUILD_ID_MISMATCH on the same path. Closed by: MEDULLA-CONTRACT-R060.3
+- R-4: C-2 said the index lacks PIPE-GATES-R112. The row exists on pipelines main. Closed by: MEDULLA-CONTRACT-R065.2
+- R-5: Stale line numbers in row text: `decision_client.py:421`, `graph.py:2607`, `sparql_update.rs:857`, `main.rs:250`, `offline_tools.rs:35` and `:42`. Closed by: MEDULLA-CONTRACT-R002.1, MEDULLA-CONTRACT-R072.1, MEDULLA-CONTRACT-R053.1, MEDULLA-CONTRACT-R060.5
+- R-6: Seven duplicate `Depends:` lines sat between table rows and split the table. Each row cell already holds the same IDs. Closed by: MEDULLA-CONTRACT-R061, MEDULLA-CONTRACT-R004, MEDULLA-CONTRACT-R001.1, MEDULLA-CONTRACT-R001.2, MEDULLA-CONTRACT-R001.5, MEDULLA-CONTRACT-R055, MEDULLA-CONTRACT-R059
+- R-7: The R060.5 row had no closing pipe. Closed by: MEDULLA-CONTRACT-R060.5
+- R-8: Checked C-1 and C-3 to C-10, the R072.1 and R072.2 code IDEMPOTENCY_KEY_REUSED, the R053.9 Depends change and the dependency graph for cycles. All hold against the code. Closed by: MEDULLA-CONTRACT-R072.1

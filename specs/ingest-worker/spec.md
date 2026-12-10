@@ -1,6 +1,7 @@
 # MEDULLA-INGEST-WORKER — Durable ingest worker
 
 Component: ingest worker queue and source admission
+Part: eg.ingest.worker — Ingest worker
 
 ## Outcome
 

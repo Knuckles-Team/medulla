@@ -128,9 +128,9 @@ Each entry marked planned names a test or file that does not exist in the tree y
 | `MEDULLA-SCM-R015.4` | `crates/medulla-h-ingest-repository/src/gate_verdict.rs::tests::unrelated_change_reuses_verdict`; `::tests::toolchain_change_invalidates_reuse` | L2 | planned |
 | `MEDULLA-SCM-R015.5` | `crates/medulla-h-jobs/src/worker_admission.rs::tests::compile_class_never_exceeds_declared_slots`; `::tests::failed_required_gate_cancels_queued_heavier_gates`; `::tests::unsatisfiable_need_refuses_at_scheduling` | L2 | planned |
 | `MEDULLA-SCM-R015.6` | `tests/test_scm_gate_runs.py::test_changeset_jobs_list_from_one_registry` | L3 | planned |
-| `MEDULLA-SCM-R015.7` | `crates/medulla-h-jobs/src/gate_workspace.rs::tests::materializes_only_the_input_closure`; `::tests::second_run_on_same_digest_hits_the_cache` | L2 | planned |
+| `MEDULLA-SCM-R015.7` | `crates/medulla-h-jobs/src/gate_workspace.rs::tests::lists_only_the_input_closure`; `::tests::same_input_digest_yields_the_same_listing` | L2 | planned |
 | `MEDULLA-SCM-R015.8` | `crates/medulla-h-graph/src/graph_ops/branch/landing_policy.rs::tests::preland_refuses_without_required_verdicts`; `tests/test_scm_gate_runs.py::test_postland_failure_opens_bisect_decision` | L3 | planned |
 | `MEDULLA-SCM-R015.9` | `tests/test_scm_gate_runs.py::test_one_crate_change_selects_runs_and_reuses` | L4 | planned |
-| `MEDULLA-SCM-R016.1` | `crates/medulla-h-jobs/src/gate_workspace.rs::tests::two_builds_of_one_input_digest_match` | L2 | planned |
+| `MEDULLA-SCM-R016.1` | `crates/medulla-h-ingest-repository/src/gate_verdict.rs::tests::two_builds_of_one_input_digest_match` | L2 | planned |
 | `MEDULLA-SCM-R016.2` | `tests/test_scm_release.py::test_release_refuses_with_a_failed_required_gate` | L3 | planned |
 | `MEDULLA-SCM-R016.3` | `tests/test_scm_release.py::test_digest_mismatch_files_a_defect` | L3 | planned |

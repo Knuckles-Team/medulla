@@ -55,6 +55,36 @@ Source: a capability survey of an open-source code-graph indexer (MIT licence, p
 - Live-database schema ingestion is a connector concern (`CONN-` rows); `R806.2` only fixes the join key so code and schema meet in one table node.
 - Viewer, graph explorer and city views belong to the UI repositories and read through arbora. No medulla row.
 
+## Verification-run artifacts: open questions
+
+A verification run emits structured outputs: an obligation list, audit-log entries and
+request bindings. No row specifies their ingest, because each candidate row left its caller
+chain, its refusal codes and its first output format unnamed. These questions must have a
+named decision before any row is filed.
+
+- Q-1: Which served method carries an artifact batch? Candidates are `Method::SourceIngest`
+  and `Method::IndexRepository` (`MEDULLA-REPO-INGEST-R002`). A second ingest route is
+  refused.
+- Q-2: Which output format is the first declared integration surface? One declared
+  structural extractor serves each format, on the SQL extractor precedent
+  (`crates/medulla-compute/src/parser/tree_sitter_sql.rs`). A silent plain-text fallback is
+  refused.
+- Q-3: Which refusal codes of the one taxonomy cover a malformed artifact, an unsupported
+  format and a partly ingested batch?
+- Q-4: Which ontology module holds the obligation, audit-entry and binding classes, and
+  which run digests key them?
+- Q-5: Which row owns the mapping from a source symbol to a formal declaration? Two homes
+  exist: the `:formalizes` edge of `MEDULLA-DECISION-ENGINE-R652.12` and the corpus mapping
+  of `MEDULLA-REPO-INGEST-R012.3`. A third home is refused.
+- Q-6: Does an artifact batch fit the ingest commit budget of `MEDULLA-REPO-INGEST-R008`,
+  or does it need its own measured budget?
+
+Fixed constraints for any future row: the engine never runs a verification toolchain; a
+failing or `sorry`-bearing audit entry never grants proven standing, which stays with
+`MEDULLA-LEAN-JUSTIFICATION-R007` and `MEDULLA-DECISION-ENGINE-R652.11`; a binding whose
+target is absent records the unresolved-binding marker. The gate discipline for such tests
+(known-bad halves, an empty universe refuses) is a gate rule, so pipelines owns it.
+
 ## Grounding
 
 - Callers: `crates/medulla-h-query-read/src/query/code_context.rs:361` (`handle_code_context`), `:257` (`handle_code_navigation`), `:145` (`code_sites`); `crates/medulla-h-query/src/query/dispatch.rs:66`; `crates/medulla-h-ingest-repository/src/repository_index/enrich.rs:579` (`run_after_commit`).

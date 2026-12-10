@@ -1,5 +1,7 @@
 # MEDULLA-WORLD-VIEW — World-view spatial ontology and facts
 
+Part: eg.worldview — World-View Ontology
+
 Owner: Medulla. Cross-repo IDs: ARBORA-FLEET-R084, OVERSTORY-CITY-R021.
 Public provenance: spec-only change; files the spatial vocabulary and facts the served city view (Overstory's Arbora City) needs, per the arbora-city review points 14–15.
 
