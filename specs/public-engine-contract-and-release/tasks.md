@@ -106,6 +106,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T092 [US5] MEDULLA-CONTRACT-R056.15 Structural test: served tests live in `medulla-server-served-tests`, handler crates never name `medulla-server-router`
 - [ ] T093 [US5] MEDULLA-CONTRACT-R056.16 Cargo features map to crates one to one
 - [ ] T094 [US5] MEDULLA-CONTRACT-R056.17 The split leaves no crate-level lint allows
+- [ ] T226 [US5] MEDULLA-CONTRACT-R056.17.1 Unsafe code is allowed only on the listed FFI boundaries
 - [ ] T095 [US5] MEDULLA-CONTRACT-R056.18 The ambient test auth posture does not change behaviour under workspace feature unification
 - [ ] T096 [US1] MEDULLA-CONTRACT-R057 The engine serves its method catalog at run time
 - [ ] T097 [US1] MEDULLA-CONTRACT-R058 A typed server-config knob loader

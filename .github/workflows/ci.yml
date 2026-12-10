@@ -1736,9 +1736,9 @@ jobs:
         run: |
           set -euo pipefail
           root="$(cd "$RUNNER_WORKSPACE/.." && pwd)/_medulla-cache"
-          # Pull requests (default features) and main (full feature profiles) build
-          # different dependency graphs; separate targets keep each warm instead of
-          # rebuilding the heavy dependencies on every switch.
+          # Pull requests and main keep separate targets: a pull request builds only
+          # the packages it affects, and its partial builds must not churn the
+          # artifacts main keeps warm for the whole workspace.
           target="$root/target-${{ github.event_name == 'pull_request' && 'pr' || 'main' }}"
           # Hooks pin pipelines at `rev: main`, and pre-commit never re-fetches a mutable rev, so a persistent
           # hook cache keeps running a fixed bug forever. Key the hook home on the pipelines main commit and

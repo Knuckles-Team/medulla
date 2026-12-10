@@ -42,19 +42,13 @@ impl SourceLanguage {
 
     /// Get the tree-sitter language for this source language.
     fn tree_sitter_language(&self) -> Language {
-        // SAFETY: each `tree_sitter_<lang>()` is a generated extern "C" fn that
-        // returns an owned `Language` handle by value with no preconditions; the
-        // grammar crates are ABI-pinned in Cargo.toml. This is the crate's only
-        // unsafe (enforced by #![deny(unsafe_code)] in lib.rs).
-        #[allow(unsafe_code)]
-        unsafe {
-            match self {
-                SourceLanguage::Python => tree_sitter_python(),
-                SourceLanguage::Rust => tree_sitter_rust(),
-                SourceLanguage::TypeScript => tree_sitter_typescript(),
-                SourceLanguage::JavaScript => tree_sitter_javascript(),
-                SourceLanguage::Go => tree_sitter_go(),
-            }
+        // Each grammar crate exports its language as a safe `LanguageFn` constant.
+        match self {
+            SourceLanguage::Python => tree_sitter_python::LANGUAGE.into(),
+            SourceLanguage::Rust => tree_sitter_rust::LANGUAGE.into(),
+            SourceLanguage::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+            SourceLanguage::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
+            SourceLanguage::Go => tree_sitter_go::LANGUAGE.into(),
         }
     }
 
@@ -446,14 +440,4 @@ fn extract_python_decorators(node: &Node, source: &str) -> Vec<String> {
         }
     }
     decorators
-}
-
-// ── FFI declarations ─────────────────────────────────────────────────────
-
-extern "C" {
-    fn tree_sitter_python() -> Language;
-    fn tree_sitter_rust() -> Language;
-    fn tree_sitter_typescript() -> Language;
-    fn tree_sitter_javascript() -> Language;
-    fn tree_sitter_go() -> Language;
 }
