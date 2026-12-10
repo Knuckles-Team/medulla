@@ -85,17 +85,17 @@ question -> ontology class (kg:Table, dp:ConsumerGroup, dp:SecretPath ...)
 
 Dependency direction: `data_platform-v1` imports `virtual_graph-v1`; nothing in `virtual_graph-v1` imports it. Package-local ontologies stay as the connector's emitted shape; each term gets an `rdfs:subClassOf` / `owl:equivalentProperty` alignment row from the package term to the `dp:` term (task rows R008.x) so the two cannot drift silently.
 
-**Owner.** Medulla owns the `core:data-platform@1` module and its shapes; each connector package owns only the alignment rows from its package-local terms to the `dp:` terms.
+**Owner.** Medulla owns the `core:data-platform@1` module and its shapes. Each connector package owns only the alignment rows from its own terms to the `dp:` terms.
 
-**Cohesion.** Every `dp:` class, property and shape lives in the one module pair `data_platform-v1.ttl` and `data_platform-v1.shapes.ttl`; no `dp:` term is declared anywhere else.
+**Cohesion.** Every `dp:` class, property and shape lives in `data_platform-v1.ttl` or `data_platform-v1.shapes.ttl`. No other file declares a `dp:` term.
 
-**Interface depth.** None: the spec adds vocabulary and shapes only, with no method, trait or code abstraction.
+**Interface depth.** One engine check: `REFUSED_VALUE_OPERATIONS` in `crates/medulla-plan/src/virtual_graph_mapping.rs` (R005.4). Everything else is vocabulary and shapes, with no method or trait.
 
-**Special cases.** None in code: the one rule that differs by term, a secret-valued property, is refused by the closed shapes for every term alike.
+**Special cases.** One: a secret value. The five secret-metadata shapes are closed, so any value property is a violation. `dp:StoreMappingShape` refuses a mapping through a value-reading operation. Its denylist mirrors `REFUSED_VALUE_OPERATIONS`, which refuses the same mapping at approval time.
 
 **State.** None: the module is static vocabulary composed at server bootstrap, with no runtime writer and no lifecycle.
 
-**Environment.** None: no knob, environment variable or host dependency; the module is compiled into the engine with `include_str!`.
+**Environment.** None: no knob, environment variable or host dependency. The engine compiles the module in with `include_str!`.
 
 ### Vocabulary
 

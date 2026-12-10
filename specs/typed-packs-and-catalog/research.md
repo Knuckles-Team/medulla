@@ -123,3 +123,21 @@ Decision: a `UsageCluster` analytics job clusters the `asset_usage.reads` series
 **Decision.** Query history, execution frequency, last use and user activity are a plan source, `Op::UsageScan { view }` (UQL `USAGE QUERIES` / `USAGE ASSETS`), not a served method and not a new counter. The served query dispatch already counts each answered question per asset and principal in `asset_usage.queries`; that series now also carries the question digest as a `query` tag, so the top-queries view ranks digests. A question that read several assets wrote one point per asset, so its runs by one principal are the most any one asset recorded. `USAGE ASSETS` adds the `ToolCall` nodes of the caller's narrowed graph view whose `valid_from` falls in the window, each one use of its `tool_name`, and counts the distinct `RunTrace` nodes with an edge to those calls. The window is the registry knob `catalog.top_queries_window_days`.
 
 **Why.** The row asks for a view inside the query engine over existing provenance. A plan source composes with `LIMIT`, `WHERE` and fusion, reuses the served read chokepoint (tenant from the verified carrier, graph view narrowed before any answer) and needs no second store. The digest is computed from what the caller sent, so the log never holds a result row. A plan that reads the usage log is never result-cached, since the log changes without a graph write. Wire change: `Op::UsageScan` and `UsageView` (hand-edited Python model; wire-vector refresh needed, see WIRE-REGEN).
+
+## Review
+
+- Author: the crate-split spec lane, which re-pointed paths and added row clauses
+- Reviewer: independent-review-split-B
+- R-1: R051 cited `crates/medulla-h-admin/src/graph_schema.rs`, now a test-module root; the handlers live in `medulla-h-admin-schema`. Closed by: MEDULLA-TYPED-PACKS-R051
+- R-2: R051 line cites for the gateway route, `attach_dynamic`, `GraphSchemaSource` and `composed_digest` were stale. Closed by: MEDULLA-TYPED-PACKS-R051
+- R-3: R097.2.3 cited `apply_pack_source` in the moved file and stale lines for the import chain. Closed by: MEDULLA-TYPED-PACKS-R097.2.3
+- R-4: R097.2.5 cited itself for upgrade but stated no upgrade; the stored coverage now has only the bound form. Closed by: MEDULLA-TYPED-PACKS-R097.2.5
+- R-5: R002.1 cited `run_import` at line 66 and `read_engine_body` at 205; they are at 99 and 211. Closed by: MEDULLA-TYPED-PACKS-R002.1
+- R-6: R002.2 cited `commit.rs:58` and `planning.rs:317`; the functions are at 81 and 427. Closed by: MEDULLA-TYPED-PACKS-R002.2
+- R-7: R002.3 cited `resolve_component` at `planning.rs:260`; it is at line 370. Closed by: MEDULLA-TYPED-PACKS-R002.3
+- R-8: R002.4 cited `withdraw_absent` at `planning.rs:353`; it is at line 463. Closed by: MEDULLA-TYPED-PACKS-R002.4
+- R-9: R002.6 cited `handle_component_content` at line 16; it is at line 17. Closed by: MEDULLA-TYPED-PACKS-R002.6
+- R-10: R062 cited the record table at `catalog.rs:33`; the `GraphSchema` record is at line 34. Closed by: MEDULLA-TYPED-PACKS-R062
+- R-11: R090.1 cited `to_turtle` at line 45 and the fixture constant at 110; they are at 80 and 216. Closed by: MEDULLA-TYPED-PACKS-R090.1
+- R-12: R108.3 said three arms call `commit_asset`; `data_product.rs` calls it too. Closed by: MEDULLA-TYPED-PACKS-R108.3
+- R-13: five added Outcome sentences ran past 20 words. Closed by: MEDULLA-TYPED-PACKS-R110.6

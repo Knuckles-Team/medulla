@@ -218,3 +218,20 @@ Decision: `versioning`, which the map did not list, moves to `medulla-mutation-t
 ## The 38 modules no row named are assigned by consumer and header (R021.2 to R021.6)
 
 Decision: each of the 38 modules that were in neither the stay set nor a move row goes to one destination, by the slice its consumers and its header spec name. Read-side wire records consumed by `medulla-protocol-types` and `medulla-h-query` (`code_context`, `code_map`, `corpus_retrieval`, `projection_read`, `retrieval`, `retrieval_round`, `shape_report`, `unified_row`, `viewport`) go to `medulla-query-types` (R021.3). `row_change` goes to `medulla-mutation-types`; `schedule_machine` and the geolocated-task machine go to `medulla-work-types`, the latter renamed `geo_task_machine` because `medulla-source-types` already owns a `task_machine`. The research, loop, reservation and grant machines, `participant` and `semantic_enrichment` go to `medulla-decision-types`; `capability_machine`, `contract_catalog`, `dashboard` and the three process and architecture exchange modules go to `medulla-catalog-types` (R021.5). The four finance modules go to `medulla-finance-types` and the five ingest modules to `medulla-ingestion-types` (R021.6). `refusal_code`, `ontology_base` and `deployment_profile` stay: the first is read by slices below any slice that could own it, the second is the one ontology base macro, the third is a single small value beside `durability_class`. No module has zero consumers: `dashboard` is read only by its own test, but `MEDULLA-TYPED-PACKS-R109.1` names it as a catalog asset, so it moves with that test. Every destination depends only on crates the existing slices already allow, so no move adds a reverse edge.
+
+## Review
+
+- Author: the medulla-split spec pass (the crate-split path and readiness edits)
+- Reviewer: independent-review-split-A
+- R-1: The caller chain of R001.6 named a nonexistent `dispatch_control_plane_methods` and routed `SubmitChangeset` through the `sdlc` plane. The chain now follows `graph_lifecycle.rs` and `handle_submit_changeset` to `accept_edges`. Closed by: MEDULLA-SDLC-R001.6
+- R-2: Twelve rows cited `dispatch_control_plane_methods` at `router.rs:142`, which does not exist. They now cite the `sdlc` plane of `method_handler_registry`. Closed by: MEDULLA-SDLC-R005.3
+- R-3: Changed rows marked existing code as new: `dispatch_sdlc_methods`, the `handle_*` functions, `derive_task_state` and the defect triage tests. The markers are gone. Closed by: MEDULLA-SDLC-R003.4
+- R-4: The planned benches of R005.6 and R006.6 pointed at `medulla-core`, but the lifecycle code moved to `medulla-core-lifecycle`. Both paths moved and carry `(planned)`. Closed by: MEDULLA-SDLC-R005.6
+- R-5: R005.7 claimed served `SpecStatus` derives task states. Only a unit test calls `derive_task_state`. The Trigger now names the function, and the served wiring is planned. Closed by: MEDULLA-SDLC-R005.7
+- R-6: R019.14 claimed `PERMISSION_DENIED` for a missing scope. Admission refuses `ACCESS_DENIED`, and the arms refuse `TENANT_SCOPE_REQUIRED`. Reads need `lifecycle:read`. Closed by: MEDULLA-SDLC-R019.14
+- R-7: R003.5 omitted `TENANT_SCOPE_REQUIRED`, which `get_defect` returns. Closed by: MEDULLA-SDLC-R003.5
+- R-8: R017.6 said `pull_request` stays absent until R017.4. The code opens a pull request on an approval that names a target (R017.8). Closed by: MEDULLA-SDLC-R017.6
+- R-9: R012.8 cited `sdlc.rs:47` and new arms; the arms exist at `sdlc.rs:93`. Closed by: MEDULLA-SDLC-R012.8
+- R-10: R005.5 and R006.5 cited stale `lifecycle.rs` lines, and R006.5 asked to add the existing `policy_digest` field. Closed by: MEDULLA-SDLC-R006.5
+- R-11: The concurrency cells of R003.4, R017.6 and R019.14 claimed coverage. Each write is a plain upsert with no compare-and-set, so the cells now state last writer wins. Closed by: MEDULLA-SDLC-R003.4
+- R-12: The Triggers of R002.4, R003.4 and R006.4 exceeded 20 words and are shortened. Closed by: MEDULLA-SDLC-R002.4

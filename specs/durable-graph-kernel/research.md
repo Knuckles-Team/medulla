@@ -339,3 +339,9 @@ residency, backend outcome, durable cold reads and the restart read.
 - Measurement (release build, `crates/medulla-shacl/benches/sparql_constraint_latency.rs`, build host, 2026-12-07): a machine description of about ten thousand triples (211,080 bytes of Turtle) validates against the two `sh:sparql` constraints in **430.7 ms** and conforms — within the 1 s bound.
 - The bound holds because the basic graph pattern is matched through the graph's subject, predicate and object indexes, narrowed by the variables the focus node and earlier patterns already bind: the cost follows the triples the pattern reaches from the focus node, not the size of the data graph. The reports are those of the unindexed evaluation — the same results for the same inputs.
 - No CI job runs this bench (`cargo test` does not run benches); the bench is the row's verification and asserts the bound itself.
+
+## Review
+
+- Author: the medulla-split spec pass (the crate-split path and readiness edits)
+- Reviewer: independent-review-split-A
+- R-1: The caller chain of R011.2 cited stale lines of `pre_merge_test_module.rs`. The manifest, `EmptyTestSelection` and both tests hold. Closed by: MEDULLA-DURABLE-KERNEL-R011.2

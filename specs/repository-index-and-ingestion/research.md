@@ -128,7 +128,7 @@ target is absent records the unresolved-binding marker. The gate discipline for 
 ## Review
 
 - Author: the authoring agent of the medulla spec lane
-- Reviewer: an independent read-only review agent in a separate session
+- Reviewer: an independent read-only review agent; crate-split pass by independent-review-split-B
 - R-1: line citations for `handle_uql`, `execute`, `dispatch_query_family` and `route_repository_index` were stale. Closed by: MEDULLA-REPO-INGEST-R805.1
 - R-2: `Op::FuseRrf` and `SemanticStore` were cited in the wrong files. Closed by: MEDULLA-REPO-INGEST-R803.1
 - R-3: new error codes and knobs were unmarked or said to exist. Closed by: MEDULLA-REPO-INGEST-R807
@@ -137,3 +137,4 @@ target is absent records the unresolved-binding marker. The gate discipline for 
 - R-6: the closure edge set and the new wire fields were loose. Closed by: MEDULLA-REPO-INGEST-R804.1
 - R-7: the index cache named a crate that cannot read the graph core. Closed by: MEDULLA-REPO-INGEST-R809
 - R-8: test levels and rollup test names did not match the rows. Closed by: decided D-4. Test-spec levels follow each row's first test, and a rollup says it closes through its children.
+- R-9: R006.2 described a worker that does not call `regularize` yet; the row now states what is built. Closed by: MEDULLA-REPO-INGEST-R006.2

@@ -97,3 +97,14 @@ A principal with graph write can therefore change or remove a node it cannot rea
 - The row keys `_owner_id`, `_shared_scope` and `_grants`: `row_visibility` (`crates/medulla-graph-core/src/rls.rs`) reads them, so writing one is writing access.
 - Owner-bearing records read as authority by background jobs (a `Schedule`, an `ImpactWatch`, a `BundleImport`): their owner key is the originator of `MEDULLA-IDENTITY-R761.1`, so it is guarded as `_owner_id` is.
 - Roles, grants, delegations and tenant links live in the policy and identity stores, not as graph nodes, so no node class carries them.
+
+## Review
+
+- Author: the medulla-split spec pass (the crate-split path and readiness edits)
+- Reviewer: independent-review-split-A
+- R-1: R003.7 claimed the served mode transition converts an anonymous store. The served transition refuses that move with `MODE_TRANSITION_FORBIDDEN`, so the Trigger names only the offline command. Closed by: MEDULLA-IDENTITY-R003.7
+- R-2: R003.7 cited `medulla_core::persist_lock::acquire`, which moved to `medulla_core_lifecycle`, and a stale `identity_store_admin.rs` line. Closed by: MEDULLA-IDENTITY-R003.7
+- R-3: R734 listed `IDENTITY_TOKEN_SPENT` while its Trigger covered only the issue. The Trigger and Outcome now include the single redemption. Closed by: MEDULLA-IDENTITY-R734
+- R-4: R741 omitted `IDENTITY_UNSTAMPED`, which `enroll_totp`, `accept_step` and `provisioning` return. Closed by: MEDULLA-IDENTITY-R741
+- R-5: Seven Trigger or Outcome sentences exceeded 20 words (R003.7, R730, R732, R733, R735, R742, R744) and are shortened. Closed by: MEDULLA-IDENTITY-R730
+- R-6: Every cited path, symbol, refusal code and bound test of the thirteen changed rows exists. The migration `n/a` cells hold, since each new store field is `serde(default)`. Closed by: MEDULLA-IDENTITY-R750

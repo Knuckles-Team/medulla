@@ -1452,3 +1452,10 @@ Residual owner row. The harness that runs a plan lives in the meristem repositor
 ## MEDULLA-DECISION-ENGINE-R173.8: the stored `tenant_id` is the verified tenant's scope
 
 The gateway write path carries only the opaque tenant scope of the verified tenant, so the create op stamps that scope as `tenant_id`. The row said "verified tenant", which the served test read as the raw tenant string and failed on. The row now says scope. The concentration question carries the raw verified tenant, so it compares both sides as scopes (a scope maps to itself) and sees an edit created through the served op.
+
+## Review
+
+- Author: the medulla-split spec pass (the crate-split path and readiness edits)
+- Reviewer: independent-review-split-A
+- R-1: R801.9 was checked against `usage_groups`, `usage_watermark`, `GroupAcc`, `UsageGroupBy`, `UsageGroupRollup`, the currency `PARAMETER_INVALID` and its five tests. All hold; the Outcome is shortened. Closed by: MEDULLA-DECISION-ENGINE-R801.9
+- R-2: R829.4 was checked against `catalog_rank_feature_schema`, `handle_agent_component`, the Python mirror and both tests. All hold, and its `n/a` cells are true. Closed by: MEDULLA-DECISION-ENGINE-R829.4

@@ -144,3 +144,12 @@ The archive also skips the control scope (`R016.1`): its drain records are paylo
 Measured: a bundle of 10 committed batches restores to a scope whose last committed sequence is 11 and whose authoritative version is 11, with the 10 batches present and no eleventh. `restore_bundle` moves each scope through the shard migration, and the migration's graft appends a fence marker to the scope (the graft reports a "marker-inclusive version"). So an archived record, whose version expectation was written against the source's numbering, is refused `STALE_VERSION` by the restored scope, and comparing archive sequences with the restored ledger's sequence skips one record too many.
 
 Decision: replay decides "already in the bundle" by batch id, and rebases each replayed record's version expectation by one constant, `offset` = restored end minus the archive sequence of the last record the ledger holds. The expectation is not removed and not widened: the first replayed record must follow the last held record, each later one the record before it, so a missing or repeated record still refuses. Alternatives rejected: replay with an unversioned expectation (drops the check the archive exists to preserve), and suppressing the graft marker (changes the migration's own fence contract).
+
+## Review
+
+- Author: the crate-split spec lane, which re-pointed paths and added row clauses
+- Reviewer: independent-review-split-B
+- R-1: R007.4 Refuses omitted `IDENTITY_FULL` and `IDENTITY_NOT_AUTHORIZED`, which `grant_wire_login` returns; its Outcome ran past 20 words. Closed by: MEDULLA-ENGINE-PARITY-R007.4
+- R-2: R014.1 named `fn matview_column_type`, which does not exist; `matview_result_schema` maps types through `PgColType::stored_column_type`. Closed by: MEDULLA-ENGINE-PARITY-R014.1
+- R-3: R014.1 Shape placed `__sql_matviews__` only in the owner registry; the store opens `MATVIEWS` of the table catalog layout. Closed by: MEDULLA-ENGINE-PARITY-R014.1
+- R-4: R016.4 cited R016.2 for upgrade, which does not cover the manifest field; expiry also runs after a failed pass. Closed by: MEDULLA-ENGINE-PARITY-R016.4

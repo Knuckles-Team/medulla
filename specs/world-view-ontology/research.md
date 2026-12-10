@@ -38,3 +38,11 @@ streets, the three relations, and the active overrides. Recorded sessions can
 be replayed against the same envelope without a second registry. The method
 joins the engine's existing typed-query envelope; no second wire format is
 invented for the city.
+
+## Review
+
+- Author: the crate-split spec lane, which re-pointed paths and added row clauses
+- Reviewer: independent-review-split-B
+- R-1: R002 marked `test_derived_placement_is_never_stored` planned, but it exists in `tests/test_world_view_layout.py`. Closed by: MEDULLA-WORLD-VIEW-R002
+- R-2: R003 marked `test_world_envelope_is_derived_overridden_and_read_only` planned, but it exists. Closed by: MEDULLA-WORLD-VIEW-R003
+- R-3: R001 Outcome ran past 20 words; the module, classes and `worldview` core entry were checked and hold. Closed by: MEDULLA-WORLD-VIEW-R001

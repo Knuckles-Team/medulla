@@ -83,3 +83,9 @@ observes the cache by changing a row at the source between two reads, so no new 
 Question: how does the closing served proof run question 1 through `Decide` kind `capability_designation` without disturbing the shared graph?
 
 Decision: the same case imports the finance pack a second time under a derived connector name into a fresh graph, attaches it there, and asks the served designation for the target class `:Position` (the class the pack's risk tools operate on). It reuses the commons generation and schema helpers of the R172.12.6 served test, so there is one way to establish the commons embedding space. The answer must name exactly the two tools that operate on `:Position`, each with a `target_designation` premise that cites the pack, and never the tool that operates on `:FinancialInstrument`. The missing-pack abstention for question 1 is asserted in the same test before the pack is imported (`PACK_NOT_IMPORTED`, naming the connector), using the served `requires_packs` check of R084.7.
+
+## Review
+
+- Author: the medulla-split spec pass (the crate-split path and readiness edits)
+- Reviewer: independent-review-split-A
+- R-1: R066 now marks `tests/connector_competency/cases/wger.json` planned, and the file is indeed absent. Closed by: MEDULLA-CQ-CONN-R066

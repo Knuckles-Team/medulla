@@ -1,6 +1,6 @@
 # MEDULLA-BUSINESS-OPS — Data model
 
-This spec adds vocabulary to one core ontology module, `core:business_ops@1`, and its shapes. Terms live in `crates/medulla-core/ontology/business_ops-v1.ttl` under the core namespace `https://knuckles-team.github.io/ontology/core#` (prefix `:`); shapes live in `crates/medulla-core/ontology/business_ops-v1.shapes.ttl`. The module is static vocabulary composed at server bootstrap: it adds no table, no served method and no Rust type.
+This spec adds vocabulary to one core ontology module, `core:business_ops@1`, and its shapes. Terms live in `crates/medulla-core/ontology/business_ops-v1.ttl` under the core namespace `https://knuckles-team.github.io/ontology/core#` (prefix `:`). Shapes live in `crates/medulla-core/ontology/business_ops-v1.shapes.ttl`. The module is static vocabulary composed at server bootstrap. It adds no table, no served method and no Rust type.
 
 ## Entities
 
@@ -18,9 +18,9 @@ This spec adds vocabulary to one core ontology module, `core:business_ops@1`, an
 
 ## State
 
-`:lotStatus` is the status the source system reports, copied by ingest. The engine has no writer that moves it, so it is data, not a lifecycle, and it carries no state machine; the shape bounds the value set.
+`:lotStatus` is the status the source system reports, copied by ingest. No engine writer moves it, so it is data, not a lifecycle. It carries no state machine. The shape bounds the value set.
 
 ## Traversals
 
-- Orders holding lot L: the `:OrderLine` nodes whose `:lineLot` is L, or a lot of a batch whose `:madeFromLot` closure reaches L, read back to the order by `:lineOfOrder`.
+- Orders holding lot L: the `:OrderLine` nodes whose `:lineLot` is L or a lot downstream of L. A lot is downstream when its batch's `:madeFromLot` closure reaches L. `:lineOfOrder` leads from each line to its order.
 - Lots that fed batch B: the transitive closure of `:madeFromLot` from B through `:lotOfBatch`.

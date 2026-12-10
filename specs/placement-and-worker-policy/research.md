@@ -41,3 +41,10 @@ Decision: the exact solver holds at most 4,096 binaries, so the plan is solved b
 Decision: a change to the stored shape of a row in an existing table is a logical schema revision of that table (`eg.logical.<table>.v<n>`), which is already part of the layout digest. The previous digest is declared as a lineage predecessor with the same table set; the offline upgrade rewrites the rows in the commit that replaces the manifest. No migration runs at open, and no compatibility reader exists. Why: the only other way to move the digest is to invent a table, and the registry, the refusal code, the operator document and `store-upgrade` already follow a declared predecessor.
 ## Placement why-not (MEDULLA-PLACEMENT-R001.9)
 Decision: the why-not of a placement answer is the sealed `WhyNot` of the decision record, carried as `FamilyAnswer::Placement(PlacementAnswer { why_not })` in the record's one family answer, so no second why-not type exists. `PlacementVerdict::why_not` builds it: an eliminated target carries `Violation::Placement { reason }` with the stable `as_why_not` string; a feasible but costlier target carries `forced_objective` (its relative cost as the one objective level) and the reason `costlier than <chosen> (<cost> > <best>)`. The chosen target has no entry. An abstained answer carries none, because its `Infeasible` reasons already name every target. The new `Violation` variant is a wire change: the Python generated models and wire vectors need the WIRE-REGEN refresh (the Python `Violation` union already lacks `PrimitiveContract`).
+
+## Review
+
+- Author: the crate-split spec lane, which re-pointed paths and added row clauses
+- Reviewer: independent-review-split-B
+- R-1: R781.4 marked four existing tests planned and placed the encrypted-shard tests in the step file. Closed by: MEDULLA-PLACEMENT-R781.4
+- R-2: R781.4 Trigger, Outcome, Refuses and the failure-mode reasons were checked against `reservation_tombstone.rs` and `lineage.rs`; they hold. Closed by: MEDULLA-PLACEMENT-R781.4

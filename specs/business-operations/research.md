@@ -7,3 +7,9 @@
 - Alternative refused: one served method per question. It breaks the rule that the graph answers questions and it multiplies wire methods.
 - Alternative refused: rules inside the ontology as inference rules. The recurrence, matching and reorder kinds need ordered arithmetic that the entailment engine does not provide.
 - Determinism: the caller supplies the as-of time; no rule reads a clock or a random source.
+
+## Review
+
+- Author: the medulla-split spec pass (the crate-split path and readiness edits)
+- Reviewer: independent-review-split-A
+- R-1: Each class, property, range, reused term and `kg:InventoryLotShape` constraint of the data model matches the module files. Long sentences are split. Closed by: MEDULLA-BUSINESS-OPS-R001.2

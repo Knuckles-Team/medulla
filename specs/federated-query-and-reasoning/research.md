@@ -546,9 +546,14 @@ Decisions and rejected options.
 ## Review
 
 - Author: the authoring agent of the medulla spec lane
-- Reviewer: an independent read-only review agent in a separate session
+- Reviewer: an independent read-only review agent; crate-split pass by independent-review-split-B
 - R-1: the executor line citation was stale. Closed by: MEDULLA-FEDERATED-QUERY-R754
 - R-2: the new codes and knobs were unmarked. Closed by: MEDULLA-FEDERATED-QUERY-R754
+- R-3: R077.2 line cites in `binding.rs`, `sql_catalog_acl.rs` and `embedding_binding.rs` were stale. Closed by: MEDULLA-FEDERATED-QUERY-R077.2
+- R-4: R085.3 read `now` from `txn::now_ms()`; the handler reads the injected `target.clock`. Closed by: MEDULLA-FEDERATED-QUERY-R085.3
+- R-5: R085.3 line cites for `route_process_global_domains`, `try_handle` and `read_control_lease` were stale. Closed by: MEDULLA-FEDERATED-QUERY-R085.3
+- R-6: R707.3 line cites in `router.rs` and `sparql_update.rs` were stale. Closed by: MEDULLA-FEDERATED-QUERY-R707.3
+- R-7: R722.11 said `handle_uql` takes a slice; it takes a `BoundedVec` of 16. Closed by: MEDULLA-FEDERATED-QUERY-R722.11
 
 ## Decision: the engine runs semantic index stages S1 to S5 (MEDULLA-FEDERATED-QUERY-R756, R039.2)
 

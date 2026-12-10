@@ -12,14 +12,14 @@ Governing spec: [spec.md](spec.md).
   and is not redeclared; no identity, memory, orchestration or store class is
   introduced. Bound: `MEDULLA-WORLD-VIEW-R001`.
 - `tests/test_world_view_layout.py::test_derived_placement_is_never_stored`
-  (planned) — derives the layout for a tenant catalog (asserts districts
+  (L2) — derives the layout for a tenant catalog (asserts districts
   grouped by capability and deterministic plot positions); adds one connector
   and asserts the derived placement changed while the stored facts contain
   only overrides; stores one override and asserts it supersedes the derived
   placement; removes the connector and asserts the override is reported
   stale, never applied. Bound: `MEDULLA-WORLD-VIEW-R002`.
 - `tests/test_world_view_layout.py::test_world_envelope_is_derived_overridden_and_read_only`
-  (planned) - reads the layout envelope (districts, buildings in placement
+  (L2) - reads the layout envelope (districts, buildings in placement
   order, `overridden` and `reason`, stale overrides) over the in-memory fake
   client, asserts an empty catalog gives the empty envelope and that the read
   sent no write. Bound: `MEDULLA-WORLD-VIEW-R003`.

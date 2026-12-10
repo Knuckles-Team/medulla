@@ -79,3 +79,4 @@ Each line names the row that covers a failure mode, or the reason it does not ap
 | Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
 |---|---|---|---|---|---|---|---|---|
 | `MEDULLA-SRC-AUTH-R012.9` | n/a: a fixed test journey | `MEDULLA-SRC-AUTH-R012.6` | `MEDULLA-SRC-AUTH-R012.9` | n/a: one mutation batch per sync | `MEDULLA-SRC-AUTH-R012.6` | n/a: an in-process test | `MEDULLA-SRC-AUTH-R012.6` | n/a: no production code changes |
+| `MEDULLA-SRC-AUTH-R012.10` | n/a: synthetic records built in the bench | n/a: the bench calls pure functions | n/a: one bench process | n/a: the bench writes no store | n/a: each run starts from fresh records | `MEDULLA-SRC-AUTH-R012.10` | n/a: no served entry point | n/a: no stored shape |
