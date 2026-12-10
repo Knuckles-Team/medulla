@@ -224,6 +224,7 @@ No follow-on above asserts a passed test or changes a subsystem's acceptance in 
 - **State.** `scripts/cargo_lock_duplicates.toml` is the one tracked list and only shrinks; the machines of the split crates keep their edge tables (no lifecycle is added).
 - **Environment.** The embedded database library, its version and its checksums are pinned in `scripts/duckdb-pin.toml`; the deploy profile is a Cargo profile; nothing varies by host.
 - **CI fetch (R066.5).** One composite action, `.github/actions/duckdb-prebuilt`, fetches the pinned library for `ci.yml` jobs that enable the DuckDB feature (`gates-crates`, `gates-storage`, `gates-pyo3`, `quality-advisory`) through one anchored step; its cache key hashes `scripts/duckdb-pin.toml`. Release jobs fetch inside `scripts/build_release_server.sh`. `tests/test_ci_duckdb_prebuilt.py` parses the workflows and holds the rule.
+- **Release closure (R069.5).** The unified set serves development builds only. The two release actions (`folded-wheel`, `server-binary`) first run `scripts/release_dependency_closure.py`, which empties the generated crate and its lock entry the way `cargo hakari disable` does, so a cold release compile builds only what the shipped crates declare. The lock is otherwise unchanged and `--locked` still holds; the script refuses a tree it cannot reduce exactly. Evidence and the measured regression are in [research.md](research.md), "Decision: release builds leave the unified set".
 
 ### Duplicate census (R065.3)
 
