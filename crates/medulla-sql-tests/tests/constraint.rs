@@ -344,3 +344,177 @@ fn ephemeral_store_without_an_installed_bound_commits_a_deferred_foreign_key() {
     assert_eq!(store.scan("children").unwrap().len(), 1);
     let _ = std::fs::remove_file(&path);
 }
+
+fn key_eq(
+    col: &str,
+    value: serde_json::Value,
+) -> medulla_result_types::row_predicate::RowPredicate {
+    medulla_result_types::row_predicate::RowPredicate::Cmp {
+        col: col.to_string(),
+        op: medulla_result_types::row_predicate::CmpOp::Eq,
+        value,
+    }
+}
+
+// spec: MEDULLA-ENGINE-PARITY-R011.4
+#[test]
+fn key_checks_hold_past_the_scan_bound() {
+    // The whole-table check decoded every row and refused once the table held more
+    // than the 100,000-row scan bound; the key directory probes only the keys a
+    // statement wrote, so a write into a larger table still checks its keys.
+    let path = fresh_path("key_directory_scale");
+    let store = open(&path);
+    store
+        .create_table(
+            &TableSchema::new(
+                "big",
+                vec![Column::new("id", ColumnType::BigInt, false, true)],
+            ),
+            false,
+        )
+        .unwrap();
+    let cols = vec!["id".to_string()];
+    let first: Vec<Vec<serde_json::Value>> = (0..50_000).map(|id| vec![json!(id)]).collect();
+    store.insert_rows("big", &cols, &first).unwrap();
+    let second: Vec<Vec<serde_json::Value>> = (50_000..100_001).map(|id| vec![json!(id)]).collect();
+    store.insert_rows("big", &cols, &second).unwrap();
+    store
+        .insert_rows("big", &cols, &[vec![json!(100_001)]])
+        .unwrap();
+    let duplicate = store
+        .insert_rows("big", &cols, &[vec![json!(42)]])
+        .unwrap_err();
+    assert!(duplicate.starts_with("UNIQUE_VIOLATION: "), "{duplicate}");
+    let in_batch = store
+        .insert_rows("big", &cols, &[vec![json!(200_000)], vec![json!(200_000)]])
+        .unwrap_err();
+    assert!(in_batch.starts_with("UNIQUE_VIOLATION: "), "{in_batch}");
+    let _ = std::fs::remove_file(&path);
+}
+
+// spec: MEDULLA-ENGINE-PARITY-R011.4
+#[test]
+fn key_directory_keeps_the_whole_table_answers() {
+    let path = fresh_path("key_directory_rules");
+    let store = open(&path);
+    let mut email = Column::new("email", ColumnType::Text, true, false);
+    email.unique = true;
+    let schema = TableSchema::new(
+        "accounts",
+        vec![
+            Column::new("id", ColumnType::BigInt, false, true),
+            email,
+            Column::new("org", ColumnType::BigInt, true, false),
+            Column::new("handle", ColumnType::Text, true, false),
+        ],
+    )
+    .with_constraints(vec![TableConstraint::Unique {
+        name: Some("accounts_org_handle_key".to_string()),
+        columns: vec!["org".to_string(), "handle".to_string()],
+    }]);
+    store.create_table(&schema, false).unwrap();
+    let cols: Vec<String> = ["id", "email", "org", "handle"]
+        .iter()
+        .map(|c| c.to_string())
+        .collect();
+    store
+        .insert_rows(
+            "accounts",
+            &cols,
+            &[
+                vec![json!(1), json!("a@x"), json!(1), json!("ann")],
+                vec![json!(2), json!(null), json!(1), json!(null)],
+                vec![json!(3), json!(null), json!(1), json!(null)],
+            ],
+        )
+        .unwrap();
+
+    // Each group refuses its own duplicate and names it; NULL keys stay exempt.
+    let single = store
+        .insert_rows(
+            "accounts",
+            &cols,
+            &[vec![json!(4), json!("a@x"), json!(2), json!("bob")]],
+        )
+        .unwrap_err();
+    assert!(single.starts_with("UNIQUE_VIOLATION: "), "{single}");
+    assert!(single.contains("`email`"), "{single}");
+    let composite = store
+        .insert_rows(
+            "accounts",
+            &cols,
+            &[vec![json!(4), json!("b@x"), json!(1), json!("ann")]],
+        )
+        .unwrap_err();
+    assert!(composite.contains("accounts_org_handle_key"), "{composite}");
+    store
+        .insert_rows(
+            "accounts",
+            &cols,
+            &[vec![json!(4), json!(null), json!(1), json!(null)]],
+        )
+        .unwrap();
+
+    // An UPDATE onto a held key refuses; rewriting a row with its own key passes.
+    let mut set = serde_json::Map::new();
+    set.insert("email".to_string(), json!("a@x"));
+    let mut txn = TableTxn::new();
+    txn.push(TxnOp::Update {
+        table: "accounts".to_string(),
+        set: set.clone(),
+        selector: key_eq("id", json!(2)),
+    });
+    let update = store.commit_txn(&txn).unwrap_err();
+    assert!(update.starts_with("UNIQUE_VIOLATION: "), "{update}");
+    let mut txn = TableTxn::new();
+    txn.push(TxnOp::Update {
+        table: "accounts".to_string(),
+        set,
+        selector: key_eq("id", json!(1)),
+    });
+    store.commit_txn(&txn).unwrap();
+
+    // A deleted row frees its keys, in the same transaction too.
+    let mut txn = TableTxn::new();
+    txn.push(TxnOp::Delete {
+        table: "accounts".to_string(),
+        selector: key_eq("id", json!(1)),
+    });
+    txn.push(insert(
+        "accounts",
+        &["id", "email", "org", "handle"],
+        vec![json!(5), json!("a@x"), json!(1), json!("ann")],
+    ));
+    store.commit_txn(&txn).unwrap();
+
+    // A schema change rebuilds the directory; its answers survive a reopen.
+    let mut txn = TableTxn::new();
+    txn.push(TxnOp::AddColumn {
+        table: "accounts".to_string(),
+        column: Column::new("note", ColumnType::Text, true, false),
+    });
+    store.commit_txn(&txn).unwrap();
+    drop(store);
+    let store = open(&path);
+    let after_reopen = store
+        .insert_rows(
+            "accounts",
+            &cols,
+            &[vec![json!(6), json!("a@x"), json!(3), json!("cy")]],
+        )
+        .unwrap_err();
+    assert!(after_reopen.contains("`email`"), "{after_reopen}");
+
+    // A dropped and recreated table starts with no keys held.
+    store.drop_table("accounts", false).unwrap();
+    store.create_table(&schema, false).unwrap();
+    store
+        .insert_rows(
+            "accounts",
+            &cols,
+            &[vec![json!(5), json!("a@x"), json!(1), json!("ann")]],
+        )
+        .unwrap();
+    assert_eq!(store.scan("accounts").unwrap().len(), 1);
+    let _ = std::fs::remove_file(&path);
+}
