@@ -205,6 +205,11 @@ impl IdentityStore {
         self.users.contains_key(principal_id)
     }
 
+    /// Every principal id this store owns, in key order (MEDULLA-TYPED-PACKS-R074.2).
+    pub fn principal_ids(&self) -> impl Iterator<Item = &str> {
+        self.users.keys().map(String::as_str)
+    }
+
     /// The principal a normalized username names and its stored password
     /// hash, for the boundary's verify. A known principal with no password
     /// still answers its id, so the verdict names it (and is `bad`).

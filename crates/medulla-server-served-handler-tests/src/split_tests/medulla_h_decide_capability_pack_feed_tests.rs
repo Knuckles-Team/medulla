@@ -189,10 +189,7 @@ impl Served {
                     request: ConnectorPackBindRequest {
                         context: context(&key),
                         connector: ResourceId::new(CONNECTOR).unwrap(),
-                        importer: format!(
-                            "principal:sha256:{}",
-                            hex::encode(Sha256::digest(ADMIN.as_bytes()))
-                        ),
+                        importer: ADMIN.to_string(),
                     },
                 },
             )

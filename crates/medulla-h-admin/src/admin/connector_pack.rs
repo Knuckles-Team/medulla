@@ -534,16 +534,20 @@ fn authorize_importer(
     verified: &VerifiedRequestContext,
     connector: &medulla_types::contract::ResourceId,
 ) -> Result<(), String> {
-    let principal = verified.principal_persistence_id();
+    // The binding names the importer's verified agent id (MEDULLA-TYPED-PACKS-R074.2); an
+    // unresolved binding refuses CONNECTOR_PACK_IMPORTER_UNRESOLVED here.
     let configured = store
         .connector_pack_importer(verified.tenant(), connector)?
         .or_else(|| bootstrap_importer(connector.as_str()));
     match configured {
-        Some(importer) if importer == principal => Ok(()),
-        _ => Err("IMPORTER_MISMATCH: connector is not bound to this principal".to_string()),
+        Some(importer) if importer == verified.agent_id() => Ok(()),
+        _ => Err("IMPORTER_MISMATCH: connector is not bound to this agent".to_string()),
     }
 }
 
+/// The operator's bootstrap importers for connectors with no binding:
+/// `MEDULLA_CONNECTOR_PACK_IMPORTERS=<connector>=<agent id>,*=<agent id>`. Each value is a
+/// verified agent id (MEDULLA-TYPED-PACKS-R074.2), never a principal persistence id.
 #[cfg(feature = "redb")]
 fn bootstrap_importer(connector: &str) -> Option<String> {
     let configured = std::env::var("MEDULLA_CONNECTOR_PACK_IMPORTERS").ok()?;

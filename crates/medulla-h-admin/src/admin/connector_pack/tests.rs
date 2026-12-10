@@ -492,7 +492,7 @@ pub(in crate::admin) async fn bind(served: &Served, connector: &str, principal: 
                     request: medulla_catalog_types::connector_pack::ConnectorPackBindRequest {
                         context: context(&key),
                         connector: ResourceId::new(connector).unwrap(),
-                        importer: persistence_id(principal),
+                        importer: principal.to_string(),
                     },
                 },
             )

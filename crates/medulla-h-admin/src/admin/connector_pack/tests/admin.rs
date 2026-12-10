@@ -66,10 +66,7 @@ async fn an_environment_importer_is_a_bootstrap_default_superseded_by_an_admin_b
 
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
     let _restore = RestoreEnv(std::env::var_os(ENV_VAR));
-    std::env::set_var(
-        ENV_VAR,
-        format!("{ENV_CONNECTOR}={}", super::persistence_id(ADMIN)),
-    );
+    std::env::set_var(ENV_VAR, format!("{ENV_CONNECTOR}={ADMIN}"));
 
     let served = Served::new();
     let pack = build_pack(ENV_CONNECTOR, &[tool(ENV_CONNECTOR, "a", "Tool a.")]);
@@ -376,7 +373,7 @@ async fn bind_unbind_and_retire_require_admin_connector_pack_and_the_head_surviv
                     request: medulla_catalog_types::connector_pack::ConnectorPackBindRequest {
                         context: context(&key),
                         connector: ResourceId::new(connector).unwrap(),
-                        importer: persistence_id(ADMIN),
+                        importer: ADMIN.to_string(),
                     },
                 }),
             },

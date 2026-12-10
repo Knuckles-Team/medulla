@@ -68,6 +68,9 @@ pub async fn activate_held_release(
         true,
     )?;
     let tenant = verified.tenant().to_string();
+    // The approving agent commits the staged head, so its record names that agent
+    // (MEDULLA-TYPED-PACKS-R074.2).
+    let importer = verified.agent_id().to_string();
     let proposed_digest = proposed_digest.to_string();
     let cancel = medulla_server_api::request_scope::current();
     let usage = medulla_h_admin_schema::admin::connector_pack::import::release::GraphClassUsage {
@@ -90,6 +93,7 @@ pub async fn activate_held_release(
                 &*blob.store,
                 context,
                 &held,
+                &importer,
                 &cancel,
                 &usage,
             )?;

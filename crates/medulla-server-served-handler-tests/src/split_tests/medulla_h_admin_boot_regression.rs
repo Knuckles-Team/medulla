@@ -289,10 +289,7 @@ async fn bind(state: &Arc<RwLock<ServerState>>) {
                     request: medulla_catalog_types::connector_pack::ConnectorPackBindRequest {
                         context: context(&key),
                         connector: ResourceId::new(CONNECTOR).unwrap(),
-                        importer: format!(
-                            "principal:sha256:{}",
-                            hex::encode(Sha256::digest(ADMIN.as_bytes()))
-                        ),
+                        importer: ADMIN.to_string(),
                     },
                 }),
             },

@@ -40,6 +40,7 @@ mod conformance;
 mod declaration;
 #[cfg(feature = "rdf")]
 pub mod descriptor;
+pub mod importer_migration;
 pub(crate) mod outbox;
 mod pins;
 pub mod projection;
@@ -106,9 +107,39 @@ pub struct ConnectorPackMemberRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ConnectorPackBindingRow {
-    pub importer: String,
+    pub importer: ConnectorPackImporter,
     pub bound_by: String,
     pub bound_at_ms: u64,
+}
+
+/// The principal a connector's importer binding names (MEDULLA-TYPED-PACKS-R074.2).
+///
+/// A binding names the importer's verified agent id, never a principal persistence id. A
+/// binding the importer migration could not match to any principal is `Unresolved`: its
+/// connector refuses `CONNECTOR_PACK_IMPORTER_UNRESOLVED` until an administrator rebinds it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ConnectorPackImporter {
+    /// The bound importer's verified agent id.
+    Agent(String),
+    /// A binding no principal matched; it authorizes no importer.
+    Unresolved,
+}
+
+impl ConnectorPackImporter {
+    /// The bound agent id, or the typed refusal of an unresolved binding.
+    pub(crate) fn agent_id(&self, connector: &ResourceId) -> Result<&str, String> {
+        match self {
+            Self::Agent(agent_id) => Ok(agent_id),
+            Self::Unresolved => Err(format!(
+                "{}: connector '{}' has an importer binding no principal resolves; an \
+                 administrator must rebind it",
+                medulla_catalog_types::connector_pack::PackWriteErrorCode::ConnectorPackImporterUnresolved
+                    .as_str(),
+                connector.as_str()
+            )),
+        }
+    }
 }
 
 /// Liveness link committed with one component revision. Its key carries
@@ -486,15 +517,17 @@ impl AgentLibraryStore {
         self.connector_pack_status_with(tenant_id, connector, undecodable::UndecodableRows::Refuse)
     }
 
+    /// The agent id bound to import `connector`'s packs, `None` when it has no binding. An
+    /// unresolved binding refuses `CONNECTOR_PACK_IMPORTER_UNRESOLVED` (MEDULLA-TYPED-PACKS-R074.2).
     pub fn connector_pack_importer(
         &self,
         tenant_id: &str,
         connector: &ResourceId,
     ) -> Result<Option<String>, String> {
         medulla_agent_types::agent_library::validate_key(tenant_id, connector.as_str())?;
-        Ok(self
-            .connector_pack_binding(tenant_id, connector)?
-            .map(|row| row.importer))
+        self.connector_pack_binding(tenant_id, connector)?
+            .map(|row| row.importer.agent_id(connector).map(str::to_string))
+            .transpose()
     }
 
     /// Resolve an exact mapping reference against the current pack head.
@@ -674,7 +707,11 @@ fn status_from_rows(
         members,
         last_receipt: head.map(|row| row.receipt),
         warnings,
-        importer: binding.map(|row| row.importer),
+        // An unresolved binding names no importer; import and projection refuse it.
+        importer: binding.and_then(|row| match row.importer {
+            ConnectorPackImporter::Agent(agent_id) => Some(agent_id),
+            ConnectorPackImporter::Unresolved => None,
+        }),
         projection,
     })
 }
@@ -877,6 +914,98 @@ pub mod tests {
                 .unwrap(),
             Some("not a pack id!".to_string()),
             "an id that cannot name a pack is absent"
+        );
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R074.2
+    #[test]
+    fn the_importer_migration_rewrites_matched_bindings_and_marks_the_rest_unresolved() {
+        use crate::agent_fixtures::{mutation_context, open_agent_store};
+        use medulla_server_api::mutation_batch::identity_metadata::principal_persistence_id;
+
+        let (_dir, store) = open_agent_store();
+        let known = ResourceId::new("known").unwrap();
+        let orphan = ResourceId::new("orphan").unwrap();
+        let plant = |connector: &ResourceId, importer: &str, nonce: u8| {
+            let context = mutation_context(
+                &store,
+                "tenant-a",
+                &format!("plant:{}", connector.as_str()),
+                nonce,
+                0,
+                "connector-pack:bind",
+            );
+            importer_migration::plant_earlier_binding(&store, &context, connector, importer);
+        };
+        plant(&known, &principal_persistence_id("agent:pack-importer"), 1);
+        plant(&orphan, &principal_persistence_id("agent:long-gone"), 2);
+
+        // Under hard cutover no reader accepts the earlier shape before the migration.
+        assert!(store.connector_pack_importer("tenant-a", &known).is_err());
+
+        let mut nonce = 10_u8;
+        let mut context_for = |binding: &importer_migration::EarlierBinding| {
+            nonce += 1;
+            Ok(mutation_context(
+                &store,
+                &binding.tenant_id,
+                &format!("migrate:{}", binding.connector.as_str()),
+                nonce,
+                0,
+                "connector-pack:bind",
+            ))
+        };
+        let principals = ["user-1", "agent:pack-importer"];
+        let report = store
+            .migrate_connector_pack_importers(principals, &mut context_for)
+            .unwrap();
+        assert_eq!(
+            report,
+            importer_migration::ImporterMigrationReport {
+                rewritten: 1,
+                unresolved: 1
+            }
+        );
+
+        // A matched binding names the principal's agent id.
+        assert_eq!(
+            store
+                .connector_pack_importer("tenant-a", &known)
+                .unwrap()
+                .as_deref(),
+            Some("agent:pack-importer")
+        );
+        // An unmatched binding refuses with its typed code, and status names no importer.
+        let refused = store
+            .connector_pack_importer("tenant-a", &orphan)
+            .unwrap_err();
+        assert!(
+            refused.starts_with("CONNECTOR_PACK_IMPORTER_UNRESOLVED:"),
+            "{refused}"
+        );
+        assert_eq!(
+            store
+                .connector_pack_status("tenant-a", &orphan)
+                .unwrap()
+                .importer,
+            None
+        );
+
+        // A second run finds no binding of the earlier shape and changes nothing.
+        assert!(store.earlier_connector_pack_bindings().unwrap().is_empty());
+        let again = store
+            .migrate_connector_pack_importers(principals, &mut context_for)
+            .unwrap();
+        assert_eq!(
+            again,
+            importer_migration::ImporterMigrationReport::default()
+        );
+        assert_eq!(
+            store
+                .connector_pack_importer("tenant-a", &known)
+                .unwrap()
+                .as_deref(),
+            Some("agent:pack-importer")
         );
     }
 

@@ -85,6 +85,7 @@ pub mod worker {
     use medulla_server_api::state::ServerState;
     use medulla_transaction::OutboxWrite;
 
+    pub(crate) mod importer_migration;
     pub(crate) mod native;
 
     /// The label a failed blocking store task names.
@@ -116,6 +117,15 @@ pub mod worker {
     type ConnectorClaims = (Option<String>, Vec<(usize, Option<PackImportRecord>)>);
 
     pub(super) async fn run(state: Arc<RwLock<ServerState>>) {
+        // MEDULLA-TYPED-PACKS-R074.2: stored importer bindings name agent ids before the first
+        // sweep reads one. A failed rewrite leaves the earlier rows, which every reader refuses.
+        if let Err(error) = importer_migration::run(&state).await {
+            tracing::warn!(
+                code = "CONNECTOR_PACK_IMPORTER_MIGRATION_FAILED",
+                %error,
+                "connector pack importer migration failed; earlier bindings stay refused"
+            );
+        }
         let subscribed = AtomicBool::new(false);
         let mut turns = 0_u64;
         loop {
@@ -454,6 +464,9 @@ pub mod worker {
         if head.visible_record_id.as_deref() == Some(head.record_id.as_str()) {
             return Ok(false);
         }
+        // An unresolved importer binding projects nothing until it is rebound
+        // (MEDULLA-TYPED-PACKS-R074.2).
+        store.connector_pack_importer(tenant, connector)?;
         let plan = store.prepare_connector_pack_projection(tenant, connector)?;
         let (anonymous, verified, context) =
             write_context(state, store, tenant, &plan, None).await?;
