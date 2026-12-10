@@ -300,7 +300,7 @@ async fn enrich(
     // The chunk scan: one `proposed` claim per passing detector, written with the chunks
     // (MEDULLA-TYPED-PACKS-R803.7). The detector set is validated before the first chunk.
     let claims = {
-        use medulla_core::sensitive_scan::{scan_chunks, NoResources};
+        use medulla_core_lifecycle::sensitive_scan::{scan_chunks, NoResources};
         use medulla_h_jobs_executor_quality::jobs::sensitive_claims::{
             claim_methods, load_detectors,
         };

@@ -132,7 +132,7 @@ pub(super) fn facts_of(core: &GraphCore, tenant: &str, defect_id: &str) -> Triag
                     suspect
                 });
             FrameFact {
-                digest: medulla_core::lifecycle::defect::signature_digest(line),
+                digest: medulla_core_lifecycle::lifecycle::defect::signature_digest(line),
                 suspect,
             }
         })

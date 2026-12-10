@@ -1,11 +1,11 @@
 //! ArchiMate Open Exchange reader, mapping and writer (MEDULLA-CQ-ORCH-R705.3,
 //! R705.4, R705.5).
 
-use medulla_core::architecture_exchange::graph::{exchange_mutations, ExchangeMutation};
-use medulla_core::architecture_exchange::read::parse_exchange;
-use medulla_core::architecture_exchange::write::write_exchange;
-use medulla_core::architecture_exchange::{ArchimateTypeMap, ExchangeView, ExportScope};
-use medulla_core::process_exchange::xml_tree::XmlLimits;
+use medulla_core_exchange::architecture_exchange::graph::{exchange_mutations, ExchangeMutation};
+use medulla_core_exchange::architecture_exchange::read::parse_exchange;
+use medulla_core_exchange::architecture_exchange::write::write_exchange;
+use medulla_core_exchange::architecture_exchange::{ArchimateTypeMap, ExchangeView, ExportScope};
+use medulla_core_exchange::process_exchange::xml_tree::XmlLimits;
 use medulla_graph_core::graph::GraphCore;
 use medulla_types::archimate_exchange::ArchimateExchangeError;
 use serde_json::json;

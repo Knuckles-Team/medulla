@@ -18,6 +18,7 @@ medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-h-graph-gateway = { path = "../medulla-h-graph-gateway" }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-core = { path = "../medulla-core" }
+medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-friction = { path = "../medulla-decision-friction" }

@@ -42,7 +42,7 @@ crates/medulla-h-mining/src/mining/architecture.rs                              
 crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/process_compile.rs                                     new
 crates/medulla-core/src/{architecture_view,process_compile,process_import}.rs               new
 crates/medulla-types/src/process_import.rs                                                  new (canonical workflow records)
-crates/medulla-core/tests/fixtures/process_equivalence/                                     new (BPMN, AML, golden canonical)
+crates/medulla-core-exchange/tests/fixtures/process_equivalence/                                     new (BPMN, AML, golden canonical)
 tests/orchestration/, tests/competency/                                                     new served tests
 ```
 
@@ -97,7 +97,7 @@ Six probe questions are answered by existing engine paths (`NlQuery`, `Decide`, 
 
 ### Architecture views
 
-Data flow: `Method::ArchitectureView` → `crates/medulla-h-mining/src/mining.rs::try_handle` → `handle_architecture_view` (new) → `derive_architecture_view` (new, `crates/medulla-core/src/architecture_view.rs`) → `ArchitectureView` with containers, edges and support paths. `medulla-h-mining` depends on `medulla-core` for the derivation (a downward dependency; the layering holds). The view has its own read method; `handle_impact` serves risk propagation and is not the call site. Failure behaviour: a scope with no supporting source returns a typed refusal; a diagram element with no matching package stays a container with empty support. Decision: derive on read from the graph; a stored diagram per repository goes stale at the next ingest. The revision a caller pins is `repository_revision` over the repository's nodes in the same projected view (domain `eg/repository-snapshot/v1`), so the digest and the view come from one snapshot of the facts the engine holds. Row R010.
+Data flow: `Method::ArchitectureView` → `crates/medulla-h-mining/src/mining.rs::try_handle` → `handle_architecture_view` (new) → `derive_architecture_view` (new, `crates/medulla-core-lifecycle/src/architecture_view.rs`) → `ArchitectureView` with containers, edges and support paths. `medulla-h-mining` depends on `medulla-core` for the derivation (a downward dependency; the layering holds). The view has its own read method; `handle_impact` serves risk propagation and is not the call site. Failure behaviour: a scope with no supporting source returns a typed refusal; a diagram element with no matching package stays a container with empty support. Decision: derive on read from the graph; a stored diagram per repository goes stale at the next ingest. The revision a caller pins is `repository_revision` over the repository's nodes in the same projected view (domain `eg/repository-snapshot/v1`), so the digest and the view come from one snapshot of the facts the engine holds. Row R010.
 
 ### Job and plan questions
 
@@ -128,7 +128,7 @@ flowchart LR
 
 ### Process documents and engine sync
 
-Data flow, import: `Method::ProcessDocumentImport` → `handle_process_document_import` (`crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/process_compile.rs`) → `parse_bpmn` or `parse_dmn` → `bpmn_mutations` or `dmn_mutations` → one `MutationBatch`. Export: `Method::ProcessDocumentExport` → `write_bpmn`, `workflow_to_bpmn` or `write_dmn`. The readers live in `crates/medulla-core/src/process_exchange/`. They refuse document type declarations and external entities. They keep every unknown element as `:bpmnPreservedXml`, so the writer emits it again. The classes come from `bpmn-v1.ttl` and `dmn-v1.ttl` (`MEDULLA-ORCH-VOCAB-R014`); each rolls up to a core process or decision term. EPC enters as the canonical form of R701; its file format stays with its connector.
+Data flow, import: `Method::ProcessDocumentImport` → `handle_process_document_import` (`crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/process_compile.rs`) → `parse_bpmn` or `parse_dmn` → `bpmn_mutations` or `dmn_mutations` → one `MutationBatch`. Export: `Method::ProcessDocumentExport` → `write_bpmn`, `workflow_to_bpmn` or `write_dmn`. The readers live in `crates/medulla-core-exchange/src/process_exchange/`. They refuse document type declarations and external entities. They keep every unknown element as `:bpmnPreservedXml`, so the writer emits it again. The classes come from `bpmn-v1.ttl` and `dmn-v1.ttl` (`MEDULLA-ORCH-VOCAB-R014`); each rolls up to a core process or decision term. EPC enters as the canonical form of R701; its file format stays with its connector.
 
 Sync: the graph is the system of record. Each process source is a federated secondary declared by one `vg:SourceAuthority` row: the process engine, also the execution location (R703.1), and the ARIS repository (R701.10). Records compare on the canonical digest, so a process changed in either format is detected the same way (R703.2). `ProcessSyncAdapter` lives in `crates/medulla-virtual-graph/src/process_sync.rs` beside `ArchitectureSyncAdapter`, because the `SyncAdapter` trait is in `medulla-virtual-graph`, which depends on `medulla-core`. An inbound EPC record enters the graph as BPMN classes (`workflow_to_bpmn` then `bpmn_mutations`), so the graph holds one process vocabulary. `ProcessModelSync` runs the two-way mechanism of `MEDULLA-SRC-AUTH-R012` with `ProcessSyncAdapter`. The connector's pack source serves the definition documents at sync time through the foreign read path. `ProcessModelDeploy` exports a model and queues one governed write-back proposal; arbora approves it and the connector sink deploys the released change set. Rows R702 and R703.
 
@@ -138,7 +138,7 @@ Process compilation has four stages: Parse, Lower, Allocate and Emit. Each stage
 
 Pre-untangled design for these rows, one line per answer.
 
-- Owner. `crates/medulla-core/src/process_import.rs` owns the stages; `crates/medulla-types/src/process_import.rs` owns the forms. A source owns only its Parse and its format mapping.
+- Owner. `crates/medulla-core-exchange/src/process_import.rs` owns the stages; `crates/medulla-types/src/process_import.rs` owns the forms. A source owns only its Parse and its format mapping.
 - Cohesion. Allocate and Emit change together with R701.2 rules 3 to 5, so they sit beside `canonicalize`. Parse stays with each source.
 - Dependency direction. Emit depends on Allocate, Allocate on Lower, Lower on the ontology view. No stage imports a source type.
 - Interface depth. Three public stage functions and four forms. Kahn ordering, key sorting and hashing stay private.

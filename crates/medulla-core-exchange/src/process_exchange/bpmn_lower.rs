@@ -17,7 +17,7 @@ use super::{BpmnDocument, BpmnNode};
 const KG: &str = medulla_types::ontology_iri!("core#");
 
 /// The BPMN class vocabulary (MEDULLA-ORCH-VOCAB-R014.2, R014.9).
-const BPMN_VOCABULARY: &str = include_str!("../../ontology/bpmn-v1.ttl");
+const BPMN_VOCABULARY: &str = include_str!("../../../medulla-core/ontology/bpmn-v1.ttl");
 
 /// The BPMN element local name of a `:Bpmn<Name>` class (`:BpmnUserTask`
 /// is `userTask`).

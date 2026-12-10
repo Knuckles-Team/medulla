@@ -1,7 +1,7 @@
 //! MEDULLA-TYPED-PACKS-R650.1: object-model declarations round-trip and refuse
 //! a zero `max_card` and unknown fields.
 
-use medulla_core::ontology::object_model::{InterfaceDecl, LinkType, ValueType};
+use medulla_core_lifecycle::ontology::object_model::{InterfaceDecl, LinkType, ValueType};
 
 // spec: MEDULLA-TYPED-PACKS-R650.1
 #[test]
@@ -62,7 +62,7 @@ fn declarations_round_trip_and_reject_zero_max_card() {
     assert!(unknown.is_err(), "unknown fields must be refused");
 }
 
-fn model() -> medulla_core::ontology::object_model::ObjectModel {
+fn model() -> medulla_core_lifecycle::ontology::object_model::ObjectModel {
     serde_json::from_value(serde_json::json!({
         "value_types": [
             {"name": "Sku", "base": "http://www.w3.org/2001/XMLSchema#string",
@@ -88,7 +88,9 @@ fn model() -> medulla_core::ontology::object_model::ObjectModel {
 // spec: MEDULLA-TYPED-PACKS-R650.2
 #[test]
 fn compile_is_deterministic_and_maps_each_constraint() {
-    use medulla_core::ontology::object_model::{compile_shapes, interface_gaps, ShapeTerm};
+    use medulla_core_lifecycle::ontology::object_model::{
+        compile_shapes, interface_gaps, ShapeTerm,
+    };
 
     let model = model();
     let first = compile_shapes(&model);

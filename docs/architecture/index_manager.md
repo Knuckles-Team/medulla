@@ -12,7 +12,7 @@ The engine's secondary indexes grew ad-hoc, each bolted onto `GraphCore`:
 | Lazy LABEL index (`label → ids`) | `CONCEPT:MEDULLA-KG.compute.consult-lazy` | `medulla-core/src/graph.rs` (`label_index` cell) | equality lookup |
 | Bounded PROPERTY equality index (`key → value → ids`) | `CONCEPT:MEDULLA-KG.query.concept-12` | `medulla-core/src/graph.rs` (`property_index` cell) | equality lookup |
 | aho-corasick ontology term index | `CONCEPT:MEDULLA-ORCH.routing.lexical-capability-escalation` | `medulla-core/src/graph.rs` (`ontology_index` cell) | lexical scan |
-| Vector index (HNSW / medulla-ann IVF-PQ) | `CONCEPT:MEDULLA-KG.sharding.semantic-embedding-store-backed` | `medulla-core/src/compute/semantic.rs` (`SemanticStore`) | kNN |
+| Vector index (HNSW / medulla-ann IVF-PQ) | `CONCEPT:MEDULLA-KG.sharding.semantic-embedding-store-backed` | `medulla-core-lifecycle/src/compute/semantic.rs` (`SemanticStore`) | kNN |
 
 All are lazy + `version()`/`mark_dirty`-invalidated, but there was **no single
 registry**: medulla-query's pushdown and medulla-plan's Filter leg each had to know the

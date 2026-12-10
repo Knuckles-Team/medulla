@@ -10,7 +10,7 @@
 
 use std::time::{Duration, Instant};
 
-use medulla_core::lifecycle::defect::DefectBook;
+use medulla_core_lifecycle::lifecycle::defect::DefectBook;
 use medulla_source_types::lifecycle::{DefectIntake, Symptom};
 
 const SYMPTOMS: usize = 100_000;

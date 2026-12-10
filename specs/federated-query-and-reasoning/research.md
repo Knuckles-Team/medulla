@@ -154,7 +154,7 @@ no projection to see its counts. The `uql.group.max_groups` knob reaches the exe
 - Decision: corpus evidence is built in `dispatch` from the mode's own counts; the handler only names the row-level projection (`caller-row-projection`), because the handler owns the projected core.
 ## Chunk-encoding steps are pure functions with registry knobs (R039.2.2 to R039.2.4)
 Decision: window splitting, per-window encoder calls and `mean_chunks` aggregation are pure functions in
-`crates/medulla-core/src/compute/chunk_windows.rs`. Window size and overlap are registry knobs
+`crates/medulla-core-lifecycle/src/compute/chunk_windows.rs`. Window size and overlap are registry knobs
 (`retrieval.encode_window_tokens`, `retrieval.encode_window_overlap`), never environment variables or
 scheduler fields; the semantic index worker reads them and passes them in. Chunk refusal codes are
 `ServerErrorCode` variants so they join the one published refusal registry, routed to `SemanticIndex`.

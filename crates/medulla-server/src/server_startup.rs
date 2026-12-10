@@ -365,9 +365,10 @@ pub fn flush_durable_state(
 /// held for the whole process lifetime by the caller.
 pub fn acquire_persist_lock(
     persist_dir: Option<&str>,
-) -> Option<medulla_core::persist_lock::PersistDirLock> {
+) -> Option<medulla_core_lifecycle::persist_lock::PersistDirLock> {
     let dir = persist_dir?;
-    let lock = medulla_core::persist_lock::acquire(dir).unwrap_or_else(|e| exit_with(e, 1));
+    let lock =
+        medulla_core_lifecycle::persist_lock::acquire(dir).unwrap_or_else(|e| exit_with(e, 1));
     info!("Acquired the configured single-writer persistence lock");
     migrate_stores_on_open(dir, &lock);
     Some(lock)
@@ -377,7 +378,7 @@ pub fn acquire_persist_lock(
 /// lock just taken (MEDULLA-DURABLE-KERNEL-R070.1). With the switch off, nothing is
 /// migrated and `open_persistence` refuses such a store and names the command.
 #[cfg(feature = "redb")]
-fn migrate_stores_on_open(dir: &str, lock: &medulla_core::persist_lock::PersistDirLock) {
+fn migrate_stores_on_open(dir: &str, lock: &medulla_core_lifecycle::persist_lock::PersistDirLock) {
     use medulla_persistence_ops::store_upgrade as upgrade;
 
     let step = medulla_observe::startup().step("store_migration", "");
@@ -406,7 +407,11 @@ fn migrate_stores_on_open(dir: &str, lock: &medulla_core::persist_lock::PersistD
 }
 
 #[cfg(not(feature = "redb"))]
-fn migrate_stores_on_open(_dir: &str, _lock: &medulla_core::persist_lock::PersistDirLock) {}
+fn migrate_stores_on_open(
+    _dir: &str,
+    _lock: &medulla_core_lifecycle::persist_lock::PersistDirLock,
+) {
+}
 
 /// A positive `variable` override, bounded by `bound`. Absent, unparsable and
 /// zero values yield `None`.

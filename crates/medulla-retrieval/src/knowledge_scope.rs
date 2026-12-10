@@ -138,7 +138,8 @@ impl ResolvedScope {
         let containers = (!scope.container_refs.is_empty()).then(|| {
             let mut expanded = std::collections::BTreeSet::new();
             for reference in &scope.container_refs {
-                match medulla_core::source_hierarchy::subtree(core, reference, usize::MAX) {
+                match medulla_core_lifecycle::source_hierarchy::subtree(core, reference, usize::MAX)
+                {
                     Ok(entries) => expanded.extend(entries.into_iter().map(|e| e.node_id)),
                     Err(_) => {
                         expanded.insert(reference.clone());

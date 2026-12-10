@@ -398,6 +398,8 @@ name = "graph-core"
 units = [
   "medulla-core",
   "medulla-core-vocabulary",
+  "medulla-core-lifecycle",
+  "medulla-core-exchange",
   "medulla-graph-core",
   "medulla-graph-neighborhood",
   "medulla-isolation",

@@ -4,7 +4,7 @@
 //! `FileDefect`, the failed-gate path of `RecordGateVerdict` and the `IngestApi::file_defect`
 //! seam all file through one function.
 
-use medulla_core::lifecycle::defect::{DefectBook, FileOutcome};
+use medulla_core_lifecycle::lifecycle::defect::{DefectBook, FileOutcome};
 use medulla_source_types::lifecycle::{DefectFileOutcome, DefectWrite, FileDefectRequest, Symptom};
 
 /// File `request` against `existing`, the defects stored for `request.repo`. Returns the

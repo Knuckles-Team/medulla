@@ -2783,3 +2783,51 @@ def test_rdf_geosparql_split_is_within_budget() -> None:
     assert "pub mod geosparql;" not in (origin / "src" / "lib.rs").read_text()
     assert '"crates/medulla-rdf-geosparql"' in (REPO / "Cargo.toml").read_text()
     assert '"medulla-rdf-geosparql",' in (REPO / "pyproject.toml").read_text()
+
+
+# spec: MEDULLA-CONTRACT-R077.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_core_lifecycle_and_exchange_split_is_within_budget() -> None:
+    """medulla-core split into medulla-core-lifecycle (lifecycle, ontology, dashboard,
+    sensitive scan, chunk windows, source hierarchy, architecture view, persist lock,
+    obligation machine) and medulla-core-exchange (BPMN/DMN, process import and compile,
+    ArchiMate exchange). Every crate is within budget, neither child depends on the
+    origin, and the old paths are gone."""
+    origin = REPO / "crates" / "medulla-core"
+    children = {
+        "medulla-core-lifecycle": [
+            "lifecycle",
+            "ontology",
+            "dashboard",
+            "sensitive_scan",
+            "compute",
+            "source_hierarchy",
+            "architecture_view",
+            "persist_lock",
+            "obligation_machine",
+        ],
+        "medulla-core-exchange": [
+            "process_exchange",
+            "process_import",
+            "process_compile",
+            "architecture_exchange",
+        ],
+    }
+    for crate in ["medulla-core", *children]:
+        lines = _rust_lines(crate)
+        assert 0 < lines <= 14_500, f"{crate} holds {lines} lines"
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    for crate, modules in children.items():
+        new = REPO / "crates" / crate
+        manifest = tomllib.loads((new / "Cargo.toml").read_text())
+        assert "medulla-core" not in manifest["dependencies"], "no edge lower to upper"
+        for source in new.rglob("*.rs"):
+            assert "medulla_core::" not in source.read_text(), source
+        new_lib = (new / "src" / "lib.rs").read_text()
+        for module in modules:
+            assert f"pub mod {module};" in new_lib, module
+            assert f"pub mod {module};" not in origin_lib, module
+            assert not (origin / "src" / f"{module}.rs").exists(), module
+            assert not (origin / "src" / module).exists(), module
+        assert f'"crates/{crate}"' in (REPO / "Cargo.toml").read_text()
+        assert f'"{crate}",' in (REPO / "pyproject.toml").read_text()

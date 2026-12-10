@@ -17,6 +17,7 @@ async-trait = "0.1"
 hex = "0.4"
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-core = { path = "../medulla-core" }
+medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 medulla-epistemic = { path = "../medulla-epistemic", optional = true }
 medulla-geo = { path = "../medulla-geo", optional = true }
 medulla-index-types = { path = "../medulla-index-types" }

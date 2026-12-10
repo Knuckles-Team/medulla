@@ -17,4 +17,4 @@ A process source hands the engine either a document it reads natively (BPMN 2.0,
 
 ## Test vectors
 
-The invoice approval fixture in `crates/medulla-core/tests/fixtures/process_equivalence/` (`invoice-approval.bpmn`, `invoice-approval.aml`, golden `invoice-approval.canonical.json`) is shared with the `aris-mcp` test fixtures; both sides test against the same golden digest.
+The invoice approval fixture in `crates/medulla-core-exchange/tests/fixtures/process_equivalence/` (`invoice-approval.bpmn`, `invoice-approval.aml`, golden `invoice-approval.canonical.json`) is shared with the `aris-mcp` test fixtures; both sides test against the same golden digest.

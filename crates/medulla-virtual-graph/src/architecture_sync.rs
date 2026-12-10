@@ -7,11 +7,11 @@
 //! identifier; the digest covers type, name, properties and relationships, so
 //! two records that differ only in layout or folder compare equal. Inbound
 //! changes write the same node properties as the exchange mapping
-//! (`medulla_core::architecture_exchange::graph::exchange_mutations`).
+//! (`medulla_core_exchange::architecture_exchange::graph::exchange_mutations`).
 
 use std::collections::BTreeMap;
 
-use medulla_core::architecture_exchange::graph::node_id;
+use medulla_core_exchange::architecture_exchange::graph::node_id;
 use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Map, Value};
 

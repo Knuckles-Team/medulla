@@ -298,7 +298,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T282 [US7] MEDULLA-TYPED-PACKS-R802.7 Trust flags on assets
 - [x] T283 [US7] MEDULLA-TYPED-PACKS-R802.8 Critical data elements
 - [ ] T284 [US7] MEDULLA-TYPED-PACKS-R803.1 BUILD: add `ChecksumAlgorithm`, `DetectorRule`, `SensitiveDetector.rule`, `Detection.sample_size`/`scanned_at_ms`, `InvalidDetector`, `SensitiveDetector::validate`, `DEFAULT_THRESHOLD` and `builtin_detectors()` to `crates/medulla-query-types/src/sensitive_detect.rs`; test `detector_rules_round_trip_and_validate`
-- [x] T285 [US7] MEDULLA-TYPED-PACKS-R803.2 Add `crates/medulla-core/src/sensitive_scan.rs` (`ScanLimits`, `DetectorResources`, `NoResources`, `ScanError`, `scan_values`, `passing`), the `regex` dependency and the `DETECTOR_RESOURCE_MISSING` / `SCAN_LIMITS_INVALID` codes; test `scan_values_counts_hits_without_values`
+- [x] T285 [US7] MEDULLA-TYPED-PACKS-R803.2 Add `crates/medulla-core-lifecycle/src/sensitive_scan.rs` (`ScanLimits`, `DetectorResources`, `NoResources`, `ScanError`, `scan_values`, `passing`), the `regex` dependency and the `DETECTOR_RESOURCE_MISSING` / `SCAN_LIMITS_INVALID` codes; test `scan_values_counts_hits_without_values`
 - [ ] T286 [US7] MEDULLA-TYPED-PACKS-R803.3 Job wiring
 - [x] T287 [US7] MEDULLA-TYPED-PACKS-R803.4 Refusals
 - [x] T288 [US7] MEDULLA-TYPED-PACKS-R803.5 Evidence

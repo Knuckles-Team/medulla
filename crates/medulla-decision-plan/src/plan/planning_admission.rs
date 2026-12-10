@@ -4,7 +4,7 @@
 //! The comparison is a set difference. The plan names, per feature, the
 //! container it lives in and the file it attaches to; the view lists the
 //! containers and the source paths that support each. The view is derived by
-//! `medulla_core::architecture_view::derive_architecture_view`; this module
+//! `medulla_core_lifecycle::architecture_view::derive_architecture_view`; this module
 //! derives nothing and writes nothing.
 
 use medulla_catalog_source_types::architecture_view::ArchitectureView;

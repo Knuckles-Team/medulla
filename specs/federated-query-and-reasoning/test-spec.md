@@ -781,11 +781,11 @@ Each test below is planned: its path is the post-split location and its name is 
 | `MEDULLA-FEDERATED-QUERY-R081.9.7.6` | `tests/retrieval_round_served.rs::section_traversal_returns_spans_with_paths` | L3 |
 | `MEDULLA-FEDERATED-QUERY-R039.2` | `tests/retrieval/test_chunk_encoding_served.py::test_chunked_document_one_vector` | L4 |
 | `MEDULLA-FEDERATED-QUERY-R039.2.1` | `crates/medulla-index-types/src/embedding.rs::tests::document_encoding_policy_round_trips_and_refuses_invalid` | L1 |
-| `MEDULLA-FEDERATED-QUERY-R039.2.2` | `crates/medulla-core/src/compute/chunk_windows.rs::tests::golden_boundaries` | L1 |
+| `MEDULLA-FEDERATED-QUERY-R039.2.2` | `crates/medulla-core-lifecycle/src/compute/chunk_windows.rs::tests::golden_boundaries` | L1 |
 | `MEDULLA-FEDERATED-QUERY-R039.2.2` | `tests/retrieval/test_chunk_encoding_served.py::test_chunked_document_one_vector` | L4 |
-| `MEDULLA-FEDERATED-QUERY-R039.2.3` | `crates/medulla-core/src/compute/chunk_windows.rs::tests::one_call_per_chunk_no_shared_state` | L2 |
+| `MEDULLA-FEDERATED-QUERY-R039.2.3` | `crates/medulla-core-lifecycle/src/compute/chunk_windows.rs::tests::one_call_per_chunk_no_shared_state` | L2 |
 | `MEDULLA-FEDERATED-QUERY-R039.2.3` | `tests/retrieval/test_chunk_encoding_served.py::test_chunked_document_one_vector` | L4 |
-| `MEDULLA-FEDERATED-QUERY-R039.2.4` | `crates/medulla-core/src/compute/chunk_windows.rs::tests::mean_matches_numeric_oracle` | L1 |
+| `MEDULLA-FEDERATED-QUERY-R039.2.4` | `crates/medulla-core-lifecycle/src/compute/chunk_windows.rs::tests::mean_matches_numeric_oracle` | L1 |
 | `MEDULLA-FEDERATED-QUERY-R039.2.4` | `tests/retrieval/test_chunk_encoding_served.py::test_chunked_document_one_vector` | L4 |
 | `MEDULLA-FEDERATED-QUERY-R039.2.5` | `tests/retrieval/test_chunk_encoding_served.py::test_ingest_and_query_share_policy_generation` | L4 |
 | `MEDULLA-FEDERATED-QUERY-R039.2.6` | `tests/retrieval/test_chunk_encoding_served.py::test_failed_chunk_keeps_prior_generation` | L4 |

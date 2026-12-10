@@ -1,10 +1,10 @@
 //! The changeset node of an accept (MEDULLA-SDLC-R001.3).
 
-use medulla_core::lifecycle::accept::{
+use medulla_core_lifecycle::lifecycle::accept::{
     accept_changeset_edges, graph_endpoint, UnresolvedReference,
 };
-use medulla_core::lifecycle::derive::CodeGraphView;
-use medulla_core::lifecycle::store::LifecycleStore;
+use medulla_core_lifecycle::lifecycle::derive::CodeGraphView;
+use medulla_core_lifecycle::lifecycle::store::LifecycleStore;
 use medulla_source_types::lifecycle::{
     plan_changeset_node, LifecycleEdgeKind, LifecycleKind, StoredChangesetNode,
 };

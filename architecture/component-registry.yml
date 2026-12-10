@@ -1882,6 +1882,8 @@ components:
     owned_crates:
       - "medulla-core"
       - "medulla-core-vocabulary"
+      - "medulla-core-lifecycle"
+      - "medulla-core-exchange"
       - "medulla-graph-neighborhood"
     owned_source_roots:
       - "crates/medulla-graph-core/src/bloom.rs"
@@ -1893,7 +1895,7 @@ components:
       - "crates/medulla-core/src/broker"
       - "crates/medulla-core/src/broker.rs"
       - "crates/medulla-graph-core/src/cold_tier.rs"
-      - "crates/medulla-core/src/compute"
+      - "crates/medulla-core-lifecycle/src/compute"
       - "crates/medulla-graph-core/src/contract.rs"
       - "crates/medulla-core/src/decay.rs"
       - "crates/medulla-query-cache/src/dep_scope.rs"
@@ -1907,7 +1909,7 @@ components:
       - "crates/medulla-graph-core/src/jsonpath.rs"
       - "crates/medulla-graph-core/src/path_persist.rs"
       - "crates/medulla-graph-core/src/per_actor_cache.rs"
-      - "crates/medulla-core/src/persist_lock.rs"
+      - "crates/medulla-core-lifecycle/src/persist_lock.rs"
       - "crates/medulla-query-cache/src/projection_catalog.rs"
       - "crates/medulla-isolation/src/rbac.rs"
       - "crates/medulla-core/src/rbac_persist"
@@ -1960,7 +1962,7 @@ components:
         - "crates/medulla-isolation/src/rbac_persist.rs (7)"
         - "crates/medulla-ann-codes/src/semantic_index_service.rs (4)"
         - "crates/medulla-graph-core/src/path_persist.rs (4)"
-        - "crates/medulla-core/src/persist_lock.rs (4)"
+        - "crates/medulla-core-lifecycle/src/persist_lock.rs (4)"
         - "crates/medulla-ann-codes/src/semantic_arch_gate.rs (3)"
       measurement_note: >-
         RE-MEASURED 2026-09-12 (F5/F6 follow-up) with `arch-lint check --format json`
@@ -1997,7 +1999,7 @@ components:
          `finalize_generation` / `live_generation_in`, same module. NOTE: at this lane's
          base commit, medulla-core::compute::semantic_ann_codes exists both as
          crates/medulla-ann-codes/src/semantic_ann_codes.rs (6480 lines) and a sibling
-         crates/medulla-core/src/compute/semantic_ann_codes/ directory (rows.rs, tests.rs) --
+         crates/medulla-core-lifecycle/src/compute/semantic_ann_codes/ directory (rows.rs, tests.rs) --
          a submodule split is in progress on a concurrent lane (F4/F7a per the program
          brief), so this entry cites the logical module path rather than a line range or
          single file, to avoid going stale when that split lands."

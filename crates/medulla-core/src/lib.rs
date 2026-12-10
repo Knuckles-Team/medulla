@@ -13,20 +13,10 @@
 // leaves no state behind to distrust, and std's poison would carry no information.
 // Bounded thread fan-out and start gates for this crate's concurrency tests.
 
-// CONCEPT:MEDULLA-KG.compute.message-broker-exchanges — message-broker exchanges/routing on top of the KG-2.303 queue.
-/// ArchiMate Open Exchange Format reader, graph mapping and writer (MEDULLA-CQ-ORCH-R705).
-pub mod architecture_exchange;
-/// Graph-derived architecture view (MEDULLA-CQ-ORCH-R010.2).
-pub mod architecture_view;
 pub mod batch_apply;
+// CONCEPT:MEDULLA-KG.compute.message-broker-exchanges — message-broker exchanges/routing on top of the KG-2.303 queue.
 #[cfg(feature = "broker")]
 pub mod broker;
-/// Pure document-chunk encoding steps: windows, per-chunk encode calls, mean aggregation
-/// (MEDULLA-FEDERATED-QUERY-R039.2).
-pub mod compute;
-/// Data contract checks (MEDULLA-TYPED-PACKS-R805.2).
-/// Dashboard asset rules: grants, revisions, soft delete and purge (MEDULLA-TYPED-PACKS-R109.2).
-pub mod dashboard;
 pub mod data_product;
 pub mod decay;
 pub mod domain_pack;
@@ -43,39 +33,14 @@ pub mod freshness;
 /// A small, dependency-free filesystem primitive shared by the query spill
 /// owner and the server's durable commit-intent writer.
 pub mod fs;
-// MEDULLA-SDLC — derived lifecycle edges, defect intake, requirement state and trace.
-pub mod lifecycle;
 pub mod materialization_machine;
 /// MEDULLA-MEDIA-VOCAB-R001.101.2 — the pure meeting transcript revision function.
 pub mod meeting_transcript;
-/// MEDULLA-BUSINESS-OPS-R001.5 — the compliance obligation instance state machine.
-pub mod obligation_machine;
-/// CONCEPT:MEDULLA-KG.ontology.codegen-from-rust-vocabulary — deterministic ontology/SHACL-shape
-/// text generated from a typed Rust vocabulary, with a byte-equality regeneration test
-/// (MEDULLA-TYPED-PACKS-R090.1). The canonical ontology/shape corpus itself is owned by the
-/// typed vocabulary, not hand-edited Turtle.
-pub mod ontology;
 pub mod ontology_codegen;
 
-/// Single-writer-per-persist-dir guard, hoisted down from the facade's
-/// `src/persist_lock.rs` (same `engine.lock` `flock` mechanism, unchanged) so a
-/// caller below the facade (`crates/medulla-pyengine`) can take the SAME exclusive lock a
-/// second embedded engine on the same directory would be refused. Also the home of
-/// `PersistMode`, the explicit-choice persist-dir contract (`plans/pyengine/
-/// MEDULLA-PYENGINE-PLAN.md` §9.2 Gate A / BUG-PE-003) that makes an unconfigured silent
-/// fallback path structurally unrepresentable.
-pub mod persist_lock;
-// MEDULLA-CQ-ORCH-R702: native BPMN 2.0 read and export.
-pub mod process_exchange;
-// MEDULLA-CQ-ORCH-R701.2: canonical process form, admission and export.
-pub mod process_compile;
-pub mod process_import;
 /// Quality rule compilation, scoring and failure tracking (MEDULLA-UNIFIED-DATA-PLANE-R762.2).
 pub mod quality;
 pub mod registry;
-pub mod source_hierarchy;
 pub mod stewardship;
-// MEDULLA-TYPED-PACKS-R803.2: column scan for sensitive values.
-pub mod sensitive_scan;
 /// MEDULLA-INCREMENTAL-VIEWS-R005.1 — the process-global view status board.
 pub mod view_status;

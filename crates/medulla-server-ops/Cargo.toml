@@ -19,6 +19,7 @@ medulla-server-api = { path = "../medulla-server-api" }
 dashmap = "6.2"
 hex = "0.4"
 medulla-core = { path = "../medulla-core" }
+medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 medulla-graphql = { path = "../medulla-graphql", optional = true }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-plan = { path = "../medulla-plan", optional = true }

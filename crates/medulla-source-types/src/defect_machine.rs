@@ -400,13 +400,13 @@ mod tests {
     fn no_writer_sets_state_outside_apply() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../medulla-core/src/lifecycle/defect.rs"
+            "/../medulla-core-lifecycle/src/lifecycle/defect.rs"
         );
         let source = std::fs::read_to_string(path).expect("writer source");
         let writes = direct_state_writes(&source, "status", "DefectStatus");
         assert!(
             writes.is_empty(),
-            "direct state writes in ../medulla-core/src/lifecycle/defect.rs: {writes:?}"
+            "direct state writes in ../medulla-core-lifecycle/src/lifecycle/defect.rs: {writes:?}"
         );
     }
 
@@ -465,7 +465,7 @@ mod tests {
 
     #[test]
     fn no_writer_sets_status_outside_apply() {
-        let source = include_str!("../../medulla-core/src/lifecycle/defect.rs");
+        let source = include_str!("../../medulla-core-lifecycle/src/lifecycle/defect.rs");
         let writes = direct_state_writes(source, "status", "DefectStatus");
         assert!(writes.is_empty(), "{writes:?}");
     }

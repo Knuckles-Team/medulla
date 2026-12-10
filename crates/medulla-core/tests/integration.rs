@@ -6,10 +6,6 @@ mod sdd_pack_support;
 
 #[path = "action_provenance.rs"]
 mod action_provenance;
-#[path = "architecture_exchange.rs"]
-mod architecture_exchange;
-#[path = "architecture_view.rs"]
-mod architecture_view;
 #[path = "business_ops_vocab.rs"]
 mod business_ops_vocab;
 #[path = "commercial_vocabulary.rs"]
@@ -30,14 +26,10 @@ mod connector_competency_r069_lifecycle;
 mod connector_pack_competency;
 #[path = "connector_pack_vocabulary.rs"]
 mod connector_pack_vocabulary;
-#[path = "dashboard_asset.rs"]
-mod dashboard_asset;
 #[path = "data_platform_vocab.rs"]
 mod data_platform_vocab;
 #[path = "data_product.rs"]
 mod data_product;
-#[path = "defect_intake.rs"]
-mod defect_intake;
 #[path = "delivery_vocab.rs"]
 mod delivery_vocab;
 #[path = "dependency_scoped_cache.rs"]
@@ -58,10 +50,6 @@ mod glossary;
 mod harness_shapes;
 #[path = "infrastructure_vocabulary.rs"]
 mod infrastructure_vocabulary;
-#[path = "lifecycle_derive.rs"]
-mod lifecycle_derive;
-#[path = "lifecycle_trace.rs"]
-mod lifecycle_trace;
 #[path = "lifecycle_vocab.rs"]
 mod lifecycle_vocab;
 #[path = "machine_vocab.rs"]
@@ -74,10 +62,6 @@ mod media_vocab_b;
 mod meeting_transcript;
 #[path = "nutrition_pack.rs"]
 mod nutrition_pack;
-#[path = "object_model.rs"]
-mod object_model;
-#[path = "ontology_edits.rs"]
-mod ontology_edits;
 #[path = "ontology_explanation_design.rs"]
 mod ontology_explanation_design;
 #[path = "ontology_knowledge_factory.rs"]
@@ -90,14 +74,6 @@ mod ontology_modules_extend_core;
 mod participant_shape;
 #[path = "placement_shapes.rs"]
 mod placement_shapes;
-#[path = "process_compile.rs"]
-mod process_compile;
-#[path = "process_equivalence_commute.rs"]
-mod process_equivalence_commute;
-#[path = "process_exchange.rs"]
-mod process_exchange;
-#[path = "process_import.rs"]
-mod process_import;
 #[path = "run_trace_ingest.rs"]
 mod run_trace_ingest;
 #[path = "sdd_row_shapes.rs"]
@@ -106,16 +82,10 @@ mod sdd_row_shapes;
 mod sdd_row_vocab;
 #[path = "sdd_spec_pack.rs"]
 mod sdd_spec_pack;
-#[path = "sensitive_detect.rs"]
-mod sensitive_detect;
 #[path = "source_authority_vocab.rs"]
 mod source_authority_vocab;
-#[path = "source_hierarchy.rs"]
-mod source_hierarchy;
 #[path = "spec_folder_mapping.rs"]
 mod spec_folder_mapping;
-#[path = "spec_status_derive.rs"]
-mod spec_status_derive;
 #[path = "stewardship.rs"]
 mod stewardship;
 #[path = "supply_chain_blocking_keys.rs"]

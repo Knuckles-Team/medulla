@@ -78,6 +78,8 @@ contract = ["dep:medulla-modality", "owl", "sparql", "medulla-core/contract", "m
 [dependencies]
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-core = { path = "../medulla-core" }
+medulla-core-exchange = { path = "../medulla-core-exchange" }
+medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 # GeoSPARQL functions and spatial index (feature `geosparql`, CONCEPT:MEDULLA-261), over the pure-Rust
 # medulla-geo leaf crate — REUSED, adds NO external dep. Optional so a non-geosparql
 # build (incl. `pi`) links NONE of it.
@@ -151,6 +153,7 @@ medulla-raft = { path = "../medulla-raft", features = ["raft"] }
 medulla-raft-xshard = { path = "../medulla-raft-xshard", features = ["raft"] }
 medulla-h-retrieve = { path = "../medulla-h-retrieve", features = ["ann-redb"] }
 medulla-core = { path = "../medulla-core", features = ["broker"] }
+medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 medulla-types = { path = "../medulla-types", features = ["test-support", "query"] }
 # The machine edge tables of MEDULLA-ENGINE-PARITY-R021.1 and MEDULLA-ENGINE-PARITY-R021.3.
 medulla-statechart = { path = "../medulla-statechart" }

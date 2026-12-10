@@ -1,6 +1,6 @@
 //! Process compile behaviour (MEDULLA-CQ-ORCH-R700.2).
 
-use medulla_core::process_compile::{
+use medulla_core_exchange::process_compile::{
     compile_process_view, load_process_graph, ProcessCompilationError, ViewEdge, ViewNode,
 };
 use medulla_types::process_import::{KindAnnotation, StepKind};

@@ -1258,7 +1258,7 @@ fn row_ids_in(body: &str) -> impl Iterator<Item = &str> {
 /// `# spec: ID[, ID...]` comment, and a `mark.spec(...)` marker naming ids.
 pub fn parse_test_bindings(
     files: &[(String, Vec<u8>)],
-) -> Vec<medulla_core::lifecycle::derive::TestBinding> {
+) -> Vec<medulla_core_lifecycle::lifecycle::derive::TestBinding> {
     let mut bound: BTreeSet<(String, String)> = BTreeSet::new();
     for (path, bytes) in files {
         if !is_binding_source(path) {
@@ -1304,7 +1304,7 @@ pub fn parse_test_bindings(
     bound
         .into_iter()
         .map(
-            |(requirement, test)| medulla_core::lifecycle::derive::TestBinding {
+            |(requirement, test)| medulla_core_lifecycle::lifecycle::derive::TestBinding {
                 requirement,
                 test,
             },
@@ -1335,7 +1335,7 @@ pub struct SpecHistoryInput<'a> {
     /// The delta slice: the only changesets whose `implementedByCommit` and `commitHash`
     /// operations are emitted. On a first ingest it equals `chain`.
     pub new_changesets: &'a [Changeset],
-    pub bindings: &'a [medulla_core::lifecycle::derive::TestBinding],
+    pub bindings: &'a [medulla_core_lifecycle::lifecycle::derive::TestBinding],
     /// The test file paths on the default branch at the head.
     pub existing_test_paths: &'a BTreeSet<String>,
 }
@@ -1403,7 +1403,7 @@ pub fn link_history_to_rows(input: &SpecHistoryInput<'_>) -> Result<RequirementP
             links.push(edge(&source, &target, "verifiedBy"));
         }
     }
-    let status = medulla_core::lifecycle::status::derive_spec_status(
+    let status = medulla_core_lifecycle::lifecycle::status::derive_spec_status(
         input.repo,
         input.rev,
         input.ids,

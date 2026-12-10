@@ -1,6 +1,6 @@
 //! Defect intake (MEDULLA-SDLC-R003.2).
 
-use medulla_core::lifecycle::defect::{
+use medulla_core_lifecycle::lifecycle::defect::{
     normalize_symptom, signature_digest, DefectBook, FileOutcome,
 };
 use medulla_source_types::defect_machine::{DefectEvent, DefectFacts};

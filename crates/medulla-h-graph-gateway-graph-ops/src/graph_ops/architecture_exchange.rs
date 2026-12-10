@@ -11,11 +11,11 @@
 
 use super::ops_context::GraphOpsContext;
 use super::*;
-use medulla_core::architecture_exchange::graph::{exchange_mutations, ExchangeMutation};
-use medulla_core::architecture_exchange::read::parse_exchange;
-use medulla_core::architecture_exchange::write::{collect_exchange, exchange_bytes};
-use medulla_core::architecture_exchange::{ArchimateTypeMap, ExchangeView, ExportScope};
-use medulla_core::process_exchange::xml_tree::XmlLimits;
+use medulla_core_exchange::architecture_exchange::graph::{exchange_mutations, ExchangeMutation};
+use medulla_core_exchange::architecture_exchange::read::parse_exchange;
+use medulla_core_exchange::architecture_exchange::write::{collect_exchange, exchange_bytes};
+use medulla_core_exchange::architecture_exchange::{ArchimateTypeMap, ExchangeView, ExportScope};
+use medulla_core_exchange::process_exchange::xml_tree::XmlLimits;
 use medulla_protocol_types_result_contract::result_contract::graph::{
     ArchitectureModelExport, ArchitectureModelImport,
 };

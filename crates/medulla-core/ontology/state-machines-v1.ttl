@@ -8544,7 +8544,7 @@
 
 # spec: MEDULLA-BUSINESS-OPS-R001.5
 # The ObligationInstance machine. The Rust edge table OBLIGATION_INSTANCE_MACHINE in
-# crates/medulla-core/src/obligation_machine.rs is the same table; the ontology test
+# crates/medulla-core-lifecycle/src/obligation_machine.rs is the same table; the ontology test
 # asserts equal edge sets.
 
 :ObligationInstanceState a owl:Class ;

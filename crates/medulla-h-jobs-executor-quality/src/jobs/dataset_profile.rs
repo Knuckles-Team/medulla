@@ -2,7 +2,7 @@
 //!
 //! The profile executor (`executor_profile.rs`) calls [`SensitiveScan::scan`] once per
 //! profiled column: it reads the first `sensitive.max_sample_values` non-null values in the
-//! profile read order and hands them to `medulla_core::sensitive_scan::scan_values`. The
+//! profile read order and hands them to `medulla_core_lifecycle::sensitive_scan::scan_values`. The
 //! detector set is loaded and validated by [`super::sensitive_claims::load_detectors`], the
 //! one loader the document scan shares, before the first scan; a refusal fails the attempt
 //! before any claim is written. The passing detections become `proposed` claims through
@@ -10,7 +10,7 @@
 //! caller scans values.
 
 use medulla_catalog_source_types::profile::ColumnProfile;
-use medulla_core::sensitive_scan::{scan_values, NoResources, ScanLimits};
+use medulla_core_lifecycle::sensitive_scan::{scan_values, NoResources, ScanLimits};
 use medulla_query_types::sensitive_detect::{Detection, SensitiveDetector};
 
 use super::executor_profile::{ProfileRefusal, ProfileSource};

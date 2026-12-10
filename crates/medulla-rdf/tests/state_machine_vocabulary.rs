@@ -1599,7 +1599,7 @@ fn ontology_proposal_machine_classes_extend_core() {
 // spec: MEDULLA-BUSINESS-OPS-R001.5
 #[test]
 fn obligation_instance_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_core::obligation_machine::OBLIGATION_INSTANCE_MACHINE);
+    sm::assert_matches(&medulla_core_lifecycle::obligation_machine::OBLIGATION_INSTANCE_MACHINE);
 }
 // spec: MEDULLA-BUSINESS-OPS-R001.5
 #[test]

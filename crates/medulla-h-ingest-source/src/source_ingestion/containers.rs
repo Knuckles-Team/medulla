@@ -1,13 +1,13 @@
 //! Admission of `containers` batches (MEDULLA-INGEST-WORKER-R904.3).
 //!
 //! A `containers` batch carries the folders, spaces or channels of one source. The
-//! plan comes from `medulla_core::source_hierarchy::plan_containers`, the same planner
+//! plan comes from `medulla_core_lifecycle::source_hierarchy::plan_containers`, the same planner
 //! `upsert_containers` applies to a graph core, so a served batch and a core upsert
 //! write the same nodes and edges. This module compiles that plan into methods.
 
 use std::collections::BTreeMap;
 
-use medulla_core::source_hierarchy::{self, ContainerError, CONTAINED_IN};
+use medulla_core_lifecycle::source_hierarchy::{self, ContainerError, CONTAINED_IN};
 use medulla_ingestion_types::source_governance::SourceContainer;
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types_machine::source_ingestion::SourceJson;

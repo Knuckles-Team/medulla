@@ -1,6 +1,6 @@
 //! Process compilation (MEDULLA-CQ-ORCH-R701.2, R701.8 and the stages of R701.11).
 
-use medulla_core::process_import::{
+use medulla_core_exchange::process_import::{
     admit_canonical, allocate, canonicalize, emit, export_canonical, export_canonical_strict,
     lower, normalize_text, relower,
 };
@@ -405,8 +405,8 @@ fn canonicalize_is_the_composition_of_the_stages() {
 // spec: MEDULLA-CQ-ORCH-R701.7
 #[test]
 fn bpmn_classes_map_through_annotations() {
-    use medulla_core::process_exchange::bpmn_lower::bpmn_kind_annotations;
-    use medulla_core::process_exchange::BPMN_NODE_KINDS;
+    use medulla_core_exchange::process_exchange::bpmn_lower::bpmn_kind_annotations;
+    use medulla_core_exchange::process_exchange::BPMN_NODE_KINDS;
     let annotations = bpmn_kind_annotations().unwrap();
     let expected = [
         ("task", StepKind::Agent, None),

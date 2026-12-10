@@ -49,7 +49,7 @@
 //! the server with no persist dir.
 //!
 //! `open()` also takes the SAME single-writer `engine.lock` `flock` guard the
-//! standalone server takes (`medulla_core::persist_lock`, BUG-PE-031): a second
+//! standalone server takes (`medulla_core_lifecycle::persist_lock`, BUG-PE-031): a second
 //! `EmbeddedEngine::open()` — or a `main.rs`-launched server — against the same
 //! `persist_dir` while this handle is alive is refused, not merely racy.
 //!
@@ -145,10 +145,10 @@ struct Inner {
     /// `Some` — the embedded-transport half of BUG-PE-031: `src/main.rs`'s
     /// standalone server already refuses a second writer on the same persist dir
     /// via `persist_lock::acquire`; this closes the same class for the embedded
-    /// transport by taking the SAME `medulla_core::persist_lock` guard. `None` for an
+    /// transport by taking the SAME `medulla_core_lifecycle::persist_lock` guard. `None` for an
     /// in-memory engine (nothing to guard).
     #[cfg(feature = "redb")]
-    _persist_lock: Option<medulla_core::persist_lock::PersistDirLock>,
+    _persist_lock: Option<medulla_core_lifecycle::persist_lock::PersistDirLock>,
     /// In-memory-only when there is no durable store.
     #[cfg(not(feature = "redb"))]
     _persist: Option<std::path::PathBuf>,
@@ -185,8 +185,8 @@ impl EmbeddedEngine {
                     // Single-writer guard FIRST — refuse (and touch nothing) if another
                     // engine already owns this persist dir, exactly like `src/main.rs`'s
                     // standalone-server guard (BUG-PE-031).
-                    persist_lock = medulla_core::persist_lock::open_persist_mode(
-                        medulla_core::persist_lock::PersistMode::Durable(dir.clone()),
+                    persist_lock = medulla_core_lifecycle::persist_lock::open_persist_mode(
+                        medulla_core_lifecycle::persist_lock::PersistMode::Durable(dir.clone()),
                     )?;
                     let store = EmbeddedRedbStore::open(dir)?;
                     // Replay the durable store into the fresh registry (the SAME

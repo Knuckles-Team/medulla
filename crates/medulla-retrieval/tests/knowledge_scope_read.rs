@@ -2,7 +2,7 @@
 //! the scope narrows the candidates before truncation and an empty scope is the caller's
 //! access alone.
 
-use medulla_core::source_hierarchy::{container_node_id, upsert_containers};
+use medulla_core_lifecycle::source_hierarchy::{container_node_id, upsert_containers};
 use medulla_graph_core::graph::GraphCore;
 use medulla_ingestion_types::source_governance::SourceContainer;
 use medulla_retrieval::knowledge_scope::{agent_scope, scope_digest, ResolvedScope};

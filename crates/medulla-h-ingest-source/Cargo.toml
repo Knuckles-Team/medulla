@@ -19,6 +19,7 @@ medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph" 
 medulla-capabilities = { path = "../medulla-capabilities" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-core = { path = "../medulla-core" }
+medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-document = { path = "../medulla-document", features = ["reader-pdf", "reader-ooxml", "reader-spreadsheet", "reader-email"] }
 medulla-modality = { path = "../medulla-modality" }

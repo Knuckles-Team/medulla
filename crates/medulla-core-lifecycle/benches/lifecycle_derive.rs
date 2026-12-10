@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use medulla_core::lifecycle::derive::{
+use medulla_core_lifecycle::lifecycle::derive::{
     derive_lifecycle_edges, symbols_by_path, CodeGraphView, Span, SymbolFact,
 };
 use medulla_source_types::source_changeset::{ChangedPath, Changeset, PathOp, Trailers};

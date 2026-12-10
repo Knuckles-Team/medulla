@@ -43,6 +43,7 @@ medulla-table-store = { path = "../medulla-table-store" }
 futures-util = { version = "0.3", default-features = false, optional = true }
 object_store = { version = "0.14.2", optional = true, features = ["aws-base", "ring", "fs"] }
 medulla-core = { path = "../medulla-core" }
+medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }

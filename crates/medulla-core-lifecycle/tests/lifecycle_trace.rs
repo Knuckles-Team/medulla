@@ -1,8 +1,8 @@
 //! Lifecycle trace walk (MEDULLA-SDLC-R006.2, limits from MEDULLA-SDLC-R006.7).
 
-use medulla_core::lifecycle::derive::DerivedEdge;
-use medulla_core::lifecycle::store::LifecycleStore;
-use medulla_core::lifecycle::trace::lifecycle_trace;
+use medulla_core_lifecycle::lifecycle::derive::DerivedEdge;
+use medulla_core_lifecycle::lifecycle::store::LifecycleStore;
+use medulla_core_lifecycle::lifecycle::trace::lifecycle_trace;
 use medulla_source_types::{
     lifecycle::LifecycleEdgeKind as E, lifecycle::LifecycleKind as K,
     lifecycle::LifecycleTraceRequest, lifecycle::TraceLimits,

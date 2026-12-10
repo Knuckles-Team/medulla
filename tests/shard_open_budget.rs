@@ -586,7 +586,7 @@ fn competing_backend_startup_preserves_the_other_openers_files() {
 fn backend_startup_coexists_with_the_engine_lifetime_lock() {
     let scratch = tempfile::tempdir().unwrap();
     let directory = scratch.path().to_string_lossy().to_string();
-    let lifetime_lock = medulla_core::persist_lock::acquire(&directory).unwrap();
+    let lifetime_lock = medulla_core_lifecycle::persist_lock::acquire(&directory).unwrap();
     let backend = RedbBackend::open_with_shards(directory, 64, 1).unwrap();
     backend.shutdown();
     drop(backend);

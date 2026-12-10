@@ -20,17 +20,17 @@
 //! and then `write_bpmn`.
 
 use super::*;
-use medulla_core::architecture_exchange::graph::ExchangeMutation;
-use medulla_core::process_exchange::bpmn_graph::{bpmn_document, bpmn_mutations};
-use medulla_core::process_exchange::bpmn_read::{parse_bpmn, BpmnLimits};
-use medulla_core::process_exchange::bpmn_write::write_bpmn;
-use medulla_core::process_exchange::canonical_model_digest;
-use medulla_core::process_exchange::dmn_graph::dmn_document;
-use medulla_core::process_exchange::dmn_graph::dmn_mutations;
-use medulla_core::process_exchange::dmn_read::parse_dmn;
-use medulla_core::process_exchange::dmn_write::write_dmn;
-use medulla_core::process_exchange::workflow_bpmn::workflow_to_bpmn;
-use medulla_core::process_exchange::xml_tree::XmlLimits;
+use medulla_core_exchange::architecture_exchange::graph::ExchangeMutation;
+use medulla_core_exchange::process_exchange::bpmn_graph::{bpmn_document, bpmn_mutations};
+use medulla_core_exchange::process_exchange::bpmn_read::{parse_bpmn, BpmnLimits};
+use medulla_core_exchange::process_exchange::bpmn_write::write_bpmn;
+use medulla_core_exchange::process_exchange::canonical_model_digest;
+use medulla_core_exchange::process_exchange::dmn_graph::dmn_document;
+use medulla_core_exchange::process_exchange::dmn_graph::dmn_mutations;
+use medulla_core_exchange::process_exchange::dmn_read::parse_dmn;
+use medulla_core_exchange::process_exchange::dmn_write::write_dmn;
+use medulla_core_exchange::process_exchange::workflow_bpmn::workflow_to_bpmn;
+use medulla_core_exchange::process_exchange::xml_tree::XmlLimits;
 use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use medulla_h_graph_gateway_graph_ops::graph_ops::process_compile::{
     batch, commit_version, refuse, stored_workflow, Admitted,
@@ -375,7 +375,7 @@ pub fn stored_bpmn_source_graph(
         version,
     )?;
     let document = bpmn_document(&stored, &scope).map_err(|error| exchange_refusal(&error))?;
-    medulla_core::process_exchange::bpmn_lower::bpmn_source_graph(&document)
+    medulla_core_exchange::process_exchange::bpmn_lower::bpmn_source_graph(&document)
         .map(Some)
         .map_err(|error| refuse(error.code(), &error))
 }

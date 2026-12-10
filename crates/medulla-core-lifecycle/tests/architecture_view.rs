@@ -1,6 +1,6 @@
 //! Round-trip coverage for the architecture-view wire model.
 
-use medulla_core::architecture_view::{
+use medulla_core_lifecycle::architecture_view::{
     derive_architecture_view, derive_architecture_view_with, ViewRules,
 };
 use medulla_graph_core::graph::GraphCore;

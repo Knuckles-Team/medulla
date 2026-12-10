@@ -2,11 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use medulla_core::lifecycle::derive::{
+use medulla_core_lifecycle::lifecycle::derive::{
     derive_lifecycle_edges, symbols_by_path, CodeGraphView, Culprit, ReleaseHead, Span, SymbolFact,
     TestBinding, TestCall, RULE_VERSION,
 };
-use medulla_core::lifecycle::store::LifecycleStore;
+use medulla_core_lifecycle::lifecycle::store::LifecycleStore;
 use medulla_source_types::source_changeset::{ChangedPath, Changeset, PathOp, Trailers};
 use medulla_source_types::{lifecycle::LifecycleEdgeKind as E, lifecycle::LifecycleKind as K};
 
@@ -44,7 +44,9 @@ fn symbol(id: &str, path: &str, start: u32, end: u32) -> SymbolFact {
     }
 }
 
-fn triples(edges: &[medulla_core::lifecycle::derive::DerivedEdge]) -> Vec<(E, &str, &str, &str)> {
+fn triples(
+    edges: &[medulla_core_lifecycle::lifecycle::derive::DerivedEdge],
+) -> Vec<(E, &str, &str, &str)> {
     edges
         .iter()
         .map(|e| (e.kind, e.from.as_str(), e.to.as_str(), e.rule.as_str()))

@@ -18,7 +18,7 @@
 //! DE-REFUSE-VS-ABSTAIN). The `task_plan` family calls [`require_admitted`] for
 //! a plan that carries a `planning_admission` param: one function, two callers.
 
-use medulla_core::architecture_view::{derive_architecture_view_of_snapshot, ViewRules};
+use medulla_core_lifecycle::architecture_view::{derive_architecture_view_of_snapshot, ViewRules};
 use medulla_decision_plan::plan::planning_admission::{admits, compare_features};
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_stats::decision::ladder::LadderResult;

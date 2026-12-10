@@ -198,7 +198,7 @@ mod tests {
     // spec: MEDULLA-SDLC-R030.4
     #[test]
     fn no_writer_sets_state_outside_apply() {
-        let source = include_str!("../../medulla-core/src/lifecycle/status.rs");
+        let source = include_str!("../../medulla-core-lifecycle/src/lifecycle/status.rs");
         let production = source.split("#[cfg(test)]").next().unwrap();
         let writes: Vec<&str> = production
             .lines()

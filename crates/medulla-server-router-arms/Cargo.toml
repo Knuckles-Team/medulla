@@ -25,6 +25,7 @@ medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-compute = { path = "../medulla-compute" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-core = { path = "../medulla-core" }
+medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 medulla-h-admin = { path = "../medulla-h-admin" }
 medulla-h-admin-schema = { path = "../medulla-h-admin-schema", features = ["shacl"] }
 medulla-h-admin-agent-library = { path = "../medulla-h-admin-agent-library", features = ["shacl"] }

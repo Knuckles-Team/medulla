@@ -114,7 +114,7 @@ pub(super) fn inspect_tenant_owner_upgrade(
     // This is the same process-wide engine.lock as normal EG startup. Keep it
     // until the final source fingerprint is captured. The later copy/activation
     // phase must take and retain it through the destination rename too.
-    let _lease = medulla_core::persist_lock::acquire(&persist_dir.to_string_lossy())?;
+    let _lease = medulla_core_lifecycle::persist_lock::acquire(&persist_dir.to_string_lossy())?;
     inspect_under_lease(persist_dir, tenant, binding_ids, max_total_bytes)
 }
 
@@ -278,7 +278,7 @@ pub(super) fn recover_promoted_tenant_owner(
     binding_ids: &[String],
     max_total_bytes: u64,
 ) -> Result<TenantOwnerPromotion, String> {
-    let _lease = medulla_core::persist_lock::acquire(&persist_dir.to_string_lossy())?;
+    let _lease = medulla_core_lifecycle::persist_lock::acquire(&persist_dir.to_string_lossy())?;
     verify_promoted_under_lease(persist_dir, tenant, binding_ids, max_total_bytes)
 }
 
@@ -294,7 +294,7 @@ pub(super) fn observe_promoted_tenant_owner(
     max_source_bytes: u64,
     max_owner_bytes: u64,
 ) -> Result<VerifiedTenantMigrationObservation, String> {
-    let _lease = medulla_core::persist_lock::acquire(&persist_dir.to_string_lossy())?;
+    let _lease = medulla_core_lifecycle::persist_lock::acquire(&persist_dir.to_string_lossy())?;
     observe_promoted_tenant_owner_under_existing_lease(
         persist_dir,
         tenant,

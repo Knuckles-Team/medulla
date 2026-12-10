@@ -11,11 +11,11 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_core::process_exchange::bpmn_graph::bpmn_mutations;
-use medulla_core::process_exchange::bpmn_read::{parse_bpmn, BpmnLimits};
-use medulla_core::process_exchange::dmn_graph::dmn_mutations;
-use medulla_core::process_exchange::dmn_read::parse_dmn;
-use medulla_core::process_exchange::xml_tree::XmlLimits;
+use medulla_core_exchange::process_exchange::bpmn_graph::bpmn_mutations;
+use medulla_core_exchange::process_exchange::bpmn_read::{parse_bpmn, BpmnLimits};
+use medulla_core_exchange::process_exchange::dmn_graph::dmn_mutations;
+use medulla_core_exchange::process_exchange::dmn_read::parse_dmn;
+use medulla_core_exchange::process_exchange::xml_tree::XmlLimits;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_types::archimate_exchange::sha256_hex;
@@ -30,8 +30,9 @@ const ENCRYPTION_KEY: &str = "process-exchange-served-key-0123456789a";
 const GRAPH: &str = "processes";
 const MODEL_IRI: &str = "urn:model:every-kind";
 
-const EVERY_KIND: &[u8] =
-    include_bytes!("../crates/medulla-core/tests/fixtures/process_exchange/every_kind.bpmn");
+const EVERY_KIND: &[u8] = include_bytes!(
+    "../crates/medulla-core-exchange/tests/fixtures/process_exchange/every_kind.bpmn"
+);
 
 async fn send(state: &test_support::SharedState, id: u64, method: Method) -> Response {
     test_support::dispatch(state, test_support::request(SECRET, id, GRAPH, method)).await
@@ -58,9 +59,9 @@ fn core_version(state: &test_support::SharedState) -> u64 {
 }
 
 const LIMITS_DMN: &[u8] =
-    include_bytes!("../crates/medulla-core/tests/fixtures/process_exchange/limits.dmn");
+    include_bytes!("../crates/medulla-core-exchange/tests/fixtures/process_exchange/limits.dmn");
 const WORKFLOW_JSON: &str = include_str!(
-    "../crates/medulla-core/tests/fixtures/process_equivalence/invoice-approval.canonical.json"
+    "../crates/medulla-core-exchange/tests/fixtures/process_equivalence/invoice-approval.canonical.json"
 );
 
 fn import_document(bytes: &[u8], format: ProcessDocumentFormat, iri: &str) -> Method {

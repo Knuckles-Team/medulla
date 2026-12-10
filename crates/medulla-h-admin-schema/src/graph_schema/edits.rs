@@ -6,7 +6,7 @@
 //! chain count and the newest digest, which makes an append O(1).
 
 use medulla_catalog_types::graph_schema::GraphSchemaOp;
-use medulla_core::ontology::edits::{
+use medulla_core_lifecycle::ontology::edits::{
     edit_digest, revert, verify_chain, verify_head, EditDraft, EditRefusal,
 };
 use medulla_graph_core::graph::GraphCore;
@@ -191,8 +191,8 @@ pub fn after_attach(
 pub fn lint(ontology_ttl: &str, mode: NamingMode) -> Result<Vec<NamingFinding>, String> {
     let (classes, _) = medulla_rdf::pack::declared_classes_and_ontologies(ontology_ttl);
     let properties = medulla_rdf::pack::declared_properties(ontology_ttl);
-    let findings = medulla_core::ontology::edits::lint_names(&classes, &properties, mode);
-    medulla_core::ontology::edits::refuse_naming_errors(&findings).map_err(refusal)?;
+    let findings = medulla_core_lifecycle::ontology::edits::lint_names(&classes, &properties, mode);
+    medulla_core_lifecycle::ontology::edits::refuse_naming_errors(&findings).map_err(refusal)?;
     Ok(findings)
 }
 

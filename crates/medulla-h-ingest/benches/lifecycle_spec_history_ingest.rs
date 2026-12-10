@@ -11,7 +11,7 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use criterion::{criterion_group, criterion_main, Criterion};
-use medulla_core::lifecycle::derive::TestBinding;
+use medulla_core_lifecycle::lifecycle::derive::TestBinding;
 use medulla_h_ingest::source_ingestion::spec_projection::{
     link_history_to_rows, SpecHistoryInput, SpecRowLinks,
 };

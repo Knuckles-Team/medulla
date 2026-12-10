@@ -279,7 +279,7 @@ fn procurement_terms_reuse_commercial_and_supply_chain() {
 // spec: MEDULLA-BUSINESS-OPS-R001.5
 #[test]
 fn obligation_terms_and_instance_state_machine() {
-    use medulla_core::obligation_machine::{
+    use medulla_core_lifecycle::obligation_machine::{
         ObligationEvent, ObligationFacts, ObligationInstanceMachine, ObligationStatus,
         OBLIGATION_INSTANCE_MACHINE,
     };

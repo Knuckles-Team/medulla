@@ -595,7 +595,7 @@ fn catalog_shape_code(shape: &str) -> Option<&'static str> {
 /// SHA-256 of the offending value; the raw value is never copied
 /// (MEDULLA-TYPED-PACKS-R650.5). Any other rejection passes through unchanged.
 pub fn object_model_refusal(rejection: GuardRejection) -> GuardRejection {
-    use medulla_core::ontology::object_model::OBJECT_MODEL_NS;
+    use medulla_core_lifecycle::ontology::object_model::OBJECT_MODEL_NS;
 
     let Some(violations) = rejection.details.as_array() else {
         return rejection;

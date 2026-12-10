@@ -7,10 +7,12 @@
 
 use std::path::{Path, PathBuf};
 
-use medulla_core::process_exchange::bpmn_lower::{bpmn_kind_annotations, bpmn_source_graph};
-use medulla_core::process_exchange::bpmn_read::{parse_bpmn, BpmnLimits};
-use medulla_core::process_exchange::workflow_bpmn::workflow_to_bpmn;
-use medulla_core::process_import::{
+use medulla_core_exchange::process_exchange::bpmn_lower::{
+    bpmn_kind_annotations, bpmn_source_graph,
+};
+use medulla_core_exchange::process_exchange::bpmn_read::{parse_bpmn, BpmnLimits};
+use medulla_core_exchange::process_exchange::workflow_bpmn::workflow_to_bpmn;
+use medulla_core_exchange::process_import::{
     admit_canonical, compile_process, export_canonical, losses_for,
 };
 use medulla_types::process_import::{CanonicalWorkflow, ProcessSourceSystem};

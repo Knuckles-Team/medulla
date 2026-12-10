@@ -20,15 +20,15 @@
 
 use super::ops_context::GraphOpsContext;
 use super::*;
-use medulla_core::architecture_exchange::graph::ExchangeMutation;
-use medulla_core::process_compile::{
+use medulla_core_exchange::architecture_exchange::graph::ExchangeMutation;
+use medulla_core_exchange::process_compile::{
     compile_process_view, CompiledProcess, ProcessCompilationError, ViewEdge, ViewNode,
 };
-use medulla_core::process_exchange::bpmn_graph::bpmn_document;
-use medulla_core::process_exchange::bpmn_lower::bpmn_kind_annotations;
-use medulla_core::process_exchange::bpmn_write::write_bpmn;
-use medulla_core::process_exchange::workflow_bpmn::workflow_to_bpmn;
-use medulla_core::process_import::{admit_canonical_with_limit, export_canonical_strict};
+use medulla_core_exchange::process_exchange::bpmn_graph::bpmn_document;
+use medulla_core_exchange::process_exchange::bpmn_lower::bpmn_kind_annotations;
+use medulla_core_exchange::process_exchange::bpmn_write::write_bpmn;
+use medulla_core_exchange::process_exchange::workflow_bpmn::workflow_to_bpmn;
+use medulla_core_exchange::process_import::{admit_canonical_with_limit, export_canonical_strict};
 use medulla_protocol_types_result_contract::result_contract::coordination::{
     ProcessCompile, ProcessModelExport, ProcessModelImport,
 };
@@ -284,9 +284,11 @@ pub fn admit_compile(
     // A process an imported BPMN document wrote is read back from its model's element nodes and
     // lowered; every other process is the `hasStep` / `handsOffTo` view of the graph.
     let compiled = match stored_bpmn_source_graph(core, tenant, process_iri)? {
-        Some(graph) => {
-            medulla_core::process_compile::compile_source_graph(&graph, max_nodes, annotations)
-        }
+        Some(graph) => medulla_core_exchange::process_compile::compile_source_graph(
+            &graph,
+            max_nodes,
+            annotations,
+        ),
         None => {
             let (nodes, edges) = read_view(core, tenant);
             compile_process_view(process_iri, &nodes, &edges, max_nodes, annotations)
@@ -769,7 +771,7 @@ pub fn stored_bpmn_source_graph(
         version,
     )?;
     let document = bpmn_document(&stored, &scope).map_err(|error| exchange_refusal(&error))?;
-    medulla_core::process_exchange::bpmn_lower::bpmn_source_graph(&document)
+    medulla_core_exchange::process_exchange::bpmn_lower::bpmn_source_graph(&document)
         .map(Some)
         .map_err(|error| refuse(error.code(), &error))
 }

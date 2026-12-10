@@ -451,7 +451,7 @@ async fn recover_drains(
 ///
 /// Runs on the leader only: the graph's leader lease is contended as the schedule windows
 /// contend it, and a pass that does not hold it purges nothing. It reads the `DashboardAsset`
-/// nodes with `removed_at_ms` set, tests each with `medulla_core::dashboard::purge_due` against
+/// nodes with `removed_at_ms` set, tests each with `medulla_core_lifecycle::dashboard::purge_due` against
 /// the `catalog.dashboard_retention_days` knob and commits one batch that nulls the body on the
 /// asset node and on every `DashboardRevision` node, keeping the revision nodes themselves.
 async fn purge_due_dashboards(
@@ -463,7 +463,7 @@ async fn purge_due_dashboards(
     poll_s: u64,
     retention_override: Option<u64>,
 ) -> Result<(), String> {
-    use medulla_core::dashboard::{purge_due, purge_operations, state_from_properties};
+    use medulla_core_lifecycle::dashboard::{purge_due, purge_operations, state_from_properties};
     let retention_days = retention_override
         .unwrap_or_else(medulla_types_contract::dashboard::dashboard_retention_days);
     let mut operations = Vec::new();

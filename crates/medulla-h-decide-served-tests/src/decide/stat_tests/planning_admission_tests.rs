@@ -4,7 +4,7 @@
 //! every feature, another tenant's repository reads as unknown, and each
 //! refusal carries its registered code and admits nothing.
 
-use medulla_core::architecture_view::{derive_architecture_view_of_snapshot, ViewRules};
+use medulla_core_lifecycle::architecture_view::{derive_architecture_view_of_snapshot, ViewRules};
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_types_contract::contract::Digest256;

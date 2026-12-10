@@ -45,13 +45,13 @@ const MODEL_IRI: &str = "urn:model:invoice-approval";
 const EPC_WORKFLOW_ID: &str = "invoice-approval-epc";
 
 const BPMN: &[u8] = include_bytes!(
-    "../crates/medulla-core/tests/fixtures/process_equivalence/invoice-approval.bpmn"
+    "../crates/medulla-core-exchange/tests/fixtures/process_equivalence/invoice-approval.bpmn"
 );
 const GOLDEN: &str = include_str!(
-    "../crates/medulla-core/tests/fixtures/process_equivalence/invoice-approval.canonical.json"
+    "../crates/medulla-core-exchange/tests/fixtures/process_equivalence/invoice-approval.canonical.json"
 );
 const EPC_SIDE: &str = include_str!(
-    "../crates/medulla-core/tests/fixtures/process_equivalence/invoice-approval.epc.canonical.json"
+    "../crates/medulla-core-exchange/tests/fixtures/process_equivalence/invoice-approval.epc.canonical.json"
 );
 
 async fn send(state: &test_support::SharedState, id: u64, method: Method) -> Response {

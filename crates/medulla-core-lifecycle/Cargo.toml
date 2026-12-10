@@ -1,0 +1,53 @@
+[package]
+name = "medulla-core-lifecycle"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: derived development lifecycle, ontology edits and object model, dashboard assets, sensitive-value scan, source hierarchy and architecture view, split from medulla-core"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_core_lifecycle"
+
+[dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-types = { path = "../medulla-types" }
+medulla-work-types = { path = "../medulla-work-types" }
+medulla-query-types = { path = "../medulla-query-types" }
+medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
+medulla-source-types = { path = "../medulla-source-types" }
+medulla-ingestion-types = { path = "../medulla-ingestion-types" }
+medulla-graph-core = { path = "../medulla-graph-core" }
+regex = "1"
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+rmp-serde = "1.3"
+tracing = { version = "0.1" }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[[bench]]
+name = "defect_intake"
+path = "benches/defect_intake.rs"
+harness = false
+
+[[bench]]
+name = "lifecycle_derive"
+path = "benches/lifecycle_derive.rs"
+harness = false
+
+[[bench]]
+name = "sensitive_scan"
+path = "benches/sensitive_scan.rs"
+harness = false
+
+[dev-dependencies]
+medulla-source-types = { path = "../medulla-source-types", features = ["test-support"] }
+medulla-ingestion-types = { path = "../medulla-ingestion-types", features = ["test-support"] }
+medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }

@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use medulla_core::architecture_exchange::ArchimateTypeMap;
+use medulla_core_exchange::architecture_exchange::ArchimateTypeMap;
 use oxrdf::Term;
 
 use crate::mapping::parse_turtle;

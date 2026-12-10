@@ -16,14 +16,14 @@ use std::sync::Arc;
 
 use crate::dispatch::graph_pipeline::dispatch_graph_op;
 use crate::dispatch::shared::{authorized_graph_read, ensure_graph_resident};
-use medulla_core::lifecycle::accept::{
+use medulla_core_lifecycle::lifecycle::accept::{
     accept_changeset_edges, changed_span, unresolved_node_id, ChangesetWrites, UnresolvedReference,
     AWAITS, UNRESOLVED_TYPE,
 };
-use medulla_core::lifecycle::derive::{
+use medulla_core_lifecycle::lifecycle::derive::{
     CodeGraphView, Culprit, DerivedEdge, ReleaseHead, Span, SymbolFact, TestCall,
 };
-use medulla_core::lifecycle::store::LifecycleStore;
+use medulla_core_lifecycle::lifecycle::store::LifecycleStore;
 use medulla_graph_core::graph::GraphCore;
 use medulla_h_ingest::source_ingestion::spec_projection::{parse_test_bindings, test_file_node_id};
 use medulla_h_ingest_served::source_changeset::{BlobIo, ChunkStoreBlobs};

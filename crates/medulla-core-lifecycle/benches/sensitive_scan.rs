@@ -11,7 +11,7 @@
 
 use std::time::{Duration, Instant};
 
-use medulla_core::sensitive_scan::{scan_values, NoResources, ScanLimits};
+use medulla_core_lifecycle::sensitive_scan::{scan_values, NoResources, ScanLimits};
 use medulla_query_types::sensitive_detect::{
     DetectorRule, SensitiveDetectionMethod, SensitiveDetector,
 };

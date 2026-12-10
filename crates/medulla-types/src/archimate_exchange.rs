@@ -1,7 +1,7 @@
 //! Architecture exchange records (MEDULLA-CQ-ORCH-R705.2).
 //!
 //! The Open Group ArchiMate Model Exchange Format as typed records. The
-//! reader (`medulla_core::architecture_exchange::read`) returns these types and
+//! reader (`medulla_core_exchange::architecture_exchange::read`) returns these types and
 //! the writer consumes them.
 
 use std::collections::BTreeMap;

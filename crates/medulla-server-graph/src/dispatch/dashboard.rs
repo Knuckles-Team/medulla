@@ -3,7 +3,7 @@
 //! A dashboard is the node `dashboard:<id>` (label `DashboardAsset`) with one history node
 //! `dashboard_revision:<id>:<n>` per save, written through the ordinary graph gateway
 //! (`dispatch_graph_op`) so each write is ACL-checked, durable, audited and CDC-emitted. The rules
-//! are the pure functions of `medulla_core::dashboard`; this module reads the stored asset, checks
+//! are the pure functions of `medulla_core_lifecycle::dashboard`; this module reads the stored asset, checks
 //! the caller's grant, decides every refusal before the first write and commits one batch.
 //!
 //! * `Save` stores the body as the next revision, writes the history node and rebuilds the
@@ -23,7 +23,7 @@
 
 use std::sync::Arc;
 
-use medulla_core::dashboard::{
+use medulla_core_lifecycle::dashboard::{
     delete, grant, node_properties, restore, retention_ends_ms, revoke, save, share,
     state_from_properties, view, Caller, DashboardRefusal, DashboardState,
 };

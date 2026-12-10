@@ -33,8 +33,9 @@ const OTHER_CONNECTION: &str = "urn:eg:fixture:process-sync:other-engine";
 const AUTHORITY: &str =
     include_str!("../crates/medulla-core/tests/fixtures/process_sync/authority.ttl");
 
-const EVERY_KIND: &[u8] =
-    include_bytes!("../crates/medulla-core/tests/fixtures/process_exchange/every_kind.bpmn");
+const EVERY_KIND: &[u8] = include_bytes!(
+    "../crates/medulla-core-exchange/tests/fixtures/process_exchange/every_kind.bpmn"
+);
 
 async fn send(state: &test_support::SharedState, id: u64, method: Method) -> Response {
     test_support::dispatch(state, test_support::request(SECRET, id, GRAPH, method)).await

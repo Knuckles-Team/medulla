@@ -6,7 +6,7 @@
 //! scan and write the same `proposed` `ClassificationClaim` nodes. A claim carries the detector
 //! id, the sample size, the hit ratio and the scan time and never a matched value.
 
-use medulla_core::sensitive_scan::{passing, ScanError, ScanLimits};
+use medulla_core_lifecycle::sensitive_scan::{passing, ScanError, ScanLimits};
 use medulla_identity_core_types_relations::tenancy::Marking;
 use medulla_identity_types::classification::{
     ClaimKind, ClaimProvenance, ClaimRecord, ClaimState, ClassificationClaim, CLAIM_OF_RELATIONSHIP,

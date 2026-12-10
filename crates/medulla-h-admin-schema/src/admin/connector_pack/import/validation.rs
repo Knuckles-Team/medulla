@@ -1018,9 +1018,9 @@ fn flag_ontology_orphans(_validator: &mut IndexValidator<'_>) {}
 /// (MEDULLA-TYPED-PACKS-R650.2).
 #[cfg(feature = "rdf")]
 pub fn shape_triple_to_rdf(
-    triple: &medulla_core::ontology::object_model::ShapeTriple,
+    triple: &medulla_core_lifecycle::ontology::object_model::ShapeTriple,
 ) -> Result<medulla_rdf::oxrdf::Triple, String> {
-    use medulla_core::ontology::object_model::ShapeTerm;
+    use medulla_core_lifecycle::ontology::object_model::ShapeTerm;
     use medulla_rdf::oxrdf::{Literal, NamedNode, Term, Triple};
 
     let named = |iri: &str| {
@@ -1067,10 +1067,10 @@ pub fn object_model_shapes_document(ontologies: &[&str]) -> Result<String, Strin
 /// compiler's sorted order.
 #[cfg(feature = "rdf")]
 pub fn compiled_shapes_document(
-    model: &medulla_core::ontology::object_model::ObjectModel,
+    model: &medulla_core_lifecycle::ontology::object_model::ObjectModel,
 ) -> Result<String, String> {
     let mut body = String::new();
-    for shape in medulla_core::ontology::object_model::compile_shapes(model) {
+    for shape in medulla_core_lifecycle::ontology::object_model::compile_shapes(model) {
         // `Triple`'s Display is the statement without its terminating ` .`.
         body.push_str(&format!("{} .\n", shape_triple_to_rdf(&shape)?));
     }
@@ -1099,7 +1099,7 @@ fn flag_object_model(validator: &mut IndexValidator<'_>) -> Option<String> {
     };
     // A class that declares `:implementsInterface` carries every required member;
     // the import commits nothing otherwise (MEDULLA-TYPED-PACKS-R650.4).
-    for gap in medulla_core::ontology::object_model::interface_gaps(&model) {
+    for gap in medulla_core_lifecycle::ontology::object_model::interface_gaps(&model) {
         validator.reject(
             PackViolationCode::InterfaceUnimplemented,
             Some(&gap.class),

@@ -41,7 +41,7 @@ struct InterfaceMarks {
 }
 
 impl InterfaceMarks {
-    fn of(model: &medulla_core::ontology::object_model::ObjectModel) -> Self {
+    fn of(model: &medulla_core_lifecycle::ontology::object_model::ObjectModel) -> Self {
         let mut implements: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for implementation in &model.implementations {
             implements
@@ -192,7 +192,7 @@ fn classes_page(
 /// compiles its shapes from (MEDULLA-TYPED-PACKS-R650.7).
 fn object_model(
     sources: &GraphSchemaSources,
-) -> Result<medulla_core::ontology::object_model::ObjectModel, String> {
+) -> Result<medulla_core_lifecycle::ontology::object_model::ObjectModel, String> {
     let documents: Vec<&str> = sources.ontologies().map(|(_, text)| text).collect();
     medulla_rdf::pack::extract_object_model(&documents).map_err(|error| {
         format!(
@@ -206,9 +206,9 @@ fn object_model(
 /// Every `:implementsInterface` the composed schema declares, with the required
 /// members the implementing class lacks (MEDULLA-TYPED-PACKS-R650.3).
 fn interface_reports(
-    model: &medulla_core::ontology::object_model::ObjectModel,
+    model: &medulla_core_lifecycle::ontology::object_model::ObjectModel,
 ) -> Result<Vec<GraphSchemaInterfaceView>, String> {
-    use medulla_core::ontology::object_model::interface_gaps;
+    use medulla_core_lifecycle::ontology::object_model::interface_gaps;
 
     let mut missing: BTreeMap<(String, String), Vec<String>> = model
         .implementations

@@ -362,7 +362,7 @@
 # spec: MEDULLA-BUSINESS-OPS-R001.5
 # Compliance obligations. The status of an obligation instance follows the one explicit
 # state machine :ObligationInstanceMachine of state-machines-v1.ttl; its only writer is
-# the transition function of `medulla_core::obligation_machine`.
+# the transition function of `medulla_core_lifecycle::obligation_machine`.
 :Jurisdiction a owl:Class ;
     rdfs:label "Jurisdiction"@en ;
     rdfs:comment "A legal territory whose authority imposes obligations, taxes and registrations."@en ;

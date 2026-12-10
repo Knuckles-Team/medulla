@@ -1,9 +1,9 @@
 //! Native BPMN 2.0 read and export (MEDULLA-CQ-ORCH-R702.2, R702.8).
 
-use medulla_core::process_exchange::bpmn_read::{parse_bpmn, BpmnLimits};
-use medulla_core::process_exchange::workflow_bpmn::workflow_to_bpmn;
-use medulla_core::process_exchange::BPMN_NODE_KINDS;
-use medulla_core::process_import::canonicalize;
+use medulla_core_exchange::process_exchange::bpmn_read::{parse_bpmn, BpmnLimits};
+use medulla_core_exchange::process_exchange::workflow_bpmn::workflow_to_bpmn;
+use medulla_core_exchange::process_exchange::BPMN_NODE_KINDS;
+use medulla_core_exchange::process_import::canonicalize;
 use medulla_types::process_exchange::ProcessExchangeError;
 use medulla_types::process_import::{
     LoweredFlow, LoweredProcess, LoweredStep, ProcessSourceSystem, StepKind,
@@ -175,9 +175,11 @@ fn workflow_exports_as_deployable_bpmn() {
 // spec: MEDULLA-CQ-ORCH-R702.6
 #[test]
 fn bpmn_write_then_read_keeps_digest() {
-    use medulla_core::process_exchange::bpmn_lower::{bpmn_kind_annotations, bpmn_source_graph};
-    use medulla_core::process_exchange::bpmn_write::write_bpmn;
-    use medulla_core::process_import::compile_process;
+    use medulla_core_exchange::process_exchange::bpmn_lower::{
+        bpmn_kind_annotations, bpmn_source_graph,
+    };
+    use medulla_core_exchange::process_exchange::bpmn_write::write_bpmn;
+    use medulla_core_exchange::process_import::compile_process;
 
     let digest = |bytes: &[u8]| {
         let doc = parse_bpmn(bytes, BpmnLimits::default()).unwrap();
@@ -242,8 +244,8 @@ const DMN_FIXTURE: &str = r##"<?xml version="1.0"?>
 // spec: MEDULLA-CQ-ORCH-R702.4
 #[test]
 fn dmn_reader_keeps_tables_and_requirements() {
-    use medulla_core::process_exchange::dmn_read::{parse_dmn, DmnRequirementKind};
-    use medulla_core::process_exchange::xml_tree::XmlLimits;
+    use medulla_core_exchange::process_exchange::dmn_read::{parse_dmn, DmnRequirementKind};
+    use medulla_core_exchange::process_exchange::xml_tree::XmlLimits;
     let doc = parse_dmn(DMN_FIXTURE.as_bytes(), XmlLimits::default()).unwrap();
     assert_eq!(doc.id, "defs");
     assert_eq!(doc.input_data[0].name, "Amount");
@@ -304,10 +306,10 @@ fn dmn_reader_keeps_tables_and_requirements() {
 // spec: MEDULLA-CQ-ORCH-R702.5
 #[test]
 fn dmn_mapping_keeps_rule_order() {
-    use medulla_core::architecture_exchange::graph::ExchangeMutation;
-    use medulla_core::process_exchange::dmn_graph::{dmn_mutations, element_iri};
-    use medulla_core::process_exchange::dmn_read::parse_dmn;
-    use medulla_core::process_exchange::xml_tree::XmlLimits;
+    use medulla_core_exchange::architecture_exchange::graph::ExchangeMutation;
+    use medulla_core_exchange::process_exchange::dmn_graph::{dmn_mutations, element_iri};
+    use medulla_core_exchange::process_exchange::dmn_read::parse_dmn;
+    use medulla_core_exchange::process_exchange::xml_tree::XmlLimits;
 
     // One table of five rules whose ids do not sort in declared order.
     let rules = ["r5", "r2", "r4", "r1", "r3"];
@@ -412,9 +414,9 @@ fn dmn_mapping_keeps_rule_order() {
 // spec: MEDULLA-CQ-ORCH-R702.7
 #[test]
 fn dmn_write_then_read_keeps_digest() {
-    use medulla_core::process_exchange::dmn_read::parse_dmn;
-    use medulla_core::process_exchange::dmn_write::{dmn_model_digest, write_dmn};
-    use medulla_core::process_exchange::xml_tree::XmlLimits;
+    use medulla_core_exchange::process_exchange::dmn_read::parse_dmn;
+    use medulla_core_exchange::process_exchange::dmn_write::{dmn_model_digest, write_dmn};
+    use medulla_core_exchange::process_exchange::xml_tree::XmlLimits;
 
     let doc = parse_dmn(DMN_FIXTURE.as_bytes(), XmlLimits::default()).unwrap();
     let written = write_dmn(&doc).unwrap();
@@ -450,8 +452,8 @@ fn dmn_write_then_read_keeps_digest() {
 // spec: MEDULLA-ORCH-VOCAB-R014.6
 #[test]
 fn dmn_rule_with_missing_entry_is_refused() {
-    use medulla_core::process_exchange::dmn_read::parse_dmn;
-    use medulla_core::process_exchange::xml_tree::XmlLimits;
+    use medulla_core_exchange::process_exchange::dmn_read::parse_dmn;
+    use medulla_core_exchange::process_exchange::xml_tree::XmlLimits;
     let planted = DMN_FIXTURE.replace(
         r#"<input id="i1" label="Amount">"#,
         r#"<input id="i0" label="Other"><inputExpression typeRef="number"><text>other</text></inputExpression></input><input id="i1" label="Amount">"#,
@@ -472,8 +474,8 @@ fn dmn_rule_with_missing_entry_is_refused() {
 // spec: MEDULLA-CQ-ORCH-R702.3
 #[test]
 fn bpmn_mapping_is_deterministic() {
-    use medulla_core::architecture_exchange::graph::ExchangeMutation;
-    use medulla_core::process_exchange::bpmn_graph::{bpmn_mutations, element_iri};
+    use medulla_core_exchange::architecture_exchange::graph::ExchangeMutation;
+    use medulla_core_exchange::process_exchange::bpmn_graph::{bpmn_mutations, element_iri};
 
     let doc = parse_bpmn(EVERY_KIND, BpmnLimits::default()).unwrap();
     let model = "model:every";

@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use medulla_core::ontology::object_model::{
+use medulla_core_lifecycle::ontology::object_model::{
     Implementation, InterfaceDecl, LinkType, ObjectModel, PropertyDecl, ValueType,
 };
 

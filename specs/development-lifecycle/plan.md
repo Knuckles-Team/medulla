@@ -29,7 +29,7 @@ The engine holds the whole software lifecycle as typed records. This plan extend
 
 ```text
 crates/medulla-compute-assemble/src/parser/spec_artifacts.rs                existing  deterministic parser (R014.1)
-crates/medulla-core/src/lifecycle/                                 existing  derive, store, defect, status, trace (R001, R003, R005, R006)
+crates/medulla-core-lifecycle/src/lifecycle/                                 existing  derive, store, defect, status, trace (R001, R003, R005, R006)
 crates/medulla-core/ontology/sdd-v1.ttl                            existing  lifecycle kinds and edges (R001.1)
 crates/medulla-core/ontology/sdd-v1.shapes.ttl                     new       lifecycle shapes (R001.1)
 crates/medulla-core/ontology/sdd-spec-v1.ttl                       new       spec artifact ontology pack (R014.5)
@@ -341,7 +341,7 @@ The delivery budget gates are the bench groups `lifecycle/delivery`, `lifecycle/
 ## Production caller chain
 
 1. MEDULLA-SCM-R003 accepts a changeset. The accept path calls the re-index hook of MEDULLA-SCM-R006.
-2. The re-index hook calls `derive_lifecycle_edges` in `crates/medulla-core/src/lifecycle/derive.rs`.
+2. The re-index hook calls `derive_lifecycle_edges` in `crates/medulla-core-lifecycle/src/lifecycle/derive.rs`.
 3. For an ingested git repository, the `Method::IndexRepository` arm (`crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:403`) calls `route_repository_index` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/repository_index.rs:208`), which calls the same function.
 4. `RecordGateVerdict` of MEDULLA-SCM-R008 calls the defect intake on a failed verdict.
 5. arbora serves the methods above through `ARBORA-OPS-R853`. Each served lifecycle method enters at `dispatch_sdlc_methods` (`crates/medulla-server-router/src/dispatch/router/sdlc.rs`, chained at `crates/medulla-server-router/src/dispatch/router.rs:142`) and runs in `crates/medulla-source-types/src/lifecycle.rs`. `TriageDefect` enters beside `Method::Decide` (`crates/medulla-server-router/src/dispatch/router/decision_plane.rs:112`) and runs in `crates/medulla-h-decide/src/decide/triage.rs`.
@@ -357,7 +357,7 @@ Obsolete paths: no hand-run status file is truth, and no spec file is written ou
 
 ### Machine wiring
 
-- `DefectMachine`: entry point served defect methods → `crates/medulla-core/src/lifecycle/defect.rs` → `DefectStatus::apply` in `crates/medulla-source-types/src/defect_machine.rs`, beside the enum so the trait impl stays in the defining crate; `crates/medulla-core/src/lifecycle/defect.rs` calls it → stored state field. Attach points: `defect.rs:84,132,141`. Wiring row: MEDULLA-SDLC-R030.1. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-SDLC-R030.1.
+- `DefectMachine`: entry point served defect methods → `crates/medulla-core-lifecycle/src/lifecycle/defect.rs` → `DefectStatus::apply` in `crates/medulla-source-types/src/defect_machine.rs`, beside the enum so the trait impl stays in the defining crate; `crates/medulla-core-lifecycle/src/lifecycle/defect.rs` calls it → stored state field. Attach points: `defect.rs:84,132,141`. Wiring row: MEDULLA-SDLC-R030.1. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-SDLC-R030.1.
 
 ### Amendments
 

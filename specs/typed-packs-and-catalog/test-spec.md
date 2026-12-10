@@ -440,11 +440,11 @@ requires an error response with no result. Canonical artifact freshness passes. 
 | `MEDULLA-TYPED-PACKS-R802.6` | `tests/typed_packs/test_stewardship_served.py::test_change_request_journey_is_tenant_scoped` |
 | `MEDULLA-TYPED-PACKS-R803` | See each child. |
 | `MEDULLA-TYPED-PACKS-R803.1` | `crates/medulla-query-types/tests/sensitive_detect.rs::detector_rules_round_trip_and_validate`: rule kinds round-trip, unknown kinds and fields refuse, each `InvalidDetector` code, the four built-in detectors validate |
-| `MEDULLA-TYPED-PACKS-R803.2` | `crates/medulla-core/tests/sensitive_detect.rs::scan_values_counts_hits_without_values`: Luhn, IBAN mod-97 and pattern hit counts, sample cap, threshold selection by `passing`, resource and pattern refusals before any scan, no value in any output |
+| `MEDULLA-TYPED-PACKS-R803.2` | `crates/medulla-core-lifecycle/tests/sensitive_detect.rs::scan_values_counts_hits_without_values`: Luhn, IBAN mod-97 and pattern hit counts, sample cap, threshold selection by `passing`, resource and pattern refusals before any scan, no value in any output |
 | `MEDULLA-TYPED-PACKS-R803.3` | `tests/data_plane/test_sensitive_scan_served.py::test_profile_job_proposes_claim_without_values` |
 | `MEDULLA-TYPED-PACKS-R803.4` | `tests/data_plane/test_sensitive_scan_served.py::test_detector_and_promotion_refusals` |
 | `MEDULLA-TYPED-PACKS-R803.5` | `tests/data_plane/test_sensitive_scan_served.py::test_claim_evidence_reads_back` |
-| `MEDULLA-TYPED-PACKS-R803.6` | `crates/medulla-core/benches/sensitive_scan.rs`, `tests/data_plane/test_sensitive_scan_served.py::test_profile_job_proposes_claim_without_values` |
+| `MEDULLA-TYPED-PACKS-R803.6` | `crates/medulla-core-lifecycle/benches/sensitive_scan.rs`, `tests/data_plane/test_sensitive_scan_served.py::test_profile_job_proposes_claim_without_values` |
 | `MEDULLA-TYPED-PACKS-R804` | See each child. |
 | `MEDULLA-TYPED-PACKS-R804.1` | `crates/medulla-types/tests/ontology_diff.rs::diff_round_trips` |
 | `MEDULLA-TYPED-PACKS-R804.2` | `crates/medulla-h-admin/src/graph_schema/ontology_diff_tests.rs::removed_class_reports_impact` |
@@ -512,13 +512,13 @@ requires an error response with no result. Canonical artifact freshness passes. 
 
 - `MEDULLA-TYPED-PACKS-R109`: See each child.
 - `MEDULLA-TYPED-PACKS-R109.1`: `crates/medulla-types-contract/tests/dashboard.rs::dashboard_asset_round_trips_and_shape_validates`.
-- `MEDULLA-TYPED-PACKS-R109.2`: `crates/medulla-core/tests/dashboard_asset.rs::save_bumps_revision_rebuilds_links_and_delete_keeps_then_purges`.
+- `MEDULLA-TYPED-PACKS-R109.2`: `crates/medulla-core-lifecycle/tests/dashboard_asset.rs::save_bumps_revision_rebuilds_links_and_delete_keeps_then_purges`.
 - `MEDULLA-TYPED-PACKS-R109.3`: `tests/typed_packs/test_dashboard_asset_served.py::test_save_share_delete_restore_reach_the_handler_with_grant_checks`.
 - `MEDULLA-TYPED-PACKS-R109.4`: `tests/typed_packs/test_dashboard_asset_served.py::test_stale_revision_missing_grant_invalid_body_and_purged_asset_refuse`; `crates/medulla-h-jobs/src/jobs/schedule_tick.rs::dashboard_purge_tick_tests::the_schedule_tick_purges_a_deleted_dashboard_after_its_retention_and_a_read_refuses_purged` (the real purge tick over a served state, retention knob at its one-day floor and a controlled clock, so the purged read is proved on a body the tick nulled, never one written as null).
 - `MEDULLA-TYPED-PACKS-R109.5`: `tests/typed_packs/test_dashboard_asset_served.py::test_revision_grant_and_delete_history_and_usage_are_served`.
 - `MEDULLA-TYPED-PACKS-R109.6`: `tests/typed_packs/test_dashboard_asset_served.py::test_dashboard_save_conflict_share_lineage_search_and_soft_delete`.
-- `MEDULLA-TYPED-PACKS-R109.7`: `crates/medulla-core/tests/dashboard_asset.rs::delete_with_expected_revision_refuses_a_mismatch_and_is_not_a_view`; `tests/typed_packs/test_dashboard_grants_served.py::test_delete_with_expected_revision_refuses_a_mismatch_and_is_not_a_view`.
-- `MEDULLA-TYPED-PACKS-R109.8`: `crates/medulla-core/tests/dashboard_asset.rs::grant_and_revoke_change_one_grantee_and_commute_with_the_others`; `tests/typed_packs/test_dashboard_grants_served.py::test_grant_and_revoke_change_one_grantee_without_a_whole_list_share`.
+- `MEDULLA-TYPED-PACKS-R109.7`: `crates/medulla-core-lifecycle/tests/dashboard_asset.rs::delete_with_expected_revision_refuses_a_mismatch_and_is_not_a_view`; `tests/typed_packs/test_dashboard_grants_served.py::test_delete_with_expected_revision_refuses_a_mismatch_and_is_not_a_view`.
+- `MEDULLA-TYPED-PACKS-R109.8`: `crates/medulla-core-lifecycle/tests/dashboard_asset.rs::grant_and_revoke_change_one_grantee_and_commute_with_the_others`; `tests/typed_packs/test_dashboard_grants_served.py::test_grant_and_revoke_change_one_grantee_without_a_whole_list_share`.
 
 ## R085.7 original session reference inspection
 
@@ -761,8 +761,8 @@ Each line binds one row to its proving test. A test marked planned does not exis
 - **MEDULLA-TYPED-PACKS-R105:** `tests/typed_packs/test_connector_ontology_core_link_served.py::test_linked_pack_reads_through_core_class_and_orphan_refuses` (planned). Proves the row at its served entry point; no receipt is asserted.
 - **MEDULLA-TYPED-PACKS-R105.1:** `tests/typed_packs/test_connector_ontology_core_link_served.py::test_linked_pack_reads_through_core_class_and_orphan_refuses` (planned). Proves the row at its served entry point; no receipt is asserted.
 - **MEDULLA-TYPED-PACKS-R650:** `tests/typed_packs/test_object_model_served.py::test_pack_value_link_interface_declarations_are_enforced_on_write` (planned). Proves the row at its served entry point; no receipt is asserted.
-- **MEDULLA-TYPED-PACKS-R650.1:** `crates/medulla-core/tests/object_model.rs::declarations_round_trip_and_reject_zero_max_card` (planned). Proves the row at its served entry point; no receipt is asserted.
-- **MEDULLA-TYPED-PACKS-R650.2:** `crates/medulla-core/tests/object_model.rs::compile_is_deterministic_and_maps_each_constraint` (planned). Proves the row at its served entry point; no receipt is asserted.
+- **MEDULLA-TYPED-PACKS-R650.1:** `crates/medulla-core-lifecycle/tests/object_model.rs::declarations_round_trip_and_reject_zero_max_card` (planned). Proves the row at its served entry point; no receipt is asserted.
+- **MEDULLA-TYPED-PACKS-R650.2:** `crates/medulla-core-lifecycle/tests/object_model.rs::compile_is_deterministic_and_maps_each_constraint` (planned). Proves the row at its served entry point; no receipt is asserted.
 - **MEDULLA-TYPED-PACKS-R650.3:** `tests/typed_packs/test_object_model_served.py::test_import_compiles_shapes_and_graph_schema_classes_reports_interfaces`. Proves the row at its served entry point; no receipt is asserted.
 - **MEDULLA-TYPED-PACKS-R650.4:** `tests/typed_packs/test_object_model_served.py::test_value_link_and_interface_violations_refuse_with_unchanged_state`. Proves the row at its served entry point; no receipt is asserted.
 - **MEDULLA-TYPED-PACKS-R650.5:** `tests/typed_packs/test_object_model_served.py::test_refusal_carries_rule_path_and_value_digest`. Proves the row at its served entry point; no receipt is asserted.
@@ -770,7 +770,7 @@ Each line binds one row to its proving test. A test marked planned does not exis
 - **MEDULLA-TYPED-PACKS-R650.6:** `tests/typed_packs/test_object_model_served.py::test_pack_value_link_interface_declarations_are_enforced_on_write`. Proves the row at its served entry point; no receipt is asserted.
 - **MEDULLA-TYPED-PACKS-R651:** `tests/typed_packs/test_ontology_edits_served.py::test_import_edit_chain_revert_and_sealed_refusal` (planned). Proves the row at its served entry point; no receipt is asserted.
 - **MEDULLA-TYPED-PACKS-R651.1:** `crates/medulla-types/tests/ontology_edit.rs::edit_and_finding_round_trip` (planned). Proves the row at its served entry point; no receipt is asserted.
-- **MEDULLA-TYPED-PACKS-R651.2:** `crates/medulla-core/tests/ontology_edits.rs::chain_links_invert_is_exact_and_revert_replays_newest_first` (planned). Proves the row at its served entry point; no receipt is asserted.
+- **MEDULLA-TYPED-PACKS-R651.2:** `crates/medulla-core-lifecycle/tests/ontology_edits.rs::chain_links_invert_is_exact_and_revert_replays_newest_first` (planned). Proves the row at its served entry point; no receipt is asserted.
 - **MEDULLA-TYPED-PACKS-R651.3:** `tests/typed_packs/test_ontology_edits_served.py::test_schema_ops_append_edits_and_revert_edit_inverts` (planned). Proves the row at its served entry point; no receipt is asserted.
 - **MEDULLA-TYPED-PACKS-R651.4:** `tests/typed_packs/test_ontology_edits_served.py::test_broken_chain_sealed_revert_and_naming_refuse` (planned). Proves the row at its served entry point; no receipt is asserted.
 - **MEDULLA-TYPED-PACKS-R651.5:** `tests/typed_packs/test_ontology_edits_served.py::test_head_inversions_and_findings_read_back` (planned). Proves the row at its served entry point; no receipt is asserted.

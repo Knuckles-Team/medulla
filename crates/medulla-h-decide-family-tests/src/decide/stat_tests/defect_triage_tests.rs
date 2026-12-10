@@ -239,7 +239,7 @@ async fn triage_record_replays_to_an_equal_digest() {
         .iter()
         .map(|premise| premise.fact.as_str())
         .collect();
-    let digest = medulla_core::lifecycle::defect::signature_digest(FRAME);
+    let digest = medulla_core_lifecycle::lifecycle::defect::signature_digest(FRAME);
     assert!(facts.contains(&"triage.defect"));
     assert!(facts.contains(&format!("triage.symptom_digest:{digest}").as_str()));
     assert!(facts.contains(&"triage.blame:symbol:a=c1@500"));

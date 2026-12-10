@@ -1,6 +1,6 @@
 //! Column scan for sensitive values (MEDULLA-TYPED-PACKS-R803.2).
 
-use medulla_core::sensitive_scan::{
+use medulla_core_lifecycle::sensitive_scan::{
     chunk_candidates, passing, scan_chunks, scan_values, NoResources, ScanError, ScanLimits,
 };
 use medulla_query_types::sensitive_detect::{

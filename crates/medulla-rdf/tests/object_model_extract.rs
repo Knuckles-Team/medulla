@@ -1,7 +1,7 @@
 //! The Turtle to `ObjectModel` extractor (MEDULLA-TYPED-PACKS-R650.7).
 #![cfg(feature = "rdf")]
 
-use medulla_core::ontology::object_model::ObjectModel;
+use medulla_core_lifecycle::ontology::object_model::ObjectModel;
 use medulla_rdf::pack::{extract_object_model, ObjectModelError};
 
 const PREFIXES: &str = "\

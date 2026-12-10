@@ -1,6 +1,6 @@
 //! Source container hierarchy (MEDULLA-INGEST-WORKER-R904.2).
 
-use medulla_core::source_hierarchy::{
+use medulla_core_lifecycle::source_hierarchy::{
     container_node_id, subtree, upsert_containers, ContainerUpsert, CONTAINER_NODE_PREFIX,
 };
 use medulla_graph_core::graph::GraphCore;

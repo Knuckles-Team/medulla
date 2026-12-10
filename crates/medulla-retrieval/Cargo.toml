@@ -17,6 +17,7 @@ medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-types = { path = "../medulla-types", features = ["query", "geo"] }
 medulla-query-types = { path = "../medulla-query-types", features = ["query", "geo"] }
 medulla-core = { path = "../medulla-core" }
+medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 medulla-modality = { path = "../medulla-modality" }
 medulla-epistemic = { path = "../medulla-epistemic", optional = true }
 serde = { version = "1.0", features = ["derive"] }

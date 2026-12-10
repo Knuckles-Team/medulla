@@ -1,6 +1,6 @@
 //! Dashboard asset rules (MEDULLA-TYPED-PACKS-R109.2).
 
-use medulla_core::dashboard::{
+use medulla_core_lifecycle::dashboard::{
     access_of, delete, grant, links_of, purge_due, restore, revoke, save, share, view, Access,
     Caller, DashboardRefusal, DashboardState,
 };
@@ -28,7 +28,7 @@ fn body(sources: &[&str], terms: &[&str]) -> DashboardBody {
     }
 }
 
-fn state_of(plan: medulla_core::dashboard::SavePlan) -> DashboardState {
+fn state_of(plan: medulla_core_lifecycle::dashboard::SavePlan) -> DashboardState {
     DashboardState {
         asset: plan.asset,
         removed_at_ms: None,

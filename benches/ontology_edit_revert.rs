@@ -7,7 +7,7 @@
 //! Run: `cargo bench --bench ontology_edit_revert`. Nightly suite.
 
 use criterion::{criterion_group, criterion_main, Criterion};
-use medulla_core::ontology::edits::{append, revert, EditDraft};
+use medulla_core_lifecycle::ontology::edits::{append, revert, EditDraft};
 use medulla_types_contract::contract::Digest256;
 use std::hint::black_box;
 use {

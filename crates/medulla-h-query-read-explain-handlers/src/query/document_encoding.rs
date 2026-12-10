@@ -3,7 +3,7 @@
 //!
 //! `EncodeDocument` is the one executor of the approved encoding recipe. It runs
 //! `split_windows`, `encode_chunks` and `aggregate_mean_chunks` of
-//! `medulla_core::compute::chunk_windows` and publishes the generation only after
+//! `medulla_core_lifecycle::compute::chunk_windows` and publishes the generation only after
 //! every chunk has validated: a refused encoding returns before any node is written, so
 //! the prior generation keeps answering. A published document is one node of label
 //! `EncodedDocument` (`encoded_document:<tenant>:<policy digest>:<id>`) holding the single vector and
@@ -15,7 +15,7 @@
 
 use std::time::Instant;
 
-use medulla_core::compute::chunk_windows::{
+use medulla_core_lifecycle::compute::chunk_windows::{
     aggregate_mean_chunks, encode_chunks, split_windows, ChunkEncoder, ChunkRefusal, PositionMode,
 };
 use medulla_exec_incremental::exec::TextEmbedder;

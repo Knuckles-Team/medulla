@@ -3,7 +3,7 @@
 //!
 //! They live below the protocol crate because `Method::EncodeDocument` and
 //! `Method::EncodedDocumentSearch` carry or return them. The recipe itself is
-//! `medulla_core::compute::chunk_windows`; the served handler in `medulla-h-query`
+//! `medulla_core_lifecycle::compute::chunk_windows`; the served handler in `medulla-h-query`
 //! runs it.
 
 use serde::{Deserialize, Serialize};

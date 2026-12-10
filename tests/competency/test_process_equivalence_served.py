@@ -26,7 +26,7 @@ from medulla.client import MedullaClient
 
 FIXTURES = (
     Path(__file__).resolve().parents[2]
-    / "crates/medulla-core/tests/fixtures/process_equivalence"
+    / "crates/medulla-core-exchange/tests/fixtures/process_equivalence"
 )
 
 

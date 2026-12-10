@@ -664,7 +664,8 @@ async fn lifecycle_trace(
             limits.node_budget,
             &|blob: &[u8], schema: bool| authority.can_see_node(blob, schema),
         );
-        let mut answer = medulla_core::lifecycle::trace::lifecycle_trace(&store, &request, limits);
+        let mut answer =
+            medulla_core_lifecycle::lifecycle::trace::lifecycle_trace(&store, &request, limits);
         answer.policy_digest = policy_digest;
         Ok(answer)
     }
@@ -707,7 +708,7 @@ async fn spec_status(
             &request.repo,
             &|blob: &[u8], schema: bool| authority.can_see_node(blob, schema),
         );
-        medulla_core::lifecycle::status::answer_spec_status(
+        medulla_core_lifecycle::lifecycle::status::answer_spec_status(
             &request.repo,
             &request.rev,
             request.spec_id.as_deref(),

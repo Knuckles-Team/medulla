@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use medulla_core::architecture_view::{
+use medulla_core_lifecycle::architecture_view::{
     derive_architecture_view_with, repository_revision, ViewRules,
 };
 use medulla_graph_core::graph::GraphCore;

@@ -13,17 +13,19 @@
 
 use std::collections::BTreeMap;
 
-use medulla_core::architecture_exchange::graph::ExchangeMutation;
-use medulla_core::process_exchange::bpmn_graph::{bpmn_document, bpmn_mutations};
-use medulla_core::process_exchange::bpmn_lower::{bpmn_kind_annotations, bpmn_source_graph};
-use medulla_core::process_exchange::bpmn_read::{parse_bpmn, BpmnLimits};
-use medulla_core::process_exchange::bpmn_write::write_bpmn;
-use medulla_core::process_exchange::dmn_graph::{dmn_document, dmn_mutations};
-use medulla_core::process_exchange::dmn_read::parse_dmn;
-use medulla_core::process_exchange::dmn_write::{dmn_model_digest, write_dmn};
-use medulla_core::process_exchange::workflow_bpmn::workflow_to_bpmn;
-use medulla_core::process_exchange::xml_tree::XmlLimits;
-use medulla_core::process_import::{admit_canonical, compile_process, export_canonical};
+use medulla_core_exchange::architecture_exchange::graph::ExchangeMutation;
+use medulla_core_exchange::process_exchange::bpmn_graph::{bpmn_document, bpmn_mutations};
+use medulla_core_exchange::process_exchange::bpmn_lower::{
+    bpmn_kind_annotations, bpmn_source_graph,
+};
+use medulla_core_exchange::process_exchange::bpmn_read::{parse_bpmn, BpmnLimits};
+use medulla_core_exchange::process_exchange::bpmn_write::write_bpmn;
+use medulla_core_exchange::process_exchange::dmn_graph::{dmn_document, dmn_mutations};
+use medulla_core_exchange::process_exchange::dmn_read::parse_dmn;
+use medulla_core_exchange::process_exchange::dmn_write::{dmn_model_digest, write_dmn};
+use medulla_core_exchange::process_exchange::workflow_bpmn::workflow_to_bpmn;
+use medulla_core_exchange::process_exchange::xml_tree::XmlLimits;
+use medulla_core_exchange::process_import::{admit_canonical, compile_process, export_canonical};
 use medulla_source_types::source_sync::{OutboundDraft, SyncReport};
 use medulla_types::process_exchange::{
     ProcessDocumentExported, PROCESS_MODEL_CLASS_IRI, PROCESS_SYNC_SOURCE_NOT_SECONDARY,
@@ -251,9 +253,7 @@ impl SyncAdapter for ProcessSyncAdapter {
         );
         model.insert(
             "canonicalModelDigest".into(),
-            json!(medulla_core::process_exchange::canonical_model_digest(
-                &writes, &scope
-            )),
+            json!(medulla_core_exchange::process_exchange::canonical_model_digest(&writes, &scope)),
         );
         model.insert(
             "sourceDocumentDigest".into(),
