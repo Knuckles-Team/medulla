@@ -36,6 +36,7 @@ One task per leaf row of `requirements.md`, producer first within each user stor
 - [x] T029 [US3] MEDULLA-ENGINE-PARITY-R011.1 Constraints: unique, foreign key, check and not null: model and behavior
 - [x] T030 [US3] MEDULLA-ENGINE-PARITY-R011.2 Constraints: unique, foreign key, check and not null: wiring and refusal
 - [ ] T031 [P] [US3] MEDULLA-ENGINE-PARITY-R011.3 Constraints: unique, foreign key, check and not null: hot-path proof
+- [x] T058 [US3] MEDULLA-ENGINE-PARITY-R011.4 Constraints: key checks through a key directory
 - [x] T032 [US3] MEDULLA-ENGINE-PARITY-R012.1 Triggers as statechart rules: model and behavior
 - [x] T033 [US3] MEDULLA-ENGINE-PARITY-R012.2 Triggers as statechart rules: wiring and refusal
 - [ ] T034 [P] [US3] MEDULLA-ENGINE-PARITY-R012.3 Triggers as statechart rules: hot-path proof
