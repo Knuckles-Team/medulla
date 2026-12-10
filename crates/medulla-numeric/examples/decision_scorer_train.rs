@@ -14,12 +14,10 @@
 //! head's content digest, its parameter count and the receipt.
 
 use medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset;
+use medulla_decision_run_types::{decision::jobs::OptimiserSpec, decision::jobs::RecordWindow};
 use medulla_decision_stats::{decision::evaluate::evaluate, decision::evaluate::EvalSpec};
 use medulla_decision_stats::{decision::fit::fit, decision::fit::FitSpec};
 use medulla_decision_types::decision::statistical::head::HeadKind;
-use medulla_decision_run_types::{
-    decision::jobs::OptimiserSpec, decision::jobs::RecordWindow,
-};
 use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,

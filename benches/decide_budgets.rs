@@ -32,18 +32,20 @@ mod test_support;
 mod program_job_support;
 
 use criterion::{criterion_group, Criterion};
+use medulla_agent_graph_types::agent_topology::{
+    LeasePlan, SlotPlan, StopRule, TopologyPlan, TopologyPolicy,
+};
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_agent_types::agent_component::{
     MeasuredFact, ObservationRef, ShellProficiency, StoppingBehaviour,
 };
-use medulla_agent_graph_types::agent_topology::{
-    LeasePlan, SlotPlan, StopRule, TopologyPlan, TopologyPolicy,
-};
 use medulla_compute_assemble::assemble::admit_topology;
 use medulla_decision_outcome_types::decision::concentration::{
     concentration_verdict, ConcentrationPolicy, EditFact,
 };
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
+use medulla_decision_run_types::decision::statistical::retrieval::LearningWrite;
 use medulla_decision_statistical_types::belief_revision::BeliefReviseRequest;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_stats::decision::thought_search::choose_expansion;
@@ -54,8 +56,6 @@ use medulla_decision_types::decision::request::LibraryCandidateScope;
 use medulla_decision_types::decision::statistical::harness_config::{
     HarnessConfigEvaluationEvidence, HarnessEvidenceLimits,
 };
-use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
-use medulla_decision_run_types::decision::statistical::retrieval::LearningWrite;
 use medulla_h_decide::decide::stat_test_support::{
     declared_request, decode, publish_route_schema, request, Harness, TENANT,
 };

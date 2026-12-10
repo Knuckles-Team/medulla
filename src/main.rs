@@ -2003,9 +2003,7 @@ async fn spawn_memory_sweeps(
 #[cfg(feature = "redb")]
 async fn cold_offload_tick(
     state: std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    tracker: std::sync::Arc<
-        medulla_persistence_auxiliary_stores::cold_offload::ColdTenantTracker,
-    >,
+    tracker: std::sync::Arc<medulla_persistence_auxiliary_stores::cold_offload::ColdTenantTracker>,
     window: std::time::Duration,
 ) {
     let n = medulla_persistence_auxiliary_stores::cold_offload::offload_cold_tenants(

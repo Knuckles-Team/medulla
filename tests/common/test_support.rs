@@ -387,9 +387,7 @@ pub async fn install_read_through(state: &SharedState, backend: SharedPersistenc
     );
     let mut guard = state.write().await;
     guard.registry.set_materializer(Arc::new(
-        medulla_persistence_auxiliary_stores::read_through::BackendGraphMaterializer::new(
-            backend,
-        ),
+        medulla_persistence_auxiliary_stores::read_through::BackendGraphMaterializer::new(backend),
     ));
     guard.registry.set_read_through_factory(factory);
 }
