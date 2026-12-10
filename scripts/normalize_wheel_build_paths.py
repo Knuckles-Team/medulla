@@ -36,11 +36,16 @@ if TYPE_CHECKING:
     # "scripts.configure_rust_path_remap" in one mypy run (the runtime
     # fallback below is unaffected; TYPE_CHECKING is always False at runtime).
     from configure_rust_path_remap import path_remaps
+    from fetch_duckdb_lib import DEFAULT_PIN, read_pin
 else:
     try:
         from configure_rust_path_remap import path_remaps
     except ModuleNotFoundError:  # imported as a package in tests
         from scripts.configure_rust_path_remap import path_remaps
+    try:
+        from fetch_duckdb_lib import DEFAULT_PIN, read_pin
+    except ModuleNotFoundError:  # imported as a package in tests
+        from scripts.fetch_duckdb_lib import DEFAULT_PIN, read_pin
 
 _BYTE_BOUNDARY = rb"(?=$|[\\/\x00\r\n\t \"'`,;:=)\]}])"
 _WIDE_BOUNDARY = rb"(?=$|(?:[\\/\x00\r\n\t \"'`,;:=)\]}]\x00))"
@@ -142,12 +147,33 @@ def _add_rule_if_new(
     seen.add(key)
 
 
+def prebuilt_library_roots(pin_path: str | Path = DEFAULT_PIN) -> tuple[str, ...]:
+    """The upstream checkout roots the pinned prebuilt library carries
+    (MEDULLA-CONTRACT-R066.6): ``/<home>/<account>/<checkout>`` for every
+    platform the pin names a home directory for. The wheel ships the upstream
+    bytes, so these roots are removed like the build's own roots."""
+    pin = read_pin(str(pin_path))
+    upstream = pin.get("upstream_build", {})
+    account = upstream.get("account")
+    checkout = upstream.get("checkout")
+    if not account or not checkout:
+        return ()
+    homes = sorted(set(pin.get("upstream_home", {}).values()))
+    return tuple("/" + "/".join((home, account, checkout)) for home in homes)
+
+
 def _replacement_rules(
     environ: Mapping[str, str],
     *,
     checkout: str | Path | None,
 ) -> tuple[_Replacement, ...]:
-    sources = tuple(source for source, _ in path_remaps(environ, checkout=checkout))
+    sources = tuple(
+        sorted(
+            {source for source, _ in path_remaps(environ, checkout=checkout)}
+            | set(prebuilt_library_roots()),
+            key=lambda item: (-len(item), item),
+        )
+    )
     forbidden_byte_patterns, forbidden_wide_patterns = _forbidden_patterns(sources)
 
     rules: list[_Replacement] = []

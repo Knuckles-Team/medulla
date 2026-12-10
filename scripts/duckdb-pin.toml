@@ -23,3 +23,17 @@ x86_64-apple-darwin = "osx-universal"
 aarch64-apple-darwin = "osx-universal"
 x86_64-pc-windows-msvc = "windows-amd64"
 aarch64-pc-windows-msvc = "windows-arm64"
+
+# MEDULLA-CONTRACT-R066.6: the upstream release builds each library from a checkout on a
+# hosted runner and keeps that checkout's absolute path in its assertion messages. The
+# wheel build-path normalizer rewrites this exact root to a neutral string of the same
+# width. The root is `<home>/<account>/<checkout>`, with `<home>` the platform's home
+# directory parent named below and `<account>` and `<checkout>` as pinned here.
+[upstream_build]
+account = "runner"
+checkout = "work/duckdb/duckdb"
+
+[upstream_home]
+linux-amd64 = "home"
+linux-arm64 = "home"
+osx-universal = "Users"
