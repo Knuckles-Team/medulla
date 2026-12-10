@@ -14,7 +14,7 @@ use medulla_source_types_machine::source_ingestion::{
 };
 use medulla_types_contract::media_derivation::MediaDerivationValue;
 
-use super::{policy, AdmittedRecords, PrepareContext};
+use medulla_h_ingest_transcript::source_ingestion::{policy, AdmittedRecords, PrepareContext};
 
 const DERIVATION_EMPTY: &str = "MEDIA_DERIVATION_EMPTY";
 const DERIVATION_KIND_INVALID: &str = "MEDIA_DERIVATION_KIND_INVALID";

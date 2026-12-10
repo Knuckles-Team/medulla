@@ -114,6 +114,7 @@ medulla-persistence-records = { path = "../medulla-persistence-records", feature
 medulla-persistence-catalog-ledgers = { path = "../medulla-persistence-catalog-ledgers", features = ["test-support"] }
 medulla-server-ops = { path = "../medulla-server-ops", features = ["test-support"] }
 medulla-server-blob = { path = "../medulla-server-blob", features = ["test-support"] }
+medulla-h-ingest-transcript = { path = "../medulla-h-ingest-transcript", features = ["blob", "test-support"] }
 medulla-server = { path = "../medulla-server", features = ["blob", "compute-dist", "cost-opt", "epistemic", "federation", "federation-sql", "full", "geo", "geosparql", "gpu", "gpu-cuda", "jobs", "json-ld", "knowledge-batch", "kv", "matview", "nl-query", "numeric", "owl", "owl-dl", "owl-plan", "par-runtime", "promql", "query", "raft", "rdf", "rdf-xml", "redb", "security", "server", "server-tls", "shacl", "sparql", "sparql-hash", "sparql-star", "stream", "streaming", "tensor", "test-support", "text", "traces", "tsdb", "wasm-udf"] }
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }

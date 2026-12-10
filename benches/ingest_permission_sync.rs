@@ -17,7 +17,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use medulla_h_ingest::source_ingestion::{prepare, source_node_id, PrepareContext};
+use medulla_h_ingest::source_ingestion::prepare;
+use medulla_h_ingest_transcript::source_ingestion::{source_node_id, PrepareContext};
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::api::persistence::PersistenceBackend;

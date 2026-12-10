@@ -821,7 +821,7 @@ async fn route_source_ingestion_status(
             "source ingestion status requires durable persistence",
         );
     };
-    medulla_h_ingest::source_ingestion::status(
+    medulla_h_ingest_transcript::source_ingestion::status(
         ctx.req_id,
         ctx.graph_name,
         ctx.tenant_scope,
@@ -880,9 +880,9 @@ async fn route_source_ingestion_request(
     // error in it surfaces only after the thread commit, so a malformed batch keeps the refusal
     // `prepare` gives it.
     let conversation =
-        medulla_h_ingest::source_ingestion::conversation_of(ctx.tenant_scope, &request);
+        medulla_h_ingest_transcript::source_ingestion::conversation_of(ctx.tenant_scope, &request);
     let mut prepared = match medulla_h_ingest::source_ingestion::prepare(
-        medulla_h_ingest::source_ingestion::PrepareContext {
+        medulla_h_ingest_transcript::source_ingestion::PrepareContext {
             state: ctx.state,
             request_id: ctx.req_id,
             graph_name: ctx.graph_name,
@@ -942,7 +942,7 @@ async fn route_source_ingestion_request(
         prepared.record_entailments(entailed, pending);
     }
     let new_chunks = prepared.new_chunks().to_vec();
-    let response = medulla_h_ingest::source_ingestion::finish(prepared, response);
+    let response = medulla_h_ingest_transcript::source_ingestion::finish(prepared, response);
     if response.error.is_some() {
         return response;
     }

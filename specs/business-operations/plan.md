@@ -121,7 +121,7 @@ none
 ## Production caller chain
 
 - `Method::Uql` to `dispatch_query_family` (`crates/medulla-h-query/src/query/dispatch.rs`) to the UQL `EVALUATE RULE` stage to `registry::evaluate_rule` to `crates/medulla-numeric-business/src/business/`.
-- `Method::SourceIngest` to `crates/medulla-h-ingest-transcript/src/source_ingestion.rs` for pack facts.
+- `Method::SourceIngest` to `crates/medulla-h-ingest/src/source_ingestion.rs` for pack facts.
 - `Method::StoredQueryPut` and `Method::StoredQueryCall` to `crates/medulla-h-query/src/query/stored_query.rs` for the digest queries.
 - `GraphSchemaSources::default()` to `current_core_catalog` to the `business_ops` module for the vocabulary.
 - Obsolete paths to delete: the field properties of `:RecurrenceRule` and `:ReorderPolicy` named in `R002.7`.

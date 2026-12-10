@@ -134,9 +134,13 @@ pub fn normalize_quality_score(
 /// One stored rule of the tenant with its running failure counter.
 #[derive(Debug, Clone)]
 pub struct StoredRule {
+    /// The node id of the stored rule.
     pub node_id: String,
+    /// The stored properties of the rule node.
     pub properties: Map<String, Value>,
+    /// The decoded quality rule.
     pub rule: QualityRule,
+    /// How many consecutive scores the rule has failed.
     pub failures: u32,
 }
 
@@ -195,7 +199,9 @@ impl IncidentSink for AnomalySink {
 /// What scoring a batch decided: the graph methods and the anomalies its streaks reported.
 #[derive(Debug, Default)]
 pub struct ScoreOutcome {
+    /// The graph methods the scoring writes.
     pub methods: Vec<Method>,
+    /// The anomalies the rules' failure streaks reported.
     pub readings: Vec<AnomalyReading>,
 }
 

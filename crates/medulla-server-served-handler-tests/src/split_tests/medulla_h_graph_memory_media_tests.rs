@@ -183,7 +183,7 @@ mod served {
 
     fn node_id(record_id: &str) -> String {
         // The engine keys a record node on the tenant's carrier scope, not the raw tenant name.
-        medulla_h_ingest::source_ingestion::source_record_node_id(
+        medulla_h_ingest_transcript::source_ingestion::source_record_node_id(
             &medulla_server_api_knob_config::carrier::tenant_scope_of(TENANT),
             CONNECTOR,
             STREAM,

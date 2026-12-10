@@ -18,6 +18,7 @@ use {
 };
 
 const ENVELOPE_PREFIX: &str = "document-delete:";
+/// The version and policy labels of a Document delete envelope.
 pub const LABELS: EnvelopeLabels = EnvelopeLabels {
     version_type: "document-delete-sha256",
     policy_version: "document-delete",

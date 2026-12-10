@@ -4,7 +4,8 @@
 //! lives in this crate because only here can a connector pack be imported for
 //! the ingest to resolve.
 
-use medulla_h_ingest::source_ingestion::{prepare, PrepareContext};
+use medulla_h_ingest::source_ingestion::prepare;
+use medulla_h_ingest_transcript::source_ingestion::PrepareContext;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_source_types_machine::source_ingestion::column_profile::{

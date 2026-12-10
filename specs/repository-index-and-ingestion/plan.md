@@ -30,7 +30,8 @@ Medulla indexes a repository snapshot and ingests governed source observations t
 
 ```text
 crates/medulla-h-ingest-repository/src/repository_index.rs        existing: lowering, commit budget, envelope build
-crates/medulla-h-ingest-transcript/src/source_ingestion.rs        existing: SourceIngest prepare and finish
+crates/medulla-h-ingest/src/source_ingestion.rs                   existing: SourceIngest prepare
+crates/medulla-h-ingest-transcript/src/source_ingestion.rs        existing: SourceIngest finish
 crates/medulla-h-ingest-served/src/web_ingest.rs              existing: document chunks
 crates/medulla-h-ingest/src/repository_index/          new: enrich.rs (run_after_commit)
 crates/medulla-h-ingest/src/                           new: ingest_throughput.rs, ingest_readback.rs, dead_letter.rs, source_ingestion/skill_document.rs, repository_index/enrich/fingerprint.rs
@@ -151,7 +152,7 @@ not a guessed remote HEAD. Verified caller must match the admitted publisher;
 source binding and provenance must validate against the submitted revision.
 Output = `{binding_id, binding_revision, inventory_revision, source_revision, inventory_digest, graph_revision, source_event_id}`. The proposed operation
 extends the existing SourceIngest preparation and ChangeEnvelope commit path
-in `crates/medulla-h-ingest-transcript/src/source_ingestion.rs`. It atomically compares expected
+in `crates/medulla-h-ingest/src/source_ingestion.rs`. It atomically compares expected
 inventory revision, increments it, stores the complete manifest and receipt,
 and invalidates the prior current-map binding. No partial inventory is current.
 Identical source event/payload replays the receipt; conflicting replay, stale

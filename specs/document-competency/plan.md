@@ -68,7 +68,7 @@ None.
 
 ## Production caller chain
 
-- Q1, Q2: `Method::SourceIngest` → `route_source_ingestion_request` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:692`) → `prepare` (`crates/medulla-h-ingest-transcript/src/source_ingestion.rs:367`) → `normalize_record` or `admit_derived_fragments`.
+- Q1, Q2: `Method::SourceIngest` → `route_source_ingestion_request` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:692`) → `prepare` (`crates/medulla-h-ingest/src/source_ingestion.rs:70`) → `normalize_record` or `admit_derived_fragments`.
 - Q3 to Q7: `Method::SourceIngest` → `admit_facts` (`crates/medulla-h-ingest-source/src/source_ingestion/facts.rs:725`) → `admit_against_ontology`; reads through `Method::Sparql`, `Method::ExplainFact` and `Method::CorpusRetrieve`.
 - Q8: `Method::OntologySample`, `Method::ProposalRevise` and `Method::CompetencyCheck` through the `route_web_ingest` arms.
 - Q9: `Method::StartSourceDrain`, `Method::SourceDrainControl` and `Method::SourceDrainStatus` through `dispatch_source_ingest_methods`.

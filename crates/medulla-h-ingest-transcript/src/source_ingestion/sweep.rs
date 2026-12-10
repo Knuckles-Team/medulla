@@ -47,8 +47,11 @@ pub enum EnumerationRunState {
 /// Events of the `enumeration_run` machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnumerationRunEvent {
+    /// One page of the run was staged.
     PageStaged,
+    /// The last page closed a complete run.
     Completed,
+    /// The last page closed an incomplete run.
     Incomplete,
 }
 
@@ -134,16 +137,24 @@ fn illegal_transition(refused: TransitionRefused) -> String {
 /// The durable record of one run: sorted identifier digests per page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StagedRun {
+    /// The run node's type.
     #[serde(rename = "type")]
     pub node_type: String,
+    /// The connector the stream belongs to.
     pub connector: String,
+    /// The enumerated stream.
     pub stream: String,
+    /// The id of the enumeration run.
     pub run_id: String,
+    /// Where the run is in the `enumeration_run` machine.
     pub state: EnumerationRunState,
     /// Page number to the concatenated 32-byte digests of that page, sorted.
     pub pages: BTreeMap<u32, serde_bytes::ByteBuf>,
+    /// The page number of the run's last page, once it has arrived.
     pub last_page: Option<u32>,
+    /// Whether the source declared the run complete.
     pub complete: bool,
+    /// The digest of every identifier the run enumerated, as the last page states it.
     pub ids_digest: Option<String>,
 }
 
@@ -158,6 +169,7 @@ impl StagedRun {
 /// One planned deletion.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlannedMissing {
+    /// The record planned for deletion.
     pub record: SourceEntityRef,
     /// The grace window ends at this time, in milliseconds.
     pub due_ms: u64,
@@ -166,38 +178,57 @@ pub struct PlannedMissing {
 /// The durable plan of one source stream.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredPlan {
+    /// The plan node's type.
     #[serde(rename = "type")]
     pub node_type: String,
+    /// The tenant the stream belongs to.
     pub tenant: String,
+    /// The connector the stream belongs to.
     pub connector: String,
+    /// The planned stream.
     pub stream: String,
+    /// The id of the run that produced the plan.
     pub run_id: String,
+    /// The digest of every identifier that run enumerated.
     pub ids_digest: String,
+    /// The records the run did not enumerate, each with its due time.
     pub missing: Vec<PlannedMissing>,
 }
 
 /// Everything `admit_enumeration` reads.
 pub struct EnumerationInput<'a> {
+    /// The verified tenant.
     pub tenant: &'a str,
+    /// The connector the page comes from.
     pub connector: &'a str,
+    /// The enumerated stream.
     pub stream: &'a str,
+    /// The submitted enumeration page.
     pub page: &'a EnumerationPage,
     /// The live set the source's marker holds.
     pub held: &'a [SourceEntityRef],
+    /// The stored run the page continues, when one exists.
     pub staged: Option<StagedRun>,
+    /// The stored plan of the stream, when one exists.
     pub existing_plan: Option<StoredPlan>,
+    /// The current time in milliseconds.
     pub now_ms: u64,
+    /// The grace window before a planned deletion is due, in seconds.
     pub grace_s: u64,
+    /// Whether an admin lets the plan delete more than 20 percent of the held records.
     pub admin_override: bool,
 }
 
 /// What one enumeration page changes.
 #[derive(Debug, Clone)]
 pub struct EnumerationAdmission {
+    /// The run after this page.
     pub run: StagedRun,
     /// Present when this page closed a complete run.
     pub plan: Option<StoredPlan>,
+    /// How many held records the plan marks missing.
     pub missing_count: u64,
+    /// The digest of every identifier the run has enumerated.
     pub ids_digest: String,
     /// The two node writes of the page: the run, then the plan when planned.
     pub methods: Vec<Method>,

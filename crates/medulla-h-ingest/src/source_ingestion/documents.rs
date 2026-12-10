@@ -45,7 +45,9 @@ use {
     medulla_compute_assemble::sketch::LSH_MAX_BUCKET_MEMBERS,
 };
 
-use super::ResolvedIngestionMappings;
+use medulla_h_ingest_transcript::source_ingestion::{
+    quarantine_node_id, source_node_id, ResolvedIngestionMappings,
+};
 
 /// The digest domain of a document identity.
 const DOCUMENT_IDENTITY_DOMAIN: &[u8] = b"eg/source-document-identity";
@@ -246,7 +248,7 @@ pub fn read_quarantine(
     if batch_id.trim().is_empty() || batch_id.len() > 256 {
         return Err("INVALID_ARGUMENT: batch_id must be 1..=256 bytes".to_string());
     }
-    let node_id = super::quarantine_node_id(
+    let node_id = quarantine_node_id(
         verified.tenant(),
         connector.as_str(),
         stream.as_str(),
@@ -463,7 +465,7 @@ pub(super) fn normalize_record(
         })?;
     }
     let record_node_id =
-        super::source_node_id(tenant, connector, record.stream.as_str(), &record.record_id)
+        source_node_id(tenant, connector, record.stream.as_str(), &record.record_id)
             .map_err(normalization_failed)?;
     let signature = document_signature(text, layout).signature().to_vec();
     Ok(Some(DocumentOutput {
@@ -1593,7 +1595,7 @@ mod tests {
         medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
         Digest256,
         String,
-        crate::source_ingestion::PreparedSourceIngestion,
+        medulla_h_ingest_transcript::source_ingestion::PreparedSourceIngestion,
     ) {
         use medulla_source_types_machine::source_ingestion::SourceIngestionRequest;
         let batch = medulla_source_types_machine::source_ingestion::fixtures::request()
@@ -1629,9 +1631,9 @@ mod tests {
             placement_epoch: 0,
             fencing_token: None,
         };
-        let prepared = crate::source_ingestion::quarantine_prepared(
+        let prepared = medulla_h_ingest_transcript::source_ingestion::quarantine_prepared(
             scope,
-            crate::source_ingestion::QuarantineInputs {
+            medulla_h_ingest_transcript::source_ingestion::QuarantineInputs {
                 batch: &batch,
                 batch_digest: digest,
                 batch_id: &batch_id,
@@ -1639,7 +1641,10 @@ mod tests {
                 mapping_revision: 3,
                 dead_letter: None,
                 drift_evidence: None,
-                stream_object_id: crate::source_ingestion::source_marker_id("t", &batch).unwrap(),
+                stream_object_id: medulla_h_ingest_transcript::source_ingestion::source_marker_id(
+                    "t", &batch,
+                )
+                .unwrap(),
                 previous_stream_digest: Some(PRIOR_DIGEST.into()),
                 prior_accepted_checkpoint: Some(batch.provider_checkpoint.clone()),
                 committed_graph_version: 5,
@@ -1665,7 +1670,7 @@ mod tests {
         };
         assert_eq!(
             node_id,
-            &crate::source_ingestion::quarantine_node_id(
+            &medulla_h_ingest_transcript::source_ingestion::quarantine_node_id(
                 "t",
                 batch.connector.as_str(),
                 batch.provider_checkpoint.stream.as_str(),
@@ -1737,7 +1742,8 @@ mod tests {
             };
             Response::ok(1, ResultPayload::Json(serde_json::to_value(body).unwrap()))
         };
-        let finished = crate::source_ingestion::finish(prepared, applied(false));
+        let finished =
+            medulla_h_ingest_transcript::source_ingestion::finish(prepared, applied(false));
         let Some(ResultPayload::Raw(bytes)) = finished.result else {
             panic!("finish answers a raw outcome: {finished:?}");
         };
@@ -1748,10 +1754,11 @@ mod tests {
         );
         // The replay reads the stored evidence node and returns the same receipt,
         // with the prior checkpoint as first stored; it never resets the checkpoint.
-        let replayed =
-            crate::source_ingestion::replay_quarantine("t", &batch, digest, &batch_id, &envelope)
-                .unwrap()
-                .expect("the stored envelope is a quarantine");
+        let replayed = medulla_h_ingest_transcript::source_ingestion::replay_quarantine(
+            "t", &batch, digest, &batch_id, &envelope,
+        )
+        .unwrap()
+        .expect("the stored envelope is a quarantine");
         assert_eq!(replayed.reason, first_receipt.reason);
         assert_eq!(replayed.rule_id, first_receipt.rule_id);
         assert_eq!(replayed.source_digest, first_receipt.source_digest);
@@ -1827,8 +1834,10 @@ mod tests {
         // The commit fails: the answer is a refusal, it carries no receipt of any kind,
         // and nothing landed.
         substrate.fail.set(true);
-        let refused =
-            crate::source_ingestion::finish(prepared, substrate.commit(&envelope, &batch_id));
+        let refused = medulla_h_ingest_transcript::source_ingestion::finish(
+            prepared,
+            substrate.commit(&envelope, &batch_id),
+        );
         assert!(
             refused.refusal_text().is_some(),
             "a failed commit is refused: {refused:?}"
@@ -1846,8 +1855,10 @@ mod tests {
         // the commit that landed is the one the receipt names.
         substrate.fail.set(false);
         let (_batch, _digest, batch_id, prepared) = quarantine_fixture();
-        let finished =
-            crate::source_ingestion::finish(prepared, substrate.commit(&envelope, &batch_id));
+        let finished = medulla_h_ingest_transcript::source_ingestion::finish(
+            prepared,
+            substrate.commit(&envelope, &batch_id),
+        );
         let Some(ResultPayload::Raw(bytes)) = finished.result else {
             panic!("finish answers a raw outcome: {finished:?}");
         };

@@ -16,7 +16,7 @@
 
 use std::time::{Duration, Instant};
 
-use medulla_h_ingest::source_ingestion::{normalize_label, stamp_record};
+use medulla_h_ingest_transcript::source_ingestion::{normalize_label, stamp_record};
 use medulla_types::ingest_materialize::MaterializeStamp;
 
 const BATCHES: usize = 100;

@@ -29,7 +29,9 @@ pub const MAX_SUBMISSIONS: usize =
 /// The judgment of one submission, as it appears in the batch receipt.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ProposalItemReceipt {
+    /// The id of the judged proposal.
     pub proposal_id: String,
+    /// The state the judgment moved the proposal to.
     pub state: ProposalState,
     /// Share of the observed property names the proposal declares, as judged.
     pub coverage: f64,
@@ -50,6 +52,7 @@ pub struct ProposalAdmission {
     pub methods: Vec<Method>,
     /// The proposal nodes written: each takes one policy record.
     pub node_ids: Vec<String>,
+    /// The judgment of each submission, in submission order.
     pub items: Vec<ProposalItemReceipt>,
 }
 

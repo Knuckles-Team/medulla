@@ -5,6 +5,7 @@ The budget and the split rows are MEDULLA-CONTRACT-R067.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -1551,13 +1552,13 @@ def test_medulla_raft_membership_split_is_within_budget() -> None:
 
 
 def test_medulla_h_ingest_transcript_split_is_within_budget() -> None:
-    """The medulla-h-ingest split: moved partition in medulla-h-ingest-transcript (7100
-    lines incl. its lib.rs, within the 15,000-line budget); origin keeps 19511 lines,
-    honestly recorded and not asserted. Hard cutover, no re-exports."""
+    """The medulla-h-ingest split: moved partition in medulla-h-ingest-transcript (7422
+    lines incl. its lib.rs, within the 15,000-line budget); origin keeps 8450 lines.
+    Hard cutover, no re-exports."""
     new = REPO / "crates" / "medulla-h-ingest-transcript"
     origin = REPO / "crates" / "medulla-h-ingest"
     new_lines = _rust_lines("medulla-h-ingest-transcript")
-    assert 0 < new_lines <= 15_000, "medulla-h-ingest-transcript holds 7100 lines"
+    assert 0 < new_lines <= 15_000, "medulla-h-ingest-transcript holds 7422 lines"
     manifest = (new / "Cargo.toml").read_text()
     assert 'name = "medulla-h-ingest-transcript"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
@@ -1584,6 +1585,37 @@ def test_medulla_h_ingest_transcript_split_is_within_budget() -> None:
     )
     assert "medulla-h-ingest-transcript/query" in origin_manifest["features"]["query"]
     assert "medulla-h-ingest-transcript/redb" in origin_manifest["features"]["redb"]
+
+
+_ROOT_ITEM = re.compile(
+    r"^(?:pub(?:\([^)]*\))? )?(?:async )?"
+    r"(?:fn|struct|enum|const|static|type|trait) (\w+)",
+    re.MULTILINE,
+)
+
+
+# spec: MEDULLA-CONTRACT-R077.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_medulla_h_ingest_source_ingestion_root_has_one_copy() -> None:
+    """Every top-level item of the source-ingestion root lives in exactly one crate:
+    the served `prepare` path that needs the document, paper and media-derivation
+    modules stays in medulla-h-ingest; every shared step lives in
+    medulla-h-ingest-transcript, and the origin imports it by name."""
+    root = Path("src") / "source_ingestion.rs"
+    origin = REPO / "crates" / "medulla-h-ingest" / root
+    child = REPO / "crates" / "medulla-h-ingest-transcript" / root
+    origin_text = origin.read_text()
+    origin_items = set(_ROOT_ITEM.findall(origin_text))
+    child_items = set(_ROOT_ITEM.findall(child.read_text()))
+    assert not origin_items & child_items, sorted(origin_items & child_items)
+    assert "prepare" in origin_items and "prepare" not in child_items
+    for shared in ("PrepareContext", "PreparedSourceIngestion", "finish", "status"):
+        assert shared in child_items, shared
+    assert "use medulla_h_ingest_transcript::source_ingestion::{" in origin_text
+    assert "pub use medulla_h_ingest_transcript" not in origin_text
+    for crate in ("medulla-h-ingest", "medulla-h-ingest-transcript"):
+        lines = _rust_lines(crate)
+        assert 0 < lines <= 14_500, f"{crate} holds {lines} lines"
 
 
 def test_medulla_h_jobs_executor_quality_split_is_within_budget() -> None:
