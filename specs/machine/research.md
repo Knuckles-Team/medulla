@@ -105,3 +105,89 @@ A pack relation is keyed by domain and property, so one property with seven rang
 ## Decision 14: the canonical JSON writer is local to the record module
 
 The workspace holds canonical JSON writers in `medulla-core` (`process_import`) and `medulla-compute-assemble` (`prompt`). Both crates depend on `medulla-source-types`, so a dependency from this layer to either would be a cycle. The decision crates and the catalog crate hold only a serde field-order encoder and a record-specific encoder. The writer in `records.rs` is the one reachable implementation of sorted-key canonical JSON at this layer. It is kept small and covered by byte-stability tests.
+
+## Grounding
+
+- Vocabulary entry: `crates/medulla-graph-core/src/graph/schema_sources.rs:1091` (`core_specs`) registers modules `machine` and `machine-shapes` near line 1427. Rows MEDULLA-MACHINE-R001.1, MEDULLA-MACHINE-R008.
+- Schema composition: `crates/medulla-server-api/src/schema_compose.rs:61` (`validate_and_compose`) loads every core spec at startup.
+- Ontology files: `crates/medulla-core/ontology/machine-v1.ttl:1` and `crates/medulla-core/ontology/machine-v1.shapes.ttl:1`. Rows MEDULLA-MACHINE-R001.1 to MEDULLA-MACHINE-R004.3, MEDULLA-MACHINE-R010.
+- Lifecycle mirror: `crates/medulla-core/ontology/state-machines-v1.ttl:11287` holds the `MachineLifecycle` block. Row MEDULLA-MACHINE-R005.4.
+- Pattern source: `crates/medulla-mutation-types/src/capacity_lease.rs:363` (`CAPACITY_LEASE_MACHINE`) and `:514` (`apply`).
+- Retired terms: `crates/medulla-h-admin-schema/src/namespace_migration.rs:57` (legacy rewrite) and `:244` (`RETIRED_TERMS`). Rows MEDULLA-MACHINE-R001.2, MEDULLA-MACHINE-R003.3.
+- Telemetry binding: `crates/medulla-stream/src/telemetry/binding.rs:122` (`ResolutionPolicy::standard`) and `:138` (rule `otel.host`). Row MEDULLA-MACHINE-R001.4.
+- Identity: `crates/medulla-source-types/src/machine/identity.rs:111` (`normalize_key`), `:210` (`select_key`), `:228` (`machine_iri`), `:243` (`machine_key_iri`). Rows MEDULLA-MACHINE-R002.1, MEDULLA-MACHINE-R002.2, MEDULLA-MACHINE-R002.4.
+- Lifecycle: `crates/medulla-source-types/src/machine/lifecycle.rs:143` (table), `:127` (`holds`), `:227` (`apply`), `:250` (`derive_event`). Rows MEDULLA-MACHINE-R005.1 to MEDULLA-MACHINE-R005.3.
+- Hosts file: `crates/medulla-source-types/src/machine/hosts.rs:203` (`parse_hosts_file`) and `:534` (`normalize_hosts_file`). Rows MEDULLA-MACHINE-R006.1, MEDULLA-MACHINE-R006.2.
+- Records: `crates/medulla-source-types/src/machine/records.rs:155` (`canonical_json`) and `:344` (`check_machine`). Row MEDULLA-MACHINE-R006.3.
+- Ingest store path: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:517` and `crates/medulla-h-ingest/src/source_ingestion.rs:374` (`prepare`). Rows MEDULLA-MACHINE-R006.4, MEDULLA-MACHINE-R010.
+- Python wheel: `crates/medulla-pyengine/src/lib.rs:885` (`fn engine`) and `crates/medulla-pyengine/src/machine.rs:1`. Row MEDULLA-MACHINE-R007.
+- Served proofs: `tests/test_machine_inventory_ingest_served.py:418` and `tests/test_machine_wiring.py:1`. Rows MEDULLA-MACHINE-R008, MEDULLA-MACHINE-R009.
+- Cross-repo consumers: ARBORA-OPS-R959.2 consumes MEDULLA-MACHINE-R007, ARBORA-OPS-R959.7 consumes MEDULLA-MACHINE-R006.4, and ARBORA-OPS-R959.13 consumes MEDULLA-MACHINE-R010. Each consumer holds the seam contract in its own repository.
+
+## Assumptions
+
+- A-1: A reconcile batch removes every prior id absent from the new record set. Status: resolved-by-fact `crates/medulla-h-ingest/src/source_ingestion.rs:2195`. Decision: a host that leaves the hosts file leaves the graph through MEDULLA-MACHINE-R006.4.
+- A-2: The tenant graph isolates a key anchor, so its id needs no tenant scope. Status: decided D-1. Decision: the anchor id has no tenant input, and the canonical hostname IRI keeps the tenant scope.
+- A-3: The engine does not check shapes on `SourceIngest`. Status: resolved-by-fact `crates/medulla-h-ingest/src/source_ingestion.rs:374`. Decision: the normalizer check of `records.rs:344` and the L2 conformance test hold the guarantee.
+- A-4: An operator retires a host with a flag, not by removing its entry. Status: decided D-2. Decision: the flag keeps history and drives the lifecycle to Retired first.
+
+## Gap sweep
+
+- crud: MEDULLA-MACHINE-R006.4
+- consumers: MEDULLA-MACHINE-R007
+- config: MEDULLA-MACHINE-R006.1
+- docs: n/a: the spec files and the consumer seam contracts document the surface. The engine adds no guide page
+- observability: MEDULLA-MACHINE-R010
+- security-privacy: MEDULLA-MACHINE-R006.1
+- performance: n/a: the functions are linear in one operator file. The vocabulary loads once at startup. C-9 covers budgets
+- deploy: MEDULLA-MACHINE-R008
+- non-goals: n/a: the engine runs no probe and stores no credential; the consumer owns probing and access
+
+## Contradictions
+
+- same-repo: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8
+- cross-repo-index: none found; the three consumer rows ARBORA-OPS-R959.2, ARBORA-OPS-R959.7 and ARBORA-OPS-R959.13 match the provider rows they name
+- constitution: C-9
+- ecosystem-boundaries: none found; medulla owns the records, identity and lifecycle decisions, and the consumer only calls them
+- C-1: MEDULLA-MACHINE-R002.3 says the shapes validate every `SourceIngest` write, while MEDULLA-MACHINE-R006.4 says `SourceIngest` does not validate shapes. Resolution: decided D-3.
+- C-2: MEDULLA-MACHINE-R007 names seven functions, while `crates/medulla-pyengine/src/lib.rs:885` registers fourteen. Resolution: decided D-4.
+- C-3: MEDULLA-MACHINE-R009 asks its question through `UnifiedQuery`, while the served test reads through `Sparql` (`tests/test_machine_inventory_ingest_served.py:7`). Resolution: decided D-5.
+- C-4: MEDULLA-MACHINE-R010 says the newest observation answers the machine read, while only the test computes it (`tests/test_machine_inventory_ingest_served.py:546`). Resolution: decided D-5.
+- C-5: MEDULLA-MACHINE-R006.2 says host names lower-case, while `crates/medulla-source-types/src/machine/hosts.rs:281` refuses an invalid name with `bad_name`. Resolution: decided D-5.
+- C-6: MEDULLA-MACHINE-R005.4 asks for event individuals with comments, while `crates/medulla-core/ontology/state-machines-v1.ttl:11341` carries labels only. Resolution: decided D-5.
+- C-7: MEDULLA-MACHINE-R004.2 lets `:observes` name a machine, while `crates/medulla-core/ontology/machine-v1.shapes.ttl:63` also fixes the probe kinds and requires a `:Machine` target. Resolution: resolved `crates/medulla-core/ontology/machine-v1.shapes.ttl:63` is stricter than the row and keeps its meaning.
+- C-8: Seven rows cited stale lines and names, for example `schema_sources.rs:1003`, `lib.rs:787` and `compose_schema`. Resolution: resolved by row edits. MEDULLA-MACHINE-R001.1, MEDULLA-MACHINE-R001.2, MEDULLA-MACHINE-R001.3 and MEDULLA-MACHINE-R001.4 now cite the real lines. MEDULLA-MACHINE-R005.4, MEDULLA-MACHINE-R007 and MEDULLA-MACHINE-R008 also cite them.
+- C-9: Constitution article R-III asks each row for a latency budget, a memory budget and a benchmark. No row of this spec states them. Resolution: decided D-6.
+
+## Decisions
+
+- D-1: The key anchor id has no tenant scope, because the tenant graph isolates the anchor (Decision 10 above).
+- D-2: A retired flag replaces a deletion (the open point resolved above).
+- D-3: Decision 12 governs. `SourceIngest` stays without a shape check. MEDULLA-MACHINE-R002.3 keeps its shape, and the normalizer plus the L2 conformance test enforce it at ingest.
+- D-4: MEDULLA-MACHINE-R007 keeps its seven functions as the contract the consumer uses. The seven extra wrappers expose functions of MEDULLA-MACHINE-R006.2 and MEDULLA-MACHINE-R006.3. A later row edit names them; nothing is removed.
+- D-5: Each row keeps its specified target. Its clauses state the current code. The row is not delivered until the code meets the target.
+- D-6: This readiness pass adds no budget numbers, because no benchmark measures them yet. The next change to a row's code adds its budgets and names its benchmark.
+- D-7: The `EntityClass::Host` rename changes the wire tag from `host` to `machine`. The enum serializes in snake case (`crates/medulla-stream/src/telemetry/binding.rs:30`). The code already holds `EntityClass::Machine` and no alias for `host`. A payload that names `host` no longer reads. The change is a hard cutover, as MEDULLA-MACHINE-R001 says no alias remains. MEDULLA-MACHINE-R001.4 states the wire change.
+
+## Alternatives
+
+- A random UUID minted at first sight. Rejected: a rebuild from the hosts file alone yields new identities.
+- An alias table in the engine. Rejected: it stores a second identity map outside the graph.
+- A shape check inside `SourceIngest`. Rejected: Decision 12 keeps the guarantee where the record is made.
+- A status field set by an operator. Rejected: it is a flag, not a machine, and it cannot be replayed.
+- One property `:hasComponent` with seven ranges. Rejected: a pack relation needs one range per property.
+
+## Review
+
+- Author: spec-readiness author agent MBO
+- Reviewer: spec-readiness reviewer agent MBO-R
+- R-1: MEDULLA-MACHINE-R001.4 did not state the wire change of the rename, and it cited the doc comment at line 37. The code serializes `EntityClass::Machine` as `machine` with no `host` alias, and the comment sits at `binding.rs:36`. Closed by: MEDULLA-MACHINE-R001.4
+- R-2: A-1 cited `source_ingestion.rs:1812`, which is the empty-reconcile scope check. The tombstone of absent ids is `reconcile_authoritative_entities` at `:2195`. Closed by: MEDULLA-MACHINE-R006.4
+- R-3: MEDULLA-MACHINE-R006.1 named a YAML library and a serialization library in prose. The row now states the capability. Closed by: MEDULLA-MACHINE-R006.1
+- R-8: MEDULLA-MACHINE-R002.2 named a hash library in prose. The row now names the SHA-256 capability. Closed by: MEDULLA-MACHINE-R002.2
+- R-4: The rows of the ingest path missed a reachable refusal. A resubmitted batch under the same id with changed content refuses `SOURCE_INGESTION_REPLAY_CONFLICT` (`source_ingestion.rs:4539`). Closed by: MEDULLA-MACHINE-R006.4
+- R-5: MEDULLA-MACHINE-R010 shares that ingest path and missed the same refusal. Closed by: MEDULLA-MACHINE-R010
+- R-6: The Outcome of MEDULLA-MACHINE-R006.3 used the hedge `would`. Closed by: MEDULLA-MACHINE-R006.3
+- R-9: One migration sentence of MEDULLA-MACHINE-R001.2 ran past 20 words. Closed by: MEDULLA-MACHINE-R001.2
+- R-10: The Outcome of MEDULLA-MACHINE-R005.3 ran past 20 words. Closed by: MEDULLA-MACHINE-R005.3
+- R-7: Code truth sampled for 14 rows, every Refuses code and every grounding line. The codes `MIGRATION_REFUSED`, `NAMESPACE_MIGRATION_POLICY_UNBOOTSTRAPPED`, `HOSTS_FILE_INVALID` and `TRANSITION_REFUSED` are real and reachable. Closed by: MEDULLA-MACHINE-R005.3
