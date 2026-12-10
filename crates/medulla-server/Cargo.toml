@@ -12,6 +12,7 @@ name = "medulla_server"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-server-router-arms-request-boundary = { path = "../medulla-server-router-arms-request-boundary" }
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-cypher = { path = "../medulla-cypher" }
 medulla-sql = { path = "../medulla-sql" }

@@ -32,7 +32,7 @@ impl medulla_server_ops::api::query_txn::QueryApi for QuerySeam {
         medulla_catalog_source_types::lineage::LineageResult,
         medulla_catalog_source_types::lineage::LineageError,
     > {
-        medulla_h_query_read::query::derive_lineage(sql, dialect, catalog, target)
+        medulla_h_query_read_explain_handlers::query::derive_lineage(sql, dialect, catalog, target)
     }
 
     #[cfg(feature = "ann-redb")]

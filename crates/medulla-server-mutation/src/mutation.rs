@@ -1188,7 +1188,7 @@ mod tests {
             undocumented.is_empty(),
             "UNDOCUMENTED non-gateway entries (silently deferred, not allowed): {undocumented:?} -- \
              add each to NON_GATEWAY_COORDINATED (native coordinator) or OPEN_NOT_JUSTIFIED (honest \
-             remainder) in medulla_server::mutation::tests"
+             remainder) in medulla_server_mutation::mutation::tests"
         );
         assert_eq!(
             not_yet_migrated.len(),

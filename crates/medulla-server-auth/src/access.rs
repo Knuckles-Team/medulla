@@ -1558,7 +1558,7 @@ mod read_rls_coverage_tests {
         assert!(
             undocumented.is_empty(),
             "UNDOCUMENTED read methods (silently unclassified, not allowed): {undocumented:?} -- \
-             add each to RLS_ROUTED, NON_ROW_SCOPED, or NOT_YET_AUDITED in medulla_server::access"
+             add each to RLS_ROUTED, NON_ROW_SCOPED, or NOT_YET_AUDITED in medulla_server_auth::access"
         );
 
         let present_routed = all_read.intersection(&routed_set).count();

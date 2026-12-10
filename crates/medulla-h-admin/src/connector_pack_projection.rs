@@ -744,7 +744,7 @@ pub mod worker {
         use std::sync::Arc;
 
         use medulla_persistence_records::agent_library::AgentLibraryStore;
-        use medulla_persistence_records::connector_pack::projection_retry::RetryKnobs;
+        use medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs;
         use medulla_server_api::state::ServerState;
         use tokio::sync::RwLock;
 

@@ -19,7 +19,7 @@ use medulla_h_ingest_repository::source_ingestion::facts::{
     admit_ontology_facts, build_grounding_cache, focus_reader, ontology_inputs, DecodedFacts,
     GroundingInputs, OntologyAdmit,
 };
-use medulla_h_ingest_repository::source_ingestion::ontology_admission::OntologyContext;
+use medulla_h_ingest_source::source_ingestion::ontology_admission::OntologyContext;
 use medulla_ingestion_types::extracted_fact::{
     AdmissionMode, ExtractedFact, ExtractionProvenance, FactBatch,
 };

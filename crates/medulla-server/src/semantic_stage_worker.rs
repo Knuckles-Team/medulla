@@ -651,7 +651,7 @@ async fn read_snapshot(
         .get(&selector.graph_id)
         .map(|entry| entry.core.clone())
         .ok_or_else(|| "graph_not_found".to_string())?;
-    medulla_server_router_arms::dispatch::router::graph_source::scan_graph_source(
+    medulla_server_router_arms_request_boundary::dispatch::router::graph_source::scan_graph_source(
         &core,
         selector,
         |_, _| true,

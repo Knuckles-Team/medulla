@@ -693,7 +693,7 @@ pub struct RedbBackend {
     /// Durable cluster-hierarchy cache (CONCEPT:MEDULLA-KG.compute.leiden-hierarchy, VIZ-1). Own-file,
     /// like `node_info` above, but carries no replication story — a cache entry
     /// is node-local and always safely recomputable. See
-    /// `medulla_server::persistence::cluster_hierarchy_store` for why membership never
+    /// `medulla_persistence_object_store_backend::cluster_hierarchy_store` for why membership never
     /// rides graph nodes/edges.
     cluster_hierarchy: Arc<
         medulla_persistence_object_store_backend::cluster_hierarchy_store::ClusterHierarchyStore,
