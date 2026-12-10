@@ -232,3 +232,16 @@ Layers: L = local pre-commit stage, P = local pre-push stage, M = manual stage (
 - R-6: Seven duplicate `Depends:` lines sat between table rows and split the table. Each row cell already holds the same IDs. Closed by: MEDULLA-CONTRACT-R061, MEDULLA-CONTRACT-R004, MEDULLA-CONTRACT-R001.1, MEDULLA-CONTRACT-R001.2, MEDULLA-CONTRACT-R001.5, MEDULLA-CONTRACT-R055, MEDULLA-CONTRACT-R059
 - R-7: The R060.5 row had no closing pipe. Closed by: MEDULLA-CONTRACT-R060.5
 - R-8: Checked C-1 and C-3 to C-10, the R072.1 and R072.2 code IDEMPOTENCY_KEY_REUSED, the R053.9 Depends change and the dependency graph for cycles. All hold against the code. Closed by: MEDULLA-CONTRACT-R072.1
+## Decision: release builds leave the unified set
+
+Row: `MEDULLA-CONTRACT-R069.5`.
+
+- **Observation.** The macOS wheel leg of the release workflow took 153 minutes at v3.3.5 (one cold pass: the engine extension in 137 minutes, the numeric module in 13). On main after R069 landed, the same leg was cancelled at the six-hour job cap before its primary pass finished. Both runs started from an empty compile cache.
+- **Cause.** The v3.3.5 pass compiled 135 distinct crates. The later pass compiled 476 distinct crates (502 compile lines), including the query engine, dataframe, columnar-format, benchmark, plotting, HTTP client and TLS stacks. None of them is a dependency the wheel crates declare. They arrive through the generated workspace-hack crate, which 176 members depend on and which carries the union of every member's normal, build and dev dependencies. The same cause already took the xtask crate out of the traversal.
+- **Server leg.** The macOS server executable leg went from 63 minutes (783 distinct crates) to 114 minutes (881 distinct crates). Part of the increase comes from the same unified set, for example the benchmark and plotting crates. Part comes from the line-table debug information that `MEDULLA-CONTRACT-R060.1` added to the `release-server` profile. That debug information is deliberate and stays.
+- **Options considered.**
+  - Exclude the wheel crates from the hack. This does not work: their in-workspace dependencies still depend on the hack and pull the union in.
+  - Gate the hack line per member with a target cfg, as R069.4 does for wasm32. There is no cfg that tells a release build from a development build on the same target.
+  - Run `cargo hakari disable` in each release job. This needs the tool installed on every leg, including inside the manylinux container, and the lock still has to be updated.
+  - A standard-library script that makes the same edit to the manifest and the generated crate's lock entry. It proves that every lock entry stays reachable, so `--locked` holds. This was chosen.
+- **Proof.** The bound test runs the edit on copies of the real manifest and lock. The release dispatch on the change measures the macOS leg against the budget in the row.
