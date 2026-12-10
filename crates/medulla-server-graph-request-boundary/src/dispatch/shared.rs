@@ -45,16 +45,16 @@ pub async fn ensure_graph_resident(state: &Arc<RwLock<ServerState>>, graph: &str
         let page_size = {
             let current = timed_read(state).await;
             current.registry.get(graph).is_none().then(|| {
-                medulla_persistence_object_store_backend::cold_offload::lazy_open_page_size_of(
+                medulla_persistence_auxiliary_stores::cold_offload::lazy_open_page_size_of(
                     &current,
                 )
             })
         };
         if let Some(page_size) = page_size {
-            medulla_persistence_object_store_backend::cold_offload::lazy_open(
+            medulla_persistence_auxiliary_stores::cold_offload::lazy_open(
                 state,
                 graph,
-                medulla_persistence_object_store_backend::cold_offload::max_resident_graphs(),
+                medulla_persistence_auxiliary_stores::cold_offload::max_resident_graphs(),
                 page_size,
             )
             .await;

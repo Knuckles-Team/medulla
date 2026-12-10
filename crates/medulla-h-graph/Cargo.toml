@@ -74,7 +74,7 @@ medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-h-graph-gateway = { path = "../medulla-h-graph-gateway" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
-medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
+medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-h-graph-ops = { path = "../medulla-h-graph-ops" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }

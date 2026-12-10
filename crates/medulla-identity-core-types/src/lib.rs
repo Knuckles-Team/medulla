@@ -1,7 +1,7 @@
 //! medulla-identity-core-types: Issuer, principal, scope, ACL and identity-store types.
 //!
 //! Layer L1 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates earlier in `[types_split].chain`. Budget: 25,000 lines of Rust. Specs that land here: engine-identity-and-scope (types).
+//! on crates earlier in `[types_split].chain`. Budget: 15,000 lines of Rust. Specs that land here: engine-identity-and-scope (types).
 //!
 //! The authority/replay evidence, source-authority audit, credential use receipt,
 //! served source coverage, knowledge-unit sharing scope, tenancy and denial samples

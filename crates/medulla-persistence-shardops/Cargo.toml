@@ -39,16 +39,16 @@ medulla-lane-store = { path = "../medulla-lane-store" }
 medulla-server-blob = { path = "../medulla-server-blob" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
-medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
+medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["security"] }
 
 [features]
-test-support = ["medulla-protocol-types/test-support", "medulla-kernel/test-support", "medulla-server-api/test-support", "medulla-store/test-support", "medulla-types/test-support", "medulla-store-apply/test-support", "medulla-resource-store/test-support", "medulla-work-store/test-support", "medulla-server-blob/test-support", "medulla-persistence-object-store-backend/test-support"]
+test-support = ["medulla-protocol-types/test-support", "medulla-kernel/test-support", "medulla-server-api/test-support", "medulla-store/test-support", "medulla-types/test-support", "medulla-store-apply/test-support", "medulla-resource-store/test-support", "medulla-work-store/test-support", "medulla-server-blob/test-support", "medulla-persistence-auxiliary-stores/test-support"]
 compute-dist = ["medulla-protocol-types/compute-dist", "medulla-server-api/compute-dist", "medulla-store-apply/compute-dist", "medulla-store/compute-dist", "medulla-types/compute-dist"]
 kv = ["server", "redb", "medulla-kernel/kv", "medulla-protocol-types/kv", "medulla-server-api/kv", "medulla-server-blob/kv", "medulla-types/kv"]
 matview = ["medulla-protocol-types/matview", "medulla-server-api/matview", "medulla-store-apply/matview", "medulla-store/matview", "medulla-types/matview", "server"]
-redb = ["dep:redb", "server", "medulla-lane-store/server", "medulla-resource-store/server", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-recovery", "medulla-kernel/redb", "medulla-kernel/at-rest", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-store/redb", "medulla-persistence-object-store-backend/redb"]
-security = ["redb", "medulla-isolation/security", "medulla-kernel/security", "medulla-lane-store/security", "medulla-protocol-types/security", "medulla-resource-store/security", "medulla-server-api/security", "medulla-server-blob/security", "medulla-store-apply/security", "medulla-store/security", "medulla-types/security", "medulla-work-store/security", "medulla-persistence-object-store-backend/security"]
+redb = ["dep:redb", "server", "medulla-lane-store/server", "medulla-resource-store/server", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-recovery", "medulla-kernel/redb", "medulla-kernel/at-rest", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-store/redb", "medulla-persistence-auxiliary-stores/redb"]
+security = ["redb", "medulla-isolation/security", "medulla-kernel/security", "medulla-lane-store/security", "medulla-protocol-types/security", "medulla-resource-store/security", "medulla-server-api/security", "medulla-server-blob/security", "medulla-store-apply/security", "medulla-store/security", "medulla-types/security", "medulla-work-store/security", "medulla-persistence-auxiliary-stores/security"]
 server = ["medulla-kernel/server", "medulla-lane-store/server", "medulla-resource-store/server", "medulla-server-api/server", "medulla-store/server"]
 
 [dev-dependencies]

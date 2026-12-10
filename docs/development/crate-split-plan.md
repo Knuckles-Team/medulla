@@ -15,7 +15,7 @@ The rule is `MEDULLA-CONTRACT-R077` (rows `.1` to `.3`), which supersedes the 25
 - Layering stays as `MEDULLA-CONTRACT-R056.11` and `MEDULLA-SDLC-R021.1` state: a new crate sits in the same `[[tool.pipelines_hooks.coupling.cargo_layers]]` entry of `pyproject.toml` as the crate it comes from and depends only downward. No cycles.
 - Behavior does not change. A move changes only where an item is declared.
 
-Where the spec rows say 25,000 (`MEDULLA-CONTRACT-R067.x`, `plan.md` "Crate split maps"), read 15,000. The code still says 25,000: `BUDGET_LINES` in `tools/xtask/src/crate_size_budget.rs`, the hook name in `.config/pre-commit.yaml`, `BUDGET_LINES` in `tests/test_crate_split_budget.py` and the `lib.rs` header sentences. Flipping them is the last step (section 6).
+Where the spec rows say 25,000 (`MEDULLA-CONTRACT-R067.x`, `plan.md` "Crate split maps"), read 15,000. The code says 15,000: `BUDGET_LINES` in `tools/xtask/src/crate_size_budget.rs`, the hook name in `.config/pre-commit.yaml`, `BUDGET_LINES` in `tests/test_crate_split_budget.py` and the `lib.rs` header sentences (section 6).
 
 ## 2. What is already split
 
@@ -90,7 +90,7 @@ Read the proposals as starting points:
 | 17 | 3 | `medulla-federation` | 20,248 | `medulla-federation-engine` | 6,798 | 13,450 | below | 6 | 29 | 14 |
 | 18 | 3 | `medulla-plan` | 23,749 | `medulla-plan-uql` | 10,329 | 13,420 | below | 1 | 31 | 35 |
 | 19 | 3 | `medulla-server-api` | 22,490 | `medulla-server-api-knob-config` | 9,056 | 13,434 | below | 9 | 33 | 49 |
-| 20 | 3 | `medulla-persistence` | 23,195 | `medulla-persistence-object-store-backend` | 9,695 | 13,500 | below | 7 | 37 | 32 |
+| 20 | 3 | `medulla-persistence` | 23,195 | `medulla-persistence-auxiliary-stores` | 9,695 | 13,500 | below | 7 | 37 | 32 |
 | 21 | 3 | `medulla-persistence-records` | 23,679 | `medulla-persistence-records-decision-record` | 11,006 | 12,673 | above | 16 | 38 | 25 |
 | 22 | 4 | `medulla-h-decide-base` | 17,712 | `medulla-h-decide-base-candidates` | 8,850 | 8,862 | above | 4 | 39 | 9 |
 | 23 | 4 | `medulla-raft` | 17,796 | `medulla-raft-membership` | 5,239 | 12,557 | below | 2 | 40 | 13 |
@@ -424,14 +424,14 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 #### 20. `medulla-persistence`: 23,195 lines
 
 - Workspace layer depth 37; 32 crates depend on it, 30 as a dev-dependency.
-- Proposed cut: move 9,695 lines to a new crate `medulla-persistence-object-store-backend` (provisional name) that sits **below** `medulla-persistence` (`medulla-persistence` depends on it). `medulla-persistence` keeps its name, its `lib.rs` and the remaining 13,500 lines.
+- Proposed cut: move 9,695 lines to a new crate `medulla-persistence-auxiliary-stores` (provisional name) that sits **below** `medulla-persistence` (`medulla-persistence` depends on it). `medulla-persistence` keeps its name, its `lib.rs` and the remaining 13,500 lines.
 - Moves: `object_store_backend` 1,870, `branch_registry_store` 1,289, `cost` 1,264, `redb_backend` 831, `node_info_store` 770, `cold_offload` 743, `redb_backend::xshard_certificate` 466, `redb_backend::work_item_read` 380, `tenant_catalog` 370, `redb_backend::backend_load` 321, `redb_backend::backend_open` 309, `read_through` 307, `redb_backend::timeseries` 250, `cluster_hierarchy_store` 200, and 3 smaller.
 - Stays: `online_reshard` 2,223, `shard_migrate` 1,760, `backup` 1,047, `durable_stores` 891, `redb_backend::writer_commands` 821, `redb_backend::commands` 609, `redb_backend::shard_writer` 568, `redb_backend::writer_thread` 528, and 30 smaller.
-- Public API `medulla-persistence-object-store-backend` must expose to the upper crate (what the upper side imports today; make these `pub`): `redb_backend`, `redb_backend::xshard_certificate`, `tenant_catalog`, `node_info_store`, `branch_registry_store`.
+- Public API `medulla-persistence-auxiliary-stores` must expose to the upper crate (what the upper side imports today; make these `pub`): `redb_backend`, `redb_backend::xshard_certificate`, `tenant_catalog`, `node_info_store`, `branch_registry_store`.
 - Upward references to resolve first (7 module pairs; each is a reference from the lower crate to something that would stay in the upper one; move the item down, invert it through a trait, or move the using module to the other side): `redb_backend` uses lib.rs items (x4); `object_store_backend` uses lib.rs items (x4); `node_info_store` uses lib.rs items (x3); `tenant_catalog` uses lib.rs items (x2); `read_through` uses lib.rs items (x2); `cluster_hierarchy_store` uses lib.rs items (x1); and 1 more.
 - Blast radius: up to 165 import sites of the moved top-level modules outside the crate, in 31 crates (`benches`, `medulla-h-admin`, `medulla-h-admin-schema`, `medulla-h-decide`, `medulla-h-decide-family-tests`, `medulla-h-decide-served-tests`, `medulla-h-decide-stat-tests`, `medulla-h-graph`, `medulla-h-ingest-repository`, `medulla-h-jobs`, ...).
 
-<details><summary>Every node that moves to `medulla-persistence-object-store-backend` (17 nodes, 9,695 lines)</summary>
+<details><summary>Every node that moves to `medulla-persistence-auxiliary-stores` (17 nodes, 9,695 lines)</summary>
 
 `object_store_backend` 1,870, `branch_registry_store` 1,289, `cost` 1,264, `redb_backend` 831, `node_info_store` 770, `cold_offload` 743, `redb_backend::xshard_certificate` 466, `redb_backend::work_item_read` 380, `tenant_catalog` 370, `redb_backend::backend_load` 321, `redb_backend::backend_open` 309, `read_through` 307, `redb_backend::timeseries` 250, `cluster_hierarchy_store` 200, `redb_backend::backend_object_root` 134, `redb_backend::scrub_api_tests` 124, `redb_backend::backend_archive` 67
 
@@ -767,7 +767,7 @@ Sizes re-measured after the `origin/main` merge and the first cuts; the filing-t
 | 47 | 6 | `medulla-protocol-types` | 17,867 | `medulla-protocol-types-result-contract` (row 8) | `medulla-protocol-types-mutation-batch` | 4,161 | 13,706 | 0 (test-only fixture ref) |
 | 48 | 6 | `medulla-identity-core-types` | 19,089 | `medulla-identity-core-types-relations` (row 2) | `medulla-identity-core-types-store` | 6,124 | 12,965 | 4 refs — move down |
 | 49 | 6 | `medulla-raft` | 16,374 | `medulla-raft-membership` (row 23) | `medulla-raft-command` | 2,191 | 14,183 | 4+ refs — invert |
-| 50 | gap | `medulla-persistence` | 19,744 | `medulla-persistence-object-store-backend` (row 20) | `medulla-persistence-shardops` | ~6,933 | ~12,811 | 6 module pairs — 5 move down, 1 inverts |
+| 50 | gap | `medulla-persistence` | 19,744 | `medulla-persistence-auxiliary-stores` (row 20) | `medulla-persistence-shardops` | ~6,933 | ~12,811 | 6 module pairs — 5 move down, 1 inverts |
 | 51 | gap | `medulla-h-ingest` | 19,540 | `medulla-h-ingest-transcript` (row 28) | `medulla-h-ingest-served` | 7,262 | 12,286 | 0 — closed component |
 | 52 | gap | `medulla-reasoner` | 16,199 | — | `medulla-reasoner-datalog` | 5,125 | ~11,074 | 0 stay→moved; child→origin 5 pairs + 1 widening |
 

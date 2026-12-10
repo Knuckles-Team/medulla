@@ -472,7 +472,7 @@ units = [
 name = "service"
 units = [
   "medulla-persistence",
-  "medulla-persistence-object-store-backend",
+  "medulla-persistence-auxiliary-stores",
   "medulla-persistence-shardops",
   "medulla-persistence-catalog-ledgers",
   "medulla-persistence-ops",

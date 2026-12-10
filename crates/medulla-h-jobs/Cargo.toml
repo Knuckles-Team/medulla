@@ -81,7 +81,7 @@ medulla-transaction = { path = "../medulla-transaction" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-h-jobs-executor-quality = { path = "../medulla-h-jobs-executor-quality" }
-medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
+medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
 medulla-federation-engine = { path = "../medulla-federation-engine" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }

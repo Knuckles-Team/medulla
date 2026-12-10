@@ -65,7 +65,7 @@ medulla-h-decide-runlog = { path = "../medulla-h-decide-runlog" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-h-decide-learning-stat-adapter = { path = "../medulla-h-decide-learning-stat-adapter" }
-medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
+medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 

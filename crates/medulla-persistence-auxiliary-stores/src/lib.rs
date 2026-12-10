@@ -1,4 +1,6 @@
-//! medulla-persistence-object-store-backend: the moved partition of `medulla-persistence`
+//! medulla-persistence-auxiliary-stores: the durable side stores split from
+//! `medulla-persistence`: the branch registry, the cluster hierarchy cache, cold-tenant
+//! offload, the read-through adapter and the per-tenant cost budget.
 //!
 //! Hard cutover: no re-exports of the old paths (MEDULLA-CONTRACT-R076.3).
 //!

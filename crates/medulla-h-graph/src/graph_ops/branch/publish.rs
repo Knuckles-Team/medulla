@@ -20,7 +20,7 @@ use medulla_mutation_types::branch::{
     merge_replay_key, BranchCommit, BranchMergeReceipt, BranchRef, ConflictOutcome, ConflictRecord,
     ConflictSide, MergeChange, MergeOutcome, MergePublication,
 };
-use medulla_persistence_object_store_backend::branch_registry_store::{
+use medulla_persistence_auxiliary_stores::branch_registry_store::{
     AppendedCommit, BranchCommitInput, HeadMoveError, MergeHeadMove, MergeWrite,
 };
 use medulla_server_api::api::conflict_decider::conflict_feature_schema;
@@ -883,7 +883,7 @@ pub async fn plan_trunk_merge(
 mod tests {
     use super::*;
     use medulla_mutation_types::branch::Branch;
-    use medulla_persistence_object_store_backend::branch_registry_store::BranchRegistry;
+    use medulla_persistence_auxiliary_stores::branch_registry_store::BranchRegistry;
     use std::collections::BTreeMap;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::Mutex;

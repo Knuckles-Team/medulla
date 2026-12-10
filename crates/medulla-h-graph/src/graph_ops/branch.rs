@@ -23,7 +23,7 @@ use medulla_mutation_types::branch::{
     branch_target_graph, classify, merge_base, validate_branch_name, Branch, BranchMergeReceipt,
     BranchMutationRefusal, BranchRef, BranchWriteReceipt, Head, MergeOutcome, RESERVED_BRANCH_NAME,
 };
-use medulla_persistence_object_store_backend::branch_registry_store::{
+use medulla_persistence_auxiliary_stores::branch_registry_store::{
     shared_branch_registry, AppendError, AppendedCommit, BranchCommitInput, BranchCreateError,
     BranchRegistry, CommitPlan, HeadMoveError, HistoryReader, MergeView, MergeWrite, PayloadReader,
 };

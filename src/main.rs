@@ -1647,7 +1647,7 @@ async fn recover_durable_catalog(
         .map_err(|error| format!("failed to register the mandatory commons graph: {error}"))?;
 
         let factory = std::sync::Arc::new(
-            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(
+            medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory::new(
                 p.clone(),
             ),
         );
@@ -1657,7 +1657,7 @@ async fn recover_durable_catalog(
             .registry
             .set_read_through_factory(factory);
         let materializer = std::sync::Arc::new(
-            medulla_persistence_object_store_backend::read_through::BackendGraphMaterializer::new(
+            medulla_persistence_auxiliary_stores::read_through::BackendGraphMaterializer::new(
                 p.clone(),
             ),
         );
@@ -1952,7 +1952,7 @@ async fn spawn_memory_sweeps(
     // byte dimension on top).
     #[cfg(feature = "cost")]
     {
-        let cost_config = medulla_persistence_object_store_backend::cost::CostConfig::from_env()
+        let cost_config = medulla_persistence_auxiliary_stores::cost::CostConfig::from_env()
             .unwrap_or_else(|error| {
                 eprintln!("error: {error}");
                 std::process::exit(2);
@@ -1984,7 +1984,7 @@ async fn spawn_memory_sweeps(
         if window_secs > 0 {
             let cold_state = state.clone();
             let tracker = {
-                use medulla_persistence_object_store_backend::cold_offload::ColdTrackerStateExt;
+                use medulla_persistence_auxiliary_stores::cold_offload::ColdTrackerStateExt;
                 cold_state.write().await.ensure_cold_tracker()
             };
             let window = std::time::Duration::from_secs(window_secs);
@@ -2004,11 +2004,11 @@ async fn spawn_memory_sweeps(
 async fn cold_offload_tick(
     state: std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     tracker: std::sync::Arc<
-        medulla_persistence_object_store_backend::cold_offload::ColdTenantTracker,
+        medulla_persistence_auxiliary_stores::cold_offload::ColdTenantTracker,
     >,
     window: std::time::Duration,
 ) {
-    let n = medulla_persistence_object_store_backend::cold_offload::offload_cold_tenants(
+    let n = medulla_persistence_auxiliary_stores::cold_offload::offload_cold_tenants(
         &state, &tracker, window,
     )
     .await;

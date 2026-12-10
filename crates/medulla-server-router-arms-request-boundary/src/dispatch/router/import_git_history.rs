@@ -27,7 +27,7 @@ mod served {
     };
     use medulla_h_ingest_served::source_changeset::ChunkStoreBlobs;
     use medulla_mutation_types::branch::BranchRef;
-    use medulla_persistence_object_store_backend::branch_registry_store::AppendError;
+    use medulla_persistence_auxiliary_stores::branch_registry_store::AppendError;
     use medulla_server_auth::access::path_grant;
     use medulla_server_blob::blob::engine_bodies::read_owned_blob;
     use medulla_server_blob::blob::store::ChunkStore;

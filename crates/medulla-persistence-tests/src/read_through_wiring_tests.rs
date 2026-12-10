@@ -1,7 +1,7 @@
 //! The production read-through wiring over a durable redb backend (spec:
 //! MEDULLA-DURABLE-KERNEL-R086.4), moved up with `RedbBackend` in the row-20
 //! re-cut (MEDULLA-CONTRACT-R076.3): the factory lives in
-//! `medulla_persistence_object_store_backend::read_through`, the backend it
+//! `medulla_persistence_auxiliary_stores::read_through`, the backend it
 //! reads through stays in `medulla_persistence`.
 
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use std::sync::Arc;
 use medulla_core::registry::GraphRegistry;
 use medulla_kernel::persist::sanitize;
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory;
+use medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::api::persistence::PersistenceBackend as _;

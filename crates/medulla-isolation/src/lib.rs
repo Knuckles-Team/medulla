@@ -1,7 +1,7 @@
 //! medulla-isolation: Tenant isolation, RBAC persistence and dependency scopes.
 //!
 //! Layer L3 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: engine-identity-and-scope, placement-and-worker-policy (scope).
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: engine-identity-and-scope, placement-and-worker-policy (scope).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

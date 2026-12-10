@@ -74,7 +74,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
 medulla-h-decide-execution-answer-tests = { path = "../medulla-h-decide-execution-answer-tests" }
-medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
+medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 

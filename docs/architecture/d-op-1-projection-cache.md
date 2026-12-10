@@ -305,7 +305,7 @@ alongside their existing `result_cache.invalidate_all()`. See
 tests for the exact race this closes.
 
 U-148's memory-pressure eviction (`src/cost.rs::enforce_memory_budgets`,
-`crates/medulla-persistence-object-store-backend/src/cold_offload.rs::offload_cold_tenants`) turned out to
+`crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs::offload_cold_tenants`) turned out to
 be a second, independent instance of the U-142 SYMPTOM produced by a
 different mechanism (the registry never transitioning a fully-reclaimed
 graph to catalog-only, so dispatch's lazy-open never re-fires) — see

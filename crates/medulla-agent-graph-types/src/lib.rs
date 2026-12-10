@@ -2,7 +2,7 @@
 //! documents, concept lineages and agent fixtures (split from medulla-agent-types).
 //!
 //! Layer above medulla-agent-types (MEDULLA-CONTRACT-R056.11); it may depend
-//! on medulla-agent-types and crates earlier in `[types_split].chain`. Budget: 25,000 lines of Rust.
+//! on medulla-agent-types and crates earlier in `[types_split].chain`. Budget: 15,000 lines of Rust.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

@@ -235,7 +235,7 @@ pub fn bundled_store_authority(
         )),
         #[cfg(feature = "redb")]
         "branch_registry.redb" => Some((
-            medulla_persistence_object_store_backend::branch_registry_store::BRANCH_REGISTRY_PHYSICAL_STORE,
+            medulla_persistence_auxiliary_stores::branch_registry_store::BRANCH_REGISTRY_PHYSICAL_STORE,
             medulla_storage::OwnerLayout::BranchRegistry,
         )),
         "rbac.redb" => Some((

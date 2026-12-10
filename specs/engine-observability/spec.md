@@ -9,7 +9,7 @@ Component: Observability
 Part: eg.observe — Engine Observability
 Depends-on: MEDULLA-ORCH-VOCAB-R811.1, MEDULLA-ORCH-VOCAB-R811.4
 References: [MEDULLA-DURABLE-KERNEL](../durable-graph-kernel/spec.md), [MEDULLA-CONTRACT](../public-engine-contract-and-release/spec.md), [MEDULLA-DECISION-ENGINE](../decision-engine/spec.md), [MEDULLA-IDENTITY](../engine-identity-and-scope/spec.md)
-Code: ../../crates/medulla-protocol-types-result-contract/src/support_04.rs ../../crates/medulla-persistence-object-store-backend/src/cold_offload.rs ../../crates/medulla-server-router/src/dispatch/router/service_control.rs ../../crates/medulla-kernel/src/otel.rs ../../crates/medulla-h-admin/src/boot_maintenance.rs
+Code: ../../crates/medulla-protocol-types-result-contract/src/support_04.rs ../../crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs ../../crates/medulla-server-router/src/dispatch/router/service_control.rs ../../crates/medulla-kernel/src/otel.rs ../../crates/medulla-h-admin/src/boot_maintenance.rs
 
 ## User Scenarios & Testing
 

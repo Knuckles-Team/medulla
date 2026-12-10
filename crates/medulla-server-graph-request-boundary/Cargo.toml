@@ -29,7 +29,7 @@ tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sy
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-server-auth = { path = "../medulla-server-auth" }
-medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
+medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["security"] }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

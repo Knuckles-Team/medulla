@@ -779,7 +779,7 @@ pub fn compose_server_state(
     {
         // Upper-crate service handles are type-erased on `ServerState`; the
         // composition root installs the always-present ones (R056.8).
-        use medulla_persistence_object_store_backend::cold_offload::ColdTrackerStateExt;
+        use medulla_persistence_auxiliary_stores::cold_offload::ColdTrackerStateExt;
         let _ = state.ensure_cold_tracker();
     }
     #[cfg(feature = "lake")]
@@ -1246,10 +1246,10 @@ pub async fn memcap_tick(state: SharedState, max_nodes_per_graph: usize) {
 #[cfg(feature = "cost")]
 pub async fn budget_tick(
     state: SharedState,
-    config: medulla_persistence_object_store_backend::cost::CostConfig,
+    config: medulla_persistence_auxiliary_stores::cost::CostConfig,
 ) {
     let (evicted, hibernated) =
-        medulla_persistence_object_store_backend::cost::enforce_memory_budgets(&state, config)
+        medulla_persistence_auxiliary_stores::cost::enforce_memory_budgets(&state, config)
             .await;
     if evicted > 0 || hibernated > 0 {
         tracing::info!(

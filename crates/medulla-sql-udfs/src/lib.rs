@@ -1,7 +1,7 @@
 //! medulla-sql-udfs: SQL scalar, numeric, sketch, window and table functions registered into the SQL engine.
 //!
 //! Layer L4c (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust.
+//! on crates of a lower level. Budget: 15,000 lines of Rust.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

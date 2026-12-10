@@ -1,6 +1,6 @@
 use super::*;
 #[cfg(feature = "redb")]
-use medulla_persistence_object_store_backend::cold_offload::ColdTrackerStateExt;
+use medulla_persistence_auxiliary_stores::cold_offload::ColdTrackerStateExt;
 #[cfg(feature = "streaming")]
 use medulla_server_cdc::cdc::CdcStateExt;
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
@@ -34,7 +34,7 @@ struct GraphDispatchCapture<'a> {
     graph_incarnation_id: String,
     #[cfg(feature = "redb")]
     cold_tracker:
-        Option<Arc<medulla_persistence_object_store_backend::cold_offload::ColdTenantTracker>>,
+        Option<Arc<medulla_persistence_auxiliary_stores::cold_offload::ColdTenantTracker>>,
     #[cfg(feature = "security")]
     rls: std::sync::Arc<medulla_isolation::isolation::IsolationLayer>,
     #[cfg(all(feature = "mining", feature = "query", feature = "tsdb"))]

@@ -1214,7 +1214,7 @@ async fn delete_then_recreate_same_name_keeps_new_writes() {
     // `medulla_kernel::crypto::acquire_test_env_lock`'s doc.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    use medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory;
+    use medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory;
     use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "redb-recreate";
@@ -1414,7 +1414,7 @@ async fn many_recreate_cycles_keep_inmemory_writes_visible() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory;
+    use medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory;
     use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "redb-churn";
@@ -2157,7 +2157,7 @@ async fn seed_authoritative(
         let _ = s.registry.create_graph("g1", GraphType::Global, None);
         // Wire read-through exactly like startup (attaches to g1 + __commons__).
         let factory = Arc::new(
-            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(
+            medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory::new(
                 backend.clone(),
             ),
         );
@@ -2275,7 +2275,7 @@ async fn authoritative_eviction_never_drops_undurable_node() {
         s.persistence = Some(backend.clone());
         let _ = s.registry.create_graph("g1", GraphType::Global, None);
         let factory = Arc::new(
-            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(
+            medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory::new(
                 backend.clone(),
             ),
         );
@@ -3340,8 +3340,8 @@ async fn cold_offload_evicts_then_serves_on_access() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence_object_store_backend::cold_offload::offload_cold_tenants;
-    use medulla_persistence_object_store_backend::cold_offload::ColdTenantTracker;
+    use medulla_persistence_auxiliary_stores::cold_offload::offload_cold_tenants;
+    use medulla_persistence_auxiliary_stores::cold_offload::ColdTenantTracker;
     let dir = std::env::temp_dir().join(format!("medulla-r6-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().to_string();
@@ -3917,7 +3917,7 @@ async fn admin_rpc_dispatch_roundtrip() {
 /// the dispatch read/write path relies on.
 #[test]
 fn touch_keeps_accessed_graph_resident_idle_is_cold() {
-    use medulla_persistence_object_store_backend::cold_offload::ColdTenantTracker;
+    use medulla_persistence_auxiliary_stores::cold_offload::ColdTenantTracker;
     let tracker = ColdTenantTracker::new();
     let window = Duration::from_millis(40);
     tracker.touch("hot");

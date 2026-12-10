@@ -1,7 +1,7 @@
 //! medulla-wire-msg: Messaging and object listeners: AMQP, MQTT, STOMP, Redis, DDS, S3 and the KV cache endpoint.
 //!
 //! Layer F9 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: engine-parity (messaging wire), object-storage-backend (S3).
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: engine-parity (messaging wire), object-storage-backend (S3).
 
 #![deny(unsafe_code)]
 #![deny(missing_docs)]

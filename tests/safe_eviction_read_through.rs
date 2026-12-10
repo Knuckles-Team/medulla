@@ -42,7 +42,7 @@ async fn attach_read_through(
     backend: &test_support::SharedPersistence,
 ) {
     let factory = Arc::new(
-        medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(
+        medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory::new(
             backend.clone(),
         ),
     );

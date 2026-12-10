@@ -1,7 +1,7 @@
 //! medulla-decision-plan: Ladder stages 6-7 and task planning: AgentAssemble, bounded task graphs, delegation, harness and skill selection.
 //!
 //! Layer L5 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: decision-engine (assembly and task planning).
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: decision-engine (assembly and task planning).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

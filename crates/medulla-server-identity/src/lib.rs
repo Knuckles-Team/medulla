@@ -1,7 +1,7 @@
 //! medulla-server-identity: Identity store dispatch, request boundary and policy evolution dispatch.
 //!
 //! Layer F10 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: none yet.
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: none yet.
 
 #![recursion_limit = "256"]
 #![forbid(unsafe_code)]

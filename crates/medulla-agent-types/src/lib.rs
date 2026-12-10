@@ -2,7 +2,7 @@
 //! guardrails (split from the original agent types).
 //!
 //! Layer L1 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates earlier in `[types_split].chain`. Budget: 25,000 lines of Rust. Specs that land here: orchestration-vocabulary (types).
+//! on crates earlier in `[types_split].chain`. Budget: 15,000 lines of Rust. Specs that land here: orchestration-vocabulary (types).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

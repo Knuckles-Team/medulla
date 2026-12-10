@@ -1,7 +1,7 @@
 //! medulla-work-types: Work items, jobs, worker registry, run history and remaining record types.
 //!
 //! Layer L1a (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates earlier in `[types_split].chain`. Budget: 25,000 lines of Rust.
+//! on crates earlier in `[types_split].chain`. Budget: 15,000 lines of Rust.
 //!
 //! The orchestration, market, control lease, work-item read, native control, run
 //! completion, host start, source query approval, observation state and downtime

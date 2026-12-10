@@ -124,7 +124,7 @@ pub async fn handle_branch_write(
     match target.replayed(&batch_id).await {
         Ok(Some(commit)) => {
             let appended =
-                medulla_persistence_object_store_backend::branch_registry_store::AppendedCommit {
+                medulla_persistence_auxiliary_stores::branch_registry_store::AppendedCommit {
                     commit,
                     replayed: true,
                 };
@@ -160,7 +160,7 @@ pub async fn handle_branch_write(
         .map(|entry| entry.core.version())
         .unwrap_or(0);
     let input =
-        medulla_persistence_object_store_backend::branch_registry_store::BranchCommitInput {
+        medulla_persistence_auxiliary_stores::branch_registry_store::BranchCommitInput {
             batch_id,
             engine_version,
             manifest_digest,

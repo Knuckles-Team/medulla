@@ -40,7 +40,7 @@ use crate::common;
 use crate::test_support;
 
 #[cfg(feature = "redb")]
-use medulla_persistence_object_store_backend::AsRedb;
+use medulla_persistence_auxiliary_stores::AsRedb;
 use std::sync::Arc;
 
 use tokio::sync::RwLock;

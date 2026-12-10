@@ -1,7 +1,7 @@
 //! medulla-server-blob: Served blob and key-value storage.
 //!
 //! Layer F4 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: object-storage-backend (served blobs).
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: object-storage-backend (served blobs).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

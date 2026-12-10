@@ -5,7 +5,7 @@
 //! `medulla-exec-incremental`, below this crate (MEDULLA-CONTRACT-R076.3 row 16).
 //!
 //! Layer L5 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: federated-query-and-reasoning (execution).
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: federated-query-and-reasoning (execution).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

@@ -1,7 +1,7 @@
 //! medulla-source-types: Source connections and development-lifecycle record types (changeset review, pre-merge tests, standards drift, live artifacts, cross-source reports).
 //!
 //! Layer L1d (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates earlier in `[types_split].chain`. Budget: 25,000 lines of Rust.
+//! on crates earlier in `[types_split].chain`. Budget: 15,000 lines of Rust.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

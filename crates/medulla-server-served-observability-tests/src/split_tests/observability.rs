@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_persistence_object_store_backend::cold_offload::{
+use medulla_persistence_auxiliary_stores::cold_offload::{
     lazy_open, DEFAULT_PRODUCTION_MAX_RESIDENT_GRAPHS,
 };
 use medulla_protocol_types::protocol::{Method, Request};
@@ -62,12 +62,12 @@ impl Served {
         // Lazy startup: the registry reads a cold graph's durable material back through the
         // backend, as the engine installs it when lazy startup is on.
         state.registry.set_materializer(Arc::new(
-            medulla_persistence_object_store_backend::read_through::BackendGraphMaterializer::new(
+            medulla_persistence_auxiliary_stores::read_through::BackendGraphMaterializer::new(
                 backend.clone(),
             ),
         ));
         state.registry.set_read_through_factory(Arc::new(
-            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(
+            medulla_persistence_auxiliary_stores::read_through::BackendReadThroughFactory::new(
                 backend,
             ),
         ));

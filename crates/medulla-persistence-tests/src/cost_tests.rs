@@ -1,9 +1,9 @@
 //! Moved from the in-crate test tree of medulla-persistence (MEDULLA-CONTRACT-R056.11).
 
 #[allow(unused_imports)]
-use medulla_persistence_object_store_backend::cost::budget::enforce_memory_budgets;
+use medulla_persistence_auxiliary_stores::cost::budget::enforce_memory_budgets;
 #[allow(unused_imports)]
-use medulla_persistence_object_store_backend::cost::*;
+use medulla_persistence_auxiliary_stores::cost::*;
 #[allow(unused_imports)]
 use medulla_protocol_types_result_contract::result_contract::coordination::{
     GraphResourceStats, ResourceSnapshot,

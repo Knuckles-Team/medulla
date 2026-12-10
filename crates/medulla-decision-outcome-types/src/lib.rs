@@ -1,7 +1,7 @@
 //! medulla-decision-outcome-types: Decision outcome and governance types: answer ranking, guards, trust, triage, red team, promotion, recommendations, policy evolution and the current plan.
 //!
 //! Layer L1f (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates earlier in `[types_split].chain`. Budget: 25,000 lines of Rust.
+//! on crates earlier in `[types_split].chain`. Budget: 15,000 lines of Rust.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

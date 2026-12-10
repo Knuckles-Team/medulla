@@ -273,7 +273,7 @@ Wire the catalog into the live open path and expose assign/reassign over the pro
 The RAM-bounding half of the "scalable tenant catalog" is implemented in the
 redb tier; colder-than-redb object storage remains a separate design.
 
-> **Current implementation (no object tier dependency).** `crates/medulla-persistence-object-store-backend/src/cold_offload.rs`:
+> **Current implementation (no object tier dependency).** `crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs`:
 > a `ColdTenantTracker` (`touch`/`cold_graphs(window)`/offload bookkeeping) + `offload_cold_tenants`
 > which hibernates every graph idle longer than a window via `GraphCore::hibernate` (MEDULLA-KG.storage.100m-tenant),
 > retaining the durable redb rows so reads serve through the MEDULLA-KG.storage.read-through-seam-exercised node read-through (extends

@@ -80,7 +80,7 @@ fn prepare_shards(
 type Sidecars = (
     AdminMutationStore,
     Arc<super::super::node_info_store::NodeInfoStore>,
-    Arc<medulla_persistence_object_store_backend::cluster_hierarchy_store::ClusterHierarchyStore>,
+    Arc<medulla_persistence_auxiliary_stores::cluster_hierarchy_store::ClusterHierarchyStore>,
 );
 
 /// Remove only sidecar paths absent before this attempt, after all handles
@@ -124,7 +124,7 @@ fn open_sidecars(
     )?);
     let hierarchy =
         Arc::new(
-            medulla_persistence_object_store_backend::cluster_hierarchy_store::ClusterHierarchyStore::open(
+            medulla_persistence_auxiliary_stores::cluster_hierarchy_store::ClusterHierarchyStore::open(
                 persist_dir,
             )?,
         );

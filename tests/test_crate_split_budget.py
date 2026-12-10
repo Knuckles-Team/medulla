@@ -12,7 +12,7 @@ import pytest
 import tomllib
 
 REPO = Path(__file__).resolve().parents[1]
-BUDGET_LINES = 25_000
+BUDGET_LINES = 15_000
 pytestmark = pytest.mark.no_engine
 
 
@@ -68,11 +68,14 @@ def test_server_router_split_is_within_budget() -> None:
         "sdlc",
         "channels",
     ]
+    # source_ingest and share moved on, below the arms, into their request boundary.
+    boundary = REPO / "crates" / "medulla-server-router-arms-request-boundary"
     for name in moved:
         assert not (router / "src" / "dispatch" / "router" / f"{name}.rs").exists(), (
             name
         )
-        assert (arms / "src" / "dispatch" / "router" / f"{name}.rs").exists(), name
+        owner = boundary if name in ("source_ingest", "share") else arms
+        assert (owner / "src" / "dispatch" / "router" / f"{name}.rs").exists(), name
 
 
 # spec: MEDULLA-CONTRACT-R067.11
@@ -233,7 +236,9 @@ def test_h_decide_split_is_within_budget() -> None:
         assert not (kept / moved).exists(), f"{moved} still sits in medulla-h-decide"
     # The family registry and the seam sit above every module they name.
     assert (kept / "family" / "registry.rs").is_file()
-    assert (kept / "seam.rs").is_file()
+    commit = REPO / "crates" / "medulla-h-decide-commit" / "src" / "decide"
+    assert not (kept / "seam.rs").exists(), "seam.rs still sits in medulla-h-decide"
+    assert (commit / "seam.rs").is_file()
 
 
 # spec: MEDULLA-CONTRACT-R067.14
@@ -1704,9 +1709,9 @@ def test_medulla_h_jobs_executor_quality_split_is_within_budget() -> None:
     )
 
 
-def test_medulla_persistence_object_store_backend_split_is_within_budget() -> None:
+def test_medulla_persistence_auxiliary_stores_split_is_within_budget() -> None:
     """The medulla-persistence split: moved partition in
-    medulla-persistence-object-store-backend (9729 lines incl. its lib.rs, within the
+    medulla-persistence-auxiliary-stores (9729 lines incl. its lib.rs, within the
     15,000-line budget); origin keeps 14396 lines, honestly recorded and not asserted.
     Hard cutover, no re-exports. Row-20 blocked pair (pre-existing since 0712abab1): the
     plan moves redb_backend::backend_open and the redb_backend root down while
@@ -1715,14 +1720,14 @@ def test_medulla_persistence_object_store_backend_split_is_within_budget() -> No
     dep direction forbids pointing back at medulla-persistence. The live RedbBackend is
     the origin's (41 import sites); the new side's redb-gated root copy is the blocked
     remainder."""
-    new = REPO / "crates" / "medulla-persistence-object-store-backend"
+    new = REPO / "crates" / "medulla-persistence-auxiliary-stores"
     origin = REPO / "crates" / "medulla-persistence"
-    new_lines = _rust_lines("medulla-persistence-object-store-backend")
+    new_lines = _rust_lines("medulla-persistence-auxiliary-stores")
     assert 0 < new_lines <= 15_000, (
-        "medulla-persistence-object-store-backend holds 9729 lines"
+        "medulla-persistence-auxiliary-stores holds 9729 lines"
     )
     manifest = (new / "Cargo.toml").read_text()
-    assert 'name = "medulla-persistence-object-store-backend"' in manifest
+    assert 'name = "medulla-persistence-auxiliary-stores"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
     assert "medulla-persistence" not in joined_deps
     for source in new.rglob("*.rs"):
@@ -1741,20 +1746,26 @@ def test_medulla_persistence_object_store_backend_split_is_within_budget() -> No
     assert (new / "src" / "cold_offload.rs").exists(), "cold_offload"
     assert not (origin / "src" / "cost" / "mod.rs").exists(), "cost"
     assert (new / "src" / "cost" / "mod.rs").exists(), "cost"
-    assert not (origin / "src" / "node_info_store.rs").exists(), "node_info_store"
-    assert (new / "src" / "node_info_store.rs").exists(), "node_info_store"
-    assert not (origin / "src" / "object_store_backend" / "mod.rs").exists(), (
+    # The row-20 re-cut kept the node-info store with the redb cluster it serves.
+    assert (origin / "src" / "node_info_store.rs").exists(), "node_info_store"
+    assert not (new / "src" / "node_info_store.rs").exists(), "node_info_store"
+    # The object-store backend stayed with the redb cluster in the row-20 re-cut.
+    assert (origin / "src" / "object_store_backend" / "mod.rs").exists(), (
         "object_store_backend"
     )
-    assert (new / "src" / "object_store_backend" / "mod.rs").exists(), (
+    assert not (new / "src" / "object_store_backend" / "mod.rs").exists(), (
         "object_store_backend"
     )
     assert not (origin / "src" / "read_through.rs").exists(), "read_through"
     assert (new / "src" / "read_through.rs").exists(), "read_through"
+    # The tenant catalog moved on with the shard operations that read it.
+    shardops = REPO / "crates" / "medulla-persistence-shardops"
     assert not (origin / "src" / "tenant_catalog.rs").exists(), "tenant_catalog"
-    assert (new / "src" / "tenant_catalog.rs").exists(), "tenant_catalog"
+    assert not (new / "src" / "tenant_catalog.rs").exists(), "tenant_catalog"
+    assert (shardops / "src" / "tenant_catalog.rs").exists(), "tenant_catalog"
+    # The row-20 re-cut restored the whole redb backend to the origin: one copy.
     assert (origin / "src" / "redb_backend.rs").exists(), "redb_backend"
-    assert (new / "src" / "redb_backend.rs").exists(), "redb_backend"
+    assert not (new / "src" / "redb_backend.rs").exists(), "redb_backend"
     assert (new / "src" / "lib.rs").exists()
     origin_lib = (origin / "src" / "lib.rs").read_text()
     new_lib = (new / "src" / "lib.rs").read_text()
@@ -1766,50 +1777,36 @@ def test_medulla_persistence_object_store_backend_split_is_within_budget() -> No
     assert "mod cold_offload;" in new_lib, "cold_offload"
     assert "mod cost;" not in origin_lib, "cost"
     assert "mod cost;" in new_lib, "cost"
-    assert "mod node_info_store;" not in origin_lib, "node_info_store"
-    assert "mod node_info_store;" in new_lib, "node_info_store"
-    assert "mod object_store_backend;" not in origin_lib, "object_store_backend"
-    assert "mod object_store_backend;" in new_lib, "object_store_backend"
+    assert "mod node_info_store;" in origin_lib, "node_info_store"
+    assert "mod node_info_store;" not in new_lib, "node_info_store"
+    assert "mod object_store_backend;" in origin_lib, "object_store_backend"
+    assert "mod object_store_backend;" not in new_lib, "object_store_backend"
     assert "mod read_through;" not in origin_lib, "read_through"
     assert "mod read_through;" in new_lib, "read_through"
     assert "mod tenant_catalog;" not in origin_lib, "tenant_catalog"
-    assert "mod tenant_catalog;" in new_lib, "tenant_catalog"
+    assert "mod tenant_catalog;" not in new_lib, "tenant_catalog"
+    assert "mod tenant_catalog;" in (shardops / "src" / "lib.rs").read_text()
     assert "mod redb_backend;" in origin_lib, "redb_backend"
-    assert "mod redb_backend;" in new_lib, "redb_backend"
+    assert "mod redb_backend;" not in new_lib, "redb_backend"
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
-    assert "medulla-persistence-object-store-backend" in origin_manifest["dependencies"]
-    assert (
-        "medulla-persistence-object-store-backend/object-store"
-        in origin_manifest["features"]["object-store"]
-    )
-    assert (
-        "medulla-persistence-object-store-backend/test-support"
-        in origin_manifest["features"]["test-support"]
-    )
-    assert (
-        "medulla-persistence-object-store-backend/cost"
-        in origin_manifest["features"]["cost"]
-    )
-    assert (
-        "medulla-persistence-object-store-backend/raft"
-        in origin_manifest["features"]["raft"]
-    )
-    assert (
-        "medulla-persistence-object-store-backend/redb"
-        in origin_manifest["features"]["redb"]
-    )
-    assert (
-        "medulla-persistence-object-store-backend/security"
-        in origin_manifest["features"]["security"]
-    )
-    assert (
-        "medulla-persistence-object-store-backend/shacl"
-        in origin_manifest["features"]["shacl"]
-    )
-    assert (
-        "medulla-persistence-object-store-backend/tsdb"
-        in origin_manifest["features"]["tsdb"]
-    )
+    assert "medulla-persistence-auxiliary-stores" in origin_manifest["dependencies"]
+    new_manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    # Every feature that gates moved code is forwarded by the origin's feature of the
+    # same name, so enabling it on the origin reaches the moved code. object-store,
+    # raft and tsdb code stayed in the origin (row-20 re-cut): the moved crate has none.
+    gating = {
+        m
+        for source in new.rglob("*.rs")
+        for m in re.findall(r'feature = "([a-z0-9-]+)"', source.read_text())
+    }
+    assert {"cost", "redb", "test-support"} <= gating, gating
+    for feature in sorted(gating):
+        assert (
+            f"medulla-persistence-auxiliary-stores/{feature}"
+            in origin_manifest["features"][feature]
+        ), feature
+    for feature in ("object-store", "raft", "tsdb"):
+        assert feature not in new_manifest["features"], feature
 
 
 def test_medulla_federation_engine_split_is_within_budget() -> None:
@@ -1843,10 +1840,11 @@ def test_medulla_federation_engine_split_is_within_budget() -> None:
     assert not (new / "src" / "federation_registry_tests.rs").exists(), (
         "federation_registry_tests"
     )
-    assert not (origin / "src" / "federation_sql_tests.rs").exists(), (
+    # The SQL tests exercise the origin's registry, so they stay with it.
+    assert (origin / "src" / "federation_sql_tests.rs").exists(), "federation_sql_tests"
+    assert not (new / "src" / "federation_sql_tests.rs").exists(), (
         "federation_sql_tests"
     )
-    assert (new / "src" / "federation_sql_tests.rs").exists(), "federation_sql_tests"
     assert not (origin / "src" / "federation_ssrf.rs").exists(), "federation_ssrf"
     assert (new / "src" / "federation_ssrf.rs").exists(), "federation_ssrf"
     assert (origin / "src" / "federation_tests.rs").exists(), "federation_tests"
@@ -1855,8 +1853,9 @@ def test_medulla_federation_engine_split_is_within_budget() -> None:
     assert (new / "src" / "federation_trino.rs").exists(), "federation_trino"
     assert not (origin / "src" / "sqlite_foreign.rs").exists(), "sqlite_foreign"
     assert (new / "src" / "sqlite_foreign.rs").exists(), "sqlite_foreign"
+    # main replaced the test guard with one injected outbound allow-list (f112fc23fb).
     assert not (origin / "src" / "test_guard.rs").exists(), "test_guard"
-    assert (new / "src" / "test_guard.rs").exists(), "test_guard"
+    assert not (new / "src" / "test_guard.rs").exists(), "test_guard"
     assert not (origin / "src" / "warehouse_foreign.rs").exists(), "warehouse_foreign"
     assert (new / "src" / "warehouse_foreign.rs").exists(), "warehouse_foreign"
     assert (origin / "src" / "federation_opt" / "mod.rs").exists(), "federation_opt"
@@ -1870,8 +1869,8 @@ def test_medulla_federation_engine_split_is_within_budget() -> None:
     assert "mod federation;" in new_lib, "federation"
     assert "mod federation_registry_tests;" in origin_lib, "federation_registry_tests"
     assert "mod federation_registry_tests;" not in new_lib, "federation_registry_tests"
-    assert "mod federation_sql_tests;" not in origin_lib, "federation_sql_tests"
-    assert "mod federation_sql_tests;" in new_lib, "federation_sql_tests"
+    assert "mod federation_sql_tests;" in origin_lib, "federation_sql_tests"
+    assert "mod federation_sql_tests;" not in new_lib, "federation_sql_tests"
     assert "mod federation_ssrf;" not in origin_lib, "federation_ssrf"
     assert "mod federation_ssrf;" in new_lib, "federation_ssrf"
     assert "mod federation_tests;" in origin_lib, "federation_tests"
@@ -1881,7 +1880,7 @@ def test_medulla_federation_engine_split_is_within_budget() -> None:
     assert "mod sqlite_foreign;" not in origin_lib, "sqlite_foreign"
     assert "mod sqlite_foreign;" in new_lib, "sqlite_foreign"
     assert "mod test_guard;" not in origin_lib, "test_guard"
-    assert "mod test_guard;" in new_lib, "test_guard"
+    assert "mod test_guard;" not in new_lib, "test_guard"
     assert "mod warehouse_foreign;" not in origin_lib, "warehouse_foreign"
     assert "mod warehouse_foreign;" in new_lib, "warehouse_foreign"
     assert "mod federation_opt;" in origin_lib, "federation_opt"

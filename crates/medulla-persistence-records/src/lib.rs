@@ -1,7 +1,7 @@
 //! medulla-persistence-records: Persisted agent component, graph, library, revision and template records.
 //!
 //! Layer F6 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 14,500 lines of Rust. Specs that land here: none yet.
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: none yet.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

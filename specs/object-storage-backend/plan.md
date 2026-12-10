@@ -22,7 +22,7 @@ No new consensus, no new writer authority and no parallel layout registry.
 - **Language/Version**: Rust 2021 edition on the pinned toolchain; Python 3.14 (floor 3.12) for served tests.
 - **Primary Dependencies**: `crates/medulla-storage`, `crates/medulla-persistence`, `crates/medulla-persistence-ops`, `crates/medulla-server`, and the `object_store` crate already used by `crates/medulla-server-blob`. No new third-party dependency.
 - **Storage**: one object root per deployment, laid out as `<root>/<tenant>/<graph>/{HEAD,manifests,segments}` and `<root>/archive/`; the local redb store stays the cache and the default.
-- **Testing**: Rust tests in `crates/medulla-storage/tests/` (L2) and `crates/medulla-persistence-object-store-backend/src/object_store_backend/tests.rs` (L3); served Python tests under `tests/test_object_storage_*.py` (L4); a nightly bench (L6).
+- **Testing**: Rust tests in `crates/medulla-storage/tests/` (L2) and `crates/medulla-persistence-auxiliary-stores/src/object_store_backend/tests.rs` (L3); served Python tests under `tests/test_object_storage_*.py` (L4); a nightly bench (L6).
 - **Target Platform**: Linux x86_64 and aarch64.
 - **Project Type**: Storage and persistence additions to the existing engine crates.
 - **Performance Goals**: A graph copy runs within p50 400 ms and p99 1,500 ms per 100,000 elements; the open cost is guarded by the cost gate.
@@ -95,7 +95,7 @@ none
 ## Production caller chain
 
 - `Shard::open` (`crates/medulla-store/src/redb_store/shard.rs:226`) to `admit_backend_setting` (`shard.rs:1062`) to `StorageBackendSpec::admit` (`crates/medulla-storage-backend-spec/src/lib.rs:143`).
-- `open_persistence` (`crates/medulla-server/src/server_startup.rs:474`) to `resolve_object_store_client` (`crates/medulla-persistence-object-store-backend/src/object_store_backend/client.rs`, R002.2) to `ObjectStoreBackend::open` to `ObjectFetcher::materialize`.
+- `open_persistence` (`crates/medulla-server/src/server_startup.rs:474`) to `resolve_object_store_client` (`crates/medulla-persistence-auxiliary-stores/src/object_store_backend/client.rs`, R002.2) to `ObjectStoreBackend::open` to `ObjectFetcher::materialize`.
 - Served Python proofs (R002.1, R004.1) start engines through `spawn_object_store_engine` of the loopback object-store fixture `tests/_loopback_object_store.py` (R002.3); `OperatorCommand::run` (`src/operator_command.rs`) to `StoreUpgradeVerb::Layouts` prints the pinned layout digests the fixture's spec names.
 - `commit_mutation_body` (`crates/medulla-server-mutation/src/mutation/commit_entry.rs:327`) to `PersistenceBackend::commit_mutation_batch` (`crates/medulla-server-api/src/api/persistence.rs:275`) to `ObjectStoreBackend::commit_mutation_batch`.
 - `OperatorCommand::run` (`src/operator_command.rs:64`) to `copy_graph`.

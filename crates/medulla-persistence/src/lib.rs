@@ -97,7 +97,7 @@ pub async fn test_redb_state(
         std::sync::Arc::new(
             crate::redb_backend::RedbBackend::open(dir_s.to_string(), page_size).expect("open"),
         );
-    medulla_persistence_object_store_backend::cold_offload::test_state_with_backend(
+    medulla_persistence_auxiliary_stores::cold_offload::test_state_with_backend(
         secret, dir_s, backend, isolation,
     )
     .await

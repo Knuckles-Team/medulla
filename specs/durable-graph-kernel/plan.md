@@ -386,7 +386,7 @@ R086 makes its proof obligations explicit without changing that document or the 
 #### Model and reuse
 
 The core owns [ReadThrough and ReadThroughFactory](../../crates/medulla-graph-durable-tier/src/read_through.rs).
-The facade implements them in [read_through.rs](../../crates/medulla-persistence-object-store-backend/src/read_through.rs).
+The facade implements them in [read_through.rs](../../crates/medulla-persistence-auxiliary-stores/src/read_through.rs).
 The dependency remains from facade to core. The core does not depend on PersistenceBackend.
 The factory binds a logical graph name to its existing sanitized durable key.
 Node identity is interpreted within that graph; sanitization is not authorization.
@@ -403,7 +403,7 @@ Evidence must preserve that distinction without proposing a replacement public t
 | Durable point lookup | [trait_graph.rs:94](../../crates/medulla-persistence/src/redb_backend/trait_graph.rs#L94), [store_read.rs:336](../../crates/medulla-store/src/redb_store/store_read.rs#L336) | The selected shard supplies a scoped NODES read and node unseal. The read requires no writer commit. |
 | Presence guard | [store_read.rs:356](../../crates/medulla-store/src/redb_store/store_read.rs#L356) | One snapshot returns aligned presence entries. Presence alone does not prove successful decryption or content equality. |
 | Periodic node cap | [persist.rs:78](../../crates/medulla-kernel/src/persist.rs#L78) | Only confirmed candidates reach resident eviction. |
-| Tenant budget | [budget.rs:264](../../crates/medulla-persistence-object-store-backend/src/cost/budget.rs#L264) | The budget caller retains candidates when durability is unconfirmed. |
+| Tenant budget | [budget.rs:264](../../crates/medulla-persistence-auxiliary-stores/src/cost/budget.rs#L264) | The budget caller retains candidates when durability is unconfirmed. |
 | Served eviction | [gateway_graph.rs:111](../../crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs#L111) | EvictLRU retains its admission/commit gateway before resident removal. The result reports actual removals. |
 | Resident removal | [core_node_mutation.rs:60](../../crates/medulla-graph-core/src/graph/core_node_mutation.rs#L60) | The primitive produces no logical REMOVE_NODE record. Durable bytes remain readable. |
 | Served scoped read | [nodes.rs:85](../../crates/medulla-h-graph/src/graph_ops/nodes.rs#L85) | GetNodeProperties can reach raw-core read-through, then checks row visibility before returning it. |

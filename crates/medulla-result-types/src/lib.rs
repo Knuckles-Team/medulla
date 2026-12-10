@@ -1,7 +1,7 @@
 //! medulla-result-types: Answer, result contract, verdict, epistemic node, argument and query predicate types.
 //!
 //! Layer L1 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates earlier in `[types_split].chain`. Budget: 25,000 lines of Rust. Specs that land here: federated-query-and-reasoning (result types).
+//! on crates earlier in `[types_split].chain`. Budget: 15,000 lines of Rust. Specs that land here: federated-query-and-reasoning (result types).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

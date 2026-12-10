@@ -4,7 +4,7 @@ autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: deterministic business rule kinds (recurrence, threshold, reconcile, reorder and phrase policy), split from medulla-numeric"
+description = "medulla-engine: deterministic business rule kinds (recurrence, threshold, reconcile, reorder and phrase policy), split from the numeric kernel crate"
 license = "MIT"
 publish = false
 

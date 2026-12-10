@@ -1,7 +1,7 @@
 //! medulla-placement: Worker admission and placement policy.
 //!
 //! Layer L6 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: placement-and-worker-policy.
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: placement-and-worker-policy.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

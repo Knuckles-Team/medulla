@@ -1,7 +1,7 @@
 //! medulla-federation: Federated planning across sources: federation optimizer, SSRF guard and remote engines.
 //!
 //! Layer L5 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: federated-query-and-reasoning (federation).
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: federated-query-and-reasoning (federation).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

@@ -1,4 +1,4 @@
-//! `cargo xtask crate-size-budget`: no workspace crate holds more than 25,000 lines of Rust.
+//! `cargo xtask crate-size-budget`: no workspace crate holds more than 15,000 lines of Rust.
 //!
 //! A cold build compiles one crate as one unit, so a very large crate serializes the build.
 //! The check counts the physical lines (`wc -l` semantics) of every `.rs` file under each
@@ -12,10 +12,10 @@ use std::process::Command;
 use walkdir::WalkDir;
 
 pub const NAME: &str = "crate-size-budget";
-pub const SUMMARY: &str = "no workspace crate holds more than 25,000 lines of Rust under src/";
+pub const SUMMARY: &str = "no workspace crate holds more than 15,000 lines of Rust under src/";
 
 /// The most physical lines of Rust a crate may hold under `src/`.
-pub const BUDGET_LINES: u64 = 25_000;
+pub const BUDGET_LINES: u64 = 15_000;
 
 /// One member's size and its largest module.
 pub struct Count {
@@ -136,9 +136,9 @@ mod tests {
 
     // spec: MEDULLA-CONTRACT-R067.1
     #[test]
-    fn a_crate_of_25001_lines_fails_and_25000_passes() {
-        let big = lines(25_001);
-        let exact = lines(25_000);
+    fn a_crate_of_15001_lines_fails_and_15000_passes() {
+        let big = lines(15_001);
+        let exact = lines(15_000);
         let tree = Tree::new(&[
             ("big/src/lib.rs", &big),
             ("exact/src/lib.rs", &exact),
@@ -147,17 +147,17 @@ mod tests {
             ("exact/benches/huge.rs", &big),
         ]);
         let (total, _, _) = count_lines(&tree.path().join("exact/src"));
-        assert_eq!(total, 25_000);
+        assert_eq!(total, 15_000);
         let members = vec![
             ("big".to_owned(), tree.path().join("big/src")),
             ("exact".to_owned(), tree.path().join("exact/src")),
         ];
-        let err = check(&members).expect_err("25,001 lines is over the budget");
+        let err = check(&members).expect_err("15,001 lines is over the budget");
         assert!(err.contains("CRATE_OVER_BUDGET"), "{err}");
-        assert!(err.contains("big: 25001 lines"), "{err}");
+        assert!(err.contains("big: 15001 lines"), "{err}");
         assert!(err.contains("lib.rs"), "{err}");
         assert!(!err.contains("exact:"), "{err}");
-        assert_eq!(check(&members[1..]).expect("25,000 lines passes"), 1);
+        assert_eq!(check(&members[1..]).expect("15,000 lines passes"), 1);
     }
 
     // spec: MEDULLA-CONTRACT-R067
@@ -169,7 +169,7 @@ mod tests {
             .nth(2)
             .expect("tools/xtask sits two levels below the workspace root");
         let members = members(root).expect("the workspace lists its members");
-        check(&members).expect("every workspace crate holds at most 25,000 lines");
+        check(&members).expect("every workspace crate holds at most 15,000 lines");
         let registered = crate::CHECKS
             .iter()
             .find(|c| c.name == NAME)

@@ -118,7 +118,7 @@ pub async fn dispatch_resource_stats(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     verified_context: &VerifiedRequestContext,
-    request: medulla_persistence_object_store_backend::cost::ResourceStatsRequest,
+    request: medulla_persistence_auxiliary_stores::cost::ResourceStatsRequest,
 ) -> Response {
     // ResourceStats is service-scoped, so construct the same verified graph
     // read authority used by graph reads before scanning the registry.  The
@@ -129,7 +129,7 @@ pub async fn dispatch_resource_stats(
         Ok(authority) => authority,
         Err(error) => return Response::err(req_id, error),
     };
-    match medulla_persistence_object_store_backend::cost::collect_resource_stats_authorized(
+    match medulla_persistence_auxiliary_stores::cost::collect_resource_stats_authorized(
         state,
         &authority,
         verified_context.tenant(),

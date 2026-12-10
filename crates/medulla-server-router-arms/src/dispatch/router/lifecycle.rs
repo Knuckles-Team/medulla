@@ -2,7 +2,7 @@
 
 use super::*;
 #[cfg(feature = "redb")]
-use medulla_persistence_object_store_backend::cold_offload::ColdTrackerStateExt;
+use medulla_persistence_auxiliary_stores::cold_offload::ColdTrackerStateExt;
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 use medulla_server_graph_request_boundary::dispatch::shared::validate_get_identity_graph;
 
@@ -349,9 +349,9 @@ async fn create_declared_graph(
     // the coldest resident graph if the finite cap is already reached.
     #[cfg(feature = "redb")]
     {
-        let cap = medulla_persistence_object_store_backend::cold_offload::max_resident_graphs();
+        let cap = medulla_persistence_auxiliary_stores::cold_offload::max_resident_graphs();
         let tracker = s.ensure_cold_tracker();
-        medulla_persistence_object_store_backend::cold_offload::admit_capacity(
+        medulla_persistence_auxiliary_stores::cold_offload::admit_capacity(
             &mut s,
             &tracker,
             &graph_name,

@@ -65,7 +65,7 @@ crates/medulla-identity-types/src/identity/    existing ops.rs; new wire_login.r
 crates/medulla-server-cdc/src/cdc.rs           existing: emit_row_changes
 crates/medulla-storage-recovery/src/recovery/archive.rs existing: ReplayTarget, replay_to
 crates/medulla-storage/src/recovery/archiver.rs new: ArchivePolicy, ArchiveSegment, archive_store_pass
-crates/medulla-persistence-object-store-backend/src/redb_backend/backend_archive.rs new: RedbBackend::archive_pass
+crates/medulla-persistence-auxiliary-stores/src/redb_backend/backend_archive.rs new: RedbBackend::archive_pass
 crates/medulla-wire/src/pgwire/plan_cache.rs   new: prepared read classification hit counter (R006.4)
 crates/medulla-wire-core/src/wire/matview.rs   new: materialized view create, refresh, drop
 benches/engine_parity.rs                       new: W1 to W5 and the nightly groups
