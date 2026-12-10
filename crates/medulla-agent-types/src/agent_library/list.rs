@@ -107,13 +107,15 @@ pub fn validate_list_request(
     if let Some(limit) = limit {
         if limit == 0 || limit > MAX_AGENT_LIBRARY_LIST_LIMIT {
             return Err(format!(
-                "agent library list limit must be 1..={MAX_AGENT_LIBRARY_LIST_LIMIT}"
+                "PARAMETER_INVALID: agent library list limit must be 1..={MAX_AGENT_LIBRARY_LIST_LIMIT}"
             ));
         }
     }
     if let Some(cursor) = cursor {
         if cursor.is_empty() || cursor.len() > MAX_AGENT_LIBRARY_LIST_CURSOR_BYTES {
-            return Err("agent library list cursor is outside its bound".to_string());
+            return Err(
+                "PARAMETER_INVALID: agent library list cursor is outside its bound".to_string(),
+            );
         }
     }
     Ok(())
