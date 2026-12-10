@@ -363,6 +363,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T363 MEDULLA-TYPED-PACKS-R819.1 Behavior: the pack manifest lists its target vocabularies and the import resolves them.
 - [ ] T364 MEDULLA-TYPED-PACKS-R819.2 Hot-path proof: a pack lands facts in the tenant's own classes.
 - [ ] T365 MEDULLA-TYPED-PACKS-R820 Identity merging lives in an optional module.
+- [ ] T371 MEDULLA-TYPED-PACKS-R821 A listed skill row carries the domain and tags of its SKILL.md front matter.
 - [ ] T366 [US2] MEDULLA-TYPED-PACKS-R023.1 A pack has no entry cap: its index arrives in ordered pages
 - [ ] T367 [US2] MEDULLA-TYPED-PACKS-R023.2 A large section is chunked, not admitted by a larger constant
 - [ ] T368 [US2] MEDULLA-TYPED-PACKS-R023.3 SHACL validation runs in bounded slices
