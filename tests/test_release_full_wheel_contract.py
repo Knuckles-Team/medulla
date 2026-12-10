@@ -532,10 +532,12 @@ def test_ci_concurrency_supersedes_older_runs_per_pr_only() -> None:
     """spec MEDULLA-CONTRACT-R053.7: a PR push cancels the older run; main finishes."""
     doc = yaml.safe_load(CI_WORKFLOW.read_text(encoding="utf-8"))
     concurrency = doc["concurrency"]
+    # Only a pull request run cancels on a newer push. A push to main, the
+    # schedule, a tag and a manual dispatch never cancel, so every main run
+    # that starts reaches a verdict.
     assert (
         concurrency["cancel-in-progress"]
-        == "${{ github.event_name == 'pull_request' || "
-        "(github.event_name == 'push' && github.ref == 'refs/heads/main') }}"
+        == "${{ github.event_name == 'pull_request' }}"
     )
     group = concurrency["group"]
     assert "github.workflow" in group

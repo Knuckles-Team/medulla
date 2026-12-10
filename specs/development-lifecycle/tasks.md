@@ -20,6 +20,8 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T012 [US1] MEDULLA-SDLC-R002.4 Refusal: unknown head and duplicate version.
 - [ ] T013 [US1] MEDULLA-SDLC-R002.5 Evidence: sealed release records.
 - [ ] T014 [US1] MEDULLA-SDLC-R002.6 Hot-path proof: served deployment records.
+- [ ] T148 [US1] MEDULLA-SDLC-R002.7 Deploy record write: one durable record per applied plan.
+- [ ] T149 [US1] MEDULLA-SDLC-R002.8 Deploy record reads: by plan digest and by cursor.
 - [ ] T015 [US1] MEDULLA-SDLC-R003 Defect records and intake .
 - [ ] T016 [US1] MEDULLA-SDLC-R003.1 Model.
 - [ ] T017 [US1] MEDULLA-SDLC-R003.2 Behavior.
@@ -66,7 +68,7 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T058 [US1] MEDULLA-SDLC-R012.6 Specs change through the graph.
 - [ ] T059 [US1] MEDULLA-SDLC-R012.7 Lifecycle evidence lives with the requirement: `judges` edge in `gate_verdict::record`, `requirement_evidence.uql` fixture, no new edge kind.
 - [x] T060 [US4] MEDULLA-SDLC-R012.8 Project mode record.
-- [ ] T060a [US4] MEDULLA-SDLC-R012.9 Typed project mode read.
+- [ ] T143 [US4] MEDULLA-SDLC-R012.9 Typed project mode read.
 - [ ] T061 [US5] MEDULLA-SDLC-R013 Scenario runs gate phases and release bundles.
 - [ ] T062 [US2] MEDULLA-SDLC-R014 Spec artifacts are graph records .
 - [ ] T063 [P] [US2] MEDULLA-SDLC-R014.1 Deterministic parser for spec artifacts.
@@ -75,12 +77,12 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T066 [US2] MEDULLA-SDLC-R014.4 Contracts form the seam graph.
 - [x] T067 [P] [US2] MEDULLA-SDLC-R014.5 Spec-driven development ontology pack.
 - [ ] T068 [US2] MEDULLA-SDLC-R014.6 Competency questions over the artifact graph.
-- [x] T068a [US2] MEDULLA-SDLC-R014.6.1 Task nodes and contract provider rows.
-- [x] T068b [US2] MEDULLA-SDLC-R014.6.2 Constitution principles and governedBy.
+- [x] T144 [US2] MEDULLA-SDLC-R014.6.1 Task nodes and contract provider rows.
+- [x] T145 [US2] MEDULLA-SDLC-R014.6.2 Constitution principles and governedBy.
 - [x] T069 [US2] MEDULLA-SDLC-R014.7 Plan sections are records.
 - [x] T070 [US2] MEDULLA-SDLC-R014.8 Wiring: spec artifacts ingest with the repository code graph.
 - [ ] T071 [US2] MEDULLA-SDLC-R014.9 Hot-path proof: served artifact graph.
-- [ ] T071a [US2] MEDULLA-SDLC-R014.15 Context questions for a task, a plan section, a contract, a seam and a plan's goals.
+- [ ] T146 [US2] MEDULLA-SDLC-R014.15 Context questions for a task, a plan section, a contract, a seam and a plan's goals.
 - [ ] T072 [US3] MEDULLA-SDLC-R015 Task-dispatch decision .
 - [x] T074 [US3] MEDULLA-SDLC-R015.2 Run-context assembly.
 - [x] T075 [US3] MEDULLA-SDLC-R015.3 Wiring: hand each task to an agent run.
@@ -101,7 +103,7 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [x] T090 [US4] MEDULLA-SDLC-R017.5 Proposals follow the project mode.
 - [x] T091 [US4] MEDULLA-SDLC-R017.6 Proposals are reviewed in the interface and the spec-delivery page.
 - [ ] T092 [US4] MEDULLA-SDLC-R017.7 Hot-path proof: goal to pull request.
-- [ ] T092a [US4] MEDULLA-SDLC-R017.8 An approval opens the pull request through the connector gateway.
+- [ ] T147 [US4] MEDULLA-SDLC-R017.8 An approval opens the pull request through the connector gateway.
 - [ ] T093 [US2] MEDULLA-SDLC-R018 Release graph is ingested .
 - [ ] T094 [US2] MEDULLA-SDLC-R018.1 Bundle plans ingest as records.
 - [ ] T095 [US2] MEDULLA-SDLC-R018.2 Hot-path proof: release graph competency.
@@ -145,6 +147,7 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T136 [US1] MEDULLA-SDLC-R030.3 Defect/DefectStatus state machine: route 3 census findings through DefectStatus::apply
 - [ ] T137 [US1] MEDULLA-SDLC-R030.4 SpecRowState/SpecState state machine: route 1 census findings through SpecState::apply
 - [ ] T138 [US1] MEDULLA-SDLC-R030.5 TaskRowState/TaskState state machine: route 1 census findings through TaskState::apply
-- [ ] T139 [US1] MEDULLA-SDLC-R014.12.1 Row terms: `usesTerm` edges and glossary term nodes.
+- [ ] T151 [US1] MEDULLA-SDLC-R014.12.1 Row terms: `usesTerm` edges and glossary term nodes.
 - [ ] T141 MEDULLA-SDLC-R019.16 Typed merge-arming request
 - [ ] T142 MEDULLA-SDLC-R019.17 Served answer to a delivery question
+- [ ] T150 [US1] MEDULLA-SDLC-R031 The Python profile mirrors the defect, triage, spec-status and lifecycle-trace request shapes.

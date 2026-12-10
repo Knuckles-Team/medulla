@@ -177,7 +177,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T170 [US1] MEDULLA-FINANCE-PRIMITIVES-R905.3 Projection/SignalState state machine: route 3 census findings through SignalState::apply
 - [ ] T171 [US1] MEDULLA-FINANCE-PRIMITIVES-R906 Census debt of the numeric series is closed (rollup)
 - [ ] T172 [US1] MEDULLA-FINANCE-PRIMITIVES-R906.1 ShiftDetector/ShiftPhase state machine: holder-level transition delegating to ShiftPhase::apply
-- [ ] T173 [US1] MEDULLA-FINANCE-PRIMITIVES-R906.2 `SignalAdvance.state` renamed to `checkpoint` (`SignalCheckpoint`)
+- [ ] T173 [US1] MEDULLA-FINANCE-PRIMITIVES-R906.2 Rename `SignalAdvance.state` to `checkpoint` (`SignalCheckpoint`)
 - [ ] T174 [US2] MEDULLA-FINANCE-PRIMITIVES-R005.3 Performance and benchmark projection with verbatim figures
 - [ ] T463 [US2] MEDULLA-FINANCE-PRIMITIVES-R005.3.1 Return engine: TWR, MWR and XIRR
 - [ ] T464 [US2] MEDULLA-FINANCE-PRIMITIVES-R005.3.2 Stored records the return engine reads
@@ -185,3 +185,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T466 [US2] MEDULLA-FINANCE-PRIMITIVES-R005.3.4 Served performance method and golden proof
 - [ ] T467 MEDULLA-FINANCE-PRIMITIVES-R015.1.4 Read the admission receipt of a promoted proposal
 - [ ] T468 MEDULLA-FINANCE-PRIMITIVES-R006.1 Serve the corporate-action view and the DCA evaluator as FinanceMarket ops
+- [ ] T469 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.15 GARCH(1,1) conditional-variance shared kernel
+- [ ] T470 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.16 Shrinkage covariance shared kernel
+- [ ] T471 [US4] MEDULLA-FINANCE-PRIMITIVES-R907 European option price, sensitivities and implied volatility on the forward
+- [ ] T472 [US4] MEDULLA-FINANCE-PRIMITIVES-R613.7 Implementation shortfall of a filled order

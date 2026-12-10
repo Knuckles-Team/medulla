@@ -10,7 +10,8 @@
 
 - Caller: `crates/medulla-ann/src/hnsw.rs:263` (`HnswIndex::search`) calls `search_layer` (`crates/medulla-ann/src/hnsw/search.rs:168`), which allocates its heaps at `:203` and `:204`.
 - Caller: `crates/medulla-graph-core/src/graph/core_expand.rs:176` (`expand_hops`) allocates per-query maps at `:185` and `:208`.
-- Entry point: `crates/medulla-ann-codes/src/semantic_index_service.rs:539` (`SemanticIndexService::open`).
+- Entry point: `crates/medulla-ann-codes/src/semantic_index_service.rs:539` (`SemanticIndexService::open`), which only wraps `SemanticCodeStore::open`.
+- Mapping: `crates/medulla-h-retrieve/src/semantic_index_runtime.rs:137` maps `SemanticCodeError::Corrupt` to INTERNAL today.
 - Data store: the corrupt-content error `SemanticCodeError::Corrupt` at `crates/medulla-ann-codes/src/semantic_ann_codes.rs:123`, with codes at `:152`.
 - Existing row: `crates/medulla-ann/src/hnsw/search.rs:70` (`select_neighbors`) already delivers diverse neighbour selection, which retires `MEDULLA-ANN-INDEX-QUALITY-R001`.
 - Existing rows: `MEDULLA-FEDERATED-QUERY-R007`, `MEDULLA-FEDERATED-QUERY-R008`, `MEDULLA-FEDERATED-QUERY-R009`, `MEDULLA-FEDERATED-QUERY-R039`.
@@ -20,6 +21,7 @@
 - A-1: Diverse neighbour selection is already in construction. Status: resolved-by-fact `crates/medulla-ann/src/hnsw/search.rs:70`. Decision: retire `R001`.
 - A-2: Each worker owns its pool. Status: decided D-1. Decision: the pool is worker-scoped, so no lock guards it.
 - A-3: A corrupt generation has a typed signal. Status: resolved-by-fact `crates/medulla-ann-codes/src/semantic_ann_codes.rs:123`. Decision: `R003` maps the signal to `SEMANTIC_INDEX_CORRUPT`.
+- A-4: The service has no rebuild entry of its own. Status: decided D-2. Decision: `R003` adds one trigger and reuses the owner-table re-derivation.
 
 ## Gap sweep
 
@@ -36,9 +38,14 @@
 ## Contradictions
 
 - same-repo: none found; `MEDULLA-FEDERATED-QUERY-R009` owns the reopen state and `R003` reuses it
-- cross-repo-index: none found with `pipelines-hook spec-id-index`
+- cross-repo-index: none found; no row of another repository claims `SEMANTIC_INDEX_CORRUPT` or the visit pool
 - constitution: none found
 - ecosystem-boundaries: none found; medulla owns retrieval and storage
+
+## Decisions
+
+- D-1: The visit pool is worker-scoped and lock-free, so one query never reads another query's marks.
+- D-2: `R003` adds one rebuild trigger that re-derives from the owner table, because the service has no rebuild entry.
 
 ## Alternatives
 
@@ -49,4 +56,8 @@
 ## Review
 
 - Author: the spec hygiene authoring agent
-- Reviewer: pending
+- Reviewer: spec-readiness reviewer agent ANN-R
+- R-1: R003 named `SemanticCodeError::code`, which does not exist; `code` lives on `SourceRefusal` and Corrupt maps to INTERNAL. Closed by: MEDULLA-ANN-INDEX-QUALITY-R003
+- R-2: R003 said an existing service rebuild; the crate has none, only the owner-table re-derivation elsewhere. Closed by: decided D-2
+- R-3: R002 allocation sites and the generation-stamp pattern were checked against the cited lines and hold. Closed by: MEDULLA-ANN-INDEX-QUALITY-R002
+- R-4: The Contradictions line named an internal tool. Closed by: MEDULLA-ANN-INDEX-QUALITY-R003

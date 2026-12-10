@@ -44,11 +44,11 @@ Governing spec: [spec.md](spec.md).
   the core-closed gate (`test_every_core_class_reaches_the_root`).
 - A fix shape-valid without `estimateKind` on an estimated geometry is
   refused by the coverage-volume shape.
-- An empty track (zero fixes) is valid.
+- A stored Track record with zero fixes breaks the track shape. A feed window with zero fixes derives no Track record.
 
 ## Failure modes
 
 | Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
 |---|---|---|---|---|---|---|---|---|
 | `MEDULLA-GEOSPATIAL-R001` | n/a: the module is packaged data with no runtime input | n/a: the core-closed gate fails the build when a parent class is absent | n/a: the catalog loads once at bootstrap | n/a: the catalog load is all or nothing | n/a: reloading the same module yields the same classes | n/a: the module size is fixed by the file | n/a: vocabulary is readable by every tenant | n/a: a vocabulary change ships as a new module version |
-| `MEDULLA-GEOSPATIAL-R002` | MEDULLA-GEOSPATIAL-R002 | n/a: the shapes target only classes MEDULLA-GEOSPATIAL-R001 declares | n/a: validation runs inside each commit | n/a: a record that fails validation is not admitted | n/a: re-validating the same record gives the same verdict | n/a: the existing commit budget bounds validation | n/a: validation runs under the writer's own commit | n/a: a shape change ships as a new module version |
+| `MEDULLA-GEOSPATIAL-R002` | MEDULLA-GEOSPATIAL-R002 | n/a: the shapes target only classes MEDULLA-GEOSPATIAL-R001 declares | n/a: the write guard runs inside the same commit as the write | n/a: a record that fails validation is not admitted | n/a: re-validating the same record gives the same verdict | n/a: the existing commit budget bounds validation | n/a: the write guard checks the record under the writer's own commit | n/a: a shape change ships as a new module version |

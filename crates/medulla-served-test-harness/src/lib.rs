@@ -143,6 +143,7 @@ pub mod log_capture {
     use tracing::field::{Field, Visit};
     use tracing::span::{Attributes, Id, Record};
     use tracing::{Event, Metadata, Subscriber};
+    use tracing_core::span::Current;
 
     /// One span an event ran inside.
     #[derive(Clone, Debug)]
@@ -217,6 +218,7 @@ pub mod log_capture {
 
     struct SpanRecord {
         span: CapturedSpan,
+        metadata: &'static Metadata<'static>,
     }
 
     #[derive(Default)]
@@ -248,6 +250,7 @@ pub mod log_capture {
                         name: attributes.metadata().name().to_string(),
                         fields: fields.0,
                     },
+                    metadata: attributes.metadata(),
                 },
             );
             Id::from_u64(id)
@@ -285,6 +288,19 @@ pub mod log_capture {
             ENTERED.with(|stack| stack.borrow_mut().push(span.into_u64()));
         }
 
+        /// The innermost span entered on this thread. `tracing::Span::current()` reads it, so
+        /// code that captures the current span (a spawn that hands its request span to the
+        /// task) sees the span this capture recorded, as it does under a production subscriber.
+        fn current_span(&self) -> Current {
+            let Some(id) = ENTERED.with(|stack| stack.borrow().last().copied()) else {
+                return Current::none();
+            };
+            match self.0.spans.lock().expect("span table").get(&id) {
+                Some(record) => Current::new(Id::from_u64(id), record.metadata),
+                None => Current::none(),
+            }
+        }
+
         fn exit(&self, span: &Id) {
             ENTERED.with(|stack| {
                 let mut stack = stack.borrow_mut();
@@ -317,5 +333,32 @@ pub mod log_capture {
                 Capture(collector)
             })
             .clone()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::install;
+
+        // spec: MEDULLA-OBSERVE-R002.4
+        // `Span::current()` under the capture is the span entered on this thread, so a spawn
+        // that captures it hands the request span to its task and the task's lines carry it.
+        #[test]
+        fn the_current_span_is_the_span_entered_on_this_thread() {
+            let capture = install();
+            assert!(tracing::Span::current().is_none(), "no span is entered yet");
+            let span = tracing::info_span!("request", request_id = 7_u64);
+            let current = span.in_scope(tracing::Span::current);
+            assert_eq!(current.id(), span.id());
+            assert!(tracing::Span::current().is_none(), "the span was exited");
+            // The captured span, entered again later as a spawned task enters it, carries its
+            // fields onto the lines logged inside it.
+            current.in_scope(|| tracing::info!(target: "harness::probe", "inside"));
+            let event = capture
+                .events()
+                .into_iter()
+                .find(|event| event.target == "harness::probe")
+                .expect("the probe line was captured");
+            assert!(event.span_with("request_id", "7").is_some(), "{event:?}");
+        }
     }
 }

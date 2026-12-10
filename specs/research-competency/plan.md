@@ -51,7 +51,7 @@ crates/medulla-core/ontology/research-v1.shapes.ttl        (planned) claim disci
 crates/medulla-graph-core/src/graph/schema_sources.rs      (edited)  research-v1 entry
 crates/medulla-source-types/src/research_report.rs         (planned) report types
 crates/medulla-h-sparql/src/research_evidence.rs           (planned) handler
-crates/medulla-server-graph/src/dispatch/graph_pipeline/pipeline.rs (edited) dispatch arm
+crates/medulla-h-sparql/src/rdf/dispatch.rs                (edited)  dispatch arm
 crates/medulla-rdf/tests/fixtures/research_authority_seed.ttl (planned) authority seed
 crates/medulla-rdf/tests/fixtures/research_*.sparql        (planned) class-only questions
 crates/medulla-rdf/tests/research_declarations.rs         (planned) L2 declarations
@@ -129,8 +129,9 @@ module grows a research variant.
 
 ## Production caller chain
 
-- `Method::ResearchEvidence` (new) to the graph-pipeline dispatch
-  (`crates/medulla-server-graph/src/dispatch/graph_pipeline/pipeline.rs`) to
+- `Method::ResearchEvidence` (new) to the RDF gateway
+  (`crates/medulla-server-graph/src/dispatch/graph_pipeline/gateway.rs`) to
+  `medulla_h_sparql::rdf::try_handle` (`crates/medulla-h-sparql/src/rdf/dispatch.rs`) to
   `medulla_h_sparql::research_evidence::handle` (planned) to
   `assemble_research_report` (`crates/medulla-source-types/src/research_report.rs`, planned).
 - The claims read of the machine-checked question goes through the served `Method::Claims`

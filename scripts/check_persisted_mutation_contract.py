@@ -1449,12 +1449,20 @@ def _check_m1_digest_contract(contract: str) -> None:
         "mutation identity digest must use the versioned LP32 SHA-256 contract",
     )
     validator = _function(contract, "validate_authoritative_state")
-    accepted_algorithms = set(re.findall(r'"(sha256(?:-row-delta-[^"]+)?)"', validator))
+    accepted_algorithms = set(
+        re.findall(r'"((?:sha256|row-delta)(?:-[a-z0-9-]+)?)"', validator)
+    )
     require(
         accepted_algorithms
-        == {"sha256", "sha256-row-delta-v2", "sha256-row-delta-schema-sources"},
+        == {
+            "sha256",
+            "sha256-row-delta-v2",
+            "sha256-row-delta-schema-sources",
+            "row-delta-segmented-v1",
+        },
         "authoritative state validator must accept exactly sha256, the persisted "
-        "legacy migration format, and current schema-source row delta",
+        "legacy migration format, the current schema-source row delta and the "
+        "segmented row delta",
     )
 
 

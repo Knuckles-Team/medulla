@@ -75,7 +75,7 @@ silently upgrades an estimate.
 
 ### Edge Cases
 
-- A feed with zero fixes in a window derives an empty track, not an error.
+- A feed with zero fixes in a window derives no track record, not an error.
 - A fix whose source reports no course or speed is valid; those are optional.
 - An estimated geometry served without `estimateKind` is refused by shape.
 - A class name that collides with an existing core local name is refused by

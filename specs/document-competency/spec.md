@@ -5,6 +5,7 @@ Owner: medulla. Cross-repo IDs: SCION-SOURCE-INGEST-R921.6 (recorded worker batc
 ## Delivery mapping
 
 Component: competency questions for document ingestion into the knowledge graph.
+Part: eg.packs.cq.doc — Document questions
 
 Depends-on: `MEDULLA-INGEST-WORKER-R920` (structure-aware splitting), `MEDULLA-INGEST-WORKER-R921` (ontology-validated admission), `MEDULLA-INGEST-WORKER-R922` (derived text), `MEDULLA-INGEST-WORKER-R002` (ontology modelling), `MEDULLA-INGEST-WORKER-R605` (managed drains), `MEDULLA-UNIFIED-DATA-PLANE-R030` (entity resolution), `MEDULLA-FEDERATED-QUERY-R653` (entity retrieval with passages).
 
@@ -86,7 +87,7 @@ Independent test: `tests/doc_competency/test_competency_served.py::test_q9_scale
 ## Assumptions
 
 - A-1: the recorded worker batches stand in for a language model in this spec. Status: decided D-1. Decision: the engine calls no model, so its competency proof replays the SDK worker's recorded output; the live worker is proved in SCION-SOURCE-INGEST-R921.6.
-- A-2: *Pride and Prejudice* (1813) is in the public domain. Status: resolved-by-fact: its author died in 1817.
+- A-2: *Pride and Prejudice* (1813) is in the public domain. Status: resolved-by-fact `tests/retrieval/test_corpus_retrieve_served.py:391`. Decision: the engine tests already commit a sentence of this novel. The author died in 1817.
 - A-3: the full stack through arbora is proved outside this repository. Status: decided D-2. Decision: ARBORA-OPS-R988.6 runs the same corpus through the arbora door; this spec proves the engine wire.
 
 ## Why a new spec

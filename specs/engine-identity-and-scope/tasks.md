@@ -108,5 +108,25 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T102 [US6] MEDULLA-IDENTITY-R761.1 A job acts with its originator's authority, re-checked at execution (after T101)
 - [ ] T103 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (after T102)
 - [ ] T106 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (after T105)
-- [ ] T109 [US6] MEDULLA-IDENTITY-R763 A tenant principal reads and submits only its own tenant's WorkItems on the control graph
+- [ ] T129 [US6] MEDULLA-IDENTITY-R763 A tenant principal reads and submits only its own tenant's WorkItems on the control graph
 - [ ] T098 MEDULLA-IDENTITY-R023.16 Tenant observer event log
+- [ ] T109 MEDULLA-IDENTITY-R003.9 Under `--auth-mode none` only, a sandbox-minted principal is admitted into a named tenant
+- [ ] T110 [US6] MEDULLA-IDENTITY-R704.3 Resource protocol `ssh` in `ResourceProtocol`, the grant-id bytes and the exact match (after T095)
+- [ ] T111 [US6] MEDULLA-IDENTITY-R704.4 Resource protocol `database` in `ResourceProtocol`, the grant-id bytes and the exact match (after T095)
+- [ ] T112 [US6] MEDULLA-IDENTITY-R704.5 Resource protocol `web` in `ResourceProtocol`, the grant-id bytes and the exact match (after T095)
+- [ ] T113 [US6] MEDULLA-IDENTITY-R704.6 Resource protocol `rdp` in `ResourceProtocol`, the grant-id bytes and the exact match (after T095)
+- [ ] T114 MEDULLA-IDENTITY-R730 API keys: list a principal's keys and issue as an administrator without a session token
+- [ ] T115 MEDULLA-IDENTITY-R731 Session revoke by session handle
+- [ ] T116 MEDULLA-IDENTITY-R732 Issuer key ring: read and rotate
+- [ ] T117 MEDULLA-IDENTITY-R733 SCIM client credential records: create, read, update and delete
+- [ ] T118 MEDULLA-IDENTITY-R734 One-time administrator reset tokens: issue directly, hand off for delivery, consume once
+- [ ] T119 MEDULLA-IDENTITY-R735 Durable MFA challenge store: single use, five-minute lifetime, injected clock
+- [ ] T120 MEDULLA-IDENTITY-R736 Engine scopes for arbora's served operations: reuse or add, decided per scope
+- [ ] T121 MEDULLA-IDENTITY-R737 A person ingests telemetry spans of its own sessions
+- [ ] T122 MEDULLA-IDENTITY-R738 A person's telemetry event omits the principal pseudonym; the engine derives it
+- [ ] T123 MEDULLA-IDENTITY-R739 One scope `skills:review`; platform or team review is the reviewer's graph role; the author never reviews
+- [ ] T124 MEDULLA-IDENTITY-R740 One read-only method serves the layered configuration of its caller
+- [ ] T125 MEDULLA-IDENTITY-R741 The engine holds the TOTP secret: enroll, confirm, check and disable inside the identity `mfa` ops
+- [ ] T126 MEDULLA-IDENTITY-R742 An agent-run delegation: A2A runs act for their original caller across a reclaim
+- [ ] T127 MEDULLA-IDENTITY-R743 The scope `webhook:manage` is registered for the door's webhook subscription operations
+- [ ] T128 MEDULLA-IDENTITY-R744 A signed envelope can act under an agent-run delegation

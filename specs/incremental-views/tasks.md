@@ -47,6 +47,7 @@ The first slice is the unblocked frontier: rows whose dependencies are delivered
 - [ ] T028 [US4] MEDULLA-INCREMENTAL-VIEWS-R007.2 Per-view ceiling demotes. Implement it with its tests.
 - [ ] T029 [US4] MEDULLA-INCREMENTAL-VIEWS-R007.3 Spill and reload by least recent change. Implement it with its tests.
 - [ ] T030 [US4] MEDULLA-INCREMENTAL-VIEWS-R007.4 Wiring: the store backs the spill. Implement it with its tests.
+- [ ] T077 [US4] MEDULLA-INCREMENTAL-VIEWS-R007.4.1 The spill owns no part of the store. Implement it with its tests.
 - [ ] T031 [US4] MEDULLA-INCREMENTAL-VIEWS-R007.5 Served proof of budget and spill. Implement it with its tests.
 - [ ] T032 [US3] MEDULLA-INCREMENTAL-VIEWS-R008 Sampled shadow verification in production (rollup). Check the root test.
 - [ ] T033 [P] [US3] MEDULLA-INCREMENTAL-VIEWS-R008.1 Model: the check schedule. Implement it with its tests.
@@ -105,6 +106,6 @@ The first slice is the unblocked frontier: rows whose dependencies are delivered
 - [ ] T071 [P] [US7] MEDULLA-INCREMENTAL-VIEWS-R014 Documentation and quickstart. Implement it with its tests.
 - [x] T072 [US7] MEDULLA-INCREMENTAL-VIEWS-R015 Release gate. Implement it with its tests.
 - [ ] T073 [US7] MEDULLA-INCREMENTAL-VIEWS-R015 Evidence: reconcile every row against merged code, bound tests and the documentation page.
-- [ ] T74 [US7] MEDULLA-INCREMENTAL-VIEWS-R016 Remaining lifecycles are explicit state machines (rollup)
-- [x] T75 [US7] MEDULLA-INCREMENTAL-VIEWS-R016.1 Move MaterializationStatus to crates/medulla-types/src/materialization_status_machine.rs with MATERIALIZATION_STATUS_MACHINE (M01-M05), apply, absorbs and result_text; delete ProjectedMaterializationStatus; replace the three materialization sets of IncrementalReasoningIndex with one BTreeMap<String, MaterializationStatus> written only by fire; route the TruthMaintenance writers through its fire; bump REASONING_PROJECTION_VERSION to 5 with a versioned snapshot directory; render wire status with result_text and RECOMPUTE_QUEUED_STATUS; add the MaterializationStatusMachine Turtle block and vocabulary tests
-- [ ] T76 [US7] MEDULLA-INCREMENTAL-VIEWS-R016.2 MaterializationManifest/MaterializationPhase state machine: route 4 census findings through MaterializationPhase::apply
+- [ ] T074 [US7] MEDULLA-INCREMENTAL-VIEWS-R016 Remaining lifecycles are explicit state machines (rollup)
+- [x] T075 [US7] MEDULLA-INCREMENTAL-VIEWS-R016.1 Move MaterializationStatus to crates/medulla-types/src/materialization_status_machine.rs with MATERIALIZATION_STATUS_MACHINE (M01-M05), apply, absorbs and result_text; delete ProjectedMaterializationStatus; replace the three materialization sets of IncrementalReasoningIndex with one BTreeMap<String, MaterializationStatus> written only by fire; route the TruthMaintenance writers through its fire; bump REASONING_PROJECTION_VERSION to 5 with a versioned snapshot directory; render wire status with result_text and RECOMPUTE_QUEUED_STATUS; add the MaterializationStatusMachine Turtle block and vocabulary tests
+- [ ] T076 [US7] MEDULLA-INCREMENTAL-VIEWS-R016.2 MaterializationManifest/MaterializationPhase state machine: route 4 census findings through MaterializationPhase::apply

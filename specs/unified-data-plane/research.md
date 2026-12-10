@@ -12,7 +12,7 @@
 
 ## Decision: the probe machine lives beside the catalog model, and the catalog is held with the source
 
-**Decision.** `CatalogProbeMachine` sits in `medulla-catalog-types` next to `AttachedCatalogGraph`, so the ontology test needs no heavy dependency and the machine is reachable from the server and the planner without a cycle. The `sqlx` reads sit in `medulla-federation` (`mysql_introspect`), which already links `sqlx`; `medulla-plan::mysql_catalog` holds the type map and the catalog assembly, so no new dependency enters the lock. The allowed scope is a schema list; an empty list reads the connection's own database. The catalog read by the last probe is held beside the source record in the owner-scoped catalog, and a drifted source is refused `SCHEMA_DRIFT` until it is registered again, which takes a new baseline. `foreign.mysql.pool_size` is a registry knob (default 4, bounds 1 to 64).
+**Decision.** The probe machine (`ProbeState`, `ProbeRecord`) sits in `medulla-catalog-source-types::probe_machine` next to `AttachedCatalogGraph`. The ontology test then needs no heavy dependency, and the server and planner reach the machine without a cycle. The `sqlx` reads sit in `medulla-federation` (`mysql_introspect`), which already links `sqlx`; `medulla-plan::mysql_catalog` holds the type map and the catalog assembly, so no new dependency enters the lock. The allowed scope is a schema list; an empty list reads the connection's own database. The catalog read by the last probe is held beside the source record in the owner-scoped catalog, and a drifted source is refused `SCHEMA_DRIFT` until it is registered again, which takes a new baseline. `foreign.mysql.pool_size` is a registry knob (default 4, bounds 1 to 64).
 
 
 ## Decision: Column lineage is stored by the lineage drain; the catalog is the probe-held one
@@ -67,8 +67,8 @@ over the stored column edges, inside the same `lineage.impact_*` knobs, so no ne
 The answer always carries every part and the intent names the part the caller needs: a part that
 is unknowable for the table is refused for that intent (`SCHEMA_CONTEXT_UNMAPPED`,
 `SCHEMA_CONTEXT_CLASS_AMBIGUOUS`) rather than answered empty. The handler lives in
-`medulla-h-query` because it reads server state; `medulla-types` keeps the answer types and the
-lookup that refuses an unknown table. Another owner's source of the same name resolves exactly like
+`medulla-h-query-read` because it reads server state; `medulla-catalog-types` keeps the answer types
+and the lookup that refuses an unknown table. Another owner's source of the same name resolves exactly like
 an unknown source (`SCHEMA_CONTEXT_SOURCE_UNKNOWN`), so the refusal never confirms existence.
 WIRE-REGEN needed: the new method and result type change the wire contract vectors.
 ## Work-item kind registry (R766)
@@ -124,3 +124,106 @@ because a deployment is pinned to one tenant. The job result path is `status["ou
 - Decision: `RevokeEntityLink` removes the link and its entailments through DRed (MEDULLA-INCREMENTAL-VIEWS-R011.5) and records the pair, so a resent batch never re-links it.
 - Alternative: rewrite the mention's triples onto the held node. Rejected: not revertible and loses the evidence.
 - Correction: R030.2 and R030.3 cited a handler file that does not exist; they now cite the decision family file.
+
+## Grounding
+
+- Entry point: `crates/medulla-server-router/src/dispatch/request_boundary.rs:20` (`dispatch_verified_request`) admits every served method of this spec.
+- Registration: `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:324` (`register`) stores an owner-scoped source, rows MEDULLA-UNIFIED-DATA-PLANE-R002.1 and MEDULLA-UNIFIED-DATA-PLANE-R765.
+- Saga boundary: `crates/medulla-server-router-arms/src/dispatch/request_boundary/saga.rs:51` routes `Method::RegisterForeignSource`.
+- Catalog model: `crates/medulla-catalog-source-types/src/attached_catalog.rs:111` (`AttachedCatalogGraph`), row MEDULLA-UNIFIED-DATA-PLANE-R003.1.
+- Probe machine: `crates/medulla-catalog-source-types/src/probe_machine.rs:16` (`ProbeState`), row MEDULLA-UNIFIED-DATA-PLANE-R014.2.3.
+- Catalog read: `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:939` (`catalog_read`) serves the baselined catalog.
+- Federation chokepoint: `crates/medulla-federation/src/federation_opt/run.rs:678` (`fetch_one`) meters each source quota, row MEDULLA-UNIFIED-DATA-PLANE-R031.2.
+- Quota knobs: `crates/medulla-server-api/src/knob_config.rs:908` declares `foreign.default_quota.max_concurrent`.
+- Warehouse transport: `crates/medulla-plan/src/warehouse_pushdown.rs:63` (`plan_pushdown`), row MEDULLA-UNIFIED-DATA-PLANE-R020.2.1.
+- Graph views: `crates/medulla-virtual-graph/src/obda/view_join.rs:87` (`apply_view_joins`), row MEDULLA-UNIFIED-DATA-PLANE-R038.6.2.
+- Lineage drain: `crates/medulla-h-ingest/src/lineage.rs:191` (`handle_lineage_ingest`), rows MEDULLA-UNIFIED-DATA-PLANE-R702.3 and MEDULLA-UNIFIED-DATA-PLANE-R763.3.
+- Schema context: `crates/medulla-h-query-read/src/query/schema_context.rs:65` (`handle_schema_context`), row MEDULLA-UNIFIED-DATA-PLANE-R029.2.
+- Schema context lookup: `crates/medulla-catalog-types/src/schema_context.rs:97`, row MEDULLA-UNIFIED-DATA-PLANE-R029.1.
+- Work item kinds: `crates/medulla-work-types/src/work_item_kind.rs:11` (`WorkItemKind`), row MEDULLA-UNIFIED-DATA-PLANE-R766.
+- Work item status: `crates/medulla-work-store/src/redb_store/work_item/submit.rs:349` (`submit_work_item_status`).
+- Connector gateway: `crates/medulla-federation/src/federation_opt/mcp.rs:175` reads the gateway address, row MEDULLA-UNIFIED-DATA-PLANE-R038.7.9.
+- Cross-repo rows: ARBORA-OPS-R019 consumes MEDULLA-UNIFIED-DATA-PLANE-R765, and ARBORA-OPS-R856.1 consumes rows R761, R762 and R763.
+- Cross-repo rows: ARBORA-OPS-R067.2 consumes MEDULLA-UNIFIED-DATA-PLANE-R651.7.1 and MEDULLA-UNIFIED-DATA-PLANE-R766.
+
+## Assumptions
+
+- A-1: Every served method of this spec passes one dispatch chokepoint. Status: resolved-by-fact `crates/medulla-server-router/src/dispatch/request_boundary.rs:20`. Decision: the rows cite that chokepoint for authz and add no second gate.
+- A-2: A source quota is enforced in one place. Status: resolved-by-fact `crates/medulla-federation/src/federation_opt/run.rs:678`. Decision: every foreign request passes `fetch_one`, so the quota row binds there.
+- A-3: Registration is synchronous and probing is asynchronous. Status: resolved-by-fact `crates/medulla-catalog-source-types/src/probe_machine.rs:16`. Decision: the probe lifecycle is the one `ProbeState` machine.
+- A-4: Rows without an explicit latency budget meet article R-III. Status: decided D-3. Decision: hot-path rows carry the budget and the benchmark.
+- A-5: Arbora may still name `CatalogSearch` as an engine method. Status: decided D-2. Decision: this spec keeps R764.3 retired and reports the arbora row.
+
+## Gap sweep
+
+- crud: MEDULLA-UNIFIED-DATA-PLANE-R765
+- consumers: MEDULLA-UNIFIED-DATA-PLANE-R029.2
+- config: MEDULLA-UNIFIED-DATA-PLANE-R031.2
+- docs: MEDULLA-UNIFIED-DATA-PLANE-R001
+- observability: MEDULLA-UNIFIED-DATA-PLANE-R038.2.3
+- security-privacy: MEDULLA-UNIFIED-DATA-PLANE-R002.1
+- performance: MEDULLA-UNIFIED-DATA-PLANE-R038.6.6
+- deploy: n/a: the rows change engine crates only, and the engine ships through its existing release
+- non-goals: n/a: spec.md lists the non-goals, and the retired rows record each removed scope
+
+## Contradictions
+
+- same-repo: C-1, C-2, C-6, C-7, C-8, C-9, C-10, C-11, C-12, C-13
+- cross-repo-index: C-3
+- constitution: C-4
+- ecosystem-boundaries: C-5
+- C-1: This file said `CatalogProbeMachine` sits in `medulla-catalog-types`. The code holds `ProbeState` in `medulla-catalog-source-types` (`crates/medulla-catalog-source-types/src/probe_machine.rs:16`). Resolution: resolved `crates/medulla-catalog-source-types/src/probe_machine.rs:16`; the decision text now names the real module.
+- C-2: This file placed the schema context handler in `medulla-h-query`. The handler is in `medulla-h-query-read`. Resolution: resolved `crates/medulla-h-query-read/src/query/schema_context.rs:65`; the decision text now names the real crate.
+- C-3: ARBORA-OPS-R855 names `CatalogSearch` (R764.3) as an engine method, but R764.3 is retired here. Resolution: decided D-2.
+- C-4: Article R-III asks every row for latency and memory budgets, but most rows of this spec state none. Resolution: decided D-3.
+- C-5: Medulla does not own connector transports, but R038.7.9 reaches connector tools. Resolution: resolved MEDULLA-UNIFIED-DATA-PLANE-R038.7.9; the engine calls the gateway port and holds no connector client.
+- C-6: R024.2.1 says the runner refuses to record retirement while the connector writes. `retire_connector` moves the stage to `ConnectorRetired` before it returns `ConnectorStillWriting` (`crates/medulla-identity-types/src/platform_admission.rs:145`). Resolution: decided D-4.
+- C-7: R700.3 lets a `WriteBack` effect reach an attached source. `handle_action_submit` passes an empty attached-source set (`crates/medulla-h-jobs/src/action.rs:132`), so every `WriteBack` refuses `ACTION_WRITE_BACK_UNATTACHED`. Resolution: decided D-5.
+- C-8: R762.3 stores a rule as proposed or approved. `put_quality_rule` always stores it approved (`crates/medulla-h-jobs/src/quality_rule.rs:52`), and R762.7 names `propose_rules` (`crates/medulla-catalog-source-types/src/quality.rs:241`) in a caller chain that no production path runs. Resolution: decided D-5.
+- C-9: R760.3 lists `INCIDENT_STATUS_SKIP`, which no code emits. An illegal status edge refuses `TRANSITION_REFUSED` under `MEDULLA-ORCH-VOCAB-R815.6`, as R760.4 states (`crates/medulla-stream/src/telemetry/incident_authority.rs:37`). Resolution: decided D-6.
+- C-10: R651.1 says `index_pending` goes away. `OrphanReport` still carries it (`crates/medulla-document/src/cascade.rs:130`), and `DocumentDeleteRequest` also carries `tenant` and `max_nodes` (`crates/medulla-query-types/src/document_ops.rs`). Resolution: decided D-5.
+- C-11: R793 to R796 name no refusal code for an integrity rejection. The guard returns an uncoded `GuardRejection` text (`crates/medulla-rdf/src/guard.rs:50`, `crates/medulla-server-mutation/src/mutation/commit_paths.rs:249`). Resolution: decided D-6.
+- C-12: R768.3 says the Python `LifecycleState` is generated from the Rust variant list at wheel build. The enum is written by hand in `medulla/client.py:964`. Resolution: decided D-5.
+- C-13: R651.2 reads the cascade cap from the knob loader. `max_cascade_nodes` reads the environment variable `MEDULLA_DOCUMENT_MAX_CASCADE_NODES` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/document_ops.rs:18`). Resolution: decided D-5.
+
+## Decisions
+
+- D-1: The decision sections above stay the record of the design choices for their rows.
+- D-2: R764.3 stays retired, because ranked catalog search is the query function of MEDULLA-TYPED-PACKS-R108.16. The arbora owner must reword ARBORA-OPS-R855.
+- D-3: R-III binds the hot-path rows of this spec. Each hot-path row names the served proof and the default budget, as plan.md states.
+- D-4: R024.2.1 keeps its rule: retirement must not be recorded while the connector writes. The runner order is a defect of the code, and the row's L1 test owns the fix.
+- D-5: The row text states the specified behaviour. Where the code lags the row (C-7, C-8, C-10, C-12, C-13), the row stays. The gap is the remaining build of that row.
+- D-6: A refusal list names only codes the engine emits. An illegal incident move is `TRANSITION_REFUSED` (R815.6), and an integrity rejection carries no code until the guard gains one.
+- D-7: A `file:line` in a caller chain is a locator, and the function name binds. The review fixed every drifted line it measured. A later drift is fixed when its row is built.
+- D-8: R002.1 states the specified inline-secret refusal. `CONNECTION_SECRET_INLINE` is not in the code yet. The planned test `an_inline_secret_dsn_is_refused_and_never_persisted` owns that build.
+
+## Alternatives
+
+- A second connector registry beside the foreign source catalog. Rejected: one owner-scoped registry serves every source kind.
+- A synced replica of each attached database. Rejected: entity rows stay at the source, and only a watermark-bound cache holds copies.
+- An engine-side MCP client for web search. Rejected: the engine reaches connector tools through the gateway port only.
+- A served `CatalogSearch` method. Rejected: the typed-packs query function already ranks catalog hits.
+
+## Review
+
+- Author: spec-readiness author agent U
+- Reviewer: spec-readiness reviewer agent UDP-R
+- R-1: R026.2.2 lost the space before its escaped SQL concatenation operator, so its prose differed from main. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R026.2.2
+- R-2: R040.6 lost the space before the escaped pipe in `InstallModelConfig | RecordProbeMeasurement`. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R040.6
+- R-3: R038.2.2.1 lost the space before the escaped pipe in `AccelerationPolicy | None`. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R038.2.2.1
+- R-4: R761.6 lost the space before its escaped SQL concatenation operator. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R761.6
+- R-5: R002.1 Outcome stated only the destination check while Refuses named the unbuilt `CONNECTION_SECRET_INLINE`. The Outcome now states both specified checks, and the caller chain cites `try_handle` at line 196 and `register` at line 324. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R002.1
+- R-6: R002.1 is specified, not built: no code defines `CONNECTION_SECRET_INLINE`. Closed by: decided D-8
+- R-7: R760.3 prose listed `INCIDENT_STATUS_SKIP`, which no code emits, and Refuses lacked `INVALID_ARGUMENT` for a move back to open (`incident_authority.rs:251`). Closed by: MEDULLA-UNIFIED-DATA-PLANE-R760.3
+- R-8: R700.4 Refuses lacked `ACTION_MISSING_PARAMETER`, which `check_params` returns on submit. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R700.4
+- R-9: R038.6.2 Refuses lacked `VIEW_JOIN_INVALID` and `INVALID_ARGUMENT`, which `compile_view_query` returns. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R038.6.2
+- R-10: R030.3 said no served caller exists, but `handle_approve` serves `ApproveEntityLink`. Its line numbers were stale, and `ALREADY_APPROVED` comes only from a direct `approve` call. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R030.3
+- R-11: R024.2.1 cited stale runner lines and said rollback restores `Pending`. The code moves the stage to `RolledBack`. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R024.2.1
+- R-12: R765 cited `probe_word` at line 660 and stale dispatch lines. The code has `probe_word` at line 781. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R765
+- R-13: More than 200 caller-chain line citations had drifted, for example `dispatch_graph_op`, `handle_unified_query`, `handle_sql`, `dispatch_query_family` and `install_fragment_cache`. They now cite the current lines. Closed by: decided D-7
+- R-14: R762.4 Trigger held 21 words. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R762.4
+- R-15: Two author instances worked this directory. A check found no duplicate row, matrix line, test entry or research section. Each row holds one clause set, and the second `Outcome` hit in R768.2.1 is `SpanOutcome::Ok`. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R768.2.1
+- R-16: C-6 to C-13 were checked against the code. Each holds as written and keeps its decision, D-4, D-5 or D-6. Closed by: decided D-5
+- R-17: R711 now states the current state: the stream adapter files and re-exports are absent, and no clause was dropped. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R711
+- R-18: R750.754 now states the current state: the history module is absent, the guard test exists, and no clause was dropped. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R750.754
+- R-19: R765 part two now matches the code: `build_vectors` (`wire_vectors/mod.rs:221`) rebuilds every row, and no vector file exists. Closed by: MEDULLA-UNIFIED-DATA-PLANE-R765

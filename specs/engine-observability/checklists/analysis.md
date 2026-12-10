@@ -10,9 +10,9 @@ Governing spec: [spec.md](../spec.md).
 
 ## Coverage
 
-- Rows in this spec: 60. Rows with a task line and a test entry: 60.
-- Rows bound to a shipped test: 0. All 60 name a planned test.
-- Extension rows in other specs: MEDULLA-DURABLE-KERNEL-R873 (3), MEDULLA-CONTRACT-R060 (4). Consumer row: ARBORA-HOST-R008.1007.1.
+- Rows in this spec: 61. Rows with a task line and a test entry: 61.
+- Rows bound to a shipped test: 4. The other 57 name a planned test.
+- Extension rows in other specs: MEDULLA-DURABLE-KERNEL-R873 (3), MEDULLA-CONTRACT-R060 (4). Consumer rows: ARBORA-HOST-R008.1007, ARBORA-CAPACITY-R753.
 - Every `FR-` and `SC-` label maps to an existing row.
 - No clarification marker is open.
 

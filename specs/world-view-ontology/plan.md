@@ -5,116 +5,84 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 ## Summary
 
 The world view is a spatial extension of the core ontology: four spatial
-classes (`District`, `Building`, `Room`, `Street`), three spatial relations
-(`locatedIn`, `position`, `hasInterior`) and their properties, registered
-under the shared ontology base. The city layout of a tenant is stored as
-spatial facts: deterministic placement derived from the connector catalog,
-plus explicit manual overrides with stated reasons. One served method returns
-the layout (stored facts plus the derived placement computed on the read) in
-a stable envelope. The live consumer is Overstory's Arbora City follow-on
-rows, through arbora's served layout read. No existing module owns spatial
-facts; the reuse candidates found by searching the code are the shared
-ontology base, the existing vocabulary modules, and the engine's typed-query
-envelope.
+classes (`District`, `Building`, `Room`, `Street`), the spatial properties
+(`hasInterior`, `position` and its sub-properties, the building extent) and
+the core `locatedIn`, all declared in the existing `worldview` module. The city
+layout of a tenant is a deterministic placement derived from the connector
+catalog, plus explicit manual overrides with stated reasons. The engine has no
+spatial method. A client read in `medulla/world_view.py` returns the layout
+(stored overrides plus the derived placement computed on the read) in a stable
+envelope. City presence is revisioned graph facts with one writer for a person.
+The live consumers are arbora's served layout read and the arbora-city engine.
 
 ## Technical Context
 
-- **Language/Version**: Rust (the native engine, workspace edition) with the engine's Python test surface; vocabulary registration is data, not a new crate.
-- **Primary Dependencies**: the shared ontology base, the existing vocabulary modules (orchestration vocabulary for agents and definitions, data-platform vocabulary for memory), and the engine's typed-query envelope. No new crates.
-- **Storage**: tenant-scoped graph facts committed through the existing mutation path; overrides are facts, derived placement is not persisted.
-- **Testing**: Python bound tests through the engine's Python client (`pytest`); the three planned tests are named in [test-spec.md](test-spec.md), one per row.
+- **Language/Version**: Turtle vocabulary in the native engine, and the engine's own Python client for the layout and presence functions.
+- **Primary Dependencies**: the shared ontology base, the existing vocabulary modules, and the generated graph send helpers. No new crates.
+- **Storage**: tenant-scoped graph nodes written through the existing mutation methods. Overrides and presence are facts, and the derived placement is not persisted.
+- **Testing**: Python bound tests through the engine's Python client (`pytest`), named in [test-spec.md](test-spec.md).
 - **Target Platform**: the native Rust engine, single-node build; Linux development environment.
-- **Project Type**: library/engine (native Rust engine with its Python client and bindings).
-- **Performance Goals**: the served method reads at most one district layout, bounded by the connector catalog size of the tenant; no benchmark row until the method lands — it joins the existing typed-query benchmark lane then.
-- **Constraints**: no new crates, no served authority, no second ontology; vocabulary registration is data; a read never writes.
+- **Project Type**: library (the engine's Python client beside the Rust engine).
+- **Performance Goals**: no budget numbers and no benchmark (D-5 in [research.md](research.md)). The override read stops at 1000 nodes and the presence read at 10000.
+- **Constraints**: no new crates, no served authority, no second ontology; a read never writes.
 - **Scale/Scope**: one district, at most a few hundred connectors per tenant, single-tenant reads.
 
 ## Constitution Check
 
-- Single owner: pass — Medulla owns the vocabulary, the facts and the query; the served operation and the UI belong to arbora and overstory.
-- No parallel model: pass — the extension registers under the shared ontology base and points at existing entity classes.
-- Reuse before adding: pass — the typed-query envelope, the mutation path and the ontology gate are reused; no new crate or store.
-- Evidence over claims: pass — each row names a bound test; the gate checks run before landing.
+- Single owner: pass. Medulla owns the vocabulary and the facts; the served operation belongs to arbora and the city engine to arbora-city.
+- No parallel model: pass. The extension registers under the shared ontology base and points at existing entity classes.
+- Reuse before adding: pass. The ontology gate and the existing mutation methods are reused.
+- Native Rust (R-I): deviation, decided D-4. The placement and the presence guard run in the Python client.
+- Budgets and benchmark (R-III): deviation, decided D-5.
+- Evidence over claims: pass. Each row names a bound test.
 
 ## Project Structure
 
-- `crates/` — the world-view vocabulary module and layout derivation beside
-  the existing vocabulary definitions (exact module named at implementation).
+- `crates/medulla-core/ontology/worldview-v1.ttl`: the vocabulary.
+- `medulla/world_view.py`: the layout, the override store, the envelope and the city state functions.
 - `tests/test_world_view_ontology.py`, `tests/test_world_view_layout.py`,
-  `tests/test_world_view_served.py` — the bound tests (planned names).
+  `tests/test_world_view_city_state.py`: the bound tests.
 
 ## Phase 0: Research
 
-- Where do the spatial classes register? The shared ontology base hosts the
-  existing vocabulary modules (orchestration, data-platform, supply-chain);
-  the world view joins beside them, not as a parallel model (review finding 14).
-- What is stored and what is derived? The review direction (finding 15):
-  derived placement is computed from the connector catalog and never stored;
-  only manual overrides are stored, each with a stated reason, so the city
-  cannot drift from the fleet.
-- What does the consumer receive? A stable envelope for one tenant layout,
-  answered from stored facts plus the derived placement computed on the read.
+- Where do the spatial classes register? In the existing `worldview` module, beside the other vocabulary modules.
+- What is stored and what is derived? Derived placement is computed from the connector catalog and never stored. Only overrides with a stated reason are stored, so the city cannot drift from the fleet.
+- What does the consumer receive? A stable envelope for one tenant layout, built from stored overrides plus the derived placement.
 
 See [research.md](research.md) for the questions and the evidence found.
 
 ## Phase 1: Design
 
-- **Owner**: the existing world-view module
-  `crates/medulla-core/ontology/worldview-v1.ttl` (core spec `worldview`)
-  holds the spatial vocabulary; the layout derivation and served method sit
-  beside the engine's existing vocabulary handling.
-- **Cohesion**: one domain (city spatial facts) in one module: vocabulary,
-  layout derivation, override store and the served method together.
-- **Dependency direction**: the world-view module depends on the core
-  ontology classes (agents, definitions, prompts, connectors, memory);
-  consumers (arbora's read, overstory's city) depend on this module; nothing
-  in the engine depends back on the world view.
-- **Interface depth**: one vocabulary module, one layout derivation, one
-  served method; no additional surface types are introduced; reads never
-  write.
-- **Special cases**: an empty catalog derives an empty layout; an override for
-  a removed connector is reported stale; unknown tenant or unknown layout is a
-  typed refusal, never a partial answer.
-- **State**: stored facts are tenant-scoped overrides only; the derived
-  placement is recomputed on every read; no persisted state beyond overrides.
-- **Environment**: single-node engine build; the test harness seeds tenant
-  facts through the existing mutation path and calls the served method
-  through the typed-query envelope.
+- **Owner**: `worldview-v1.ttl` holds the vocabulary; `medulla/world_view.py` holds the derivation, the override store, the envelope and the city state.
+- **Cohesion**: one domain (city spatial facts) in one vocabulary module and one Python module.
+- **Dependency direction**: the module depends on the core ontology classes and the generated graph helpers. Consumers depend on this module. Nothing in the engine depends back on the world view.
+- **Interface depth**: one vocabulary module, two pure layout functions, one override store and one envelope read. It adds one snapshot reader and one heartbeat writer. Reads never write.
+- **Special cases**: an empty catalog derives an empty layout. An override for a removed connector is reported stale. A duplicate server id refuses.
+- **State**: stored facts are overrides and presence nodes. The derived placement is recomputed on every read.
+- **Environment**: the tests use an in-memory fake client that records every request.
 
 ## Phase 2: Task approach
 
-- R001 first (vocabulary), then R002 (derivation + override store), then R003
-  (the served method). Each lands with its bound test.
+- R001 first (vocabulary), then R002 (derivation and override store), then R003 (the envelope read). R004 and its children (city presence) come last.
 
 ## Complexity Tracking
 
-New surface is one vocabulary module, one derivation and one method. Budget:
-the served method reads at most one district layout (bounded by the connector
-catalog); no benchmark row yet — the method joins the existing typed-query
-benchmark lane when it lands.
+New surface is one vocabulary module and one Python module. No benchmark row exists yet (D-5).
 
 ## Build contract
 
-The vocabulary registers without a schema migration (ontology extension),
-the override store commits through the existing mutation path, and the served
-method reuses the typed-query envelope. CI runs the three bound tests; no
-release-bundle change until the served method lands.
+The vocabulary registers without a schema migration (ontology extension). The override store and the heartbeat writer commit through existing mutation methods. CI runs the bound tests.
 
 ## Production caller chain
 
-(Planned) Overstory's Arbora City renders the layout it receives from
-arbora's served layout read; arbora's read (ARBORA-FLEET-R084) invokes this
-served spatial query as the bound actor. Until arbora's read lands, the
-consumer is the engine's own served test.
+Arbora's served layout read (ARBORA-FLEET-R084) builds the layout for the arbora-city engine. Until the pinned engine release carries `medulla.world_view`, arbora keeps a local copy of the placement rule (D-3). Arbora's presence operations call `CityStateReader.snapshot` and `CityStateWriter.heartbeat`.
 
 ## Cross-repo seams
 
-- [ARBORA-FLEET-R084](https://github.com/Knuckles-Team/arbora/blob/main/specs/fleet-catalog-and-tools/requirements.md) — arbora serves the city layout read from these spatial facts (provider: this spec R003; consumer: arbora).
-- [OVERSTORY-CITY-R021](https://github.com/Knuckles-Team/overstory/blob/main/specs/arbora-city/requirements.md) — Overstory's Medulla-backed world layout follow-on consumes this vocabulary and layout (consumer: overstory; provider: this spec R001/R002/R003).
+- [ARBORA-FLEET-R084](https://github.com/Knuckles-Team/arbora/blob/main/specs/fleet-catalog-and-tools/requirements.md): arbora serves the city layout read from these spatial facts (provider: this spec R003; consumer: arbora).
+- CITY-WORLD-R021 in arbora-city: the Medulla-backed world layout consumes this vocabulary and layout. Consumer: arbora-city. Provider: this spec, R001 to R003.
 
 ### Amendments
 
-2026-11-16 — Initial plan: spatial vocabulary as an extension of the core
-ontology (not a parallel model), derived placement with stored overrides,
-one served spatial query method. Cross-repo seams to arbora's layout read
-and Overstory's world-layout follow-on named.
+2026-11-16: Initial plan with a vocabulary extension, derived placement and stored overrides.
+2026-12-10: The engine has no spatial method; the envelope is a client read (D-1). The city view moved to arbora-city (D-2).
