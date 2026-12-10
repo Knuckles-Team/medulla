@@ -47,6 +47,7 @@ The first slice is the unblocked frontier: rows whose dependencies are delivered
 - [ ] T028 [US4] MEDULLA-INCREMENTAL-VIEWS-R007.2 Per-view ceiling demotes. Implement it with its tests.
 - [ ] T029 [US4] MEDULLA-INCREMENTAL-VIEWS-R007.3 Spill and reload by least recent change. Implement it with its tests.
 - [ ] T030 [US4] MEDULLA-INCREMENTAL-VIEWS-R007.4 Wiring: the store backs the spill. Implement it with its tests.
+- [ ] T077 [US4] MEDULLA-INCREMENTAL-VIEWS-R007.4.1 The spill owns no part of the store. Implement it with its tests.
 - [ ] T031 [US4] MEDULLA-INCREMENTAL-VIEWS-R007.5 Served proof of budget and spill. Implement it with its tests.
 - [ ] T032 [US3] MEDULLA-INCREMENTAL-VIEWS-R008 Sampled shadow verification in production (rollup). Check the root test.
 - [ ] T033 [P] [US3] MEDULLA-INCREMENTAL-VIEWS-R008.1 Model: the check schedule. Implement it with its tests.

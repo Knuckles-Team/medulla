@@ -55,6 +55,7 @@ Each row names its proving test. A shipped row is bound by a `// spec: <ID>` lin
 | `MEDULLA-INCREMENTAL-VIEWS-R007.2` | Per-view ceiling demotes | `crates/medulla-server-cdc/src/matview/manager.rs::tests::view_over_ceiling_demotes_with_typed_reason` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R007.3` | Spill and reload by least recent change | `crates/medulla-server-cdc/src/matview/manager.rs::tests::least_recent_view_spills_and_reloads_equal` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R007.4` | Wiring: the store backs the spill | `crates/medulla-persistence/src/redb_backend/matview_api.rs::tests::operator_state_get_reads_one_row` (planned) |
+| `MEDULLA-INCREMENTAL-VIEWS-R007.4.1` | The spill owns no part of the store | `crates/medulla-h-txn/src/matview_spill.rs::tests::a_stopped_engine_releases_its_store_and_the_spill_refuses` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R007.5` | Served proof of budget and spill | `crates/medulla-server-served-tests/src/split_tests/incremental_views.rs::state_budget_spills_then_demotes_and_answers_stay_correct` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R008` | Sampled shadow verification in production (rollup) | `crates/medulla-server-served-tests/src/split_tests/incremental_views.rs::corrupted_state_is_caught_and_demoted` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R008.1` | Model: the check schedule | `crates/medulla-server-cdc/src/matview/manager.rs::tests::check_becomes_due_after_knob_changes` (planned) |
