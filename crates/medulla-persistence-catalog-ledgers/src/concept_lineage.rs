@@ -10,10 +10,10 @@
 
 use std::collections::BTreeSet;
 
-use medulla_agent_types::agent_library::AgentLibraryMutationContext;
 use medulla_agent_graph_types::concept_lineage::{
     ConceptEdgeRecord, ConceptReadResult, ConceptRecord,
 };
+use medulla_agent_types::agent_library::AgentLibraryMutationContext;
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;

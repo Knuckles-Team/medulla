@@ -10,13 +10,13 @@
 //! is the champion of the `rerank_calibration` revision subject (R805).
 
 use medulla_decision_policy_types::decision::held_out::RevisionSubject;
-use medulla_decision_statistical_types::decision::codes::CALIBRATION_TOO_FEW_PAIRS;
-use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_stats_records::decision::retrieval::Verdict;
 use medulla_decision_run_types::decision::statistical::retrieval_calibration::{
     CalibrationCurve, CalibrationFitRequest, CalibrationFitted, CalibrationKnot,
     CalibrationReceipt, CALIBRATION_SCHEMA_VERSION, MAX_CALIBRATION_KNOTS, PPM,
 };
+use medulla_decision_statistical_types::decision::codes::CALIBRATION_TOO_FEW_PAIRS;
+use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
+use medulla_decision_stats_records::decision::retrieval::Verdict;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{
     calibration_key, encode_artifact, read_calibration,

@@ -16,9 +16,9 @@
 use std::collections::BTreeMap;
 
 use medulla_decision_rank::rank::path_success::rank_paths;
-use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_run_types::decision::jobs::RecordWindow;
 use medulla_decision_run_types::decision::statistical::log::OutcomeAggregateRequest;
+use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_graph_core::graph::GraphView;
 use medulla_types::evidence_class::EvidenceClass;
 use medulla_types_contract::contract::BoundedVec;

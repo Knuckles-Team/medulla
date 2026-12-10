@@ -3,7 +3,7 @@ use medulla_storage::owner::graph_shard as shard;
 use medulla_storage::owner::row_key::OwnerRowScope;
 use medulla_storage::owner::row_key::OwnerRowScopeStart;
 use medulla_storage::physical::manifest::TableScope;
-use redb::TableDefinition;
+use redb::{TableDefinition, TableHandle};
 
 struct Names(Vec<String>);
 

@@ -62,14 +62,14 @@ pub async fn try_handle(
     // The served contract read needs no durable substrates (MEDULLA-CONTRACT-R054):
     // serve it before the backend gate.
     if let Method::DescribeContract { .. } = method {
-        return Ok(medulla_h_admin_content::admin::describe_contract::handle(req_id, method));
+        return Ok(medulla_h_admin_content::admin::describe_contract::handle(
+            req_id, method,
+        ));
     }
     // The runtime introspection reads process registries, never a substrate
     // (MEDULLA-OBSERVE-R006.1): serve it before the backend gate too.
     if let Method::Introspect { .. } = method {
-        return Ok(
-            medulla_h_admin_content::admin::introspect::handle(state, req_id, method).await,
-        );
+        return Ok(medulla_h_admin_content::admin::introspect::handle(state, req_id, method).await);
     }
     // The profile samples the process or reads the same registries: no substrate either.
     if let Method::Profile { .. } = method {
@@ -373,7 +373,9 @@ async fn handle_backup(
     #[cfg(feature = "redb")]
     let branch_registry = {
         let guard = state.read().await;
-        match medulla_persistence_auxiliary_stores::branch_registry_store::shared_branch_registry(&guard) {
+        match medulla_persistence_auxiliary_stores::branch_registry_store::shared_branch_registry(
+            &guard,
+        ) {
             Ok(registry) => Some(registry),
             Err(error) => return Ok(Response::err(req_id, error)),
         }

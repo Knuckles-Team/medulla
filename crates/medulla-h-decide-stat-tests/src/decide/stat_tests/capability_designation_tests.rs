@@ -349,7 +349,9 @@ fn decide_with_runtime(
         0,
         // The verified principal's persistence id, as the served path seals it,
         // so `DecisionLog.commit` by "decider" accepts the record.
-        medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::principal_of("decider"),
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::principal_of(
+            "decider",
+        ),
         std::time::Instant::now(),
     )
     .map(|batch| batch.records.as_slice()[0].clone())
@@ -949,9 +951,7 @@ async fn pack_target_refusals() {
 
 // --- the active adapter re-aims the task embedding before rank ------------
 
-use medulla_decision_run_types::decision::statistical::retrieval::{
-    PointerMovement, PointerRef,
-};
+use medulla_decision_run_types::decision::statistical::retrieval::{PointerMovement, PointerRef};
 use medulla_decision_run_types::decision::statistical::retrieval_adapter::{
     AdapterDirection, QueryAdapterBody,
 };
@@ -1269,7 +1269,12 @@ async fn committed_library_write_is_visible_to_next_question() {
             "m", "1", "sha256:w", "sha256:p", 3, false,
         )
         .unwrap();
-        assert_eq!(space.digest, medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::space_of("1", 3));
+        assert_eq!(
+            space.digest,
+            medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::space_of(
+                "1", 3
+            )
+        );
         core.semantic_store.write().declare_space(space).unwrap();
     }
     let version =

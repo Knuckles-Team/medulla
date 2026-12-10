@@ -26,13 +26,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use medulla_agent_types::agent_library::AgentLibraryMutationContext;
 use medulla_agent_graph_types::{
     agent_graph::AgentGraphCommittedResult, agent_graph::AgentGraphEntry,
     agent_graph::AgentGraphMutationKind, agent_graph::AgentGraphOutboxEvent,
     agent_graph::AgentGraphPublishRequest, agent_graph::AgentGraphRetireRequest,
     agent_graph::AgentGraphStatusRequest, agent_graph::AGENT_GRAPH_ENTRY_SCHEMA_VERSION,
 };
+use medulla_agent_types::agent_library::AgentLibraryMutationContext;
 
 use super::agent_library::AgentLibraryStore;
 use super::agent_revision::{
@@ -309,13 +309,11 @@ impl AgentLibraryStore {
             }
             let entry = decode_revision::<GraphLayer>(value.value())?;
             if entry.shape_digest == shape_digest {
-                return Ok(
-                    medulla_agent_graph_types::agent_graph::ResolvedGraph {
-                        shape: entry.shape,
-                        lifecycle: head_lifecycle,
-                        tenant_id: entry.tenant_id,
-                    },
-                );
+                return Ok(medulla_agent_graph_types::agent_graph::ResolvedGraph {
+                    shape: entry.shape,
+                    lifecycle: head_lifecycle,
+                    tenant_id: entry.tenant_id,
+                });
             }
         }
         Err("no retained revision of that graph matches the pinned shape digest".to_string())

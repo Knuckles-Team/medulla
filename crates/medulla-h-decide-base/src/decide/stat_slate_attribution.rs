@@ -14,8 +14,6 @@
 
 use std::collections::BTreeMap;
 
-use medulla_decision_stats::decision::quant::q32;
-use medulla_decision_stats::{decision::aggregate::label_use, decision::aggregate::LabelUse};
 use medulla_decision_run_types::decision::jobs::RecordWindow;
 use medulla_decision_run_types::{
     decision::statistical::log::ComponentContribution,
@@ -24,6 +22,8 @@ use medulla_decision_run_types::{
     decision::statistical::log::SlateAttributionRequest,
     decision::statistical::log::StoredEvaluation,
 };
+use medulla_decision_stats::decision::quant::q32;
+use medulla_decision_stats::{decision::aggregate::label_use, decision::aggregate::LabelUse};
 use medulla_finance::{
     attribution::additive_fit, attribution::shapley_exact, attribution::Attribution,
     attribution::LoggedGame,

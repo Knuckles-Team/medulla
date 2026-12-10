@@ -122,12 +122,11 @@ fn open_sidecars(
     let node_info = Arc::new(super::super::node_info_store::NodeInfoStore::open(
         persist_dir,
     )?);
-    let hierarchy =
-        Arc::new(
-            medulla_persistence_auxiliary_stores::cluster_hierarchy_store::ClusterHierarchyStore::open(
-                persist_dir,
-            )?,
-        );
+    let hierarchy = Arc::new(
+        medulla_persistence_auxiliary_stores::cluster_hierarchy_store::ClusterHierarchyStore::open(
+            persist_dir,
+        )?,
+    );
     tracing::info!("redb: sidecar stores open in {:?}", started.elapsed());
     Ok((admin, node_info, hierarchy))
 }

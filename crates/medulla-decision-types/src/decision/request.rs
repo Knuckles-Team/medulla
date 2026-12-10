@@ -7,6 +7,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::record::DecisionRecord;
+use medulla_agent_graph_types::agent_graph::AgentGraphDraft;
+use medulla_agent_graph_types::delegation::AgentGraphEntryRef;
 use medulla_agent_types::agent_component::{ModelInputCapabilities, ModelInputMediaType};
 use medulla_agent_types::{
     agent_component::AgentComponentCommittedResult, agent_component::AgentComponentKind,
@@ -15,8 +17,6 @@ use medulla_agent_types::{
 use medulla_agent_types::{
     agent_library::AgentLibraryEntryDraft, agent_library::AgentLibraryMutationContext,
 };
-use medulla_agent_graph_types::agent_graph::AgentGraphDraft;
-use medulla_agent_graph_types::delegation::AgentGraphEntryRef;
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
 use medulla_types_contract::contract::BoundedVec;
 

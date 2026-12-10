@@ -8,12 +8,10 @@
 //! claims the reader may see, grounds the question in their statements and cites each sentence. A
 //! question nothing grounds is an abstention, `NO_GROUNDED_CLAIMS`. Nothing is written.
 
+use medulla_decision_run_types::decision::knob_families::participant::default_u64;
+use medulla_decision_run_types::participant_memory::{ParticipantAnswer, ParticipantQuestion};
 use medulla_decision_stats_records::decision::participant_card::confidence_ppm;
 use medulla_decision_types::decision::record::outcome::{AbstainReason, RefusalSurface};
-use medulla_decision_run_types::decision::knob_families::participant::default_u64;
-use medulla_decision_run_types::participant_memory::{
-    ParticipantAnswer, ParticipantQuestion,
-};
 use medulla_h_decide_base::decide::SharedState;
 use medulla_protocol_types_result_contract::result_contract::coordination::ParticipantReadAsk;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};

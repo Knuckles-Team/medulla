@@ -77,7 +77,7 @@ pub const WRITE_DURABILITY: redb::Durability = redb::Durability::Immediate;
 /// `redb::WriteTransaction` cannot reach them at all; skipping the census is a
 /// compile error, not a convention. It dereferences to the transaction for
 /// row access, which is one-way: a raw transaction never becomes a token.
-pub(crate) struct ValidatedWrite {
+pub struct ValidatedWrite {
     transaction: WriteTransaction,
     /// The store's clean-shutdown marker (R006.3), removed durably inside
     /// [`Self::commit`] before redb's commit. Declared after `transaction` so
@@ -122,8 +122,8 @@ impl std::ops::Deref for ValidatedWrite {
 /// Non-serializable proof that a store root was derived from and matched the
 /// exact physical database.
 #[derive(Debug, Clone)]
-pub(crate) struct StoreHandle {
-    pub incarnation: StoreIncarnation,
+pub struct StoreHandle {
+    pub(crate) incarnation: StoreIncarnation,
 }
 
 /// One open physical owner file: its database, its non-forgeable root, its
@@ -166,7 +166,7 @@ pub const STORE_CLOSED: &str = "the owner store was closed at shutdown";
 
 /// A borrowed open database: the read guard over [`PhysicalStore`]'s handle,
 /// held only while a transaction is begun on it.
-pub(crate) struct OpenDatabase<'a>(std::sync::RwLockReadGuard<'a, Option<Database>>);
+pub struct OpenDatabase<'a>(std::sync::RwLockReadGuard<'a, Option<Database>>);
 
 impl std::ops::Deref for OpenDatabase<'_> {
     type Target = Database;

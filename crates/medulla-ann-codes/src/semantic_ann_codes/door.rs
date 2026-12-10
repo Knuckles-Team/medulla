@@ -639,7 +639,8 @@ mod tenant_open_tests {
 
     #[test]
     fn two_migrated_bindings_share_one_physical_tenant_owner() {
-        let root = super::super::tests::tmp_dir("semantic-tenant-open");
+        let root_dir = tempfile::tempdir().unwrap();
+        let root = root_dir.path();
         let tenant = "native";
         let mut sources = Vec::new();
         for binding in ["binding-a", "binding-b"] {
@@ -715,6 +716,5 @@ mod tenant_open_tests {
         .is_err());
         drop(first);
         drop(second);
-        let _ = std::fs::remove_dir_all(root);
     }
 }

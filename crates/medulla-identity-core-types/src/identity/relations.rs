@@ -7,7 +7,7 @@
 //! only, inside its one authorized SQL projection, and the admin dump
 //! (`export_sql`) renders the same relations as Postgres DDL + INSERTs.
 
-use serde_json::{json, Value};
+use serde_json::Value;
 
 /// A column's SQL type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

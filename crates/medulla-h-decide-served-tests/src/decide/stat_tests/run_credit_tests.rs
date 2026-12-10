@@ -3,11 +3,11 @@
 //! credited against its capability baseline and one receipt is stored; every
 //! refusal writes nothing.
 
-use medulla_decision_types::decision::statistical::run_credit::{
-    RunCreditReceipt, RunOutcome, StepRecord,
-};
 use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite,
+};
+use medulla_decision_types::decision::statistical::run_credit::{
+    RunCreditReceipt, RunOutcome, StepRecord,
 };
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {

@@ -213,9 +213,9 @@ async fn shield_declares_schema_and_digest_only() {
 /// visible candidate carries the kind.
 #[tokio::test]
 async fn assemble_enforces_slot_agent_kind() {
-    use medulla_agent_types::agent_component::{AgentComponentKind, A2A_AGENT_KIND_ATTRIBUTE};
     use medulla_agent_graph_types::agent_fixtures::topology::slot;
     use medulla_agent_graph_types::agent_topology::SlotRole;
+    use medulla_agent_types::agent_component::{AgentComponentKind, A2A_AGENT_KIND_ATTRIBUTE};
     use medulla_h_decide_execution_answer_tests::decide::stat_tests::assemble_tests::publish_with;
     use {
         medulla_h_decide_families::decide::candidates::filter_by_slot_kind,

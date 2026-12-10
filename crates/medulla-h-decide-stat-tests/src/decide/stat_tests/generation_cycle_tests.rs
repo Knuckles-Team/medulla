@@ -10,6 +10,12 @@ use std::sync::atomic::Ordering;
 
 use super::*;
 #[cfg(test)]
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
+#[cfg(test)]
+use medulla_decision_run_types::decision::statistical::retrieval::LearningRecorded;
+#[cfg(test)]
+use medulla_decision_run_types::decision::statistical::retrieval::LearningWrite;
+#[cfg(test)]
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleJob;
 #[cfg(test)]
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleRequest;
@@ -21,12 +27,6 @@ use medulla_decision_types::decision::statistical::retrieval_generation::Generat
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalRequest;
 #[cfg(test)]
 use medulla_decision_types::decision::statistical::retrieval_generation::ModelRef;
-#[cfg(test)]
-use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
-#[cfg(test)]
-use medulla_decision_run_types::decision::statistical::retrieval::LearningRecorded;
-#[cfg(test)]
-use medulla_decision_run_types::decision::statistical::retrieval::LearningWrite;
 #[cfg(test)]
 use medulla_exec_incremental::exec::TextEmbedder;
 #[cfg(test)]

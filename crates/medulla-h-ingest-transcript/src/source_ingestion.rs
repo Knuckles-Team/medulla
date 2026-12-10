@@ -9,9 +9,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_server_blob::blob::BlobStateExt;
 #[cfg(not(all(feature = "redb", feature = "blob")))]
@@ -892,7 +892,8 @@ pub fn resolve_mappings(
     // The request has no tenant or mapping body. Both are resolved exclusively
     // through verified server authority, and every resolver error is terminal.
     // Packs are keyed by the verified tenant, the same key import writes.
-    let pack_tenant = medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(ctx.verified);
+    let pack_tenant =
+        medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(ctx.verified);
     let mut entities = BTreeMap::new();
     let mut relationships = BTreeMap::new();
     let mut receipts = Vec::new();

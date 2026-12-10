@@ -4,7 +4,7 @@
 
 use medulla_direct_state::direct_state::private_local_tempdir;
 use medulla_storage::owner::identity::PhysicalStoreIdentity;
-use medulla_storage::owner::layout::layout_digest_over;
+use medulla_storage::owner::layout::{layout_digest_over, OwnerLayout};
 use medulla_storage::owner::lineage::*;
 use medulla_storage::owner::persisted_layout::create_predecessor_owner_file;
 use medulla_storage::owner::persisted_layout::LayoutPredecessor;

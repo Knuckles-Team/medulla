@@ -84,8 +84,7 @@ fn node_facts(core: &GraphCore, node_id: &str) -> Vec<RawFact> {
     let Some(blob) = core.get_node_properties(node_id) else {
         return Vec::new();
     };
-    let properties =
-        medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(&blob);
+    let properties = medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(&blob);
     let node_source = text(&properties, SOURCE_KEY);
     let node_authority = authority(&properties);
     let mut facts = Vec::new();
@@ -107,9 +106,7 @@ fn node_facts(core: &GraphCore, node_id: &str) -> Vec<RawFact> {
     for target in core.get_successors(node_id).unwrap_or_default() {
         for (relation, edge_blob) in core.typed_edges_between(node_id, &target) {
             let edge =
-                medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(
-                    &edge_blob,
-                );
+                medulla_h_graph_ops::graph_ops::gateway_graph::decode_json_object(&edge_blob);
             facts.push(RawFact {
                 subject: node_id.to_string(),
                 predicate: relation,

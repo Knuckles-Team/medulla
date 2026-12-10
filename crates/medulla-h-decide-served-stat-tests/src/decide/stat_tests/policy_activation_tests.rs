@@ -4,10 +4,10 @@
 //! revision the review was made against. Every refusal keeps the prior set.
 
 use medulla_agent_types::agent_guardrail::RuleInvariant;
+use medulla_decision_run_types::decision::statistical::retrieval::PointerRef;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_stats::decision::promotion::{subject_gate, PromotionGate};
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
-use medulla_decision_run_types::decision::statistical::retrieval::PointerRef;
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
 use medulla_h_decide_stat_tests::decide::stat_tests::rule_promotion_tests::publish_invariant;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
@@ -19,12 +19,12 @@ use {
     medulla_decision_policy_types::decision::held_out::RevisionSubject,
 };
 use {
-    medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit,
-    medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request,
-};
-use {
     medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::activate,
     medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::pointer_state,
+};
+use {
+    medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit,
+    medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request,
 };
 
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;

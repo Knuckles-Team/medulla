@@ -10,9 +10,9 @@
 
 use std::sync::Arc;
 
+use medulla_decision_run_types::decision::jobs::DecisionJobOutput;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_stats_records::decision::memory_rewrite::evaluate_rewrite;
-use medulla_decision_run_types::decision::jobs::DecisionJobOutput;
 use medulla_mutation_types::memory_sync::DocId;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};

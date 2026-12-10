@@ -1,6 +1,7 @@
 //! `DecisionCommit`'s store half: the planted catalog-side inputs of
 //! DECIDE-LAYER-DESIGN §11.1 and the outcome link of §4.6 (EH-070).
 
+use medulla_agent_graph_types::agent_graph::AgentGraphPublishRequest;
 use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_agent_types::agent_library::AgentLibraryPublishRequest;
@@ -9,7 +10,6 @@ use medulla_agent_types::{
     agent_component::AgentComponentKind, agent_component::AgentComponentPublishRequest,
     agent_component::ModalityFacts, agent_component::PromptMode, agent_component::ToolEffect,
 };
-use medulla_agent_graph_types::agent_graph::AgentGraphPublishRequest;
 #[cfg(test)]
 use medulla_decision_types::decision::record::DecisionOutcome;
 use medulla_types_contract::contract::BoundedVec;

@@ -25,6 +25,9 @@
 use super::stat_view_lo::Col;
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_decision_policy_types::decision::reputation::SourceReliability;
+use medulla_decision_run_types::{
+    decision::statistical::log::DecisionLogEntry, decision::statistical::log::StoredEvaluation,
+};
 use medulla_decision_statistical_types::decision::QuantScaleTag;
 use medulla_decision_statistical_types::decision::TraceFidelityLevel;
 use medulla_decision_stats::decision::features::FeatureMatrix;
@@ -34,9 +37,6 @@ use medulla_decision_stats::{
     decision::track_record::ResolvedForecast, decision::track_record::TrackRecord,
 };
 use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
-use medulla_decision_run_types::{
-    decision::statistical::log::DecisionLogEntry, decision::statistical::log::StoredEvaluation,
-};
 use medulla_h_decide_base::decide::stat_slate::evaluated_slates;
 use medulla_numeric::calibration::ProperScores;
 use medulla_numeric::detkernel::Level;

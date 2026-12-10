@@ -6,7 +6,6 @@ use medulla_tables::schema::ColumnType;
 use medulla_tables::schema::StoredFunction;
 use medulla_tables::schema::TableSchema;
 use redb::ReadableTable;
-use serde_json::Value;
 
 use crate::ann_plan::HypertablePlan;
 use crate::layout::account_collection;

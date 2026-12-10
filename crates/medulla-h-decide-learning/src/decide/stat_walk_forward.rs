@@ -14,6 +14,12 @@
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_policy_types::decision::statistical::dataset::LabelledItem;
+use medulla_decision_run_types::{
+    decision::replay::EvaluationRun, decision::replay::OptionContribution,
+    decision::replay::ReplayEnvironment, decision::replay::ReplayEvent,
+    decision::replay::ReplayFoldView, decision::replay::ReplayReceipt,
+    decision::replay::ReplaySpec, decision::replay::ReplayValidation, decision::replay::TrialLog,
+};
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_stats::decision::fit::FitSpec;
 use medulla_decision_stats::{decision::quant::q32, decision::quant::value_of};
@@ -26,21 +32,15 @@ use medulla_decision_stats::{
 };
 use medulla_decision_stats_records::decision::admission::Regime;
 use medulla_decision_stats_records::decision::refusal::RefusalResult;
-use medulla_decision_run_types::{
-    decision::replay::EvaluationRun, decision::replay::OptionContribution,
-    decision::replay::ReplayEnvironment, decision::replay::ReplayEvent,
-    decision::replay::ReplayFoldView, decision::replay::ReplayReceipt,
-    decision::replay::ReplaySpec, decision::replay::ReplayValidation, decision::replay::TrialLog,
-};
 use medulla_numeric::evaluation::backtest::{
     deflated_sharpe_ratio, diebold_mariano, probability_of_backtest_overfit,
 };
 use medulla_query_types::solve_scalar::digest_text;
 use medulla_types_contract::contract::BoundedVec;
 use {
-    medulla_decision_statistical_types::decision::QuantisedValue,
     medulla_decision_run_types::decision::jobs::DecisionEvalRequest,
     medulla_decision_run_types::decision::jobs::DecisionJobOutput,
+    medulla_decision_statistical_types::decision::QuantisedValue,
 };
 
 use super::stat_jobs::{candidate_head, dataset_digest, EvalInputs, JobRun};

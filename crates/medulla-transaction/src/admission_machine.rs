@@ -330,7 +330,7 @@ mod tests {
     }
 
     fn record() -> Box<MutationBatchRecord> {
-        Box::new(crate::tests::committed_record_fixture())
+        Box::new(crate::test_fixtures::committed_record_fixture())
     }
 
     /// A state in `phase`, built only through `apply` from `Idle`.

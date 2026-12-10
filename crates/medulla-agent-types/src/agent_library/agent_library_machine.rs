@@ -256,7 +256,9 @@ mod tests {
             ("agent_template.rs", include_str!("../agent_template.rs")),
             (
                 "connector_pack/admin.rs",
-                include_str!("../../../medulla-persistence-records/src/connector_pack/admin.rs"),
+                include_str!(
+                    "../../../medulla-persistence-catalog-ledgers/src/connector_pack/admin.rs"
+                ),
             ),
             (
                 "import/planning.rs",

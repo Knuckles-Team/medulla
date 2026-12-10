@@ -1,4 +1,3 @@
-use crate::lineage_fixtures;
 use crate::lineage_fixtures::{
     recorded_identity, RecordedLayout, BEFORE_AUDIT_REQUESTS, BEFORE_ENRICHMENT,
 };
@@ -12,7 +11,6 @@ use medulla_storage::owner::identity::PhysicalStoreIdentity;
 use medulla_storage::owner::layout::layout_digest_over;
 use medulla_storage::owner::layout::OwnerLayout;
 use medulla_storage::owner::lineage::AGENT_LIBRARY_BEFORE_MCP_CATALOG;
-use medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_CURRENT_PLANS;
 use medulla_storage::owner::lineage::KV_BEFORE_NAMESPACE_COLD;
 use medulla_storage::owner::persisted_layout::create_predecessor_owner_file;
 use medulla_storage::owner::persisted_layout::LayoutPredecessor;
@@ -22,7 +20,7 @@ use medulla_storage::owner::registry::{
 use medulla_storage::physical::manifest::TableOwnership;
 use medulla_storage::StorageKernel;
 use redb::Database;
-use redb::{ReadableDatabase, ReadableTableMetadata};
+use redb::{ReadableDatabase, ReadableTableMetadata, TableHandle};
 use std::path::Path;
 
 fn identity() -> PhysicalStoreIdentity {

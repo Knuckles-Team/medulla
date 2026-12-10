@@ -28,11 +28,11 @@ use medulla_decision_outcome_types::policy_evolution::{
 };
 use medulla_decision_policy_types::decision::statistical::retrieval_pointer::PointerState;
 use medulla_decision_program_types::decision::statistical::body::encode_body;
-use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
 use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningWrite, PointerMovement, PointerRef,
 };
+use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_exec_incremental::learned_cost::{CostHeadRevision, PlanRecordStore, ShadowComparison};
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::decode_artifact;

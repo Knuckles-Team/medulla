@@ -11,8 +11,8 @@ use {
     medulla_decision_policy_types::decision::statistical::dataset::PropensitySource,
 };
 use {
-    medulla_decision_statistical_types::decision::TraceFidelityLevel,
     medulla_decision_run_types::decision::jobs::RecordWindow,
+    medulla_decision_statistical_types::decision::TraceFidelityLevel,
 };
 use {
     medulla_decision_stats_records::decision::admission::admit,

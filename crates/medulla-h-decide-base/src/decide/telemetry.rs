@@ -12,12 +12,12 @@ use std::time::Instant;
 
 use tracing::Instrument;
 
-use medulla_decision_types::{
-    decision::statistical::StatisticalDecisionRecord, decision::statistical::StatisticalOutcome,
-};
 use medulla_decision_run_types::decision::replay::EvaluationRun;
 use medulla_decision_run_types::{
     decision::jobs::DecisionEvalReceipt, decision::jobs::DecisionThresholdAssessment,
+};
+use medulla_decision_types::{
+    decision::statistical::StatisticalDecisionRecord, decision::statistical::StatisticalOutcome,
 };
 
 /// The span one served statistical call runs in.

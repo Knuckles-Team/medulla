@@ -463,11 +463,11 @@ fn skill_draft(
 #[tokio::test]
 async fn rollout_and_spec_refusals() {
     use medulla_decision_policy_types::decision::skill_evolution::Rollout;
-    use medulla_decision_stats::decision::promotion::rollout_set_digest;
     use medulla_decision_run_types::decision::statistical::retrieval::LearningWrite;
+    use medulla_decision_stats::decision::promotion::rollout_set_digest;
     use medulla_h_decide_base::decide::stat_promotion::rollouts_key;
-    use medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::rollout_set;
     use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
+    use medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::rollout_set;
 
     let h = Harness::new().await;
     let record = |set: RolloutSet| {
@@ -595,13 +595,13 @@ async fn spec_proposal_start_before_approval_refuses() {
 // spec: MEDULLA-DECISION-ENGINE-R654.5
 #[tokio::test]
 async fn rollout_evidence_reads_back_field_for_field() {
-    use medulla_decision_stats::decision::promotion::rollout_set_digest;
     use medulla_decision_run_types::decision::statistical::retrieval::{
         LearningRecorded, LearningWrite,
     };
+    use medulla_decision_stats::decision::promotion::rollout_set_digest;
     use medulla_h_decide_base::decide::stat_promotion::rollouts_key;
-    use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
     use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
+    use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
     use medulla_persistence_records::decision_jobs::decode_artifact;
     use {
         medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit,
@@ -694,23 +694,23 @@ async fn rollout_evidence_reads_back_field_for_field() {
 #[tokio::test]
 async fn served_skill_evolution_journey() {
     use medulla_decision_policy_types::decision::held_out::RevisionSubject;
-    use medulla_decision_stats::decision::promotion::rollout_set_digest;
     use medulla_decision_run_types::decision::statistical::retrieval::{
         LearningRecorded, LearningWrite, PointerMovement, PointerRef,
     };
-    use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
+    use medulla_decision_stats::decision::promotion::rollout_set_digest;
     use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
+    use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
     use {
         medulla_decision_policy_types::decision::skill_evolution::Rollout,
         medulla_decision_policy_types::decision::skill_evolution::ROLLOUT_SET_SCHEMA_VERSION,
     };
     use {
-        medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit,
-        medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request,
-    };
-    use {
         medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::activate,
         medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::pointer_state,
+    };
+    use {
+        medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit,
+        medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request,
     };
 
     const PAIRS: u64 = 200;

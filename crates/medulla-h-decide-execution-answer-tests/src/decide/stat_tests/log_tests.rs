@@ -175,10 +175,8 @@ async fn compact_with(
 pub async fn verify_log(
     h: &Harness,
     record_id: &str,
-) -> Result<
-    medulla_decision_run_types::decision::statistical::log::DecisionLogVerification,
-    String,
-> {
+) -> Result<medulla_decision_run_types::decision::statistical::log::DecisionLogVerification, String>
+{
     let op = DecisionLogOp::Verify {
         tenant_id: TENANT.to_string(),
         record_id: record_id.to_string(),

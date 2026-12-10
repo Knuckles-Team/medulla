@@ -4,9 +4,9 @@
 //! The method lives here, not in the ingest handler crate, because a handler crate never calls
 //! a sibling.
 
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
-use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use {

@@ -16,6 +16,11 @@ medulla-query-types = { path = "../medulla-query-types" }
 serde = { version = "1.0", features = ["derive"] }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+[features]
+# The scope-injection table and its plan rewrite need the query plan types; the
+# consuming query handlers turn this on with their own `query` feature.
+query = ["medulla-query-types/query"]
+
 [dev-dependencies]
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 serde_json = "1.0"

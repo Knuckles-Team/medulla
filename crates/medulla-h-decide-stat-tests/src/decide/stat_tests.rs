@@ -15,8 +15,6 @@ pub use medulla_agent_types::{
 };
 pub use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
 pub use medulla_decision_program_types::decision::statistical::body::encode_body;
-pub use medulla_decision_types::decision::statistical::FeatureMatrixRef;
-pub use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
 pub use medulla_decision_run_types::{
     decision::statistical::log::DecisionLogCommitted, decision::statistical::log::DecisionLogEntry,
     decision::statistical::log::DecisionLogOp,
@@ -25,6 +23,8 @@ pub use medulla_decision_run_types::{
     decision::statistical::log::OutcomeAggregateRequest,
     decision::statistical::log::StoredEvaluation,
 };
+pub use medulla_decision_types::decision::statistical::FeatureMatrixRef;
+pub use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
 pub use medulla_types::evidence_class::EvidenceClass;
 pub use medulla_types_contract::contract::BoundedVec;
 
@@ -108,11 +108,12 @@ pub async fn receipt_timeline_first_page(
             req_id,
             &verified(),
             DecisionEvalOp::Timeline {
-                request: medulla_decision_run_types::decision::jobs::DecisionReceiptTimelineRequest {
-                    tenant_id: TENANT.to_string(),
-                    after: None,
-                    limit: 1,
-                },
+                request:
+                    medulla_decision_run_types::decision::jobs::DecisionReceiptTimelineRequest {
+                        tenant_id: TENANT.to_string(),
+                        after: None,
+                        limit: 1,
+                    },
             },
         )
         .await,
@@ -269,11 +270,12 @@ pub async fn inline_human_labels_cannot_publish_threshold(
             59,
             &verified(),
             DecisionEvalOp::Timeline {
-                request: medulla_decision_run_types::decision::jobs::DecisionReceiptTimelineRequest {
-                    tenant_id: TENANT.to_string(),
-                    after: None,
-                    limit: 10,
-                },
+                request:
+                    medulla_decision_run_types::decision::jobs::DecisionReceiptTimelineRequest {
+                        tenant_id: TENANT.to_string(),
+                        after: None,
+                        limit: 10,
+                    },
             },
         )
         .await,

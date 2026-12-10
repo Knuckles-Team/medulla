@@ -78,13 +78,33 @@ pub fn default_target_column(source_column: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SourceSelector {
     /// One text/JSON column of a user table.
-    SqlColumn { table: String, column: String },
+    SqlColumn {
+        /// The user table.
+        table: String,
+        /// The text or JSON column read from it.
+        column: String,
+    },
     /// A projection over a user table, e.g. `title || ' — ' || body`.
-    SqlExpr { table: String, expr: String },
+    SqlExpr {
+        /// The user table.
+        table: String,
+        /// The projection expression evaluated per row.
+        expr: String,
+    },
     /// A node property, selected by node label.
-    NodeProperty { label: String, property: String },
+    NodeProperty {
+        /// The node label that selects the nodes.
+        label: String,
+        /// The property read from each node.
+        property: String,
+    },
     /// An edge property, selected by relationship type.
-    EdgeProperty { edge_type: String, property: String },
+    EdgeProperty {
+        /// The relationship type that selects the edges.
+        edge_type: String,
+        /// The property read from each edge.
+        property: String,
+    },
 }
 
 impl SourceSelector {
@@ -339,13 +359,21 @@ pub enum BindingState {
     Disabled,
     /// The initial (or post-model-change) backfill is in progress.  The previous
     /// index, if any, keeps serving until this completes.
-    Backfilling { done: u64, total: u64 },
+    Backfilling {
+        /// Source rows embedded so far.
+        done: u64,
+        /// Source rows the backfill covers.
+        total: u64,
+    },
     /// Serving, within its maintenance contract.
     Live,
     /// Serving, but the source has moved on — the lag is outside contract.
     Stale,
     /// Not serving.  The reason is part of the durable record.
-    Failed { reason: String },
+    Failed {
+        /// Why the binding stopped serving.
+        reason: String,
+    },
 }
 
 /// Everything a caller chooses about a binding.  Bundled as one struct rather

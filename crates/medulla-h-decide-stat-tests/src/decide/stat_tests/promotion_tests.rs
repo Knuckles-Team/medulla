@@ -29,6 +29,19 @@ use medulla_decision_policy_types::decision::held_out::GraderKind;
 use medulla_decision_policy_types::decision::held_out::ReceiptKind;
 use medulla_decision_policy_types::decision::held_out::RevisionSubject;
 #[cfg(test)]
+use medulla_decision_run_types::decision::jobs::DecisionEvalReceipt;
+#[cfg(test)]
+use medulla_decision_run_types::decision::jobs::FullLabelMetrics;
+#[cfg(test)]
+use medulla_decision_run_types::decision::jobs::LabelExclusions;
+use medulla_decision_run_types::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
+#[cfg(test)]
+use medulla_decision_run_types::decision::statistical::retrieval::LearningRecorded;
+#[cfg(test)]
+use medulla_decision_run_types::decision::statistical::retrieval::LearningWrite;
+#[cfg(test)]
+use medulla_decision_run_types::decision::statistical::retrieval::PointerRef;
+#[cfg(test)]
 use medulla_decision_statistical_types::decision::codes::PROMOTION_UNEVALUATED;
 #[cfg(test)]
 use medulla_decision_statistical_types::decision::DecisionPolicy;
@@ -47,21 +60,6 @@ use medulla_decision_types::decision::statistical::CalibrationMethod;
 #[cfg(test)]
 use medulla_decision_types::decision::statistical::CalibrationStatement;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
-#[cfg(test)]
-use medulla_decision_run_types::decision::jobs::DecisionEvalReceipt;
-#[cfg(test)]
-use medulla_decision_run_types::decision::jobs::FullLabelMetrics;
-#[cfg(test)]
-use medulla_decision_run_types::decision::jobs::LabelExclusions;
-use medulla_decision_run_types::decision::statistical::log::{
-    DecisionLogCommitted, DecisionLogOp,
-};
-#[cfg(test)]
-use medulla_decision_run_types::decision::statistical::retrieval::LearningRecorded;
-#[cfg(test)]
-use medulla_decision_run_types::decision::statistical::retrieval::LearningWrite;
-#[cfg(test)]
-use medulla_decision_run_types::decision::statistical::retrieval::PointerRef;
 #[cfg(test)]
 use medulla_graph_core::graph::GraphView;
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::kernel_request;
@@ -996,7 +994,9 @@ const BUNDLE_GRAPH: &str = "bundle-evidence";
 /// reads it through its `graph` param and the commit replays over the same graph.
 #[cfg(test)]
 async fn serve_bundle_graph(h: &Harness) {
-    use medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::{seed_served_graph, BASELINE};
+    use medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::{
+        seed_served_graph, BASELINE,
+    };
     seed_served_graph(h, BUNDLE_GRAPH, &[], &[], &[(BASELINE, 0.5, "human")]).await;
 }
 
@@ -1017,10 +1017,14 @@ fn naming_bundle_graph(mut request: DecideRequest) -> DecideRequest {
 /// graph that scores the baseline)`.
 #[cfg(test)]
 fn seed_harness_bundle(h: &Harness) -> (RevisionSubject, Vec<String>, GraphView) {
-    use medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::{graph_view, BASELINE};
     use medulla_decision_outcome_types::decision::promotion::RevisionStage;
     use medulla_decision_outcome_types::decision::revision_list::RevisionRow;
-    use medulla_work_types_orchestration::orchestration::improvement::{AdoptedHarness, HarnessContrast};
+    use medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::{
+        graph_view, BASELINE,
+    };
+    use medulla_work_types_orchestration::orchestration::improvement::{
+        AdoptedHarness, HarnessContrast,
+    };
 
     let bundle = RevisionSubject::Definition {
         definition_kind: DefinitionKind::HarnessBundle,
@@ -1092,8 +1096,10 @@ fn seed_harness_bundle(h: &Harness) -> (RevisionSubject, Vec<String>, GraphView)
 // spec: MEDULLA-DECISION-ENGINE-R805.12
 #[tokio::test]
 async fn harness_definitions_promote_and_roll_back() {
-    use medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::{decide_contrast, graph_view, BASELINE};
     use medulla_decision_run_types::decision::statistical::retrieval::PointerMovement;
+    use medulla_h_decide_execution_answer_tests::decide::stat_tests::harness_contrast_tests::{
+        decide_contrast, graph_view, BASELINE,
+    };
 
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);

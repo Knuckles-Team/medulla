@@ -6,11 +6,11 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use medulla_decision_memory::memory::capability_index::{CapabilityIndex, ShardLimits};
+use medulla_decision_run_types::decision::statistical::retrieval_adapter::AdapterScope;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, QuestionSafety, TypedValue,
 };
-use medulla_decision_run_types::decision::statistical::retrieval_adapter::AdapterScope;
 use medulla_server_api::state::{ErasedHandle, ServerState};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {

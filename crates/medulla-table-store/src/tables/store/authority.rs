@@ -410,7 +410,7 @@ impl SqlAuthority {
     /// No serving path needs it on its own (`catalog_fingerprint` folds it in
     /// with every other bound scope); it exists so the version test can name
     /// the maintenance scope apart from a caller's.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn bootstrap_scope_version(&self) -> Result<u64, String> {
         self.scope_version(self.bootstrap.as_ref())
     }

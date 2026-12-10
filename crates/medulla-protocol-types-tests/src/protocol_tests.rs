@@ -5,7 +5,9 @@ use medulla_protocol_types::protocol::*;
 use medulla_protocol_types_result_contract::support_04::{ChannelType, GraphType, ResultPayload};
 // Globs mirror the origin's former `pub use support_0X::*` re-exports the
 // tests globbed through `super::*` on main (globs, not explicit imports: the
-// per-type feature gates stay with the types themselves).
+// per-type feature gates stay with the types themselves). Only the mining and
+// query tests name support_01 types.
+#[cfg(any(feature = "mining", feature = "query"))]
 use medulla_protocol_types_result_contract::support_01::*;
 #[cfg(feature = "query")]
 use medulla_protocol_types_result_contract::support_02::*;
@@ -254,7 +256,7 @@ fn development_lane_protocol_matches_cross_language_golden_vector() {
     };
 
     let vector: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../../protocols/epistemic-operations/v1/development-lane.golden.json"
+        "../../../protocols/epistemic-operations/v1/development-lane.golden.json"
     ))
     .expect("golden vector must be valid JSON");
     assert_eq!(
@@ -676,7 +678,7 @@ fn raw_result_payload_decodes_to_typed_value() {
 fn raw_result_serialization_failure_is_an_error_response() {
     struct RejectSerialization;
 
-    impl Serialize for RejectSerialization {
+    impl serde::Serialize for RejectSerialization {
         fn serialize<S>(&self, _serializer: S) -> Result<S::Ok, S::Error>
         where
             S: serde::Serializer,

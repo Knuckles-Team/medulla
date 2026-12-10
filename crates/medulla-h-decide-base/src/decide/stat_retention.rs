@@ -30,16 +30,16 @@ use {
     medulla_decision_program_types::decision::statistical::body::content_digest_of,
 };
 use {
-    medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode,
-    medulla_decision_types::decision::statistical::FeatureMatrixRef,
-    medulla_decision_types::decision::statistical::StatisticalDecisionRecord,
-};
-use {
     medulla_decision_run_types::decision::statistical::log::DecisionLogCompacted,
     medulla_decision_run_types::decision::statistical::log::DecisionLogEntry,
     medulla_decision_run_types::decision::statistical::log::EntryInputs,
     medulla_decision_run_types::decision::statistical::log::InputsBlob,
     medulla_decision_run_types::decision::statistical::log::MAX_COMPACT_PER_CALL,
+};
+use {
+    medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode,
+    medulla_decision_types::decision::statistical::FeatureMatrixRef,
+    medulla_decision_types::decision::statistical::StatisticalDecisionRecord,
 };
 
 /// The blob store and the authority its holder changes are made under.

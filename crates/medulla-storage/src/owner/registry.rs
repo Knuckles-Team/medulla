@@ -593,7 +593,10 @@ pub(crate) fn open_declared_owner_tables(
     Ok(())
 }
 
-pub(crate) fn validate_declared_owner_tables(
+/// Prove every declared owner table of `layout` opens under `rtx`, after checking the owner
+/// registry agrees with the table contract. The white-box storage suite calls this across
+/// the crate edge.
+pub fn validate_declared_owner_tables(
     rtx: &ReadTransaction,
     layout: OwnerLayout,
 ) -> Result<(), String> {

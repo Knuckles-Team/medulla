@@ -551,9 +551,8 @@ async fn champion_rerank_curve(ctx: &QueryHandlerCtx<'_>) -> Option<RerankCurve>
             return None;
         }
     };
-    let scale = f64::from(
-        medulla_decision_run_types::decision::statistical::retrieval_calibration::PPM,
-    );
+    let scale =
+        f64::from(medulla_decision_run_types::decision::statistical::retrieval_calibration::PPM);
     let knots = fitted
         .curve
         .knots

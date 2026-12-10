@@ -12,15 +12,15 @@
 //! policy digest is the decision policy's, and its actor scope names the
 //! engine's decision function rather than whoever asked.
 
+use medulla_agent_graph_types::{
+    agent_graph::AgentGraphDraft, agent_graph::AgentGraphEdge, agent_graph::AgentGraphNode,
+    agent_graph::AgentGraphNodeKind, agent_graph::AgentGraphShape,
+};
 use medulla_agent_types::{
     agent_component::AgentComponentKind, agent_component::ComponentDependency,
 };
 use medulla_agent_types::{
     agent_library::AgentLibraryEntryDraft, agent_library::AgentRuntimeContract,
-};
-use medulla_agent_graph_types::{
-    agent_graph::AgentGraphDraft, agent_graph::AgentGraphEdge, agent_graph::AgentGraphNode,
-    agent_graph::AgentGraphNodeKind, agent_graph::AgentGraphShape,
 };
 use {
     medulla_decision_types::decision::record::CandidateFacts,

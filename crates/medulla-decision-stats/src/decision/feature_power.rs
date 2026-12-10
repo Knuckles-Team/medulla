@@ -20,9 +20,9 @@ use {
     medulla_decision_policy_types::decision::statistical::dataset::LabelledItem,
 };
 use {
-    medulla_decision_statistical_types::decision::QuantScaleTag,
     medulla_decision_run_types::decision::replay::FeaturePowerReport,
     medulla_decision_run_types::decision::replay::IcInterval,
+    medulla_decision_statistical_types::decision::QuantScaleTag,
 };
 
 use super::quant::{item_rows, q32, raw_value};

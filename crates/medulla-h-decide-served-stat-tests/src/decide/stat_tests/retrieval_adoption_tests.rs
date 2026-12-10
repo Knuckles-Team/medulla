@@ -3,10 +3,10 @@
 //! through `decision_source_trust`; a strategy is adopted only when its paired
 //! run beats the champion by `retrieval.adopt_margin`.
 
+use medulla_decision_run_types::decision::statistical::retrieval::ReturnedEvidence;
 use medulla_decision_statistical_types::decision::codes::ADOPTION_NOT_PROVEN;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_stats::decision::promotion::{subject_gate, PromotionGate};
-use medulla_decision_run_types::decision::statistical::retrieval::ReturnedEvidence;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types_contract::contract::BoundedVec;
 use serde_json::json;
@@ -111,9 +111,11 @@ async fn paired_run_adopts_and_refuses() {
     // a paired run that clears the margin is adopted by a `MovePointer`, one that does
     // not is refused with `ADOPTION_NOT_PROVEN`, and another tenant has no such run.
     use medulla_decision_policy_types::decision::skill_evolution::RolloutSet;
+    use medulla_decision_run_types::decision::statistical::retrieval::{LearningWrite, PointerRef};
     use medulla_decision_stats::decision::promotion::rollout_set_digest;
-    use medulla_decision_run_types::decision::statistical::retrieval::{
-        LearningWrite, PointerRef,
+    use {
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::activate,
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::pointer_state,
     };
     use {
         medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins,
@@ -123,10 +125,6 @@ async fn paired_run_adopts_and_refuses() {
         medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit,
         medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request,
         medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::rollout_set,
-    };
-    use {
-        medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::activate,
-        medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::pointer_state,
     };
     let pinned = pins(&h, TENANT);
     let adopted = RolloutSet {

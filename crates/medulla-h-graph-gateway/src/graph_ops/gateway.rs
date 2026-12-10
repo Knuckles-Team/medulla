@@ -92,21 +92,20 @@ pub async fn try_handle_gateway(
     );
 
     #[cfg(feature = "security")]
-    let method =
-        medulla_h_graph_ops::graph_ops::gateway_graph::stamp_owner_id_if_applicable(
-            method, caller, isolation,
-        );
+    let method = medulla_h_graph_ops::graph_ops::gateway_graph::stamp_owner_id_if_applicable(
+        method, caller, isolation,
+    );
 
     // MEDULLA-SRC-AUTH-R011.3: the trust mark is stamped (AddNode) or change-checked
     // (CompareAndSetNodeFields) at the same pre-commit point, so the persisted blob and the
     // applied one carry the same mark.
     #[cfg(feature = "security")]
-    let method =
-        match medulla_h_graph_ops::graph_ops::gateway_graph::stamp_trust_mark_if_applicable(method, core, caller, isolation)
-        {
-            Ok(stamped) => stamped,
-            Err(error) => return Ok(Response::err(req_id, error)),
-        };
+    let method = match medulla_h_graph_ops::graph_ops::gateway_graph::stamp_trust_mark_if_applicable(
+        method, core, caller, isolation,
+    ) {
+        Ok(stamped) => stamped,
+        Err(error) => return Ok(Response::err(req_id, error)),
+    };
 
     // MEDULLA-ORCH-VOCAB-R801.3: a harness-component version write is admitted at
     // the SAME pre-commit point — validated, bitemporally stamped and linked
@@ -130,9 +129,8 @@ pub async fn try_handle_gateway(
             readers.as_ref(),
         )
     };
-    if let medulla_h_graph_ops::harness_admission::WalkthroughChecks::Refused(
-        refusal,
-    ) = walkthrough_checks
+    if let medulla_h_graph_ops::harness_admission::WalkthroughChecks::Refused(refusal) =
+        walkthrough_checks
     {
         return Ok(Response::err(
             req_id,
@@ -268,9 +266,7 @@ pub async fn try_handle_gateway(
     .await
     {
         return Ok(if folded {
-            medulla_h_graph_ops::graph_ops::run_failure_defect::answer_as_add_node(
-                resp,
-            )
+            medulla_h_graph_ops::graph_ops::run_failure_defect::answer_as_add_node(resp)
         } else {
             resp
         });

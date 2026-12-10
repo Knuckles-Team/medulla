@@ -45,9 +45,7 @@ pub async fn ensure_graph_resident(state: &Arc<RwLock<ServerState>>, graph: &str
         let page_size = {
             let current = timed_read(state).await;
             current.registry.get(graph).is_none().then(|| {
-                medulla_persistence_auxiliary_stores::cold_offload::lazy_open_page_size_of(
-                    &current,
-                )
+                medulla_persistence_auxiliary_stores::cold_offload::lazy_open_page_size_of(&current)
             })
         };
         if let Some(page_size) = page_size {

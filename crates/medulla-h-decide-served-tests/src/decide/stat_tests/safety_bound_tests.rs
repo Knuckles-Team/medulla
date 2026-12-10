@@ -26,12 +26,12 @@ use {
     medulla_decision_statistical_types::decision::safety::SAFETY_UNIT_MISMATCH,
 };
 use {
-    medulla_h_decide_stat_tests::decide::stat_tests::trajectory_join_tests::entry,
-    medulla_h_decide_stat_tests::decide::stat_tests::trajectory_join_tests::join,
-};
-use {
     medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::decide_as_other_tenant,
     medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::facts,
+};
+use {
+    medulla_h_decide_stat_tests::decide::stat_tests::trajectory_join_tests::entry,
+    medulla_h_decide_stat_tests::decide::stat_tests::trajectory_join_tests::join,
 };
 
 const BOUND: &str = "latency-p95";

@@ -8,12 +8,6 @@ use super::retrieval_tests::sql;
 use super::*;
 use medulla_decision_policy_types::decision::statistical::retrieval_pointer::PointerState;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalItem;
-#[cfg(test)]
-use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalRequest;
-#[cfg(test)]
-use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvaluated;
-#[cfg(test)]
 use medulla_decision_run_types::decision::statistical::retrieval_adapter::AdapterFitted;
 use medulla_decision_run_types::{
     decision::statistical::retrieval::LearningRecorded,
@@ -21,6 +15,12 @@ use medulla_decision_run_types::{
     decision::statistical::retrieval::PointerMovement,
     decision::statistical::retrieval::PointerRef, decision::statistical::retrieval::QueryVector,
 };
+#[cfg(test)]
+use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalItem;
+#[cfg(test)]
+use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalRequest;
+#[cfg(test)]
+use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvaluated;
 #[cfg(test)]
 use serde_json::json;
 use {

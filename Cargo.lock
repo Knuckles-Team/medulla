@@ -4933,6 +4933,7 @@ dependencies = [
  "redb",
  "serde",
  "sha2 0.10.9",
+ "tempfile",
 ]
 
 [[package]]
@@ -8721,6 +8722,7 @@ dependencies = [
  "medulla-types",
  "medulla-types-contract",
  "medulla-workspace-hack",
+ "rmp-serde",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -11950,6 +11952,7 @@ dependencies = [
 name = "medulla-server-semantic-stage-tests"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "medulla-exec",
  "medulla-h-retrieve",
  "medulla-index-types",

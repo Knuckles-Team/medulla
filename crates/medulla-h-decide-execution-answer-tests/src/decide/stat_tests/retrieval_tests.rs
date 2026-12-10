@@ -12,10 +12,6 @@ use super::consumer_tests::declared_request;
 use super::consumer_tests::score_schema;
 use super::log_tests::log_op;
 use super::*;
-#[cfg(test)]
-use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
-#[cfg(test)]
-use medulla_decision_statistical_types::decision::record::premise::PremiseProvenance;
 use medulla_decision_run_types::{
     decision::statistical::retrieval::LearningRecorded,
     decision::statistical::retrieval::LearningWrite, decision::statistical::retrieval::PathEdge,
@@ -23,6 +19,10 @@ use medulla_decision_run_types::{
     decision::statistical::retrieval::RetrievalPathTemplate,
     decision::statistical::retrieval::ReturnedEvidence,
 };
+#[cfg(test)]
+use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
+#[cfg(test)]
+use medulla_decision_statistical_types::decision::record::premise::PremiseProvenance;
 #[cfg(test)]
 use serde_json::json;
 use serde_json::Value;
@@ -131,12 +131,11 @@ pub fn grant(h: &Harness, record_id: &str, evaluator: &str, span: (u64, u64)) {
         recommend_catalog: None,
         defect_triage: None,
     };
-    let named =
-        medulla_decision_run_types::decision::statistical::log::NamedEvaluator {
-            principal: Some(principal_of(evaluator)),
-            role: None,
-            expires_at_ms: span.1,
-        };
+    let named = medulla_decision_run_types::decision::statistical::log::NamedEvaluator {
+        principal: Some(principal_of(evaluator)),
+        role: None,
+        expires_at_ms: span.1,
+    };
     let committer = principal_of("decider");
     let rows = medulla_h_decide_base::decide::stat_evaluator::grant_rows(
         &ctx,

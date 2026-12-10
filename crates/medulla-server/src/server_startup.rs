@@ -1249,8 +1249,7 @@ pub async fn budget_tick(
     config: medulla_persistence_auxiliary_stores::cost::CostConfig,
 ) {
     let (evicted, hibernated) =
-        medulla_persistence_auxiliary_stores::cost::enforce_memory_budgets(&state, config)
-            .await;
+        medulla_persistence_auxiliary_stores::cost::enforce_memory_budgets(&state, config).await;
     if evicted > 0 || hibernated > 0 {
         tracing::info!(
             "Memory budget: evicted {} node(s), hibernated {} graph(s) to keep \

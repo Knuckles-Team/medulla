@@ -221,17 +221,36 @@ pub enum TxnOp {
 #[derive(Debug, Clone, PartialEq)]
 pub enum IndexCatalogTxnOp {
     /// `CREATE INDEX … USING hnsw|ivfflat` — a pgvector ANN index.
-    PutAnnIndex { plan: AnnIndexPlan },
+    PutAnnIndex {
+        /// The validated ANN index plan.
+        plan: AnnIndexPlan,
+    },
     /// `create_hypertable(...)` — a Timescale-compatible hypertable.
-    PutHypertable { plan: HypertablePlan },
+    PutHypertable {
+        /// The validated hypertable plan.
+        plan: HypertablePlan,
+    },
     /// `CREATE [UNIQUE] INDEX` — an ordinary scalar index, optionally partial and
     /// over closed-set expressions (MEDULLA-ENGINE-PARITY-R010.2).
-    PutSecondaryIndex { plan: IndexPlan },
+    PutSecondaryIndex {
+        /// The validated scalar index plan.
+        plan: IndexPlan,
+    },
     /// Drop every ANN index registered on one column.
-    DropAnnIndexesForColumn { table: String, column: String },
+    DropAnnIndexesForColumn {
+        /// The user table.
+        table: String,
+        /// The indexed column.
+        column: String,
+    },
     /// `DROP INDEX name` — the ANN or secondary index `name` on `table` (EH-352,
     /// MEDULLA-ENGINE-PARITY-R010.2).
-    DropIndex { table: String, name: String },
+    DropIndex {
+        /// The user table the index is registered on.
+        table: String,
+        /// The index name.
+        name: String,
+    },
 }
 
 /// One SQL/PGQ property-graph catalog mutation. A property graph is a catalog

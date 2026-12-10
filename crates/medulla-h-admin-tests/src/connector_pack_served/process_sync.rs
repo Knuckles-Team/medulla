@@ -24,8 +24,9 @@ const SCOPE: &str = "urn:model:sync";
 const KEY: &str = "bpmn20:invoice:1";
 const AUTHORITY: &str =
     include_str!("../../../medulla-core/tests/fixtures/process_sync/authority.ttl");
-const INVOICE: &str =
-    include_str!("../../../medulla-core-exchange/tests/fixtures/process_equivalence/invoice-approval.bpmn");
+const INVOICE: &str = include_str!(
+    "../../../medulla-core-exchange/tests/fixtures/process_equivalence/invoice-approval.bpmn"
+);
 
 /// The native-graph system of record row for the synced class: `SourceSync` refuses a class with
 /// no `system_of_record` row (MEDULLA-SRC-AUTH-R012.6, SYNC_NO_SYSTEM_OF_RECORD), and the shared

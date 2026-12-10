@@ -43,7 +43,7 @@ impl UserView {
     /// Redact a stored principal. The record and the credential facts are
     /// taken apart field by field, so a field added to either is a compile
     /// error here until someone decides whether a reader may see it.
-    pub(crate) fn of(user: &UserRecord, factors: CredentialFacts) -> Self {
+    pub fn of(user: &UserRecord, factors: CredentialFacts) -> Self {
         let UserRecord {
             principal_id,
             username,
@@ -85,9 +85,12 @@ impl UserView {
 /// Which credentials a principal has, without any of their material.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CredentialFacts {
-    pub(crate) has_password: bool,
-    pub(crate) totp_enrolled: bool,
-    pub(crate) recovery_codes_left: usize,
+    /// The principal has a stored password hash.
+    pub has_password: bool,
+    /// The principal has a confirmed TOTP enrollment.
+    pub totp_enrolled: bool,
+    /// How many unused recovery codes the principal holds.
+    pub recovery_codes_left: usize,
 }
 
 /// A session without its id or id hash. `handle` is a short, one-way
@@ -117,7 +120,8 @@ pub fn session_handle(session_hash: &str) -> String {
 }
 
 impl SessionView {
-    pub(crate) fn of(session: &SessionRecord) -> Self {
+    /// The reader-facing view of a stored session: its opaque handle, never the stored hash.
+    pub fn of(session: &SessionRecord) -> Self {
         Self {
             handle: session_handle(&session.session_hash),
             principal_id: session.principal_id.clone(),
@@ -165,7 +169,8 @@ pub struct AuthenticateResult {
 }
 
 impl AuthenticateResult {
-    pub(crate) fn bad() -> Self {
+    /// The uniform `Bad` outcome: it names no principal, so a refused sign-in reveals nothing.
+    pub fn bad() -> Self {
         Self {
             outcome: AuthenticateOutcome::Bad,
             principal_id: None,

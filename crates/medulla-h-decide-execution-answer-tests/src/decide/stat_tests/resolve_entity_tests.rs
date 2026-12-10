@@ -10,6 +10,8 @@
 
 use super::*;
 #[cfg(test)]
+use medulla_decision_run_types::decision::jobs::GoldGuarantee;
+#[cfg(test)]
 use medulla_decision_statistical_types::decision::knobs::KnobName;
 #[cfg(test)]
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
@@ -25,17 +27,15 @@ use medulla_decision_types::decision::statistical::head::{
     DECISION_HEAD_SCHEMA_VERSION,
 };
 use medulla_decision_types::decision::statistical::{RiskMethod, RiskStatement};
-#[cfg(test)]
-use medulla_decision_run_types::decision::jobs::GoldGuarantee;
 use medulla_persistence_records::decision_jobs::{encode_artifact, receipt_key};
+use {
+    medulla_decision_run_types::decision::jobs::DecisionEvalReceipt,
+    medulla_decision_run_types::decision::jobs::LabelExclusions,
+};
 use {
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredNumber,
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredText,
-};
-use {
-    medulla_decision_run_types::decision::jobs::DecisionEvalReceipt,
-    medulla_decision_run_types::decision::jobs::LabelExclusions,
 };
 
 pub(super) const ONE: i64 = 1 << 32;

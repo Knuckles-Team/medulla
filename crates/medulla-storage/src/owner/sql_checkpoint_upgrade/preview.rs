@@ -14,7 +14,7 @@ use std::io;
 use std::os::unix::fs::FileExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-mod bounded;
+pub mod bounded;
 use bounded::BoundedPreviewBackend;
 
 pub(crate) fn validate_options(root: &Path, maximum: u64) -> Result<(), String> {

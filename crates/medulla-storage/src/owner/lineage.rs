@@ -536,7 +536,7 @@ pub const GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL: LayoutPredecessor = 
 /// 1 for every predecessor up to and including
 /// [`GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL`], 2 for every predecessor declared after
 /// it (the later predecessors take the then-current census). Every other layout is revision 1.
-pub(crate) fn frozen_reservation_revision(predecessor: &LayoutPredecessor) -> u32 {
+pub fn frozen_reservation_revision(predecessor: &LayoutPredecessor) -> u32 {
     let declared = layout_predecessors(OwnerLayout::GraphShard);
     let boundary = declared
         .iter()
@@ -1161,14 +1161,14 @@ pub fn render_owner_store_formats() -> String {
 }
 
 /// Separate independent operator clauses without changing persisted lineage data.
-fn render_predecessor_prose(text: &str) -> String {
+pub fn render_predecessor_prose(text: &str) -> String {
     text.replace("; ", ". ")
         .replace(", or ", ". Alternatively, ")
         .replace(", so ", ". Thus, ")
 }
 
 /// Describe inherited table sets once; additions do not imply manifest ordering.
-fn render_predecessor_tables(
+pub fn render_predecessor_tables(
     predecessor: &LayoutPredecessor,
     previous: Option<&LayoutPredecessor>,
 ) -> String {

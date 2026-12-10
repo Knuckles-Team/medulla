@@ -4,12 +4,12 @@
 //! filter by each record's own visibility and write nothing.
 
 use medulla_decision_program_types::decision::knob_families::decision_reads::list_page_max;
-use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
-use medulla_decision_types::decision::record::DecisionRecord;
 use medulla_decision_run_types::decision::statistical::log::{
     AssemblyOutcomeState, DecisionListItem, DecisionLogList, DecisionProvenance, DecisionWhyNot,
     InputsState, ProvenanceFact, ProvenancePremise, ProvenanceRule, RecordKind,
 };
+use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
+use medulla_decision_types::decision::record::DecisionRecord;
 use medulla_graph_core::graph::GraphCore;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use serde_json::Value;

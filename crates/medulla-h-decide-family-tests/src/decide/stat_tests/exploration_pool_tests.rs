@@ -2,11 +2,9 @@
 //! (MEDULLA-DECISION-ENGINE-R020.1.1): history is read only from the same
 //! tenant and the same caller principal, inside the knob window.
 
+use medulla_decision_run_types::decision::statistical::log::{EntryInputs, RecordVisibility};
 use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
 use medulla_decision_types::decision::statistical::CandidatePool;
-use medulla_decision_run_types::decision::statistical::log::{
-    EntryInputs, RecordVisibility,
-};
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::decision_jobs::{encode_artifact, record_key};
 use {

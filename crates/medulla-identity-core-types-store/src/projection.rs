@@ -121,7 +121,7 @@ impl IdentityStore {
         // MEDULLA-IDENTITY-R702: every applied policy bundle lowers to `idm:policy:` roles
         // and grants, held by the active members of each rule's group.
         for bundle in self.policy_bundles.values() {
-            let compiled = super::policy_bundle::lower(bundle);
+            let compiled = lower(bundle);
             projection.roles.extend(compiled.roles);
             projection.grants.extend(compiled.grants);
         }
