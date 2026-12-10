@@ -569,21 +569,6 @@ fn info_key_column_usage_batch(
 fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>)> {
     vec![
         (
-            "pg_roles",
-            vec![
-                ("oid", DataType::Int32),
-                ("rolname", DataType::Utf8),
-                ("rolsuper", DataType::Boolean),
-                ("rolinherit", DataType::Boolean),
-                ("rolcreaterole", DataType::Boolean),
-                ("rolcreatedb", DataType::Boolean),
-                ("rolcanlogin", DataType::Boolean),
-                ("rolreplication", DataType::Boolean),
-                ("rolconnlimit", DataType::Int32),
-                ("rolbypassrls", DataType::Boolean),
-            ],
-        ),
-        (
             "pg_extension",
             vec![
                 ("tableoid", DataType::Int32),
@@ -1417,6 +1402,48 @@ fn pg_namespace_batch() -> Result<(SchemaRef, RecordBatch), String> {
     )
     .map(|b| (schema, b))
     .map_err(|e| format!("pg_namespace batch: {e}"))
+}
+
+/// `pg_roles`: the one role the engine serves — `postgres`, OID 10, the superuser
+/// every catalog owner column (`relowner`, `nspowner`, `datdba`) already names. A dump
+/// client builds its role map from this relation and refuses an owner OID it cannot
+/// resolve (MEDULLA-DURABLE-KERNEL-R035.2); the engine holds no other role, so the
+/// relation carries exactly this one row. `rolpassword`/`rolvaliduntil` stay NULL: the
+/// engine stores no password hash in the catalog.
+fn pg_roles_batch() -> Result<(SchemaRef, RecordBatch), String> {
+    let schema = Arc::new(Schema::new(vec![
+        Field::new("oid", DataType::Int32, false),
+        Field::new("rolname", DataType::Utf8, false),
+        Field::new("rolsuper", DataType::Boolean, false),
+        Field::new("rolinherit", DataType::Boolean, false),
+        Field::new("rolcreaterole", DataType::Boolean, false),
+        Field::new("rolcreatedb", DataType::Boolean, false),
+        Field::new("rolcanlogin", DataType::Boolean, false),
+        Field::new("rolreplication", DataType::Boolean, false),
+        Field::new("rolbypassrls", DataType::Boolean, false),
+        Field::new("rolconnlimit", DataType::Int32, false),
+        Field::new("rolpassword", DataType::Utf8, true),
+        Field::new("rolvaliduntil", DataType::Utf8, true),
+    ]));
+    RecordBatch::try_new(
+        schema.clone(),
+        vec![
+            Arc::new(Int32Array::from(vec![10])),
+            Arc::new(StringArray::from(vec!["postgres"])),
+            Arc::new(BooleanArray::from(vec![true])),
+            Arc::new(BooleanArray::from(vec![true])),
+            Arc::new(BooleanArray::from(vec![true])),
+            Arc::new(BooleanArray::from(vec![true])),
+            Arc::new(BooleanArray::from(vec![true])),
+            Arc::new(BooleanArray::from(vec![true])),
+            Arc::new(BooleanArray::from(vec![true])),
+            Arc::new(Int32Array::from(vec![-1])),
+            Arc::new(StringArray::from(vec![None::<&str>])),
+            Arc::new(StringArray::from(vec![None::<&str>])),
+        ],
+    )
+    .map(|b| (schema, b))
+    .map_err(|e| format!("pg_roles batch: {e}"))
 }
 
 /// `pg_class`: one row per queryable relation. `relkind` is `'r'` for a table and `'v'`
@@ -2858,6 +2885,7 @@ pub(crate) async fn register_system_catalogs(
     // pg_catalog.*
     let pg_schema = Arc::new(MemorySchemaProvider::new());
     register_pg_catalog_table(&pg_schema, "pg_namespace", pg_namespace_batch()?)?;
+    register_pg_catalog_table(&pg_schema, "pg_roles", pg_roles_batch()?)?;
     register_pg_catalog_table(&pg_schema, "pg_class", pg_class_batch(&rels)?)?;
     register_pg_catalog_table(&pg_schema, "pg_attribute", pg_attribute_batch(&rels)?)?;
     register_pg_catalog_table(&pg_schema, "pg_type", pg_type_batch()?)?;
