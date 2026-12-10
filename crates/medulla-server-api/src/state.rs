@@ -64,6 +64,15 @@ pub fn federation_allow_from_env() -> Vec<String> {
         .collect()
 }
 
+/// The operator's bootstrap connector-pack importers, `MEDULLA_CONNECTOR_PACK_IMPORTERS`
+/// (`<connector>=<agent id>,*=<agent id>`), read once when a state is composed. Absent or
+/// empty names none.
+pub fn connector_pack_importers_from_env() -> Option<String> {
+    std::env::var("MEDULLA_CONNECTOR_PACK_IMPORTERS")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+}
+
 /// Whether this process is configured as a Raft cluster node (`MEDULLA_RAFT_NODE_ID` is set),
 /// read once when a state is composed.
 pub fn raft_node_configured_from_env() -> bool {
@@ -337,6 +346,10 @@ pub struct ServerState {
     /// `MEDULLA_SQLITE_TRANSFER_ROOT` read once when the state is composed; `None` disables
     /// file transfer. A test sets this field instead of the process environment.
     pub sqlite_transfer_root: Option<std::path::PathBuf>,
+    /// The bootstrap connector-pack importers, `MEDULLA_CONNECTOR_PACK_IMPORTERS` read once
+    /// when the state is composed (MEDULLA-TYPED-PACKS-R015). A test sets this field instead
+    /// of the process environment.
+    pub connector_pack_importers: Option<String>,
     /// Cap on a `GetEdges` full-graph dump (`MEDULLA_MAX_RESPONSE_EDGES`).
     pub max_response_edges: usize,
     /// Streamed content-addressed BLOB substrate (CONCEPT:MEDULLA-KG.storage.blob-namespace), feature `blob`.
@@ -691,6 +704,7 @@ impl ServerState {
             federation_allow: federation_allow_from_env(),
             raft_node_configured: raft_node_configured_from_env(),
             sqlite_transfer_root: sqlite_transfer_root_from_env(),
+            connector_pack_importers: connector_pack_importers_from_env(),
             max_response_edges: max_response_edges_from_env(),
             #[cfg(feature = "blob")]
             blob: None,

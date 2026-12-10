@@ -341,7 +341,13 @@ async fn preflight_import(
         &request.index.connector,
         medulla_persistence_records::connector_pack::undecodable::UndecodableRows::Replace,
     )?;
-    authorize_importer(&store, verified, &request.index.connector)?;
+    let bootstrap = state.read().await.connector_pack_importers.clone();
+    authorize_importer(
+        &store,
+        verified,
+        &request.index.connector,
+        bootstrap.as_deref(),
+    )?;
     if let Some(result) = replay_or_unchanged(request, &status)? {
         return Ok(Preflight::Unchanged(result));
     }
@@ -552,24 +558,27 @@ fn authorize_importer(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     verified: &VerifiedRequestContext,
     connector: &medulla_types::contract::ResourceId,
+    bootstrap: Option<&str>,
 ) -> Result<(), String> {
     // The binding names the importer's verified agent id (MEDULLA-TYPED-PACKS-R074.2); an
     // unresolved binding refuses CONNECTOR_PACK_IMPORTER_UNRESOLVED here.
     let configured = store
         .connector_pack_importer(verified.tenant(), connector)?
-        .or_else(|| bootstrap_importer(connector.as_str()));
+        .or_else(|| {
+            bootstrap.and_then(|configured| bootstrap_importer(configured, connector.as_str()))
+        });
     match configured {
         Some(importer) if importer == verified.agent_id() => Ok(()),
         _ => Err("IMPORTER_MISMATCH: connector is not bound to this agent".to_string()),
     }
 }
 
-/// The operator's bootstrap importers for connectors with no binding:
-/// `MEDULLA_CONNECTOR_PACK_IMPORTERS=<connector>=<agent id>,*=<agent id>`. Each value is a
-/// verified agent id (MEDULLA-TYPED-PACKS-R074.2), never a principal persistence id.
+/// The operator's bootstrap importer for a connector with no binding, from
+/// `MEDULLA_CONNECTOR_PACK_IMPORTERS=<connector>=<agent id>,*=<agent id>` as the state read it
+/// once (`ServerState::connector_pack_importers`). Each value is a verified agent id
+/// (MEDULLA-TYPED-PACKS-R074.2), never a principal persistence id.
 #[cfg(feature = "redb")]
-fn bootstrap_importer(connector: &str) -> Option<String> {
-    let configured = std::env::var("MEDULLA_CONNECTOR_PACK_IMPORTERS").ok()?;
+fn bootstrap_importer(configured: &str, connector: &str) -> Option<String> {
     let mut fallback = None;
     for entry in configured.split(',') {
         let (name, principal) = entry.trim().split_once('=')?;
