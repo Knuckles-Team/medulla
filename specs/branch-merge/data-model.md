@@ -16,7 +16,7 @@ This file describes the entities of the branch registry, the commit chain and th
 
 ### BranchCommit
 
-- Fields: `id`, `branch`, `parents`, `engine_version`, `manifest_digest`, `actor`, `created_at`, `generation`.
+- Fields: `id`, `branch`, `parents`, `engine_version`, `manifest_digest`, `actor`, `created_at_ms`, `generation`.
 - Relation: every commit has the prior head as parent; a merge commit has two parents. `main` and every branch are named heads over one commit DAG.
 
 ### MergeOutcome
@@ -25,7 +25,7 @@ This file describes the entities of the branch registry, the commit chain and th
 
 ### ConflictRecord
 
-- Fields: `entity`, `candidate_a`, `candidate_b`, `state` (open or resolved), `policy_digest`.
+- Fields: `entity`, `candidate_a`, `candidate_b`, `outcome` (`ConflictOutcome`: `Open { code }` or `Resolved { winner, decision_id }`), `policy_digest`.
 - Relation: each candidate carries `valid_from`, `valid_until`, `tx_from`, `tx_until`, source reliability, confidence and evidence refs. A resolved record keeps a contradiction link.
 
 ### KgTransaction, KgCommit, KgDiff
