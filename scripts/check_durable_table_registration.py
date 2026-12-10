@@ -9,8 +9,9 @@ registries then have to know about it:
 * the **owner access registry** (``owner::table_api::owner_table_access``),
   which answers each table's cutover disposition and ends in
   ``unreachable!("table outside closed owner access registry: {table}")``;
-* the **owner manifest** (``owner::contract``), whose key/value type resolvers
-  end in ``unreachable!("table outside closed owner manifest: {name}")`` and
+* the **owner manifest** (``owner::contract`` over ``medulla-storage-schema``),
+  whose key/value type resolvers end in
+  ``unreachable!("table outside closed owner manifest: {name}")`` and
   whose hash is the manifest digest a backup and a recovery census are checked
   against;
 * the **declared-table census** (``owner_table_names`` + the ledger census +
@@ -64,12 +65,17 @@ SCHEMA = "eg-durable-table-registration-gate/v1"
 
 ACCESS_REGISTRY = "crates/medulla-storage/src/owner/table_api.rs"
 ACCESS_FUNCTION = "owner_table_access"
-OWNER_MANIFEST = "crates/medulla-storage/src/owner/contract.rs"
+# The owner manifest is built in `owner::contract` from the per-table schema facts in
+# the `medulla-storage-schema` crate; both files together are its source.
+OWNER_MANIFEST = (
+    "crates/medulla-storage/src/owner/contract.rs",
+    "crates/medulla-storage-schema/src/lib.rs",
+)
 OWNER_CENSUS = "crates/medulla-storage/src/owner/registry.rs"
 OWNER_CENSUS_FUNCTION = "owner_table_names"
 RETIRED_CENSUS_FUNCTION = "retired_owner_table_names"
 LEDGER_CENSUS = "crates/medulla-storage-recovery/src/tables.rs"
-SHARD_CENSUS = "crates/medulla-storage/src/owner/graph_shard.rs"
+SHARD_CENSUS = "crates/medulla-storage-schema/src/graph_shard.rs"
 SHARD_CENSUS_CONSTANT = "GRAPH_SHARD_TABLES"
 
 _DEFINITION = re.compile(
@@ -274,7 +280,7 @@ def registries() -> tuple[dict[str, set[str]], dict[str, list[str]]]:
         access_rules.append(f"census:{SHARD_CENSUS_CONSTANT}")
     rules["owner_access_registry"] = access_rules
 
-    manifest = _rust_comments_mask(read(OWNER_MANIFEST))
+    manifest = "\n".join(_rust_comments_mask(read(path)) for path in OWNER_MANIFEST)
     manifest_rules = [
         f"prefix:{match.group('prefix')}"
         for match in re.finditer(

@@ -1,5 +1,4 @@
 use crate::kernel::{create_physical, open_physical, StorageKernel};
-use crate::owner::contract::{CAP_CAS, CAP_DELETE, CAP_INSERT, CAP_READ, CAP_UPDATE};
 use crate::owner::domain::SqlOwner;
 use crate::owner::identity::PhysicalStoreIdentity;
 use crate::owner::layout::{OwnerLayout, OWNER_LAYOUT_DOMAINS};
@@ -11,6 +10,7 @@ use crate::physical::manifest::{OwnerManifest, TableContract, TableOwnership, Ta
 use crate::physical::root::{is_retired_prototype_table, retired_prototype_table_names};
 use crate::recovery::adopt::{classify_recovery_store, RecoveryExpectation};
 use medulla_storage_recovery::tables::ledger_table_names;
+use medulla_storage_schema::{CAP_CAS, CAP_DELETE, CAP_INSERT, CAP_READ, CAP_UPDATE};
 use redb::{MultimapTableDefinition, ReadableDatabase, TableDefinition};
 
 mod graph_shard;

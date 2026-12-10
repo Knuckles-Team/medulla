@@ -389,13 +389,13 @@ const SQL_DATA_LOST: &str = "its SQL catalog and rows require an explicit offlin
 /// tables cannot silently enter this historical predecessor. The pinned
 /// predecessor digest test catches edits to any common name or order.
 const GRAPH_SHARD_TABLES_BEFORE_ENRICHMENT: &[&str] =
-    super::graph_shard::graph_shard_table_names!();
+    medulla_storage_schema::graph_shard_table_names!();
 
 /// The formerly pinned `95ef...` GraphShard layout had three enrichment
 /// tables but lacked `repository_enrichment_policy_revisions`. Keep this
 /// exact intermediate table set in lineage so an existing file is refused by
 /// name instead of being misclassified as corrupt.
-const GRAPH_SHARD_TABLES_BEFORE_POLICY_REVISIONS: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_POLICY_REVISIONS: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_supersessions",
     "repository_enrichment_parks",
@@ -405,14 +405,14 @@ const GRAPH_SHARD_TABLES_BEFORE_POLICY_REVISIONS: &[&str] = super::graph_shard::
 /// tables, before the operation audit-append idempotency index
 /// `audit_requests`. Every graph shard written before that index existed has
 /// exactly this table set.
-const GRAPH_SHARD_TABLES_BEFORE_AUDIT_REQUESTS: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_AUDIT_REQUESTS: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
     "repository_enrichment_parks",
 );
 
-const GRAPH_SHARD_TABLES_BEFORE_CURRENT_PLANS: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_CURRENT_PLANS: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -432,7 +432,7 @@ pub const GRAPH_SHARD_BEFORE_CURRENT_PLANS: LayoutPredecessor = LayoutPredecesso
 };
 
 // Frozen census of the last layout before sealed run checkpoints.
-const GRAPH_SHARD_TABLES_BEFORE_RUN_CHECKPOINTS: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_RUN_CHECKPOINTS: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -454,7 +454,7 @@ pub const GRAPH_SHARD_BEFORE_RUN_CHECKPOINTS: LayoutPredecessor = LayoutPredeces
 
 // Frozen census of the last layout before work-item effect receipts and
 // admitted requests (MEDULLA-DURABLE-KERNEL-R820.1).
-const GRAPH_SHARD_TABLES_BEFORE_EFFECT_RECEIPTS: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_EFFECT_RECEIPTS: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -478,7 +478,7 @@ pub const GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS: LayoutPredecessor = LayoutPredeces
 
 // Frozen census of the last layout before the sealed coordinator-decision
 // certificate table (MEDULLA-DECISION-ENGINE-R036.105.1).
-const GRAPH_SHARD_TABLES_BEFORE_DECISION_CERTIFICATES: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_DECISION_CERTIFICATES: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -506,7 +506,7 @@ pub const GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES: LayoutPredecessor = LayoutPr
 // (MEDULLA-PLACEMENT-R781.4): the same table names as the layout after it, with the reservation
 // table at logical schema revision 1. Only the stored row shape differs, so the offline upgrade
 // converts the rows of `resource_reservations`.
-const GRAPH_SHARD_TABLES_BEFORE_RESERVATION_TOMBSTONE_REMOVAL: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_RESERVATION_TOMBSTONE_REMOVAL: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -552,7 +552,7 @@ pub(crate) fn frozen_reservation_revision(predecessor: &LayoutPredecessor) -> u3
 
 // Frozen census of the last layout before the per-graph write ledger and creator tables
 // (MEDULLA-IDENTITY-R700.7).
-const GRAPH_SHARD_TABLES_BEFORE_WRITE_LEDGER: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_WRITE_LEDGER: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -584,7 +584,7 @@ pub const GRAPH_SHARD_BEFORE_WRITE_LEDGER: LayoutPredecessor = LayoutPredecessor
 
 // Frozen census of the last layout before the WorkItem transition ledger
 // (MEDULLA-DURABLE-KERNEL-R028.2.1).
-const GRAPH_SHARD_TABLES_BEFORE_WORK_ITEM_TRANSITIONS: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_WORK_ITEM_TRANSITIONS: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -616,7 +616,7 @@ pub const GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS: LayoutPredecessor = LayoutPr
 
 // Frozen census of the last layout before the tenant observer event log
 // (MEDULLA-IDENTITY-R023.16).
-const GRAPH_SHARD_TABLES_BEFORE_OBSERVER_EVENTS: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_OBSERVER_EVENTS: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",

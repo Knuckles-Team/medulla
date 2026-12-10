@@ -12397,6 +12397,7 @@ dependencies = [
  "medulla-mutation-types",
  "medulla-protocol-types",
  "medulla-storage-recovery",
+ "medulla-storage-schema",
  "medulla-types",
  "medulla-workspace-hack",
  "object_store 0.14.2",
@@ -12439,6 +12440,13 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tokio",
+]
+
+[[package]]
+name = "medulla-storage-schema"
+version = "0.1.0"
+dependencies = [
+ "medulla-workspace-hack",
 ]
 
 [[package]]

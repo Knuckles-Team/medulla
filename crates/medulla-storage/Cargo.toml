@@ -29,6 +29,7 @@ object_store = { workspace = true, optional = true }
 serde_json = { workspace = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-storage-recovery = { path = "../medulla-storage-recovery" }
+medulla-storage-schema = { path = "../medulla-storage-schema" }
 
 [features]
 # Archive segments over the S3-compatible object_store trait of

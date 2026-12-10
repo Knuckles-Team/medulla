@@ -948,7 +948,7 @@ pub fn owner_table_names(layout: OwnerLayout) -> &'static [&'static str] {
         OwnerLayout::TenantCatalog => &["tenant_catalog"],
         OwnerLayout::NodeInfo => &["node_info", "node_info_meta"],
         OwnerLayout::ClusterHierarchy => &["cluster_hierarchy"],
-        OwnerLayout::GraphShard => crate::owner::graph_shard::GRAPH_SHARD_TABLES,
+        OwnerLayout::GraphShard => medulla_storage_schema::graph_shard::GRAPH_SHARD_TABLES,
         OwnerLayout::AgentLibrary => &[
             "agent_library",
             "agent_library_heads",

@@ -3192,3 +3192,36 @@ def test_medulla_table_store_second_split_is_within_budget() -> None:
     )
     assert "pub enum TxnOp" not in store
     assert "pub enum TxnOp" in (catalog / "src" / "txn.rs").read_text()
+
+
+def test_medulla_storage_schema_split_is_below_the_origin() -> None:
+    """The medulla-storage split: the pure per-table schema facts (key and value
+    type ids, logical codecs, capability masks) and the graph-shard table census
+    moved below the origin into medulla-storage-schema. The child names no
+    storage crate, the origin depends on it, and the facts exist once."""
+    child = REPO / "crates" / "medulla-storage-schema"
+    origin = REPO / "crates" / "medulla-storage"
+    lines = _rust_lines("medulla-storage-schema")
+    assert 0 < lines <= 14_500, f"medulla-storage-schema holds {lines} lines"
+    manifest = tomllib.loads((child / "Cargo.toml").read_text())
+    assert not any(
+        name.startswith("medulla-storage") for name in manifest["dependencies"]
+    )
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-storage-schema" in origin_manifest["dependencies"]
+    origin_sources = "\n".join(
+        path.read_text() for path in (origin / "src").rglob("*.rs")
+    )
+    for moved in (
+        "fn key_type_id(",
+        "fn value_type_id(",
+        "fn logical_codec_id(",
+        "fn table_capabilities(",
+        "macro_rules! graph_shard_table_names",
+        "const GRAPH_SHARD_TABLES:",
+        "const CAP_READ",
+    ):
+        assert moved not in origin_sources, moved
+    workspace = (REPO / "Cargo.toml").read_text()
+    assert '"crates/medulla-storage-schema"' in workspace
+    assert '"medulla-storage-schema",' in (REPO / "pyproject.toml").read_text()
