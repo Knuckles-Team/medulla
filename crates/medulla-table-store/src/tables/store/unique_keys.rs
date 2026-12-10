@@ -86,9 +86,7 @@ pub(super) fn maintain_row_in(
 /// Drop the directory of `table`: its rows were removed or moved wholesale.
 pub(super) fn forget_table_in(wtx: &SqlWrite<'_>, table: &str) -> Result<(), String> {
     let mut entries = wtx.open_table(SECONDARY_INDEX_ENTRIES)?;
-    entries
-        .remove(built_key(table).as_str())
-        .map_err(map_err)?;
+    entries.remove(built_key(table).as_str()).map_err(map_err)?;
     clear_entries(&mut entries, table)
 }
 
@@ -101,7 +99,10 @@ fn clear_entries(
     let keys: Vec<String> = entries
         .range(low.as_str()..high.as_str())
         .map_err(map_err)?
-        .map(|item| item.map(|(key, _)| key.value().to_string()).map_err(map_err))
+        .map(|item| {
+            item.map(|(key, _)| key.value().to_string())
+                .map_err(map_err)
+        })
         .collect::<Result<_, _>>()?;
     for key in keys {
         entries.remove(key.as_str()).map_err(map_err)?;

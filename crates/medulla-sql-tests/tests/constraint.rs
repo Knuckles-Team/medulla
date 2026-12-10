@@ -345,7 +345,10 @@ fn ephemeral_store_without_an_installed_bound_commits_a_deferred_foreign_key() {
     let _ = std::fs::remove_file(&path);
 }
 
-fn key_eq(col: &str, value: serde_json::Value) -> medulla_result_types::row_predicate::RowPredicate {
+fn key_eq(
+    col: &str,
+    value: serde_json::Value,
+) -> medulla_result_types::row_predicate::RowPredicate {
     medulla_result_types::row_predicate::RowPredicate::Cmp {
         col: col.to_string(),
         op: medulla_result_types::row_predicate::CmpOp::Eq,
@@ -373,8 +376,7 @@ fn key_checks_hold_past_the_scan_bound() {
     let cols = vec!["id".to_string()];
     let first: Vec<Vec<serde_json::Value>> = (0..50_000).map(|id| vec![json!(id)]).collect();
     store.insert_rows("big", &cols, &first).unwrap();
-    let second: Vec<Vec<serde_json::Value>> =
-        (50_000..100_001).map(|id| vec![json!(id)]).collect();
+    let second: Vec<Vec<serde_json::Value>> = (50_000..100_001).map(|id| vec![json!(id)]).collect();
     store.insert_rows("big", &cols, &second).unwrap();
     store
         .insert_rows("big", &cols, &[vec![json!(100_001)]])
