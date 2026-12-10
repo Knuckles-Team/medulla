@@ -4936,6 +4936,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "medulla-ann-codes-tests"
+version = "0.1.0"
+dependencies = [
+ "medulla-ann",
+ "medulla-ann-codes",
+ "medulla-catalog-source-types",
+ "medulla-index-types",
+ "medulla-mutation-types",
+ "medulla-protocol-types",
+ "medulla-semantic-index",
+ "medulla-storage",
+ "medulla-storage-recovery",
+ "medulla-transaction",
+ "medulla-types",
+ "medulla-types-contract",
+ "medulla-workspace-hack",
+ "redb",
+]
+
+[[package]]
 name = "medulla-asr-whisper"
 version = "0.1.0"
 dependencies = [
@@ -5732,6 +5752,7 @@ dependencies = [
  "medulla-alignment",
  "medulla-ann",
  "medulla-ann-codes",
+ "medulla-ann-codes-tests",
  "medulla-asr-whisper",
  "medulla-audio",
  "medulla-capabilities",

@@ -37,11 +37,27 @@ use sha2::{Digest, Sha256};
 /// has all four. Flattened, it put three bare `&str` adjacent in an
 /// argument list of up to twelve, where transposing two of them still compiles
 /// and the ledger silently records the wrong subject.
+#[cfg(not(any(test, feature = "test-support")))]
 pub(crate) struct MetadataMutation<'a> {
     pub(crate) batch_id: &'a str,
     pub(crate) event_type: &'a str,
     pub(crate) subject: &'a str,
     pub(crate) mutation_digest: SemanticDigest,
+}
+
+/// The same four fields, declared again as `pub` only under `cfg(test)` or the
+/// `test-support` feature so the white-box tests can build one through
+/// `super::test_access`.
+#[cfg(any(test, feature = "test-support"))]
+pub struct MetadataMutation<'a> {
+    /// The ledger batch the mutation writes.
+    pub batch_id: &'a str,
+    /// The event type the ledger row records.
+    pub event_type: &'a str,
+    /// What the mutation was written for.
+    pub subject: &'a str,
+    /// The content the recorded operation is addressed by.
+    pub mutation_digest: SemanticDigest,
 }
 
 impl SemanticCodeStore {

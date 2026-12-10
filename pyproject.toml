@@ -379,6 +379,7 @@ units = [
 name = "storage"
 units = [
   "medulla-ann-codes",
+  "medulla-ann-codes-tests",
   "medulla-direct-state",
   "medulla-durable",
   "medulla-kvcache",

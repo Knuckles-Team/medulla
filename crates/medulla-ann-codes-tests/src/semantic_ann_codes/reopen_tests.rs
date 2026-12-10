@@ -12,6 +12,7 @@ use medulla_transaction::{OutboxClaimBudget, OutboxView, OutboxViewAnswer};
 use medulla_types_contract::contract::Nonce;
 
 use super::tests::{open_store, pending_binding, source_commit_intent, tmp_dir};
+use super::SemanticCodeStoreTestAccess;
 use super::{stage_consumer, SemanticCodeStore};
 
 const WORKER: &str = "operator-reopen";

@@ -14,8 +14,9 @@ use medulla_index_types::{
 use medulla_storage::{SEMANTIC_BINDINGS, SEMANTIC_HEADS, SEMANTIC_POINTERS, SEMANTIC_TOMBSTONES};
 use medulla_types_contract::contract::Nonce;
 
-use super::batch::MetadataMutation;
 use super::tests::{binding_for_generation, open_store, tmp_dir, BINDING, TENANT};
+use super::MetadataMutation;
+use super::SemanticCodeStoreTestAccess;
 use super::{SemanticCodeError, SemanticCodeStore, SemanticMutationReceipt};
 
 const REVISION: &str =
@@ -62,9 +63,9 @@ fn seed_live_binding(codes: &SemanticCodeStore) -> SemanticBinding {
     let live_bytes = live.to_canonical_cbor().unwrap();
     let pointer_bytes = pointer.to_canonical_cbor().unwrap();
     codes
-        .door
+        .door()
         .commit_metadata_fenced(
-            |version| codes.metadata_batch(codes.door.owner(), version, mutation, Vec::new(), 1),
+            |version| codes.metadata_batch(codes.door().owner(), version, mutation, Vec::new(), 1),
             digest,
             1,
             None,
@@ -115,7 +116,7 @@ fn durable_state(codes: &SemanticCodeStore) -> SemanticBindingState {
 }
 
 fn tombstone_of(codes: &SemanticCodeStore, generation: u64) -> Option<SemanticTombstone> {
-    let read = codes.door.serving_read().unwrap();
+    let read = codes.door().serving_read().unwrap();
     let tombstones = read.open_owner_table(SEMANTIC_TOMBSTONES).unwrap();
     let raw = tombstones.get((TENANT, BINDING, generation)).unwrap()?;
     Some(SemanticTombstone::from_canonical_cbor(raw.value()).unwrap())

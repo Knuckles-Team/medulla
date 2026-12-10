@@ -3037,3 +3037,45 @@ def test_graph_core_tests_split_is_within_budget() -> None:
     assert "mod tests {" not in (origin / "src" / "index.rs").read_text()
     assert not (origin / "src" / "test_threads.rs").exists()
     assert (new / "src" / "test_threads.rs").exists()
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_medulla_ann_codes_tests_split_is_within_budget() -> None:
+    """The white-box tests of medulla-ann-codes' semantic_ann_codes module moved into
+    the test crate medulla-ann-codes-tests (no re-exports). The test crate is within
+    the 14,500-line cap and depends on the origin only through its test-support
+    feature; the origin never names the test crate, and its crate-private seam is
+    declared only behind cfg(any(test, feature = "test-support"))."""
+    new = REPO / "crates" / "medulla-ann-codes-tests"
+    origin = REPO / "crates" / "medulla-ann-codes"
+    new_lines = _rust_lines("medulla-ann-codes-tests")
+    assert 0 < new_lines <= 14_500, f"medulla-ann-codes-tests holds {new_lines} lines"
+    manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    assert manifest["package"]["publish"] is False
+    assert "test-support" in manifest["dependencies"]["medulla-ann-codes"]["features"]
+    assert "medulla-ann-codes/ann-redb" in manifest["features"]["ann-redb"]
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-ann-codes-tests" not in origin_manifest["dependencies"]
+    assert "medulla-ann-codes-tests" not in origin_manifest.get("dev-dependencies", {})
+    assert origin_manifest["features"]["test-support"] == []
+    moved = [
+        "binding_lifecycle_tests.rs",
+        "lifecycle_refusal_tests.rs",
+        "promotion_tests.rs",
+        "reopen_tests.rs",
+        "revision_codec_tests.rs",
+        "s6_finalization_tests.rs",
+        "stage_pipeline_tests.rs",
+        "stage_refusal_tests.rs",
+        "tests.rs",
+        "write_door_tests.rs",
+    ]
+    for name in moved:
+        assert not (origin / "src" / "semantic_ann_codes" / name).exists(), name
+        assert (new / "src" / "semantic_ann_codes" / name).exists(), name
+    module = (origin / "src" / "semantic_ann_codes.rs").read_text()
+    assert '#[cfg(any(test, feature = "test-support"))]\npub mod test_access;' in module
+    workspace = (REPO / "Cargo.toml").read_text()
+    layers = (REPO / "pyproject.toml").read_text()
+    assert '"crates/medulla-ann-codes-tests"' in workspace
+    assert '"medulla-ann-codes-tests",' in layers

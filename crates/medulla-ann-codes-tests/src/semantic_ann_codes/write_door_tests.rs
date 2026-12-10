@@ -1,15 +1,15 @@
 //! F4 — the serving-scope write door is the only write door, as a falsifiable
 //! property rather than a doc comment.
 //!
-//! The parent module records a deliberate non-goal: there is no per-generation
-//! write scope. One scope is authenticated and bound at legacy `open` (or
+//! `medulla_ann_codes::semantic_ann_codes` records a deliberate non-goal: there
+//! is no per-generation write scope. One scope is authenticated and bound at legacy `open` (or
 //! resolved read-only at tenant `open_tenant`), every read is a `ScopedRead`
 //! on it, and every durable owner-row write is admitted against it
 //! through `commit_metadata_fenced`. `medulla-transaction`'s confinement tests prove
 //! that a handle cannot reach ANOTHER TENANT's scope; nothing proved that this
 //! store never holds a second scope of its own. These tests do, in two layers.
 //!
-//! **Structural.** A scan of this module's own non-test source — comments and
+//! **Structural.** A scan of that module's production source — comments and
 //! literals masked, function bodies brace-matched — asserts that every use of
 //! the kernels' write and scope vocabulary sits in exactly the door function
 //! [`WRITE_DOOR`] names for it; that only the legacy opener can mint a
@@ -37,9 +37,10 @@ use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_storage::{OwnerLayout, PhysicalStoreIdentity, ScopeGrantVerifier};
 use medulla_types_contract::contract::Nonce;
 
-use super::batch::MetadataMutation;
-use super::door::{scope_identity, serving_identity};
 use super::tests::{binding_for_generation, open_store, pending_binding, tmp_dir, BINDING, TENANT};
+use super::MetadataMutation;
+use super::SemanticCodeStoreTestAccess;
+use super::{scope_identity, serving_identity};
 use super::{SemanticCodeError, SemanticCodeStore, SemanticMutationReceipt};
 use crate::test_scope_grant::TestScopeVerifier;
 use crate::test_scope_grant::TEST_PRINCIPAL;
@@ -479,12 +480,34 @@ fn is_vocabulary_use(masked: &[u8], at: usize, word: &str) -> bool {
     path_or_method && followed_by_call(masked, at + word.len())
 }
 
-/// Every non-test source file of this module, as `(file name, source)`.
+/// The gate on every seam the white-box tests reach: compiled under `cfg(test)`
+/// or the `test-support` feature, and so out of every production build.
+const TEST_GATE: &str = "#[cfg(any(test, feature = \"test-support\"))]";
+
+/// The one module that exists only behind [`TEST_GATE`]: the test-access seam.
+const TEST_ACCESS_FILE: &str = "test_access.rs";
+
+/// The `src` directory of `medulla-ann-codes`, the crate whose module this scans.
+fn origin_src() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("medulla-ann-codes-tests lives under crates/")
+        .join("medulla-ann-codes")
+        .join("src")
+}
+
+/// Every production source file of this module, as `(file name, source)`.
+/// The test-access seam is not production code: it is declared only behind
+/// [`TEST_GATE`], which `the_test_access_seam_is_compiled_only_for_tests` proves.
 fn module_files() -> Vec<(String, String)> {
-    let compute = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let compute = origin_src();
     let mut paths = vec![compute.join("semantic_ann_codes.rs")];
     rust_files(&compute.join("semantic_ann_codes"), &mut paths);
-    paths.retain(|path| path.is_file() && !path.to_string_lossy().ends_with("tests.rs"));
+    paths.retain(|path| {
+        path.is_file()
+            && !path.to_string_lossy().ends_with("tests.rs")
+            && !path.ends_with(TEST_ACCESS_FILE)
+    });
     assert!(
         paths.len() >= 2,
         "the write-door scan found only {paths:?} -- it is not looking at the module"
@@ -521,16 +544,17 @@ fn braced_body<'a>(masked: &'a str, head: &str) -> &'a str {
 
 /// The chokepoint is a visibility boundary, not a convention: the kernels are
 /// private fields of `SharedSemanticOwner`, reached only through `ServingDoor`;
-/// the two test-seeding accessors exist only
-/// under `cfg(test)`, and no other file of this module names a kernel type.
+/// the two test-seeding accessors exist only behind [`TEST_GATE`], and no other
+/// production file of this module names a kernel type.
 #[test]
 fn only_the_door_module_can_reach_a_kernel() {
     let files = module_files();
-    let door = files
+    let door_source = files
         .iter()
         .find(|(name, _)| name == "door.rs")
-        .map(|(_, source)| String::from_utf8_lossy(&mask(source)).into_owned())
+        .map(|(_, source)| source.clone())
         .expect("door.rs is part of the module");
+    let door = String::from_utf8_lossy(&mask(&door_source)).into_owned();
     let fields = braced_body(&door, "pub(super) struct ServingDoor");
     for field in ["shared:", "serving:"] {
         assert!(
@@ -554,12 +578,12 @@ fn only_the_door_module_can_reach_a_kernel() {
         "a shared semantic kernel field is visible outside door.rs: {shared_fields}"
     );
     for accessor in ["fn storage_kernel", "fn mutation_kernel"] {
-        let at = door
+        let at = door_source
             .find(accessor)
             .unwrap_or_else(|| panic!("`{accessor}` is not in door.rs"));
-        let head_start = door[..at].rfind('}').unwrap_or(0);
+        let head_start = door_source[..at].rfind('}').unwrap_or(0);
         assert!(
-            door[head_start..at].contains("#[cfg(test)]"),
+            door_source[head_start..at].contains(TEST_GATE),
             "`{accessor}` hands out a kernel outside test builds"
         );
     }
@@ -575,6 +599,37 @@ fn only_the_door_module_can_reach_a_kernel() {
             "{name} names {kernels:?}: only door.rs may hold a kernel"
         );
     }
+}
+
+/// The production scan leaves out exactly one file, the test-access seam, so
+/// that exclusion must itself be proven: the module declaration of the seam
+/// sits behind [`TEST_GATE`], so no production build compiles it.
+#[test]
+fn the_test_access_seam_is_compiled_only_for_tests() {
+    let root = origin_src().join("semantic_ann_codes.rs");
+    let source = std::fs::read_to_string(&root)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", root.display()));
+    let declaration = "pub mod test_access;";
+    let at = source
+        .find(declaration)
+        .expect("semantic_ann_codes.rs declares the test-access seam");
+    assert_eq!(
+        source.matches(declaration).count(),
+        1,
+        "the test-access seam is declared more than once"
+    );
+    let gate = source[..at].trim_end();
+    assert!(
+        gate.ends_with(TEST_GATE),
+        "the test-access seam is declared outside {TEST_GATE}: {gate:?}"
+    );
+    assert!(
+        origin_src()
+            .join("semantic_ann_codes")
+            .join(TEST_ACCESS_FILE)
+            .is_file(),
+        "the excluded seam file is not where the scan expects it"
+    );
 }
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -731,7 +786,7 @@ impl ScopeGrantVerifier for RecordingVerifier {
     }
 }
 
-/// The retired per-generation scope, in the shape the parent module records.
+/// The retired per-generation scope, in the shape `semantic_ann_codes` records.
 fn retired_generation_scope(generation: u64) -> MutationScopeIdentity {
     scope_identity(
         TENANT,
@@ -747,7 +802,7 @@ fn nonce(seed: u8) -> Nonce {
 
 fn scope_is_bound(codes: &SemanticCodeStore, identity: &MutationScopeIdentity) -> bool {
     codes
-        .door
+        .door()
         .storage_kernel()
         .scope_binding_exists(identity)
         .expect("scope binding lookup")
@@ -803,7 +858,7 @@ fn one_store_authenticates_only_its_serving_scope_across_a_lifecycle() {
         "a store authenticates exactly one scope, its serving scope, once at open; \
          a second grant is a second ledger scope"
     );
-    let read = codes.door.serving_read().expect("serving read");
+    let read = codes.door().serving_read().expect("serving read");
     for receipt in &receipts {
         let record = medulla_transaction::read_ledger(&read, &receipt.batch_id)
             .expect("ledger read")
@@ -840,10 +895,10 @@ fn commit_probe(
         subject: "write-door-probe",
         mutation_digest: digest,
     };
-    codes.door.commit_metadata_fenced(
+    codes.door().commit_metadata_fenced(
         |version| {
             let mut batch =
-                codes.metadata_batch(codes.door.owner(), version, mutation, Vec::new(), 1)?;
+                codes.metadata_batch(codes.door().owner(), version, mutation, Vec::new(), 1)?;
             if let Some(identity) = identity {
                 batch.identity = identity;
             }
@@ -879,7 +934,7 @@ fn assert_refused_without_effect(
         !scope_is_bound(codes, &identity),
         "{label}: a refused write bound its scope"
     );
-    let read = codes.door.serving_read().expect("serving read");
+    let read = codes.door().serving_read().expect("serving read");
     let row = medulla_transaction::read_ledger(&read, batch_id).expect("ledger read");
     assert!(row.is_none(), "{label}: a refused write left a ledger row");
 }

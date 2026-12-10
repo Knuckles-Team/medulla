@@ -53,6 +53,7 @@ pub enum SemanticSourceReconciliationPhase {
 /// The source revision and complete snapshot receipt are persisted alongside
 /// the cursors, so a crash resumes from the exact authority/epoch proof rather
 /// than trusting a caller's in-memory page position.
+#[cfg(not(any(test, feature = "test-support")))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SemanticSourceReconciliationCheckpoint {
     pub(crate) source_wakeup_digest: SemanticDigest,
@@ -64,6 +65,32 @@ pub(crate) struct SemanticSourceReconciliationCheckpoint {
     pub(crate) source_bytes_seen: u64,
     pub(crate) pages_seen: u64,
     pub(crate) complete_snapshot_receipt_digest: Option<SemanticDigest>,
+}
+
+/// The same continuation, declared again as `pub` only under `cfg(test)` or the
+/// `test-support` feature so the white-box tests can build one through
+/// `super::test_access`.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SemanticSourceReconciliationCheckpoint {
+    /// The source wakeup the reconciliation answers.
+    pub source_wakeup_digest: SemanticDigest,
+    /// The source revision being reconciled.
+    pub source_revision: String,
+    /// The durable phase of the reconciliation.
+    pub phase: SemanticSourceReconciliationPhase,
+    /// The next source page position while scanning.
+    pub source_cursor: Option<Vec<u8>>,
+    /// The next prior-identity page position while finalizing tombstones.
+    pub prior_cursor: Option<String>,
+    /// Source rows admitted so far.
+    pub rows_seen: u64,
+    /// Source bytes admitted so far.
+    pub source_bytes_seen: u64,
+    /// Source pages admitted so far.
+    pub pages_seen: u64,
+    /// The receipt proving the complete source snapshot was admitted.
+    pub complete_snapshot_receipt_digest: Option<SemanticDigest>,
 }
 
 impl SemanticCodeStore {

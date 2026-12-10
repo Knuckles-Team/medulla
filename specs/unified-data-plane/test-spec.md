@@ -77,7 +77,7 @@ Authenticated Iceberg catalog (R039): a valid token lists and loads its own tabl
 - `MEDULLA-UNIFIED-DATA-PLANE-R040.3`: `crates/medulla-ann/src/version.rs::tests::tag_requires_passing_verdict`.
 - `MEDULLA-UNIFIED-DATA-PLANE-R040.4`: `crates/medulla-ann/src/version.rs::tests::blocked_promotion_tags_nothing`.
 - `MEDULLA-UNIFIED-DATA-PLANE-R040.5`: `crates/medulla-catalog-source-types/src/embedding_promotion.rs::tests::verdict_is_stored_with_modality_entries`.
-- `MEDULLA-UNIFIED-DATA-PLANE-R040.6`: `crates/medulla-ann-codes/src/semantic_ann_codes/promotion_tests.rs::regressed_image_blocks_promotion_and_keeps_prior_live`, `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_retrieve_promotion_ops_tests.rs::model_config_and_probe_measurement_are_served`.
+- `MEDULLA-UNIFIED-DATA-PLANE-R040.6`: `crates/medulla-ann-codes-tests/src/semantic_ann_codes/promotion_tests.rs::regressed_image_blocks_promotion_and_keeps_prior_live`, `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_retrieve_promotion_ops_tests.rs::model_config_and_probe_measurement_are_served`.
 
 ## Planned acceptance: graph-backed projections
 
@@ -315,7 +315,7 @@ These entries name tests that do not exist yet. Each is the exact post-split pat
 - **MEDULLA-UNIFIED-DATA-PLANE-R040.4:** `crates/medulla-ann/src/version.rs::tests::blocked_promotion_tags_nothing` (planned). Proves the row: Refusal: a blocked promotion leaves the prior version active.
 - **MEDULLA-UNIFIED-DATA-PLANE-R040.5:** `crates/medulla-catalog-source-types/src/embedding_promotion.rs::tests::verdict_is_stored_with_modality_entries` (planned). Proves the row: Evidence: each `PromotionVerdict` is a graph node linked to the model and version.
 - **MEDULLA-UNIFIED-DATA-PLANE-R040.5:** `tests/embedding/test_promotion_gate_served.py::test_verdict_readable_by_query` (planned). Proves the row: Evidence: each `PromotionVerdict` is a graph node linked to the model and version.
-- **MEDULLA-UNIFIED-DATA-PLANE-R040.6:** `crates/medulla-ann-codes/src/semantic_ann_codes/promotion_tests.rs::regressed_image_blocks_promotion_and_keeps_prior_live` and `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_retrieve_promotion_ops_tests.rs::model_config_and_probe_measurement_are_served`. Proves the row: a regressed image check blocks the promotion, and the model config and probe measurement are served.
+- **MEDULLA-UNIFIED-DATA-PLANE-R040.6:** `crates/medulla-ann-codes-tests/src/semantic_ann_codes/promotion_tests.rs::regressed_image_blocks_promotion_and_keeps_prior_live` and `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_retrieve_promotion_ops_tests.rs::model_config_and_probe_measurement_are_served`. Proves the row: a regressed image check blocks the promotion, and the model config and probe measurement are served.
 - **MEDULLA-UNIFIED-DATA-PLANE-R026.4:** `tests/projection_read_served.rs::projected_table_read_binds_revisions_and_refuses_writes` (planned). Proves the row: Graph-backed relational projections, read-only (rollup).
 - **MEDULLA-UNIFIED-DATA-PLANE-R026.4.1:** `tests/projection_read_served.rs::projected_read_binds_revisions` (planned). Proves the row: Projection read binds mapping and graph revisions.
 - **MEDULLA-UNIFIED-DATA-PLANE-R026.4.2:** `tests/projection_read_served.rs::projected_writes_refuse_for_both_principals` (planned). Proves the row: Projected tables refuse every SQL write.

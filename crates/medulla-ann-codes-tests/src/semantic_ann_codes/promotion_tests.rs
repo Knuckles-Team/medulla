@@ -1,10 +1,20 @@
 //! The S6 promotion gate on a real semantic code store
-//! (MEDULLA-UNIFIED-DATA-PLANE-R040.3-.5). Kept in its own `*_tests.rs` file so
+//! (MEDULLA-UNIFIED-DATA-PLANE-R040.3-.5). It lives in this test crate, so
 //! the write-door scan reads only production code.
 
-use super::*;
+use std::collections::BTreeMap;
+
+use super::{
+    semantic_digest, MetadataMutation, SemanticCodeError, SemanticCodeStoreTestAccess,
+    SemanticMutationReceipt, PROMOTION_BLOCKED,
+};
 use crate::semantic_ann_codes::tests::{seeded_s6_publication, S6Fixture};
+use medulla_ann::{recall_at_k, EmbeddingVersion};
 use medulla_catalog_source_types::embedding_promotion::ProbeSet;
+use medulla_catalog_source_types::embedding_promotion::{
+    encode_promotion_record, PromotionModality, PromotionProbePoint, PromotionVerdict,
+    SemanticModelConfig, DEFAULT_PROMOTION_TOLERANCE,
+};
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_transaction::OutboxClaimBudget;
 
@@ -23,7 +33,7 @@ fn claim(fixture: &S6Fixture) -> MutationOutboxLease {
 fn finalize(
     fixture: &S6Fixture,
     lease: &MutationOutboxLease,
-) -> Result<super::super::SemanticMutationReceipt, SemanticCodeError> {
+) -> Result<SemanticMutationReceipt, SemanticCodeError> {
     fixture.codes.finalize_generation(
         lease,
         &fixture.s6_transition,
@@ -68,7 +78,7 @@ fn seed_live_version_one(fixture: &S6Fixture) {
         .unwrap();
     assert_eq!(baseline.recall, 1.0);
     let prior = PromotionVerdict {
-        binding_id: codes.binding.clone(),
+        binding_id: codes.binding_id().to_string(),
         generation: 1,
         model: fixture.generation_two.model_id.clone(),
         model_version: 1,
@@ -114,7 +124,7 @@ fn activation_runs_gate() {
         )
         .unwrap();
     assert_eq!(receipt.recall, recall_at_k(&[1, 7], &[1, 2], 2));
-    let read = codes.door.serving_read().unwrap();
+    let read = codes.door().serving_read().unwrap();
     let check = codes
         .read_check_in(
             &read,

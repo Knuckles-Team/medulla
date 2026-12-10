@@ -1,0 +1,34 @@
+[package]
+name = "medulla-ann-codes-tests"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: White-box tests of the durable semantic ANN code tier: the write-door census, the stage pipeline, refusals, S6 finalization and the promotion gate."
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_ann_codes_tests"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-ann-codes = { path = "../medulla-ann-codes", features = ["test-support"] }
+medulla-ann = { path = "../medulla-ann" }
+medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
+medulla-index-types = { path = "../medulla-index-types" }
+medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-semantic-index = { path = "../medulla-semantic-index" }
+medulla-storage = { path = "../medulla-storage", optional = true }
+medulla-storage-recovery = { path = "../medulla-storage-recovery", optional = true }
+medulla-transaction = { path = "../medulla-transaction", optional = true }
+medulla-types-contract = { path = "../medulla-types-contract" }
+redb = { workspace = true, optional = true }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+ann-redb = ["medulla-ann-codes/ann-redb", "medulla-semantic-index/ann", "dep:redb", "dep:medulla-storage", "dep:medulla-storage-recovery", "dep:medulla-transaction"]
+
+[dev-dependencies]
+medulla-types = { path = "../medulla-types", features = ["test-support"] }
+medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }

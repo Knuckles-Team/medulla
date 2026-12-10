@@ -1961,7 +1961,7 @@ components:
       owned_errors: 65
       measured_at_head: "3243c3e222b133396010cb573b803d9298a717aa"
       top_files:
-        - "crates/medulla-ann-codes/src/semantic_ann_codes/tests.rs (36)"
+        - "crates/medulla-ann-codes-tests/src/semantic_ann_codes/tests.rs (36)"
         - "crates/medulla-isolation/src/rbac_persist.rs (7)"
         - "crates/medulla-ann-codes/src/semantic_index_service.rs (4)"
         - "crates/medulla-graph-core/src/path_persist.rs (4)"

@@ -2,7 +2,9 @@
 //!
 //! RF-RULING-004 puts the scope-grant proof authority in the composition root:
 //! only it may decide that a principal is entitled to serve a given scope. The
-//! crate's own tests have no such root, so they use the verifier here.
+//! crate's tests, and the tests of the crates above it, have no such root, so they
+//! use the verifier here. It is compiled only under `cfg(test)` or the
+//! `test-support` feature.
 //!
 //! It is not a permissive stub. It is constructed for ONE `OwnerLayout` and
 //! checks that layout, the principal and the proof bytes, so a store opened for
@@ -10,12 +12,17 @@
 
 use medulla_storage::{OwnerLayout, PhysicalStoreIdentity, ScopeGrantVerifier};
 
-pub(crate) const TEST_PRINCIPAL: &str =
+/// The one principal the test verifier accepts.
+pub const TEST_PRINCIPAL: &str =
     "principal:sha256:d70d97fc35a6e2dfbef26a2bca76a96c6dd2c4142ae2a14850deaf61b478bba0";
-pub(crate) const TEST_PROOF: &[u8] = b"medulla-core-test-scope-grant";
+/// The one proof the test verifier accepts.
+pub const TEST_PROOF: &[u8] = b"medulla-core-test-scope-grant";
 
-pub(crate) struct TestScopeVerifier {
-    pub(crate) layout: OwnerLayout,
+/// A scope-grant verifier that accepts only [`TEST_PRINCIPAL`] with [`TEST_PROOF`]
+/// on the native tenant, for the one owner layout it was built for.
+pub struct TestScopeVerifier {
+    /// The owner layout this verifier authorizes; every other layout is refused.
+    pub layout: OwnerLayout,
 }
 
 impl ScopeGrantVerifier for TestScopeVerifier {

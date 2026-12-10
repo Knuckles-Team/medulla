@@ -343,9 +343,10 @@ impl SemanticCodeStore {
     /// Test-only readback for restart proofs.  The production replay route
     /// above returns the retained transition and durable receipt; tests that
     /// verify the retained authorization time use this narrow artifact accessor instead of
-    /// reaching into the semantic owner's tables or kernel fields.
-    #[cfg(test)]
-    pub(crate) fn recorded_sql_source_artifact(
+    /// reaching into the semantic owner's tables or kernel fields. Compiled only
+    /// under `cfg(test)` or the `test-support` feature.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn recorded_sql_source_artifact(
         &self,
         intent_digest: SemanticDigest,
     ) -> Result<Option<SemanticStageArtifact>, SemanticCodeError> {

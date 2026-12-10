@@ -10,17 +10,17 @@ use medulla_index_types::semantic_index::SemanticDigest;
 use medulla_index_types::semantic_index::SemanticSourceRevision;
 use std::cmp::Ordering;
 
-use super::reconciliation::{
+use super::ensure_newer_source_revision;
+use super::SemanticCodeError;
+use super::{
     compare_source_revision, validate_sql_source_revision, SemanticSourceReconciliationCheckpoint,
     SemanticSourceReconciliationPhase, SEMANTIC_RECONCILIATION_CHECKPOINT_MAGIC,
     SEMANTIC_RECONCILIATION_MAX_CURSOR_BYTES,
 };
-use super::reconciliation_codec::{
+use super::{
     decode_reconciliation_checkpoint, encode_reconciliation_checkpoint,
     validate_reconciliation_checkpoint,
 };
-use super::refresh::ensure_newer_source_revision;
-use super::SemanticCodeError;
 
 fn digest(byte: u8) -> SemanticDigest {
     SemanticDigest::from_bytes([byte; 32])

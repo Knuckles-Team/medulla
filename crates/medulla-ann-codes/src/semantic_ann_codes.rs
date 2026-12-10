@@ -60,6 +60,13 @@
 //! `completion`, `activation`, `reconciliation`, `tombstone`) reach durable
 //! state only through that door, and the in-write helpers (`persist`,
 //! `predecessor`, `checkpoint`) only ever receive a write the door opened.
+//!
+//! **Tests.** The white-box tests of this module live in the
+//! `medulla-ann-codes-tests` crate. They reach the crate-private surface only
+//! through `test_access`, which exists only under `cfg(test)` or the
+//! `test-support` feature. Without that feature, which no production build
+//! enables, `ServingDoor`, its kernels and the in-write helpers keep exactly the
+//! visibility described above, so the chokepoint stays enforced by visibility.
 
 use door::ServingDoor;
 use medulla_index_types::{semantic_index::SemanticDigest, semantic_index::SemanticIndexError};
@@ -93,24 +100,8 @@ mod stage;
 mod tombstone;
 mod topics;
 
-#[cfg(test)]
-mod binding_lifecycle_tests;
-#[cfg(test)]
-mod lifecycle_refusal_tests;
-#[cfg(test)]
-mod reopen_tests;
-#[cfg(test)]
-mod revision_codec_tests;
-#[cfg(test)]
-mod s6_finalization_tests;
-#[cfg(test)]
-mod stage_pipeline_tests;
-#[cfg(test)]
-mod stage_refusal_tests;
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod write_door_tests;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_access;
 
 /// Errors from the durable ANN code tier.
 #[derive(Debug)]

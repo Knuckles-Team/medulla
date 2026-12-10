@@ -16,11 +16,12 @@ use medulla_storage::{ANN_CODES, SEMANTIC_BINDINGS, SEMANTIC_POINTERS, SEMANTIC_
 use medulla_transaction::OutboxClaimBudget;
 use medulla_transaction::{AdmittedMutation, AdmittedOwnerWrite};
 
-use super::batch::MetadataMutation;
 use super::tests::{
     binding_for_generation, seeded_s6_publication, warmed_store, S6Fixture, BINDING, TENANT,
 };
+use super::MetadataMutation;
 use super::SemanticCodeError;
+use super::SemanticCodeStoreTestAccess;
 use medulla_semantic_index::semantic::SemanticGenerationImage;
 
 fn claim(fixture: &S6Fixture) -> MutationOutboxLease {
@@ -69,9 +70,9 @@ where
         mutation_digest: digest,
     };
     codes
-        .door
+        .door()
         .commit_metadata_fenced(
-            |version| codes.metadata_batch(codes.door.owner(), version, mutation, Vec::new(), 12),
+            |version| codes.metadata_batch(codes.door().owner(), version, mutation, Vec::new(), 12),
             digest,
             12,
             None,
@@ -108,7 +109,7 @@ fn put_pointer(fixture: &S6Fixture, tag: &str, seed: u8, pointer: Option<&Semant
 }
 
 fn binding_at(fixture: &S6Fixture, generation: u64) -> SemanticBinding {
-    let read = fixture.codes.door.serving_read().unwrap();
+    let read = fixture.codes.door().serving_read().unwrap();
     let bindings = read.open_owner_table(SEMANTIC_BINDINGS).unwrap();
     let raw = bindings
         .get((TENANT, BINDING, generation))

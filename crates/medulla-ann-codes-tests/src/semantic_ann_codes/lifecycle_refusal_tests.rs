@@ -18,16 +18,17 @@ use medulla_index_types::{
 use medulla_storage::{OwnerLayout, SEMANTIC_BINDINGS, SEMANTIC_HEADS};
 use medulla_types_contract::contract::Nonce;
 
-use super::activation::live_transition;
-use super::door::store_file_name;
+use super::live_transition;
 use super::stage_pipeline_tests::REVISION;
 use super::stage_refusal_tests::{
     completed_prior, put_progress_row, put_stage_row, refusal, revision, s1_of, seed_rows,
 };
+use super::store_file_name;
 use super::tests::{
     binding_for_generation, open_store, pending_binding, sql_source_identity, tmp_dir, BINDING,
     TENANT,
 };
+use super::SemanticCodeStoreTestAccess;
 use super::{OperationAttribution, SemanticCodeError, SemanticCodeStore, SemanticMutationReceipt};
 use crate::test_scope_grant::TestScopeVerifier;
 use crate::test_scope_grant::TEST_PRINCIPAL;

@@ -509,6 +509,30 @@ impl SemanticCodeStore {
     }
 }
 
-#[cfg(test)]
-#[path = "promotion_tests.rs"]
-mod tests;
+/// Test seams for `super::test_access`: the verdict write and the check
+/// readback are private to this module, so the white-box promotion tests reach
+/// them only through these, which exist only under `cfg(test)` or the
+/// `test-support` feature.
+#[cfg(any(test, feature = "test-support"))]
+impl SemanticCodeStore {
+    /// Write one promotion verdict row inside an admitted write, as activation does.
+    pub(super) fn write_verdict_for_test(
+        &self,
+        rows: &AdmittedOwnerWrite<'_, SemanticIndexOwner>,
+        verdict: &PromotionVerdict,
+        bytes: &[u8],
+    ) -> Result<(), SemanticCodeError> {
+        self.write_verdict(rows, verdict, bytes)
+    }
+
+    /// Read one stored modality check record from a serving snapshot.
+    pub(super) fn read_check_in_for_test(
+        &self,
+        read: &ScopedRead<'_, SemanticIndexOwner>,
+        model_version: u64,
+        model_id: &str,
+        modality: PromotionModality,
+    ) -> Result<Option<ModalityCheckRecord>, SemanticCodeError> {
+        self.read_check_in(read, model_version, model_id, modality)
+    }
+}

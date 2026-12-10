@@ -230,15 +230,16 @@ impl ServingDoor {
     }
 
     /// Test seeding only: the storage kernel, for fixtures that read or write
-    /// rows no production path does. Compiled out of every non-test build.
-    #[cfg(test)]
+    /// rows no production path does. Compiled only under `cfg(test)` or the
+    /// `test-support` feature, so out of every production build.
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) fn storage_kernel(&self) -> &StorageKernel {
         &self.kernel
     }
 
-    /// Test seeding only: the mutation kernel. Compiled out of every
-    /// non-test build.
-    #[cfg(test)]
+    /// Test seeding only: the mutation kernel. Compiled only under `cfg(test)`
+    /// or the `test-support` feature, so out of every production build.
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) fn mutation_kernel(&self) -> &MutationKernel {
         &self.mutations
     }

@@ -9,18 +9,19 @@
 //! Owner rows are seeded here through [`seed_batch`] on the store's SERVING
 //! scope, which is the same scope `commit_metadata_fenced` admits every live
 //! write against. The retired per-generation write scope is a recorded
-//! non-goal; see the parent module's doc.
+//! non-goal; see the `medulla_ann_codes::semantic_ann_codes` module doc.
 
 use std::sync::Arc;
 
-use super::batch::MetadataMutation;
-use super::checkpoint::{current_checkpoint_from_tables, GenerationCoordinates};
-use super::door::store_file_name;
-use super::persist::persist_stage_artifact_with_lease;
-use super::reconciliation::{compare_source_revision, validate_sql_source_revision};
-use super::rows::BoundCodeRows;
-use super::semantic_source_reconciliation_machine::SemanticSourceReconciliationEvent;
-use super::stage::stage_intent_outbox;
+use super::persist_stage_artifact_with_lease;
+use super::stage_intent_outbox;
+use super::store_file_name;
+use super::BoundCodeRows;
+use super::MetadataMutation;
+use super::SemanticCodeStoreTestAccess;
+use super::SemanticSourceReconciliationEvent;
+use super::{compare_source_revision, validate_sql_source_revision};
+use super::{current_checkpoint_from_tables, GenerationCoordinates};
 use super::{ExistingTenantOwnerOpen, OperationAttribution, SemanticCodeStore};
 use crate::test_scope_grant::TestScopeVerifier;
 use crate::test_scope_grant::TEST_PRINCIPAL;
@@ -499,7 +500,7 @@ fn binding_for_generation_with_id(
 
 #[test]
 fn tenant_owner_merge_preserves_populated_binding_replay_and_outbox_rows() {
-    use crate::semantic_index_service::SemanticIndexService;
+    use medulla_ann_codes::semantic_index_service::SemanticIndexService;
     use medulla_storage::{merge_semantic_owner_files, strict_recovery_evidence_read_only};
 
     let root = tmp_dir("tenant-owner-populated-merge");
@@ -523,7 +524,7 @@ fn tenant_owner_merge_preserves_populated_binding_replay_and_outbox_rows() {
         assert_eq!(store.read_binding().unwrap(), Some(binding.clone()));
         drop(store);
 
-        let name = super::door::store_file_name(TENANT, binding_id);
+        let name = super::store_file_name(TENANT, binding_id);
         let path = directory.join(&name);
         let physical =
             PhysicalStoreIdentity::new(format!("eg-core:semantic-index:v2:{name}")).unwrap();
@@ -555,7 +556,7 @@ fn tenant_owner_merge_preserves_populated_binding_replay_and_outbox_rows() {
 
     let target_dir = root.join("semantic-index");
     std::fs::create_dir_all(&target_dir).unwrap();
-    let name = super::door::tenant_store_file_name(TENANT);
+    let name = super::tenant_store_file_name(TENANT);
     let target = target_dir.join(&name);
     let merged = merge_semantic_owner_files(
         &sources,
@@ -663,7 +664,7 @@ fn seed_via_kernel<'a>(
         &medulla_transaction::AdmittedOwnerWrite<'_, medulla_storage::SemanticIndexOwner>,
     ),
 ) {
-    let (write, begin) = codes.door.mutation_kernel().admit(owner, batch).unwrap();
+    let (write, begin) = codes.door().mutation_kernel().admit(owner, batch).unwrap();
     let medulla_transaction::Begin::Apply {
         source_version: source_version_write,
     } = begin
@@ -677,16 +678,16 @@ fn seed_via_kernel<'a>(
     // through `finish`; `finish_owner` above closes only the owner-row
     // half, so `commit` alone is refused.
     codes
-        .door
+        .door()
         .mutation_kernel()
         .finish(&write, batch, None, 0, source_version_write)
         .unwrap();
-    codes.door.mutation_kernel().commit(write, batch).unwrap();
+    codes.door().mutation_kernel().commit(write, batch).unwrap();
 }
 
 fn seed_binding_head(codes: &SemanticCodeStore, binding: &SemanticBinding) {
-    let owner = codes.door.owner();
-    let read = codes.door.storage_kernel().read_scope(owner).unwrap();
+    let owner = codes.door().owner();
+    let read = codes.door().storage_kernel().read_scope(owner).unwrap();
     let version = medulla_transaction::version(&read).unwrap();
     drop(read);
     let batch = seed_batch(owner, binding.generation, "reconciliation-seed", version);
@@ -900,9 +901,9 @@ fn dead_letter_registry_key_retains_intent_identity_at_one_attempt() {
     // `SEMANTIC_DEAD_LETTERS`, so only the acquisition changes.
     let dir = tmp_dir("dead-letter-key");
     let codes = open_store(&dir);
-    let owner = codes.door.owner();
+    let owner = codes.door().owner();
     let version =
-        medulla_transaction::version(&codes.door.storage_kernel().read_scope(owner).unwrap())
+        medulla_transaction::version(&codes.door().storage_kernel().read_scope(owner).unwrap())
             .unwrap();
     let batch = seed_batch(owner, 1, "dead-letter-key", version);
     seed_via_kernel(&codes, owner, &batch, |rows| {
@@ -948,7 +949,7 @@ fn dead_letter_registry_key_retains_intent_identity_at_one_attempt() {
 fn persisted_dead_letter_transitions_keep_distinct_intents_at_one_attempt() {
     let dir = tmp_dir("dead-letter-production-key");
     let codes = open_store(&dir);
-    let owner = codes.door.owner();
+    let owner = codes.door().owner();
     let make = |entity: &str, seed: u8| {
         let intent = SemanticStageIntent::create(SemanticStageIntentDraft {
             binding_id: BINDING.to_string(),
@@ -994,7 +995,7 @@ fn persisted_dead_letter_transitions_keep_distinct_intents_at_one_attempt() {
     let first = make("entity:one", 41);
     let second = make("entity:two", 51);
     for (ordinal, (transition, artifact)) in [first, second].into_iter().enumerate() {
-        let read = codes.door.storage_kernel().read_scope(owner).unwrap();
+        let read = codes.door().storage_kernel().read_scope(owner).unwrap();
         let version = medulla_transaction::version(&read).unwrap();
         drop(read);
         let batch = seed_batch(owner, 1, &format!("dead-letter-{ordinal}"), version);
@@ -1004,9 +1005,9 @@ fn persisted_dead_letter_transitions_keep_distinct_intents_at_one_attempt() {
         });
     }
     let read = codes
-        .door
+        .door()
         .storage_kernel()
-        .read_scope(codes.door.owner())
+        .read_scope(codes.door().owner())
         .unwrap();
     let table = read.open_owner_table(SEMANTIC_DEAD_LETTERS).unwrap();
     let keys: Vec<_> = table
@@ -1098,9 +1099,9 @@ fn complete_stage_dead_letter_producer_keeps_distinct_intents_at_one_attempt() {
     admit_and_reject("entity:two", 71, 20);
 
     let read = codes
-        .door
+        .door()
         .storage_kernel()
-        .read_scope(codes.door.owner())
+        .read_scope(codes.door().owner())
         .unwrap();
     let table = read.open_owner_table(SEMANTIC_DEAD_LETTERS).unwrap();
     let keys: Vec<_> = table
@@ -1309,9 +1310,9 @@ fn building_transition_is_durable_before_six_can_publish_live() {
     let binding_after = codes.read_binding().unwrap().unwrap();
     assert_eq!(binding_after.durable_state, SemanticBindingState::Building);
     let read = codes
-        .door
+        .door()
         .storage_kernel()
-        .read_scope(codes.door.owner())
+        .read_scope(codes.door().owner())
         .unwrap();
     let raw = read
         .open_owner_table(SEMANTIC_STATES)
@@ -1411,10 +1412,10 @@ fn sql_refresh_revision_binds_authority_and_epoch() {
 fn write_finalizing_checkpoint(
     codes: &SemanticCodeStore,
     generation: u64,
-    finalizing: &super::reconciliation::SemanticSourceReconciliationCheckpoint,
+    finalizing: &super::SemanticSourceReconciliationCheckpoint,
 ) {
-    let scanning = super::reconciliation::SemanticSourceReconciliationCheckpoint {
-        phase: super::reconciliation::SemanticSourceReconciliationPhase::Scanning,
+    let scanning = super::SemanticSourceReconciliationCheckpoint {
+        phase: super::SemanticSourceReconciliationPhase::Scanning,
         source_cursor: Some(vec![1]),
         prior_cursor: None,
         complete_snapshot_receipt_digest: None,
@@ -1446,10 +1447,10 @@ fn reconciliation_checkpoint_is_durable_cas_and_restart_safe() {
         "sql-source:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:epoch:1";
     let binding = binding_for_generation(revision, 1);
     seed_binding_head(&codes, &binding);
-    let scanning = super::reconciliation::SemanticSourceReconciliationCheckpoint {
+    let scanning = super::SemanticSourceReconciliationCheckpoint {
         source_wakeup_digest: SemanticDigest::from_bytes([7; 32]),
         source_revision: revision.to_string(),
-        phase: super::reconciliation::SemanticSourceReconciliationPhase::Scanning,
+        phase: super::SemanticSourceReconciliationPhase::Scanning,
         source_cursor: Some(vec![1, 2, 3]),
         prior_cursor: None,
         rows_seen: 4,
@@ -1477,10 +1478,10 @@ fn reconciliation_checkpoint_is_durable_cas_and_restart_safe() {
         Some(&scanning)
     );
 
-    let finalizing = super::reconciliation::SemanticSourceReconciliationCheckpoint {
+    let finalizing = super::SemanticSourceReconciliationCheckpoint {
         source_wakeup_digest: SemanticDigest::from_bytes([7; 32]),
         source_revision: revision.to_string(),
-        phase: super::reconciliation::SemanticSourceReconciliationPhase::FinalizingTombstones,
+        phase: super::SemanticSourceReconciliationPhase::FinalizingTombstones,
         source_cursor: None,
         prior_cursor: Some(reconciliation_source_entity(1)),
         rows_seen: 5,
@@ -1545,8 +1546,8 @@ fn reconciliation_entity_pages_are_bounded_and_revision_fenced() {
     seed_binding_head(&codes, &binding);
     let first = reconciliation_source_entity(1);
     let second = reconciliation_source_entity(2);
-    let owner = codes.door.owner();
-    let read = codes.door.storage_kernel().read_scope(owner).unwrap();
+    let owner = codes.door().owner();
+    let read = codes.door().storage_kernel().read_scope(owner).unwrap();
     let version = medulla_transaction::version(&read).unwrap();
     drop(read);
     let batch = seed_batch(owner, 1, "reconciliation-progress-seed", version);
@@ -1643,8 +1644,8 @@ fn complete_reconciliation_tombstone_replaces_completed_prior_revision() {
     };
     old_progress.validate().unwrap();
 
-    let owner = codes.door.owner();
-    let read = codes.door.storage_kernel().read_scope(owner).unwrap();
+    let owner = codes.door().owner();
+    let read = codes.door().storage_kernel().read_scope(owner).unwrap();
     let version = medulla_transaction::version(&read).unwrap();
     drop(read);
     let batch = seed_batch(owner, 1, "reconciliation-tombstone-seed", version);
@@ -1664,22 +1665,22 @@ fn complete_reconciliation_tombstone_replaces_completed_prior_revision() {
                 (
                     TENANT,
                     BINDING,
-                    super::stage::stage_intent_key(&old_intent).as_str(),
+                    super::stage_intent_key(&old_intent).as_str(),
                 ),
                 stage_bytes,
             )
             .unwrap();
-        let receipt_key = super::stage::stage_receipt_index_key(old_receipt.receipt_digest());
+        let receipt_key = super::stage_receipt_index_key(old_receipt.receipt_digest());
         rows.open_table(SEMANTIC_STAGES)
             .unwrap()
             .insert((TENANT, BINDING, receipt_key.as_str()), stage_bytes)
             .unwrap();
     });
 
-    let checkpoint = super::reconciliation::SemanticSourceReconciliationCheckpoint {
+    let checkpoint = super::SemanticSourceReconciliationCheckpoint {
         source_wakeup_digest: digest(44),
         source_revision: new_revision.to_string(),
-        phase: super::reconciliation::SemanticSourceReconciliationPhase::FinalizingTombstones,
+        phase: super::SemanticSourceReconciliationPhase::FinalizingTombstones,
         source_cursor: None,
         prior_cursor: None,
         rows_seen: 2,
@@ -1688,7 +1689,7 @@ fn complete_reconciliation_tombstone_replaces_completed_prior_revision() {
         complete_snapshot_receipt_digest: Some(digest(45)),
     };
     write_finalizing_checkpoint(&codes, 1, &checkpoint);
-    let tombstone_input = super::tombstone::reconciliation_tombstone_input_digest(
+    let tombstone_input = super::reconciliation_tombstone_input_digest(
         &source_entity_id,
         new_revision,
         checkpoint.complete_snapshot_receipt_digest.unwrap(),
@@ -1712,9 +1713,9 @@ fn complete_reconciliation_tombstone_replaces_completed_prior_revision() {
         .unwrap();
     assert!(!first.replayed);
     let read = codes
-        .door
+        .door()
         .storage_kernel()
-        .read_scope(codes.door.owner())
+        .read_scope(codes.door().owner())
         .unwrap();
     let progress = read
         .open_owner_table(SEMANTIC_SOURCE_PROGRESS)
@@ -1818,22 +1819,22 @@ fn completed_sql_source_replay_reads_retained_transition_and_manifest() {
     };
     mutation.validate().unwrap();
     let mutation_bytes = mutation.to_canonical_cbor().unwrap();
-    let mutation_digest = super::batch::semantic_digest(&mutation_bytes);
-    let receipt_key = super::stage::stage_receipt_index_key(transition.receipt.receipt_digest());
+    let mutation_digest = super::semantic_digest(&mutation_bytes);
+    let receipt_key = super::stage_receipt_index_key(transition.receipt.receipt_digest());
     let stage_key = intent.intent_digest.to_string();
     let outbox = vec![MutationOutboxIntent {
         topic: super::SEMANTIC_STAGE_RECEIPT_TOPIC.to_string(),
         key: intent.intent_digest.to_string(),
         payload: transition.to_canonical_cbor().unwrap(),
-        headers: super::stage::stage_receipt_headers(&transition),
+        headers: super::stage_receipt_headers(&transition),
     }];
     let batch_id = format!("semantic-index:stage:{}", intent.intent_digest);
     codes
-        .door
+        .door()
         .commit_metadata_fenced(
             |version| {
                 codes.metadata_batch(
-                    codes.door.owner(),
+                    codes.door().owner(),
                     version,
                     MetadataMutation {
                         batch_id: &batch_id,
@@ -1863,7 +1864,7 @@ fn completed_sql_source_replay_reads_retained_transition_and_manifest() {
                     )
                     .unwrap();
                 drop(stages);
-                super::persist::persist_stage_artifact_with_lease(
+                super::persist_stage_artifact_with_lease(
                     rows,
                     TENANT,
                     BINDING,
@@ -1876,11 +1877,11 @@ fn completed_sql_source_replay_reads_retained_transition_and_manifest() {
         .unwrap();
     let remove_index_digest = digest(138);
     codes
-        .door
+        .door()
         .commit_metadata_fenced(
             |version| {
                 codes.metadata_batch(
-                    codes.door.owner(),
+                    codes.door().owner(),
                     version,
                     MetadataMutation {
                         batch_id: "semantic-index:remove-replay-index",
@@ -1934,11 +1935,11 @@ fn completed_sql_source_replay_reads_retained_transition_and_manifest() {
         .is_err());
     let restore_index_digest = digest(139);
     codes
-        .door
+        .door()
         .commit_metadata_fenced(
             |version| {
                 codes.metadata_batch(
-                    codes.door.owner(),
+                    codes.door().owner(),
                     version,
                     MetadataMutation {
                         batch_id: "semantic-index:restore-replay-index",
@@ -2030,11 +2031,11 @@ fn retained_sql_manifest_rejects_a_foreign_source_authority() {
     let manifest_bytes = manifest.to_canonical_cbor().unwrap();
     let write_digest = digest(137);
     codes
-        .door
+        .door()
         .commit_metadata_fenced(
             |version| {
                 codes.metadata_batch(
-                    codes.door.owner(),
+                    codes.door().owner(),
                     version,
                     MetadataMutation {
                         batch_id: "semantic-index:foreign-source-manifest",
@@ -2133,10 +2134,9 @@ fn completed_sql_tombstone_replaces_retained_manifest_through_real_completion() 
     };
     old_mutation.validate().unwrap();
     let old_mutation_bytes = old_mutation.to_canonical_cbor().unwrap();
-    let old_mutation_digest = super::batch::semantic_digest(&old_mutation_bytes);
+    let old_mutation_digest = super::semantic_digest(&old_mutation_bytes);
     let old_stage_key = old_intent.intent_digest.to_string();
-    let old_receipt_key =
-        super::stage::stage_receipt_index_key(old_transition.receipt.receipt_digest());
+    let old_receipt_key = super::stage_receipt_index_key(old_transition.receipt.receipt_digest());
     let old_progress = SemanticSourceProgress {
         binding_id: binding.binding_id.clone(),
         binding_digest: binding.binding_digest,
@@ -2149,11 +2149,11 @@ fn completed_sql_tombstone_replaces_retained_manifest_through_real_completion() 
         updated_at: "unix-ms:4".to_string(),
     };
     codes
-        .door
+        .door()
         .commit_metadata_fenced(
             |version| {
                 codes.metadata_batch(
-                    codes.door.owner(),
+                    codes.door().owner(),
                     version,
                     MetadataMutation {
                         batch_id: "semantic-index:seed-completed-sql",
@@ -2196,7 +2196,7 @@ fn completed_sql_tombstone_replaces_retained_manifest_through_real_completion() 
                         old_mutation_bytes.as_slice(),
                     )
                     .unwrap();
-                super::persist::persist_stage_artifact_with_lease(
+                super::persist_stage_artifact_with_lease(
                     rows,
                     TENANT,
                     BINDING,
@@ -2208,10 +2208,10 @@ fn completed_sql_tombstone_replaces_retained_manifest_through_real_completion() 
         )
         .unwrap();
 
-    let checkpoint = super::reconciliation::SemanticSourceReconciliationCheckpoint {
+    let checkpoint = super::SemanticSourceReconciliationCheckpoint {
         source_wakeup_digest: digest(130),
         source_revision: new_revision.to_string(),
-        phase: super::reconciliation::SemanticSourceReconciliationPhase::FinalizingTombstones,
+        phase: super::SemanticSourceReconciliationPhase::FinalizingTombstones,
         source_cursor: None,
         prior_cursor: None,
         rows_seen: 1,
@@ -2220,7 +2220,7 @@ fn completed_sql_tombstone_replaces_retained_manifest_through_real_completion() 
         complete_snapshot_receipt_digest: Some(digest(131)),
     };
     write_finalizing_checkpoint(&codes, binding.generation, &checkpoint);
-    let tombstone_input = super::tombstone::reconciliation_tombstone_input_digest(
+    let tombstone_input = super::reconciliation_tombstone_input_digest(
         &source_entity_id,
         new_revision,
         checkpoint.complete_snapshot_receipt_digest.unwrap(),
@@ -2287,9 +2287,9 @@ fn completed_sql_tombstone_replaces_retained_manifest_through_real_completion() 
         tombstone_transition.receipt.receipt_digest()
     );
     let read = codes
-        .door
+        .door()
         .storage_kernel()
-        .read_scope(codes.door.owner())
+        .read_scope(codes.door().owner())
         .unwrap();
     let progress = read
         .open_owner_table(SEMANTIC_SOURCE_PROGRESS)
@@ -2388,8 +2388,8 @@ fn refresh_with_s1_moves_head_and_replays_after_the_head_changed() {
     };
     old_progress.validate().unwrap();
 
-    let owner = codes.door.owner();
-    let read = codes.door.storage_kernel().read_scope(owner).unwrap();
+    let owner = codes.door().owner();
+    let read = codes.door().storage_kernel().read_scope(owner).unwrap();
     let version = medulla_transaction::version(&read).unwrap();
     drop(read);
     let batch = seed_batch(owner, 1, "refresh-seed", version);
@@ -2477,13 +2477,13 @@ fn refresh_with_s1_moves_head_and_replays_after_the_head_changed() {
         )
         .expect_err("refresh must refuse when the retained receipt index is absent");
     assert!(missing_index.to_string().contains("indexed stage row"));
-    let owner = codes.door.owner();
-    let read = codes.door.storage_kernel().read_scope(owner).unwrap();
+    let owner = codes.door().owner();
+    let read = codes.door().storage_kernel().read_scope(owner).unwrap();
     let version = medulla_transaction::version(&read).unwrap();
     drop(read);
     let batch = seed_batch(owner, 1, "refresh-index-repair", version);
     seed_via_kernel(&codes, owner, &batch, |rows| {
-        let receipt_key = super::stage::stage_receipt_index_key(old_receipt.receipt_digest());
+        let receipt_key = super::stage_receipt_index_key(old_receipt.receipt_digest());
         rows.open_table(SEMANTIC_STAGES)
             .unwrap()
             .insert(
@@ -2509,9 +2509,9 @@ fn refresh_with_s1_moves_head_and_replays_after_the_head_changed() {
     assert!(!first.replayed);
     assert_eq!(codes.read_binding().unwrap().unwrap().generation, 2);
     let read = codes
-        .door
+        .door()
         .storage_kernel()
-        .read_scope(codes.door.owner())
+        .read_scope(codes.door().owner())
         .unwrap();
     let old_progress = read
         .open_owner_table(SEMANTIC_SOURCE_PROGRESS)
@@ -2673,12 +2673,12 @@ fn a_bound_accessor_refuses_another_tenants_or_generations_rows() {
     let dir = tmp_dir("row-acl");
     let codes = open_store(&dir);
 
-    let owner = codes.door.owner();
+    let owner = codes.door().owner();
     let expected =
-        medulla_transaction::version(&codes.door.storage_kernel().read_scope(owner).unwrap())
+        medulla_transaction::version(&codes.door().storage_kernel().read_scope(owner).unwrap())
             .unwrap();
     let batch = seed_batch(owner, 1, "acl-probe", expected);
-    let write = codes.door.mutation_kernel().open_write(owner).unwrap();
+    let write = codes.door().mutation_kernel().open_write(owner).unwrap();
     assert!(matches!(
         write.begin(&batch).unwrap(),
         medulla_transaction::Begin::Apply { .. }
@@ -2763,8 +2763,8 @@ fn s6_generation_two_demotes_the_previous_live_binding_in_one_write() {
         activated_at: "2026-09-08T00:08:00Z".to_string(),
     };
     pointer.validate().unwrap();
-    let owner = codes.door.owner();
-    let read = codes.door.storage_kernel().read_scope(owner).unwrap();
+    let owner = codes.door().owner();
+    let read = codes.door().storage_kernel().read_scope(owner).unwrap();
     let version = medulla_transaction::version(&read).unwrap();
     drop(read);
     let batch = seed_batch(owner, 1, "s6-demotion", version);
@@ -2781,12 +2781,12 @@ fn s6_generation_two_demotes_the_previous_live_binding_in_one_write() {
                 pointer.to_canonical_cbor().unwrap().as_slice(),
             )
             .unwrap();
-        super::binding::demote_prior_live_binding_in_write(rows, TENANT, BINDING, 1).unwrap();
+        super::demote_prior_live_binding_in_write(rows, TENANT, BINDING, 1).unwrap();
     });
     let read = codes
-        .door
+        .door()
         .storage_kernel()
-        .read_scope(codes.door.owner())
+        .read_scope(codes.door().owner())
         .unwrap();
     let demoted = read
         .open_owner_table(SEMANTIC_BINDINGS)
@@ -2812,9 +2812,9 @@ fn s6_generation_two_demotes_the_previous_live_binding_in_one_write() {
     // `SEMANTIC_HEADS` first -- correctly returned `None`, not `pending`: the
     // rollback assertion was measuring an uncommitted write, not a rollback.
     refusal_codes.store_binding(&pending, 1).unwrap();
-    let owner = refusal_codes.door.owner();
+    let owner = refusal_codes.door().owner();
     let read = refusal_codes
-        .door
+        .door()
         .storage_kernel()
         .read_scope(owner)
         .unwrap();
@@ -2822,7 +2822,7 @@ fn s6_generation_two_demotes_the_previous_live_binding_in_one_write() {
     drop(read);
     let batch = seed_batch(owner, 1, "s6-demotion-refusal", version);
     let (write, begin) = refusal_codes
-        .door
+        .door()
         .mutation_kernel()
         .admit(owner, &batch)
         .unwrap();
@@ -2835,7 +2835,7 @@ fn s6_generation_two_demotes_the_previous_live_binding_in_one_write() {
         .unwrap()
         .insert((TENANT, BINDING, 1), binding_bytes.as_slice())
         .unwrap();
-    let refused = super::binding::demote_prior_live_binding_in_write(&rows, TENANT, BINDING, 1)
+    let refused = super::demote_prior_live_binding_in_write(&rows, TENANT, BINDING, 1)
         .expect_err("S6 must refuse a pointer whose prior binding is not live");
     assert!(refused.to_string().contains("not durably live"));
     drop(rows);
@@ -3155,7 +3155,7 @@ pub(super) fn seeded_s6_publication(tag: &str) -> S6Fixture {
         generation_checkpoint: None,
     };
     s6_transition.validate().unwrap();
-    let s6_outbox = super::stage::stage_intent_outbox(&s6_intent).unwrap();
+    let s6_outbox = super::stage_intent_outbox(&s6_intent).unwrap();
 
     let generation_one_bytes = generation_one_live.to_canonical_cbor().unwrap();
     let generation_two_bytes = generation_two.to_canonical_cbor().unwrap();
@@ -3210,11 +3210,11 @@ pub(super) fn seeded_s6_publication(tag: &str) -> S6Fixture {
     codes.subscribe_stage_consumer(consumer).unwrap();
     let seed_digest = digest(31);
     codes
-        .door
+        .door()
         .commit_metadata_fenced(
             |version| {
                 codes.metadata_batch(
-                    codes.door.owner(),
+                    codes.door().owner(),
                     version,
                     MetadataMutation {
                         batch_id: "semantic-index:s6-real-seed",
@@ -3347,11 +3347,11 @@ fn real_s6_generation_two_finalization_demotes_live_one_and_rolls_back_on_refusa
 
     let remove_digest = digest(32);
     codes
-        .door
+        .door()
         .commit_metadata_fenced(
             |version| {
                 codes.metadata_batch(
-                    codes.door.owner(),
+                    codes.door().owner(),
                     version,
                     MetadataMutation {
                         batch_id: "semantic-index:s6-remove-prior",
@@ -3393,9 +3393,9 @@ fn real_s6_generation_two_finalization_demotes_live_one_and_rolls_back_on_refusa
     );
     assert_eq!(codes.read_binding().unwrap().unwrap(), generation_two);
     let read = codes
-        .door
+        .door()
         .storage_kernel()
-        .read_scope(codes.door.owner())
+        .read_scope(codes.door().owner())
         .unwrap();
     let pointer_after_refusal = read
         .open_owner_table(SEMANTIC_POINTERS)
@@ -3438,11 +3438,11 @@ fn real_s6_generation_two_finalization_demotes_live_one_and_rolls_back_on_refusa
 
     let restore_digest = digest(33);
     codes
-        .door
+        .door()
         .commit_metadata_fenced(
             |version| {
                 codes.metadata_batch(
-                    codes.door.owner(),
+                    codes.door().owner(),
                     version,
                     MetadataMutation {
                         batch_id: "semantic-index:s6-restore-prior",
@@ -3487,9 +3487,9 @@ fn real_s6_generation_two_finalization_demotes_live_one_and_rolls_back_on_refusa
     assert!(!receipt.replayed);
     assert_eq!(codes.live_generation().unwrap(), Some(2));
     let read = codes
-        .door
+        .door()
         .storage_kernel()
-        .read_scope(codes.door.owner())
+        .read_scope(codes.door().owner())
         .unwrap();
     let prior = read
         .open_owner_table(SEMANTIC_BINDINGS)
@@ -3521,15 +3521,15 @@ fn real_s6_generation_two_finalization_demotes_live_one_and_rolls_back_on_refusa
     );
     drop(read);
     let ledger = codes
-        .door
+        .door()
         .storage_kernel()
-        .read_scope(codes.door.owner())
+        .read_scope(codes.door().owner())
         .unwrap();
     let record = medulla_transaction::read_ledger(&ledger, &receipt.batch_id)
         .unwrap()
         .expect("S6 must leave one exact durable ledger receipt");
     assert_eq!(
-        super::door::mutation_digest_from_batch(&record.batch).unwrap(),
+        super::mutation_digest_from_batch(&record.batch).unwrap(),
         receipt.mutation_digest
     );
     drop(ledger);
@@ -3565,9 +3565,9 @@ fn an_operation_ledger_row_names_the_binding_it_wrote() {
         .unwrap();
 
     let ledger = codes
-        .door
+        .door()
         .storage_kernel()
-        .read_scope(codes.door.owner())
+        .read_scope(codes.door().owner())
         .unwrap();
     let record = medulla_transaction::read_ledger(&ledger, &receipt.batch_id)
         .unwrap()
@@ -3590,7 +3590,7 @@ fn an_operation_ledger_row_names_the_binding_it_wrote() {
         "the operation row must name the binding it acted on, not only the content digest"
     );
     assert_eq!(
-        super::door::mutation_digest_from_batch(&record.batch).unwrap(),
+        super::mutation_digest_from_batch(&record.batch).unwrap(),
         receipt.mutation_digest
     );
 
@@ -3602,7 +3602,7 @@ fn an_operation_ledger_row_names_the_binding_it_wrote() {
     };
     *query = receipt.mutation_digest.to_string();
     assert_eq!(
-        super::door::mutation_digest_from_batch(&legacy).unwrap(),
+        super::mutation_digest_from_batch(&legacy).unwrap(),
         receipt.mutation_digest,
         "a row committed before the subject was recorded must still replay"
     );
@@ -3617,9 +3617,9 @@ fn an_operation_ledger_row_names_the_binding_it_wrote() {
 fn a_second_admitted_write_racing_the_same_version_fails_closed() {
     let dir = tmp_dir("race");
     let codes = open_store(&dir);
-    let owner = codes.door.owner();
+    let owner = codes.door().owner();
     let stale_version =
-        medulla_transaction::version(&codes.door.storage_kernel().read_scope(owner).unwrap())
+        medulla_transaction::version(&codes.door().storage_kernel().read_scope(owner).unwrap())
             .unwrap();
     let winner = seed_batch(owner, 1, "winner-digest", stale_version);
     let loser = seed_batch(owner, 1, "loser-digest", stale_version);
@@ -3630,7 +3630,7 @@ fn a_second_admitted_write_racing_the_same_version_fails_closed() {
 
     // The loser was built against the version the winner consumed.
     let error = codes
-        .door
+        .door()
         .mutation_kernel()
         .admit(owner, &loser)
         .map(|_| ())
@@ -3646,9 +3646,9 @@ fn production_generation_checkpoint_heads_refuse_stale_s3_and_s5_cas() {
         let dir = tmp_dir(&format!("checkpoint-cas-{}", stage.as_str()));
         let codes = open_store(&dir);
         let fixture = generation_checkpoint_fixture(stage);
-        let owner = codes.door.owner();
+        let owner = codes.door().owner();
         let version =
-            medulla_transaction::version(&codes.door.storage_kernel().read_scope(owner).unwrap())
+            medulla_transaction::version(&codes.door().storage_kernel().read_scope(owner).unwrap())
                 .unwrap();
         let winner = seed_batch(owner, 1, "checkpoint-cas-winner", version);
         seed_via_kernel(&codes, owner, &winner, |winner_rows| {
@@ -3667,7 +3667,7 @@ fn production_generation_checkpoint_heads_refuse_stale_s3_and_s5_cas() {
                     fixture.mutation_bytes.as_slice(),
                 )
                 .unwrap();
-            super::persist::persist_generation_checkpoint_update(
+            super::persist_generation_checkpoint_update(
                 winner_rows,
                 TENANT,
                 BINDING,
@@ -3679,15 +3679,15 @@ fn production_generation_checkpoint_heads_refuse_stale_s3_and_s5_cas() {
 
         let before = store_fingerprint(&dir);
         let version =
-            medulla_transaction::version(&codes.door.storage_kernel().read_scope(owner).unwrap())
+            medulla_transaction::version(&codes.door().storage_kernel().read_scope(owner).unwrap())
                 .unwrap();
         let loser = seed_batch(owner, 1, "checkpoint-cas-loser", version);
-        let (loser_write, begin) = codes.door.mutation_kernel().admit(owner, &loser).unwrap();
+        let (loser_write, begin) = codes.door().mutation_kernel().admit(owner, &loser).unwrap();
         let medulla_transaction::Begin::Apply { source_version: _ } = begin else {
             panic!("expected a fresh Begin::Apply, got a replay");
         };
         let loser_rows = loser_write.owner_rows(owner, &loser).unwrap();
-        let refused = super::persist::persist_generation_checkpoint_update(
+        let refused = super::persist_generation_checkpoint_update(
             &loser_rows,
             TENANT,
             BINDING,
@@ -3761,9 +3761,9 @@ fn production_six_rejects_complete_nonhead_checkpoint_dependencies() {
     let forged = make_six(orphan_lexical.checkpoint_digest);
     let exact = make_six(lexical.checkpoint_digest);
 
-    let owner = codes.door.owner();
+    let owner = codes.door().owner();
     let version =
-        medulla_transaction::version(&codes.door.storage_kernel().read_scope(owner).unwrap())
+        medulla_transaction::version(&codes.door().storage_kernel().read_scope(owner).unwrap())
             .unwrap();
     let batch = seed_batch(owner, 1, "checkpoint-s6-head", version);
     seed_via_kernel(&codes, owner, &batch, |rows| {
@@ -3808,16 +3808,15 @@ fn production_six_rejects_complete_nonhead_checkpoint_dependencies() {
                     .unwrap();
             }
         }
-        let refused =
-            super::predecessor::validate_six_checkpoint_write(rows, TENANT, BINDING, &forged)
-                .expect_err(
-                    "a complete checkpoint that names a non-head lexical branch must be refused",
-                );
+        let refused = super::validate_six_checkpoint_write(rows, TENANT, BINDING, &forged)
+            .expect_err(
+                "a complete checkpoint that names a non-head lexical branch must be refused",
+            );
         assert!(
             refused.to_string().contains("current lexical/ANN head"),
             "unexpected non-head S6 refusal: {refused}"
         );
-        super::predecessor::validate_six_checkpoint_write(rows, TENANT, BINDING, &exact)
+        super::validate_six_checkpoint_write(rows, TENANT, BINDING, &exact)
             .expect("the exact lexical and ANN heads must satisfy S6 validation");
         let lexical_bytes = lexical.to_canonical_cbor().unwrap();
         assert_eq!(
@@ -3860,9 +3859,9 @@ fn checkpoint_head_resolves_only_the_durable_pointer() {
     let partial = checkpoint_head_fixture(1, 1);
     let complete = checkpoint_head_fixture(2, 9);
 
-    let owner = codes.door.owner();
+    let owner = codes.door().owner();
     let version =
-        medulla_transaction::version(&codes.door.storage_kernel().read_scope(owner).unwrap())
+        medulla_transaction::version(&codes.door().storage_kernel().read_scope(owner).unwrap())
             .unwrap();
     let batch = seed_batch(owner, 1, "checkpoint-head", version);
     seed_via_kernel(&codes, owner, &batch, |rows| {
@@ -3934,9 +3933,9 @@ fn checkpoint_head_does_not_promote_orphan_higher_count_rows() {
     let partial = checkpoint_head_fixture(1, 1);
     let complete = checkpoint_head_fixture(2, 9);
 
-    let owner = codes.door.owner();
+    let owner = codes.door().owner();
     let version =
-        medulla_transaction::version(&codes.door.storage_kernel().read_scope(owner).unwrap())
+        medulla_transaction::version(&codes.door().storage_kernel().read_scope(owner).unwrap())
             .unwrap();
     let batch = seed_batch(owner, 1, "checkpoint-orphan", version);
     seed_via_kernel(&codes, owner, &batch, |rows| {
@@ -3980,9 +3979,9 @@ fn checkpoint_head_rejects_pointer_row_bytes_mismatch() {
     let left = checkpoint_head_fixture(1, 1);
     let right = checkpoint_head_fixture(1, 9);
 
-    let owner = codes.door.owner();
+    let owner = codes.door().owner();
     let version =
-        medulla_transaction::version(&codes.door.storage_kernel().read_scope(owner).unwrap())
+        medulla_transaction::version(&codes.door().storage_kernel().read_scope(owner).unwrap())
             .unwrap();
     let batch = seed_batch(owner, 1, "checkpoint-ambiguity", version);
     seed_via_kernel(&codes, owner, &batch, |rows| {
@@ -4062,9 +4061,9 @@ fn authoritative_state_rejects_completed_progress_without_stage_receipt() {
     };
     progress.validate().unwrap();
 
-    let owner = codes.door.owner();
+    let owner = codes.door().owner();
     let version =
-        medulla_transaction::version(&codes.door.storage_kernel().read_scope(owner).unwrap())
+        medulla_transaction::version(&codes.door().storage_kernel().read_scope(owner).unwrap())
             .unwrap();
     let batch = seed_batch(owner, 1, "checkpoint-progress", version);
     seed_via_kernel(&codes, owner, &batch, |rows| {
@@ -4075,7 +4074,7 @@ fn authoritative_state_rejects_completed_progress_without_stage_receipt() {
             .unwrap();
         // `SEMANTIC_STAGES` is left EMPTY on purpose: the progress row above claims
         // a completed stage, and the missing stage receipt is what must be refused.
-        let error = super::checkpoint::authoritative_generation_state(
+        let error = super::authoritative_generation_state(
             &rows.open_table(SEMANTIC_SOURCE_PROGRESS).unwrap(),
             &rows.open_table(SEMANTIC_STAGES).unwrap(),
             GenerationCoordinates {

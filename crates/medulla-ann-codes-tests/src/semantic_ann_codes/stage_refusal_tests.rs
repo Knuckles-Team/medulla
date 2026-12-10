@@ -23,23 +23,24 @@ use medulla_storage::{
 };
 use medulla_transaction::{AdmittedMutation, AdmittedOwnerWrite, OutboxClaimBudget};
 
-use super::batch::{semantic_digest, MetadataMutation};
-use super::persist::{advance_checkpoint_head, put_bytes_once, store_checkpoint};
-use super::reconciliation::{
-    SemanticSourceReconciliationCheckpoint, SemanticSourceReconciliationPhase,
-    SEMANTIC_RECONCILIATION_CHECKPOINT_ENTITY,
-};
-use super::reconciliation_codec::encode_reconciliation_checkpoint;
-use super::record::encode;
-use super::stage::stage_receipt_index_key;
+use super::encode;
+use super::encode_reconciliation_checkpoint;
 use super::stage_pipeline_tests::{
     one_entity_checkpoint, receipt, transition, Pipeline, CONSUMER, REVISION,
 };
+use super::stage_receipt_index_key;
 use super::tests::{
     completed_sql_source_artifact, open_store, pending_binding, tmp_dir, BINDING, TENANT,
 };
-use super::tombstone::{is_reconciled_sql_tombstone, reconciliation_tombstone_input_digest};
+use super::SemanticCodeStoreTestAccess;
+use super::{advance_checkpoint_head, put_bytes_once, store_checkpoint};
+use super::{is_reconciled_sql_tombstone, reconciliation_tombstone_input_digest};
+use super::{semantic_digest, MetadataMutation};
 use super::{SemanticCodeError, SemanticCodeStore, SEMANTIC_STAGE_RECEIPT_TOPIC};
+use super::{
+    SemanticSourceReconciliationCheckpoint, SemanticSourceReconciliationPhase,
+    SEMANTIC_RECONCILIATION_CHECKPOINT_ENTITY,
+};
 
 fn digest(seed: u8) -> SemanticDigest {
     SemanticDigest::from_bytes([seed; 32])
@@ -80,9 +81,9 @@ fn seed_batch_rows<F>(
         mutation_digest,
     };
     codes
-        .door
+        .door()
         .commit_metadata_fenced(
-            |version| codes.metadata_batch(codes.door.owner(), version, mutation, Vec::new(), 12),
+            |version| codes.metadata_batch(codes.door().owner(), version, mutation, Vec::new(), 12),
             mutation_digest,
             12,
             None,

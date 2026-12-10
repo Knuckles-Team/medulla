@@ -27,6 +27,7 @@ use std::collections::BTreeMap;
 /// name is refused rather than read. The digest travelling with the key is the
 /// point of the grouping: a lookup given only the key could not tell those two
 /// apart, and every caller that has the key has the digest.
+#[cfg(not(any(test, feature = "test-support")))]
 #[derive(Clone, Copy)]
 pub(super) struct GenerationCoordinates<'a> {
     pub(super) tenant: &'a str,
@@ -34,6 +35,24 @@ pub(super) struct GenerationCoordinates<'a> {
     pub(super) generation: u64,
     pub(super) binding_digest: SemanticDigest,
     pub(super) source_revision: &'a str,
+}
+
+/// The same coordinates, declared again as `pub` only under `cfg(test)` or the
+/// `test-support` feature so the white-box tests can address a generation
+/// through `super::test_access`.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Copy)]
+pub struct GenerationCoordinates<'a> {
+    /// The tenant prefix of the generation's rows.
+    pub tenant: &'a str,
+    /// The binding prefix of the generation's rows.
+    pub binding: &'a str,
+    /// The generation number.
+    pub generation: u64,
+    /// The identity the rows found under the prefix must carry.
+    pub binding_digest: SemanticDigest,
+    /// The source revision the generation is built from.
+    pub source_revision: &'a str,
 }
 
 impl<'a> GenerationCoordinates<'a> {

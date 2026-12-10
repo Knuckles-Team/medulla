@@ -39,6 +39,7 @@ use super::tests::{
     completed_sql_source_artifact, open_store, pending_binding, source_commit_intent,
     sql_source_identity, tmp_dir, BINDING, TENANT,
 };
+use super::SemanticCodeStoreTestAccess;
 use super::{SemanticCodeError, SemanticCodeStore, SemanticMutationReceipt};
 
 pub(super) const REVISION: &str =
@@ -519,7 +520,7 @@ impl Pipeline {
     }
 
     pub(super) fn progress(&self) -> SemanticSourceProgress {
-        let read = self.codes.door.serving_read().unwrap();
+        let read = self.codes.door().serving_read().unwrap();
         let rows = read.open_owner_table(SEMANTIC_SOURCE_PROGRESS).unwrap();
         let entity = self.entity();
         let raw = rows

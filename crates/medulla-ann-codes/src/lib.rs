@@ -19,5 +19,7 @@ mod semantic_arch_gate;
 /// over the durable ANN code tier above.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod semantic_index_service;
-#[cfg(all(test, feature = "ann-redb"))]
-pub(crate) mod test_scope_grant;
+/// The test-only scope-grant verifier every store opened by a test uses. Compiled only
+/// under `cfg(test)` or the `test-support` feature, never in a production build.
+#[cfg(all(any(test, feature = "test-support"), feature = "ann-redb"))]
+pub mod test_scope_grant;
