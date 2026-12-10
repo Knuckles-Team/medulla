@@ -108,4 +108,5 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T102 [US6] MEDULLA-IDENTITY-R761.1 A job acts with its originator's authority, re-checked at execution (after T101)
 - [ ] T103 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (after T102)
 - [ ] T106 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (after T105)
+- [ ] T109 [US6] MEDULLA-IDENTITY-R763 A tenant principal reads and submits only its own tenant's WorkItems on the control graph
 - [ ] T098 MEDULLA-IDENTITY-R023.16 Tenant observer event log
