@@ -12625,6 +12625,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "medulla-table-constraints"
+version = "0.1.0"
+dependencies = [
+ "medulla-table-catalog",
+ "medulla-tables",
+ "medulla-workspace-hack",
+ "redb",
+ "serde_json",
+]
+
+[[package]]
 name = "medulla-table-scope"
 version = "0.1.0"
 dependencies = [
@@ -12661,6 +12672,7 @@ dependencies = [
  "medulla-storage",
  "medulla-storage-recovery",
  "medulla-table-catalog",
+ "medulla-table-constraints",
  "medulla-tables",
  "medulla-text",
  "medulla-transaction",
