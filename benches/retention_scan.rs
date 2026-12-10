@@ -76,6 +76,7 @@ async fn commit(
         CommitOrigin {
             request_id: 0,
             principal: Some("bench:retention-scan"),
+            tenant: None,
         },
         GRAPH,
         batch_id,
