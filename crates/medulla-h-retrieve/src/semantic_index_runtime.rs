@@ -122,7 +122,6 @@ use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome};
 /// (MEDULLA-MEDIA-VOCAB-R001.102.2.1). Text from a backend or path (I/O, corrupt rows, refusal
 /// detail) goes only to the log. `ENGINE_UNAVAILABLE` stays for an error that names no cause,
 /// which is the only case where the store is unavailable.
-#[cfg(feature = "query")]
 pub(crate) fn semantic_failure_message(
     error: &medulla_ann_codes::semantic_ann_codes::SemanticCodeError,
 ) -> String {
@@ -151,7 +150,6 @@ pub(crate) fn semantic_failure_message(
 }
 
 /// The refusal of a kernel-raised cause that names itself as `<CODE>: <detail>`.
-#[cfg(feature = "query")]
 fn kernel_cause_message(cause: &str) -> String {
     match cause.split_once(": ") {
         Some(("OUTBOX_ORDER_GAP", _)) => format!("CONFLICT: {cause}"),
@@ -166,7 +164,6 @@ fn kernel_cause_message(cause: &str) -> String {
 }
 
 /// The declared refusal text of a source wakeup or page refusal: its own code and no source text.
-#[cfg(feature = "query")]
 fn source_refusal_message(
     reason: medulla_ann_codes::semantic_ann_codes::SourceRefusal,
 ) -> &'static str {
@@ -387,7 +384,7 @@ pub fn open_semantic_service(
             tenant,
             binding_id,
         )
-        .map_err(|error| error.to_string())?,
+        .map_err(|error| semantic_failure_message(&error))?,
     );
     registry.insert(key, Arc::clone(&service));
     Ok(service)

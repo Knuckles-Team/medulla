@@ -90,7 +90,7 @@ pub fn bookmark_graph_selector(
     let stale = |reason: &str| refusal(BOOKMARK_INDEX_STALE, reason);
     let binding = service
         .binding()
-        .map_err(|error| error.to_string())?
+        .map_err(|error| crate::semantic_index_runtime::semantic_failure_message(&error))?
         .ok_or_else(|| stale("the bookmark index has no binding"))?;
     match binding.source_selector {
         SemanticSourceSelector::GraphTextPropertyRef(selector) => Ok(selector),
@@ -202,7 +202,7 @@ pub fn bookmark_index_revision(persist_dir: &std::path::Path, tenant: &str) -> R
     .map_err(|_| refusal(BOOKMARK_INDEX_STALE, "the bookmark index is unavailable"))?;
     service
         .live_generation()
-        .map_err(|error| error.to_string())?
+        .map_err(|error| crate::semantic_index_runtime::semantic_failure_message(&error))?
         .ok_or_else(|| {
             refusal(
                 BOOKMARK_INDEX_STALE,
@@ -225,7 +225,7 @@ pub fn bookmark_index_embedder(
     .map_err(|_| refusal(BOOKMARK_INDEX_STALE, "the bookmark index is unavailable"))?;
     let binding = service
         .binding()
-        .map_err(|error| error.to_string())?
+        .map_err(|error| crate::semantic_index_runtime::semantic_failure_message(&error))?
         .ok_or_else(|| refusal(BOOKMARK_INDEX_STALE, "the bookmark index has no binding"))?;
     Ok(BookmarkEmbedder {
         model_id: binding.model_id,
@@ -280,7 +280,7 @@ pub fn search(
     // Read once at the start of the call: every later read uses this one revision.
     let index_revision = service
         .live_generation()
-        .map_err(|error| error.to_string())?
+        .map_err(|error| crate::semantic_index_runtime::semantic_failure_message(&error))?
         .ok_or_else(|| {
             refusal(
                 BOOKMARK_INDEX_STALE,
@@ -304,7 +304,7 @@ pub fn search(
     };
     let binding = service
         .binding()
-        .map_err(|error| error.to_string())?
+        .map_err(|error| crate::semantic_index_runtime::semantic_failure_message(&error))?
         .ok_or_else(|| refusal(BOOKMARK_INDEX_STALE, "the bookmark index has no binding"))?;
     // Every named source is indexed by this tenant's one `bookmark` binding.
     let bound_model = SemanticModelIdentity {

@@ -500,6 +500,10 @@ mod error_contract_tests {
             ),
         ] {
             let response = semantic_failure_response(23, error);
+            // The whole served response, every field and not only the detail, carries no
+            // backend text: the error's own Display keeps it for the log only.
+            let served = format!("{response:?}");
+            assert!(!served.contains("private"), "{served}");
             assert_eq!(response.error.as_deref(), Some(expected));
             assert!(!response
                 .error_detail
