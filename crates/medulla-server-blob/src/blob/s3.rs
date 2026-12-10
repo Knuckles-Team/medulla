@@ -46,10 +46,19 @@ impl S3ChunkStore {
     /// Open the object-store CAS. `persist_dir` holds the redb sidecar (manifests +
     /// refcounts); the chunk bytes go to the configured bucket.
     pub fn open(persist_dir: &str) -> Result<Self, String> {
-        let bucket = std::env::var("MEDULLA_BLOB_S3_BUCKET")
-            .map_err(|_| "MEDULLA_BLOB_S3_BUCKET is required for the blob-s3 backend")?;
-        let prefix =
-            std::env::var("MEDULLA_BLOB_S3_PREFIX").unwrap_or_else(|_| "cas/chunks".into());
+        Self::open_from(persist_dir, &|name| std::env::var(name).ok())
+    }
+
+    /// [`Self::open`] over an injected setting lookup. A build with `blob-s3` serves chunks
+    /// from the bucket only: with no bucket configured it refuses to open, before any
+    /// sidecar file is created, and never falls back to the local CAS.
+    pub fn open_from(
+        persist_dir: &str,
+        lookup: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<Self, String> {
+        let bucket = lookup("MEDULLA_BLOB_S3_BUCKET")
+            .ok_or("MEDULLA_BLOB_S3_BUCKET is required for the blob-s3 backend")?;
+        let prefix = lookup("MEDULLA_BLOB_S3_PREFIX").unwrap_or_else(|| "cas/chunks".into());
         // The object-store HTTP client is built without a bundled crypto provider, so the process
         // must have one before the first client is built (the ring provider the server's TLS
         // uses). Another installer winning the race is fine: any installed provider serves.
@@ -266,5 +275,28 @@ impl ChunkStore for S3ChunkStore {
     ) -> Result<ReconcileStats, String> {
         self.sidecar
             .reconcile_holders_batch(request, batch, committed_at_ms)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::S3ChunkStore;
+
+    // spec: MEDULLA-CONTRACT-R078.1
+    /// A `blob-s3` build with no bucket configured fails closed: the open is refused with
+    /// the setting it needs, and no sidecar is created in the persist directory.
+    #[test]
+    fn a_blob_s3_store_without_a_bucket_refuses_to_open() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let persist = dir.path().to_str().expect("utf-8 temp path");
+        let refused = match S3ChunkStore::open_from(persist, &|_| None) {
+            Ok(_) => panic!("a blob-s3 store without a bucket must not open"),
+            Err(error) => error,
+        };
+        assert!(refused.contains("MEDULLA_BLOB_S3_BUCKET"), "{refused}");
+        let created: Vec<_> = std::fs::read_dir(dir.path())
+            .expect("read persist dir")
+            .collect();
+        assert!(created.is_empty(), "nothing is created: {created:?}");
     }
 }

@@ -771,6 +771,13 @@ jobs:
       - name: Test (storage crate, isolated crash-process lifecycle)
         if: github.job == 'gates-storage'
         run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-storage --all-features --no-fail-fast -- --test-threads=1
+      # MEDULLA-CONTRACT-R078.1: the object-store chunk backend is linted and tested with its own
+      # feature on every code change; no other leg turns `blob-s3` on.
+      - name: Lint and test (object-store chunk backend, blob-s3)
+        if: github.job == 'gates-storage'
+        run: |
+          cargo clippy --locked -p medulla-server-blob --features blob-s3 --all-targets -- -D warnings
+          python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-server-blob --features blob-s3 --no-fail-fast
 
       - name: Test (every other workspace crate, all features; push to main / release tag)
         if: github.job == 'gates-crates' && github.event_name != 'pull_request'
