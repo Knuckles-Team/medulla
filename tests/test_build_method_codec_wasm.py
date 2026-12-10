@@ -227,6 +227,25 @@ def test_check_compares_two_builds_and_budget(codec, codec_repo, monkeypatch, ca
         assert not (root / client / codec.MODULE).exists()
 
 
+# spec: MEDULLA-CONTRACT-R006
+@pytest.mark.spec("MEDULLA-CONTRACT-R006")
+def test_the_budget_constant_is_the_owner_approved_rebaseline(codec):
+    # The budget may be lowered freely but raised only by an owner-approved
+    # change to MEDULLA-CONTRACT-R006. This pin is that approval in
+    # executable form: the shipped constant equals the 2026-12-08 owner
+    # rebaseline, which covers the 16.64 MB artifact measured for the first
+    # build to reach the gate since the 2026-11-28 wasm32 closure break,
+    # and the requirement row names the same value.
+    assert codec.MAX_BYTES == 17_500_000
+    assert codec.MAX_BYTES >= 16_640_000
+    row = (
+        ROOT / "specs" / "public-engine-contract-and-release" / "requirements.md"
+    ).read_text(encoding="utf-8")
+    assert "MAX_BYTES = 17,500,000" in row, (
+        "the R006 row and the shipped constant must agree"
+    )
+
+
 @pytest.fixture
 def export_repo(codec, codec_repo, monkeypatch):
     root, _ = codec_repo
@@ -250,6 +269,9 @@ def export_repo(codec, codec_repo, monkeypatch):
         ]
 
     monkeypatch.setattr(codec.subprocess, "check_output", provenance_command)
+    # The fixture root holds no crates, so the Rust vector writer cannot run here;
+    # test_vectors_are_written_beside_both_codec_copies covers it.
+    monkeypatch.setattr(codec, "write_vectors", lambda *_args: 0)
     output = root / "step-output"
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
     return root, root / "target" / "canonical-method-codec", output
@@ -262,6 +284,13 @@ def test_export_records_provenance_and_places_client_copies(
     root, directory, output = export_repo
     fresh = WASM + b"\x00\x01x"
     monkeypatch.setattr(codec, "build", lambda *_args: fresh)
+    vector_roots: list[Path] = []
+
+    def record_vectors(vector_root: Path, _target: Path) -> int:
+        vector_roots.append(vector_root)
+        return 0
+
+    monkeypatch.setattr(codec, "write_vectors", record_vectors)
     assert codec.main(["--export-dir", str(directory)]) == 0
     assert (directory / codec.MODULE).read_bytes() == fresh
     provenance = json.loads((directory / codec.PROVENANCE).read_text())
@@ -281,6 +310,7 @@ def test_export_records_provenance_and_places_client_copies(
     assert output.read_text() == "fresh_export=true\n"
     for client in codec.CLIENT_DIRS:
         assert (root / client / codec.MODULE).read_bytes() == fresh
+    assert vector_roots == [root]
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R006.1")

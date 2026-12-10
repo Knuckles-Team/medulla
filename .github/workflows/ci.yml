@@ -1684,6 +1684,29 @@ jobs:
           path: ${{ runner.temp }}/stage-times/
           if-no-files-found: ignore
 
+  # Both lock files match their manifests on every run, whatever changed (MEDULLA-CONTRACT-R053.7.3).
+  # The uv-lock hook fires only when pyproject.toml or uv.lock changes, so uv.lock drifted from
+  # pyproject.toml unseen for six weeks. `uv lock --check` builds the project metadata through the
+  # in-tree backend, which runs `cargo metadata` and compiles nothing.
+  lock-freshness:
+    timeout-minutes: 5
+    name: Lock files match their manifests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: '0.11.7'
+      - name: Cargo.lock matches the workspace manifests
+        run: cargo metadata --locked --format-version 1 --no-deps > /dev/null
+      - name: uv.lock matches pyproject.toml
+        run: uv lock --check
+
   # ── The pull-request and main-push gate (MEDULLA-CONTRACT-R053.7), split into four jobs that
   # run in parallel (MEDULLA-CONTRACT-R075.5): `ci-select` picks the affected crates, `ci-lint`
   # runs the hooks, `ci-checks` runs the repository checks, and `ci-rust` runs clippy and nextest
@@ -2177,6 +2200,7 @@ jobs:
       - tts-piper-inference
       - language-clients
       - quality-advisory
+      - lock-freshness
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -2213,9 +2237,13 @@ jobs:
           TTS_PIPER_INFERENCE_RESULT: ${{ needs.tts-piper-inference.result }}
           LANGUAGE_CLIENTS_RESULT: ${{ needs.language-clients.result }}
           QUALITY_ADVISORY_RESULT: ${{ needs.quality-advisory.result }}
+          LOCK_FRESHNESS_RESULT: ${{ needs.lock-freshness.result }}
         shell: bash
         run: |
           set -euo pipefail
+
+          # Every event checks both lock files against their manifests (MEDULLA-CONTRACT-R053.7.3).
+          [[ "$LOCK_FRESHNESS_RESULT" == success ]] || { echo "lock-freshness=$LOCK_FRESHNESS_RESULT" >&2; exit 1; }
 
           # A pull request and a push to main have one gate: the four `ci-*` jobs
           # (MEDULLA-CONTRACT-R075.5). Everything else is nightly / tag / dispatch
