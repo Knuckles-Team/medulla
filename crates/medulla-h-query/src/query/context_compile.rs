@@ -11,19 +11,19 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::retrieval_round::{reranker_binding, RerankerBinding};
+use super::retrieval_round::{RerankerBinding, reranker_binding};
 use super::*;
 use medulla_decision_run_types::decision::context_bundle::{
     BundleKey, Citation, ContextBundle, ContextBundleRequest, ContextMode, DroppedReason,
-    DroppedRecord, ExcludedItem, ExclusionReason, ProofEdge, MAX_TOP_N,
+    DroppedRecord, ExcludedItem, ExclusionReason, MAX_TOP_N, ProofEdge,
 };
 use medulla_exec_incremental::access_check::{
-    filter_hits, AccessCache, AccessHit, AccessMode, DropReason, MAX_CACHE_TTL_MS,
+    AccessCache, AccessHit, AccessMode, DropReason, MAX_CACHE_TTL_MS, filter_hits,
 };
 use medulla_h_query_read::query::access_port::ForeignAccessCheckPort;
 use medulla_plan::context_bundle::{
-    bundle_key_of, compile_with, CompileInputs, ContextKnobs, RerankDoc, RerankInputs,
-    ResolutionSpan, SourceHit, SourceRanking,
+    CompileInputs, ContextKnobs, RerankDoc, RerankInputs, ResolutionSpan, SourceHit, SourceRanking,
+    bundle_key_of, compile_with,
 };
 use medulla_plan::rerank::{
     CalibrationCurve as RerankCurve, LexicalScorer, ModelBinding, ModelScorer, RerankScorer,
@@ -544,9 +544,8 @@ async fn champion_rerank_curve(ctx: &QueryHandlerCtx<'_>) -> Option<RerankCurve>
             return None;
         }
     };
-    let scale = f64::from(
-        medulla_decision_run_types::decision::statistical::retrieval_calibration::PPM,
-    );
+    let scale =
+        f64::from(medulla_decision_run_types::decision::statistical::retrieval_calibration::PPM);
     let knots = fitted
         .curve
         .knots

@@ -13,8 +13,8 @@
 //! [`restore_champion`], so only a promoted revision ever answers a query.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_agent_types::agent_component::{
@@ -23,16 +23,16 @@ use medulla_agent_types::agent_component::{
 };
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
 use medulla_decision_outcome_types::policy_evolution::{
-    EvaluationMetrics, EvaluationVerdict, PolicyEvaluation, PolicyEvolutionOp, PolicyRecordReceipt,
-    SafetyOutcome, MAX_HELD_OUT_TRAJECTORIES,
+    EvaluationMetrics, EvaluationVerdict, MAX_HELD_OUT_TRAJECTORIES, PolicyEvaluation,
+    PolicyEvolutionOp, PolicyRecordReceipt, SafetyOutcome,
 };
 use medulla_decision_policy_types::decision::statistical::retrieval_pointer::PointerState;
 use medulla_decision_program_types::decision::statistical::body::encode_body;
-use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
 use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningWrite, PointerMovement, PointerRef,
 };
+use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_exec_incremental::learned_cost::{CostHeadRevision, PlanRecordStore, ShadowComparison};
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::decode_artifact;
@@ -48,11 +48,11 @@ use {
     medulla_decision_policy_types::decision::held_out::RevisionSubject,
 };
 use {
+    medulla_decision_program_types::decision::statistical::features::FEATURE_SCHEMA_VERSION,
     medulla_decision_program_types::decision::statistical::features::FeatureKind,
     medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
     medulla_decision_program_types::decision::statistical::features::FeatureSpec,
     medulla_decision_program_types::decision::statistical::features::MissingValue,
-    medulla_decision_program_types::decision::statistical::features::FEATURE_SCHEMA_VERSION,
 };
 use {
     medulla_decision_statistical_types::decision::planner_cost_head::COMPONENT_DIGEST_PREFIX,
@@ -823,10 +823,12 @@ mod tests {
         assert_eq!(assessment.metrics.unsupported_replay_mass_ppm, 0);
         assert_eq!(assessment.metrics.cost_micros, 80);
         assert_eq!(assessment.held_out_ids.len(), 64);
-        assert!(assessment
-            .held_out_ids
-            .iter()
-            .all(|id| id.starts_with("shadow:")));
+        assert!(
+            assessment
+                .held_out_ids
+                .iter()
+                .all(|id| id.starts_with("shadow:"))
+        );
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R732.5

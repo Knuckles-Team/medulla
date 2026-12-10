@@ -84,6 +84,9 @@ pub mod worker {
     use medulla_mutation_types::mutation_scope::MutationOutboxLease;
     use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome, OutboxRejectReason};
 
+    use medulla_persistence_catalog_ledgers::connector_pack::projection::{
+        ConnectorPackProjectionExt, ConnectorPackProjectionRetryExt,
+    };
     use medulla_persistence_records::agent_library::AgentLibraryStore;
     use medulla_server_api::state::ServerState;
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;

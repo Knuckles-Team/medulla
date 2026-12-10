@@ -15,8 +15,6 @@ pub use medulla_agent_types::{
 };
 pub use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
 pub use medulla_decision_program_types::decision::statistical::body::encode_body;
-pub use medulla_decision_types::decision::statistical::FeatureMatrixRef;
-pub use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
 pub use medulla_decision_run_types::{
     decision::statistical::log::DecisionLogCommitted, decision::statistical::log::DecisionLogEntry,
     decision::statistical::log::DecisionLogOp,
@@ -25,6 +23,8 @@ pub use medulla_decision_run_types::{
     decision::statistical::log::OutcomeAggregateRequest,
     decision::statistical::log::StoredEvaluation,
 };
+pub use medulla_decision_types::decision::statistical::FeatureMatrixRef;
+pub use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
 pub use medulla_types::evidence_class::EvidenceClass;
 pub use medulla_types_contract::contract::BoundedVec;
 
@@ -108,11 +108,12 @@ pub async fn receipt_timeline_first_page(
             req_id,
             &verified(),
             DecisionEvalOp::Timeline {
-                request: medulla_decision_run_types::decision::jobs::DecisionReceiptTimelineRequest {
-                    tenant_id: TENANT.to_string(),
-                    after: None,
-                    limit: 1,
-                },
+                request:
+                    medulla_decision_run_types::decision::jobs::DecisionReceiptTimelineRequest {
+                        tenant_id: TENANT.to_string(),
+                        after: None,
+                        limit: 1,
+                    },
             },
         )
         .await,
@@ -177,11 +178,13 @@ pub async fn inline_human_labels_cannot_publish_threshold(
             .collect(),
     )
     .unwrap();
-    assert!(training
-        .items
-        .iter()
-        .zip(heldout.items.iter())
-        .all(|(train, eval)| train.item_id != eval.item_id));
+    assert!(
+        training
+            .items
+            .iter()
+            .zip(heldout.items.iter())
+            .all(|(train, eval)| train.item_id != eval.item_id)
+    );
     let fit_gold = medulla_h_decide_learning::decide::stat_jobs::dataset_digest(&training).unwrap();
     let fit: DecisionJobRecord = decode(
         medulla_h_decide::decide::jobs::handle_decision_fit(
@@ -269,11 +272,12 @@ pub async fn inline_human_labels_cannot_publish_threshold(
             59,
             &verified(),
             DecisionEvalOp::Timeline {
-                request: medulla_decision_run_types::decision::jobs::DecisionReceiptTimelineRequest {
-                    tenant_id: TENANT.to_string(),
-                    after: None,
-                    limit: 10,
-                },
+                request:
+                    medulla_decision_run_types::decision::jobs::DecisionReceiptTimelineRequest {
+                        tenant_id: TENANT.to_string(),
+                        after: None,
+                        limit: 10,
+                    },
             },
         )
         .await,
@@ -281,16 +285,17 @@ pub async fn inline_human_labels_cannot_publish_threshold(
     .unwrap();
     assert!(timeline.entries.is_empty());
     assert_eq!(timeline.next_after, None);
-    assert!(h
-        .store
-        .decision_artifact(
-            TENANT,
-            &medulla_persistence_records::decision_jobs::receipt_threshold_key(
-                &receipt.receipt_digest,
-            ),
-        )
-        .unwrap()
-        .is_none());
+    assert!(
+        h.store
+            .decision_artifact(
+                TENANT,
+                &medulla_persistence_records::decision_jobs::receipt_threshold_key(
+                    &receipt.receipt_digest,
+                ),
+            )
+            .unwrap()
+            .is_none()
+    );
 }
 pub struct RouteFixture {
     pub schema_pin: ComponentDependency,
@@ -427,9 +432,11 @@ pub async fn fit_evaluate_publish_and_decide_end_to_end() {
         Some(draft.as_ref()),
         Some(format!("sha256:{}", "0".repeat(64))),
     );
-    assert!(refused
-        .unwrap_err()
-        .starts_with("EVALUATION_RECEIPT_MISMATCH"));
+    assert!(
+        refused
+            .unwrap_err()
+            .starts_with("EVALUATION_RECEIPT_MISMATCH")
+    );
 
     let eval = DecisionEvalRequest {
         tenant_id: TENANT.to_string(),
@@ -573,10 +580,12 @@ pub async fn fit_evaluate_publish_and_decide_end_to_end() {
     assert_eq!(timeline.next_after, None);
     // The fitted calibration and caller-authored evaluation labels both lack
     // independently verified provenance.
-    assert!(human_receipt
-        .calibration
-        .as_ref()
-        .is_some_and(|c| c.synthetic));
+    assert!(
+        human_receipt
+            .calibration
+            .as_ref()
+            .is_some_and(|c| c.synthetic)
+    );
     assert!(
         medulla_h_decide_learning::decide::stat_jobs::threshold_assessment(
             &human_receipt,
@@ -584,16 +593,17 @@ pub async fn fit_evaluate_publish_and_decide_end_to_end() {
         )
         .is_none()
     );
-    assert!(h
-        .store
-        .decision_artifact(
-            TENANT,
-            &medulla_persistence_records::decision_jobs::receipt_threshold_key(
-                &human_receipt.receipt_digest,
-            ),
-        )
-        .unwrap()
-        .is_none());
+    assert!(
+        h.store
+            .decision_artifact(
+                TENANT,
+                &medulla_persistence_records::decision_jobs::receipt_threshold_key(
+                    &human_receipt.receipt_digest,
+                ),
+            )
+            .unwrap()
+            .is_none()
+    );
     inline_human_labels_cannot_publish_threshold(&h, &schema_pin, heldout_data).await;
     let foreign = decode::<Option<medulla_decision_run_types::decision::jobs::DecisionEvalReceipt>>(
         medulla_h_decide::decide::jobs::handle_decision_eval(
@@ -734,10 +744,12 @@ pub async fn foreign_tenants_and_graph_candidates_are_refused() {
         QuestionSafety::Ordinary,
     );
     foreign.tenant_id = "tenant-other".to_string();
-    assert!(decide(&h, foreign)
-        .await
-        .unwrap_err()
-        .starts_with("ACCESS_DENIED"));
+    assert!(
+        decide(&h, foreign)
+            .await
+            .unwrap_err()
+            .starts_with("ACCESS_DENIED")
+    );
     let mut graph = request(
         &schema_pin,
         None,
@@ -748,10 +760,12 @@ pub async fn foreign_tenants_and_graph_candidates_are_refused() {
         graph: "kg".to_string(),
         plan: Box::new(medulla_query_types::wire::Plan::new(Vec::new())),
     };
-    assert!(decide(&h, graph)
-        .await
-        .unwrap_err()
-        .starts_with("CANDIDATE_PLAN_REFUSED"));
+    assert!(
+        decide(&h, graph)
+            .await
+            .unwrap_err()
+            .starts_with("CANDIDATE_PLAN_REFUSED")
+    );
     let mut wrong_pin = request(
         &schema_pin,
         None,
@@ -759,10 +773,12 @@ pub async fn foreign_tenants_and_graph_candidates_are_refused() {
         QuestionSafety::Ordinary,
     );
     wrong_pin.feature_schema.definition_digest = format!("sha256:{}", "f".repeat(64));
-    assert!(decide(&h, wrong_pin)
-        .await
-        .unwrap_err()
-        .starts_with("COMPONENT_PIN_MISMATCH"));
+    assert!(
+        decide(&h, wrong_pin)
+            .await
+            .unwrap_err()
+            .starts_with("COMPONENT_PIN_MISMATCH")
+    );
 }
 pub async fn graph_sourced_candidates_from_a_foreign_tenant_are_refused() {
     let h = Harness::new().await;
