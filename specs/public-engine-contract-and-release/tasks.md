@@ -172,6 +172,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T165 [US4] MEDULLA-CONTRACT-R065.7 The lock is current: a clean locked resolve succeeds
 - [ ] T166 [US4] MEDULLA-CONTRACT-R066.4 The columnar-dataframe library family is behind its own feature
 - [ ] T167 [US5] MEDULLA-CONTRACT-R066.5 Every CI and release job that builds the DuckDB feature fetches the pinned prebuilt library first.
+- [ ] T224 [US5] MEDULLA-CONTRACT-R066.6 The pinned prebuilt library carries no upstream build root into the wheel.
 - [ ] T168 MEDULLA-CONTRACT-R070 Every release ships a Windows wheel and the version is readable (rollup).
 - [ ] T169 MEDULLA-CONTRACT-R070.1 A publish without the Windows wheel is refused, and the Windows server job is bounded.
 - [ ] T170 MEDULLA-CONTRACT-R070.2 The package exports `medulla_version`.
@@ -217,6 +218,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T211 [US1] MEDULLA-CONTRACT-R063.2.5 Raw digest string sites convert to the canonical digest type in the decision family: `medulla-decision-types`, `medulla-decision-policy-types`, `medulla-decision-statistical-types`, `medulla-decision-program-types`
 - [ ] T212 [US1] MEDULLA-CONTRACT-R063.2.6 Raw digest string sites convert in the engine-core and store family: `medulla-agent-types`, `medulla-index-types`, `medulla-types`, `medulla-server-blob`, `medulla-work-types`
 - [ ] T213 [US1] MEDULLA-CONTRACT-R063.2.7 Raw digest string sites convert in the decide-handler family and every remaining default-built crate, closing the census surface
+- [ ] T214 MEDULLA-CONTRACT-R070.4 The release fails when its artifact set is incomplete, and the Windows server link is memory-bounded.
 - [ ] T215 [US5] MEDULLA-CONTRACT-R069.4 The WASM closure is gated out of the unified set.
 - [ ] T219 MEDULLA-CONTRACT-R079.1 The cache size is a disk-aware fraction of the cache filesystem, floored and reserved
 - [ ] T220 MEDULLA-CONTRACT-R079.2 Every build environment sets the ceiling; the host-class defaults are documented
