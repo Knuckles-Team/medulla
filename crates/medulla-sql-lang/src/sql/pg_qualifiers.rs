@@ -506,7 +506,7 @@ fn rewrite_array_subqueries(sql: &str, spans: &[(usize, usize)]) -> String {
 fn array_subquery_replacement(inner: &str) -> Option<String> {
     let lower = inner.to_ascii_lowercase();
     // The select list runs to a top-level `FROM`.
-    let from_at = top_level_keyword(&inner, &lower, "from")?;
+    let from_at = top_level_keyword(inner, &lower, "from")?;
     let sel_part = &inner[..from_at];
     let rest = &inner[from_at..];
     let sel_trimmed = sel_part.trim();
