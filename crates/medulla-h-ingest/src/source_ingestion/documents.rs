@@ -692,7 +692,7 @@ pub(super) fn atom_methods(output: &DocumentOutput) -> Result<(Vec<Method>, Vec<
                 "kind": atom.kind,
                 "text": atom.text,
                 "provenance_key": atom.provenance_key,
-                "tenant": atom.tenant,
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY: atom.tenant,
                 "chunk": atom.chunk,
             }))?,
         });
@@ -874,7 +874,9 @@ pub(super) fn admit_derived_fragments(
     // One code for an absent document, another tenant's document and a different file, so the
     // answer reveals nothing about other tenants.
     let held = held
-        .filter(|held| held.text("tenant") == Some(tenant))
+        .filter(|held| {
+            held.text(medulla_types::tenant_identity::NODE_TENANT_PROPERTY) == Some(tenant)
+        })
         .filter(|held| held.text("source_raw_sha256") == Some(batch.file_sha256.as_str()))
         .ok_or_else(|| derived_unknown("no such document for this file"))?;
     let units = held.units();
@@ -959,7 +961,7 @@ pub(super) fn admit_derived_fragments(
                     "kind": atom.kind,
                     "text": atom.text,
                     "provenance_key": atom.provenance_key,
-                    "tenant": atom.tenant,
+                    medulla_types::tenant_identity::NODE_TENANT_PROPERTY: atom.tenant,
                     "chunk": atom.chunk,
                     "derived": { "derivation": item.derivation, "model_id": item.model.model_id },
                     "derivation": item.derivation,

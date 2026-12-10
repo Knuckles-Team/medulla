@@ -341,18 +341,23 @@ mod integration {
             .expect("acme tenant present");
         assert!(acme_before.memory_bytes > 0);
 
-        // A budget below the tenant's TOTAL footprint (both graphs, ~3.2KB each at
-        // today's `NODE_OVERHEAD` calibration) forces reclamation, but above ONE
-        // graph's individual footprint so coldest-first eviction stops after
-        // reclaiming exactly one graph, leaving the other resident — matching the
-        // "reclamation is coldest-graph-granular" comment below. A budget under one
-        // graph's footprint (the previous 2048/4096 constants) evicts BOTH graphs to
-        // catalog-only, emptying the tenant from `collect_resource_stats` entirely
-        // and failing the `acme` lookup below — not a BUG-192/193 regression, a
-        // pre-existing miscalibration against the real per-node accounting.
+        // The budget sits between ONE graph's footprint and the tenant's TOTAL (both graphs):
+        // it forces reclamation, and coldest-first eviction stops after reclaiming exactly
+        // one graph, leaving the other resident ("reclamation is coldest-graph-granular",
+        // below). It is derived from the measured footprints, because the per-node
+        // accounting follows the stored blob, which carries the engine's writer stamps.
+        let largest_graph = before
+            .graphs
+            .iter()
+            .filter(|graph| graph.tenant == "acme")
+            .map(|graph| graph.memory_bytes)
+            .max()
+            .expect("acme graphs present");
+        let budget = largest_graph + (acme_before.memory_bytes - largest_graph) / 2;
+        assert!(largest_graph < budget && budget < acme_before.memory_bytes);
         let cfg = CostConfig {
-            global_ceiling_bytes: 9000,
-            per_tenant_budget_bytes: 4500,
+            global_ceiling_bytes: 2 * budget,
+            per_tenant_budget_bytes: budget,
             interval_secs: 1,
         };
         assert!(acme_before.memory_bytes > cfg.per_tenant_budget_bytes);

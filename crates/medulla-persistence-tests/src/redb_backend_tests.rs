@@ -1319,11 +1319,12 @@ async fn delete_then_recreate_same_name_keeps_new_writes() {
         Some(ResultPayload::Json(serde_json::Value::Null)) | None => None,
         other => panic!("unexpected get result: {other:?}"),
     };
-    assert_eq!(
-        got,
-        Some(props(serde_json::json!({"v": 2}))),
-        "recreated tenant's node n1 must read back as the NEW write {{v:2}}, not stale/empty"
-    );
+    let written = got.unwrap_or_else(|| {
+        panic!(
+            "recreated tenant's node n1 must read back as the NEW write {{v:2}}, not stale/empty"
+        )
+    });
+    crate::stamped_blob::assert_user_props(&written, serde_json::json!({"v": 2}));
     // `shutdown()` stops each shard's writer THREAD but does not close its
     // `Database` — the handle lives in the `ShardWriter`, so redb keeps its advisory
     // file lock for as long as ANY `Arc<RedbBackend>` survives (see the
@@ -1379,11 +1380,10 @@ async fn delete_then_recreate_same_name_keeps_new_writes() {
             !core2.has_node("stale"),
             "deleted tenant's node 'stale' resurrected from redb on load_all after recreate"
         );
-        assert_eq!(
-            core2.get_node_properties("n1"),
-            Some(props(serde_json::json!({"v": 2}))),
-            "recreated tenant's n1 must survive a reload as {{v:2}}"
-        );
+        let written = core2
+            .get_node_properties("n1")
+            .expect("recreated tenant's n1 must survive a reload as its new write");
+        crate::stamped_blob::assert_user_props(&written, serde_json::json!({"v": 2}));
     }
     backend2.shutdown();
     let _ = std::fs::remove_dir_all(&dir);
@@ -1493,12 +1493,13 @@ async fn many_recreate_cycles_keep_inmemory_writes_visible() {
                 Some(ResultPayload::Json(serde_json::Value::Null)) | None => None,
                 other => panic!("cycle {cycle} unexpected get result: {other:?}"),
             };
-            assert_eq!(
-                got,
-                Some(props(serde_json::json!({"cycle": cycle}))),
-                "graph {graph:?} cycle {cycle}: recreated tenant's write to {node:?} \
-                 was silently dropped (in-memory churn corruption)"
-            );
+            let written = got.unwrap_or_else(|| {
+                panic!(
+                    "graph {graph:?} cycle {cycle}: recreated tenant's write to {node:?} \
+                     was silently dropped (in-memory churn corruption)"
+                )
+            });
+            crate::stamped_blob::assert_user_props(&written, serde_json::json!({"cycle": cycle}));
 
             // IN-MEMORY proof: NodeCount reads the registry's live GraphCore
             // directly (NO durable read-through), so it sees ONLY what actually

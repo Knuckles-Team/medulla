@@ -133,6 +133,23 @@ fn write_node(core: &GraphCore, node: String, props: &Value) -> Result<(), Store
     Ok(())
 }
 
+/// `props` with the row tags of a stored-query node: its author as owner, the author's tenant
+/// and the org scope. A stored-query node is engine-written, so no write path stamps it; the
+/// row rules would otherwise hide every one from each reader but `System`. Who may call a
+/// version is decided by its share scope (`callable_by_reader`), a stricter gate than the row
+/// tags, and the tenant stamp keeps another tenant out of the node at the row layer.
+fn tagged(mut props: Value, owner: &str, tenant: &str) -> Value {
+    if let Some(object) = props.as_object_mut() {
+        object.insert("_owner_id".into(), json!(owner));
+        object.insert("_shared_scope".into(), json!("org"));
+        object.insert(
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
+            json!(tenant),
+        );
+    }
+    props
+}
+
 /// The head of one name: its author, its highest published version and, once the name is
 /// retired, its tombstone.
 struct Head {
@@ -210,14 +227,17 @@ pub fn catalog_query_seed_nodes(
             "author_tenant": tenant,
             "query": serde_json::to_value(&query).map_err(|e| e.to_string())?,
         });
-        nodes.push((query_node(&query.name, query.version), stored));
+        nodes.push((
+            query_node(&query.name, query.version),
+            tagged(stored, author, tenant),
+        ));
         let head = json!({
             "type": HEAD_LABEL,
             "name": query.name,
             "author": author,
             "latest": query.version,
         });
-        nodes.push((head_node(&query.name), head));
+        nodes.push((head_node(&query.name), tagged(head, author, tenant)));
     }
     Ok(nodes)
 }
@@ -432,14 +452,23 @@ pub(crate) fn handle_stored_put(
         "query": serde_json::to_value(&query).map_err(internal)?,
         (REFERENCES_PROPERTY): references,
     });
-    write_node(ctx.core, query_node(&query.name, query.version), &props)?;
+    let tenant = reader_of(ctx).tenant;
+    write_node(
+        ctx.core,
+        query_node(&query.name, query.version),
+        &tagged(props, ctx.caller, &tenant),
+    )?;
     let head = json!({
         "type": HEAD_LABEL,
         "name": query.name,
         "author": query.author,
         "latest": latest,
     });
-    write_node(ctx.core, head_node(&query.name), &head)?;
+    write_node(
+        ctx.core,
+        head_node(&query.name),
+        &tagged(head, ctx.caller, &tenant),
+    )?;
     let warnings = lint_version(ctx, &references);
     Ok(StoredQueryReceipt { query, warnings })
 }
@@ -612,7 +641,12 @@ pub(crate) fn handle_stored_retire(
         "latest": head.latest,
         (RETIRED_PROPERTY): serde_json::to_value(&tombstone).map_err(internal)?,
     });
-    write_node(ctx.core, head_node(name), &props)?;
+    let tenant = reader_of(ctx).tenant;
+    write_node(
+        ctx.core,
+        head_node(name),
+        &tagged(props, ctx.caller, &tenant),
+    )?;
     Ok(StoredQueryRetired {
         name: name.to_string(),
         retired: true,
@@ -842,7 +876,12 @@ pub(crate) async fn handle_stored_call(
             "args_digest": digest,
             "result": serde_json::to_value(&result).map_err(internal)?,
         });
-        write_node(ctx.core, result_node(name, version, &digest), &props)?;
+        let tenant = reader_of(ctx).tenant;
+        write_node(
+            ctx.core,
+            result_node(name, version, &digest),
+            &tagged(props, ctx.caller, &tenant),
+        )?;
     }
     Ok(StoredCall {
         name: name.to_string(),

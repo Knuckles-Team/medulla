@@ -70,7 +70,9 @@ fn ensure_lease_held_by(
     props: &Properties,
     authority: &AuthenticatedAuthority,
 ) -> Result<(), Refusal> {
-    if property_string(props, "tenant") != authority.tenant {
+    if property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+        != authority.tenant
+    {
         return Err(Refusal::Unauthorized);
     }
     if !matches!(property_string(props, "status"), "leased" | "running") {

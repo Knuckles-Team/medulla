@@ -259,10 +259,13 @@ pub mod served {
             let row = view.node_row_object(id)?;
             let class = row.get("node_type").and_then(Value::as_str);
             let same_run = row.get("run_id").and_then(Value::as_str) == Some(run_id);
-            let same_tenant = ["tenant", "tenant_id"]
-                .iter()
-                .filter_map(|key| row.get(*key).and_then(Value::as_str))
-                .all(|owner| owner == tenant);
+            let same_tenant = [
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+                "tenant_id",
+            ]
+            .iter()
+            .filter_map(|key| row.get(*key).and_then(Value::as_str))
+            .all(|owner| owner == tenant);
             (class == Some(RUN_TRACE) && same_run && same_tenant).then(|| id.clone())
         })
     }
@@ -467,10 +470,13 @@ pub mod served {
                 .iter()
                 .any(|key| row.get(*key).and_then(Value::as_str) == Some(correction_id))
                 || id == correction_id;
-            let owned = ["tenant", "tenant_id"]
-                .iter()
-                .filter_map(|key| row.get(*key).and_then(Value::as_str))
-                .all(|owner| owner == tenant);
+            let owned = [
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+                "tenant_id",
+            ]
+            .iter()
+            .filter_map(|key| row.get(*key).and_then(Value::as_str))
+            .all(|owner| owner == tenant);
             (class == Some(CORRECTION_CLASS) && named && owned).then(|| id.clone())
         })
     }
@@ -509,7 +515,10 @@ pub mod served {
         }
         properties.insert("type".into(), KNOWLEDGE_FLAG_CLASS.into());
         properties.insert("node_type".into(), KNOWLEDGE_FLAG_CLASS.into());
-        properties.insert("tenant".into(), flag.tenant_id.clone().into());
+        properties.insert(
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
+            flag.tenant_id.clone().into(),
+        );
         properties.insert("evidence_class".into(), EVIDENCE_AGENT_ASSERTED.into());
         // The machine state as the vocabulary names it (`flagStatus`, MEDULLA-ORCH-VOCAB-R817.4).
         properties.insert("flagStatus".into(), flag.state.stored().into());

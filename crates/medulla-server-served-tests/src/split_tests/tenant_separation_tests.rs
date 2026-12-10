@@ -131,6 +131,17 @@ impl Served {
         }
     }
 
+    /// One node with exactly `properties`, written by the ordinary writer of `tenant`: a
+    /// non-System identity, so the commit stamps it with that writer's owner and tenant.
+    async fn put(&self, tenant: &str, id: &str, properties: serde_json::Value) {
+        let response = self.write_as(tenant, add_node(id, properties)).await;
+        assert!(
+            response.error.is_none(),
+            "put failed: {:?}",
+            response.refusal_text()
+        );
+    }
+
     /// `method` as `tenant`'s verified context, through the dispatch chokepoint.
     async fn read_as(&self, tenant: &str, method: Method) -> Response {
         let reader = medulla_served_test_harness::register_tenant_reader(
@@ -146,8 +157,50 @@ impl Served {
             method,
             trace_id: None,
         };
-        let verified =
-            VerifiedRequestContext::verified_for_test_with_scopes(&reader, tenant, &["kg:read"]);
+        // A reader holds the read scope and the GraphQL query scope its GraphQL leg needs.
+        let verified = VerifiedRequestContext::verified_for_test_with_scopes(
+            &reader,
+            tenant,
+            &["kg:read", "query:graphql"],
+        );
+        Box::pin(
+            medulla_server_router::dispatch::request_boundary::dispatch_verified_request(
+                &self.state,
+                request,
+                verified,
+            ),
+        )
+        .await
+    }
+
+    /// `method` as the ordinary writer of `tenant`, below the door, through the dispatch
+    /// chokepoint. The writer holds no admin capability.
+    async fn write_as(&self, tenant: &str, method: Method) -> Response {
+        let writer = medulla_served_test_harness::register_tenant_writer(
+            &mut *self.state.write().await,
+            COMMONS,
+            tenant,
+        );
+        let request = Request {
+            id: next_id(),
+            graph: COMMONS.into(),
+            auth_token: String::new(),
+            agent_id: Some(writer.clone()),
+            method,
+            trace_id: None,
+        };
+        let verified = VerifiedRequestContext::from_verified_claims(
+            medulla_identity_core_types::acl::RequestContextClaims {
+                principal: format!("principal:{writer}"),
+                tenant: tenant.to_string(),
+                agent_id: writer.clone(),
+                audience: "medulla".to_string(),
+                policy_version: "policy-test".to_string(),
+                scopes: vec!["kg:read".to_string(), "kg:write".to_string()],
+                ..Default::default()
+            },
+            format!("tenant-separation-write-{}", request.id),
+        );
         Box::pin(
             medulla_server_router::dispatch::request_boundary::dispatch_verified_request(
                 &self.state,
@@ -185,6 +238,30 @@ fn wire(method: &str, params: serde_json::Value) -> Method {
 
 fn uql(text: &str) -> Method {
     wire("Uql", serde_json::json!({"text": text}))
+}
+
+/// The rows of a `{columns, rows}` query answer (Cypher, SQL) as JSON text: each
+/// row is its own MessagePack array of the statement's cells, decoded and
+/// re-serialized so the row values are readable text. (The GraphQL answer is
+/// already a JSON tree and goes through [`answer_text`] unchanged.)
+#[cfg(any(feature = "cypher", feature = "query"))]
+fn query_rows_text(label: &str, response: Response) -> String {
+    assert!(
+        response.error.is_none(),
+        "{label} failed: {:?}",
+        response.refusal_text()
+    );
+    let Some(ResultPayload::Raw(bytes)) = response.result else {
+        panic!("{label} returned a non-raw answer");
+    };
+    let result: medulla_protocol_types::protocol::QueryResult =
+        rmp_serde::from_slice(&bytes).expect("a typed query answer");
+    let rows: Vec<Vec<serde_json::Value>> = result
+        .rows
+        .iter()
+        .map(|row| rmp_serde::from_slice(row).expect("a query row"))
+        .collect();
+    serde_json::to_string(&rows).expect("a serializable answer")
 }
 
 /// The answer of `response` as JSON text, whichever payload form carries it.
@@ -297,7 +374,9 @@ async fn foreign_tenant_context_is_refused_at_the_door() {
     assert!(refused.result.is_none(), "no row leaks past the door");
 }
 
-/// Every read path of `tenant` names only its own nodes and all three of them.
+/// Every read path of `tenant` names only its own nodes and all three of them: UQL,
+/// SPARQL, rule reasoning, neighborhood and record read alike, plus the Cypher,
+/// GraphQL and SQL query surfaces each build carries.
 async fn assert_every_path_reads_only_own(served: &Served, tenant: &str) {
     let own = prefix(tenant);
     let foreign = if tenant == TENANT {
@@ -391,6 +470,76 @@ async fn assert_every_path_reads_only_own(served: &Served, tenant: &str) {
         !foreign_answer.contains(foreign),
         "a record read returned another tenant's node: {foreign_answer}"
     );
+
+    // The three query-surface reads the audit confirmed bypassed the tenant leg: each
+    // names only its own nodes, all three of them. Each leg is cfg-gated because its
+    // surface only exists in that build (a slim build answers not-built, and the
+    // `GraphQl` variant itself is feature-gated).
+    #[cfg(feature = "cypher")]
+    {
+        let cypher = query_rows_text(
+            "Cypher",
+            served
+                .read_as(
+                    tenant,
+                    wire(
+                        "CypherQuery",
+                        serde_json::json!({
+                            "query": "MATCH (n) RETURN n LIMIT 10",
+                            "mode": "read"
+                        }),
+                    ),
+                )
+                .await,
+        );
+        assert_only_own("Cypher rows", tenant, &cypher);
+        for index in 0..3 {
+            assert!(cypher.contains(&format!("{own}{index}")), "{cypher}");
+        }
+    }
+    #[cfg(feature = "graphql")]
+    {
+        let graphql = answer_text(
+            "GraphQL",
+            served
+                .read_as(
+                    tenant,
+                    wire(
+                        "GraphQl",
+                        serde_json::json!({
+                            "query": "{ Doc(first: 10) { text } }",
+                            "variables": null
+                        }),
+                    ),
+                )
+                .await,
+        );
+        assert_only_own("GraphQL rows", tenant, &graphql);
+        for index in 0..3 {
+            assert!(graphql.contains(&format!("{own}{index}")), "{graphql}");
+        }
+    }
+    #[cfg(feature = "query")]
+    {
+        let sql = query_rows_text(
+            "SQL",
+            served
+                .read_as(
+                    tenant,
+                    wire(
+                        "Sql",
+                        serde_json::json!({
+                            "query": "SELECT id FROM nodes WHERE type = 'Doc' ORDER BY id"
+                        }),
+                    ),
+                )
+                .await,
+        );
+        assert_only_own("SQL rows", tenant, &sql);
+        for index in 0..3 {
+            assert!(sql.contains(&format!("{own}{index}")), "{sql}");
+        }
+    }
 }
 
 /// Verifies MEDULLA-IDENTITY-R727.1: a node stamped with the carrier tenant scope, the form
@@ -413,5 +562,242 @@ async fn raw_stamped_nodes_are_read_only_by_their_own_tenant() {
     let served = Served::new().await;
     for tenant in [TENANT, OTHER_TENANT] {
         assert_every_path_reads_only_own(&served, tenant).await;
+    }
+}
+
+/// Verifies MEDULLA-IDENTITY-R727.1: one reach decides every read. A child tenant whose parent
+/// shares its graph lists, queries by SPARQL and point-reads the parent's node (stamped with
+/// the raw tenant or the carrier tenant scope), and a sibling with no link to the parent is
+/// refused on all three.
+// spec: MEDULLA-IDENTITY-R727.1
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_and_a_point_read_agree_across_the_tenant_tree() {
+    const PARENT: &str = "tenant-parent";
+    const CHILD: &str = "tenant-child";
+    const SIBLING: &str = "tenant-sibling";
+    let served = Served::new().await;
+    served
+        .put(
+            PARENT,
+            "shared-parent-doc",
+            serde_json::json!({
+                "type": "Doc", "node_type": "Doc", "text": "shared-parent-doc",
+                "tenant": PARENT,
+            }),
+        )
+        .await;
+    served
+        .put(
+            PARENT,
+            "shared-parent-scope-doc",
+            serde_json::json!({
+                "type": "Doc", "node_type": "Doc", "text": "shared-parent-scope-doc",
+                "tenant": medulla_types::tenant_identity::tenant_scope_of(PARENT),
+            }),
+        )
+        .await;
+    served
+        .put(
+            CHILD,
+            "link-child-to-parent",
+            serde_json::json!({
+                "type": "TenantParent", "node_type": "TenantParent",
+                "tenant": CHILD, "parent": PARENT, "shared": true,
+            }),
+        )
+        .await;
+    for (tenant, sees) in [(CHILD, true), (SIBLING, false)] {
+        for id in ["shared-parent-doc", "shared-parent-scope-doc"] {
+            let listed = answer_text("Uql", served.read_as(tenant, uql("MATCH (:Doc)")).await);
+            let sparql = answer_text(
+                "Sparql",
+                served
+                    .read_as(
+                        tenant,
+                        wire(
+                            "Sparql",
+                            serde_json::json!({"query": "SELECT ?s WHERE { ?s ?p ?o }"}),
+                        ),
+                    )
+                    .await,
+            );
+            let record = served
+                .read_as(
+                    tenant,
+                    wire("GetNodeProperties", serde_json::json!({"node_id": id})),
+                )
+                .await;
+            let pointed = if record.error.is_some() {
+                String::new()
+            } else {
+                answer_text("GetNodeProperties", record)
+            };
+            for (path, answer) in [("list", &listed), ("sparql", &sparql), ("point", &pointed)] {
+                assert_eq!(
+                    answer.contains(id),
+                    sees,
+                    "{tenant} {path} read of {id}: {answer}"
+                );
+            }
+        }
+    }
+}
+
+/// Verifies MEDULLA-IDENTITY-R727.1: a node written with no tenant and no owner of its own is
+/// stamped at the commit with its verified writer's tenant, so the writer's tenant lists and
+/// point-reads it and another tenant does not, on every read path.
+// spec: MEDULLA-IDENTITY-R727.1
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unstamped_write_is_read_only_by_its_writers_tenant() {
+    let served = Served::new().await;
+    served
+        .put(
+            TENANT,
+            "ingested-doc",
+            serde_json::json!({
+                "type": "Doc", "node_type": "Doc", "text": "ingested-doc",
+            }),
+        )
+        .await;
+    for (tenant, sees) in [(TENANT, true), (OTHER_TENANT, false)] {
+        let listed = answer_text("Uql", served.read_as(tenant, uql("MATCH (:Doc)")).await);
+        let record = served
+            .read_as(
+                tenant,
+                wire(
+                    "GetNodeProperties",
+                    serde_json::json!({"node_id": "ingested-doc"}),
+                ),
+            )
+            .await;
+        let pointed = if record.error.is_some() {
+            String::new()
+        } else {
+            answer_text("GetNodeProperties", record)
+        };
+        for (path, answer) in [("list", &listed), ("point", &pointed)] {
+            assert_eq!(
+                answer.contains("ingested-doc"),
+                sees,
+                "{tenant} {path} read: {answer}"
+            );
+        }
+    }
+}
+
+fn add_node(id: &str, properties: serde_json::Value) -> Method {
+    Method::AddNode {
+        node_id: id.to_string(),
+        properties_msgpack: rmp_serde::to_vec_named(&properties).unwrap(),
+    }
+}
+
+/// Verifies MEDULLA-IDENTITY-R760.6: a tenant writer creates a node with no owner and no
+/// tenant of its own and the engine stamps both, so the writer reads it and updates it, and
+/// another tenant does neither.
+// spec: MEDULLA-IDENTITY-R760.6
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tenant_writer_owns_what_it_creates() {
+    let served = Served::new().await;
+    let created = served
+        .write_as(
+            TENANT,
+            add_node(
+                "writer-doc",
+                serde_json::json!({"type": "Doc", "node_type": "Doc"}),
+            ),
+        )
+        .await;
+    assert!(
+        created.error.is_none(),
+        "create: {:?}",
+        created.refusal_text()
+    );
+    let read_own = served
+        .read_as(
+            TENANT,
+            wire(
+                "GetNodeProperties",
+                serde_json::json!({"node_id": "writer-doc"}),
+            ),
+        )
+        .await;
+    assert!(
+        read_own.error.is_none(),
+        "own read: {:?}",
+        read_own.refusal_text()
+    );
+    let updated = served
+        .write_as(
+            TENANT,
+            add_node(
+                "writer-doc",
+                serde_json::json!({"type": "Doc", "node_type": "Doc", "text": "edited"}),
+            ),
+        )
+        .await;
+    assert!(
+        updated.error.is_none(),
+        "own update: {:?}",
+        updated.refusal_text()
+    );
+    let foreign_read = served
+        .read_as(
+            OTHER_TENANT,
+            wire(
+                "GetNodeProperties",
+                serde_json::json!({"node_id": "writer-doc"}),
+            ),
+        )
+        .await;
+    let seen = if foreign_read.error.is_some() {
+        String::new()
+    } else {
+        answer_text("GetNodeProperties", foreign_read)
+    };
+    assert!(
+        !seen.contains("writer-doc"),
+        "another tenant read it: {seen}"
+    );
+    let foreign_write = served
+        .write_as(
+            OTHER_TENANT,
+            add_node(
+                "writer-doc",
+                serde_json::json!({"type": "Doc", "text": "hijack"}),
+            ),
+        )
+        .await;
+    assert!(
+        foreign_write.error.is_some(),
+        "another tenant updated the node"
+    );
+}
+
+/// Verifies MEDULLA-IDENTITY-R760.6: a create that names an owner or a tenant other than its
+/// writer's is refused `ACCESS_DENIED`.
+// spec: MEDULLA-IDENTITY-R760.6
+#[tokio::test(flavor = "multi_thread")]
+async fn a_forged_owner_or_tenant_on_create_is_refused() {
+    let served = Served::new().await;
+    for (id, forged) in [
+        (
+            "forged-owner",
+            serde_json::json!({"type": "Doc", "_owner_id": "someone-else"}),
+        ),
+        (
+            "forged-tenant",
+            serde_json::json!({"type": "Doc", "tenant": OTHER_TENANT}),
+        ),
+    ] {
+        let refused = served.write_as(TENANT, add_node(id, forged)).await;
+        assert!(
+            refused
+                .refusal_text()
+                .unwrap_or_default()
+                .contains("ACCESS_DENIED"),
+            "{id}: {:?}",
+            refused.refusal_text()
+        );
     }
 }

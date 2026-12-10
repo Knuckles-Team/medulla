@@ -23,7 +23,11 @@ pub const SESSION_TRACE_UNKNOWN: &str = "SESSION_TRACE_UNKNOWN";
 pub const SESSION_CURSOR_STALE: &str = "SESSION_CURSOR_STALE";
 
 /// The properties a run trace digest leaves out: its class, tenant stamp and revision.
-const DIGEST_EXCLUDED: [&str; 3] = ["node_type", "tenant", "run_revision"];
+const DIGEST_EXCLUDED: [&str; 3] = [
+    "node_type",
+    crate::tenant_identity::NODE_TENANT_PROPERTY,
+    "run_revision",
+];
 
 fn canonical_json(value: &Value, out: &mut String) {
     match value {

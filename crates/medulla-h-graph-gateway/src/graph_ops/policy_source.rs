@@ -142,6 +142,7 @@ fn stored_record(core: &GraphCore, node_id: &str) -> Option<PolicySourceBinding>
     let blob = core.get_node_properties(node_id)?;
     let mut fields = medulla_types::msgpack::decode_property_object(&blob).ok()?;
     fields.remove("type");
+    medulla_server_api::mutation_batch::node_stamp::remove_writer_stamps(&mut fields);
     serde_json::from_value(serde_json::Value::Object(fields)).ok()
 }
 

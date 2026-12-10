@@ -10,12 +10,16 @@ mod program;
 
 pub use envelope::publish_change_envelope_projection;
 
-/// Which wire request a durable commit answers and the verified principal it is
-/// attributed to: the attribution pair every commit-request constructor takes.
+/// Which wire request a durable commit answers, the verified principal it is
+/// attributed to, and the verified tenant scope it is attributed to: the attribution
+/// pair-plus every commit-request constructor takes. `tenant` is `None` for an
+/// engine-internal caller that plumbs no tenant, which keeps its existing
+/// graph-scoped default at the compile consumption.
 #[derive(Clone, Copy)]
 pub struct CommitOrigin<'a> {
     pub request_id: u64,
     pub principal: Option<&'a str>,
+    pub tenant: Option<&'a str>,
 }
 
 #[cfg(any(

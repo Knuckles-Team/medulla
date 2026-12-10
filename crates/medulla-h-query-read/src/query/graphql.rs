@@ -362,6 +362,24 @@ pub async fn handle_graphql(
         #[cfg(feature = "security")]
         rls,
     );
+    // MEDULLA-IDENTITY-R727.1: the GraphQL read path is narrowed through the same read
+    // chokepoint the served SQL read takes — RLS hides the rows the caller's row rule
+    // cannot see, and `ReadScope`'s tenant leg (the stored tenant tree behind
+    // `scope_view`) separates tenants below the door. The RLS-filtered snapshot is a
+    // cached, caller-shared `Arc<GraphView>`: `narrow` returns a fresh scoped view,
+    // never mutating the shared one. The fixed plan variable `n` is the node variable
+    // SQL binds the same way. A result-cache HIT returns above, before this point: the
+    // cached bytes were computed under this same narrowing on the miss that produced
+    // them, and the cache key folds in the caller's own RLS context.
+    let read_scope = ReadScope::resolve(ctx.state, ctx.read_authority, ctx.graph_name).await;
+    #[cfg(feature = "result-cache")]
+    let snapshot_revision = version;
+    #[cfg(not(feature = "result-cache"))]
+    let snapshot_revision = core.version();
+    let snap = match read_scope.narrow(req_id, snapshot_revision, snap, &["n".to_owned()]) {
+        Ok(snap) => snap,
+        Err(refusal) => return Ok(refusal),
+    };
     let resp = match compute_off_lock(req_id, move || {
         if is_subscription {
             medulla_graphql::subscribe(&snap, &query)
@@ -387,5 +405,10 @@ pub async fn handle_graphql(
         Ok(Err(msg)) => Response::err(req_id, msg),
         Err(resp) => resp,
     };
-    Ok(resp)
+    // MEDULLA-IDENTITY-R023.5: the read ran, so its audit outcome is owed — the
+    // served SQL read's close, exactly.
+    match read_scope.close(resp.error.is_none()) {
+        Ok(()) => Ok(resp),
+        Err(code) => Ok(Response::err(req_id, code.as_str())),
+    }
 }

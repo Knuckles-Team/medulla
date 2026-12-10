@@ -4,6 +4,7 @@
 #![cfg(feature = "blob")]
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use medulla_protocol_types::protocol::GraphType;
 use medulla_server_api::state::ServerState;
@@ -97,20 +98,34 @@ async fn installed_readers_confirm_a_current_revision_and_refuse_another_tenant(
     let index = medulla_server::walkthrough_readers::GraphIndexReader::new(Arc::clone(&shared));
     let blobs = medulla_server::walkthrough_readers::ServerBlobReader::new(Arc::clone(&shared));
     let (index, blobs) = tokio::task::spawn_blocking(move || {
-        assert_eq!(
-            index.current_revision(TENANT_A, REPOSITORY).as_deref(),
-            Some(REVISION)
-        );
         let good = Digest256::sha256(SOURCE_TEXT);
-        assert!(index.snapshot_contains(TENANT_A, REPOSITORY, REVISION, ENTITY, REVISION, &good));
         let wrong = Digest256::sha256(b"other text");
+        // Boot installs the planner-champion restore as a background task that briefly
+        // holds the state write lock, and the readers fail closed (absent) while a writer
+        // holds or waits for the lock — the production caller of a fail-closed read
+        // retries. Wait for one pass where the tenant A reads confirm, so the assertions
+        // below test the readers, not the boot race.
+        let mut confirmed = false;
+        for _ in 0..200 {
+            if index.current_revision(TENANT_A, REPOSITORY).as_deref() == Some(REVISION)
+                && index.snapshot_contains(TENANT_A, REPOSITORY, REVISION, ENTITY, REVISION, &good)
+                && blobs.read(TENANT_A, &artifact_ref).as_deref()
+                    == Some(&b"walkthrough artifact"[..])
+            {
+                confirmed = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            confirmed,
+            "the walkthrough readers never confirmed the tenant A revision, entity and artifact"
+        );
+        // The readers just confirmed with the lock available: the wrong digest reads
+        // absent, and another tenant's repository and blob read absent.
         assert!(!index.snapshot_contains(TENANT_A, REPOSITORY, REVISION, ENTITY, REVISION, &wrong));
         assert_eq!(index.current_revision(TENANT_B, REPOSITORY), None);
         assert!(!index.snapshot_contains(TENANT_B, REPOSITORY, REVISION, ENTITY, REVISION, &good));
-        assert_eq!(
-            blobs.read(TENANT_A, &artifact_ref).as_deref(),
-            Some(&b"walkthrough artifact"[..])
-        );
         assert_eq!(blobs.read(TENANT_B, &artifact_ref), None);
         (index, blobs)
     })

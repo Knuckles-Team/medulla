@@ -254,6 +254,27 @@ where
             format!("mutation rejected by integrity policy: {rejection}"),
         ));
     }
+    // MEDULLA-IDENTITY-R760.6, staged residual: the writes that land here without a
+    // compilable create method (the native staged writes and any handler-applied node)
+    // are stamped before the image is diffed, with the same writer the compile
+    // chokepoint attributes the batch to. The created set is `staged − base`: a base
+    // node is never retro-stamped, and a create naming a foreign owner or tenant is
+    // refused here, where the method guards never meet it.
+    let base_ids: std::collections::HashSet<String> = base_snapshot_for_delta
+        .nodes
+        .iter()
+        .map(|(node_id, _)| node_id.clone())
+        .collect();
+    medulla_server_api::mutation_batch::node_stamp::stamp_staged_nodes(
+        &staged,
+        &base_ids,
+        &medulla_server_api::mutation_batch::node_stamp::NodeWriter {
+            principal: ctx.caller,
+            tenant: ctx.tenant_scope,
+            owner: medulla_server_api::mutation_batch::node_stamp::OwnerStamp::WithTenant,
+        },
+    )
+    .map_err(|error| Response::err(ctx.req_id, error))?;
     let staged_snapshot = staged.snapshot();
     let (row_delta, state_msgpack) =
         diff_and_serialize_staged_mutation(ctx, &base_snapshot_for_delta, &staged_snapshot)

@@ -169,7 +169,9 @@ pub fn classify_claim_row(
     if property_string(&props, "node_type") != "WorkItem" {
         return Ok(ClaimRowOutcome::Skip);
     }
-    if property_string(&props, "tenant") != request.tenant_ref.as_str() {
+    if property_string(&props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+        != request.tenant_ref.as_str()
+    {
         return Ok(ClaimRowOutcome::Skip);
     }
     let status = property_string(&props, "status").to_string();

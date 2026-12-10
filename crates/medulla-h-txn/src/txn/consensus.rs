@@ -635,6 +635,7 @@ pub async fn apply_consensus_participant_commit(
                 medulla_server_mutation::mutation_batch::CommitOrigin {
                     request_id,
                     principal: Some(&principal),
+                    tenant: None,
                 },
                 &plan.graph_name,
                 &child_id,

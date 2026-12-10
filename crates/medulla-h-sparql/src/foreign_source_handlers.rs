@@ -134,6 +134,7 @@ async fn write_contract(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: req_id,
                 principal: target.principal,
+                tenant: None,
             },
             target.graph,
             &batch_id,

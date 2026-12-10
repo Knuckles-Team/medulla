@@ -275,10 +275,13 @@ mod served {
     }
 
     fn owned_by(row: &Map<String, Value>, tenant: &str) -> bool {
-        ["tenant", "tenant_id"]
-            .iter()
-            .filter_map(|key| row.get(*key).and_then(Value::as_str))
-            .all(|owner| owner == tenant)
+        [
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+            "tenant_id",
+        ]
+        .iter()
+        .filter_map(|key| row.get(*key).and_then(Value::as_str))
+        .all(|owner| owner == tenant)
     }
 
     /// The nodes of one class the caller sees, in id order.

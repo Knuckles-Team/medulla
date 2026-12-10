@@ -1,18 +1,15 @@
 //! Competency checks over a sample extraction (MEDULLA-INGEST-WORKER-R002.13).
 #![cfg(all(feature = "blob", feature = "decide"))]
 
-#[path = "ontology_support/mod.rs"]
-mod ontology_support;
-
 use std::collections::BTreeMap;
 
+use crate::ontology_support::{admit, apply, fact, NS};
 use medulla_graph_core::graph::GraphCore;
 use medulla_h_ingest_repository::competency_check::{check_competency, declared_terms};
 use medulla_ingestion_types::competency_check::{
     CompetencyCheckRequest, CompetencyQuestion, CqExpect, CqVerdict,
 };
 use medulla_ingestion_types::extracted_fact::TripleWire;
-use ontology_support::{admit, apply, fact, NS};
 
 fn question(id: &str, sparql: &str, expect: CqExpect) -> CompetencyQuestion {
     CompetencyQuestion {
@@ -33,7 +30,7 @@ fn request(questions: Vec<CompetencyQuestion>) -> CompetencyCheckRequest {
 
 /// The proposal as the engine renders it: the family ontology as wire triples.
 fn proposal() -> Vec<TripleWire> {
-    let sources = ontology_support::sources();
+    let sources = crate::ontology_support::sources();
     let inputs =
         medulla_h_ingest_repository::source_ingestion::facts::ontology_inputs(&sources, None)
             .unwrap();

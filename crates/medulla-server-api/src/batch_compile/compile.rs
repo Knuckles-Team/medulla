@@ -176,6 +176,16 @@ pub fn compile_methods_with_source_dirty(
         },
     )
     .map_err(|refusal| refusal.to_string())?;
+    // MEDULLA-IDENTITY-R727.2: a node a verified writer creates carries the writer's tenant
+    // and owner, stamped once here for every writer.
+    let methods = crate::mutation_batch::node_stamp::stamp_all(
+        methods,
+        &crate::mutation_batch::node_stamp::NodeWriter {
+            principal: ctx.principal,
+            tenant: ctx.tenant,
+            owner: crate::mutation_batch::node_stamp::OwnerStamp::WithTenant,
+        },
+    );
     let (methods, mut terminal_outbox) = lower_terminal_outcome_extensions(ctx.batch_id, methods)?;
     // MEDULLA-FINANCE-PRIMITIVES-R011.2.1: an alert's outbox fact is built here, from
     // the very method that commits its event node, so both share one batch.

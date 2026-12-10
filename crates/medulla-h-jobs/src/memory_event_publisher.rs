@@ -111,6 +111,7 @@ async fn publish_row(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 0,
                 principal: Some(PRINCIPAL),
+                tenant: None,
             },
             graph,
             &batch_id,

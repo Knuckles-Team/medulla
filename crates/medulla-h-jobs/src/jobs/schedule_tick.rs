@@ -23,7 +23,7 @@ use medulla_jobs::schedule::{
 use medulla_jobs::schedule_run::{
     decide_window, finished_usage, ScheduleRun, TickOutcome, WindowFacts,
 };
-use medulla_protocol_types::protocol::Request;
+use medulla_protocol_types::protocol::{Request, ResultPayload};
 use medulla_types::clock::Clock;
 use serde_json::{json, Value};
 
@@ -319,7 +319,10 @@ async fn tick_pass(
             let mut fields = serde_json::Map::new();
             fields.insert("type".into(), TICK_NODE_TYPE.into());
             fields.insert("schedule".into(), record.name.clone().into());
-            fields.insert("tenant".into(), record.tenant.clone().into());
+            fields.insert(
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
+                record.tenant.clone().into(),
+            );
             fields.insert("window_start_ms".into(), window.into());
             fields.insert("host".into(), host.into());
             fields.insert("outcome".into(), outcome.as_str().into());
@@ -725,7 +728,13 @@ async fn dispatch(
     response.refusal_text().map_or(Ok(response), Err)
 }
 
-/// Write `ops` as one batch.
+/// Write `ops` as one batch. The tick's housekeeping writes — the dashboard purge,
+/// the lease record, the relint receipt, the tick ledger — are the engine maintaining
+/// its own schedule state, so they commit through the engine-internal MutationBatch
+/// path under an engine principal. They must not ride the service actor's dispatch:
+/// the service actor is not a System caller, and the row-write guard refuses its
+/// writes to rows it does not see (MEDULLA-IDENTITY-R760). A fired job keeps its
+/// owner-substituted submit path (`submit_scheduled_job`).
 async fn commit(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
@@ -733,12 +742,39 @@ async fn commit(
 ) -> Result<(), String> {
     let operations_msgpack = rmp_serde::to_vec_named(&ops)
         .map_err(|_| "schedule tick batch encoding failed".to_string())?;
-    let session = format!("{SERVICE}:{graph}:{}", unix_ms());
-    dispatch(
-        state,
-        graph,
-        session,
-        Method::BatchUpdate { operations_msgpack },
+    let (persistence, core) = {
+        let s = state.read().await;
+        (
+            s.persistence.clone(),
+            s.registry.get(graph).map(|entry| Arc::clone(&entry.core)),
+        )
+    };
+    let persistence = persistence.ok_or_else(|| {
+        "SCHEDULE_TICK_PERSISTENCE_UNAVAILABLE: the tick's housekeeping commit needs the authoritative backend".to_string()
+    })?;
+    let core = core.ok_or_else(|| format!("SCHEDULE_TICK_GRAPH_UNRESIDENT: graph '{graph}'"))?;
+    // One batch identity per call: the lease and ledger writes of one pass can share a
+    // millisecond, and a repeated id would replay the first write-set over the second.
+    let batch_id = format!(
+        "{SERVICE}:{graph}:{}:{}",
+        unix_ms(),
+        Nonce::minted().to_hex()
+    );
+    let result = ResultPayload::Json(json!({ "operations": ops.len() }));
+    medulla_server_mutation::mutation_batch::commit_internal_graph_methods_with_nonce(
+        medulla_server_mutation::mutation_batch::InternalGraphCommitRequest::new(
+            Some(&persistence),
+            &core,
+            medulla_server_mutation::mutation_batch::CommitOrigin {
+                request_id: 0,
+                principal: Some("engine:schedule-tick"),
+                tenant: None,
+            },
+            graph,
+            &batch_id,
+            vec![Method::BatchUpdate { operations_msgpack }],
+            &result,
+        ),
     )
     .await
     .map(|_| ())

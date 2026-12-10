@@ -210,6 +210,7 @@ impl Fixture {
                 medulla_server_mutation::mutation_batch::CommitOrigin {
                     request_id: sequence,
                     principal: Some(owner),
+                    tenant: None,
                 },
                 GRAPH,
                 &batch_id,

@@ -375,12 +375,33 @@ async fn commit_sealed(
             "RDF_BODY_TOO_LARGE: a staged commit may hold {max_triples} triples (knob rdf_commit_max_triples)"
         ));
     }
+    // MEDULLA-IDENTITY-R760.6: the staged RDF commit's writer is the verified request
+    // — the owner rule the serving gateway applies to the writes it routes: a `System`
+    // writer is not a per-agent owner.
+    #[cfg(feature = "security")]
+    let owner = {
+        let current = timed_read(state).await;
+        if current.isolation.is_system(context.agent_id()) {
+            medulla_server_api::mutation_batch::node_stamp::OwnerStamp::Never
+        } else {
+            medulla_server_api::mutation_batch::node_stamp::OwnerStamp::Always
+        }
+    };
+    #[cfg(not(feature = "security"))]
+    let owner = medulla_server_api::mutation_batch::node_stamp::OwnerStamp::Always;
     let rows = {
         let (base, batches, graph) = (base.clone(), sealed.batches.clone(), graph.to_string());
+        let stamps = RowStamps {
+            principal: context.agent_id().to_string(),
+            tenant: context.tenant().to_string(),
+            owner,
+        };
         let max_bytes = medulla_server_api::knob_config::knobs().graph_staged_commit_max_bytes;
-        tokio::task::spawn_blocking(move || build_rows(&base, &batches, &graph, replace, max_bytes))
-            .await
-            .map_err(|error| error.to_string())??
+        tokio::task::spawn_blocking(move || {
+            build_rows(&base, &batches, &graph, replace, max_bytes, stamps)
+        })
+        .await
+        .map_err(|error| error.to_string())??
     };
     let report = SparqlUpdateReport {
         operations: 1,
@@ -399,6 +420,7 @@ async fn commit_sealed(
         origin: CommitOrigin {
             request_id: req_id,
             principal: Some(context.principal()),
+            tenant: Some(context.tenant()),
         },
         graph,
         tenant: Some(context.tenant()),
@@ -426,6 +448,15 @@ fn is_clustered(state: &ServerState) -> bool {
     }
 }
 
+/// The writer identity the staged rows are stamped with (MEDULLA-IDENTITY-R760.6,
+/// staged residual): the verified principal and tenant of the commit, and when the
+/// writer becomes the owner of the nodes it creates.
+struct RowStamps {
+    principal: String,
+    tenant: String,
+    owner: medulla_server_api::mutation_batch::node_stamp::OwnerStamp,
+}
+
 /// The integrity-constraint check over the new content, then the rows it adds to what the
 /// graph holds: every row for a replace, the changed and new rows for a merge.
 fn build_rows(
@@ -434,6 +465,7 @@ fn build_rows(
     graph: &str,
     replace: bool,
     max_total_bytes: u64,
+    stamps: RowStamps,
 ) -> Result<StagedGraphSegments, String> {
     check_content(base, batches, graph, replace)?;
     let new_core = if replace {
@@ -445,6 +477,26 @@ fn build_rows(
     for path in batches {
         medulla_rdf::mapping::load_triples(&new_core, &mut iris, graph, read_batch(path)?)?;
     }
+    // MEDULLA-IDENTITY-R760.6, staged residual (RDF): the triples materialize nodes
+    // without ever meeting the method stamp — stamp what the commit creates before the
+    // image is serialized. For a replace the commit removes every stored row in the
+    // same transaction, so every node of the staged image is created by this commit
+    // and the base reference is empty; for a merge the created set is
+    // `staged − base`, so a base node is never retro-stamped.
+    let base_ids: std::collections::HashSet<String> = if replace {
+        std::collections::HashSet::new()
+    } else {
+        base.node_ids().into_iter().collect()
+    };
+    medulla_server_api::mutation_batch::node_stamp::stamp_staged_nodes(
+        &new_core,
+        &base_ids,
+        &medulla_server_api::mutation_batch::node_stamp::NodeWriter {
+            principal: Some(&stamps.principal),
+            tenant: &stamps.tenant,
+            owner: stamps.owner,
+        },
+    )?;
     let stored = (!replace).then(|| base.snapshot());
     Ok(StagedGraphSegments::new(
         stored.as_ref(),

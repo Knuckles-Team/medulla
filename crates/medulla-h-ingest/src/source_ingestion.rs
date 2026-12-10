@@ -1013,7 +1013,8 @@ async fn prepare_extension_batch(
                     ))
                     .and_then(|blob| medulla_types::msgpack::decode_property_value(&blob).ok())
                     .is_some_and(|node| {
-                        node.get("tenant").and_then(serde_json::Value::as_str)
+                        node.get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+                            .and_then(serde_json::Value::as_str)
                             == Some(ctx.tenant_scope)
                     });
                 if !held {
@@ -1998,6 +1999,12 @@ struct SourceLiveSetMarker {
     receipt_id: String,
     committed_graph_version: u64,
     mapping_revision: u64,
+    /// The owner and tenant the commit chokepoint stamps on every node it creates
+    /// (MEDULLA-IDENTITY-R760.6). Read, never written: the stamp is the engine's.
+    #[serde(default, rename = "_owner_id", skip_serializing)]
+    _stamped_owner: Option<String>,
+    #[serde(default, rename = "tenant", skip_serializing)]
+    _stamped_tenant: Option<String>,
 }
 
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -2106,6 +2113,8 @@ async fn reconcile_batch(
         receipt_id: receipt_id.into(),
         committed_graph_version: ctx.graph_version.saturating_add(1),
         mapping_revision: entry_revision,
+        _stamped_owner: None,
+        _stamped_tenant: None,
     };
     Ok(ReconciliationPlan {
         tombstones: entities.tombstones,

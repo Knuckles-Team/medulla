@@ -1,0 +1,526 @@
+//! The write-time identity stamp of a new node (MEDULLA-IDENTITY-R727.1).
+//!
+//! `compile_methods` calls [`stamp_all`] on the whole write set. A node a verified writer
+//! creates carries the tenant it belongs to ([`NODE_TENANT_PROPERTY`]) and the owner the row
+//! rules read, so the tenant's own readers see it and another tenant's readers do not. The
+//! stamp is one function at the one compile chokepoint: no writer stamps it for itself, and a
+//! writer that already named a tenant or an owner keeps its value (refusing a foreign one is a
+//! check of its own, not this stamp).
+//!
+//! The owner keys are RLS vocabulary and exist only under the `security` feature — the same
+//! gate `medulla-isolation` puts on these imports — so the owner stamp and the foreign-owner
+//! refusal ride that feature. The tenant stamp, what the cross-tenant read rule needs at the
+//! write chokepoint, runs in every build.
+
+#[cfg(feature = "security")]
+use medulla_graph_core::rls::{RLS_OWNER_ID_KEY, RLS_OWNER_KEY};
+use medulla_protocol_types::protocol::Method;
+use medulla_query_types::wire::BatchOperation;
+use medulla_types::tenant_identity::{same_tenant, NODE_TENANT_PROPERTY};
+use serde_json::Value;
+
+/// When the stamp names the writer as the owner of a node it creates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnerStamp {
+    /// Whenever the node names no owner: a verified writer that is not `System`.
+    Always,
+    /// Only on a node that carries no tenant stamp yet: the batch compiler, which sees every
+    /// write set, including one the gateway already judged. A `System` write the gateway left
+    /// ownerless carries its tenant, so it stays ownerless here and System-only to read.
+    WithTenant,
+    /// Never: a `System` writer is not a per-agent owner (BUG-193), its nodes stay ownerless
+    /// and only the tenant is stamped.
+    Never,
+}
+
+/// The verified writer of one write set.
+#[derive(Debug, Clone, Copy)]
+pub struct NodeWriter<'a> {
+    /// The verified principal in its hashed persistence form; `None` for an engine-internal
+    /// write, which belongs to no tenant and is never stamped.
+    pub principal: Option<&'a str>,
+    /// The verified tenant scope.
+    pub tenant: &'a str,
+    /// Whether and when the writer becomes the owner.
+    pub owner: OwnerStamp,
+}
+
+/// A created node's property map, in the one key order every stamped blob is encoded in.
+type Properties = std::collections::BTreeMap<String, Value>;
+
+/// The stamped blob, or `None` when it needs no stamp (both keys are already present) or does
+/// not decode as a property map (an undecodable blob is refused elsewhere, never masked here).
+fn stamped(blob: &[u8], writer: &NodeWriter<'_>, principal: &str) -> Option<Vec<u8>> {
+    let mut map: Properties = medulla_types::msgpack::decode_property_object(blob)
+        .ok()?
+        .into_iter()
+        .collect();
+    stamp_properties(&mut map, writer, principal)
+        .then(|| rmp_serde::to_vec_named(&map).ok())
+        .flatten()
+}
+
+/// Give a created node the writer's tenant when it names none, and its owner under the
+/// writer's [`OwnerStamp`] rule; whether anything was added.
+fn stamp_properties(map: &mut Properties, writer: &NodeWriter<'_>, principal: &str) -> bool {
+    let had_tenant = map.contains_key(NODE_TENANT_PROPERTY);
+    if !had_tenant {
+        map.insert(
+            NODE_TENANT_PROPERTY.to_owned(),
+            Value::String(writer.tenant.to_owned()),
+        );
+    }
+    let owned = stamp_owner(map, writer, had_tenant, principal);
+    owned || !had_tenant
+}
+
+/// Name the writer as the owner of a node that names none, under its [`OwnerStamp`] rule.
+#[cfg(feature = "security")]
+fn stamp_owner(
+    map: &mut Properties,
+    writer: &NodeWriter<'_>,
+    had_tenant: bool,
+    principal: &str,
+) -> bool {
+    let owns = match writer.owner {
+        OwnerStamp::Always => true,
+        OwnerStamp::WithTenant => !had_tenant,
+        OwnerStamp::Never => false,
+    };
+    if !owns || map.contains_key(RLS_OWNER_KEY) || map.contains_key(RLS_OWNER_ID_KEY) {
+        return false;
+    }
+    map.insert(
+        RLS_OWNER_ID_KEY.to_owned(),
+        Value::String(principal.to_owned()),
+    );
+    true
+}
+
+/// Without the `security` feature there is no owner vocabulary, so there is no owner to stamp.
+#[cfg(not(feature = "security"))]
+fn stamp_owner(
+    _map: &mut Properties,
+    _writer: &NodeWriter<'_>,
+    _had_tenant: bool,
+    _principal: &str,
+) -> bool {
+    false
+}
+
+/// `record` without the keys the write chokepoint stamps on a created node: its tenant and,
+/// under `security`, its owner. A typed record stored as a node reads back through this, so a
+/// record type that refuses unknown fields still decodes its own row.
+pub fn remove_writer_stamps(record: &mut serde_json::Map<String, Value>) {
+    record.remove(NODE_TENANT_PROPERTY);
+    #[cfg(feature = "security")]
+    for key in [RLS_OWNER_KEY, RLS_OWNER_ID_KEY] {
+        record.remove(key);
+    }
+}
+
+/// Refuse a created node that names an owner other than its writer.
+#[cfg(feature = "security")]
+fn refuse_foreign_owner(map: &Properties, node_id: &str, principal: &str) -> Result<(), String> {
+    if map
+        .get(RLS_OWNER_ID_KEY)
+        .and_then(Value::as_str)
+        .is_some_and(|owner| owner != principal)
+    {
+        return Err(format!(
+            "ACCESS_DENIED: node '{node_id}' names an owner other than its writer's"
+        ));
+    }
+    Ok(())
+}
+
+/// Without the `security` feature no node carries an owner, so none is foreign.
+#[cfg(not(feature = "security"))]
+fn refuse_foreign_owner(_map: &Properties, _node_id: &str, _principal: &str) -> Result<(), String> {
+    Ok(())
+}
+
+fn stamp_blob(blob: &mut Vec<u8>, writer: &NodeWriter<'_>, principal: &str) {
+    if let Some(stamped) = stamped(blob, writer, principal) {
+        *blob = stamped;
+    }
+}
+
+/// Stamp the nodes one method creates.
+fn stamp_method(method: &mut Method, writer: &NodeWriter<'_>, principal: &str) {
+    match method {
+        Method::AddNode {
+            properties_msgpack, ..
+        }
+        | Method::CreateNodeIfAbsent {
+            properties_msgpack, ..
+        } => stamp_blob(properties_msgpack, writer, principal),
+        Method::Batch { operations } => {
+            for operation in operations {
+                if let BatchOperation::CreateNodeIfAbsent {
+                    properties_msgpack, ..
+                } = operation
+                {
+                    stamp_blob(properties_msgpack, writer, principal);
+                }
+            }
+        }
+        Method::BatchUpdate { operations_msgpack } => {
+            // MEDULLA-IDENTITY-R760.6's residual, closed: `BatchUpdate` carries its
+            // op list as ONE msgpack blob, so the stamp decodes the list, stamps the
+            // creates inside it, and re-encodes. An undecodable blob is refused by
+            // the apply layer that decodes it, never masked here: the method passes
+            // through unstamped, exactly as an undecodable property blob does.
+            if let Ok(mut operations) =
+                rmp_serde::from_slice::<Vec<BatchOperation>>(operations_msgpack)
+            {
+                for operation in &mut operations {
+                    if let BatchOperation::CreateNodeIfAbsent {
+                        properties_msgpack, ..
+                    } = operation
+                    {
+                        stamp_blob(properties_msgpack, writer, principal);
+                    }
+                }
+                if let Ok(encoded) = rmp_serde::to_vec_named(&operations) {
+                    *operations_msgpack = encoded;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Stamp the nodes one method creates with its verified writer's tenant and owner. A write
+/// with no verified principal (an engine-internal one) passes through.
+pub fn stamp_one(mut method: Method, writer: &NodeWriter<'_>) -> Method {
+    if let Some(principal) = writer.principal {
+        stamp_method(&mut method, writer, principal);
+    }
+    method
+}
+
+/// Stamp every node a write set creates with its verified writer's tenant and owner.
+pub fn stamp_all(methods: Vec<Method>, writer: &NodeWriter<'_>) -> Vec<Method> {
+    methods
+        .into_iter()
+        .map(|method| stamp_one(method, writer))
+        .collect()
+}
+
+/// The staged-write twin of [`stamp_one`]/[`stamp_all`] (MEDULLA-IDENTITY-R760.6's
+/// residual, closed): the writes that never carry a compilable `Method` — a Cypher
+/// write, an RDF materialisation, an internal graph commit — land on a staged
+/// `GraphCore` between the authoritative base image and its snapshot. This stamps
+/// the nodes that write creates, IN PLACE, before the image is diffed, snapshotted
+/// or committed.
+///
+/// The created set is `staged − base_ids`: a node the base image already holds is
+/// never retro-stamped, and a node created and removed inside the same batch is
+/// absent from the staged image, so neither is stamped. A created node that names
+/// an owner or tenant keeps its own value unless the value is foreign: a foreign
+/// `_owner_id`, or a tenant other than the writer's by canonical identity, is
+/// refused — the staged twin of
+/// `medulla_kernel::authority_guard::refuse_forged_stamps`, which these surfaces
+/// never meet because they bypass the method guards. A created node that names
+/// neither gets the writer's stamps, under the writer's [`OwnerStamp`] rule. A
+/// write with no verified principal (an engine-internal one) passes through
+/// unstamped, as [`stamp_one`] does. An undecodable property blob is refused
+/// elsewhere, never masked here: the node passes through unstamped.
+pub fn stamp_staged_nodes(
+    staged: &medulla_graph_core::graph::GraphCore,
+    base_ids: &std::collections::HashSet<String>,
+    writer: &NodeWriter<'_>,
+) -> Result<(), String> {
+    let Some(principal) = writer.principal else {
+        return Ok(());
+    };
+    for node_id in staged.node_ids() {
+        if base_ids.contains(&node_id) {
+            continue;
+        }
+        let Some(blob) = staged.get_node_properties(&node_id) else {
+            continue;
+        };
+        let Ok(map) = medulla_types::msgpack::decode_property_object(&blob) else {
+            continue;
+        };
+        let mut map: Properties = map.into_iter().collect();
+        refuse_foreign_owner(&map, &node_id, principal)?;
+        if map
+            .get(NODE_TENANT_PROPERTY)
+            .and_then(Value::as_str)
+            .is_some_and(|tenant| !same_tenant(tenant, writer.tenant))
+        {
+            return Err(format!(
+                "ACCESS_DENIED: node '{node_id}' names a tenant other than its writer's"
+            ));
+        }
+        let changed = stamp_properties(&mut map, writer, principal);
+        if changed {
+            let stamped = rmp_serde::to_vec_named(&map).map_err(|error| error.to_string())?;
+            staged.put_node(node_id, stamped);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn add(props: Value) -> Method {
+        Method::AddNode {
+            node_id: "n".into(),
+            properties_msgpack: rmp_serde::to_vec_named(&props).unwrap(),
+        }
+    }
+
+    fn props_of(method: &Method) -> serde_json::Map<String, Value> {
+        let Method::AddNode {
+            properties_msgpack, ..
+        } = method
+        else {
+            panic!("not a node write");
+        };
+        medulla_types::msgpack::decode_property_object(properties_msgpack)
+            .unwrap()
+            .into_iter()
+            .collect()
+    }
+
+    #[cfg(feature = "security")]
+    const WRITER: NodeWriter<'static> = NodeWriter {
+        principal: Some("principal:sha256:abc"),
+        tenant: "carrier-tenant:t1",
+        owner: OwnerStamp::Always,
+    };
+
+    /// Verifies MEDULLA-IDENTITY-R727.1: a new node of a verified writer carries the writer's
+    /// tenant and owner, and a value the writer already named is kept.
+    // spec: MEDULLA-IDENTITY-R727.1
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_new_node_is_stamped_with_the_writers_tenant_and_owner() {
+        let out = stamp_all(vec![add(json!({"type": "Doc"}))], &WRITER);
+        let props = props_of(&out[0]);
+        assert_eq!(props[NODE_TENANT_PROPERTY], "carrier-tenant:t1");
+        assert_eq!(props[RLS_OWNER_ID_KEY], "principal:sha256:abc");
+        let kept = stamp_all(
+            vec![add(json!({"tenant": "acme", "_owner_id": "agent-1"}))],
+            &WRITER,
+        );
+        let props = props_of(&kept[0]);
+        assert_eq!(props[NODE_TENANT_PROPERTY], "acme");
+        assert_eq!(props[RLS_OWNER_ID_KEY], "agent-1");
+    }
+
+    /// Verifies MEDULLA-IDENTITY-R727.1: an engine-internal write, which has no verified
+    /// principal, belongs to no tenant and is not stamped.
+    // spec: MEDULLA-IDENTITY-R727.1
+    #[test]
+    fn an_engine_internal_write_is_not_stamped() {
+        let internal = NodeWriter {
+            principal: None,
+            tenant: "carrier-tenant:t1",
+            owner: OwnerStamp::Always,
+        };
+        let out = stamp_all(vec![add(json!({"type": "Doc"}))], &internal);
+        assert!(!props_of(&out[0]).contains_key(NODE_TENANT_PROPERTY));
+    }
+
+    /// Verifies MEDULLA-IDENTITY-R727.1: a `System` write is stamped with its tenant and no
+    /// owner, and the compiler does not add one to a node the gateway already stamped.
+    // spec: MEDULLA-IDENTITY-R727.1
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_system_write_gets_no_owner_and_the_compiler_leaves_it_so() {
+        let system = NodeWriter {
+            owner: OwnerStamp::Never,
+            ..WRITER
+        };
+        let out = stamp_all(vec![add(json!({"type": "Doc"}))], &system);
+        let props = props_of(&out[0]);
+        assert_eq!(props[NODE_TENANT_PROPERTY], "carrier-tenant:t1");
+        assert!(!props.contains_key(RLS_OWNER_ID_KEY));
+        let compiled = stamp_all(
+            out,
+            &NodeWriter {
+                owner: OwnerStamp::WithTenant,
+                ..WRITER
+            },
+        );
+        assert!(!props_of(&compiled[0]).contains_key(RLS_OWNER_ID_KEY));
+    }
+
+    /// Verifies MEDULLA-IDENTITY-R760.6: a `BatchUpdate` create carries the writer's tenant
+    /// and owner — the op list travels as one msgpack blob, and the stamp decodes, stamps
+    /// the creates, and re-encodes it, leaving the non-create ops untouched.
+    // spec: MEDULLA-IDENTITY-R760.6
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_batch_update_create_is_stamped_with_the_writers_tenant_and_owner() {
+        let operations = vec![
+            BatchOperation::CreateNodeIfAbsent {
+                node_id: "n".into(),
+                properties_msgpack: rmp_serde::to_vec_named(&json!({"type": "Doc"})).unwrap(),
+            },
+            BatchOperation::GetNodeProperties {
+                node_id: "n".into(),
+            },
+        ];
+        let out = stamp_one(
+            Method::BatchUpdate {
+                operations_msgpack: rmp_serde::to_vec_named(&operations).unwrap(),
+            },
+            &WRITER,
+        );
+        let Method::BatchUpdate { operations_msgpack } = out else {
+            panic!("not a BatchUpdate");
+        };
+        let stamped: Vec<BatchOperation> = rmp_serde::from_slice(&operations_msgpack).unwrap();
+        let BatchOperation::CreateNodeIfAbsent {
+            properties_msgpack, ..
+        } = &stamped[0]
+        else {
+            panic!("the create op did not survive");
+        };
+        let props = medulla_types::msgpack::decode_property_object(properties_msgpack).unwrap();
+        assert_eq!(props[NODE_TENANT_PROPERTY], "carrier-tenant:t1");
+        assert_eq!(props[RLS_OWNER_ID_KEY], "principal:sha256:abc");
+        assert!(matches!(
+            stamped[1],
+            BatchOperation::GetNodeProperties { .. }
+        ));
+    }
+
+    #[cfg(feature = "security")]
+    fn blob(value: Value) -> Vec<u8> {
+        rmp_serde::to_vec_named(&value).unwrap()
+    }
+
+    #[cfg(feature = "security")]
+    fn props_of_core(
+        staged: &medulla_graph_core::graph::GraphCore,
+        node_id: &str,
+    ) -> serde_json::Map<String, Value> {
+        medulla_types::msgpack::decode_property_object(
+            &staged.get_node_properties(node_id).expect("node exists"),
+        )
+        .unwrap()
+        .into_iter()
+        .collect()
+    }
+
+    /// Verifies MEDULLA-IDENTITY-R760.6: the staged stamp covers exactly the nodes the write
+    /// creates — a base node is never retro-stamped, a node the writer already named keeps
+    /// its own values, and an unstamped create gets the writer's.
+    // spec: MEDULLA-IDENTITY-R760.6
+    #[cfg(feature = "security")]
+    #[test]
+    fn staged_created_nodes_are_stamp_and_base_nodes_are_never_retro_stamped() {
+        let base = medulla_graph_core::graph::GraphCore::new();
+        base.add_node("base".into(), blob(json!({"type": "Doc", "text": "base"})));
+        let staged =
+            medulla_graph_core::graph::GraphCore::from_snapshot(base.snapshot(), base.version())
+                .unwrap();
+        staged.add_node("fresh".into(), blob(json!({"type": "Doc"})));
+        // The writer's OWN tenant and owner: a created node that names them keeps
+        // them (a foreign one is refused, as the test below verifies).
+        staged.add_node(
+            "named".into(),
+            blob(json!({
+                "type": "Doc",
+                "tenant": "carrier-tenant:t1",
+                "_owner_id": "principal:sha256:abc",
+            })),
+        );
+        let base_ids: std::collections::HashSet<String> = base.node_ids().into_iter().collect();
+        stamp_staged_nodes(
+            &staged,
+            &base_ids,
+            &NodeWriter {
+                owner: OwnerStamp::WithTenant,
+                ..WRITER
+            },
+        )
+        .unwrap();
+        let fresh = props_of_core(&staged, "fresh");
+        assert_eq!(fresh[NODE_TENANT_PROPERTY], "carrier-tenant:t1");
+        assert_eq!(fresh[RLS_OWNER_ID_KEY], "principal:sha256:abc");
+        let named = props_of_core(&staged, "named");
+        assert_eq!(named[NODE_TENANT_PROPERTY], "carrier-tenant:t1");
+        assert_eq!(named[RLS_OWNER_ID_KEY], "principal:sha256:abc");
+        let untouched = props_of_core(&staged, "base");
+        assert!(!untouched.contains_key(NODE_TENANT_PROPERTY));
+        assert!(!untouched.contains_key(RLS_OWNER_ID_KEY));
+    }
+
+    /// Verifies MEDULLA-IDENTITY-R760.6: a staged create naming a foreign owner or tenant is
+    /// refused, and a node created and removed inside the same batch is absent from the
+    /// staged image, so it is never stamped. An engine-internal write passes through.
+    // spec: MEDULLA-IDENTITY-R760.6
+    #[cfg(feature = "security")]
+    #[test]
+    fn staged_writes_refuse_foreign_stamps_and_skip_what_the_batch_removed() {
+        let staged = medulla_graph_core::graph::GraphCore::new();
+        staged.add_node(
+            "foreign-owner".into(),
+            blob(json!({"type": "Doc", "_owner_id": "agent-1"})),
+        );
+        let error = stamp_staged_nodes(
+            &staged,
+            &std::collections::HashSet::new(),
+            &NodeWriter {
+                owner: OwnerStamp::WithTenant,
+                ..WRITER
+            },
+        )
+        .unwrap_err();
+        assert!(error.starts_with("ACCESS_DENIED"), "{error}");
+
+        let staged = medulla_graph_core::graph::GraphCore::new();
+        staged.add_node(
+            "foreign-tenant".into(),
+            blob(json!({"type": "Doc", "tenant": "tenant-other"})),
+        );
+        let error = stamp_staged_nodes(
+            &staged,
+            &std::collections::HashSet::new(),
+            &NodeWriter {
+                owner: OwnerStamp::WithTenant,
+                ..WRITER
+            },
+        )
+        .unwrap_err();
+        assert!(error.starts_with("ACCESS_DENIED"), "{error}");
+
+        let staged = medulla_graph_core::graph::GraphCore::new();
+        staged.add_node("ephemeral".into(), blob(json!({"type": "Doc"})));
+        staged.remove_node("ephemeral".into());
+        stamp_staged_nodes(
+            &staged,
+            &std::collections::HashSet::new(),
+            &NodeWriter {
+                owner: OwnerStamp::WithTenant,
+                ..WRITER
+            },
+        )
+        .unwrap();
+        assert!(staged.get_node_properties("ephemeral").is_none());
+
+        let staged = medulla_graph_core::graph::GraphCore::new();
+        staged.add_node("fresh".into(), blob(json!({"type": "Doc"})));
+        stamp_staged_nodes(
+            &staged,
+            &std::collections::HashSet::new(),
+            &NodeWriter {
+                principal: None,
+                ..WRITER
+            },
+        )
+        .unwrap();
+        assert!(!props_of_core(&staged, "fresh").contains_key(NODE_TENANT_PROPERTY));
+    }
+}
