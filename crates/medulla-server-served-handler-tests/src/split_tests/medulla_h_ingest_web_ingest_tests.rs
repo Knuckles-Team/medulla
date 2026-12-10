@@ -58,7 +58,7 @@ fn plan_for<'a>(
     }
 }
 
-// spec: MEDULLA-UNIFIED-DATA-PLANE-R651.7.2
+// spec: MEDULLA-UNIFIED-DATA-PLANE-R651.7.2, MEDULLA-INGEST-WORKER-R921.10
 #[test]
 fn links_chunks_vectors_and_facts() {
     let text = "# Page\n\n".to_string() + &"A sentence about chunking. ".repeat(30);
