@@ -1063,6 +1063,53 @@ mod colocated_executor_tests {
         assert_eq!(reason, "JOB_AUTHORITY_REVOKED");
     }
 
+    // spec: MEDULLA-IDENTITY-R761.1.4
+    #[cfg(feature = "security")]
+    #[tokio::test]
+    async fn an_originator_whose_hold_cannot_be_evaluated_never_runs() {
+        use super::super::job_authority::{gate, JobAuthorityGate};
+        use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+        use medulla_jobs::store::TenantJobQuota;
+
+        let (_dir, state, store) = harness_state_with_graph().await;
+        // A registered agent resolves, but its roles are no store role: no plane confers it a
+        // scope, so its record is not evidence of a hold and the job never runs.
+        let agent = "agent:held-by-nothing";
+        state.write().await.isolation.register_agent(AgentIdentity {
+            agent_id: agent.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: vec!["not-a-store-role".to_string()],
+        });
+        submitted_job(
+            &store,
+            dispatch_kind("never-written"),
+            Some(medulla_jobs::JobAuthority {
+                originator: agent.to_string(),
+                tenant: TENANT.to_string(),
+                scopes: vec!["node:write".to_string()],
+                delegation: vec![],
+            }),
+            false,
+            &super::super::helpers::native_opaque_ref("graph", GRAPH),
+            1,
+        );
+        let claim = store
+            .claim_next(
+                "worker-ref",
+                &[],
+                super::super::helpers::unix_ms(),
+                60_000,
+                TenantJobQuota::default(),
+            )
+            .unwrap()
+            .expect("the job is claimed");
+        assert!(matches!(
+            gate(&state, &claim.job).await,
+            JobAuthorityGate::Fail("JOB_AUTHORITY_REVOKED")
+        ));
+    }
+
     // spec: MEDULLA-IDENTITY-R761.1
     #[cfg(feature = "security")]
     #[tokio::test]

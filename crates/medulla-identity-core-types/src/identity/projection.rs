@@ -159,6 +159,23 @@ impl IdentityStore {
             .collect()
     }
 
+    /// The registered scopes an engine agent's RBAC `role_names` confer now
+    /// (MEDULLA-IDENTITY-R761.1.4): each name that is a store role's RBAC name
+    /// (`RBAC_ROLE_PREFIX` + role id) contributes that role's scopes; any other name
+    /// confers none.
+    pub fn scopes_of_rbac_roles(
+        &self,
+        role_names: &[String],
+        classifier: &dyn ScopeClassifier,
+    ) -> BTreeSet<String> {
+        let roles: BTreeSet<String> = role_names
+            .iter()
+            .filter_map(|name| name.strip_prefix(super::RBAC_ROLE_PREFIX))
+            .map(str::to_string)
+            .collect();
+        self.scopes_of(&roles, classifier)
+    }
+
     /// A principal's full resolution.
     pub fn resolve(
         &self,
