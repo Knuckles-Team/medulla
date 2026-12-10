@@ -916,11 +916,18 @@ mod colocated_executor_tests {
     ) -> medulla_jobs::AnalyticsJob {
         let payload = rmp_serde::to_vec_named(&kind).unwrap();
         let digest = "e".repeat(64);
-        let (tenant, actor) = authority
-            .as_ref()
-            .map_or((String::new(), String::new()), |authority| {
-                (authority.tenant.clone(), authority.originator.clone())
-            });
+        // Every job carries the scheduler's tenant and actor scalars (the tenant index, the
+        // quota and fairness key on them). A housekeeping job carries no originator record:
+        // its scalars name the tenant it runs in and the maintenance principal it runs as.
+        let (tenant, actor) = authority.as_ref().map_or_else(
+            || {
+                (
+                    TENANT.to_string(),
+                    medulla_isolation::isolation::maintenance::MAINTENANCE_AGENT.to_string(),
+                )
+            },
+            |authority| (authority.tenant.clone(), authority.originator.clone()),
+        );
         store
             .submit(medulla_jobs::store::SubmitSpec {
                 input_snapshot: medulla_jobs::model::InputSnapshotHandle::new(graph_ref, 1)
