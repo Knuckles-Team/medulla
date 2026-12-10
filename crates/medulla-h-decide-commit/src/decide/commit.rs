@@ -13,6 +13,8 @@ use medulla_decision_types::decision::request::DecisionCommitRequest;
 #[cfg(feature = "decide")]
 use medulla_h_decide_base::decide::commit::retry;
 use medulla_h_decide_base::decide::SharedState;
+use medulla_persistence_catalog_ledgers::decision_record::shared_commit::TopologyDecisionCommitExt;
+use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 #[cfg(feature = "redb")]
 #[cfg(feature = "decide")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;

@@ -1,0 +1,58 @@
+[package]
+name = "medulla-persistence-catalog-ledgers"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: Connector pack catalog, decision records, usage ledger, concept lineage, guardrail rules and write-back records — moved partition of medulla-persistence-records"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_persistence_catalog_ledgers"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-persistence-records = { path = "../medulla-persistence-records" }
+medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
+medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
+medulla-decision-types = { path = "../medulla-decision-types" }
+medulla-catalog-types = { path = "../medulla-catalog-types" }
+medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph" }
+medulla-compute-assemble = { path = "../medulla-compute-assemble" }
+medulla-rdf = { path = "../medulla-rdf", optional = true }
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-storage = { path = "../medulla-storage", optional = true }
+medulla-storage-recovery = { path = "../medulla-storage-recovery", optional = true }
+medulla-transaction = { path = "../medulla-transaction", optional = true }
+medulla-types = { path = "../medulla-types" }
+medulla-query-types = { path = "../medulla-query-types" }
+tempfile = { version = "3", optional = true }
+hex = "0.4"
+redb = { workspace = true, optional = true }
+rmp-serde = "1.3"
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+decide = ["redb", "medulla-persistence-records/decide", "medulla-compute-assemble/decide", "rdf"]
+rdf = ["dep:medulla-rdf", "medulla-persistence-records/rdf", "medulla-protocol-types/rdf", "medulla-rdf?/rdf", "medulla-types/rdf"]
+redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-recovery", "medulla-persistence-records/redb"]
+test-support = ["dep:tempfile", "medulla-persistence-records/test-support", "medulla-protocol-types/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-decision-types/test-support", "medulla-catalog-types/test-support", "medulla-agent-types/test-support", "medulla-compute-assemble/test-support", "medulla-types/test-support", "medulla-query-types/test-support"]
+
+[dev-dependencies]
+medulla-persistence-records = { path = "../medulla-persistence-records", features = ["test-support"] }
+medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
+medulla-decision-policy-types = { path = "../medulla-decision-policy-types", features = ["test-support"] }
+medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types", features = ["test-support"] }
+medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support"] }
+medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
+medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
+medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }
+medulla-types = { path = "../medulla-types", features = ["test-support"] }
+tempfile = "3"

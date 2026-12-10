@@ -12,7 +12,7 @@
 
 use std::collections::HashSet;
 
-use medulla_persistence_records::connector_pack::descriptor::{
+use medulla_persistence_catalog_ledgers::connector_pack::descriptor::{
     descriptor_of, triples_of, TripleIndex, INVALID,
 };
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Triple};
@@ -51,7 +51,7 @@ pub fn persist_descriptors(tenant: &str, individuals: Vec<Triple>) -> Result<Vec
 mod tests {
     use super::*;
     use crate::admin::connector_pack::surface_vocab::{CP, RDF_TYPE};
-    use medulla_persistence_records::connector_pack::descriptor::{cp, number};
+    use medulla_persistence_catalog_ledgers::connector_pack::descriptor::{cp, number};
     use medulla_rdf::oxrdf::{Literal, NamedNode, Term};
 
     const CAP: &str = "eg:capability/translate";

@@ -361,10 +361,10 @@ fn component_verb(kind: AgentComponentMutationKind) -> RevisionVerb {
 }
 
 /// The component layer of the shared revision protocol.
-pub(super) struct ComponentLayer;
+pub struct ComponentLayer;
 
 /// The component layer's head and revision tables.
-pub(super) fn component_tables() -> RevisionTables {
+pub fn component_tables() -> RevisionTables {
     RevisionTables {
         heads: medulla_storage::AGENT_COMPONENT_HEADS,
         revisions: medulla_storage::AGENT_COMPONENT_REVISIONS,
@@ -526,7 +526,7 @@ pub fn test_component_draft(
 /// module's two `Tool`-kind fixture builders, for the same reason
 /// `test_component_draft` exists.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn test_tool_facts(
+pub fn test_tool_facts(
     effect: medulla_agent_types::agent_component::ToolEffect,
 ) -> medulla_agent_types::agent_component::AgentComponentFacts {
     medulla_agent_types::agent_component::AgentComponentFacts::Tool {

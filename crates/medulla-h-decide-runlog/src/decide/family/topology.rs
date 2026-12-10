@@ -27,6 +27,7 @@ use {
 };
 
 use medulla_h_decide_base::decide::family::DecisionFamily;
+use medulla_persistence_catalog_ledgers::decision_record::sources::DecisionSourcesExt;
 
 /// The family of the `topology` question kind.
 pub struct TopologyFamily;

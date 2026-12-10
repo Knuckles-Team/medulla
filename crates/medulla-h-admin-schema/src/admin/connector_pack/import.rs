@@ -60,6 +60,8 @@ pub mod vocabulary;
 
 #[cfg(test)]
 use json::{json_size, parse_bounded_json, MAX_JSON_DEPTH};
+use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackCommitExt;
+use medulla_persistence_catalog_ledgers::connector_pack::undecodable::ConnectorPackUndecodableExt;
 use planning::{prepare, Prepared};
 use release::{ClassUsage, Verdict};
 #[cfg(test)]
@@ -106,7 +108,7 @@ fn run_import(
     let prior = store.connector_pack_members_with(
         &request.context.tenant_id,
         &request.index.connector,
-        medulla_persistence_records::connector_pack::undecodable::UndecodableRows::Replace,
+        medulla_persistence_catalog_ledgers::connector_pack::undecodable::UndecodableRows::Replace,
     )?;
     let prepared = interruptible(cancel, || {
         prepare(store, chunks, &request, archive, prior.clone())

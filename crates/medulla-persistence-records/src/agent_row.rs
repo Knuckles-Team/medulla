@@ -91,7 +91,7 @@ fn bounded_reason(reason: &str) -> String {
 /// row is unreadable": `record_result` falls back to a v6 row shape when the
 /// current one does not parse, and a `String` refusal there would discard the
 /// distinction the fallback turns on.
-pub(super) fn try_decode<T: serde::de::DeserializeOwned>(
+pub fn try_decode<T: serde::de::DeserializeOwned>(
     bytes: &[u8],
 ) -> Result<T, medulla_types::msgpack::MsgpackValidationError> {
     medulla_types::msgpack::decode_bounded::<T>(bytes, AGENT_ROW_LIMITS)

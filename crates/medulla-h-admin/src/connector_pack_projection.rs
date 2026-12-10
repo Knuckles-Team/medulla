@@ -28,6 +28,9 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
+use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionExt;
+use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionRetryExt;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_server_api::state::ServerState;
 
 /// Start the singleton projection worker. A build without the Agent Library,
@@ -508,7 +511,7 @@ pub mod worker {
         state: &Arc<RwLock<ServerState>>,
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
-        plan: &medulla_persistence_records::connector_pack::projection::ConnectorPackProjectionPlan,
+        plan: &medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionPlan,
         step: Option<&str>,
     ) -> Result<
         (

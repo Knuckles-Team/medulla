@@ -43,7 +43,7 @@ crates/medulla-agent-types/src/                      existing: agent component, 
 crates/medulla-h-admin/src/admin/connector_pack/     existing: import, validation, planning, projection of packs
 crates/medulla-h-admin/src/graph_schema/             existing: schema sources, attach, ontology import
 crates/medulla-h-admin/src/catalog/                  new: glossary, dashboard, stewardship handlers
-crates/medulla-persistence-records/src/connector_pack/ existing: head, members, receipt, outbox rows
+crates/medulla-persistence-catalog-ledgers/src/connector_pack/ existing: head, members, receipt, bindings
 crates/medulla-server-blob/src/blob/                 existing: engine bodies
 crates/medulla-server-api/src/                       existing: icv_guard, schema composition
 crates/medulla-server-router/src/dispatch/router/    existing: dispatch arms
@@ -81,7 +81,7 @@ Data entities are in [data-model.md](data-model.md). The shortest served proof i
 
 One line per answer.
 
-- **Owner.** Medulla. Handlers in `crates/medulla-h-admin/src/admin/connector_pack/` and `crates/medulla-h-admin/src/graph_schema/`; wire types in `crates/medulla-catalog-types` and `crates/medulla-agent-types`; durable rows in `crates/medulla-persistence-records/src/connector_pack/`; the Turtle corpus in `crates/medulla-core/ontology/`.
+- **Owner.** Medulla. Handlers in `crates/medulla-h-admin/src/admin/connector_pack/` and `crates/medulla-h-admin/src/graph_schema/`; wire types in `crates/medulla-catalog-types` and `crates/medulla-agent-types`; durable rows in `crates/medulla-persistence-catalog-ledgers/src/connector_pack/`; the Turtle corpus in `crates/medulla-core/ontology/`.
 - **Cohesion.** Import, validation, planning and projection of a pack share one validator (G1-G21, K1-K7) and one Agent Library owner transaction, so they live in one handler module tree.
 - **Dependency direction.** `medulla-server-router` dispatch points down to `medulla-h-admin`, which points down to the type, record, blob and `medulla-rdf` crates. No handler crate calls a sibling handler crate.
 - **Interface depth.** The served `ConnectorPack`, `AgentComponent` and `GraphSchema` methods, with descriptors in `crates/medulla-capabilities/src/domains/`. Rows extend the existing modules.
@@ -140,6 +140,7 @@ The current connector pack schema is version 2. Compatible additions keep existi
 ##### Existing path to extend
 
 `crates/medulla-catalog-types/src/connector_pack/{index,digest,annotations,ops,result,record}.rs` defines the wire values and bounds. `crates/medulla-capabilities/src/domains/` owns method descriptors; `gen_contract` emits the public contract, receipt and clients. `crates/medulla-h-admin/src/admin/connector_pack/import/` validates and plans; `crates/medulla-persistence-records/src/connector_pack/` owns the head, membership, receipt, bindings, visibility and outbox; `crates/medulla-server-blob/src/blob/engine_bodies.rs` owns bodies; `crates/medulla-h-admin/src/connector_pack_projection.rs` and `crates/medulla-h-admin-schema/src/graph_schema/attach_pack.rs` provide projection and schema attachment. `crates/medulla-h-admin-agent-library/src/admin/component_content.rs` serves bodies. New code must enter through these paths, not create a second registry or a detached adapter.
+`crates/medulla-catalog-types/src/connector_pack/{index,digest,annotations,ops,result,record}.rs` defines the wire values and bounds. `crates/medulla-capabilities/src/domains/` owns method descriptors; `gen_contract` emits the public contract, receipt and clients. `crates/medulla-h-admin/src/admin/connector_pack/import/` validates and plans; `crates/medulla-persistence-catalog-ledgers/src/connector_pack/` owns the head, membership, receipt and bindings; `crates/medulla-persistence-records/src/connector_pack_rows.rs` holds their rows and visibility, and `crates/medulla-persistence-records/src/agent_library/outbox.rs` the outbox; `crates/medulla-server-blob/src/blob/engine_bodies.rs` owns bodies; `crates/medulla-h-admin/src/connector_pack_projection.rs` and `crates/medulla-h-admin-schema/src/graph_schema/attach_pack.rs` provide projection and schema attachment. `crates/medulla-h-admin-schema/src/admin/component_content.rs` serves bodies. New code must enter through these paths, not create a second registry or a detached adapter.
 
 ##### Data flow and durable boundaries
 
@@ -538,9 +539,9 @@ Every connector ships one OWL/RDF ontology pack. The pack holds the connector's 
 
 Ontology and shapes entries are native RDF. They become one graph schema source through `projection_documents_from_store` (`crates/medulla-h-admin/src/admin/connector_pack/reproject.rs:227`).
 
-A connector serves its data sources and mappings as JSON at `connector://resources`. The pack holds that body as a `resource` entry. Import decodes its `schema_mappings` with a closed JSON decoder (`crates/medulla-persistence-records/src/connector_pack/declaration.rs`). Import reads relations from the ontology entries' object properties. Both projections commit beside the declaration member.
+A connector serves its data sources and mappings as JSON at `connector://resources`. The pack holds that body as a `resource` entry. Import decodes its `schema_mappings` with a closed JSON decoder (`crates/medulla-persistence-catalog-ledgers/src/connector_pack/declaration.rs`). Import reads relations from the ontology entries' object properties. Both projections commit beside the declaration member.
 
-`SourceIngest` resolves `connector:<connector>#mappings/<type>` and `connector:<connector>#relations/<resource>/<relation>`. The resolvers are `resolve_connector_schema_mapping` and `resolve_connector_relationship_mapping` (`crates/medulla-persistence-records/src/connector_pack.rs`). The engine holds no manifest entry kind and no YAML parser.
+`SourceIngest` resolves `connector:<connector>#mappings/<type>` and `connector:<connector>#relations/<resource>/<relation>`. The resolvers are `resolve_connector_schema_mapping` and `resolve_connector_relationship_mapping` (`crates/medulla-persistence-catalog-ledgers/src/connector_pack.rs`). The engine holds no manifest entry kind and no YAML parser.
 
 ##### Design
 

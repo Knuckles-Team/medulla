@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 use medulla_agent_types::agent_component::{AgentComponentEntry, AgentComponentKind};
 use medulla_decision_outcome_types::decision::prompt_candidate::{PromptCandidate, PromptRole};
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use {
     medulla_compute_assemble::assemble::prompt::select_system_prompt,
     medulla_compute_assemble::assemble::prompt::SelectedPrompt,

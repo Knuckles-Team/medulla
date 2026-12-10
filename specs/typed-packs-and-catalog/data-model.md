@@ -13,7 +13,7 @@ This file describes the entities that the rows of `requirements.md` add or rely 
 ### Pack head and member records
 
 - Fields: head keyed by tenant and connector with binding revision, content digest, server pin, package provenance, record id and projection state; members keyed by pack URI with component id, revision, content digest and lifecycle.
-- Owner: `crates/medulla-catalog-types/src/connector_pack/record.rs` and the rows of `crates/medulla-persistence-records/src/connector_pack/`.
+- Owner: `crates/medulla-catalog-types/src/connector_pack/record.rs` and the rows of `crates/medulla-persistence-records/src/connector_pack_rows.rs`.
 - Relation: members belong to one head; body holders protect engine bodies keyed by SHA-256.
 
 ### PromptBlueprintIdentity

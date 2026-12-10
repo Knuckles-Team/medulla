@@ -46,6 +46,7 @@ use super::run_record::read_run_trace;
 use super::stat_executor::{Executed, ExecutionContext};
 use super::stat_support::{filtered_view, invalid_parameter};
 use medulla_decision_types::decision::harness_contrast::{measure_contrast, MeasuredRun};
+use medulla_persistence_catalog_ledgers::usage_ledger::UsageLedgerExt;
 
 /// The closed set of typed params a `harness_contrast` question must carry.
 const PARAM_TASK_REF: &str = "task_ref";

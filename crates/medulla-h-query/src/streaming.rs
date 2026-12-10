@@ -19,6 +19,7 @@ use std::time::Duration;
 use tokio::sync::RwLock;
 
 use medulla_isolation::isolation::AccessLevel;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::result_contract::messaging as results;
 use medulla_protocol_types_result_contract::support_04::Response;

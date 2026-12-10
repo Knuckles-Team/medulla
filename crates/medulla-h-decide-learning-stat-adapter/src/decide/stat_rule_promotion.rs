@@ -37,6 +37,7 @@ use {
 
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_support::refusal;
+use medulla_persistence_catalog_ledgers::guardrail_rule::GuardrailRuleExt;
 use {
     medulla_h_decide_base::decide::stat_log_reader::store_once,
     medulla_h_decide_base::decide::stat_log_reader::visible_entry,

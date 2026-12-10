@@ -8,6 +8,7 @@
 //! same request replays instead of conflicting.
 
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
+use medulla_persistence_catalog_ledgers::decision_record::retry_allowance::DenialAllowanceExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_retry_allowance::RetryAllowanceError;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;

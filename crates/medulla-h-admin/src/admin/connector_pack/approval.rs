@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
+use medulla_persistence_catalog_ledgers::connector_pack::approval::ConnectorPackApprovalExt;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;

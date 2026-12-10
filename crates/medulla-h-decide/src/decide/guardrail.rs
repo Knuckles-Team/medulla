@@ -3,6 +3,7 @@
 
 use medulla_agent_types::agent_guardrail::GuardrailEntailmentRequest;
 use medulla_h_decide_base::decide::SharedState;
+use medulla_persistence_catalog_ledgers::guardrail_rule::GuardrailRuleExt;
 #[cfg(feature = "redb")]
 #[cfg(feature = "decide")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;

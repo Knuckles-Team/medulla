@@ -22,6 +22,7 @@ use {
 
 use super::stat_support::invalid_parameter;
 use super::SharedState;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 
 /// What one designation question reads beside the Agent Library.
 #[derive(Clone)]
@@ -303,7 +304,7 @@ async fn pack_descriptors(
                 continue;
             };
             let Ok(descriptors) =
-                medulla_persistence_records::connector_pack::descriptor::descriptors_of(
+                medulla_persistence_catalog_ledgers::connector_pack::descriptor::descriptors_of(
                     &tenant, &triples,
                 )
             else {

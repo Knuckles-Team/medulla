@@ -45,6 +45,7 @@ medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
+medulla-persistence-catalog-ledgers = { path = "../medulla-persistence-catalog-ledgers" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-mutation = { path = "../medulla-server-mutation" }
 medulla-server-blob = { path = "../medulla-server-blob" }
@@ -82,8 +83,8 @@ obda = ["sparql", "query", "medulla-protocol-types/obda", "medulla-types/obda"]
 owl = ["sparql", "dep:medulla-rdf", "medulla-exec/owl", "medulla-nlq/owl", "medulla-plan?/owl", "medulla-protocol-types/owl", "medulla-rdf?/owl", "medulla-reasoner/owl", "medulla-server-api/owl", "medulla-server-ops/owl", "medulla-types/owl", "medulla-query-types/owl"]
 owl-plan = ["owl", "query", "dep:medulla-plan", "medulla-server-api/owl-plan", "medulla-types/owl-plan", "medulla-query-types/owl-plan"]
 query = ["redb", "dep:medulla-tsdb", "dep:medulla-plan", "medulla-exec/query", "medulla-kernel/query", "medulla-plan?/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-server-auth/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query"]
-rdf = ["dep:medulla-rdf", "medulla-kernel/rdf", "medulla-persistence-records/rdf", "medulla-protocol-types/rdf", "medulla-rdf?/rdf", "medulla-reasoner/rdf", "medulla-server-blob/sparql-http", "medulla-server-api/rdf", "medulla-types/rdf", "medulla-virtual-graph/rdf"]
-redb = ["dep:medulla-storage", "dep:medulla-transaction", "medulla-kernel/redb", "medulla-persistence/redb", "medulla-persistence-records/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-server-ops/redb"]
+rdf = ["dep:medulla-rdf", "medulla-kernel/rdf", "medulla-persistence-records/rdf", "medulla-persistence-catalog-ledgers/rdf", "medulla-protocol-types/rdf", "medulla-rdf?/rdf", "medulla-reasoner/rdf", "medulla-server-blob/sparql-http", "medulla-server-api/rdf", "medulla-types/rdf", "medulla-virtual-graph/rdf"]
+redb = ["dep:medulla-storage", "dep:medulla-transaction", "medulla-kernel/redb", "medulla-persistence/redb", "medulla-persistence-records/redb", "medulla-persistence-catalog-ledgers/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-server-ops/redb"]
 result-cache = ["medulla-graph-core/result-cache", "medulla-kernel/result-cache", "medulla-query-cache/result-cache", "medulla-server-api/result-cache", "medulla-server-ops/result-cache"]
 security = ["redb", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-blob/security", "medulla-server-ops/security", "medulla-types/security"]
 shacl = ["rdf", "dep:medulla-shacl", "medulla-kernel/shacl", "medulla-server-api/shacl", "medulla-server-blob/shacl", "medulla-server-ops/shacl", "owl", "sparql"]
@@ -100,6 +101,7 @@ medulla-server-api = { path = "../medulla-server-api", features = ["test-support
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-query-types = { path = "../medulla-query-types", features = ["test-support"] }
 medulla-persistence-records = { path = "../medulla-persistence-records", features = ["test-support"] }
+medulla-persistence-catalog-ledgers = { path = "../medulla-persistence-catalog-ledgers", features = ["test-support"] }
 medulla-server-ops = { path = "../medulla-server-ops", features = ["test-support"] }
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
 medulla-federation = { path = "../medulla-federation", features = ["test-support"] }

@@ -12,9 +12,10 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 #[cfg(feature = "redb")]
-use medulla_persistence_records::agent_library::AgentLibraryStore;
+use medulla_persistence_catalog_ledgers::connector_pack::admin as binding;
+use medulla_persistence_catalog_ledgers::connector_pack::admin::ConnectorPackAdminExt;
 #[cfg(feature = "redb")]
-use medulla_persistence_records::connector_pack::admin as binding;
+use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;

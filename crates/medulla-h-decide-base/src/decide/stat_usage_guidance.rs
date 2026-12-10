@@ -31,6 +31,7 @@ use {
 use super::stat_designation::{shared_capability_index, DesignationRuntime};
 use super::stat_support::invalid_parameter;
 use super::SharedState;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use {super::stat_log::aggregate_log, super::stat_log_reader::LogReader};
 
 const CP: &str = medulla_types::ontology_iri!("connector-pack#");

@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
+use medulla_persistence_catalog_ledgers::connector_pack::conformance::ConnectorPackConformanceExt;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
@@ -25,7 +26,7 @@ pub(crate) async fn serve_read(
     #[cfg(feature = "redb")]
     {
         if request.tenant_id
-            != medulla_persistence_records::connector_pack::pack_tenant_key(verified)
+            != medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(verified)
         {
             return Response::err(
                 req_id,

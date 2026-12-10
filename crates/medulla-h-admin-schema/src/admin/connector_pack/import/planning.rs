@@ -21,18 +21,19 @@ use medulla_catalog_types::{
 };
 use medulla_types_contract::contract::{BoundedVec, Digest256};
 
+use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackCommitPlan;
+use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackComponentCommit;
+use medulla_persistence_catalog_ledgers::connector_pack::decode_relationship_mappings;
+use medulla_persistence_catalog_ledgers::connector_pack::decode_schema_mappings;
+use medulla_persistence_catalog_ledgers::connector_pack::CONNECTOR_DECLARATION_URI;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_persistence_records::connector_pack::commit::ConnectorPackCommitPlan;
-use medulla_persistence_records::connector_pack::commit::ConnectorPackComponentCommit;
-use medulla_persistence_records::connector_pack::decode_relationship_mappings;
-use medulla_persistence_records::connector_pack::decode_schema_mappings;
-use medulla_persistence_records::connector_pack::CONNECTOR_DECLARATION_URI;
 use medulla_persistence_records::connector_pack_rows::ConnectorPackBodyHolderRow;
 use medulla_persistence_records::connector_pack_rows::ConnectorPackHolderCommit;
 use medulla_persistence_records::connector_pack_rows::ConnectorPackMemberRow;
 
 use super::desired::{build_all_desired, Desired};
 use super::validation::{validate_index, violation};
+use medulla_persistence_catalog_ledgers::connector_pack::undecodable::ConnectorPackUndecodableExt;
 
 pub enum Prepared {
     Rejected(PackImportResult),

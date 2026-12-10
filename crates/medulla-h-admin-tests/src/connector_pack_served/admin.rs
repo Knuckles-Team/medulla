@@ -17,6 +17,8 @@ use super::{
     bind, build_pack, context, head_of, import, imported, ok, persistence_id, refused, tool,
     Served, ADMIN, TENANT,
 };
+use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionExt;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 
 const CONNECTOR: &str = "pack-admin";
 

@@ -455,7 +455,7 @@ fn check_decision(
     #[cfg(feature = "redb")]
     if let Some(receipt) = entry
         .attributes
-        .get(medulla_persistence_records::decision_record::APPROVAL_ATTRIBUTE)
+        .get(medulla_persistence_catalog_ledgers::decision_record::APPROVAL_ATTRIBUTE)
     {
         let approval: medulla_decision_policy_types::decision::approval::RecommendationApproval =
             serde_json::from_str(receipt)

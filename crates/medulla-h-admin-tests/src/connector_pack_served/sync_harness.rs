@@ -31,6 +31,7 @@ use {
 use super::{
     approve_source, bind, build_pack, head_of, imported, ok, tool, Content, Served, ADMIN, TENANT,
 };
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 
 /// What distinguishes one sync fixture from another.
 pub(crate) struct SyncSpec {

@@ -462,6 +462,7 @@ units = [
   "medulla-persistence",
   "medulla-persistence-object-store-backend",
   "medulla-persistence-shardops",
+  "medulla-persistence-catalog-ledgers",
   "medulla-persistence-ops",
   "medulla-persistence-records",
   "medulla-raft",

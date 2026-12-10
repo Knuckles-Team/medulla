@@ -30,11 +30,12 @@ use {
 };
 
 use medulla_persistence::redb_backend::RedbBackend;
+use medulla_persistence_catalog_ledgers::decision_record::retry_allowance::DenialAllowanceExt;
+use medulla_persistence_catalog_ledgers::decision_record::tests::commit_context;
+use medulla_persistence_catalog_ledgers::decision_record::tests::decided;
+use medulla_persistence_catalog_ledgers::decision_record::tests::seed_library;
+use medulla_persistence_catalog_ledgers::decision_record::tests::TENANT;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_persistence_records::decision_record::tests::commit_context;
-use medulla_persistence_records::decision_record::tests::decided;
-use medulla_persistence_records::decision_record::tests::seed_library;
-use medulla_persistence_records::decision_record::tests::TENANT;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
@@ -324,7 +325,7 @@ async fn topology_denial_accepts_one_followup_request() {
         block_cell, decode_commit, topology_world, verified,
     };
     use medulla_h_decide_base::decide::commit::retry::allowance_context;
-    use medulla_persistence_records::decision_record::tests::decided_at;
+    use medulla_persistence_catalog_ledgers::decision_record::tests::decided_at;
     use medulla_persistence_records::decision_retry_allowance::DenialAllowanceState;
 
     #[cfg(any(feature = "security", feature = "raft"))]

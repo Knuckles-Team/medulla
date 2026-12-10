@@ -41,6 +41,7 @@ use medulla_h_ingest_source::source_ingestion::{
     action_record, bookmark, containers, drift_gate, facts, governance, permissions, row_version,
     skill_document,
 };
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub mod documents;
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -1805,11 +1806,11 @@ struct AdmittedRecords {
 struct ResolvedIngestionMappings {
     entities: BTreeMap<
         String,
-        medulla_persistence_records::connector_pack::ResolvedConnectorSchemaMapping,
+        medulla_persistence_catalog_ledgers::connector_pack::ResolvedConnectorSchemaMapping,
     >,
     relationships: BTreeMap<
         String,
-        medulla_persistence_records::connector_pack::ResolvedConnectorRelationshipMapping,
+        medulla_persistence_catalog_ledgers::connector_pack::ResolvedConnectorRelationshipMapping,
     >,
     receipts: Vec<SourceMappingReceipt>,
     entry_revision: Option<u64>,
@@ -1855,7 +1856,8 @@ fn resolve_mappings(
     // The request has no tenant or mapping body. Both are resolved exclusively
     // through verified server authority, and every resolver error is terminal.
     // Packs are keyed by the verified tenant, the same key import writes.
-    let pack_tenant = medulla_persistence_records::connector_pack::pack_tenant_key(ctx.verified);
+    let pack_tenant =
+        medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(ctx.verified);
     let mut entities = BTreeMap::new();
     let mut relationships = BTreeMap::new();
     let mut receipts = Vec::new();
@@ -2876,7 +2878,7 @@ fn validate_relationship_endpoint_type(
 fn relationship_properties(
     relationship: &medulla_source_types_machine::source_ingestion::SourceRelationship,
     relationship_id: &str,
-    resolved: &medulla_persistence_records::connector_pack::ResolvedConnectorRelationshipMapping,
+    resolved: &medulla_persistence_catalog_ledgers::connector_pack::ResolvedConnectorRelationshipMapping,
     raw_digest: &str,
     strict_schema: bool,
     source_system: &str,
@@ -5222,7 +5224,7 @@ mod tests {
         let mut resolved = ResolvedIngestionMappings {
             entities: BTreeMap::from([(
                 "connector:demo-connector#mappings/item".into(),
-                medulla_persistence_records::connector_pack::ResolvedConnectorSchemaMapping {
+                medulla_persistence_catalog_ledgers::connector_pack::ResolvedConnectorSchemaMapping {
                     mapping_reference: "connector:demo-connector#mappings/item".into(),
                     schema_mapping: ConnectorSchemaMapping {
                         ontology_class: "Document".into(),
@@ -5242,7 +5244,7 @@ mod tests {
         };
         for relation_type in relation_types {
             let relation_mapping =
-                medulla_persistence_records::connector_pack::ResolvedConnectorRelationshipMapping {
+                medulla_persistence_catalog_ledgers::connector_pack::ResolvedConnectorRelationshipMapping {
                     relation_reference: format!(
                         "connector:demo-connector#relations/Document/{relation_type}"
                     ),

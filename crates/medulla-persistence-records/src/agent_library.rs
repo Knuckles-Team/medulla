@@ -40,8 +40,6 @@ use medulla_transaction::{AdmittedOwnerWrite, MutationKernel};
 use medulla_server_api::api::persistence::BundledStoreSource;
 
 pub mod admission;
-#[cfg(all(test, feature = "decide"))]
-mod admission_tests;
 mod batch;
 pub mod context;
 mod control_rows;
@@ -49,6 +47,7 @@ mod history;
 mod list;
 #[cfg(test)]
 mod open_tests;
+mod outbox;
 mod receipt;
 mod replay;
 mod reward;
@@ -188,9 +187,7 @@ impl AgentLibraryStore {
         Ok(handle)
     }
 
-    pub(super) fn read(
-        &self,
-    ) -> Result<ScopedRead<'_, medulla_storage::AgentLibraryOwner>, String> {
+    pub fn read(&self) -> Result<ScopedRead<'_, medulla_storage::AgentLibraryOwner>, String> {
         self.kernel.read_scope(&self.bootstrap)
     }
 
@@ -487,7 +484,7 @@ pub(super) fn agent_library_operation_identity(
     Ok(operation)
 }
 
-pub(super) fn validate_context(
+pub fn validate_context(
     store: &AgentLibraryStore,
     context: &AgentLibraryMutationContext,
 ) -> Result<(), String> {

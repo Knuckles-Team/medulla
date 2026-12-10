@@ -54,10 +54,10 @@ pub struct AgentGraphWriteResult {
 }
 
 /// The graph layer of the shared revision protocol.
-pub(super) struct GraphLayer;
+pub struct GraphLayer;
 
 /// The graph layer's head and revision tables.
-pub(crate) fn graph_tables() -> RevisionTables {
+pub fn graph_tables() -> RevisionTables {
     RevisionTables {
         heads: medulla_storage::AGENT_GRAPH_HEADS,
         revisions: medulla_storage::AGENT_GRAPH_REVISIONS,
@@ -181,7 +181,7 @@ impl AgentLibraryStore {
     ///
     /// L3 -> L3 is resolved last, by `validate_composition`, which also derives
     /// the composed work ceiling from the tree it walks.
-    pub(crate) fn admit_graph_references_in_write(
+    pub fn admit_graph_references_in_write(
         &self,
         write: &super::agent_pin_resolution::Write<'_>,
         tenant_id: &str,

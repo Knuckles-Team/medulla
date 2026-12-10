@@ -293,10 +293,10 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
     assert!(retried.replayed, "an approved retry answers replayed");
 
     // DecisionCommit: the receipt names the DecisionRecord's id and digest.
-    use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-    use medulla_persistence_records::decision_record::tests::{
+    use medulla_persistence_catalog_ledgers::decision_record::tests::{
         commit_context, decided_under, seed_library, TENANT as LIBRARY_TENANT,
     };
+    use medulla_persistence_records::agent_library::AgentLibraryStateExt;
     use {
         medulla_decision_types::decision::request::DecisionCommitRequest,
         medulla_decision_types::decision::request::DecisionCommitResult,
@@ -396,7 +396,7 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
     assert_eq!(
         stored
             .attributes
-            .get(medulla_persistence_records::decision_record::APPROVAL_ATTRIBUTE)
+            .get(medulla_persistence_catalog_ledgers::decision_record::APPROVAL_ATTRIBUTE)
             .map(String::as_str),
         Some(serde_json::to_string(&good).unwrap().as_str())
     );

@@ -11,6 +11,7 @@ use medulla_agent_types::agent_component::{
 };
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_catalog_types::{connector_pack::PackImportResult, connector_pack::PackViolationCode};
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::protocol::Method;

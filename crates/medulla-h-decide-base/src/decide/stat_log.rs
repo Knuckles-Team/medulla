@@ -21,6 +21,7 @@ use medulla_decision_stats::{
     decision::aggregate::JoinedRecord,
 };
 use medulla_decision_stats_records::decision::candidate::CandidateView;
+use medulla_persistence_catalog_ledgers::usage_ledger::UsageLedgerExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::encode_artifact;
@@ -976,7 +977,7 @@ pub fn fill_observed_costs(
     if views.is_empty() {
         return Ok(());
     }
-    let refused = |error: medulla_persistence_records::usage_ledger::UsageRefusal| {
+    let refused = |error: medulla_persistence_catalog_ledgers::usage_ledger::UsageRefusal| {
         refusal(
             StatisticalErrorCode::ParameterInvalid,
             format!("the usage ledger refused the read: {error:?}"),
@@ -1001,8 +1002,9 @@ pub fn fill_observed_costs(
             .and_then(|sum| day.cost_micro.and_then(|cost| sum.checked_add(cost)));
     }
     for view in views.iter_mut() {
-        let key =
-            medulla_persistence_records::usage_ledger::normalize_model_key(&catalog, &view.id);
+        let key = medulla_persistence_catalog_ledgers::usage_ledger::normalize_model_key(
+            &catalog, &view.id,
+        );
         let Some((calls, Some(sum))) = per_model.get(key.as_str()).copied() else {
             continue;
         };

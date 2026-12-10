@@ -15,6 +15,7 @@ use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 use medulla_h_decide_base::decide::SharedState;
+use medulla_persistence_catalog_ledgers::usage_ledger::UsageLedgerExt;
 
 /// Append usage records or store a price catalog for the verified tenant.
 pub async fn handle_usage(
@@ -41,9 +42,9 @@ pub async fn handle_usage(
 mod served {
     use super::{UsageOp, VerifiedRequestContext};
     use medulla_h_decide_base::decide::SharedState;
+    use medulla_persistence_catalog_ledgers::usage_ledger::UsageRefusal;
+    use medulla_persistence_catalog_ledgers::usage_ledger::{DAY_MS, USAGE_READ_PAGE};
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-    use medulla_persistence_records::usage_ledger::UsageRefusal;
-    use medulla_persistence_records::usage_ledger::{DAY_MS, USAGE_READ_PAGE};
     use medulla_protocol_types_result_contract::result_contract::coordination::{
         UsageAppend, UsagePutPrice, UsageRead,
     };
@@ -129,7 +130,7 @@ mod served {
                             entries: store.price_entries(tenant).map_err(refused)?,
                         };
                         let wanted = model_key.as_deref().map(|raw| {
-                            medulla_persistence_records::usage_ledger::normalize_model_key(
+                            medulla_persistence_catalog_ledgers::usage_ledger::normalize_model_key(
                                 &catalog, raw,
                             )
                         });

@@ -19,6 +19,7 @@ use {
     medulla_decision_types::decision::record::ResolutionKind,
 };
 
+use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 use {
     medulla_h_decide_base::decide::stat_log_reader::visible_entries,
     medulla_h_decide_base::decide::stat_log_reader::visible_entry,
@@ -285,7 +286,7 @@ fn assembly_provenance(
         .and_then(|component| {
             component
                 .attributes
-                .get(medulla_persistence_records::decision_record::APPROVAL_ATTRIBUTE)
+                .get(medulla_persistence_catalog_ledgers::decision_record::APPROVAL_ATTRIBUTE)
                 .cloned()
         })
         .and_then(|receipt| {

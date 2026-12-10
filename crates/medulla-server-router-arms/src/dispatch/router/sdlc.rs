@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
+use medulla_persistence_catalog_ledgers::decision_record::sources::DecisionSourcesExt;
 use medulla_protocol_types_result_contract::result_contract::ingestion::{
     ConfigLayers as ConfigLayersResult, FileDefect as FileDefectResult,
     GetDefect as GetDefectResult, GoalPut as GoalPutResult,

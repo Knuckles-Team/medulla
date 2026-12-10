@@ -36,6 +36,7 @@ use super::validation::section_bytes;
 use crate::admin::connector_pack::contract_diff::{
     diff_release, ContractHistory, ReleaseContract, ReleaseDisposition,
 };
+use medulla_persistence_catalog_ledgers::connector_pack::release::ConnectorPackReleaseExt;
 use medulla_server_api::state::ServerState;
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";

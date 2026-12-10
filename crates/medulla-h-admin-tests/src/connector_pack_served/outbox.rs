@@ -28,6 +28,9 @@ use medulla_types_contract::contract::ResourceId;
 use super::{bind, build_pack, imported, ok, tool, Content, Served, ADMIN, TENANT};
 use medulla_h_admin::connector_pack_projection::worker::sweep;
 use medulla_h_admin::connector_pack_projection::worker::CONSUMER;
+use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionExt;
+use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionRetryExt;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_protocol_types::protocol::Method;
 
 const CONNECTOR: &str = "pack-outbox";

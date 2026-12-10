@@ -11,6 +11,7 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_mutation_types::write_back::{SourceChangeSet, WriteBackOp};
+use medulla_persistence_catalog_ledgers::write_back::WriteBackExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;

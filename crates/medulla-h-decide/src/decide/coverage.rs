@@ -9,6 +9,7 @@
 
 use medulla_decision_outcome_types::decision::coverage::CapabilityCoverageRequest;
 use medulla_h_decide_base::decide::SharedState;
+use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 #[cfg(feature = "redb")]
 #[cfg(feature = "decide")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
@@ -59,7 +60,8 @@ pub(super) async fn coverage_for(
         .into_iter()
         .filter(|entry| entry.kind != AgentComponentKind::A2aAgentCard)
         .collect();
-    let candidates = medulla_persistence_records::decision_record::candidate_facts(&library)?;
+    let candidates =
+        medulla_persistence_catalog_ledgers::decision_record::candidate_facts(&library)?;
     let card_scope = LibraryCandidateScope {
         kinds: medulla_types_contract::contract::BoundedVec::new(vec![
             AgentComponentKind::A2aAgentCard,

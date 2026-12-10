@@ -2,6 +2,7 @@
 
 use super::handle_usage;
 use crate::decide::stat_test_support::Harness;
+use medulla_persistence_catalog_ledgers::usage_ledger::UsageLedgerExt;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {

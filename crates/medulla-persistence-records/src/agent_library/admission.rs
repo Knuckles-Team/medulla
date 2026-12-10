@@ -181,7 +181,7 @@ pub(crate) fn require_unfenced(
 
 /// Like [`require_unfenced`], but a fence held only by `own_txn` does not block: the
 /// coordinator transaction that reserved the components is the one writing under them.
-pub(crate) fn require_unfenced_except(
+pub fn require_unfenced_except(
     txn: &medulla_transaction::AdmittedMutation<'_, medulla_storage::AgentLibraryOwner>,
     tenant: &str,
     component_id: &str,

@@ -9,7 +9,8 @@ use medulla_decision_types_decision_fixtures::decision::statistical::log::{
     SlateAttribution, SlateAttributionMethod, SlateAttributionRequest,
 };
 use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::consumer_tests::evaluate_assembly;
-use medulla_persistence_records::decision_record::tests as v1;
+use medulla_persistence_catalog_ledgers::decision_record::tests as v1;
+use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 use {
     medulla_decision_types::decision::record::DecisionOutcome,
     medulla_decision_types::decision::record::DecisionRecord,

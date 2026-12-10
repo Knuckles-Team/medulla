@@ -8,6 +8,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_types_contract::contract::ResourceId;
 
 use super::{bind, build_pack, imported, ok, refused, tool, Served, ADMIN, TENANT};
+use medulla_persistence_catalog_ledgers::connector_pack::undecodable::ConnectorPackPlantRowExt;
 
 const CONNECTOR: &str = "pack-undecodable";
 

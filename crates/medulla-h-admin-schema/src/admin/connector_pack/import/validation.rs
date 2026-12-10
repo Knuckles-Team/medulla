@@ -20,8 +20,8 @@ use medulla_prover::proof_payload::{
 #[cfg(feature = "rdf")]
 use medulla_types::proof::CheckTarget;
 
-use medulla_persistence_records::connector_pack::decode_schema_mappings;
-use medulla_persistence_records::connector_pack::CONNECTOR_DECLARATION_URI;
+use medulla_persistence_catalog_ledgers::connector_pack::decode_schema_mappings;
+use medulla_persistence_catalog_ledgers::connector_pack::CONNECTOR_DECLARATION_URI;
 
 use super::facts::uri_prefix;
 use super::json::parse_bounded_json;

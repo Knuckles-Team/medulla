@@ -2871,3 +2871,70 @@ def test_numeric_risk_split_is_within_budget() -> None:
     assert (origin / "tests" / "motif_search.rs").exists()
     assert '"crates/medulla-numeric-risk"' in (REPO / "Cargo.toml").read_text()
     assert '"medulla-numeric-risk",' in (REPO / "pyproject.toml").read_text()
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_medulla_persistence_catalog_ledgers_split_is_within_budget() -> None:
+    """The medulla-persistence-records split: the connector pack catalog, decision
+    records, usage ledger, concept lineage, guardrail rules and write-back move to
+    medulla-persistence-catalog-ledgers. Both sides stay within 14,500 lines. ABOVE
+    shape: the child extends the origin's AgentLibraryStore through extension traits;
+    the origin never names the child. Hard cutover, no re-exports."""
+    _assert_split(
+        ["medulla-persistence-records", "medulla-persistence-catalog-ledgers"],
+        budget=14_500,
+    )
+    new = REPO / "crates" / "medulla-persistence-catalog-ledgers"
+    origin = REPO / "crates" / "medulla-persistence-records"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-persistence-catalog-ledgers" not in origin_manifest["dependencies"]
+    assert "medulla-persistence-catalog-ledgers" not in origin_manifest.get(
+        "dev-dependencies", {}
+    )
+    for source in origin.rglob("*.rs"):
+        assert "medulla_persistence_catalog_ledgers" not in source.read_text(), source
+    new_manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    assert "medulla-persistence-records" in new_manifest["dependencies"]
+    moved = (
+        "concept_lineage.rs",
+        "connector_pack.rs",
+        "connector_pack/commit.rs",
+        "decision_record.rs",
+        "decision_record/admission_tests.rs",
+        "guardrail_rule.rs",
+        "usage_ledger.rs",
+        "write_back.rs",
+    )
+    for rel in moved:
+        assert (new / "src" / rel).exists(), rel
+        assert not (origin / "src" / rel).exists(), rel
+    for rel in (
+        "connector_pack_rows.rs",
+        "decision_retry_allowance.rs",
+        "agent_library/outbox.rs",
+    ):
+        assert (origin / "src" / rel).exists(), rel
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    for module in (
+        "concept_lineage",
+        "connector_pack",
+        "decision_record",
+        "guardrail_rule",
+        "usage_ledger",
+        "write_back",
+    ):
+        assert f"pub mod {module};" not in origin_lib, module
+    for crate_dir in (REPO / "crates").iterdir():
+        if crate_dir.name == "medulla-persistence-catalog-ledgers":
+            continue
+        for source in crate_dir.rglob("*.rs"):
+            text = source.read_text()
+            for module in (
+                "concept_lineage",
+                "connector_pack::",
+                "decision_record",
+                "guardrail_rule",
+                "usage_ledger",
+                "write_back",
+            ):
+                assert f"medulla_persistence_records::{module}" not in text, source

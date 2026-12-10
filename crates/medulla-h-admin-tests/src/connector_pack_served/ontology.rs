@@ -10,6 +10,8 @@ use medulla_catalog_types::connector_pack::{
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 
 use super::{bind, build_pack, import, ok, tool, Content, Served, ADMIN};
+use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionExt;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 
 const OWL: &str = "http://www.w3.org/2002/07/owl#";
 

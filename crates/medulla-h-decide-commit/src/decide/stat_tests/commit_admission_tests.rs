@@ -8,10 +8,10 @@ use std::sync::Arc;
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_isolation::rbac_persist::RbacPolicyStore;
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_persistence_records::decision_record::tests::{
+use medulla_persistence_catalog_ledgers::decision_record::tests::{
     commit_context, decided, seed_library, TENANT,
 };
+use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_raft_xshard::cross_shard_txn::certificate::{request_digest, OwnerDecision};
 use medulla_server_api::api::persistence::PersistenceBackend;
@@ -511,7 +511,7 @@ impl TopologyWorld {
             topology: Some(
                 medulla_decision_types::decision::request::TopologyCommitEvidence {
                     capacity_graph: LEDGER.into(),
-                    evidence: medulla_persistence_records::decision_record::tests::evidence_request(
+                    evidence: medulla_persistence_catalog_ledgers::decision_record::tests::evidence_request(
                         &self.store,
                         TENANT,
                         &self.assembly,

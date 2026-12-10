@@ -25,6 +25,8 @@ use medulla_catalog_types::{
 };
 use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 
+use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackCommitExt;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
@@ -639,8 +641,8 @@ pub(crate) async fn seed_server_only_import(
         connector_pack::PackImportResult, connector_pack::PackProjectionState,
         connector_pack::PackServerRecord, connector_pack::PACK_IMPORT_RECORD_SCHEMA_VERSION,
     };
-    use medulla_persistence_records::connector_pack::commit::ConnectorPackCommitPlan;
-    use medulla_persistence_records::connector_pack::commit::ConnectorPackComponentCommit;
+    use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackCommitPlan;
+    use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackComponentCommit;
     use medulla_persistence_records::connector_pack_rows::ConnectorPackBodyHolderRow;
     use medulla_persistence_records::connector_pack_rows::ConnectorPackHolderCommit;
 

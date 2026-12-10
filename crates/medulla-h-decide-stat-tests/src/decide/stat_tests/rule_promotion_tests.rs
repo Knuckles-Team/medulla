@@ -10,6 +10,7 @@ use medulla_agent_types::agent_guardrail::RuleInvariant;
 use medulla_agent_types::agent_guardrail::RulePromotionVerdict;
 #[cfg(test)]
 use medulla_decision_types_decision_fixtures::decision::statistical::log::RulePromotionResult;
+use medulla_persistence_catalog_ledgers::guardrail_rule::GuardrailRuleExt;
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_persistence_records::agent_fixtures::mutation_context;
 

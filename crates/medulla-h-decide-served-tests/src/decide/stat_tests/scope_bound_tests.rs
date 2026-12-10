@@ -44,6 +44,7 @@ use medulla_persistence::redb_backend::RedbBackend;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 
+use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 use {
     medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::assemble_with_policy,
     medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::harness,

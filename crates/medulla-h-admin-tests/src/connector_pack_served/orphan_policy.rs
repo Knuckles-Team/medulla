@@ -12,6 +12,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_types_contract::contract::ResourceId;
 
 use super::{bind, build_pack, import, imported, ok, tool, Content, Served, ADMIN, TENANT};
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 
 const OWL: &str = "http://www.w3.org/2002/07/owl#";
 const SUB: &str = "http://www.w3.org/2000/01/rdf-schema#subClassOf";

@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_catalog_types::connector_pack::{PackEntryKind, SeedImportReceipt};
-use medulla_persistence_records::connector_pack::projection::{
+use medulla_persistence_catalog_ledgers::connector_pack::projection::{
     ConnectorPackProjectionPlan, PackSurfaceMember,
 };
 use medulla_rdf::oxrdf::{Literal, NamedNode, NamedOrBlankNode, Term, Triple};

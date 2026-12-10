@@ -23,6 +23,7 @@ use {
     medulla_decision_statistical_types::decision::StatisticalPolicy,
 };
 
+use medulla_persistence_catalog_ledgers::decision_record::sources::DecisionSourcesExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 
 /// Open `graph` for one caller and return its analysis snapshot filtered by

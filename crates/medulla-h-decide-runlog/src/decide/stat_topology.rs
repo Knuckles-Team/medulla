@@ -14,6 +14,7 @@ use {
 
 use medulla_h_decide_base::decide::stat_support::invalid_parameter;
 use medulla_h_decide_base::decide::SharedState;
+use medulla_persistence_catalog_ledgers::decision_record::sources::DecisionSourcesExt;
 
 /// The typed question of a `Topology` request, or why the request is not one.
 pub(super) fn question_of(request: &DecideRequest) -> Result<&TopologyQuestion, String> {

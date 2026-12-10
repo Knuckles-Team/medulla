@@ -23,6 +23,7 @@ use super::{
     approve_source, bind, build_pack, context, head_of, imported, ok, refused, tool, Content,
     Served, ADMIN, TENANT,
 };
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 
 /// The quota a registration without one of its own takes: the resolved
 /// `foreign.default_quota.*` knobs, as the register handler resolves them.

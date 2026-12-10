@@ -13,6 +13,7 @@ use std::sync::Arc;
 use medulla_h_retrieve::bookmark_binding::{
     author_bookmark_binding, BookmarkBindingInputs, BOOKMARK_NODE_TYPE,
 };
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
@@ -30,7 +31,7 @@ pub async fn author_on_pack_activation(
         .map_err(|error| error.to_string())?;
     let store = medulla_persistence_records::agent_library::shared_agent_library(state).await?;
     let declares = store.connector_declares_class(
-        medulla_persistence_records::connector_pack::pack_tenant_key(verified),
+        medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(verified),
         &connector,
         BOOKMARK_NODE_TYPE,
     )?;

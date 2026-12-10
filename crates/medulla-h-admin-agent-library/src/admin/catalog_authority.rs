@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use medulla_persistence_catalog_ledgers::connector_pack::catalog_authority::McpCatalogAuthorityExt;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
@@ -426,7 +427,7 @@ async fn reconcile(
         .ok_or_else(|| "MCP server component is unavailable".to_string())?;
     let expected_suffix = format!("/mcp_server/{}", request.server_name);
     let content_digest =
-        medulla_persistence_records::connector_pack::catalog_authority::component_content_digest(
+        medulla_persistence_catalog_ledgers::connector_pack::catalog_authority::component_content_digest(
             &component,
         )?;
     if component.kind != AgentComponentKind::McpServer

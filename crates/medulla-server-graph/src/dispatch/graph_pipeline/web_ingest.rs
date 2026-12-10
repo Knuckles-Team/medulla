@@ -15,6 +15,7 @@ use super::*;
 
 #[cfg(all(feature = "blob", feature = "decide"))]
 use super::ontology_modelling as modelling;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 #[cfg(not(all(feature = "blob", feature = "decide")))]
 mod modelling {
     //! The modelling methods need the blob and decide features.
@@ -456,7 +457,7 @@ async fn resolve_alignment_mapping(
         );
     };
     let pack_tenant =
-        medulla_persistence_records::connector_pack::pack_tenant_key(ctx.verified_context);
+        medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(ctx.verified_context);
     agent_library
         .resolve_connector_schema_mapping(
             pack_tenant,

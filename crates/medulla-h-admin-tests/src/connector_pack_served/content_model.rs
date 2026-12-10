@@ -13,6 +13,7 @@ use super::{
     bind, build_pack, build_pack_with_server, head_of, import, imported, ok,
     seed_server_only_import, server, skill, tool, Content, Served, ADMIN, TENANT,
 };
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 
 const CONNECTOR: &str = "content-model";
 

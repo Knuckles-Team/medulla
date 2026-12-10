@@ -12,6 +12,7 @@ use medulla_decision_types_decision_fixtures::decision::statistical::log::{
 use medulla_h_decide::decide::stat_test_support::{
     decode, publish_route_schema, request, Harness, TENANT,
 };
+use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
@@ -234,7 +235,7 @@ async fn provenance_keeps_used_revision_and_hides_other_tenants() {
 /// Commit the assembled fixture record of `tenant-a` through the store, the way a
 /// served `DecisionCommit` stores it, and return it.
 fn commit_assembly(h: &Harness) -> medulla_decision_types::decision::record::DecisionRecord {
-    use medulla_persistence_records::decision_record::tests as v1;
+    use medulla_persistence_catalog_ledgers::decision_record::tests as v1;
     v1::seed_library(&h.store, v1::TENANT);
     let record = v1::decided(&h.store, v1::TENANT).record;
     let digest = record.inputs.catalog_digest.clone();
@@ -280,7 +281,7 @@ async fn why_not_is_bounded_read_only_and_refuses_retired_inputs() {
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let record = commit_assembly(&h);
-    let tenant: &'static str = medulla_persistence_records::decision_record::tests::TENANT;
+    let tenant: &'static str = medulla_persistence_catalog_ledgers::decision_record::tests::TENANT;
     let before = h
         .store
         .decision_record_body(tenant, &record.record_id)
@@ -367,7 +368,7 @@ async fn decision_reads_end_to_end() {
     // The assembly record of the same tenant: why-not names an exclusion, and a
     // second tenant gets DECISION_NOT_FOUND from each read.
     let assembly = commit_assembly(&h);
-    let tenant: &'static str = medulla_persistence_records::decision_record::tests::TENANT;
+    let tenant: &'static str = medulla_persistence_catalog_ledgers::decision_record::tests::TENANT;
     let medulla_decision_types::decision::record::DecisionOutcome::Solved { slots, .. } =
         &assembly.outcome
     else {

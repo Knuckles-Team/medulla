@@ -1,5 +1,6 @@
 //! R066 acceptance uses served decisions and the real persistent retention path.
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 
 /// One day in milliseconds; the default graph-summary expiry is 90 of them.
 #[cfg(feature = "blob")]

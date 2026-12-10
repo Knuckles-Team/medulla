@@ -1204,7 +1204,7 @@ Organization constitution Article XXXI requires a closed set of states, one tran
 `Method::ConceptLineage` (ops `claim`, `add_edge`, `read`) routes through the control-plane arm to
 `medulla_h_admin::admin::concept_lineage::handle`, which binds the caller's context to the verified
 request and calls `AgentLibraryStore::{claim_concept, add_concept_edge, read_concept}`
-(`crates/medulla-persistence-records/src/concept_lineage.rs`). The store commits through the admitted
+(`crates/medulla-persistence-catalog-ledgers/src/concept_lineage.rs`). The store commits through the admitted
 pack-write lifecycle into the tenant-keyed `concept_ids` and `concept_lineage_edges` tables. The wire
 contract is `crates/medulla-agent-types-agent-graph/src/concept_lineage.rs`; five registered refusal codes route
 to this method only. Served proof: `tests/durable/test_concept_lineage_served.py` (L3) and the signed

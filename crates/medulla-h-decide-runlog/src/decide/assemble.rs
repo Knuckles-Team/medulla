@@ -9,6 +9,8 @@
 
 use medulla_decision_types::decision::request::AssemblyRequest;
 use medulla_h_decide_base::decide::SharedState;
+use medulla_persistence_catalog_ledgers::decision_record::sources::DecisionSourcesExt;
+use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 #[cfg(feature = "redb")]
 #[cfg(feature = "decide")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
@@ -200,7 +202,8 @@ pub async fn assemble_for(
             .into_iter()
             .filter(|entry| kept.iter().any(|view| view.id == entry.component_id))
             .collect();
-        let candidates = medulla_persistence_records::decision_record::candidate_facts(&entries)?;
+        let candidates =
+            medulla_persistence_catalog_ledgers::decision_record::candidate_facts(&entries)?;
         Ok::<_, String>((entries, candidates))
     })?;
     let required_media = request.requirements.required_input_media.clone();

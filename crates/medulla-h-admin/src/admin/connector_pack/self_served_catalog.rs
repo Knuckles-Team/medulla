@@ -12,6 +12,7 @@
 //! the registry graph lock, and the catalog-generation compare-and-set.
 
 use super::{Arc, Response, RwLock, ServerState, VerifiedRequestContext};
+use medulla_persistence_catalog_ledgers::connector_pack::catalog_authority::McpCatalogAuthorityExt;
 
 pub(super) async fn serve(
     state: &Arc<RwLock<ServerState>>,
@@ -49,7 +50,7 @@ async fn attest(
         pack_component_id, self_served_candidate, self_served_component_revision,
         validate_connector, PackEntryKind, SelfServedAttester,
     };
-    use medulla_persistence_records::connector_pack::catalog_authority::published_server_content;
+    use medulla_persistence_catalog_ledgers::connector_pack::catalog_authority::published_server_content;
     use {
         medulla_h_admin_agent_library::admin::catalog_authority::admit_catalog_write,
         medulla_h_admin_agent_library::admin::catalog_authority::require_catalog_attester,

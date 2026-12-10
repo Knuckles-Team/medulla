@@ -14,8 +14,8 @@ use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 use medulla_types_contract::contract::{Digest256, Nonce};
 
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_persistence_records::connector_pack::admitted::PackWriteEffects;
-use medulla_persistence_records::connector_pack::admitted::PackWriteIdentity;
+use medulla_persistence_records::connector_pack_rows::admitted::PackWriteEffects;
+use medulla_persistence_records::connector_pack_rows::admitted::PackWriteIdentity;
 
 use super::{
     bind, build_pack, head_of, imported, snapshot, tool, Served, ADMIN, CONNECTOR, TENANT,

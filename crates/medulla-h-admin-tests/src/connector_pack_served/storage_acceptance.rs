@@ -15,6 +15,7 @@ use super::{
     bind, build_pack, head_of, import, import_uploaded, imported, ok, refused, tool, Served, ADMIN,
     TENANT,
 };
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 
 mod receipt;
 

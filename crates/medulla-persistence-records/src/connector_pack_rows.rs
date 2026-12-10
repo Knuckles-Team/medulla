@@ -19,10 +19,13 @@ use medulla_catalog_types::{
 };
 use medulla_types_contract::contract::Digest256;
 
+pub mod admitted;
 pub mod content_pointer;
 /// The per-pack projection retry state the head row carries.
 pub mod projection_retry;
 mod source_approval;
+#[cfg(any(test, feature = "test-support"))]
+mod test_access;
 pub(crate) mod visibility;
 
 /// The registered refusal code of a stored pack row that does not decode.

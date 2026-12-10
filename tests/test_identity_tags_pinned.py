@@ -91,7 +91,7 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla.lake_schema.v1",
     ),
     (
-        "crates/medulla-persistence-records/src/decision_record.rs",
+        "crates/medulla-persistence-catalog-ledgers/src/decision_record.rs",
         "eg-decision:",
         "medulla-decision:",
     ),

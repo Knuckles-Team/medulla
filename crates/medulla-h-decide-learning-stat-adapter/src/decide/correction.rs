@@ -18,6 +18,7 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
 use medulla_h_decide_base::decide::SharedState;
+use medulla_persistence_catalog_ledgers::guardrail_rule::GuardrailRuleExt;
 
 /// Plan one `CorrectionRecord` operation for the verified caller against the
 /// request `graph`.

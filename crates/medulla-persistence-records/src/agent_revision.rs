@@ -74,9 +74,10 @@ pub(crate) use status::{committed_status, status_result_bytes};
 pub(crate) use status::{decode_status_result, validate_status_record};
 pub(super) use write::{
     apply_owner_rows, finish_committed_ledger, finish_replayed, policy_admitted_context,
-    require_context_tenant, retire_revision, revision_scope, stage_batch, within_write,
-    write_revision, write_revision_with_rows, RevisionWrite, StagedBatch,
+    require_context_tenant, retire_revision, stage_batch, within_write, write_revision,
+    StagedBatch,
 };
+pub use write::{revision_scope, write_revision_with_rows, RevisionWrite};
 
 type Owner = medulla_storage::AgentLibraryOwner;
 type HeadsTable = redb::TableDefinition<'static, (&'static str, &'static str), u64>;
@@ -85,7 +86,7 @@ type RevisionsTable =
 
 /// One layer's head and revision tables.
 #[derive(Clone, Copy)]
-pub(super) struct RevisionTables {
+pub struct RevisionTables {
     pub(super) heads: HeadsTable,
     pub(super) revisions: RevisionsTable,
 }
@@ -96,7 +97,7 @@ pub(super) struct RevisionTables {
 /// connector's current pack) -- the other layers' own `Kind` types have no
 /// variant that ever constructs one, so they need no change here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum RevisionVerb {
+pub enum RevisionVerb {
     Publish,
     Retire,
     Withdraw,
@@ -139,7 +140,7 @@ fn revision_verb_lifecycle(verb: RevisionVerb) -> AgentLibraryLifecycle {
 }
 
 /// The definition fields every layer's entry carries, borrowed.
-pub(super) struct RevisionDefinition<'a> {
+pub struct RevisionDefinition<'a> {
     pub(super) tenant_id: &'a str,
     pub(super) record_id: &'a str,
     pub(super) entry_revision: u64,
@@ -151,7 +152,7 @@ pub(super) struct RevisionDefinition<'a> {
 }
 
 /// What differs between the layers that share the revision protocol.
-pub(crate) trait RevisionLayer {
+pub trait RevisionLayer {
     type Entry: Clone + serde::Serialize + serde::de::DeserializeOwned;
     type Kind: Copy;
     type Committed: serde::Serialize + serde::de::DeserializeOwned;
@@ -210,7 +211,7 @@ pub(crate) trait RevisionLayer {
 }
 
 /// Head CAS plus the append-only revision row, in the layer's tables.
-pub(super) fn apply_revision_rows<L: RevisionLayer>(
+pub fn apply_revision_rows<L: RevisionLayer>(
     owner_write: &AdmittedOwnerWrite<'_, Owner>,
     tables: RevisionTables,
     context: &AgentLibraryMutationContext,
@@ -278,7 +279,7 @@ pub(super) fn lifecycle_operations(event_type: String, query: String) -> Vec<Mut
     }]
 }
 
-pub(super) fn revision_operations<L: RevisionLayer>(
+pub fn revision_operations<L: RevisionLayer>(
     kind: L::Kind,
     entry: &L::Entry,
 ) -> Vec<MutationOperation> {
@@ -289,7 +290,7 @@ pub(super) fn revision_operations<L: RevisionLayer>(
 }
 
 /// The outbox key of one revision: `<tenant>:<record>:<revision>`.
-pub(super) fn revision_key(definition: &RevisionDefinition<'_>) -> String {
+pub fn revision_key(definition: &RevisionDefinition<'_>) -> String {
     format!(
         "{}:{}:{}",
         definition.tenant_id, definition.record_id, definition.entry_revision
@@ -329,9 +330,7 @@ pub(super) fn definition_headers(
     ])
 }
 
-pub(super) fn revision_outbox_headers<L: RevisionLayer>(
-    entry: &L::Entry,
-) -> BTreeMap<String, String> {
+pub fn revision_outbox_headers<L: RevisionLayer>(entry: &L::Entry) -> BTreeMap<String, String> {
     let mut headers = definition_headers(
         L::SCHEMA_VERSION,
         L::ID_HEADER,
@@ -462,7 +461,7 @@ pub(super) fn require_physical_key<L: RevisionLayer>(
     Ok(())
 }
 
-pub(super) fn decode_revision<L: RevisionLayer>(bytes: &[u8]) -> Result<L::Entry, String> {
+pub fn decode_revision<L: RevisionLayer>(bytes: &[u8]) -> Result<L::Entry, String> {
     let entry: L::Entry = agent_row::decode(bytes, &format!("{} row", L::NOUN))?;
     L::validate_entry(&entry)?;
     Ok(entry)

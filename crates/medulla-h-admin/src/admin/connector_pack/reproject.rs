@@ -5,9 +5,9 @@ use medulla_catalog_types::{connector_pack::PackEntryKind, connector_pack::PackP
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 use medulla_h_admin_schema::admin::connector_pack::reproject::surface;
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
-use medulla_persistence_records::connector_pack::projection::ConnectorPackProjectionPlan;
+use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionPlan;
 #[cfg(all(feature = "blob", feature = "redb", feature = "shacl"))]
-use medulla_persistence_records::connector_pack::projection::PackProjectionBody;
+use medulla_persistence_catalog_ledgers::connector_pack::projection::PackProjectionBody;
 use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
@@ -50,6 +50,7 @@ pub static INJECT_BLOB_UNAVAILABLE: std::sync::Mutex<std::collections::BTreeMap<
 
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 use medulla_h_admin_schema::graph_schema::PackProjectionDocuments;
+use medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionExt;
 
 pub(crate) async fn serve(
     state: &Arc<RwLock<ServerState>>,
@@ -369,7 +370,7 @@ fn projection_documents_from_store(
             PackEntryKind::ExternalSchema => (&mut external_schemas, &mut external_length),
             PackEntryKind::Resource
                 if body.uri
-                    == medulla_persistence_records::connector_pack::CONNECTOR_DECLARATION_URI =>
+                    == medulla_persistence_catalog_ledgers::connector_pack::CONNECTOR_DECLARATION_URI =>
             {
                 declaration = Some(text.to_string());
                 continue;

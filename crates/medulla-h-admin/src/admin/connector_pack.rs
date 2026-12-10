@@ -25,6 +25,9 @@ use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_h_admin_agent_library::admin::catalog_authority;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_h_admin_schema::admin::connector_pack::import;
+use medulla_persistence_catalog_ledgers::connector_pack::catalog_authority::McpCatalogAuthorityExt;
+use medulla_persistence_catalog_ledgers::connector_pack::undecodable::ConnectorPackUndecodableExt;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 
 pub(crate) mod admin;
 mod approval;
@@ -118,7 +121,7 @@ async fn serve_status(
     #[cfg(feature = "redb")]
     {
         if request.tenant_id
-            != medulla_persistence_records::connector_pack::pack_tenant_key(verified)
+            != medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(verified)
         {
             return Response::err(
                 req_id,
@@ -170,7 +173,7 @@ async fn serve_import(
     #[cfg(all(feature = "redb", feature = "blob"))]
     {
         let tenant_pack_guard = match tenant_pack_lock(
-            medulla_persistence_records::connector_pack::pack_tenant_key(verified),
+            medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(verified),
         )
         .await
         {
@@ -334,7 +337,7 @@ async fn preflight_import(
     let status = store.connector_pack_status_with(
         &request.context.tenant_id,
         &request.index.connector,
-        medulla_persistence_records::connector_pack::undecodable::UndecodableRows::Replace,
+        medulla_persistence_catalog_ledgers::connector_pack::undecodable::UndecodableRows::Replace,
     )?;
     authorize_importer(&store, verified, &request.index.connector)?;
     if let Some(result) = replay_or_unchanged(request, &status)? {
