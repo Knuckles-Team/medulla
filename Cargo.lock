@@ -12290,14 +12290,11 @@ dependencies = [
  "medulla-work-types",
  "medulla-work-types-orchestration",
  "medulla-workspace-hack",
- "object_store 0.14.2",
  "redb",
  "rmp-serde",
  "serde",
  "serde_bytes",
  "sha2 0.10.9",
- "tempfile",
- "tokio",
  "tracing",
 ]
 
@@ -12306,6 +12303,31 @@ name = "medulla-transaction-occ"
 version = "0.1.0"
 dependencies = [
  "medulla-workspace-hack",
+]
+
+[[package]]
+name = "medulla-transaction-tests"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "medulla-agent-types",
+ "medulla-identity-core-types",
+ "medulla-identity-core-types-relations",
+ "medulla-mutation-types",
+ "medulla-protocol-types",
+ "medulla-storage",
+ "medulla-storage-recovery",
+ "medulla-transaction",
+ "medulla-types",
+ "medulla-types-contract",
+ "medulla-work-types",
+ "medulla-workspace-hack",
+ "object_store 0.14.2",
+ "redb",
+ "rmp-serde",
+ "serde",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

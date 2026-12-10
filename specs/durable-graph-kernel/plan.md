@@ -1139,7 +1139,7 @@ The row is not withdrawn: the verb, lock, confirmation, fingerprints and skip ch
 The false checked duplicates of tasks T228, T229 and T230 are removed. Those rows are not delivered.
 
 Amendment, 2026-11-20. MEDULLA-DURABLE-KERNEL-R028.4.4 states that replay is the ledger's operation replay.
-The ledger tests in `crates/medulla-transaction/src/tests/replay.rs` and `fault_restart.rs` already hold replay, conflict, nonce and tamper refusal.
+The ledger tests in `crates/medulla-transaction-tests/src/replay.rs` and `fault_restart.rs` already hold replay, conflict, nonce and tamper refusal.
 The served test `run_admission_binds_verified_owner_and_replays_without_row_changes` already holds replay, foreign-owner conflict and reopen.
 The row corrects `CONFLICT` to `IDEMPOTENCY_CONFLICT`, the code main returns for a changed operation under one key.
 It drops `RUN_ADMISSION_UNAVAILABLE` from replay, because replay never reads the admission record of R028.4.1.

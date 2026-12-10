@@ -114,7 +114,7 @@ fn committed_saga_fresh_replay_consumes_nonce_and_rejects_reuse() {
             .mutations
             .saga_step(&owner, &batch, 2, Some(&sealed))
             .unwrap(),
-        crate::SagaBegin::Execute
+        medulla_transaction::SagaBegin::Execute
     ));
     fixture
         .mutations
@@ -127,7 +127,7 @@ fn committed_saga_fresh_replay_consumes_nonce_and_rejects_reuse() {
             .mutations
             .saga_step(&owner, &retry, 4, None)
             .unwrap(),
-        crate::SagaBegin::Committed(_)
+        medulla_transaction::SagaBegin::Committed(_)
     ));
     let consumed = fixture
         .mutations
@@ -389,7 +389,7 @@ fn ledger_table_declarations_match_the_storage_kernel_census() {
     let declared = medulla_storage::declared_table_names(OwnerLayout::LedgerOnly)
         .into_iter()
         .collect::<BTreeSet<_>>();
-    let mine = crate::tables::ledger_table_names()
+    let mine = medulla_transaction::test_access::ledger_table_names()
         .into_iter()
         .collect::<BTreeSet<_>>();
     assert!(mine.is_subset(&declared), "{mine:?} vs {declared:?}");
@@ -517,7 +517,8 @@ fn an_admitted_write_can_read_its_own_owner_rows_before_a_batch_exists() {
     // Decide-then-write: open the write first, read inside it, and only then
     // build the batch from what was read.
     let write =
-        crate::admitted::AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+        medulla_transaction::AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner)
+            .unwrap();
     match write.open_read_table(LEDGER) {
         Ok(_) => panic!("an owner read must not reach the ledger"),
         Err(error) => assert!(error.contains("outside its layout"), "{error}"),

@@ -219,8 +219,8 @@ use reservation::{
     validate_destination_phase_b, validate_reservation_state, with_losing_reservation_cleanup,
 };
 mod copy;
-#[cfg(test)]
-pub(crate) use copy::grafted_table_names;
+#[cfg(any(test, feature = "test-support"))]
+pub use copy::grafted_table_names;
 use copy::{copy_all, restore_fence, retire_source};
 mod marker;
 
@@ -546,8 +546,8 @@ pub(crate) fn graft_begin<S: OwnerDomain, D: OwnerDomain>(
 }
 
 /// Stop after the destination reservation for restart tests.
-#[cfg(test)]
-pub(crate) fn graft_reserve_for_test<S: OwnerDomain, D: OwnerDomain>(
+#[cfg(any(test, feature = "test-support"))]
+pub fn graft_reserve_for_test<S: OwnerDomain, D: OwnerDomain>(
     kernel: &MutationKernel,
     source: &OwnedStoreHandle<S>,
     destination: &GraftDestination<'_, D>,
@@ -1246,8 +1246,8 @@ fn transplant_phase<S: OwnerDomain, D: OwnerDomain>(
 /// Stop after phase B for restart tests. Production has no phase-boundary
 /// switch: this seam exists only to exercise the durable state a process loss
 /// can leave between the destination commit and source retirement.
-#[cfg(test)]
-pub(crate) fn graft_copy_for_test<S: OwnerDomain, D: OwnerDomain>(
+#[cfg(any(test, feature = "test-support"))]
+pub fn graft_copy_for_test<S: OwnerDomain, D: OwnerDomain>(
     source: GraftSource<'_, S>,
     destination: &GraftDestination<'_, D>,
 ) -> Result<GraftedScope, String> {

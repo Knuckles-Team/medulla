@@ -389,6 +389,7 @@ units = [
   "medulla-tables",
   "medulla-transaction",
   "medulla-transaction-occ",
+  "medulla-transaction-tests",
 ]
 
 # The graph data model over storage, its isolation layer and the core engine facade.

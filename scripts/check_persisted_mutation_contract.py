@@ -1626,7 +1626,7 @@ _TRANSACTION_KERNEL_MODULE_ROOTS: tuple[str, ...] = (
     "crates/medulla-transaction/src/saga.rs",
     "crates/medulla-transaction/src/tables.rs",
 )
-_TRANSACTION_TESTS_ROOT = "crates/medulla-transaction/src/tests/mod.rs"
+_TRANSACTION_TESTS_ROOT = "crates/medulla-transaction-tests/src/lib.rs"
 
 
 def _write_path_source() -> str:

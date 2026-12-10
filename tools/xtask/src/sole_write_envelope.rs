@@ -1,13 +1,15 @@
 //! MEDULLA-DURABLE-KERNEL-R043.102: no redb table is written outside the transaction crates.
 //!
 //! `cargo xtask sole-write-envelope`. Every durable write goes through the mutation envelope in
-//! `crates/medulla-transaction` and `crates/medulla-storage`. Anywhere else under `crates/` or
+//! `crates/medulla-transaction` and `crates/medulla-storage`; the white-box suite of the first,
+//! `crates/medulla-transaction-tests`, belongs to the same owner. Anywhere else under `crates/` or
 //! `src/` an `open_table` call on a write transaction is a direct table write and is reported as
 //! `SOLE_ENVELOPE_VIOLATION <file>:<line>`. A write transaction is recognised syntactically: a
 //! binding taken from `begin_write()`, a chained `begin_write()?.open_table(`, or a parameter typed
 //! `WriteTransaction`. Known exceptions live in `tools/xtask/sole_write_envelope.allow` as
 //! `<path> <reason>` lines; a line without a reason, or one naming a path that no longer writes
-//! directly, fails the check so the allow file cannot rot.
+//! directly, fails the check so the allow file cannot rot. Each owner path must exist and hold Rust
+//! source: an owner that vanished or emptied fails the check instead of exempting nothing.
 
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,7 +21,11 @@ pub const SUMMARY: &str = "no redb table is written outside the transaction crat
 
 const ALLOW: &str = "tools/xtask/sole_write_envelope.allow";
 const SCAN_ROOTS: [&str; 2] = ["crates", "src"];
-const EXEMPT: [&str; 2] = ["crates/medulla-transaction/", "crates/medulla-storage/"];
+const EXEMPT: [&str; 3] = [
+    "crates/medulla-transaction/",
+    "crates/medulla-transaction-tests/",
+    "crates/medulla-storage/",
+];
 const CODE: &str = "SOLE_ENVELOPE_VIOLATION";
 
 pub fn run(root: &Path, _args: &[String]) -> Result<(), String> {
@@ -112,6 +118,18 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
 /// Every violation under `root` given the allow file text.
 pub fn scan(root: &Path, allow_text: &str) -> Result<Vec<String>, String> {
     let (allowed, mut errors) = parse_allow(allow_text);
+    for owner in EXEMPT {
+        let dir = root.join(owner);
+        let mut owned = Vec::new();
+        if dir.is_dir() {
+            rust_files(&dir, &mut owned)?;
+        }
+        if owned.is_empty() {
+            errors.push(format!(
+                "{CODE} {owner}: owner path is missing or holds no Rust source"
+            ));
+        }
+    }
     let mut seen: BTreeSet<String> = BTreeSet::new();
     for scan_root in SCAN_ROOTS {
         let base = root.join(scan_root);
@@ -162,12 +180,23 @@ mod tests {
     const DIRECT: &str = "\nfn seed(db: &redb::Database) {\n    let write = db.begin_write().unwrap();\n    // write.open_table(COMMENTED) is not a call\n    write.open_table(TABLE).unwrap();\n}\n";
     const READER: &str = "fn r(db: &redb::Database) {\n    let read = db.begin_read().unwrap();\n    read.open_table(T);\n}\n";
 
+    /// One Rust file in every owner path, so a fixture tree passes the owner check.
+    const OWNERS: [(&str, &str); 3] = [
+        ("crates/medulla-transaction/src/lib.rs", DIRECT),
+        ("crates/medulla-transaction-tests/src/lib.rs", DIRECT),
+        ("crates/medulla-storage/src/lib.rs", READER),
+    ];
+
+    fn tree_with_owners(extra: &[(&'static str, &'static str)]) -> Tree {
+        let files: Vec<(&str, &str)> = OWNERS.iter().chain(extra).copied().collect();
+        Tree::new(&files)
+    }
+
     // spec: MEDULLA-DURABLE-KERNEL-R043.102
     #[test]
     fn direct_write_is_reported_and_allowlist_needs_reason() {
-        let tree = Tree::new(&[
+        let tree = tree_with_owners(&[
             ("crates/medulla-demo/src/lib.rs", DIRECT),
-            ("crates/medulla-transaction/src/lib.rs", DIRECT),
             ("src/read.rs", READER),
         ]);
         let root = tree.path();
@@ -194,6 +223,37 @@ mod tests {
             [format!(
                 "{CODE} {ALLOW}: src/read.rs no longer writes a table directly; remove it"
             )]
+        );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R043.102
+    #[test]
+    fn a_raw_write_outside_the_owners_is_refused_even_in_a_tests_crate() {
+        let tree = tree_with_owners(&[("crates/medulla-demo-tests/src/lib.rs", DIRECT)]);
+        assert_eq!(
+            scan(tree.path(), "").expect("scans"),
+            [format!(
+                "{CODE} crates/medulla-demo-tests/src/lib.rs:5: direct redb table write"
+            )]
+        );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R043.102
+    #[test]
+    fn a_vanished_or_empty_owner_path_fails_closed() {
+        let tree = Tree::new(&[
+            ("crates/medulla-transaction/src/lib.rs", DIRECT),
+            ("crates/medulla-transaction-tests/README.md", "no source"),
+        ]);
+        let errors = scan(tree.path(), "").expect("scans");
+        assert_eq!(
+            errors,
+            [
+                format!(
+                    "{CODE} crates/medulla-transaction-tests/: owner path is missing or holds no Rust source"
+                ),
+                format!("{CODE} crates/medulla-storage/: owner path is missing or holds no Rust source"),
+            ]
         );
     }
 

@@ -6,10 +6,10 @@
 //! never half.
 
 use super::*;
-use crate::admitted::AdmittedMutation;
-use crate::tables::BATCHES;
-use crate::ReplayResolution;
 use medulla_storage_recovery::tables::RecordedOperation;
+use medulla_transaction::test_access::BATCHES;
+use medulla_transaction::AdmittedMutation;
+use medulla_transaction::ReplayResolution;
 use redb::ReadableTable;
 
 /// Reopen the same owner file and rebind its serving scope.
@@ -46,8 +46,8 @@ fn a_crash_between_admit_and_commit_leaves_no_batch_and_no_version_change() {
     let read = fixture.kernel.read_scope(&owner).unwrap();
     assert!(read_ledger(&read, "half-batch").unwrap().is_none());
     assert_eq!(version(&read).unwrap(), 0);
-    assert!(crate::read::read_batches(&read).unwrap().is_empty());
-    assert!(crate::read::read_fences(&read).unwrap().is_none());
+    assert!(medulla_transaction::read_batches(&read).unwrap().is_empty());
+    assert!(medulla_transaction::read_fences(&read).unwrap().is_none());
 }
 
 /// The effect row and its replay receipt share one physical transaction, so a
@@ -453,7 +453,7 @@ fn a_maintenance_write_is_ledgered_and_outside_operation_replay() {
     assert!(read_ledger(&read, "compaction").unwrap().is_some());
     assert_eq!(version(&read).unwrap(), 1);
     assert_eq!(
-        crate::read::read_class(&read, "compaction").unwrap(),
+        medulla_transaction::read_class(&read, "compaction").unwrap(),
         Some(medulla_storage_recovery::tables::MutationClass::Maintenance)
     );
     // It consumed no nonce and recorded no operation identity.
@@ -469,7 +469,7 @@ fn a_maintenance_write_is_ledgered_and_outside_operation_replay() {
     apply_batch(&fixture, &owner, &operation_batch);
     let read = fixture.kernel.read_scope(&owner).unwrap();
     assert_eq!(
-        crate::read::read_class(&read, "caller-op").unwrap(),
+        medulla_transaction::read_class(&read, "caller-op").unwrap(),
         Some(medulla_storage_recovery::tables::MutationClass::Operation)
     );
 }
@@ -563,7 +563,7 @@ fn a_maintenance_batch_carrying_an_operation_identity_fails_to_reopen() {
         fixture.mutations.commit(write, &maintenance).unwrap();
 
         // Plant the contradiction the kernel's own write path refuses to make.
-        let write = AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+        let write = AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner).unwrap();
         let row = medulla_storage_recovery::tables::OperationReplayRow {
             identity: identity.clone(),
             idempotency_key: maintenance.idempotency_key().to_string(),
@@ -576,14 +576,14 @@ fn a_maintenance_batch_carrying_an_operation_identity_fails_to_reopen() {
             medulla_storage_recovery::codec::encode_bounded(&row, "planted replay row").unwrap();
         let scope = medulla_storage::ledger_scope_key(&identity);
         write
-            .scoped_table(crate::tables::REPLAY_OPERATIONS)
+            .scoped_table_for_test(medulla_transaction::test_access::REPLAY_OPERATIONS)
             .unwrap()
             .insert(
                 (scope.as_str(), maintenance.idempotency_key()),
                 bytes.as_slice(),
             )
             .unwrap();
-        write.commit().unwrap();
+        write.commit_for_test().unwrap();
     }
     match StorageKernel::open_owner::<LedgerOnlyOwner>(
         &path,

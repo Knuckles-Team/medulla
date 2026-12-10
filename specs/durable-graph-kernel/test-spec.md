@@ -85,7 +85,7 @@ The producer children retain their current evidence. Neither producer proves run
 
 R011.2 must list each selected module and its feature flags before R011.3 execution.
 Existing runtime anchors include `crates/medulla-server-cluster-tests/src/split_tests/raft_cluster.rs::durable_log_replays_from_redb_after_restart`.
-Backup anchors include `crates/medulla-transaction/src/tests/backup_replay.rs::a_coordinator_backup_preserves_every_consumed_nonce_and_receipt`.
+Backup anchors include `crates/medulla-transaction-tests/src/backup_replay.rs::a_coordinator_backup_preserves_every_consumed_nonce_and_receipt`.
 Persistence anchors include `crates/medulla-server-cluster-tests/src/split_tests/raft_cluster.rs::fault_injection_no_committed_log_entry_lost_on_restart`.
 These anchors do not replace the complete three-category manifest.
 R011.4 receipts must link passing logs for every manifest entry and both clippy profiles.
@@ -101,7 +101,7 @@ Each command uses `test --locked --lib --no-default-features`.
 | Category | Package | Filter | Features |
 |---|---|---|---|
 | raft | Medulla | `raft::` | `cluster` |
-| backup | medulla-transaction | `tests::backup_replay::` | none |
+| backup | medulla-transaction-tests | `backup_replay::` | none |
 | persistence | Medulla | `server::persistence::` | `full` |
 
 Source inspection confirmed the module paths, package names, and feature gates.
@@ -426,7 +426,7 @@ Hot-path proof for `MEDULLA-DURABLE-KERNEL-R101`: `tests/scheduler/test_downtime
 
 ## Admission retry replay (MEDULLA-DURABLE-KERNEL-R028.4.4)
 
-Replay is the ledger's operation replay. Its ledger cases already hold in `crates/medulla-transaction/src/tests/replay.rs` and `fault_restart.rs`.
+Replay is the ledger's operation replay. Its ledger cases already hold in `crates/medulla-transaction-tests/src/replay.rs` and `fault_restart.rs`.
 The served case `run_admission_binds_verified_owner_and_replays_without_row_changes` already holds the id, node-bytes, foreign-owner and reopen checks.
 
 - Repeat an admission with a fresh request context. Require a `SubmitWorkItemResult` equal to the original except `replayed`.
@@ -740,7 +740,7 @@ Each entry names a test that does not exist yet. The path is the exact post-spli
 | `MEDULLA-DURABLE-KERNEL-R800.6` | `tests/test_kvcache_policy_served.py::test_policy_admits_hot_answer_and_refuses_cold_one` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R800.5` | `tests/test_kvcache_policy_served.py::test_stats_report_policy_counters_and_trace` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R868` | `tools/xtask/src/orphan_modules.rs::tests::the_unwired_topic_log_and_agent_peer_code_is_gone` |
-| `MEDULLA-DURABLE-KERNEL-R043.102` | `tools/xtask/src/sole_write_envelope.rs::tests::direct_write_is_reported_and_allowlist_needs_reason` (planned) |
+| `MEDULLA-DURABLE-KERNEL-R043.102` | `tools/xtask/src/sole_write_envelope.rs::tests::direct_write_is_reported_and_allowlist_needs_reason`, `tools/xtask/src/sole_write_envelope.rs::tests::a_raw_write_outside_the_owners_is_refused_even_in_a_tests_crate`, `tools/xtask/src/sole_write_envelope.rs::tests::a_vanished_or_empty_owner_path_fails_closed` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R862`, `MEDULLA-DURABLE-KERNEL-R862.1`, `MEDULLA-DURABLE-KERNEL-R862.3` | `tests/test_store_copy_restore.py::test_copied_bundle_restores_and_serves` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R862.3` | `tests/test_store_copy_restore.py::test_rebound_copy_serves` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R030.1.1`, `MEDULLA-DURABLE-KERNEL-R030.1.4` | `tests/test_work_item_capability_client.py::test_host_start_grant_round_trip` (planned) |

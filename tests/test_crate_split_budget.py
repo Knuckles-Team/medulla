@@ -2602,3 +2602,58 @@ def test_medulla_persistence_shardops_split_is_within_budget() -> None:
             f"medulla-persistence-shardops/{feature}"
             in origin_manifest["features"][feature]
         ), feature
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_medulla_transaction_tests_split_is_within_budget() -> None:
+    """The medulla-transaction split: the white-box suite that lived in `src/tests/`
+    moved to the test crate medulla-transaction-tests; both sides are within 14,500
+    lines. The test crate depends on the origin with its `test-support` feature; the
+    origin names no test crate. Its seams compile only under that feature or
+    `cfg(test)`."""
+    new = REPO / "crates" / "medulla-transaction-tests"
+    origin = REPO / "crates" / "medulla-transaction"
+    for crate in ("medulla-transaction", "medulla-transaction-tests"):
+        lines = _rust_lines(crate)
+        assert 0 < lines <= 14_500, f"{crate} holds {lines} lines"
+    manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    assert manifest["package"]["publish"] is False
+    assert "default" not in manifest.get("features", {})
+    assert manifest["dependencies"]["medulla-transaction"]["features"] == [
+        "test-support"
+    ]
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert origin_manifest["features"]["test-support"] == []
+    for section in ("dependencies", "dev-dependencies"):
+        assert "medulla-transaction-tests" not in origin_manifest.get(section, {})
+    assert not (origin / "src" / "tests").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    assert "mod tests;" not in origin_lib
+    assert (
+        '#[cfg(any(test, feature = "test-support"))]\npub mod test_access;'
+        in origin_lib
+    )
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "#![cfg(test)]" in new_lib
+    for module in (
+        "archive_pass",
+        "backup_replay",
+        "confinement",
+        "fault_restart",
+        "graft",
+        "ledger",
+        "outbox",
+        "recovery_binding",
+        "replay",
+        "scope_group",
+        "supersede",
+        "sweep_clock",
+        "write_authority",
+    ):
+        assert f"mod {module};" in new_lib, module
+        assert (new / "src" / f"{module}.rs").exists(), module
+    for source in new.rglob("*.rs"):
+        assert "crate::tables::" not in source.read_text(), source
+    workspace = (REPO / "Cargo.toml").read_text()
+    assert '"crates/medulla-transaction-tests"' in workspace
+    assert '"medulla-transaction-tests",' in (REPO / "pyproject.toml").read_text()

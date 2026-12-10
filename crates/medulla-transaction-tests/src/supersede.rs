@@ -2,9 +2,9 @@
 
 use super::outbox::{bind_scope, budget};
 use super::*;
-use crate::admitted::AdmittedMutation;
-use crate::outbox::{outbox_cursor, outbox_status, OutboxDelivery, OutboxRejectReason};
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
+use medulla_transaction::AdmittedMutation;
+use medulla_transaction::{outbox_cursor, outbox_status, OutboxDelivery, OutboxRejectReason};
 use std::collections::BTreeMap;
 
 const CONSUMER: &str = "repository-enrichment-v1";
@@ -187,8 +187,8 @@ fn replacement_claim_and_prune_retain_old_supersession_receipt() {
 
     let read = fixture.kernel.read_scope(&owner).unwrap();
     let scope = medulla_storage::ledger_scope_key(owner.identity());
-    let marker: OutboxDelivery = crate::outbox::decode_row(
-        read.scoped_table(crate::tables::OUTBOX_DELIVERIES)
+    let marker: OutboxDelivery = medulla_transaction::test_access::decode_row(
+        read.scoped_table(medulla_transaction::test_access::OUTBOX_DELIVERIES)
             .unwrap()
             .get((scope.as_str(), CONSUMER, old.batch_id.as_str(), old.ordinal))
             .unwrap()

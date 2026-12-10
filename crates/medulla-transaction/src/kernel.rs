@@ -50,8 +50,8 @@ impl MutationKernel {
 
     /// The move-once write authority itself, for test code that must write a
     /// deliberately malformed row.
-    #[cfg(test)]
-    pub(crate) fn authority(&self) -> &MutationOwnerAuthority {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn authority(&self) -> &MutationOwnerAuthority {
         &self.authority
     }
 

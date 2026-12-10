@@ -7,9 +7,9 @@
 //! handle for tenant A cannot reach, purge, retire or read tenant B's rows.
 
 use super::*;
-use crate::admitted::AdmittedMutation;
-use crate::tables::BATCHES;
 use medulla_storage::{ledger_scope_key, BlobOwner};
+use medulla_transaction::test_access::BATCHES;
+use medulla_transaction::AdmittedMutation;
 use redb::TableDefinition;
 
 struct Tenants {
@@ -55,8 +55,9 @@ fn a_capability_cannot_purge_or_retire_another_tenants_scope() {
 
     // The direct capability method takes no scope at all, so B's binding and
     // version row cannot even be named through A's write.
-    let write = AdmittedMutation::open(tenants.fixture.mutations_authority(), &tenants.a).unwrap();
-    write.retire_scope_binding().unwrap();
+    let write =
+        AdmittedMutation::open_for_test(tenants.fixture.mutations_authority(), &tenants.a).unwrap();
+    write.retire_scope_binding_for_test().unwrap();
     write.abort().unwrap();
 
     // B is intact: its receipt, its version row and its binding all survive.
@@ -96,7 +97,7 @@ fn a_scoped_read_cannot_address_another_tenants_rows() {
 
     // The typed readers only ever see A's own rows.
     assert!(read_ledger(&read_a, "batch-b").unwrap().is_none());
-    assert_eq!(crate::read::read_batches(&read_a).unwrap().len(), 1);
+    assert_eq!(medulla_transaction::read_batches(&read_a).unwrap().len(), 1);
 }
 
 /// The write side has the same row-level bound the read side got: a capability
@@ -108,8 +109,9 @@ fn a_scoped_write_cannot_touch_another_tenants_ledger_rows() {
     let tenants = two_tenants(&dir.path().join("shared.redb"));
     let key_a = ledger_scope_key(&tenants.identity_a);
     let key_b = ledger_scope_key(&tenants.identity_b);
-    let write = AdmittedMutation::open(tenants.fixture.mutations_authority(), &tenants.a).unwrap();
-    let mut batches = write.scoped_table(BATCHES).unwrap();
+    let write =
+        AdmittedMutation::open_for_test(tenants.fixture.mutations_authority(), &tenants.a).unwrap();
+    let mut batches = write.scoped_table_for_test(BATCHES).unwrap();
 
     assert_eq!(batches.scope_key(), key_a.as_str());
     assert!(batches.get((key_a.as_str(), "batch-a")).unwrap().is_some());

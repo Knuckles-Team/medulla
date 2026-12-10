@@ -1,4 +1,13 @@
-//! Shared fixtures for the mutation-kernel test modules.
+//! medulla-transaction-tests: the white-box suite of the mutation kernel.
+//!
+//! Admission, ledger, replay, fault restart, backup, confinement, graft, scope
+//! groups and the outbox protocol, exercised against `medulla-transaction`
+//! through its `test-support` seams. Every module is a test module: the crate
+//! is empty outside the test build. This file holds the shared fixtures.
+//! Budget: 15,000 lines of Rust.
+
+#![forbid(unsafe_code)]
+#![cfg(test)]
 
 mod archive_pass;
 mod backup_replay;
@@ -14,9 +23,6 @@ mod supersede;
 mod sweep_clock;
 mod write_authority;
 
-use crate::read::{read_ledger, read_outbox, read_private_payload, version};
-use crate::tables::{FENCES, OUTBOX, PRIVATE_PAYLOADS};
-use crate::{Begin, MutationKernel};
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::IncarnationId;
 use medulla_mutation_types::mutation_scope::LogicalName;
@@ -34,6 +40,9 @@ use medulla_storage::{
     OwnerLayout, PhysicalStoreIdentity, ScopeGrantVerifier, StorageKernel,
 };
 use medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity;
+use medulla_transaction::test_access::{FENCES, OUTBOX, PRIVATE_PAYLOADS};
+use medulla_transaction::{read_ledger, read_outbox, read_private_payload, version};
+use medulla_transaction::{Begin, MutationKernel};
 use medulla_types_contract::contract::{
     ActorId, AudienceId, BoundedVec, Digest256, IdempotencyKey, IngressSurface, MethodId,
     MutationDisposition, Nonce, OpaqueId, Operation, PolicyRevision, ProtocolId, PurposeKind,
@@ -453,7 +462,7 @@ fn resolve<D: OwnerDomain>(
     owner: &OwnedStoreHandle<D>,
     operation: &OperationReplayIdentity,
     nonce: &NonceReplayKey,
-) -> crate::ReplayResolution {
+) -> medulla_transaction::ReplayResolution {
     let write = fixture.mutations.open_write(owner).unwrap();
     let resolution = fixture
         .mutations

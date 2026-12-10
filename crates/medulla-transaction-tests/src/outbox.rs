@@ -7,16 +7,16 @@
 //! same transaction as the delivery it records.
 
 use super::*;
-use crate::outbox::{
-    outbox_cursor, outbox_status, OutboxClaimBudget, OutboxClaimCursor, OutboxConsumerState,
-    OutboxDeferral, OutboxDelivery, OutboxPosition, OutboxRejectReason, OutboxRewindTarget,
-};
 use medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT;
 use medulla_mutation_types::{
     mutation_scope::MutationOutboxIntent, mutation_scope::MutationOutboxLease,
     mutation_scope::MutationProjectionCursor, mutation_scope::MUTATION_BATCH_VERSION,
 };
 use medulla_protocol_types::mutation_batch::MutationCapability;
+use medulla_transaction::{
+    outbox_cursor, outbox_status, OutboxClaimBudget, OutboxClaimCursor, OutboxConsumerState,
+    OutboxDeferral, OutboxDelivery, OutboxPosition, OutboxRejectReason, OutboxRewindTarget,
+};
 use std::collections::BTreeMap;
 
 pub(super) const TOPIC: &str = "engine.projection.rebuild";
@@ -109,11 +109,11 @@ fn read_delivery_row<D: OwnerDomain>(
     ordinal: u32,
 ) -> Option<OutboxDelivery> {
     let scope = medulla_storage::ledger_scope_key(identity);
-    read.scoped_table(crate::tables::OUTBOX_DELIVERIES)
+    read.scoped_table(medulla_transaction::test_access::OUTBOX_DELIVERIES)
         .unwrap()
         .get((scope.as_str(), consumer, batch_id, ordinal))
         .unwrap()
-        .map(|value| crate::outbox::decode_row::<OutboxDelivery>(value.value()))
+        .map(|value| medulla_transaction::test_access::decode_row::<OutboxDelivery>(value.value()))
         .transpose()
         .unwrap()
 }
@@ -161,7 +161,7 @@ fn claim_once(
     owner: &OwnedStoreHandle<LedgerOnlyOwner>,
     consumer: &str,
     budget: &mut OutboxClaimBudget,
-) -> crate::outbox::OutboxClaimOutcome {
+) -> medulla_transaction::OutboxClaimOutcome {
     fixture
         .mutations
         .outbox_claim(owner, consumer, budget)
@@ -364,15 +364,17 @@ fn projection_cursor_must_match_the_claim_watermark() {
         advanced_at_ms: 21,
     };
     let write =
-        crate::admitted::AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+        medulla_transaction::AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner)
+            .unwrap();
     let scope = medulla_storage::ledger_scope_key(owner.identity());
-    let bytes = crate::outbox::encode_row(&forged, "planted projection cursor").unwrap();
+    let bytes =
+        medulla_transaction::test_access::encode_row(&forged, "planted projection cursor").unwrap();
     write
-        .scoped_table(crate::tables::OUTBOX_CURSORS)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_CURSORS)
         .unwrap()
         .insert((scope.as_str(), "projection"), bytes.as_slice())
         .unwrap();
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let read = fixture.kernel.read_scope(&owner).unwrap();
     let error = outbox_cursor(&read, "projection").unwrap_err();
@@ -621,7 +623,7 @@ fn a_poison_row_is_dead_lettered_and_the_stream_continues() {
 
     // Claim and abandon the head row until it exhausts its retry class. Each
     // round leases it afresh because the previous lease has expired.
-    let attempts = crate::outbox::max_delivery_attempts();
+    let attempts = medulla_transaction::max_delivery_attempts();
     for round in 0..attempts {
         let mut sweep = budget(1, u64::from(round) * 1_000 + 10);
         let claimed = claim_once(&fixture, &owner, "projection", &mut sweep);
@@ -787,14 +789,15 @@ fn backfill_repairs_a_row_whose_index_entry_is_missing() {
     // producer row remains authoritative and the repair must recreate the
     // exact commit-order key from it.
     let write =
-        crate::admitted::AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+        medulla_transaction::AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner)
+            .unwrap();
     let scope = medulla_storage::ledger_scope_key(owner.identity());
     write
-        .scoped_table(crate::tables::OUTBOX_TOPIC_INDEX)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_TOPIC_INDEX)
         .unwrap()
         .remove((scope.as_str(), TOPIC, 2, 1_001, "batch-1", 0))
         .unwrap();
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let repaired = fixture.mutations.outbox_backfill_index(&owner).unwrap();
     assert_eq!(repaired.indexed, 1);
@@ -867,10 +870,11 @@ fn a_legacy_outbox_row_without_a_commit_sequence_fails_backfill_closed() {
         .unwrap();
 
     let write =
-        crate::admitted::AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+        medulla_transaction::AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner)
+            .unwrap();
     let scope = medulla_storage::ledger_scope_key(owner.identity());
     let mut record = write
-        .scoped_table(crate::tables::OUTBOX)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX)
         .unwrap()
         .get((scope.as_str(), "batch-0", 0))
         .unwrap()
@@ -882,22 +886,22 @@ fn a_legacy_outbox_row_without_a_commit_sequence_fails_backfill_closed() {
     let bytes =
         medulla_storage_recovery::codec::encode_bounded(&record, "legacy outbox record").unwrap();
     write
-        .scoped_table(crate::tables::OUTBOX)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX)
         .unwrap()
         .insert((scope.as_str(), "batch-0", 0), bytes.as_slice())
         .unwrap();
     write
-        .scoped_table(crate::tables::OUTBOX_TOPIC_INDEX)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_TOPIC_INDEX)
         .unwrap()
         .remove((scope.as_str(), TOPIC, 1, 1_000, "batch-0", 0))
         .unwrap();
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let error = fixture.mutations.outbox_backfill_index(&owner).unwrap_err();
     assert!(error.contains("CORRUPT_OUTBOX_BACKFILL"), "{error}");
     let read = fixture.kernel.read_scope(&owner).unwrap();
     assert!(read
-        .scoped_table(crate::tables::OUTBOX_TOPIC_INDEX)
+        .scoped_table(medulla_transaction::test_access::OUTBOX_TOPIC_INDEX)
         .unwrap()
         .get((scope.as_str(), TOPIC, 1, 1_000, "batch-0", 0))
         .unwrap()
@@ -930,10 +934,11 @@ fn assert_backfill_rejects_corrupt_primary(
         .unwrap();
 
     let write =
-        crate::admitted::AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+        medulla_transaction::AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner)
+            .unwrap();
     let scope = medulla_storage::ledger_scope_key(owner.identity());
     let mut record = write
-        .scoped_table(crate::tables::OUTBOX)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX)
         .unwrap()
         .get((scope.as_str(), "batch-0", 0))
         .unwrap()
@@ -945,27 +950,27 @@ fn assert_backfill_rejects_corrupt_primary(
     let bytes =
         medulla_storage_recovery::codec::encode_bounded(&record, "corrupt outbox record").unwrap();
     write
-        .scoped_table(crate::tables::OUTBOX)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX)
         .unwrap()
         .insert((scope.as_str(), "batch-0", 0), bytes.as_slice())
         .unwrap();
     write
-        .scoped_table(crate::tables::OUTBOX_TOPIC_INDEX)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_TOPIC_INDEX)
         .unwrap()
         .remove((scope.as_str(), TOPIC, 1, 1_000, "batch-0", 0))
         .unwrap();
     write
-        .scoped_table(crate::tables::OUTBOX_CLAIM_CURSORS)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_CLAIM_CURSORS)
         .unwrap()
         .remove((scope.as_str(), "\u{1}kernel-outbox-index-backfill"))
         .unwrap();
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let error = fixture.mutations.outbox_backfill_index(&owner).unwrap_err();
     assert!(error.contains("CORRUPT_OUTBOX_BACKFILL"), "{error}");
     let read = fixture.kernel.read_scope(&owner).unwrap();
     assert!(read
-        .scoped_table(crate::tables::OUTBOX_TOPIC_INDEX)
+        .scoped_table(medulla_transaction::test_access::OUTBOX_TOPIC_INDEX)
         .unwrap()
         .get((scope.as_str(), TOPIC, 1, 1_000, "batch-0", 0))
         .unwrap()
@@ -1003,14 +1008,15 @@ fn an_unmarked_legacy_scope_stays_incomplete_until_backfill() {
         .unwrap();
 
     let write =
-        crate::admitted::AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+        medulla_transaction::AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner)
+            .unwrap();
     let scope = medulla_storage::ledger_scope_key(owner.identity());
     write
-        .scoped_table(crate::tables::OUTBOX_CLAIM_CURSORS)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_CLAIM_CURSORS)
         .unwrap()
         .remove((scope.as_str(), "\u{1}kernel-outbox-index-backfill"))
         .unwrap();
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let read = fixture.kernel.read_scope(&owner).unwrap();
     let status = outbox_status(&read, "projection", 10).unwrap();
@@ -1043,7 +1049,8 @@ fn a_partial_backfill_marker_blocks_status_and_new_producers_atomically() {
     emit(&fixture, &owner, 1);
 
     let write =
-        crate::admitted::AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+        medulla_transaction::AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner)
+            .unwrap();
     let scope = medulla_storage::ledger_scope_key(owner.identity());
     let planted = PlantedBackfillState {
         schema_version: MUTATION_BATCH_VERSION,
@@ -1052,9 +1059,10 @@ fn a_partial_backfill_marker_blocks_status_and_new_producers_atomically() {
         ordinal: None,
         complete: true,
     };
-    let bytes = crate::outbox::encode_row(&planted, "planted backfill state").unwrap();
+    let bytes =
+        medulla_transaction::test_access::encode_row(&planted, "planted backfill state").unwrap();
     write
-        .scoped_table(crate::tables::OUTBOX_CLAIM_CURSORS)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_CLAIM_CURSORS)
         .unwrap()
         .insert(
             (scope.as_str(), "\u{1}kernel-outbox-index-backfill"),
@@ -1062,11 +1070,11 @@ fn a_partial_backfill_marker_blocks_status_and_new_producers_atomically() {
         )
         .unwrap();
     write
-        .scoped_table(crate::tables::OUTBOX_TOPIC_INDEX)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_TOPIC_INDEX)
         .unwrap()
         .remove((scope.as_str(), TOPIC, 1, 1_000, "batch-0", 0))
         .unwrap();
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let read = fixture.kernel.read_scope(&owner).unwrap();
     let error = outbox_status(&read, "projection", 20).unwrap_err();
@@ -1109,7 +1117,8 @@ fn a_claim_cursor_cannot_skip_a_resolved_boundary_without_delivery_evidence() {
         .unwrap();
 
     let write =
-        crate::admitted::AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+        medulla_transaction::AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner)
+            .unwrap();
     let scope = medulla_storage::ledger_scope_key(owner.identity());
     let cursor = OutboxClaimCursor {
         schema_version: MUTATION_BATCH_VERSION,
@@ -1123,13 +1132,14 @@ fn a_claim_cursor_cannot_skip_a_resolved_boundary_without_delivery_evidence() {
         }),
         acked_through: None,
     };
-    let bytes = crate::outbox::encode_row(&cursor, "planted claim cursor").unwrap();
+    let bytes =
+        medulla_transaction::test_access::encode_row(&cursor, "planted claim cursor").unwrap();
     write
-        .scoped_table(crate::tables::OUTBOX_CLAIM_CURSORS)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_CLAIM_CURSORS)
         .unwrap()
         .insert((scope.as_str(), "projection"), bytes.as_slice())
         .unwrap();
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let read = fixture.kernel.read_scope(&owner).unwrap();
     let error = outbox_status(&read, "projection", 20).unwrap_err();
@@ -1143,7 +1153,7 @@ fn a_claim_cursor_cannot_skip_a_resolved_boundary_without_delivery_evidence() {
     assert!(error.contains("CORRUPT_OUTBOX_CURSOR"), "{error}");
     let read = fixture.kernel.read_scope(&owner).unwrap();
     assert!(read
-        .scoped_table(crate::tables::OUTBOX_DELIVERIES)
+        .scoped_table(medulla_transaction::test_access::OUTBOX_DELIVERIES)
         .unwrap()
         .get((scope.as_str(), "projection", "batch-1", 0))
         .unwrap()
@@ -1171,7 +1181,8 @@ fn expiry_rejects_a_dangling_cursor_position_before_writing() {
         .unwrap();
 
     let write =
-        crate::admitted::AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+        medulla_transaction::AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner)
+            .unwrap();
     let scope = medulla_storage::ledger_scope_key(owner.identity());
     let key = "\u{1}kernel-outbox-expiry/projection";
     let row = PlantedExpiryCursor {
@@ -1185,13 +1196,14 @@ fn expiry_rejects_a_dangling_cursor_position_before_writing() {
             ordinal: 0,
         }),
     };
-    let bytes = crate::outbox::encode_row(&row, "planted expiry cursor").unwrap();
+    let bytes =
+        medulla_transaction::test_access::encode_row(&row, "planted expiry cursor").unwrap();
     write
-        .scoped_table(crate::tables::OUTBOX_CLAIM_CURSORS)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_CLAIM_CURSORS)
         .unwrap()
         .insert((scope.as_str(), key), bytes.as_slice())
         .unwrap();
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let error = fixture
         .mutations
@@ -1216,10 +1228,11 @@ fn acknowledgement_rejects_a_delivery_position_that_disagrees_with_the_index() {
     let lease = claimed.claims.into_iter().next().unwrap();
 
     let write =
-        crate::admitted::AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+        medulla_transaction::AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner)
+            .unwrap();
     let scope = medulla_storage::ledger_scope_key(owner.identity());
     let mut delivery = write
-        .scoped_table(crate::tables::OUTBOX_DELIVERIES)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_DELIVERIES)
         .unwrap()
         .get((
             scope.as_str(),
@@ -1228,14 +1241,15 @@ fn acknowledgement_rejects_a_delivery_position_that_disagrees_with_the_index() {
             lease.record.ordinal,
         ))
         .unwrap()
-        .map(|value| crate::outbox::decode_row::<OutboxDelivery>(value.value()))
+        .map(|value| medulla_transaction::test_access::decode_row::<OutboxDelivery>(value.value()))
         .transpose()
         .unwrap()
         .unwrap();
     delivery.position.sequence = delivery.position.sequence.saturating_add(100);
-    let bytes = crate::outbox::encode_row(&delivery, "planted delivery row").unwrap();
+    let bytes =
+        medulla_transaction::test_access::encode_row(&delivery, "planted delivery row").unwrap();
     write
-        .scoped_table(crate::tables::OUTBOX_DELIVERIES)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_DELIVERIES)
         .unwrap()
         .insert(
             (
@@ -1247,7 +1261,7 @@ fn acknowledgement_rejects_a_delivery_position_that_disagrees_with_the_index() {
             bytes.as_slice(),
         )
         .unwrap();
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let error = fixture
         .mutations
@@ -1274,10 +1288,11 @@ fn a_delivered_flag_without_acknowledged_watermark_is_corrupt() {
         .unwrap();
 
     let write =
-        crate::admitted::AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+        medulla_transaction::AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner)
+            .unwrap();
     let scope = medulla_storage::ledger_scope_key(owner.identity());
     let mut delivery = write
-        .scoped_table(crate::tables::OUTBOX_DELIVERIES)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_DELIVERIES)
         .unwrap()
         .get((
             scope.as_str(),
@@ -1286,14 +1301,16 @@ fn a_delivered_flag_without_acknowledged_watermark_is_corrupt() {
             lease.record.ordinal,
         ))
         .unwrap()
-        .map(|value| crate::outbox::decode_row::<OutboxDelivery>(value.value()))
+        .map(|value| medulla_transaction::test_access::decode_row::<OutboxDelivery>(value.value()))
         .transpose()
         .unwrap()
         .unwrap();
     delivery.delivered_at_ms = Some(20);
-    let bytes = crate::outbox::encode_row(&delivery, "planted terminal delivery").unwrap();
+    let bytes =
+        medulla_transaction::test_access::encode_row(&delivery, "planted terminal delivery")
+            .unwrap();
     write
-        .scoped_table(crate::tables::OUTBOX_DELIVERIES)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_DELIVERIES)
         .unwrap()
         .insert(
             (
@@ -1305,7 +1322,7 @@ fn a_delivered_flag_without_acknowledged_watermark_is_corrupt() {
             bytes.as_slice(),
         )
         .unwrap();
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let read = fixture.kernel.read_scope(&owner).unwrap();
     let error = outbox_status(&read, "projection", 20).unwrap_err();
@@ -1332,7 +1349,8 @@ fn status_rejects_a_durable_inflight_counter_that_disagrees_with_rows() {
         .unwrap();
 
     let write =
-        crate::admitted::AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+        medulla_transaction::AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner)
+            .unwrap();
     let scope = medulla_storage::ledger_scope_key(owner.identity());
     let state = OutboxConsumerState {
         schema_version: MUTATION_BATCH_VERSION,
@@ -1341,17 +1359,18 @@ fn status_rejects_a_durable_inflight_counter_that_disagrees_with_rows() {
         consecutive_claims: 0,
         total_claims: 0,
         last_claim_at_ms: 0,
-        inflight: crate::outbox::queue_capacity(),
+        inflight: medulla_transaction::queue_capacity(),
         delivered: 0,
         dead_lettered: 0,
     };
-    let bytes = crate::outbox::encode_row(&state, "planted fairness row").unwrap();
+    let bytes =
+        medulla_transaction::test_access::encode_row(&state, "planted fairness row").unwrap();
     write
-        .scoped_table(crate::tables::OUTBOX_FAIRNESS)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_FAIRNESS)
         .unwrap()
         .insert((scope.as_str(), "projection"), bytes.as_slice())
         .unwrap();
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let read = fixture.kernel.read_scope(&owner).unwrap();
     let error = outbox_status(&read, "projection", 20).unwrap_err();
@@ -1376,19 +1395,20 @@ fn status_marks_inflight_unknown_when_index_repair_is_pending() {
         .unwrap();
 
     let write =
-        crate::admitted::AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+        medulla_transaction::AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner)
+            .unwrap();
     let scope = medulla_storage::ledger_scope_key(owner.identity());
     write
-        .scoped_table(crate::tables::OUTBOX_TOPIC_INDEX)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_TOPIC_INDEX)
         .unwrap()
         .remove((scope.as_str(), TOPIC, 1, 1_000, "batch-0", 0))
         .unwrap();
     write
-        .scoped_table(crate::tables::OUTBOX_CLAIM_CURSORS)
+        .scoped_table_for_test(medulla_transaction::test_access::OUTBOX_CLAIM_CURSORS)
         .unwrap()
         .remove((scope.as_str(), "\u{1}kernel-outbox-index-backfill"))
         .unwrap();
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let read = fixture.kernel.read_scope(&owner).unwrap();
     let status = outbox_status(&read, "projection", 100_000).unwrap();
@@ -1404,7 +1424,7 @@ fn a_full_queue_claims_nothing_and_leaves_every_intention_pending() {
     let path = dir.path().join("native.redb");
     let identity = native_identity("tenant-a", "incarnation:outbox:full");
     let (fixture, owner) = ledger_fixture(&path, identity);
-    let events = crate::outbox::queue_capacity() + 8;
+    let events = medulla_transaction::queue_capacity() + 8;
     let batch = event_batch(owner.identity(), "wide", 0, events);
     apply_batch(&fixture, &owner, &batch);
     fixture
@@ -1414,7 +1434,7 @@ fn a_full_queue_claims_nothing_and_leaves_every_intention_pending() {
 
     let mut sweep = budget(u32::MAX, 10);
     let claimed = drain_claims(&fixture, &owner, "projection", &mut sweep);
-    assert_eq!(claimed.len() as u32, crate::outbox::queue_capacity());
+    assert_eq!(claimed.len() as u32, medulla_transaction::queue_capacity());
 
     // Queue full: the next claim takes nothing, says explicitly that it is
     // backpressure rather than an idle queue, and drops nothing.
@@ -1424,8 +1444,8 @@ fn a_full_queue_claims_nothing_and_leaves_every_intention_pending() {
     assert_eq!(
         outcome.deferred,
         Some(OutboxDeferral::QueueFull {
-            inflight: crate::outbox::queue_capacity(),
-            capacity: crate::outbox::queue_capacity()
+            inflight: medulla_transaction::queue_capacity(),
+            capacity: medulla_transaction::queue_capacity()
         })
     );
     let read = fixture.kernel.read_scope(&owner).unwrap();
@@ -1434,7 +1454,7 @@ fn a_full_queue_claims_nothing_and_leaves_every_intention_pending() {
     assert!(status.live);
     assert_eq!(status.pending, u64::from(events));
     assert_eq!(status.lag_rows, u64::from(events));
-    assert_eq!(status.capacity, crate::outbox::queue_capacity());
+    assert_eq!(status.capacity, medulla_transaction::queue_capacity());
 
     // Status is time-aware even before a caller runs the explicit expiry
     // maintenance operation: an expired full queue is no longer saturated.
@@ -1597,7 +1617,7 @@ fn a_failing_head_never_dead_letters_a_healthy_successor() {
         .outbox_subscribe(&owner, "projection", TOPIC)
         .unwrap();
 
-    let attempts = crate::outbox::max_delivery_attempts();
+    let attempts = medulla_transaction::max_delivery_attempts();
     for round in 0..attempts {
         let claimed = claim_all(
             &fixture,
@@ -1700,7 +1720,7 @@ fn releasing_a_successor_row_never_consumes_its_own_retry_budget() {
         .unwrap();
     assert_eq!(successor.attempt, 0);
 
-    let cycles = crate::outbox::max_delivery_attempts() + 4;
+    let cycles = medulla_transaction::max_delivery_attempts() + 4;
     for round in 0..cycles {
         fixture
             .mutations
@@ -1779,7 +1799,7 @@ fn reject_dead_letters_the_head_at_once_and_the_stream_continues() {
     let read = reopened.kernel.read_scope(&reopened_owner).unwrap();
     let dead =
         read_delivery_row(&read, reopened_owner.identity(), "projection", "batch-0", 0).unwrap();
-    assert_eq!(dead.attempt, crate::outbox::max_delivery_attempts());
+    assert_eq!(dead.attempt, medulla_transaction::max_delivery_attempts());
     assert!(dead.dead_lettered_at_ms.is_some());
 }
 
@@ -1916,7 +1936,7 @@ fn releasing_the_head_sixteen_times_dead_letters_it() {
         .unwrap();
 
     // budget(4, _).consecutive_cap() == 1: only the head is ever claimed.
-    let attempts = crate::outbox::max_delivery_attempts();
+    let attempts = medulla_transaction::max_delivery_attempts();
     let mut sweep = budget(4, 10);
     let mut head = claim_once(&fixture, &owner, "projection", &mut sweep)
         .claims
@@ -2279,7 +2299,7 @@ fn two_topics_retry_exhaustion_preserves_other_topic_attempts_and_progress() {
     let (fixture, owner) = two_topic_fixture(&dir.path().join("native.redb"));
     let other = claim_all(&fixture, &owner, "class-b", 3, 10);
     assert_topic_claims(&other, "engine.projection.audit", &[(1, 1), (3, 0), (5, 0)]);
-    for attempt in 1..=crate::outbox::max_delivery_attempts() {
+    for attempt in 1..=medulla_transaction::max_delivery_attempts() {
         let claims = claim_all(&fixture, &owner, "class-a", 3, 10 + u64::from(attempt));
         assert_topic_claims(&claims, TOPIC, &[(0, attempt), (2, 0), (4, 0)]);
         for lease in &claims {

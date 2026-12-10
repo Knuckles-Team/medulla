@@ -5,11 +5,11 @@
 //! exactly one of those two halves and require the store to refuse to reopen.
 
 use super::*;
-use crate::admitted::AdmittedMutation;
-use crate::tables::BATCHES;
 use medulla_storage::ledger_scope_key;
 use medulla_storage_recovery::codec::encode_bounded;
 use medulla_storage_recovery::tables::ScopeFence;
+use medulla_transaction::test_access::BATCHES;
+use medulla_transaction::AdmittedMutation;
 use redb::TableDefinition;
 
 /// Reopening must run the recovery-content check, so a corrupted row is
@@ -39,7 +39,7 @@ fn a_committed_store_reopens_and_revalidates_every_ledger_row() {
         fixture.bind::<LedgerOnlyOwner>(&verifier("tenant-a", OwnerLayout::LedgerOnly), identity);
     let read = fixture.kernel.read_scope(&owner).unwrap();
     assert!(read_ledger(&read, "bound-batch").unwrap().is_some());
-    assert!(crate::read::read_fences(&read).unwrap().is_some());
+    assert!(medulla_transaction::read_fences(&read).unwrap().is_some());
 }
 
 #[test]
@@ -51,7 +51,7 @@ fn a_fence_stamped_with_a_foreign_identity_fails_to_reopen() {
     {
         let (fixture, owner) = ledger_fixture(&path, identity.clone());
         apply_batch(&fixture, &owner, &batch(identity.clone(), "stamped-batch"));
-        let write = AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+        let write = AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner).unwrap();
         let forged = ScopeFence {
             identity: foreign,
             placement_epoch: 0,
@@ -60,11 +60,11 @@ fn a_fence_stamped_with_a_foreign_identity_fails_to_reopen() {
         let bytes = encode_bounded(&forged, "mutation fence").unwrap();
         let key = ledger_scope_key(&identity);
         write
-            .scoped_table(FENCES)
+            .scoped_table_for_test(FENCES)
             .unwrap()
             .insert(key.as_str(), bytes.as_slice())
             .unwrap();
-        write.commit().unwrap();
+        write.commit_for_test().unwrap();
     }
     assert!(reopen_error(&path).contains("not stamped with its bound identity"));
 }
@@ -118,15 +118,15 @@ fn a_capability_cannot_open_an_identity_or_undeclared_table() {
     let dir = tempfile::tempdir().unwrap();
     let identity = native_identity("tenant-a", "incarnation:capability");
     let (fixture, owner) = ledger_fixture(&dir.path().join("native.redb"), identity);
-    let write = AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+    let write = AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner).unwrap();
     for table in [ROOT, MANIFEST, BINDINGS] {
-        match write.scoped_table(table) {
+        match write.scoped_table_for_test(table) {
             Ok(_) => panic!("a scoped write must not open a physical-identity table"),
             Err(error) => assert!(error.contains("physical-identity table"), "{error}"),
         }
     }
     for table in [FOREIGN, INVENTED] {
-        match write.scoped_table(table) {
+        match write.scoped_table_for_test(table) {
             Ok(_) => panic!("a scoped write must not open an undeclared table"),
             Err(error) => assert!(error.contains("undeclared table"), "{error}"),
         }

@@ -272,8 +272,8 @@ reverifications:
           instruction to search inline `#[cfg(test)]` modules, sibling `tests.rs`/`tests/`
           dirs, and root `tests/*` integration files -- and to report precisely rather than
           invent a path where none exists. None required inventing anything:
-          medulla.mutation-store -> `crates/medulla-transaction/src/tests` (a real top-level directory
-          under that crate's `src/`, excluded from `owned_source_roots` to avoid a duplicate
+          medulla.mutation-store -> `crates/medulla-transaction-tests/src` (the white-box suite's own
+          test crate, excluded from `owned_source_roots` to avoid a duplicate
           listing); medulla.cluster-replication -> `crates/medulla-server-cluster-tests/src/split_tests/raft_cluster.rs` (a real top-level sibling
           file, likewise excluded from `owned_source_roots`); medulla.persistence ->
           `tests/sharded_startup_open_timing_d_cdx_65.rs` (its doc comment names
@@ -1159,6 +1159,7 @@ components:
     owned_crates:
       - "medulla-transaction"
       - "medulla-transaction-occ"
+      - "medulla-transaction-tests"
       - "medulla-storage"
     owned_source_roots:
       - "crates/medulla-transaction-occ/src/occ.rs"
@@ -1177,6 +1178,7 @@ components:
       - "crates/medulla-transaction/src/replay.rs"
       - "crates/medulla-transaction/src/saga.rs"
       - "crates/medulla-transaction/src/tables.rs"
+      - "crates/medulla-transaction/src/test_access.rs"
       - "crates/medulla-storage/src/capability.rs"
       - "crates/medulla-storage-recovery/src/codec.rs"
       - "crates/medulla-storage/src/direct_state"
@@ -1191,7 +1193,7 @@ components:
       - "crates/medulla-transaction/src/lib.rs"
       - "crates/medulla-storage/src/lib.rs"
     test_roots:
-      - "crates/medulla-transaction/src/tests"
+      - "crates/medulla-transaction-tests/src"
     generated_roots: []
     shared_roots: []
     shared_files: []
@@ -4841,7 +4843,7 @@ wiring_decisions:
       exclusion) is AMBIGUOUS post-split: `git show --name-status -M` shows TWO different
       `store/tests.rs` renames at two different commits (a4faec53 ->
       `crates/medulla-storage/src/physical/tests.rs`; b90e42a7, a later file at the same path ->
-      `crates/medulla-transaction/src/tests/ledger.rs`) -- which one held line 196 at the
+      `crates/medulla-transaction-tests/src/ledger.rs`) -- which one held line 196 at the
       historical HEAD this census was run
       against (1d83cf4b, well before either rename) was not re-derived; both files are named
       here as the candidate current locations rather than asserting one with false certainty.

@@ -8,13 +8,13 @@
 //! declares but a sweep forgets.
 
 use super::*;
-use crate::admitted::AdmittedMutation;
-use crate::tables::REPLAY_NONCES;
-use crate::ReplayResolution;
 use medulla_storage::{
     backup_recovery_store, backup_strict_recovery_store, recovery_store_fingerprint, BlobOwner,
 };
 use medulla_storage_recovery::tables::RecordedOperation;
+use medulla_transaction::test_access::REPLAY_NONCES;
+use medulla_transaction::AdmittedMutation;
+use medulla_transaction::ReplayResolution;
 use redb::TableDefinition;
 
 struct Attempt {
@@ -164,15 +164,15 @@ fn the_recovery_fingerprint_covers_the_replay_ledger() {
     let before = recovery_store_fingerprint(&fixture.kernel).unwrap();
 
     // Delete exactly one consumed nonce row and nothing else.
-    let write = AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
+    let write = AdmittedMutation::open_for_test(fixture.mutations_authority(), &owner).unwrap();
     let scope_key = medulla_storage::ledger_scope_key(owner.identity());
     let nonce_digest = first.nonce.digest().unwrap().to_hex();
     write
-        .scoped_table(REPLAY_NONCES)
+        .scoped_table_for_test(REPLAY_NONCES)
         .unwrap()
         .remove((scope_key.as_str(), nonce_digest.as_str()))
         .unwrap();
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let after = recovery_store_fingerprint(&fixture.kernel).unwrap();
     assert_ne!(before, after, "a removed nonce must change the fingerprint");

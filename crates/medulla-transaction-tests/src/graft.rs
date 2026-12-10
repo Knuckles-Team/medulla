@@ -7,15 +7,15 @@
 //! destination that refuses anything it did not itself put there.
 
 use super::*;
-use crate::graft::{GraftDestination, GraftSource};
-use crate::outbox::{outbox_cursor, outbox_status, OutboxClaimBudget};
-use crate::read::{read_batches, read_class, read_fences};
-use crate::AdmittedMutation;
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_protocol_types::mutation_batch::MutationBatchRecord;
 use medulla_storage::ledger_scope_key;
 use medulla_storage_recovery::codec::encode_bounded;
 use medulla_storage_recovery::tables::ScopeFence;
+use medulla_transaction::AdmittedMutation;
+use medulla_transaction::{outbox_cursor, outbox_status, OutboxClaimBudget};
+use medulla_transaction::{read_batches, read_class, read_fences};
+use medulla_transaction::{GraftDestination, GraftSource};
 use std::collections::BTreeMap;
 
 const TOPIC: &str = "engine.projection.rebuild";
@@ -234,8 +234,8 @@ fn a_source_write_after_the_graft_marker_is_refused() {
         Err(error) => assert!(error.starts_with("STALE_FENCE"), "{error}"),
     }
     let mut equal_sentinel = event_batch(&identity, "equal-sentinel", intent.version);
-    equal_sentinel.placement_epoch = crate::graft::GRAFT_FENCE;
-    equal_sentinel.fencing_token = Some(crate::graft::GRAFT_FENCE);
+    equal_sentinel.placement_epoch = medulla_transaction::test_access::GRAFT_FENCE;
+    equal_sentinel.fencing_token = Some(medulla_transaction::test_access::GRAFT_FENCE);
     match source.mutations.admit(&source_owner, &equal_sentinel) {
         Ok(_) => panic!("a maximum-fence batch bypassed a graft barrier"),
         Err(error) => assert!(error.starts_with("STALE_FENCE"), "{error}"),
@@ -283,7 +283,12 @@ fn a_restart_after_destination_reservation_resumes_without_an_unfenced_window() 
         &destination.kernel,
         &destination_owner,
     );
-    crate::graft::graft_reserve_for_test(&source.mutations, &source_owner, &target).unwrap();
+    medulla_transaction::test_access::graft_reserve_for_test(
+        &source.mutations,
+        &source_owner,
+        &target,
+    )
+    .unwrap();
 
     let blocked = event_batch(&identity, "during-reservation", 1);
     let error = match destination.mutations.admit(&destination_owner, &blocked) {
@@ -369,7 +374,7 @@ fn a_crash_between_the_copy_and_the_retirement_recovers_to_one_authority() {
     // Commit phase B without phase C, then admit legitimate destination work.
     // A retry must accept this monotonic progress rather than requiring the
     // destination to remain frozen at the copied marker version.
-    let first = crate::graft::graft_copy_for_test(
+    let first = medulla_transaction::test_access::graft_copy_for_test(
         GraftSource::new(&source.mutations, &source.kernel, &source_owner),
         &target,
     )
@@ -749,16 +754,17 @@ fn resume_rejects_a_noncanonical_or_corrupt_marker_receipt() {
     query.push('/');
     let bytes = encode_bounded(&marker, "corrupt graft marker").unwrap();
     let scope = ledger_scope_key(&identity);
-    let write = AdmittedMutation::open(source.mutations_authority(), &source_owner).unwrap();
+    let write =
+        AdmittedMutation::open_for_test(source.mutations_authority(), &source_owner).unwrap();
     write
-        .scoped_table(crate::tables::BATCHES)
+        .scoped_table_for_test(medulla_transaction::test_access::BATCHES)
         .unwrap()
         .insert(
             (scope.as_str(), marker.batch.batch_id.as_str()),
             bytes.as_slice(),
         )
         .unwrap();
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let error = source
         .mutations
@@ -775,7 +781,7 @@ fn resume_rejects_a_noncanonical_or_corrupt_marker_receipt() {
 /// "wrong-identity" cases (its "missing" case removes the row instead and never calls
 /// this). "wrong-identity" stamps a foreign identity at the real fence value; "lowered"
 /// keeps the real identity but drops both the placement epoch and the fencing token
-/// below the durable maximum (`crate::graft::GRAFT_FENCE`) they must equal.
+/// below the durable maximum (`medulla_transaction::test_access::GRAFT_FENCE`) they must equal.
 fn damaged_source_fence(identity: &MutationScopeIdentity, damage: &str) -> ScopeFence {
     let stamped_identity = if damage == "wrong-identity" {
         native_identity("tenant-a", "incarnation:graft:foreign-fence")
@@ -785,7 +791,7 @@ fn damaged_source_fence(identity: &MutationScopeIdentity, damage: &str) -> Scope
     let fence = if damage == "lowered" {
         0
     } else {
-        crate::graft::GRAFT_FENCE
+        medulla_transaction::test_access::GRAFT_FENCE
     };
     ScopeFence {
         identity: stamped_identity,
@@ -816,8 +822,11 @@ fn phase_b_requires_the_exact_source_fence_as_well_as_its_version() {
             .unwrap();
 
         let scope = ledger_scope_key(&identity);
-        let write = AdmittedMutation::open(source.mutations_authority(), &source_owner).unwrap();
-        let mut fences = write.scoped_table(crate::tables::FENCES).unwrap();
+        let write =
+            AdmittedMutation::open_for_test(source.mutations_authority(), &source_owner).unwrap();
+        let mut fences = write
+            .scoped_table_for_test(medulla_transaction::test_access::FENCES)
+            .unwrap();
         if damage == "missing" {
             fences.remove(scope.as_str()).unwrap();
         } else {
@@ -826,7 +835,7 @@ fn phase_b_requires_the_exact_source_fence_as_well_as_its_version() {
             fences.insert(scope.as_str(), bytes.as_slice()).unwrap();
         }
         drop(fences);
-        write.commit().unwrap();
+        write.commit_for_test().unwrap();
 
         let error = destination
             .mutations
@@ -871,8 +880,11 @@ fn marker_and_reservation_proofs_require_their_exact_maintenance_claim() {
             };
             let record = graft_proof_record(fixture, owner, proof == "reservation");
             let scope = ledger_scope_key(&identity);
-            let write = AdmittedMutation::open(fixture.mutations_authority(), owner).unwrap();
-            let mut mappings = write.scoped_table(crate::tables::MAINTENANCE).unwrap();
+            let write =
+                AdmittedMutation::open_for_test(fixture.mutations_authority(), owner).unwrap();
+            let mut mappings = write
+                .scoped_table_for_test(medulla_transaction::test_access::MAINTENANCE)
+                .unwrap();
             let key = (scope.as_str(), record.batch.idempotency_key());
             if damage == "missing" {
                 mappings.remove(key).unwrap();
@@ -880,7 +892,7 @@ fn marker_and_reservation_proofs_require_their_exact_maintenance_claim() {
                 mappings.insert(key, "redirected-batch").unwrap();
             }
             drop(mappings);
-            write.commit().unwrap();
+            write.commit_for_test().unwrap();
 
             let error = destination
                 .mutations
@@ -987,22 +999,28 @@ fn an_unproven_source_maximum_fence_keeps_a_losing_reservation() {
     let (loser, loser_owner) =
         empty_destination(&dir.path().join("loser.redb"), identity.clone(), "tenant-a");
     let loser_target = GraftDestination::new(&loser.mutations, &loser.kernel, &loser_owner);
-    crate::graft::graft_reserve_for_test(&source.mutations, &source_owner, &loser_target).unwrap();
+    medulla_transaction::test_access::graft_reserve_for_test(
+        &source.mutations,
+        &source_owner,
+        &loser_target,
+    )
+    .unwrap();
 
     let scope = ledger_scope_key(&identity);
-    let write = AdmittedMutation::open(source.mutations_authority(), &source_owner).unwrap();
+    let write =
+        AdmittedMutation::open_for_test(source.mutations_authority(), &source_owner).unwrap();
     let fence = ScopeFence {
         identity: identity.clone(),
-        placement_epoch: crate::graft::GRAFT_FENCE,
-        fencing_token: crate::graft::GRAFT_FENCE,
+        placement_epoch: medulla_transaction::test_access::GRAFT_FENCE,
+        fencing_token: medulla_transaction::test_access::GRAFT_FENCE,
     };
     let bytes = encode_bounded(&fence, "uncertain source fence").unwrap();
     write
-        .scoped_table(crate::tables::FENCES)
+        .scoped_table_for_test(medulla_transaction::test_access::FENCES)
         .unwrap()
         .insert(scope.as_str(), bytes.as_slice())
         .unwrap();
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let error = source
         .mutations
@@ -1018,8 +1036,8 @@ fn an_unproven_source_maximum_fence_keeps_a_losing_reservation() {
 
 #[test]
 fn the_graft_moves_every_table_the_ledger_census_declares() {
-    let mut grafted = crate::graft::grafted_table_names();
-    let mut declared = crate::tables::ledger_table_names();
+    let mut grafted = medulla_transaction::test_access::grafted_table_names();
+    let mut declared = medulla_transaction::test_access::ledger_table_names();
     grafted.sort_unstable();
     declared.sort_unstable();
     assert_eq!(grafted, declared);

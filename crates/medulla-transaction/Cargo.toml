@@ -37,6 +37,9 @@ medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-res
 # commit phase to prove the crash matrix). Off by default so a release build
 # does not carry a reachable `process::abort()` on the commit path.
 fault-injection = []
+# Exposes the `test_access` seams and the test-only forwarders on the write door
+# to `medulla-transaction-tests`. Off in every production build.
+test-support = []
 
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
@@ -44,8 +47,3 @@ medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
 medulla-work-types = { path = "../medulla-work-types", features = ["test-support"] }
-tempfile = "3"
-medulla-storage = { path = "../medulla-storage", features = ["object-archive"] }
-medulla-storage-recovery = { path = "../medulla-storage-recovery", features = ["object-archive"] }
-object_store = { workspace = true }
-tokio = { version = "1.53", features = ["macros", "rt"] }

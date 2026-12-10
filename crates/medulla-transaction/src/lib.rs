@@ -74,5 +74,9 @@ pub use read::{
 };
 pub use replay::ReplayResolution;
 
-#[cfg(test)]
-mod tests;
+/// Test-support seams for the white-box suite in `medulla-transaction-tests`.
+///
+/// Compiled only under `cfg(test)` or the `test-support` feature, so a
+/// production build exposes exactly the surface above.
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_access;

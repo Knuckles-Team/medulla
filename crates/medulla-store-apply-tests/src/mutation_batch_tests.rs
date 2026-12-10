@@ -3357,7 +3357,7 @@ fn outbox_claim_ack_is_ordered_fenced_and_reconcilable() {
     // (min 1) to every claim, contended or not -- 10 caps a call at 2 rows
     // and this test would observe an arbitrary 2-of-3 page. That cap is the
     // kernel's deliberate fairness contract, asserted directly by
-    // `medulla_transaction::tests::outbox::
+    // `medulla_transaction_tests::outbox::
     // a_contended_budget_caps_a_tenant_run_after_another_tenant_claims`
     // ("Budget 16 -> a 4-row per-call cap"), so the budget is what moves
     // here; the ordering/fencing/reconciliation assertions this test owns

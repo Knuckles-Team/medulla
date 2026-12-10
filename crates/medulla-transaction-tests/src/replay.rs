@@ -5,10 +5,10 @@
 //! outcomes are separated by construction rather than by coincidence.
 
 use super::*;
-use crate::tables::{OUTBOX, REPLAY_OPERATIONS};
-use crate::ReplayResolution;
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_storage_recovery::tables::RecordedOperation;
+use medulla_transaction::test_access::{OUTBOX, REPLAY_OPERATIONS};
+use medulla_transaction::ReplayResolution;
 
 /// Record one committed attempt: consume its nonce and store its receipt in the
 /// same admitted write as the batch, then commit.
@@ -474,7 +474,7 @@ fn finalize_replay_receipt_rejects_persisted_operation_row_tampering() {
         let (fixture, owner, _, operation, _, receipt) = committed_fixture(dir.path());
         let scope_key = medulla_storage::ledger_scope_key(owner.identity());
         let write = fixture.mutations.open_write(&owner).unwrap();
-        let mut operations = write.scoped_table(REPLAY_OPERATIONS).unwrap();
+        let mut operations = write.scoped_table_for_test(REPLAY_OPERATIONS).unwrap();
         let row_bytes = operations
             .get((scope_key.as_str(), operation.idempotency_key.as_str()))
             .unwrap()
@@ -498,7 +498,7 @@ fn finalize_replay_receipt_rejects_persisted_operation_row_tampering() {
             )
             .unwrap();
         drop(operations);
-        write.commit().unwrap();
+        write.commit_for_test().unwrap();
 
         let retry = context(2, "request-2", "idem:stable");
         let fresh_nonce = NonceReplayKey::from_context(&retry).unwrap();
@@ -546,7 +546,7 @@ fn replay_evidence_rejects_a_persisted_outbox_key_mismatch() {
     // in the same write before a domain can treat the evidence as authoritative.
     let scope_key = medulla_storage::ledger_scope_key(owner.identity());
     let write = fixture.mutations.open_write(&owner).unwrap();
-    let mut outbox = write.scoped_table(OUTBOX).unwrap();
+    let mut outbox = write.scoped_table_for_test(OUTBOX).unwrap();
     let bytes = outbox
         .get((scope_key.as_str(), candidate.batch_id.as_str(), 0))
         .unwrap()
@@ -563,7 +563,7 @@ fn replay_evidence_rejects_a_persisted_outbox_key_mismatch() {
         )
         .unwrap();
     drop(outbox);
-    write.commit().unwrap();
+    write.commit_for_test().unwrap();
 
     let write = fixture.mutations.open_write(&owner).unwrap();
     let error = fixture

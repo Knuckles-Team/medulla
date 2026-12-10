@@ -9,11 +9,11 @@
 //! together.
 
 use super::*;
-use crate::read::{read_batches, read_fences, read_outbox};
-use crate::tables::BATCHES;
-use crate::{AdmittedGroup, CurrentIntent, MaintenanceBatch, ScopedIntent};
 use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_storage::{ledger_scope_key, GraphShardOwner};
+use medulla_transaction::test_access::BATCHES;
+use medulla_transaction::{read_batches, read_fences, read_outbox};
+use medulla_transaction::{AdmittedGroup, CurrentIntent, MaintenanceBatch, ScopedIntent};
 use redb::TableDefinition;
 
 /// A graph-scoped row of the shard: the key leads with the graph name.
@@ -322,7 +322,7 @@ fn a_group_member_cannot_reach_another_members_rows() {
     // refused on read, insert and remove alike.
     let member_a = group.member(1).unwrap();
     let key_b = ledger_scope_key(&graph_identity("graph-b"));
-    let mut ledger = member_a.scoped_table(BATCHES).unwrap();
+    let mut ledger = member_a.scoped_table_for_test(BATCHES).unwrap();
     assert!(ledger.get((key_b.as_str(), "graph-b-1")).is_err());
     assert!(ledger
         .insert((key_b.as_str(), "graph-b-1"), b"forged".as_slice())

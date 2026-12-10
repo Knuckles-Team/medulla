@@ -42,17 +42,19 @@ fn a_binding_retired_mid_transaction_is_refused() {
     let shard = shard(&dir.path().join("graph-0.redb"), &["graph-a"]);
     let (group, _batches) = shard.admit_current("1").unwrap();
     let member = group.member(1).unwrap();
-    member.verify_scope(&graph_identity("graph-a")).unwrap();
+    member
+        .verify_scope_for_test(&graph_identity("graph-a"))
+        .unwrap();
     let before = shard.fixture.kernel.write_validation_counts();
 
-    member.retire_scope_binding().unwrap();
+    member.retire_scope_binding_for_test().unwrap();
     let refused = member
-        .verify_scope(&graph_identity("graph-a"))
+        .verify_scope_for_test(&graph_identity("graph-a"))
         .expect_err("a retired binding must not verify from a stale proof");
     assert!(refused.contains("not bound"), "{refused}");
     group
         .control()
-        .verify_scope(&graph_identity(medulla_storage::GRAPH_SHARD_CONTROL_GRAPH))
+        .verify_scope_for_test(&graph_identity(medulla_storage::GRAPH_SHARD_CONTROL_GRAPH))
         .expect("an untouched member re-proves its own binding");
     assert_eq!(
         delta(before, shard.fixture.kernel.write_validation_counts()).1,

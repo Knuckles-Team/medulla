@@ -87,7 +87,7 @@ mod stream;
 mod supersede;
 mod views;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) use rows::{decode_row, encode_row};
 pub use rows::{OutboxClaimCursor, OutboxConsumerState, OutboxDelivery, OutboxPosition};
 pub use status::{OutboxHead, OutboxStatus};
