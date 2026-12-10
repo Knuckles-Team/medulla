@@ -5,15 +5,19 @@ use std::time::Duration;
 use medulla_observe::runtime_stats::RuntimeSampler;
 
 // spec: MEDULLA-OBSERVE-R006.3
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+// Two of the three workers spin. The third stays free: tokio's timer is driven by a worker
+// that parks, and the test body is not a worker, so with every worker held by a task that
+// never yields no `sleep` below could end before the spinners do, and the sampler would see
+// one long window instead of the consecutive windows it is asked to judge.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_busy_worker_is_flagged_after_two_windows() {
     let sampler = RuntimeSampler::with_window(Duration::from_millis(100));
     sampler.set_spin_busy_ratio(0.5);
     let handle = tokio::runtime::Handle::current();
     let first = sampler.snapshot(&handle);
-    assert_eq!(first.workers.len(), 2);
+    assert_eq!(first.workers.len(), 3);
     assert!(first.workers.iter().all(|worker| !worker.spinning));
-    // Keep both workers busy for several windows.
+    // Keep two workers busy for several windows.
     let spinners: Vec<_> = (0..2)
         .map(|_| {
             tokio::spawn(async {
