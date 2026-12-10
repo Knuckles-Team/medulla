@@ -98,7 +98,7 @@ pub fn verify_graph_rows(
                     row.node_id, row.graph, row.graph_version
                 ))
             })?;
-        let then = medulla_h_decide_base::decide::candidates::graph_row_provenance(
+        let then = medulla_h_decide_families::decide::candidates::graph_row_provenance(
             &row.graph,
             row.graph_version,
             &row.node_id,

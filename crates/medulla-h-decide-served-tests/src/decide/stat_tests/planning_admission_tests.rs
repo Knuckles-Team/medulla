@@ -24,7 +24,7 @@ use {
     medulla_decision_types::decision::record::ResolutionKind,
 };
 
-use medulla_h_decide_base::decide::family::planning_admission::view_digest;
+use medulla_h_decide_families::decide::family::planning_admission::view_digest;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 
 const GRAPH: &str = "code-graph";

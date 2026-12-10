@@ -4,7 +4,7 @@
 //! carry it. It overrides one hook: it binds the chosen template to the
 //! utterance (MEDULLA-DECISION-ENGINE-R001.101.3).
 
-use super::DecisionFamily;
+use medulla_h_decide_base::decide::family::DecisionFamily;
 
 /// The family of the `template_choice` question kind.
 pub struct TemplateChoiceFamily;

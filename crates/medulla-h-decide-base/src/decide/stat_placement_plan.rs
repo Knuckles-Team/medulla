@@ -44,7 +44,7 @@ const STORAGE_BYTES: &str = medulla_types::ontology_iri!("placement#storageBytes
 const CAPABILITIES: &str = medulla_types::ontology_iri!("placement#capabilities");
 
 /// The typed question of a `PlacementPlan` request, or why the request is not one.
-pub(super) fn question_of(request: &DecideRequest) -> Result<&PlacementPlanQuestion, String> {
+pub fn question_of(request: &DecideRequest) -> Result<&PlacementPlanQuestion, String> {
     if request.question.safety != QuestionSafety::Ordinary
         || request.head.is_some()
         || !request.belief_as_of.is_empty()
@@ -175,7 +175,7 @@ pub async fn with_read(
 /// ordinary scored ladder. A solved plan is the `Advisory` score of the one
 /// declared option, with the plan as the family answer; a program with no plan
 /// abstains with the solver's typed reasons and seals no answer.
-pub(super) fn placement_plan_outcome(
+pub fn placement_plan_outcome(
     request: &DecideRequest,
     policy: &DecisionPolicy,
 ) -> Result<(StatisticalOutcome, Option<PlacementPlan>), String> {
@@ -211,7 +211,7 @@ pub(super) fn placement_plan_outcome(
 }
 
 /// The recorded reads as premises: one observation per host read.
-pub(super) fn premises(request: &DecideRequest) -> Vec<PremiseRef> {
+pub fn premises(request: &DecideRequest) -> Vec<PremiseRef> {
     let Ok(question) = question_of(request) else {
         return Vec::new();
     };

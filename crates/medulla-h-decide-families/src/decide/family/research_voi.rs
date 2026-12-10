@@ -61,12 +61,12 @@ use {
     medulla_decision_stats_records::decision::research_voi::SourceNode,
 };
 
-use crate::decide::stat_executor::{Executed, ExecutionContext, FamilyExecuted};
-use crate::decide::stat_support::invalid_parameter;
+use medulla_h_decide_base::decide::stat_executor::{Executed, ExecutionContext, FamilyExecuted};
+use medulla_h_decide_base::decide::stat_support::invalid_parameter;
 
-use super::kernel::claim;
-use super::support::unsigned_param;
-use super::DecisionFamily;
+use medulla_h_decide_base::decide::family::kernel::claim;
+use medulla_h_decide_base::decide::family::support::unsigned_param;
+use medulla_h_decide_base::decide::family::DecisionFamily;
 
 const KIND: &str = "research_next";
 const BUDGET_PARAM: &str = "budget_limit";

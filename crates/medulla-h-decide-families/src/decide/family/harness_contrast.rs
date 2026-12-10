@@ -7,9 +7,9 @@ use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_types::decision::statistical::DecideRequest;
 use medulla_graph_core::graph::GraphView;
 
-use crate::decide::stat_executor::{Executed, ExecutionContext};
+use medulla_h_decide_base::decide::stat_executor::{Executed, ExecutionContext};
 
-use super::DecisionFamily;
+use medulla_h_decide_base::decide::family::DecisionFamily;
 
 /// The family of the `harness_contrast` question kind.
 pub struct HarnessContrastFamily;
@@ -22,6 +22,8 @@ impl DecisionFamily for HarnessContrastFamily {
         policy: &DecisionPolicy,
         graph_view: Option<&GraphView>,
     ) -> Option<Result<Executed, String>> {
-        crate::decide::stat_harness_contrast::contrast_executed(ctx, request, policy, graph_view)
+        medulla_h_decide_base::decide::stat_harness_contrast::contrast_executed(
+            ctx, request, policy, graph_view,
+        )
     }
 }

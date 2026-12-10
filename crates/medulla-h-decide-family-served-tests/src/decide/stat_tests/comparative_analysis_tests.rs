@@ -8,7 +8,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use medulla_decision_types::decision::record::ResolutionKind;
-use medulla_h_decide_base::decide::candidates::library_candidates;
+use medulla_h_decide_families::decide::candidates::library_candidates;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_program::{ModelCallRequest, ModelCallResponse, ModelTransport, ModelTransportError};
 use {

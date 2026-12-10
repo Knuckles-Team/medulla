@@ -2730,3 +2730,32 @@ def test_medulla_raft_command_split_is_within_budget() -> None:
     assert "medulla-raft-command" in origin_manifest["dependencies"]
     for feature in ("raft", "modality-serving", "test-support"):
         assert f"medulla-raft-command/{feature}" in origin_manifest["features"][feature]
+
+
+# spec: MEDULLA-CONTRACT-R077.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R077.3")
+def test_medulla_h_decide_families_split_is_within_budget() -> None:
+    """The second medulla-h-decide-base split: the concrete question families,
+    the candidate sources and the capability text features move to
+    medulla-h-decide-families, which sits above medulla-h-decide-base (the
+    family trait, kernel and parameter helpers stay below). Both sides within
+    the 14,500-line cut target. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-h-decide-families"
+    origin = REPO / "crates" / "medulla-h-decide-base"
+    _assert_split(["medulla-h-decide-base", "medulla-h-decide-families"], budget=14_500)
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-h-decide-families" not in origin_manifest["dependencies"]
+    assert "medulla-h-decide-families" not in origin_manifest.get(
+        "dev-dependencies", {}
+    )
+    for source in (origin / "src").rglob("*.rs"):
+        assert "medulla_h_decide_families" not in source.read_text(), source
+    manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    assert "medulla-h-decide-base" in manifest["dependencies"]
+    assert "medulla-h-decide-base/decide" in manifest["features"]["decide"]
+    for rel in ("candidates.rs", "features/capability_text.rs", "family/classify.rs"):
+        assert (new / "src" / "decide" / rel).exists(), rel
+        assert not (origin / "src" / "decide" / rel).exists(), rel
+    for rel in ("family/mod.rs", "family/kernel.rs", "family/support.rs"):
+        assert (origin / "src" / "decide" / rel).exists(), rel
+    assert "read_task_context" not in (origin / "src" / "decide.rs").read_text()

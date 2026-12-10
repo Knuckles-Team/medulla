@@ -373,7 +373,7 @@ async fn candidates_are_proposals_only() {
             kinds: BoundedVec::new(vec![AgentComponentKind::Skill]).unwrap(),
             classification_under: None,
         };
-        medulla_h_decide_base::decide::candidates::library_candidates(&h.store, tenant, &scope)
+        medulla_h_decide_families::decide::candidates::library_candidates(&h.store, tenant, &scope)
             .unwrap()
             .entries
             .iter()

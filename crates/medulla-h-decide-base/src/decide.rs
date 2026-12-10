@@ -19,9 +19,6 @@ pub mod shape;
 // decision executor, the NL template binding and the two admin jobs.
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod candidates;
-#[cfg(feature = "decide")]
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod connector_points;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -30,13 +27,8 @@ pub mod drift_registry;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod family;
 #[cfg(feature = "decide")]
-pub mod features;
-#[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod prompt_candidates;
-#[cfg(feature = "decide")]
-#[cfg(feature = "decide")]
-pub use family::task_context::read_task_context;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_adapter_lo;
@@ -143,8 +135,6 @@ pub mod stat_placement;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_placement_plan;
-#[cfg(feature = "decide")]
-mod stat_thought_search;
 // MEDULLA-DECISION-ENGINE-R140.104: the trajectory decisions of a task plan.
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split

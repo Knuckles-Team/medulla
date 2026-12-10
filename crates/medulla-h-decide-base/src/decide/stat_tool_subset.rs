@@ -72,9 +72,7 @@ const SELECTED_SCORE: i64 = 1i64 << 32;
 
 /// `Some` only for a `ToolSubset` question: the outcome to seal in place of
 /// the ordinary scored ladder.
-pub(super) fn tool_subset_outcome(
-    request: &DecideRequest,
-) -> Option<Result<StatisticalOutcome, String>> {
+pub fn tool_subset_outcome(request: &DecideRequest) -> Option<Result<StatisticalOutcome, String>> {
     (request.question.kind == QuestionKind::ToolSubset).then(|| compute(request))
 }
 

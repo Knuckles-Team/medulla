@@ -32,10 +32,10 @@ use {
     medulla_decision_types::decision::statistical::TypedValue,
 };
 
-use crate::decide::stat_executor::{Executed, FamilyExecuted, Pinned};
-use crate::decide::stat_support::refusal;
+use medulla_h_decide_base::decide::stat_executor::{Executed, FamilyExecuted, Pinned};
+use medulla_h_decide_base::decide::stat_support::refusal;
 
-use super::DecisionFamily;
+use medulla_h_decide_base::decide::family::DecisionFamily;
 
 /// Param naming the token budget (`Int`, positive).
 const BUDGET_PARAM: &str = "context.token_budget";

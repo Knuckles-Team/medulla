@@ -39,10 +39,10 @@ use {
     medulla_decision_types::decision::statistical::TypedValue,
 };
 
-use crate::decide::stat_executor::{Executed, ExecutionContext};
-use crate::decide::stat_support::invalid_parameter;
+use medulla_h_decide_base::decide::stat_executor::{Executed, ExecutionContext};
+use medulla_h_decide_base::decide::stat_support::invalid_parameter;
 
-use super::DecisionFamily;
+use medulla_h_decide_base::decide::family::DecisionFamily;
 
 /// The name of the typed param carrying the request body.
 pub(in crate::decide) const PARAM: &str = "comparative_analysis";

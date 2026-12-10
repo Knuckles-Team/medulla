@@ -9,9 +9,9 @@ use medulla_decision_stats::decision::skill_plan::{
 };
 use medulla_decision_types::decision::code_registry;
 use medulla_decision_types::decision::statistical::TypedParam;
-use medulla_h_decide_base::decide::candidates::library_candidates;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_support::invalid_parameter;
+use medulla_h_decide_families::decide::candidates::library_candidates;
 use medulla_ingestion_types::skill_plan::skill_binding_stale;
 use medulla_query_types::solve_scalar::digest_text;
 use medulla_types_contract::contract::{BoundedVec, Digest256, ServerErrorCode};
@@ -502,7 +502,7 @@ pub fn check_skill_binding(
 /// The params a plan-producing question carries beyond the plan itself when it
 /// asks for admission: the `planning_admission` plan and its `graph`.
 fn has_admission_inputs(request: &DecideRequest) -> bool {
-    medulla_h_decide_base::decide::family::planning_admission::plan_of(request).is_some()
+    medulla_h_decide_families::decide::family::planning_admission::plan_of(request).is_some()
 }
 
 pub fn task_plan(

@@ -7,7 +7,7 @@ use medulla_decision_program_types::decision::statistical::ingestion_lane::Inges
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 
-use super::DecisionFamily;
+use medulla_h_decide_base::decide::family::DecisionFamily;
 
 /// The family of the `ingestion_lane` question kind.
 pub struct IngestionLaneFamily;

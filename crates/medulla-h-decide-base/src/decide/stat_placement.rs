@@ -45,7 +45,7 @@ const RELATIVE_COST: &str = medulla_types::ontology_iri!("placement#relativeCost
 const MAX_TARGET_NODES: usize = 64;
 
 /// The typed question of a `Placement` request, or why the request is not one.
-pub(super) fn question_of(request: &DecideRequest) -> Result<&PlacementQuestion, String> {
+pub fn question_of(request: &DecideRequest) -> Result<&PlacementQuestion, String> {
     if request.question.safety != QuestionSafety::Ordinary
         || request.head.is_some()
         || !request.belief_as_of.is_empty()
@@ -231,7 +231,7 @@ fn binding_constraint(
 /// guessed target: a request that loosens a policy cap is `PolicyLoosening`, a
 /// target with no declared facts is `UnknownFact`, and every other elimination
 /// is one `Infeasible` constraint naming what bound it.
-pub(super) fn placement_outcome(
+pub fn placement_outcome(
     request: &DecideRequest,
     policy: &DecisionPolicy,
 ) -> Result<(StatisticalOutcome, Option<PlacementAnswer>), String> {
@@ -313,7 +313,7 @@ pub(super) fn placement_outcome(
 /// The recorded reads as premises: one `lease:<cell>:<class>` observation per
 /// capacity cell read (nothing is acquired), and one DEFINITION per target
 /// whose declared facts the decision used.
-pub(super) fn premises(request: &DecideRequest) -> Vec<PremiseRef> {
+pub fn premises(request: &DecideRequest) -> Vec<PremiseRef> {
     let Ok(question) = question_of(request) else {
         return Vec::new();
     };

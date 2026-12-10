@@ -33,8 +33,8 @@ use {
     medulla_decision_statistical_types::decision::thought_search::KNOBS,
 };
 
-use super::stat_executor::FamilyExecuted;
-use super::stat_support::{invalid_parameter, refusal};
+use medulla_h_decide_base::decide::stat_executor::FamilyExecuted;
+use medulla_h_decide_base::decide::stat_support::{invalid_parameter, refusal};
 
 const STATE_PARAM: &str = "thought_search";
 const TASK_CLASS_PARAM: &str = "task_class";

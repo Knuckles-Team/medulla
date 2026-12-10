@@ -47,9 +47,9 @@ use {
     medulla_decision_types::decision::request::LibraryCandidateScope,
 };
 
-use super::family::DecisionFamily;
-use super::stat_classes::{current_rules, derive, DerivedClasses};
-use super::stat_support::refusal;
+use medulla_h_decide_base::decide::family::DecisionFamily;
+use medulla_h_decide_base::decide::stat_classes::{current_rules, derive, DerivedClasses};
+use medulla_h_decide_base::decide::stat_support::refusal;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 
 /// Domain of a declared option set's digest.
@@ -61,9 +61,11 @@ const MAX_PAGES: usize = 64;
 
 /// The options of one decision, sorted by id.
 pub struct ReadCandidates {
+    /// The candidate views, sorted by id.
     pub views: Vec<CandidateView>,
     /// The library entries behind `views`; empty for graph candidates.
     pub entries: Vec<AgentComponentEntry>,
+    /// Where the candidates came from, recorded with the decision.
     pub record: CandidateSourceRecord,
     #[allow(dead_code)]
     // set at every candidate construction; the record's visibility is enforced upstream, kept for the candidate's provenance
@@ -570,11 +572,17 @@ pub(super) fn declared_candidates(
 /// snapshot, the asking principal, and the question's family, params and pinned policy.
 #[derive(Clone, Copy)]
 pub struct CandidateRead<'a> {
+    /// The caller's filtered graph snapshot, when the question reads the graph.
     pub graph_view: Option<&'a medulla_graph_core::graph::GraphView>,
+    /// The version of that snapshot.
     pub graph_version: u64,
+    /// The asking principal.
     pub principal: &'a str,
+    /// The question's family.
     pub family: &'a dyn DecisionFamily,
+    /// The question's typed params.
     pub params: &'a [TypedParam],
+    /// The pinned decision policy.
     pub policy: &'a medulla_decision_statistical_types::decision::policy::DecisionPolicy,
 }
 
@@ -692,7 +700,10 @@ pub async fn filtered_graph_view(
         return Ok(None);
     };
     Ok(Some(
-        super::stat_support::filtered_view_versioned(state, agent_id, graph).await?,
+        medulla_h_decide_base::decide::stat_support::filtered_view_versioned(
+            state, agent_id, graph,
+        )
+        .await?,
     ))
 }
 

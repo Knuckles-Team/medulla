@@ -71,8 +71,8 @@ use {
     medulla_decision_types::decision::record::AbstainReason,
 };
 
-use medulla_h_decide_base::decide::candidates::library_candidates;
 use medulla_h_decide_base::decide::stat_vectors::graph_vectors;
+use medulla_h_decide_families::decide::candidates::library_candidates;
 use {
     medulla_h_decide_base::decide::stat_executor::Executed,
     medulla_h_decide_base::decide::stat_executor::ExecutionContext,

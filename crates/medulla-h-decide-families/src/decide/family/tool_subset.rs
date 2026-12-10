@@ -8,9 +8,9 @@ use medulla_decision_stats::decision::ladder::LadderResult;
 use medulla_decision_types::decision::statistical::DecideRequest;
 use medulla_graph_core::graph::GraphView;
 
-use crate::decide::stat_executor::{Executed, ExecutionContext};
+use medulla_h_decide_base::decide::stat_executor::{Executed, ExecutionContext};
 
-use super::DecisionFamily;
+use medulla_h_decide_base::decide::family::DecisionFamily;
 
 /// The family of the `tool_subset` question kind.
 pub struct ToolSubsetFamily;
@@ -23,7 +23,7 @@ impl DecisionFamily for ToolSubsetFamily {
         _policy: &medulla_decision_statistical_types::decision::DecisionPolicy,
         _graph_view: Option<&GraphView>,
     ) -> Option<Result<Executed, String>> {
-        let result = crate::decide::stat_tool_subset::tool_subset_outcome(request)?;
+        let result = medulla_h_decide_base::decide::stat_tool_subset::tool_subset_outcome(request)?;
         Some(match result {
             Ok(outcome) => Ok(Executed {
                 matrix: None,

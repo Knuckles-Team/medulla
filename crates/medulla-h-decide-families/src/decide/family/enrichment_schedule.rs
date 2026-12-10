@@ -12,7 +12,7 @@ use {
     medulla_decision_policy_types::decision::statistical::enrichment_schedule::EXPECTED_VALUE_KEY,
 };
 
-use super::DecisionFamily;
+use medulla_h_decide_base::decide::family::DecisionFamily;
 
 /// The family of the `enrichment_schedule` question kind.
 pub struct EnrichmentScheduleFamily;

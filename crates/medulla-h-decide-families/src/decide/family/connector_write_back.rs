@@ -3,7 +3,7 @@
 //! Ranks through the shared matrix ladder; the registry's default hooks
 //! carry it, so this family overrides none.
 
-use super::DecisionFamily;
+use medulla_h_decide_base::decide::family::DecisionFamily;
 
 /// The family of the `connector_write_back` question kind.
 pub struct ConnectorWriteBackFamily;

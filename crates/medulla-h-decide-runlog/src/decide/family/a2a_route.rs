@@ -24,7 +24,7 @@ use {
     medulla_decision_types::decision::statistical::StatisticalOutcome,
 };
 
-use medulla_h_decide_base::decide::candidates::library_candidates;
+use medulla_h_decide_families::decide::candidates::library_candidates;
 use {
     medulla_h_decide_base::decide::stat_executor::Executed,
     medulla_h_decide_base::decide::stat_executor::ExecutionContext,

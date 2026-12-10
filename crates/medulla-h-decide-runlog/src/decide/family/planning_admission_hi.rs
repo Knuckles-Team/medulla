@@ -1,6 +1,6 @@
 //! The repository-graph read of the planning-admission family, split out above its readers.
 
-use medulla_h_decide_base::decide::family::planning_admission::plan_of;
+use medulla_h_decide_families::decide::family::planning_admission::plan_of;
 use {
     medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,
     medulla_decision_types::decision::statistical::DecideRequest,

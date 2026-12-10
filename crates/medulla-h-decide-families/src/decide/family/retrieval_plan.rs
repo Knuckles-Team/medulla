@@ -25,12 +25,12 @@ use {
     medulla_decision_statistical_types::decision::record::premise::PremiseRef,
 };
 
-use crate::decide::stat_executor::{
+use medulla_h_decide_base::decide::stat_executor::{
     Executed, ExecutionContext, FamilyPremise, FamilyPremiseSource,
 };
-use crate::decide::stat_support::{invalid_parameter, refusal};
+use medulla_h_decide_base::decide::stat_support::{invalid_parameter, refusal};
 
-use super::DecisionFamily;
+use medulla_h_decide_base::decide::family::DecisionFamily;
 
 /// The family of the `retrieval_plan` question kind.
 pub struct RetrievalPlanFamily;

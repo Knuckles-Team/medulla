@@ -39,7 +39,7 @@ impl DecisionFamily for TaskPlanFamily {
             // when the architecture view wires it (MEDULLA-DECISION-ENGINE-R171.3).
             Ok(Some(Planned::Plan(plan, _))) => {
                 if let Err(detail) =
-                    medulla_h_decide_base::decide::family::planning_admission::require_admitted(
+                    medulla_h_decide_families::decide::family::planning_admission::require_admitted(
                         request,
                         ctx.tenant_id,
                         graph_view,
@@ -70,7 +70,7 @@ impl DecisionFamily for TaskPlanFamily {
         _executed: &Executed,
         _policy_digest: &str,
     ) -> Vec<medulla_decision_statistical_types::decision::record::premise::PremiseRef> {
-        medulla_h_decide_base::decide::family::task_context::premises(request)
+        medulla_h_decide_families::decide::family::task_context::premises(request)
     }
 }
 

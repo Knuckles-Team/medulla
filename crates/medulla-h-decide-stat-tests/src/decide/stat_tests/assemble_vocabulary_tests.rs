@@ -218,9 +218,9 @@ async fn assemble_enforces_slot_agent_kind() {
     use medulla_agent_types_agent_graph::agent_topology::SlotRole;
     use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::publish_with;
     use {
-        medulla_h_decide_base::decide::candidates::filter_by_slot_kind,
-        medulla_h_decide_base::decide::candidates::library_candidates,
-        medulla_h_decide_base::decide::candidates::NO_CANDIDATE_OF_KIND,
+        medulla_h_decide_families::decide::candidates::filter_by_slot_kind,
+        medulla_h_decide_families::decide::candidates::library_candidates,
+        medulla_h_decide_families::decide::candidates::NO_CANDIDATE_OF_KIND,
     };
 
     let verifier = format!("{CORE}agentKindVerifier");

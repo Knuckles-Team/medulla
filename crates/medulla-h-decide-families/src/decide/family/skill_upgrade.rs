@@ -40,10 +40,10 @@ use {
     medulla_decision_types::decision::statistical::TypedValue,
 };
 
-use crate::decide::stat_executor::{Executed, ExecutionContext};
-use crate::decide::stat_support::invalid_parameter;
+use medulla_h_decide_base::decide::stat_executor::{Executed, ExecutionContext};
+use medulla_h_decide_base::decide::stat_support::invalid_parameter;
 
-use super::DecisionFamily;
+use medulla_h_decide_base::decide::family::DecisionFamily;
 
 /// The param that carries the typed upgrade request.
 pub(crate) const PARAM_SKILL_UPGRADE: &str = "skill_upgrade";

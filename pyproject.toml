@@ -487,6 +487,7 @@ units = [
   "medulla-h-decide",
   "medulla-h-decide-commit",
   "medulla-h-decide-base",
+  "medulla-h-decide-families",
   "medulla-h-decide-family-tests",
   "medulla-h-decide-family-served-tests",
   "medulla-h-decide-learning",

@@ -14,10 +14,10 @@ use {
     medulla_decision_statistical_types::decision::DecisionPolicy,
 };
 
-use crate::decide::stat_executor::{Executed, ExecutionContext, FamilyExecuted};
-use crate::decide::stat_placement::{placement_outcome, premises, question_of};
+use medulla_h_decide_base::decide::stat_executor::{Executed, ExecutionContext, FamilyExecuted};
+use medulla_h_decide_base::decide::stat_placement::{placement_outcome, premises, question_of};
 
-use super::DecisionFamily;
+use medulla_h_decide_base::decide::family::DecisionFamily;
 
 /// The family of the `placement` question kind.
 pub struct PlacementFamily;

@@ -34,7 +34,7 @@ crates/medulla-decision-types/src/decision/statistical/placement_plan.rs new    
 crates/medulla-decision-policy/src/solve/placement.rs                    new       plan_services (R700.2)
 crates/medulla-h-decide-base/src/decide/stat_placement.rs                     new       placement_outcome, load_target_facts (R001.5 to R001.10)
 crates/medulla-h-decide-base/src/decide/stat_placement_plan.rs                new       question_of, load_host_budgets, with_read, placement_plan_outcome, premises (R700.3 to R700.5)
-crates/medulla-h-decide-base/src/decide/family/placement_plan.rs              new       PlacementPlanFamily (R700.3)
+crates/medulla-h-decide-families/src/decide/family/placement_plan.rs              new       PlacementPlanFamily (R700.3)
 crates/medulla-h-decide-base/src/decide/capacity_premise.rs                   existing  headroom premise (R001.8)
 crates/medulla-h-decide-runlog/src/decide/assemble.rs                           existing  AgentAssemble (R001.12, R001.13)
 crates/medulla-core/ontology/placement.ttl, placement.shapes.ttl         existing  placement vocabulary and shapes; placement:Host node shape (R001.5, R004.3, R700.3)

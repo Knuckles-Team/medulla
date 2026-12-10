@@ -305,7 +305,7 @@ pub async fn with_similarity(
     };
     let pinned = pinned_inputs(&ctx, &request.feature_schema, None)?;
     let staged = graph_vectors(state, verified.agent_id(), &source).await?;
-    let view = medulla_h_decide_base::decide::candidates::filtered_graph_view(
+    let view = medulla_h_decide_families::decide::candidates::filtered_graph_view(
         state,
         verified.agent_id(),
         &request.candidates,

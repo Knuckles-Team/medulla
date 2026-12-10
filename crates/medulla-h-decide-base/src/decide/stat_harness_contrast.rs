@@ -105,7 +105,7 @@ pub async fn contrast_evidence_view(
 
 /// `Some` only for a `HarnessContrast` question: the executed decision to
 /// seal in place of the ordinary scored ladder.
-pub(super) fn contrast_executed(
+pub fn contrast_executed(
     ctx: &ExecutionContext,
     request: &DecideRequest,
     policy: &medulla_decision_statistical_types::decision::DecisionPolicy,

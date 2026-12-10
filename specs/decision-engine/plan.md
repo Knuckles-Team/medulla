@@ -17,8 +17,8 @@ arbora (admission, auth, principal) --> medulla dispatch
 | Stage | Owning code | Contract |
 |---|---|---|
 | 0 Admit | `crates/medulla-h-decide-base/src/decide/served_adapter.rs` | Typed request parse. Caps: 64 KiB, 64 candidates, 32 capabilities. Principal and tenant come from the verified context. |
-| 1 Visibility | `crates/medulla-h-decide-base/src/decide/candidates.rs` | Tenant and row visibility apply before any feature or count. |
-| 2 Candidates | `crates/medulla-h-decide-base/src/decide/candidates.rs` | Only published, tenant-visible component revisions enter. Pack facts enter as claims. |
+| 1 Visibility | `crates/medulla-h-decide-families/src/decide/candidates.rs` | Tenant and row visibility apply before any feature or count. |
+| 2 Candidates | `crates/medulla-h-decide-families/src/decide/candidates.rs` | Only published, tenant-visible component revisions enter. Pack facts enter as claims. |
 | 3 Policy and constraints | `crates/medulla-h-decide/src/decide/guardrail.rs`, `crates/medulla-decision-outcome-types/src/decision/limit_guard.rs` | Pins, denials, guardrails and limits remove options. Each removal is an eliminated-constraint premise. |
 | 4 Entailment | `crates/medulla-decision-types/src/decision/record/` | Derivation records back entailed answers. |
 | 5 Exact solve | `crates/medulla-decision-policy/src/solve`, `crates/medulla-compute/src/assemble` | Bounded 0-1 model, certificate and node budget. |

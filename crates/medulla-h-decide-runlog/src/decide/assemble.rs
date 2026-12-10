@@ -93,7 +93,7 @@ pub async fn assemble_for(
                 "ACCESS_DENIED: assembly tenant must match the verified request tenant".to_string(),
             );
         }
-        medulla_h_decide_base::decide::family::assemble::admit_graph_size(
+        medulla_h_decide_families::decide::family::assemble::admit_graph_size(
             &request,
             medulla_server_api_knob_config::knob_config::knobs().primitive_max_edges,
         )?;
@@ -192,7 +192,7 @@ pub async fn assemble_for(
             .iter()
             .map(medulla_decision_stats_records::decision::candidate::CandidateView::from_component)
             .collect();
-        let kept = medulla_h_decide_base::decide::candidates::filter_by_slot_kind(
+        let kept = medulla_h_decide_families::decide::candidates::filter_by_slot_kind(
             &slots, &entries, &views,
         )
         .map_err(|refusal| refusal.to_string())?;

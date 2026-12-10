@@ -49,8 +49,8 @@ use {
     medulla_decision_types::decision::statistical::TypedValue,
 };
 
-use medulla_h_decide_base::decide::candidates::DECLARED_OPTIONS_DOMAIN;
 use medulla_h_decide_base::decide::family::DecisionFamily;
+use medulla_h_decide_families::decide::candidates::DECLARED_OPTIONS_DOMAIN;
 use {
     medulla_h_decide_base::decide::stat_executor::Executed,
     medulla_h_decide_base::decide::stat_executor::ExecutionContext,

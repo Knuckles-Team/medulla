@@ -60,11 +60,16 @@ pub const DESCRIPTION_KEY: &str = "rank.description";
 /// Key of the candidate's kind text.
 pub const KIND_KEY: &str = "rank.kind";
 
-/// Feature keys, in the order of the capability-ranking schema.
+// Feature keys, in the order of the capability-ranking schema.
+/// Key of the name-term overlap feature.
 pub const NAME_OVERLAP_KEY: &str = "rank.name_overlap";
+/// Key of the description-term overlap feature.
 pub const DESCRIPTION_OVERLAP_KEY: &str = "rank.description_overlap";
+/// Key of the term-rarity-weighted overlap feature.
 pub const TERM_RARITY_KEY: &str = "rank.term_rarity_weighted_overlap";
+/// Key of the name-coverage feature.
 pub const NAME_COVERAGE_KEY: &str = "rank.name_coverage";
+/// Key of the semantic-similarity feature.
 pub const SEMANTIC_KEY: &str = "rank.semantic_similarity";
 /// The item-level score the rank family separates ties by; it is the
 /// term-rarity-weighted overlap.

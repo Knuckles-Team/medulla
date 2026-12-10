@@ -57,7 +57,7 @@ use {
     medulla_decision_stats_records::decision::playbook::PlaybookIndex,
 };
 
-use medulla_h_decide_base::decide::candidates::library_candidates;
+use medulla_h_decide_families::decide::candidates::library_candidates;
 use {
     medulla_h_decide_base::decide::stat_executor::Executed,
     medulla_h_decide_base::decide::stat_executor::ExecutionContext,

@@ -52,7 +52,7 @@ mod imp {
     }
 
     /// Derive the classes of every entry from its declared facts.
-    pub(in super::super) fn derive(entries: &[AgentComponentEntry]) -> DerivedClasses {
+    pub fn derive(entries: &[AgentComponentEntry]) -> DerivedClasses {
         let components: Vec<ProfiledComponent<'_>> = entries
             .iter()
             .map(|entry| ProfiledComponent {
@@ -94,10 +94,10 @@ mod imp {
         None
     }
 
-    pub(in super::super) fn derive(_entries: &[AgentComponentEntry]) -> DerivedClasses {
+    pub fn derive(_entries: &[AgentComponentEntry]) -> DerivedClasses {
         DerivedClasses::default()
     }
 }
 
 pub use imp::current_rules;
-pub(super) use imp::derive;
+pub use imp::derive;

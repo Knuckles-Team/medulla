@@ -16,9 +16,9 @@ use {
     medulla_decision_types::decision::record::ResolutionKind,
 };
 
-use crate::decide::stat_executor::{Executed, ExecutionContext};
+use medulla_h_decide_base::decide::stat_executor::{Executed, ExecutionContext};
 
-use super::DecisionFamily;
+use medulla_h_decide_base::decide::family::DecisionFamily;
 
 /// The family of the `thought_search` question kind.
 pub struct ThoughtSearchFamily;

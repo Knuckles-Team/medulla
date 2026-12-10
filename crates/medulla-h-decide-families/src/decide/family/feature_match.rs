@@ -47,12 +47,12 @@ use {
     medulla_decision_stats_records::decision::feature_match::PPM,
 };
 
-use crate::decide::stat_executor::{Executed, ExecutionContext, FamilyExecuted};
-use crate::decide::stat_support::invalid_parameter;
+use medulla_h_decide_base::decide::stat_executor::{Executed, ExecutionContext, FamilyExecuted};
+use medulla_h_decide_base::decide::stat_support::invalid_parameter;
 
-use super::kernel::claim;
-use super::support::text_param;
-use super::DecisionFamily;
+use medulla_h_decide_base::decide::family::kernel::claim;
+use medulla_h_decide_base::decide::family::support::text_param;
+use medulla_h_decide_base::decide::family::DecisionFamily;
 
 const KIND: &str = "feature_match";
 const PROJECT_PARAM: &str = "local_project";

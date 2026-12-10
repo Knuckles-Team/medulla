@@ -27,8 +27,8 @@ use {
     medulla_decision_statistical_types::decision::task_plan::context::TaskContext,
 };
 
-use crate::decide::stat_support::invalid_parameter;
-use crate::decide::SharedState;
+use medulla_h_decide_base::decide::stat_support::invalid_parameter;
+use medulla_h_decide_base::decide::SharedState;
 
 /// The text param holding the row id.
 pub const ROW_PARAM: &str = "task_context_row";
@@ -91,7 +91,8 @@ pub(in crate::decide) async fn assemble_task_context(
     row_id: &str,
     max_bytes: usize,
 ) -> Result<TaskContext, String> {
-    let core = crate::decide::topology_read::graph_core(state, graph, verified).await?;
+    let core =
+        medulla_h_decide_base::decide::topology_read::graph_core(state, graph, verified).await?;
     let authority = {
         let guard = state.read().await;
         GraphReadAuthority::from_verified(verified, &guard.isolation)?
