@@ -1075,3 +1075,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1061 [US6] MEDULLA-DECISION-ENGINE-R901 Agent goals: a durable record, its iterations and one state machine
 - [ ] T1062 [US4] MEDULLA-DECISION-ENGINE-R805.14 A promotion record seals a typed verdict, champion and challenger
 - [ ] T1063 [US6] MEDULLA-DECISION-ENGINE-R824.1 The Python profile mirrors the capacity proposal shapes
+- [ ] T1053 MEDULLA-DECISION-ENGINE-R903 A named run plan is a decision: the `RunPlan` question, its family and the catalog entries.

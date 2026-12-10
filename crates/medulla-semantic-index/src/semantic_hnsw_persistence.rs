@@ -5,10 +5,17 @@ use super::*;
 impl Serialize for SemanticStore {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
-        let mut state = serializer.serialize_struct("SemanticStore", 3)?;
+        // A store without a declared build identity keeps the stable two-field layout
+        // every earlier image carries (the legacy v2 golden pins it); the identity field
+        // is written only once a build declares one (MEDULLA-FEDERATED-QUERY-R040.5.6).
+        let fields = if self.identity.is_some() { 3 } else { 2 };
+        let mut state = serializer.serialize_struct("SemanticStore", fields)?;
         state.serialize_field("embeddings", &self.embeddings)?;
         state.serialize_field("space", &self.space)?;
-        state.serialize_field("identity", &self.identity)?;
+        match &self.identity {
+            Some(identity) => state.serialize_field("identity", identity)?,
+            None => state.skip_field("identity")?,
+        }
         state.end()
     }
 }

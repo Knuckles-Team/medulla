@@ -979,7 +979,10 @@ ex:parent a owl:ReflexiveProperty .
         // one triple per import target. The module's own vocabulary is not a core spec, so
         // none of its lines compose into the default corpus; the same train's dcterms:source
         // -> dcterms:references re-citations are count-neutral predicate swaps.
-        assert_eq!(composed.ontology.len(), 32_192);
+        // +166 (measured, 32_192 -> 32_358; MEDULLA-GEOSPATIAL-R001): geospatial-v1.ttl is
+        // now registered as a core source, so its vocabulary composes into the default
+        // corpus; an independent RDF parse of every default core module reads the same +166.
+        assert_eq!(composed.ontology.len(), 32_358);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology
@@ -1024,7 +1027,8 @@ ex:parent a owl:ReflexiveProperty .
         // +6 (measured, 51 -> 57 on the integrated tree): the module headers the ontology
         // metadata of 07315dbe2f and the later modules (identity links, machine, state machines)
         // add; the pin was not re-measured when they landed.
-        assert_eq!(ontology_subjects.len(), 57);
+        // +1: the geospatial module header (MEDULLA-GEOSPATIAL-R001).
+        assert_eq!(ontology_subjects.len(), 58);
         // +1 (MEDULLA-UNIFIED-DATA-PLANE-R037): the virtual-graph module's own
         // `owl:imports <.../core>`; +6: the service-operations module's five
         // imports and its catalog entry; +5: the metadata-catalog module's four
@@ -1115,7 +1119,9 @@ ex:parent a owl:ReflexiveProperty .
         // +52 (MEDULLA-ORCH-VOCAB-R815.6): the IncidentRecord machine's triples.
         // +7_069 (measured, 24_683 -> 31_752 on the integrated tree): the semantic axioms of the
         // vocabulary the integration added since this pin was last measured (see the total pin).
-        assert_eq!(semantic_axioms, 31_752);
+        // +160 (MEDULLA-GEOSPATIAL-R001): the geospatial vocabulary's semantic axioms (its
+        // +166 total less the 6 triples on its module-header subject; it adds no import).
+        assert_eq!(semantic_axioms, 31_912);
 
         let count_type = |object: &str| {
             composed
@@ -1234,7 +1240,9 @@ ex:parent a owl:ReflexiveProperty .
             // placement, connector_seed, finance and sdd-spec. No class gained its parent
             // twice: the composed set is deduplicated, and no new edge is declared in two
             // modules.
-            1823
+            // +20 (MEDULLA-GEOSPATIAL-R001): the geospatial classes' named core and BFO parents
+            // (the independent parse reads 1819 -> 1839, the same +20).
+            1843
         );
     }
 

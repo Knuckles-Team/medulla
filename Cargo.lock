@@ -10564,6 +10564,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "tracing-core",
 ]
 
 [[package]]

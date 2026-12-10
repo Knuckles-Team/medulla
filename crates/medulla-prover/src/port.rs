@@ -374,10 +374,6 @@ mod tests {
                 checks: AtomicUsize::new(0),
             }
         }
-
-        fn check_count(&self) -> usize {
-            self.checks.load(Ordering::SeqCst)
-        }
     }
 
     impl ProverBackend for TestBackend {

@@ -25,6 +25,8 @@
 - D-10: R910.1 describes records batches. An extension batch keys its stream on its own `source-permissions:` object id, which the receipt chain treats the same way.
 - D-11: the overstory canvas row and the skill-graphs round-trip row are not filed yet. This spec keeps the citations as planned cross-repo work. The owning repositories must file those rows before the dependent work lands.
 - D-12: a row family states its budgets and its benchmark on its hot-path proof row. Its other rows inherit them, as `plan.md` states under article R-III.
+- D-13: extraction job envelopes carry the drain id and the staging target, as `MEDULLA-INGEST-WORKER-R921.11` specifies. The model part of the provenance stays the worker's.
+- D-14: the engine serves a visual unit's bytes through `ReadVisualUnit`, as `MEDULLA-INGEST-WORKER-R922.9` specifies.
 
 ## Decision: reconcile runs and plans are graph facts (R903.2)
 The enumeration run and the plan are nodes written through the durable mutation path, never a side table. The run is the explicit machine `enumeration_run`; the extension carries the run metadata (`EnumerationPage`) because the earlier bare id list could not name a run, a page or completeness. The plan stores one due time per record so a record that stays missing keeps its first grace window and a record that reappears leaves the plan. The sweep commits through the internal mutation path and sends Document nodes through the `DocumentDelete` cascade planner, so the cascade rule exists once.
@@ -121,6 +123,9 @@ The reference is a managed document intelligence product. It parses PDF, office,
 - Existing code: `crates/medulla-shacl/src/icv.rs:178` (`check_write_with_inferences`); the reasoner's `is_consistent_within` in `medulla_reasoner::tableau::abox`.
 - Existing code: `crates/medulla-ingestion-types/src/ingest_drain.rs:259` (`DrainState`); `crates/medulla-protocol-types/src/protocol/method/method_11.rs:1057` (`StartSourceDrain`), `:862` (`OntologySlice`).
 - Existing code: `crates/medulla-server-graph/src/dispatch/graph_pipeline/web_ingest.rs:514` (`enqueue_extraction`).
+- Existing code: `crates/medulla-ingestion-types/src/ingest_drain.rs:259` (`DrainState`); `crates/medulla-protocol-types/src/protocol/method/method_11.rs:1032` (`StartSourceDrain`), `:862` (`OntologySlice`).
+- Existing code: `crates/medulla-server-graph/src/dispatch/graph_pipeline/web_ingest.rs:514` (`enqueue_extraction`): one extraction job per chunk, `target` the chunk node id.
+- Existing code: `crates/medulla-h-ingest-served/src/web_ingest.rs` (`lower`) stores `text` on every chunk node; `crates/medulla-h-ingest-source/src/source_ingestion/facts.rs` (`held_chunk`) reads it back.
 - Existing row: `MEDULLA-INGEST-WORKER-R700`, `R701`, `R002`, `R605`, `R913`; `MEDULLA-INCREMENTAL-VIEWS-R011`; `MEDULLA-TYPED-PACKS-R103`; `MEDULLA-SRC-AUTH-R004`.
 - Contract: `contracts/scion-ontology-extraction.md:1`, `contracts/arbora-document-intelligence-ops.md:1`.
 - Cross-repo row: `SCION-SOURCE-INGEST-R908`, `SCION-SOURCE-INGEST-R921`, `SCION-CONNECTOR-CONTROL-R936`, `ARBORA-OPS-R987`, `OVERSTORY-APPS-R055`, `SG-CONTENT-R006`.
@@ -130,6 +135,9 @@ The reference is a managed document intelligence product. It parses PDF, office,
 - A-1: the readers lacked EPUB, plain text and Markdown support when R700.11 and R700.12 were written. Status: resolved-by-fact `crates/medulla-document/src/readers/mod.rs:21`. Decision: R700.11 added `epub.rs` and R700.12 added `text.rs` to the reader registry.
 - A-2: a scanned PDF page yields no text fragment. Status: resolved-by-fact `crates/medulla-document/src/readers/pdf.rs:202`. Decision: the PDF reader lists an image-only page as one `VisualUnit` of kind `ImageOnlyPage` for the worker (R922).
 - A-3: the reasoner's consistency check fits a per-fact budget. Status: decided D-1. Decision: `ingest.admission_reasoning_steps` bounds it (default 200,000); a fact that exhausts it is rejected with its reason, never admitted unchecked.
+- A-5: the extraction worker needs a new served method to read its unit's text. Status: resolved-by-fact `crates/medulla-h-ingest-served/src/web_ingest.rs`: the chunk node already holds `text`, and served `GetNodeProperties` reads it. Decision: `MEDULLA-INGEST-WORKER-R921.10` names the existing read; the engine adds no method.
+- A-6: the SDK worker's facts header needs a drain id and a staging target the claimed job does not carry (`crates/medulla-source-types-machine/src/ingest_job.rs`, `IngestJobEnvelope`). Status: decided D-13. Decision: `MEDULLA-INGEST-WORKER-R921.11` adds the context to extraction envelopes; the model part of the provenance stays the worker's.
+- A-7: the SDK worker has no served read for a visual unit's bytes; R922.3 lists the units but no method answers their bytes. Status: decided D-14. Decision: `MEDULLA-INGEST-WORKER-R922.9` adds `ReadVisualUnit`. Gap noted, not decided here: no engine path enqueues the SDK worker's `Induction` or `Derived` jobs (`IngestJobKind` has neither kind).
 - A-4: the portable format's key names match the reference product's export. Status: decided D-2. Decision: the codec's test vector is a captured real export; the SDK rows name the keys and the codec refuses unknown versions.
 
 ## Gap sweep
@@ -166,6 +174,7 @@ The reference is a managed document intelligence product. It parses PDF, office,
 ## Alternatives
 
 - Extend `chunk_text` with table rules. Rejected: it sees text only and cannot know a row boundary once fragments are joined.
+- A dedicated served method that answers a unit's atoms (`MEDULLA-INGEST-WORKER-R921.10`). Rejected: the chunk node already holds the text, and a second read of one node would duplicate `GetNodeProperties`.
 - Validate facts in the SDK worker. Rejected: the SDK holds no SHACL engine and no reasoner, and admission must not trust the worker.
 - Merge resolved entities by rewriting nodes. Rejected: it destroys the evidence and cannot be reverted.
 - Put the ontology codecs in the engine. Rejected: a second parser and a format translation in the fact store.
