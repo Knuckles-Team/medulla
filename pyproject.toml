@@ -387,6 +387,7 @@ units = [
   "medulla-query-cache",
   "medulla-statechart",
   "medulla-storage",
+  "medulla-storage-backend-spec",
   "medulla-storage-owner",
   "medulla-storage-recovery",
   "medulla-storage-schema",

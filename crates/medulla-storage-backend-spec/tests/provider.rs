@@ -3,7 +3,7 @@
 //! `object_store`. Any other variant name fails to deserialize, and the store
 //! admission names the failure `STORAGE_BACKEND_UNKNOWN`.
 
-use medulla_storage::{BackendSpecRefusal, StorageBackendSpec};
+use medulla_storage_backend_spec::{BackendSpecRefusal, StorageBackendSpec};
 
 // spec: MEDULLA-ENGINE-PARITY-R019.1
 #[test]

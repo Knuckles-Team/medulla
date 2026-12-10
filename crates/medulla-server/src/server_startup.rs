@@ -558,8 +558,8 @@ fn attach_configured_object_store(backend: &mut medulla_persistence::redb_backen
 #[cfg(all(feature = "redb", not(feature = "object-store")))]
 fn open_configured_object_store() {
     let setting = std::env::var("MEDULLA_STORAGE_BACKEND").ok();
-    match medulla_storage::StorageBackendSpec::from_setting(setting.as_deref()) {
-        Ok(medulla_storage::StorageBackendSpec::Local) => {}
+    match medulla_storage_backend_spec::StorageBackendSpec::from_setting(setting.as_deref()) {
+        Ok(medulla_storage_backend_spec::StorageBackendSpec::Local) => {}
         Ok(_) => exit_with(
             "invalid storage backend: the object_store backend needs the `object-store` feature",
             1,

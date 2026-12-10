@@ -9,7 +9,7 @@ One physical store layer with two backends. `crates/medulla-storage` already bin
 ```text
 server bootstrap
   -> open_persistence               crates/medulla-server/src/server_startup.rs
-  -> StorageBackendSpec::admit      crates/medulla-storage/src/backend_spec.rs
+  -> StorageBackendSpec::admit      crates/medulla-storage-backend-spec/src/lib.rs
   -> ObjectStoreBackend             crates/medulla-persistence/src/object_store_backend.rs
   -> ObjectFetcher / ObjectArchive  crates/medulla-storage/src/object/
   -> object_store crate trait       S3-compatible root
@@ -40,7 +40,7 @@ No new consensus, no new writer authority and no parallel layout registry.
 ## Project Structure
 
 ```text
-crates/medulla-storage/src/backend_spec.rs             existing: StorageBackendSpec and admission
+crates/medulla-storage-backend-spec/src/lib.rs             existing: StorageBackendSpec and admission
 crates/medulla-storage/src/object.rs                   new: module root
 crates/medulla-storage/src/object/                     new: manifest.rs, fetch.rs, archive.rs, counting.rs
 crates/medulla-persistence/src/object_store_backend.rs new: ObjectStoreBackend
@@ -59,7 +59,7 @@ No unknowns that block planning; no research.md.
 
 Design answers:
 
-- **Owner.** Medulla, sole owner. Backend spec and object layout in `crates/medulla-storage` (`src/backend_spec.rs`, `src/object/rows.rs`); `ObjectStoreBackend` in `crates/medulla-persistence`; bootstrap selection in `crates/medulla-server/src/server_startup.rs`; fetch and archive in `crates/medulla-storage-recovery/src/object/fetch.rs`; graph copy in `crates/medulla-persistence-ops`.
+- **Owner.** Medulla, sole owner. Backend spec in `crates/medulla-storage-backend-spec` (`src/lib.rs`) and object layout in `crates/medulla-storage` (`src/object/rows.rs`); `ObjectStoreBackend` in `crates/medulla-persistence`; bootstrap selection in `crates/medulla-server/src/server_startup.rs`; fetch and archive in `crates/medulla-storage-recovery/src/object/fetch.rs`; graph copy in `crates/medulla-persistence-ops`.
 - **Cohesion.** One declared, typed backend under the existing multi-raft consensus, placement and resharding authorities: one layout registry, one S3 client, no writer authority beyond Raft.
 - **Dependency direction.** `medulla-persistence` and `medulla-server` point down to `medulla-storage`; the persistence object-store crate stays below the consensus layer. No second engine.
 - **Interface depth.** The backend is chosen by the declared setting at bootstrap, not per call; commit-before-ack over immutable versioned segments is one path all writes share.
@@ -94,7 +94,7 @@ none
 
 ## Production caller chain
 
-- `Shard::open` (`crates/medulla-store/src/redb_store/shard.rs:226`) to `admit_backend_setting` (`shard.rs:1062`) to `StorageBackendSpec::admit` (`crates/medulla-storage/src/backend_spec.rs:117`).
+- `Shard::open` (`crates/medulla-store/src/redb_store/shard.rs:226`) to `admit_backend_setting` (`shard.rs:1062`) to `StorageBackendSpec::admit` (`crates/medulla-storage-backend-spec/src/lib.rs:143`).
 - `open_persistence` (`crates/medulla-server/src/server_startup.rs:474`) to `resolve_object_store_client` (`crates/medulla-persistence-object-store-backend/src/object_store_backend/client.rs`, R002.2) to `ObjectStoreBackend::open` to `ObjectFetcher::materialize`.
 - Served Python proofs (R002.1, R004.1) start engines through `spawn_object_store_engine` of the loopback object-store fixture `tests/_loopback_object_store.py` (R002.3); `OperatorCommand::run` (`src/operator_command.rs`) to `StoreUpgradeVerb::Layouts` prints the pinned layout digests the fixture's spec names.
 - `commit_mutation_body` (`crates/medulla-server-mutation/src/mutation/commit_entry.rs:327`) to `PersistenceBackend::commit_mutation_batch` (`crates/medulla-server-api/src/api/persistence.rs:275`) to `ObjectStoreBackend::commit_mutation_batch`.

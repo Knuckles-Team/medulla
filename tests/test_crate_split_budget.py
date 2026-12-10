@@ -2254,7 +2254,6 @@ def test_medulla_storage_recovery_split_is_within_budget() -> None:
         "kernel.rs",
         "capability.rs",
         "scoped.rs",
-        "backend_spec.rs",
         "object/archive.rs",
         "object/rows.rs",
         "recovery/adopt.rs",
@@ -3225,3 +3224,26 @@ def test_medulla_storage_schema_split_is_below_the_origin() -> None:
     workspace = (REPO / "Cargo.toml").read_text()
     assert '"crates/medulla-storage-schema"' in workspace
     assert '"medulla-storage-schema",' in (REPO / "pyproject.toml").read_text()
+
+
+def test_medulla_storage_backend_spec_split_is_above_the_origin() -> None:
+    """The medulla-storage split: the typed durable-store backend specification
+    moved above the origin into medulla-storage-backend-spec. The child reads
+    the lineage's pinned layout digests through the origin's public API; the
+    origin names no backend-spec crate and no longer exports the spec."""
+    child = REPO / "crates" / "medulla-storage-backend-spec"
+    origin = REPO / "crates" / "medulla-storage"
+    for crate in ("medulla-storage-backend-spec",):
+        lines = _rust_lines(crate)
+        assert 0 < lines <= 14_500, f"{crate} holds {lines} lines"
+    manifest = tomllib.loads((child / "Cargo.toml").read_text())
+    assert "medulla-storage" in manifest["dependencies"]
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    for section in ("dependencies", "dev-dependencies"):
+        assert "medulla-storage-backend-spec" not in origin_manifest.get(section, {})
+    assert not (origin / "src" / "backend_spec.rs").exists()
+    assert "StorageBackendSpec" not in (origin / "src" / "lib.rs").read_text()
+    assert (child / "tests" / "provider.rs").exists()
+    workspace = (REPO / "Cargo.toml").read_text()
+    assert '"crates/medulla-storage-backend-spec"' in workspace
+    assert '"medulla-storage-backend-spec",' in (REPO / "pyproject.toml").read_text()

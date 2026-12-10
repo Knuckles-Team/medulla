@@ -5913,6 +5913,7 @@ dependencies = [
  "medulla-sqlite-format",
  "medulla-statechart",
  "medulla-storage",
+ "medulla-storage-backend-spec",
  "medulla-storage-recovery",
  "medulla-store",
  "medulla-store-apply",
@@ -7607,7 +7608,7 @@ dependencies = [
  "medulla-server-ops",
  "medulla-source-types",
  "medulla-source-types-machine",
- "medulla-storage",
+ "medulla-storage-backend-spec",
  "medulla-types",
  "medulla-types-contract",
  "medulla-work-types",
@@ -9245,6 +9246,7 @@ dependencies = [
  "medulla-server-ops",
  "medulla-source-types",
  "medulla-storage",
+ "medulla-storage-backend-spec",
  "medulla-storage-recovery",
  "medulla-store",
  "medulla-store-apply",
@@ -10665,6 +10667,7 @@ dependencies = [
  "medulla-sql-udfs",
  "medulla-statechart",
  "medulla-storage",
+ "medulla-storage-backend-spec",
  "medulla-store",
  "medulla-store-apply",
  "medulla-stream",
@@ -12415,6 +12418,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "medulla-storage-backend-spec"
+version = "0.1.0"
+dependencies = [
+ "medulla-storage",
+ "medulla-workspace-hack",
+ "rmp-serde",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "medulla-storage-owner"
 version = "0.1.0"
 dependencies = [
@@ -12476,6 +12490,7 @@ dependencies = [
  "medulla-semantic-index",
  "medulla-statechart",
  "medulla-storage",
+ "medulla-storage-backend-spec",
  "medulla-storage-recovery",
  "medulla-transaction",
  "medulla-tsdb",

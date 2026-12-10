@@ -10,8 +10,15 @@
 //! path (`medulla_persistence::object_store_backend::open_from_env`,
 //! MEDULLA-OBJECT-STORAGE-BACKEND-R002.1); a build without that path refuses
 //! it at startup, so nothing silently falls back to redb.
+//!
+//! This crate sits above medulla-storage: it reads the owner-store lineage
+//! registry's pinned layout digests to admit a spec, and medulla-storage never
+//! names it.
 
-use crate::owner::lineage::{pinned_layout_digest, ALL_LAYOUTS};
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+use medulla_storage::{pinned_layout_digest, ALL_LAYOUTS};
 use serde::{Deserialize, Serialize};
 
 /// How durable a committed manifest publish is before the client is acked.
@@ -38,9 +45,13 @@ pub enum StorageBackendSpec {
     Local,
     /// S3-compatible object storage.
     ObjectStore {
+        /// Secret reference naming the object-store endpoint url.
         endpoint: Option<SecretRef>,
+        /// Secret reference naming the bucket.
         bucket: Option<SecretRef>,
+        /// Secret reference naming the key prefix the store lives under.
         root: Option<SecretRef>,
+        /// How durable a manifest publish is before the client is acked.
         durability: Option<DurabilityClass>,
         /// Hex layout digest naming an entry in the owner-store lineage registry.
         layout_digest: Option<String>,
@@ -90,18 +101,33 @@ impl From<StorageBackendSpecWire> for StorageBackendSpec {
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum BackendSpecRefusal {
     /// A required secret reference is absent or empty.
-    MissingSecretRef { field: String },
+    MissingSecretRef {
+        /// The spec field whose reference is absent or empty.
+        field: String,
+    },
     /// The object-store spec declares no durability class.
     MissingDurabilityClass,
     /// The variant tag is not one this engine knows.
-    UnknownVariant { variant: String },
+    UnknownVariant {
+        /// The unknown tag, or the decoder's message for a malformed body.
+        variant: String,
+    },
     /// The layout digest is absent from the lineage registry.
-    LayoutNotInLineage { layout_digest: String },
+    LayoutNotInLineage {
+        /// The digest the spec named.
+        layout_digest: String,
+    },
     /// The spec is valid but this build cannot open it.
-    Unsupported { variant: String },
+    Unsupported {
+        /// The variant this build cannot open.
+        variant: String,
+    },
     /// The endpoint names an outside database, which is only ever a source
     /// (MEDULLA-ENGINE-PARITY-R019.2); the engine's records are never placed there.
-    ExternalPlacementForbidden { scheme: String },
+    ExternalPlacementForbidden {
+        /// The outside-database scheme the endpoint starts with.
+        scheme: String,
+    },
 }
 
 /// Endpoint schemes of outside databases. An engine record is never placed in one;

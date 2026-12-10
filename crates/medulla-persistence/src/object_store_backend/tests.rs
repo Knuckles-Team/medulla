@@ -21,7 +21,7 @@ use sha2::{Digest as _, Sha256};
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R003[.1]
 use crate::object_store_backend::ObjectStoreBackend;
 use medulla_protocol_types_result_contract::support_04::GraphType;
-use medulla_storage::{DurabilityClass, StorageBackendSpec};
+use medulla_storage_backend_spec::{DurabilityClass, StorageBackendSpec};
 use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap};
 use medulla_storage_recovery::object::fetch::{ObjectHead, SegmentHeader, VersionManifest};
 
@@ -482,7 +482,7 @@ async fn two_nodes_read_identical_state() {
 #[test]
 fn client_resolves_secret_refs_from_the_lookup() {
     use crate::object_store_backend::resolve_object_store_client_with;
-    use medulla_storage::SecretRef;
+    use medulla_storage_backend_spec::SecretRef;
     use std::collections::BTreeMap;
 
     fn spec(case: &str, with_root: bool) -> StorageBackendSpec {
@@ -927,7 +927,7 @@ async fn first_commit_bootstraps_head_and_later_commits_publish() {
 #[test]
 fn open_from_setting_refuses_an_unset_secret_and_an_unknown_variant_before_the_listener() {
     use crate::object_store_backend::open_from_setting;
-    use medulla_storage::SecretRef;
+    use medulla_storage_backend_spec::SecretRef;
 
     let none = secrets(&[]);
     assert!(

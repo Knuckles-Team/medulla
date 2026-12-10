@@ -7,7 +7,7 @@ This file describes the entities of the backend spec and of the object-root layo
 ### StorageBackendSpec
 
 - Variants: `local` (default) and `object_store { endpoint, bucket, root, durability, layout_digest }`.
-- Owner: `crates/medulla-storage/src/backend_spec.rs`. Endpoint, bucket and root are `SecretRef` values, never values.
+- Owner: `crates/medulla-storage-backend-spec/src/lib.rs`. Endpoint, bucket and root are `SecretRef` values, never values.
 - Relation: `layout_digest` names an entry of the owner-store lineage registry.
 
 ### VersionManifest

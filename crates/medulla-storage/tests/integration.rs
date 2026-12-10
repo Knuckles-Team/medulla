@@ -3,5 +3,3 @@
 
 #[path = "object_archive.rs"]
 mod object_archive;
-#[path = "provider.rs"]
-mod provider;

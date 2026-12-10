@@ -12,13 +12,13 @@
 //!
 //! Open: a spec without a durability class refuses with
 //! `OBJECT_DURABILITY_UNDECLARED`, the typed form of
-//! [`medulla_storage::backend_spec::BackendSpecRefusal::MissingDurabilityClass`].
+//! [`medulla_storage_backend_spec::BackendSpecRefusal::MissingDurabilityClass`].
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use medulla_server_api::api::persistence::PersistenceBackend as _;
-use medulla_storage::{BackendSpecRefusal, DurabilityClass, StorageBackendSpec};
+use medulla_storage_backend_spec::{BackendSpecRefusal, DurabilityClass, StorageBackendSpec};
 use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap, ObjectPublisher};
 use medulla_storage_recovery::object::fetch::{ObjectFetcher, ObjectHead, ObjectReadRefusal};
 use object_store::ObjectStore;

@@ -29,6 +29,7 @@ medulla-core = { path = "../medulla-core" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-statechart = { path = "../medulla-statechart", optional = true }
 medulla-storage = { path = "../medulla-storage", optional = true }
+medulla-storage-backend-spec = { path = "../medulla-storage-backend-spec", optional = true }
 medulla-storage-recovery = { path = "../medulla-storage-recovery", optional = true }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
@@ -61,7 +62,7 @@ embedded = ["redb"]
 matview = ["medulla-protocol-types/matview", "medulla-types/matview", "query", "redb", "server"]
 metrics = ["medulla-kernel/metrics", "medulla-protocol-types/metrics", "medulla-types/metrics"]
 raft = ["server", "redb", "medulla-kernel/raft"]
-redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-recovery", "medulla-kernel/redb", "ast"]
+redb = ["dep:redb", "dep:medulla-transaction", "dep:medulla-storage", "dep:medulla-storage-backend-spec", "dep:medulla-storage-recovery", "medulla-kernel/redb", "ast"]
 security = ["redb", "medulla-core/security", "medulla-graph-core/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-types/security"]
 server = ["medulla-kernel/server"]
 statechart = ["dep:medulla-statechart", "server", "medulla-protocol-types/statechart", "medulla-work-types/statechart"]

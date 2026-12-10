@@ -4,7 +4,7 @@ Proof levels follow the integration proof standard of `specs/decision-engine/tes
 
 ## Positive
 
-- `crates/medulla-storage/src/backend_spec.rs::tests::both_variants_round_trip_over_the_wire` (the round trip) and `::refusals_are_typed_and_pure` (missing secret reference, unknown variant, unknown layout, each typed). Both backend
+- `crates/medulla-storage-backend-spec/src/lib.rs::tests::both_variants_round_trip_over_the_wire` (the round trip) and `::refusals_are_typed_and_pure` (missing secret reference, unknown variant, unknown layout, each typed). Both backend
   variants round-trip. A missing secret reference refuses. An unknown variant refuses. An
   unknown layout refuses. Each refusal is typed. *(MEDULLA-OBJECT-STORAGE-BACKEND-R001)*
 - `crates/medulla-storage-recovery/tests/object_reads.rs::versioned_reads_and_corruption_refusal`. Reads at three
@@ -62,7 +62,7 @@ Proof levels follow the integration proof standard of `specs/decision-engine/tes
 
 Each row's acceptance test binds its ID where the test lands. The lines below record the homes. The spec-trailers gate resolves the spec PR's trailer.
 
-- `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R001` — `crates/medulla-storage/src/backend_spec.rs::tests::both_variants_round_trip_over_the_wire` and `::refusals_are_typed_and_pure` (existing, L1); `tests/test_object_storage_backend_spec.py::test_backend_spec_roundtrip_and_refusals` (planned, L4)
+- `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R001` — `crates/medulla-storage-backend-spec/src/lib.rs::tests::both_variants_round_trip_over_the_wire` and `::refusals_are_typed_and_pure` (existing, L1); `tests/test_object_storage_backend_spec.py::test_backend_spec_roundtrip_and_refusals` (planned, L4)
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002` — `crates/medulla-storage-recovery/tests/object_reads.rs::versioned_reads_and_corruption_refusal` (planned, L2)
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002` — `crates/medulla-store-apply-tests-development-lane/src/restore_round_trip_tests.rs::a_restore_round_trip_carries_every_graph_scoped_table` (L2)
 - `# spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.1` — `tests/test_object_storage_reads.py::test_cold_open_from_root` and `::test_corrupt_segment_refuses_open` (planned, L4)

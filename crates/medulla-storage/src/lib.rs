@@ -14,7 +14,6 @@
 #[cfg(feature = "object-archive")]
 pub mod object;
 
-mod backend_spec;
 mod capability;
 mod kernel;
 mod owner;
@@ -22,10 +21,6 @@ mod physical;
 mod recovery;
 mod scoped;
 
-pub use backend_spec::{
-    BackendSpecRefusal, DurabilityClass, SecretRef, StorageBackendSpec, EXTERNAL_DATABASE_SCHEMES,
-    EXTERNAL_PLACEMENT_FORBIDDEN,
-};
 pub use capability::{OwnerPayloadRetirement, PhysicalWriteCapability, ScopedRead, ScopedSnapshot};
 pub use kernel::{MutationOwnerAuthority, StorageKernel, StoreOpenOptions};
 pub use owner::agent_library_upgrade::OwnerLayoutUpgradeReport;

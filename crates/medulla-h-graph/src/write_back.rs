@@ -95,7 +95,7 @@ fn create_change_set(
         if medulla_persistence_shardops::durable_stores::engine_record_class(class).is_some() {
             return Err(format!(
                 "{}: record class `{class}` is a durable engine store and is never placed in or written back to an outside source",
-                medulla_storage::EXTERNAL_PLACEMENT_FORBIDDEN
+                medulla_storage_backend_spec::EXTERNAL_PLACEMENT_FORBIDDEN
             ));
         }
     }

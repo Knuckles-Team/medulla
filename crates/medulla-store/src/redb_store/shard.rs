@@ -1273,7 +1273,7 @@ pub fn bind_scope<D: OwnerDomain>(
 /// opened by the served open path (MEDULLA-OBJECT-STORAGE-BACKEND-R002.1).
 /// An unknown variant refuses as `STORAGE_BACKEND_UNKNOWN` (MEDULLA-ENGINE-PARITY-R019.1).
 pub fn admit_backend_setting(setting: Option<&str>) -> Result<(), String> {
-    use medulla_storage::StorageBackendSpec;
+    use medulla_storage_backend_spec::StorageBackendSpec;
     let spec = StorageBackendSpec::from_setting(setting)
         .map_err(|e| format!("STORAGE_BACKEND_UNKNOWN: {e:?}"))?;
     spec.admit().map_err(|r| match r.wire_code() {

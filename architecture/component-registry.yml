@@ -1162,6 +1162,7 @@ components:
       - "medulla-transaction-tests"
       - "medulla-storage"
       - "medulla-storage-schema"
+      - "medulla-storage-backend-spec"
     owned_source_roots:
       - "crates/medulla-transaction-occ/src/occ.rs"
       - "crates/medulla-transaction/src/admission.rs"
@@ -1191,6 +1192,7 @@ components:
       - "crates/medulla-storage/src/scoped.rs"
       - "crates/medulla-storage-recovery/src/tables.rs"
       - "crates/medulla-storage-schema/src"
+      - "crates/medulla-storage-backend-spec/src"
     public_contract_roots:
       - "crates/medulla-transaction/src/lib.rs"
       - "crates/medulla-storage/src/lib.rs"
