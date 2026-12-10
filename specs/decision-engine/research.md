@@ -1593,3 +1593,47 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - R-43: R100.101.3 gave a mitigation as its migration n/a reason. Closed by: MEDULLA-DECISION-ENGINE-R100.101.3
 - R-44: D-3 read as current behaviour, though the code rewraps some codes. Closed by: decided D-3
 - R-45: R010.100.4 lists 20 codes, which exceeds 20 words. Closed by: decided D-13
+## Named run plans (R903)
+
+A run request may name a plan, and the plan it selects (instructions and tool names) is a choice. The engine owns choices, so the catalog is tenant data and the selection is a `Decide` family; the harness applies the answer and holds no catalog (`MERISTEM-RUN-R019`).
+
+## Grounding
+
+- Entry point: `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:112` (the `Method::Decide` arm) for `MEDULLA-DECISION-ENGINE-R903`.
+- Caller: `crates/medulla-h-decide/src/decide/stat_decide.rs:60` (`handle_decide`).
+- Existing code: `crates/medulla-decision-types/src/decision/statistical.rs:204` (`StatisticalQuestion::LoadSet`), the family pattern R903 follows.
+- Existing row: `MEDULLA-DECISION-ENGINE-R176.3` (the `LoadSet` family wiring).
+- Cross-repo row: `MERISTEM-RUN-R019` (the harness applies the host's plan and refuses a named plan without a provider).
+
+## Assumptions
+
+- A-1: arbora's run decision provider asks this family for a named plan. Status: open. Arbora's `decide_run` returns the harness default plan today; an arbora row carries the call.
+
+## Gap sweep
+
+- crud: MEDULLA-DECISION-ENGINE-R903 (catalog entries are ordinary tenant nodes, one per revision)
+- consumers: MEDULLA-DECISION-ENGINE-R903 (arbora `decide_run`, consumed by `MERISTEM-RUN-R019`)
+- config: n/a: the row adds no knob
+- docs: n/a: the seam is the generated `Decide` client
+- observability: MEDULLA-DECISION-ENGINE-R902 (a committed decision emits its observer event)
+- security-privacy: MEDULLA-DECISION-ENGINE-R176.3 (the family reads only the caller tenant's nodes)
+- performance: n/a: one read of one plan's revisions
+- deploy: n/a: engine code only
+- non-goals: n/a: running the plan belongs to the harness
+
+## Contradictions
+
+- same-repo: none found for R903.
+- cross-repo-index: none found; `MERISTEM-RUN-R019` is the only consumer.
+- constitution: none found; the choice stays in the engine.
+- ecosystem-boundaries: none found; the engine decides, arbora carries, meristem applies.
+
+## Alternatives
+
+- A plan catalog inside the harness. Rejected: a choice held outside the engine is a second decision path (`MERISTEM-RUN-R019`).
+- A served method outside `Decide`. Rejected: the `Decide` families already carry tenant-scoped choices with evidence.
+
+## Review
+
+- Author: the ecosystem-fixes lane
+- Reviewer: pending
