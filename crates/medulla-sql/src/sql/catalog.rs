@@ -52,8 +52,8 @@ use datafusion::logical_expr::{
 };
 use datafusion::prelude::SessionContext;
 
-use medulla_table_store::tables::PropertyGraphCatalogRecord;
-use medulla_table_store::tables::SqlName;
+use medulla_table_catalog::PropertyGraphCatalogRecord;
+use medulla_table_catalog::SqlName;
 use medulla_tables::index::SecondaryIndexSpec;
 use medulla_tables::schema::{StoredFunction, TableSchema};
 

@@ -5,9 +5,9 @@
 
 use medulla_index_types::managed_index::ManagedIndexStatus;
 
-use medulla_table_store::tables::ann_plan::AnnIndexPlan;
-use medulla_table_store::tables::embedding_binding::ColumnVectorAdvice;
-use medulla_table_store::tables::PropertyGraphCatalogRecord;
+use medulla_table_catalog::ann_plan::AnnIndexPlan;
+use medulla_table_catalog::embedding_binding::ColumnVectorAdvice;
+use medulla_table_catalog::PropertyGraphCatalogRecord;
 use medulla_table_store::tables::TableStore;
 use medulla_tables::index::SecondaryIndexSpec;
 use medulla_tables::schema::{StoredFunction, TableSchema};

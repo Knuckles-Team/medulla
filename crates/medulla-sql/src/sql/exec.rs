@@ -49,7 +49,7 @@ use medulla_sql_udfs::{
     udfs::sha1_udf, udfs::sha256_udf, udfs::time_bucket_udf, udfs::tsrange_udf,
     udfs::vector_cosine_udf, udfs::vector_ip_udf, udfs::vector_l2_udf,
 };
-use medulla_table_store::tables::ann_plan::AnnIndexPlan;
+use medulla_table_catalog::ann_plan::AnnIndexPlan;
 use medulla_table_store::tables::TableStore;
 use medulla_tables::schema::StoredFunction;
 use medulla_tables::schema::TableSchema;
@@ -311,7 +311,7 @@ pub fn exec_graph_table_typed_with_tables(
     view: &GraphView,
     store: &TableStore,
     query: &medulla_sql_lang::sql::pgq::GraphTableQuery,
-    definition: &medulla_table_store::tables::property_graph::PropertyGraphDefinition,
+    definition: &medulla_table_catalog::property_graph::PropertyGraphDefinition,
     verified_tenant_scope: &str,
 ) -> Result<TypedQueryResult, String> {
     exec_graph_table_typed_with_tables_cancellable(
@@ -330,7 +330,7 @@ pub fn exec_graph_table_typed_with_tables_cancellable(
     view: &GraphView,
     store: &TableStore,
     query: &medulla_sql_lang::sql::pgq::GraphTableQuery,
-    definition: &medulla_table_store::tables::property_graph::PropertyGraphDefinition,
+    definition: &medulla_table_catalog::property_graph::PropertyGraphDefinition,
     verified_tenant_scope: &str,
     cancel: &CancellationToken,
 ) -> Result<TypedQueryResult, String> {
@@ -1714,8 +1714,8 @@ fn cell_to_json(col: &dyn Array, row: usize) -> Result<serde_json::Value, String
 #[cfg(test)]
 mod sql_context_cache_unit_tests {
     use super::*;
-    use medulla_table_store::tables::ann_plan::AnnMethod;
-    use medulla_table_store::tables::ann_plan::VectorMetric;
+    use medulla_table_catalog::ann_plan::AnnMethod;
+    use medulla_table_catalog::ann_plan::VectorMetric;
 
     fn idx() -> AnnIndexPlan {
         AnnIndexPlan {
@@ -1795,8 +1795,8 @@ mod medulla_embed_ann_pushdown_tests {
     use crate::sql::embed_udf::{medulla_embed_udf_with, EmbedFn};
     use arrow::array::{Float32Builder, Int64Array, ListBuilder, RecordBatch, StringArray};
     use arrow::datatypes::{DataType, Field, Schema};
-    use medulla_table_store::tables::ann_plan::AnnMethod;
-    use medulla_table_store::tables::ann_plan::VectorMetric;
+    use medulla_table_catalog::ann_plan::AnnMethod;
+    use medulla_table_catalog::ann_plan::VectorMetric;
 
     /// A deterministic, dependency-free stand-in for a real model, mirroring the one in
     /// `embed_udf`'s tests (and `medulla_plan::HashEmbedder`, which this crate cannot name —

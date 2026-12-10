@@ -29,7 +29,8 @@
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_sqlite_format::{ColumnDef as SqliteColumnDef, Reader, Value as SqliteValue, Writer};
-use medulla_table_store::{tables::TableStore, tables::TableTxn, tables::TxnOp};
+use medulla_table_catalog::{TableTxn, TxnOp};
+use medulla_table_store::tables::TableStore;
 use medulla_tables::{schema::Cell, schema::Column, schema::ColumnType, schema::TableSchema};
 use serde_json::Value as JsonValue;
 use std::path::{Path, PathBuf};

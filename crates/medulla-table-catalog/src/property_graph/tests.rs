@@ -1,5 +1,5 @@
 use super::*;
-use crate::tables::property_graph::{
+use crate::property_graph::{
     EdgeEndpoint, EdgeTableDefinition, ElementKeyResolution, EndpointResolution, LabelDefinition,
     PropertyDefinition, PropertySet, VertexTableDefinition,
 };

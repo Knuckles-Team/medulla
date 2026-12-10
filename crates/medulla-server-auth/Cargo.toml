@@ -48,6 +48,7 @@ medulla-cypher = { path = "../medulla-cypher" }
 medulla-edge-index = { path = "../medulla-edge-index" }
 medulla-sql = { path = "../medulla-sql" }
 medulla-table-store = { path = "../medulla-table-store" }
+medulla-table-catalog = { path = "../medulla-table-catalog" }
 medulla-tables = { path = "../medulla-tables" }
 
 medulla-epistemic = { path = "../medulla-epistemic", optional = true }

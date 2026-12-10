@@ -23,31 +23,50 @@ pub type Row = Map<String, Value>;
 /// A scalar expression over one row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RowExpr {
+    /// The value of a named column.
     Column(String),
+    /// A constant value.
     Literal(Value),
     /// Reads the operand as an exact decimal (an integer or a canonical decimal string).
     Decimal(Box<RowExpr>),
+    /// Sum of two operands.
     Add(Box<RowExpr>, Box<RowExpr>),
+    /// Difference of two operands.
     Sub(Box<RowExpr>, Box<RowExpr>),
+    /// Product of two operands.
     Mul(Box<RowExpr>, Box<RowExpr>),
+    /// Equality of two operands.
     Eq(Box<RowExpr>, Box<RowExpr>),
+    /// Inequality of two operands.
     Ne(Box<RowExpr>, Box<RowExpr>),
+    /// Less-than comparison of two operands.
     Lt(Box<RowExpr>, Box<RowExpr>),
+    /// Less-than-or-equal comparison of two operands.
     Le(Box<RowExpr>, Box<RowExpr>),
+    /// Greater-than comparison of two operands.
     Gt(Box<RowExpr>, Box<RowExpr>),
+    /// Greater-than-or-equal comparison of two operands.
     Ge(Box<RowExpr>, Box<RowExpr>),
+    /// Logical conjunction of two operands.
     And(Box<RowExpr>, Box<RowExpr>),
+    /// Logical disjunction of two operands.
     Or(Box<RowExpr>, Box<RowExpr>),
+    /// Logical negation.
     Not(Box<RowExpr>),
+    /// True when the operand is NULL.
     IsNull(Box<RowExpr>),
+    /// True when the operand is not NULL.
     IsNotNull(Box<RowExpr>),
 }
 
 /// An exact aggregate of a grouped view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ExactAgg {
+    /// The number of rows in the group.
     Count,
+    /// The exact sum of the argument.
     Sum(RowExpr),
+    /// The exact average of the argument.
     Avg(RowExpr),
     /// The smallest non-NULL value (R012.1). It needs no subtraction, so it accepts every
     /// ordered column type, floats included.
@@ -59,9 +78,13 @@ pub enum ExactAgg {
 /// What the view stores per source row or per group.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ViewOutput {
+    /// One stored row per source row, with the named output expressions.
     Rows(Vec<(String, RowExpr)>),
+    /// One stored row per group.
     Groups {
+        /// The named grouping-key expressions.
         keys: Vec<(String, RowExpr)>,
+        /// The named aggregates.
         aggs: Vec<(String, ExactAgg)>,
     },
     /// One stored row per distinct output tuple, with `__mv_count` the number of source rows
@@ -84,12 +107,16 @@ pub struct EquiJoin {
 /// The incremental program of one materialized view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IncrementalViewProgram {
+    /// The view the program maintains.
     pub view: String,
+    /// The source table the program reads.
     pub table: String,
     /// The join with a second table, when the view has one.
     #[serde(default)]
     pub join: Option<EquiJoin>,
+    /// The row filter, if the view has a `WHERE` clause.
     pub filter: Option<RowExpr>,
+    /// What the view stores.
     pub output: ViewOutput,
 }
 
@@ -345,8 +372,11 @@ pub fn is_hidden_column(column: &str) -> bool {
 /// only; the hidden `__mv_*` columns are not part of the visible view.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ViewRowChanges {
+    /// The view that changed.
     pub view: String,
+    /// The visible rows removed from the view.
     pub deleted: Vec<Row>,
+    /// The visible rows added to the view.
     pub inserted: Vec<Row>,
 }
 
@@ -504,7 +534,9 @@ impl ExactSum {
 /// The accumulated state of one group of a grouped view (R009.4).
 #[derive(Debug, Clone, PartialEq)]
 pub struct GroupState {
+    /// The values of the grouping keys.
     pub keys: Vec<Value>,
+    /// The number of source rows in the group.
     pub count: i64,
     /// One entry per aggregate: the exact sum and the number of non-NULL arguments.
     pub sums: Vec<(ExactSum, i64)>,

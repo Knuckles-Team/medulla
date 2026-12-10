@@ -155,37 +155,53 @@ pub(super) fn resolve_labels(
     Ok((resolved, used))
 }
 
+/// One vertex table of a property graph.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VertexTableDefinition {
+    /// The base relation.
     pub relation: SqlName,
+    /// The element alias.
     pub alias: SqlIdentifier,
     /// Empty means “resolve the base table primary key at admission”.
     pub key_columns: Vec<SqlIdentifier>,
+    /// How the key columns were obtained.
     pub key_resolution: ElementKeyResolution,
+    /// The labels of the element.
     pub labels: Vec<LabelDefinition>,
 }
 
+/// One end of an edge table.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EdgeEndpoint {
     /// Empty means “resolve an applicable foreign key at admission”.
     pub edge_key_columns: Vec<SqlIdentifier>,
+    /// The alias of the vertex table the end references.
     pub vertex_alias: SqlIdentifier,
     /// Empty means the referenced vertex key.
     pub vertex_key_columns: Vec<SqlIdentifier>,
+    /// How the join columns were obtained.
     pub resolution: EndpointResolution,
 }
 
+/// One edge table of a property graph.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EdgeTableDefinition {
+    /// The base relation.
     pub relation: SqlName,
+    /// The element alias.
     pub alias: SqlIdentifier,
+    /// The key columns.
     pub key_columns: Vec<SqlIdentifier>,
+    /// How the key columns were obtained.
     pub key_resolution: ElementKeyResolution,
+    /// The source end.
     pub source: EdgeEndpoint,
+    /// The destination end.
     pub destination: EdgeEndpoint,
+    /// The labels of the element.
     pub labels: Vec<LabelDefinition>,
 }
 
@@ -194,7 +210,9 @@ pub struct EdgeTableDefinition {
 /// catalog columns before this definition may lower.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ElementKeyResolution {
+    /// The statement listed the key columns.
     Explicit,
+    /// Use the primary key of the base table.
     PrimaryKey,
 }
 
@@ -204,8 +222,11 @@ pub enum ElementKeyResolution {
 /// the admitted vertex key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EndpointResolution {
+    /// The statement listed both column lists.
     Explicit,
+    /// The statement listed the edge columns; the vertex key supplies the rest.
     ExplicitEdgeCatalogVertexKey,
+    /// Select an applicable foreign key.
     ForeignKey,
 }
 
@@ -294,63 +315,103 @@ fn validate_endpoint_reference(
     Ok(())
 }
 
+/// One change to an element inside `ALTER PROPERTY GRAPH … ALTER`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AlterElementAction {
+    /// Add a label.
     AddLabel(LabelDefinition),
+    /// Drop a label.
     DropLabel {
+        /// The label to drop.
         label: SqlIdentifier,
+        /// What happens to dependents.
         behavior: DropBehavior,
     },
+    /// Add properties to a label.
     AddProperties {
+        /// The label to extend.
         label: SqlIdentifier,
+        /// The properties to add.
         properties: Vec<PropertyDefinition>,
     },
+    /// Drop properties from a label.
     DropProperties {
+        /// The label to change.
         label: SqlIdentifier,
+        /// The properties to drop.
         properties: Vec<SqlIdentifier>,
+        /// What happens to dependents.
         behavior: DropBehavior,
     },
 }
 
+/// The action of an `ALTER PROPERTY GRAPH` statement.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AlterPropertyGraphAction {
+    /// Add element tables.
     Add {
+        /// The vertex tables to add.
         vertex_tables: Vec<VertexTableDefinition>,
+        /// The edge tables to add.
         edge_tables: Vec<EdgeTableDefinition>,
     },
+    /// Drop element tables.
     DropTables {
+        /// Whether the tables are vertex or edge tables.
         kind: ElementKind,
+        /// The aliases to drop.
         aliases: Vec<SqlIdentifier>,
+        /// What happens to dependents.
         behavior: DropBehavior,
     },
+    /// Change one element.
     AlterElement {
+        /// Whether the element is a vertex or edge table.
         kind: ElementKind,
+        /// The element alias.
         alias: SqlIdentifier,
+        /// The changes to apply.
         actions: Vec<AlterElementAction>,
     },
+    /// Change the owner.
     OwnerTo(GraphOwner),
+    /// Rename the graph.
     RenameTo(SqlIdentifier),
+    /// Move the graph to another schema.
     SetSchema(SqlIdentifier),
 }
 
+/// A parsed property-graph DDL statement.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PropertyGraphStatement {
+    /// `CREATE PROPERTY GRAPH`.
     Create(PropertyGraphDefinition),
+    /// `ALTER PROPERTY GRAPH`.
     Alter {
+        /// The tenant scope the statement was parsed under.
         tenant_scope: String,
+        /// The graph name.
         name: SqlName,
+        /// Whether `IF EXISTS` was given.
         if_exists: bool,
+        /// The alteration.
         action: AlterPropertyGraphAction,
     },
+    /// `DROP PROPERTY GRAPH`.
     Drop {
+        /// The tenant scope the statement was parsed under.
         tenant_scope: String,
+        /// The graphs to drop.
         names: Vec<SqlName>,
+        /// Whether `IF EXISTS` was given.
         if_exists: bool,
+        /// What happens to dependents.
         behavior: DropBehavior,
     },
 }
 
 impl PropertyGraphStatement {
+    /// Check the statement against the definition bounds.
     pub fn validate(&self) -> Result<(), String> {
         match self {
             Self::Create(definition) => definition.validate(),
@@ -378,6 +439,7 @@ impl PropertyGraphStatement {
         }
     }
 
+    /// The digest of the validated statement.
     pub fn digest(&self) -> Result<String, String> {
         self.validate()?;
         let payload = serde_json::to_vec(self)

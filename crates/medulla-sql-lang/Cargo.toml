@@ -24,11 +24,12 @@ datafusion = { version = "54", default-features = false, optional = true, featur
 ] }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-table-store = { path = "../medulla-table-store" }
+medulla-table-catalog = { path = "../medulla-table-catalog" }
 medulla-tables = { path = "../medulla-tables" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
-sql = ["dep:datafusion", "medulla-tables/sql", "medulla-table-store/sql"]
+sql = ["dep:datafusion", "medulla-tables/sql", "medulla-table-store/sql", "medulla-table-catalog/sql"]
 
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }

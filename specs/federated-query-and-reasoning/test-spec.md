@@ -792,9 +792,9 @@ Each test below is planned: its path is the post-split location and its name is 
 | `MEDULLA-FEDERATED-QUERY-R039.2.7` | `tests/retrieval/test_chunk_encoding_served.py::test_receipt_accounts_every_chunk` | L4 |
 | `MEDULLA-FEDERATED-QUERY-R039.2.8` | `tests/retrieval/test_chunk_encoding_served.py::test_chunked_document_one_vector` | L4 |
 | `MEDULLA-FEDERATED-QUERY-R077.6` | `tests/retrieval/test_column_advice_served.py::test_workload_changes_advice` | L4 |
-| `MEDULLA-FEDERATED-QUERY-R077.6.1` | `crates/medulla-table-store/src/tables/embedding_binding.rs::tests::advice_round_trip` | L1 |
+| `MEDULLA-FEDERATED-QUERY-R077.6.1` | `crates/medulla-table-catalog/src/embedding_binding.rs::tests::advice_round_trip` | L1 |
 | `MEDULLA-FEDERATED-QUERY-R077.6.1` | `tests/retrieval/test_column_advice_served.py::test_workload_changes_advice` | L4 |
-| `MEDULLA-FEDERATED-QUERY-R077.6.2` | `crates/medulla-table-store/src/tables/column_advice.rs::tests::traffic_changes_rank_not_statistics` (planned) | L2 |
+| `MEDULLA-FEDERATED-QUERY-R077.6.2` | `crates/medulla-table-catalog/src/column_advice.rs::tests::traffic_changes_rank_not_statistics` (planned) | L2 |
 | `MEDULLA-FEDERATED-QUERY-R077.6.2` | `tests/retrieval/test_column_advice_served.py::test_workload_changes_advice` (planned) | L4 |
 | `MEDULLA-FEDERATED-QUERY-R077.6.3` | `tests/retrieval/test_column_advice_served.py::test_advice_relation_reads_production_observations` | L4 |
 | `MEDULLA-FEDERATED-QUERY-R077.6.4` | `tests/retrieval/test_column_advice_served.py::test_unembeddable_types_refuse_without_side_effects` | L4 |

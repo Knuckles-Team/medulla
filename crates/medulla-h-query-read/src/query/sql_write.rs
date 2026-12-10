@@ -168,8 +168,8 @@ pub async fn exec_sql_write_insert_select(
         Ok(Err(error)) => return Response::err(req_id, error),
         Err(response) => return response,
     };
-    let mut txn = medulla_table_store::tables::TableTxn::new();
-    txn.push(medulla_table_store::tables::TxnOp::Insert {
+    let mut txn = medulla_table_catalog::TableTxn::new();
+    txn.push(medulla_table_catalog::TxnOp::Insert {
         table,
         col_order: columns,
         rows,
@@ -370,8 +370,8 @@ pub async fn exec_sql_write_create_table(
         Ok(columns) => columns,
         Err(error) => return Response::err(req_id, error),
     };
-    let mut txn = medulla_table_store::tables::TableTxn::new();
-    txn.push(medulla_table_store::tables::TxnOp::CreateTable {
+    let mut txn = medulla_table_catalog::TableTxn::new();
+    txn.push(medulla_table_catalog::TxnOp::CreateTable {
         schema: medulla_tables::schema::TableSchema::new(plan.name, columns)
             .with_constraints(plan.constraints),
         if_not_exists: plan.if_not_exists,
@@ -393,7 +393,7 @@ pub async fn exec_sql_write_alter_table(
         Ok(op) => op,
         Err(error) => return Response::err(req_id, error),
     };
-    let mut txn = medulla_table_store::tables::TableTxn::new();
+    let mut txn = medulla_table_catalog::TableTxn::new();
     txn.push(op);
     commit_sql_catalog_txn(req_id, scope, sql_method, store, txn, "ALTER TABLE").await
 }

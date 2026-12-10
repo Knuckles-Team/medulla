@@ -46,9 +46,7 @@ use datafusion::sql::sqlparser::ast::{
 };
 // The Postgres-family extension plan shapes classify routes to.
 use super::pgfamily::ContinuousAggPlan;
-use medulla_table_store::{
-    tables::ann_plan::AnnIndexPlan, tables::ann_plan::HypertablePlan, tables::IndexPlan,
-};
+use medulla_table_catalog::{ann_plan::AnnIndexPlan, ann_plan::HypertablePlan, IndexPlan};
 // CONCEPT:MEDULLA-KG.compute.json-deep-indexing — the wire predicate the JSON operators lower onto. Surfaced by
 // `medulla-types/query`, which the `sql` feature (this module's gate) always enables.
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
@@ -57,9 +55,8 @@ use medulla_query_types::wire::{JsonPathOp, Pred};
 use serde_json::{Map, Value};
 
 use super::pgq::GraphTableQuery;
-use medulla_table_store::{
-    tables::property_graph::PropertyGraphPrivilegeStatement,
-    tables::property_graph::PropertyGraphStatement, tables::property_graph::SqlName,
+use medulla_table_catalog::property_graph::{
+    PropertyGraphPrivilegeStatement, PropertyGraphStatement, SqlName,
 };
 use medulla_tables::schema::CheckExpr;
 use medulla_tables::schema::CmpOp;

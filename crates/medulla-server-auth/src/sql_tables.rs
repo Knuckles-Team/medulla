@@ -232,9 +232,9 @@ fn open_or_get(path: &Path, tenant_scope: &str) -> Result<TableStore, String> {
 /// read (MEDULLA-FEDERATED-QUERY-R077.6.3).
 fn column_advice_settings(
     knobs: &medulla_server_api_knob_config::knob_config::KnobConfig,
-) -> medulla_table_store::tables::AdviceSettings {
-    medulla_table_store::tables::AdviceSettings {
-        policy: medulla_table_store::tables::AdvicePolicy {
+) -> medulla_table_catalog::AdviceSettings {
+    medulla_table_catalog::AdviceSettings {
+        policy: medulla_table_catalog::AdvicePolicy {
             min_samples: knobs.sql_advice_min_samples,
             w_demand: knobs.sql_advice_w_demand,
             w_length: knobs.sql_advice_w_length,

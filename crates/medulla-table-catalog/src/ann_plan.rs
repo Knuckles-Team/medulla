@@ -20,7 +20,9 @@ pub enum VectorMetric {
 /// HNSW backend; the spelling is recorded for catalog fidelity + `EXPLAIN`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AnnMethod {
+    /// Hierarchical navigable small-world graph index (`USING hnsw`).
     Hnsw,
+    /// Inverted-file flat index (`USING ivfflat`).
     IvfFlat,
 }
 
@@ -28,11 +30,17 @@ pub enum AnnMethod {
 /// (col opclass)` (CONCEPT:MEDULLA-KG.query.real-ann-top-k) — an ANN index registration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnnIndexPlan {
+    /// The index name, or `None` when the engine names it.
     pub name: Option<String>,
+    /// The indexed table.
     pub table: String,
+    /// The indexed vector column.
     pub column: String,
+    /// The index method the statement spelled.
     pub method: AnnMethod,
+    /// The distance metric of the operator class.
     pub metric: VectorMetric,
+    /// Whether `IF NOT EXISTS` was given.
     pub if_not_exists: bool,
 }
 
@@ -40,7 +48,9 @@ pub struct AnnIndexPlan {
 /// time-partitioning declaration persisted in the native SQL catalog.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HypertablePlan {
+    /// The hypertable.
     pub table: String,
+    /// The column the table is partitioned on by time.
     pub time_column: String,
 }
 

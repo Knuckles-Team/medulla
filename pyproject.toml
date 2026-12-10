@@ -453,6 +453,7 @@ units = [
   "medulla-store-apply",
   "medulla-table-store",
   "medulla-table-scope",
+  "medulla-table-catalog",
   "medulla-tensor",
   "medulla-tsdb",
   "medulla-uql",

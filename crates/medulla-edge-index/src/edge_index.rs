@@ -62,7 +62,7 @@ use medulla_index_types::managed_index::ManagedIndexTarget;
 use serde::{Deserialize, Serialize};
 
 use generation::EdgeGeneration;
-use medulla_table_store::tables::ann_plan::VectorMetric;
+use medulla_table_catalog::ann_plan::VectorMetric;
 use registered::RegisteredEdgeIndex;
 
 /// The stable identity of one edge.

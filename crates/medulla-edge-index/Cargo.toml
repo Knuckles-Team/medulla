@@ -21,6 +21,7 @@ rmp-serde = "1.3"
 sha2 = { version = "0.10" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-table-store = { path = "../medulla-table-store", features = ["sql"] }
+medulla-table-catalog = { path = "../medulla-table-catalog", features = ["sql"] }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

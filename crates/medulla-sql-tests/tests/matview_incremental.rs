@@ -7,12 +7,11 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_sql::sql::exec_sql_typed_with_tables;
 use medulla_sql_lang::sql::matview_compile::compile_incremental_sql;
 use medulla_sql_lang::sql::typed_result::matview_result_schema;
-use medulla_table_store::tables::matview_incremental::{
+use medulla_table_catalog::matview_incremental::{
     EquiJoin, IncrementalViewProgram, RowExpr, ViewOutput,
 };
-use medulla_table_store::tables::{
-    create_incremental_matview_txn, MatViewSpec, TableStore, TableTxn, TxnOp,
-};
+use medulla_table_catalog::{MatViewSpec, TableTxn, TxnOp};
+use medulla_table_store::tables::{create_incremental_matview_txn, TableStore};
 use medulla_tables::schema::{Column, ColumnType, TableSchema};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU64, Ordering};

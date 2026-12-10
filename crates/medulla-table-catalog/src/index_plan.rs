@@ -10,8 +10,11 @@ use serde::{Deserialize, Serialize};
 /// applied to it (`lower(email)`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IndexColumnPlan {
+    /// The indexed column.
     pub column: String,
+    /// The expression applied to the column, if any.
     pub expr: Option<IndexExpr>,
+    /// Whether the key sorts descending.
     pub descending: bool,
 }
 
@@ -19,11 +22,17 @@ pub struct IndexColumnPlan {
 /// predicate]`. `name` is `None` when the statement leaves it to the engine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IndexPlan {
+    /// The index name, or `None` when the engine names it.
     pub name: Option<String>,
+    /// The indexed table.
     pub table: String,
+    /// The key columns in order.
     pub columns: Vec<IndexColumnPlan>,
+    /// The partial-index predicate, if any.
     pub predicate: Option<CheckExpr>,
+    /// Whether the index enforces uniqueness.
     pub unique: bool,
+    /// Whether `IF NOT EXISTS` was given.
     pub if_not_exists: bool,
 }
 

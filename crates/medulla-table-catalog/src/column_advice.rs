@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use medulla_tables::schema::{ColumnType, TableSchema};
 use sha2::{Digest, Sha256};
 
-use crate::tables::embedding_binding::{
+use crate::embedding_binding::{
     is_embeddable, AdviceEligibility, AdviceReceipt, ColumnVectorAdvice,
 };
 
@@ -53,32 +53,49 @@ impl std::error::Error for ColumnAdviceError {}
 /// One column's observations.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdviceColumn {
+    /// The table that holds the column.
     pub table: String,
+    /// The column name.
     pub column: String,
+    /// The declared column type.
     pub ty: ColumnType,
+    /// The schema revision the counters were observed under.
     pub observed_schema_revision: u64,
+    /// How many text searches used the column.
     pub text_search_uses: u64,
+    /// The mean stored text length.
     pub avg_length: f64,
+    /// Distinct values over sampled rows.
     pub distinct_ratio: f64,
 }
 
 /// Everything `rank_columns` reads.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdviceInput {
+    /// The schema revision the input was read at.
     pub schema_revision: u64,
+    /// The start of the observation window, in epoch milliseconds.
     pub window_start: i64,
+    /// The end of the observation window, in epoch milliseconds.
     pub window_end: i64,
+    /// The observed columns.
     pub columns: Vec<AdviceColumn>,
 }
 
 /// Resolved knob values; the table-store crate cannot read the registry.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdvicePolicy {
+    /// The fewest observations a column needs to be eligible.
     pub min_samples: u64,
+    /// The weight of search demand in the score.
     pub w_demand: f64,
+    /// The weight of text length in the score.
     pub w_length: f64,
+    /// The weight of distinctness in the score.
     pub w_distinct: f64,
+    /// The length at which the length term saturates.
     pub length_norm: f64,
+    /// The most advice rows returned.
     pub max_rows: usize,
 }
 
@@ -200,6 +217,7 @@ pub fn admit_pinned(column: &AdviceColumn, schema_revision: u64) -> Result<(), C
 /// stores that are never served (MEDULLA-FEDERATED-QUERY-R077.6.3).
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdviceSettings {
+    /// The scoring policy.
     pub policy: AdvicePolicy,
     /// `sql_advice.window_hours`, in milliseconds.
     pub window_ms: i64,
@@ -230,11 +248,17 @@ impl Default for AdviceSettings {
 /// One `(table, column)` entry of the usage counters.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsageObservation {
+    /// The table that holds the column.
     pub table: String,
+    /// The column name.
     pub column: String,
+    /// The schema revision the counters were observed under.
     pub observed_schema_revision: u64,
+    /// How many text searches used the column.
     pub text_search_uses: u64,
+    /// When the column was first observed, in epoch milliseconds.
     pub first_seen_ms: i64,
+    /// When the column was last observed, in epoch milliseconds.
     pub last_seen_ms: i64,
 }
 

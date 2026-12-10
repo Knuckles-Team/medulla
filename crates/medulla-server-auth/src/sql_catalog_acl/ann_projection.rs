@@ -252,9 +252,9 @@ mod tests {
     use super::*;
     use crate::sql_tables::test_persist_dir;
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-    use medulla_table_store::tables::ann_plan::AnnIndexPlan;
-    use medulla_table_store::tables::ann_plan::AnnMethod;
-    use medulla_table_store::tables::ann_plan::VectorMetric;
+    use medulla_table_catalog::ann_plan::AnnIndexPlan;
+    use medulla_table_catalog::ann_plan::AnnMethod;
+    use medulla_table_catalog::ann_plan::VectorMetric;
     use medulla_table_store::tables::AnnRefreshPolicy;
     use medulla_table_store::tables::AnnServingPath;
     use medulla_tables::schema::Column;

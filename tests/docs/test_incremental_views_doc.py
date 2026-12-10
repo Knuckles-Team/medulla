@@ -18,7 +18,7 @@ JOIN = (
     / "store"
     / "matview_maintain.rs"
 )
-MATVIEW = ROOT / "crates" / "medulla-table-store" / "src" / "tables" / "matview.rs"
+MATVIEW = ROOT / "crates" / "medulla-table-catalog" / "src" / "matview.rs"
 MKDOCS = ROOT / "mkdocs.yml"
 
 

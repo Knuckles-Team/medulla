@@ -10,10 +10,11 @@
 use medulla_federation::sql_analysis::referenced_tables;
 use medulla_sql_lang::sql::classify::CreateMatViewPlan;
 use medulla_sql_lang::sql::typed_result::matview_result_schema;
-use medulla_table_store::tables::{
-    create_incremental_matview_txn, create_matview_txn, drop_matview_txn, join_key_indexed,
-    refresh_matview_txn, MatViewSpec, TableStore, TableTxn, TxnOp, MATVIEW_EXISTS, MATVIEW_UNKNOWN,
+use medulla_table_catalog::{
+    create_matview_txn, drop_matview_txn, refresh_matview_txn, MatViewSpec, TableTxn, TxnOp,
+    MATVIEW_EXISTS, MATVIEW_UNKNOWN,
 };
+use medulla_table_store::tables::{create_incremental_matview_txn, join_key_indexed, TableStore};
 
 use super::{user_err, WireOutcome, WireProtocol, WireResult, WireSession};
 

@@ -62,17 +62,17 @@ Each row names its proving test. A shipped row is bound by a `// spec: <ID>` lin
 | `MEDULLA-INCREMENTAL-VIEWS-R008.3` | Wiring: the check task | `crates/medulla-h-txn/src/matview_shadow.rs::tests::tick_runs_due_checks_with_deadline` (existing) |
 | `MEDULLA-INCREMENTAL-VIEWS-R008.4` | Served proof of shadow verification | `crates/medulla-server-served-tests/src/split_tests/incremental_views.rs::corrupted_state_is_caught_and_demoted` |
 | `MEDULLA-INCREMENTAL-VIEWS-R009` | SQL views over one table are maintained in the commit (rollup) | `tests/pgwire_roundtrip.rs::matview_incremental_read_after_commit` (planned) |
-| `MEDULLA-INCREMENTAL-VIEWS-R009.1` | Model: the incremental view program | `crates/medulla-table-store/src/tables/matview_incremental.rs::tests::row_expr_three_valued_logic` (planned) |
+| `MEDULLA-INCREMENTAL-VIEWS-R009.1` | Model: the incremental view program | `crates/medulla-table-catalog/src/matview_incremental.rs::tests::row_expr_three_valued_logic` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R009.2` | Refusal: name the first unsupported construct | `crates/medulla-sql-lang/src/sql/matview_compile.rs::tests::unsupported_constructs_name_the_first` (planned) |
-| `MEDULLA-INCREMENTAL-VIEWS-R009.3` | Behavior: linear maintenance in the commit | `crates/medulla-table-store/src/tables/matview_incremental.rs::tests::rows_view_tracks_insert_update_delete` (planned) |
-| `MEDULLA-INCREMENTAL-VIEWS-R009.4` | Behavior: grouped exact aggregates | `crates/medulla-table-store/src/tables/matview_incremental.rs::tests::groups_count_sum_avg_and_empty_group_leaves` (planned) |
+| `MEDULLA-INCREMENTAL-VIEWS-R009.3` | Behavior: linear maintenance in the commit | `crates/medulla-table-catalog/src/matview_incremental.rs::tests::rows_view_tracks_insert_update_delete` (planned) |
+| `MEDULLA-INCREMENTAL-VIEWS-R009.4` | Behavior: grouped exact aggregates | `crates/medulla-table-catalog/src/matview_incremental.rs::tests::groups_count_sum_avg_and_empty_group_leaves` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R009.5` | Wiring: create, skip the stale flag, publish status | `tests/pgwire_roundtrip.rs::matview_incremental_read_after_commit` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R009.6` | SQL differential oracle | `crates/medulla-sql-tests/tests/matview_oracle.rs::supported_shapes_agree_after_every_commit` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R009.7` | Served hot-path proof for SQL views | `tests/pgwire_roundtrip.rs::matview_incremental_read_after_commit` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R009.8` | Nightly budget for SQL views | `crates/medulla-sql-tests/benches/matview_incremental.rs::groups` |
 | `MEDULLA-INCREMENTAL-VIEWS-R010` | View changes ride the one change feed (rollup) | `crates/medulla-server-served-tests/src/split_tests/incremental_views.rs::view_delta_feed_matches_result_difference` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R010.1` | Plan views publish their output delta | `crates/medulla-server-cdc/src/cdc.rs::tests::view_output_rows_reach_their_feed` (planned) |
-| `MEDULLA-INCREMENTAL-VIEWS-R010.2` | SQL views publish their output delta | `crates/medulla-table-store/src/tables/matview_incremental.rs::tests::maintain_views_reports_view_row_changes` (planned) |
+| `MEDULLA-INCREMENTAL-VIEWS-R010.2` | SQL views publish their output delta | `crates/medulla-table-catalog/src/matview_incremental.rs::tests::maintain_views_reports_view_row_changes` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R010.3` | Resume, expiry and snapshot | `crates/medulla-server-served-tests/src/split_tests/incremental_views.rs::view_feed_gap_then_snapshot_resume` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R010.4` | Served proof and arbora seam | `crates/medulla-server-served-tests/src/split_tests/incremental_views.rs::view_delta_feed_matches_result_difference` (existing) |
 | `MEDULLA-INCREMENTAL-VIEWS-R011` | Ontology closure updates from fact deltas (rollup) | `crates/medulla-server-cdc/src/reasoning_cascade.rs::tests::retraction_updates_closure_without_full_rebuild` (planned) |
@@ -84,14 +84,14 @@ Each row names its proving test. A shipped row is bound by a `// spec: <ID>` lin
 | `MEDULLA-INCREMENTAL-VIEWS-R011.6` | Wiring: the cascade retracts instead of rebuilding | `crates/medulla-server-cdc/src/reasoning_cascade.rs::tests::retraction_updates_closure_without_full_rebuild` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R011.7` | Hot-path proof for retraction | `crates/medulla-server-served-tests/src/split_tests/incremental_views.rs::ontology_retraction_updates_closure_incrementally` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R012` | SQL views gain DISTINCT, min and max (rollup) | `tests/pgwire_roundtrip.rs::matview_min_max_distinct_after_commit` (planned) |
-| `MEDULLA-INCREMENTAL-VIEWS-R012.1` | Model: extreme aggregates and distinct | `crates/medulla-table-store/src/tables/matview_incremental.rs::tests::distinct_and_extremes_serialize` (planned) |
-| `MEDULLA-INCREMENTAL-VIEWS-R012.2` | Behavior: insert updates, extreme retraction recomputes the group | `crates/medulla-table-store/src/tables/matview_incremental.rs::tests::retracting_the_minimum_recomputes_only_that_group` (planned) |
+| `MEDULLA-INCREMENTAL-VIEWS-R012.1` | Model: extreme aggregates and distinct | `crates/medulla-table-catalog/src/matview_incremental.rs::tests::distinct_and_extremes_serialize` (planned) |
+| `MEDULLA-INCREMENTAL-VIEWS-R012.2` | Behavior: insert updates, extreme retraction recomputes the group | `crates/medulla-table-catalog/src/matview_incremental.rs::tests::retracting_the_minimum_recomputes_only_that_group` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R012.3` | Wiring: the compiler accepts them | `crates/medulla-sql-lang/src/sql/matview_compile.rs::tests::distinct_min_max_compile` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R012.4` | Oracle cases | `crates/medulla-sql-tests/tests/matview_oracle.rs::extremes_and_distinct_agree_after_every_commit` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R012.5` | Served proof | `tests/pgwire_roundtrip.rs::matview_min_max_distinct_after_commit` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R013` | SQL views over a two-table inner equi-join (rollup) | `tests/pgwire_roundtrip.rs::matview_join_after_commit` (planned) |
-| `MEDULLA-INCREMENTAL-VIEWS-R013.1` | Model: join program | `crates/medulla-table-store/src/tables/matview_incremental.rs::tests::join_program_round_trips` (planned) |
-| `MEDULLA-INCREMENTAL-VIEWS-R013.2` | Behavior: the join delta from post-commit tables | `crates/medulla-table-store/src/tables/matview_incremental.rs::tests::join_delta_equals_rejoin_for_both_sides` (planned) |
+| `MEDULLA-INCREMENTAL-VIEWS-R013.1` | Model: join program | `crates/medulla-table-catalog/src/matview_incremental.rs::tests::join_program_round_trips` (planned) |
+| `MEDULLA-INCREMENTAL-VIEWS-R013.2` | Behavior: the join delta from post-commit tables | `crates/medulla-table-catalog/src/matview_incremental.rs::tests::join_delta_equals_rejoin_for_both_sides` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R013.3` | Wiring and refusal: the compiler accepts one indexed equi-join | `crates/medulla-sql-lang/src/sql/matview_compile.rs::tests::join_compiles_only_when_both_keys_are_indexed` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R013.4` | Oracle case | `crates/medulla-sql-tests/tests/matview_oracle.rs::join_agrees_after_every_commit` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R013.5` | Served proof | `tests/pgwire_roundtrip.rs::matview_join_after_commit` (planned) |

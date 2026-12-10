@@ -195,9 +195,9 @@ fn drop_index_is_a_typed_sql_statement_over_the_same_fenced_drop() {
         store.ann_index_table("docs_emb").unwrap().as_deref(),
         Some("docs")
     );
-    let mut txn = medulla_table_store::tables::TableTxn::new();
-    txn.push(medulla_table_store::tables::TxnOp::IndexCatalog(
-        medulla_table_store::tables::IndexCatalogTxnOp::DropIndex {
+    let mut txn = medulla_table_catalog::TableTxn::new();
+    txn.push(medulla_table_catalog::TxnOp::IndexCatalog(
+        medulla_table_catalog::IndexCatalogTxnOp::DropIndex {
             table: "docs".to_string(),
             name: "docs_emb".to_string(),
         },

@@ -57,13 +57,13 @@ pub async fn exec_sql_property_graph_privilege(
         }
         Err(error) => return Response::err(req_id, sql_refusal(error)),
     };
-    let (op, tag) = medulla_table_store::tables::PropertyGraphTxnOp::from_privilege_statement(
+    let (op, tag) = medulla_table_catalog::PropertyGraphTxnOp::from_privilege_statement(
         statement,
         scope.tenant_scope,
         record.object_id,
     );
-    let mut txn = medulla_table_store::tables::TableTxn::new();
-    txn.push(medulla_table_store::tables::TxnOp::PropertyGraphDdl(op));
+    let mut txn = medulla_table_catalog::TableTxn::new();
+    txn.push(medulla_table_catalog::TxnOp::PropertyGraphDdl(op));
     commit_sql_catalog_txn(req_id, scope, sql_method.clone(), store, txn, tag).await
 }
 
@@ -88,10 +88,9 @@ pub async fn exec_sql_property_graph_ddl(
             Ok(statement) => statement,
             Err(error) => return Response::err(req_id, sql_refusal(error)),
         };
-    let (op, tag) =
-        medulla_table_store::tables::PropertyGraphTxnOp::from_statement(statement, &actor);
-    let mut txn = medulla_table_store::tables::TableTxn::new();
-    txn.push(medulla_table_store::tables::TxnOp::PropertyGraphDdl(op));
+    let (op, tag) = medulla_table_catalog::PropertyGraphTxnOp::from_statement(statement, &actor);
+    let mut txn = medulla_table_catalog::TableTxn::new();
+    txn.push(medulla_table_catalog::TxnOp::PropertyGraphDdl(op));
     commit_sql_catalog_txn(req_id, scope, sql_method.clone(), store, txn, tag).await
 }
 
@@ -206,7 +205,7 @@ struct SqlCatalogWork<'a> {
     authority: &'a medulla_server_api_knob_config::carrier::CarrierAuthority,
     persist_dir: &'a std::path::Path,
     store: &'a medulla_table_store::tables::TableStore,
-    txn: &'a mut medulla_table_store::tables::TableTxn,
+    txn: &'a mut medulla_table_catalog::TableTxn,
     sql_method: &'a Method,
     wire: Option<&'a Arc<dyn medulla_server_ops::api::query_txn::WireApi>>,
 }
@@ -308,7 +307,7 @@ pub async fn commit_sql_catalog_txn(
     scope: SqlWriteScope<'_>,
     sql_method: Method,
     store: &medulla_table_store::tables::TableStore,
-    txn: medulla_table_store::tables::TableTxn,
+    txn: medulla_table_catalog::TableTxn,
     tag: &'static str,
 ) -> Response {
     let SqlWriteScope {
@@ -391,34 +390,34 @@ pub use medulla_sql::columns_from_defs as to_store_columns;
 #[cfg(feature = "query")]
 pub fn alter_table_txn_op(
     plan: medulla_sql_lang::sql::classify::AlterTablePlan,
-) -> Result<medulla_table_store::tables::TxnOp, String> {
+) -> Result<medulla_table_catalog::TxnOp, String> {
     use medulla_sql_lang::sql::classify::AlterTableAction as A;
     match plan.action {
         A::AddColumn(col) => {
             let columns = to_store_columns(std::slice::from_ref(&col))?;
             let column = columns.into_iter().next().ok_or("ALTER TABLE: no column")?;
-            Ok(medulla_table_store::tables::TxnOp::AddColumn {
+            Ok(medulla_table_catalog::TxnOp::AddColumn {
                 table: plan.name,
                 column,
             })
         }
-        A::DropColumn { column, if_exists } => Ok(medulla_table_store::tables::TxnOp::DropColumn {
+        A::DropColumn { column, if_exists } => Ok(medulla_table_catalog::TxnOp::DropColumn {
             table: plan.name,
             column,
             if_exists,
         }),
-        A::RenameColumn { from, to } => Ok(medulla_table_store::tables::TxnOp::RenameColumn {
+        A::RenameColumn { from, to } => Ok(medulla_table_catalog::TxnOp::RenameColumn {
             table: plan.name,
             from,
             to,
         }),
-        A::RenameTable { new_name } => Ok(medulla_table_store::tables::TxnOp::RenameTable {
+        A::RenameTable { new_name } => Ok(medulla_table_catalog::TxnOp::RenameTable {
             table: plan.name,
             new_name,
         }),
         A::AlterColumnType { column, new_type } => {
             let ty = medulla_tables::schema::ColumnType::parse(&new_type)?;
-            Ok(medulla_table_store::tables::TxnOp::AlterColumnType {
+            Ok(medulla_table_catalog::TxnOp::AlterColumnType {
                 table: plan.name,
                 column,
                 new_type: ty,
@@ -427,7 +426,7 @@ pub fn alter_table_txn_op(
         A::DropConstraint {
             constraint,
             if_exists,
-        } => Ok(medulla_table_store::tables::TxnOp::DropConstraint {
+        } => Ok(medulla_table_catalog::TxnOp::DropConstraint {
             table: plan.name,
             constraint,
             if_exists,

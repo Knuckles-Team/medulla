@@ -403,7 +403,7 @@ Record bounded selection premises; do not request hidden reasoning traces.
 #### R039.2 and R040.3: document encoding policy
 
 Existing code: EmbeddingSpaceRef at `crates/medulla-index-types/src/embedding.rs:47` pins vector identity.
-EmbeddingBinding at `crates/medulla-table-store/src/tables/embedding_binding.rs:398` owns column bindings.
+EmbeddingBinding at `crates/medulla-table-catalog/src/embedding_binding.rs:398` owns column bindings.
 `crates/medulla-h-retrieve/src/semantic_index/dispatch.rs:14` dispatches governed ingestion stages.
 `crates/medulla-h-retrieve/src/semantic_index/worker.rs:175` completes a generation stage.
 `crates/medulla-h-query-read/src/query/planning.rs:611` binds query encoding.
@@ -434,7 +434,7 @@ The paper supports this mechanism; its benchmark gains are not acceptance eviden
 
 #### R077.6: workload-based column advice
 
-Existing code: `crates/medulla-table-store/src/tables/embedding_binding.rs:398` defines EmbeddingBinding.
+Existing code: `crates/medulla-table-catalog/src/embedding_binding.rs:398` defines EmbeddingBinding.
 `crates/medulla-h-query-read/src/query/sql_read.rs:100` handles SQL reads.
 Its catalog response at `crates/medulla-h-query-read/src/query/sql_read.rs:379` invokes the authorized table store and typed SQL executor.
 `crates/medulla-sql/src/sql/ann.rs:116` supplies ANN ranking, not a recommendation service.

@@ -77,7 +77,7 @@ crates/medulla-h-admin/src/boot_maintenance.rs            existing (R007.4, R008
 crates/medulla-persistence/src/redb_backend/matview_api.rs existing (R007.4)
 crates/medulla-sql/src/sql/catalog_matviews.rs            new (R005.3)
 crates/medulla-sql-lang/src/sql/matview_compile.rs        new (R009.2, R012.3, R013.3)
-crates/medulla-table-store/src/tables/matview_incremental.rs new (R009, R010.2, R012, R013)
+crates/medulla-table-catalog/src/matview_incremental.rs new (R009, R010.2, R012, R013)
 crates/medulla-sql-tests/tests/matview_oracle.rs        new (R009.6)
 crates/medulla-sql-tests/benches/matview_incremental.rs new (R009.8)
 crates/medulla-plan/tests/incremental_oracle_coverage.rs  new (R004)

@@ -17,18 +17,31 @@ use super::validate::{
     validate_vertex_tables, EdgeTableDefinition, VertexTableDefinition,
 };
 
+/// The version of the stored definition layout.
 pub const PROPERTY_GRAPH_SCHEMA_VERSION: u16 = 1;
+/// The largest encoded definition, in bytes.
 pub const MAX_PROPERTY_GRAPH_RECORD_BYTES: usize = 256 * 1024;
+/// The most vertex and edge tables in one graph.
 pub const MAX_PROPERTY_GRAPH_ELEMENTS: usize = 256;
+/// The most labels on one element.
 pub const MAX_PROPERTY_GRAPH_LABELS_PER_ELEMENT: usize = 32;
+/// The most properties on one label.
 pub const MAX_PROPERTY_GRAPH_PROPERTIES_PER_LABEL: usize = 256;
+/// The most key columns of one element.
 pub const MAX_PROPERTY_GRAPH_KEY_COLUMNS: usize = 32;
+/// The longest SQL identifier, in bytes.
 pub const MAX_SQL_IDENTIFIER_BYTES: usize = 63;
+/// The most parts of a qualified name.
 pub const MAX_QUALIFIED_NAME_PARTS: usize = 3;
+/// The longest tenant scope, in bytes.
 pub const MAX_TENANT_SCOPE_BYTES: usize = 512;
+/// The version of the stored catalog record layout.
 pub const PROPERTY_GRAPH_CATALOG_SCHEMA_VERSION: u16 = 2;
+/// The largest encoded catalog record, in bytes.
 pub const MAX_PROPERTY_GRAPH_CATALOG_RECORD_BYTES: usize = 512 * 1024;
+/// The longest catalog id, in bytes.
 pub const MAX_CATALOG_ID_BYTES: usize = 256;
+/// The longest catalog owner, in bytes.
 pub const MAX_CATALOG_OWNER_BYTES: usize = 256;
 /// Explicit `SELECT` principals carried by one property-graph catalog record.
 /// The owner and an engine administrator are implicit and do not consume rows.
@@ -39,13 +52,18 @@ pub const MAX_PROPERTY_GRAPH_SELECT_GRANTEES: usize = 1024;
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CanonicalCatalogName {
+    /// The tenant security scope.
     pub tenant_scope: String,
+    /// The catalog part, if the name gave one.
     pub catalog: Option<SqlIdentifier>,
+    /// The schema, `public` when the name gave none.
     pub schema: SqlIdentifier,
+    /// The object name.
     pub object: SqlIdentifier,
 }
 
 impl CanonicalCatalogName {
+    /// Resolve a parsed name under a tenant scope.
     pub fn resolve(tenant_scope: &str, name: &SqlName) -> Result<Self, String> {
         validate_bounded_text(tenant_scope, "tenant scope", MAX_TENANT_SCOPE_BYTES)?;
         name.validate()?;
@@ -73,6 +91,7 @@ impl CanonicalCatalogName {
         }
     }
 
+    /// The name as a three- or two-part SQL name.
     pub fn sql_name(&self) -> Result<SqlName, String> {
         let mut parts = Vec::with_capacity(if self.catalog.is_some() { 3 } else { 2 });
         if let Some(catalog) = &self.catalog {
@@ -101,6 +120,7 @@ pub struct SqlIdentifier {
 }
 
 impl SqlIdentifier {
+    /// An unquoted identifier, folded to lower case.
     pub fn unquoted(value: impl Into<String>) -> Result<Self, String> {
         let value = value.into().to_ascii_lowercase();
         validate_identifier_value(&value)?;
@@ -113,12 +133,14 @@ impl SqlIdentifier {
         Ok(Self { value })
     }
 
+    /// A quoted identifier, kept as written.
     pub fn quoted(value: impl Into<String>) -> Result<Self, String> {
         let value = value.into();
         validate_identifier_value(&value)?;
         Ok(Self { value })
     }
 
+    /// The folded identifier text.
     pub fn value(&self) -> &str {
         &self.value
     }
@@ -129,6 +151,7 @@ impl SqlIdentifier {
         format!("\"{}\"", self.value.replace('"', "\"\""))
     }
 
+    /// Check that the identifier is non-empty and within bounds.
     pub fn validate(&self) -> Result<(), String> {
         validate_identifier_value(&self.value)?;
         Ok(())
@@ -141,16 +164,19 @@ impl SqlIdentifier {
 pub struct SqlName(pub Vec<SqlIdentifier>);
 
 impl SqlName {
+    /// Build a name and validate its parts.
     pub fn new(parts: Vec<SqlIdentifier>) -> Result<Self, String> {
         let name = Self(parts);
         name.validate()?;
         Ok(name)
     }
 
+    /// The last part of the name.
     pub fn leaf(&self) -> &SqlIdentifier {
         self.0.last().expect("validated SQL name is non-empty")
     }
 
+    /// The name with every part quoted.
     pub fn quoted_sql(&self) -> String {
         self.0
             .iter()
@@ -159,6 +185,7 @@ impl SqlName {
             .join(".")
     }
 
+    /// Check the part count and each part.
     pub fn validate(&self) -> Result<(), String> {
         if self.0.is_empty() || self.0.len() > MAX_QUALIFIED_NAME_PARTS {
             return Err(format!(
@@ -169,13 +196,18 @@ impl SqlName {
     }
 }
 
+/// The properties a label exposes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PropertySet {
+    /// No properties.
     None,
+    /// Every column of the element table.
     AllColumns,
+    /// The listed properties.
     Explicit(Vec<PropertyDefinition>),
 }
 
+/// One property of a label.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PropertyDefinition {
@@ -183,25 +215,37 @@ pub struct PropertyDefinition {
     /// bounded first slice intentionally accepts column references only, so a
     /// stored definition can never become an unchecked SQL fragment.
     pub source_column: SqlIdentifier,
+    /// The property name.
     pub property_name: SqlIdentifier,
 }
 
+/// One label of an element table.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LabelDefinition {
+    /// The label name.
     pub name: SqlIdentifier,
+    /// The properties the label exposes.
     pub properties: PropertySet,
 }
 
+/// A `CREATE PROPERTY GRAPH` definition.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PropertyGraphDefinition {
+    /// The version of the definition layout.
     pub schema_version: u16,
+    /// The tenant security scope.
     pub tenant_scope: String,
+    /// The graph name.
     pub name: SqlName,
+    /// Whether the graph is temporary.
     pub temporary: bool,
+    /// The vertex tables.
     pub vertex_tables: Vec<VertexTableDefinition>,
+    /// The edge tables.
     pub edge_tables: Vec<EdgeTableDefinition>,
+    /// The digest of the definition.
     pub digest: String,
 }
 
@@ -216,6 +260,7 @@ struct DefinitionPayload<'a> {
 }
 
 impl PropertyGraphDefinition {
+    /// Build a definition and compute its digest.
     pub fn new(
         tenant_scope: impl Into<String>,
         name: SqlName,
@@ -238,6 +283,7 @@ impl PropertyGraphDefinition {
         Ok(definition)
     }
 
+    /// Check the header, every element and the digest.
     pub fn validate(&self) -> Result<(), String> {
         self.validate_shape()?;
         let expected = self.compute_digest()?;
@@ -258,6 +304,7 @@ impl PropertyGraphDefinition {
         Ok(())
     }
 
+    /// The canonical encoding the digest covers.
     pub fn canonical_bytes(&self) -> Result<Vec<u8>, String> {
         self.validate()?;
         serde_json::to_vec(self).map_err(|error| format!("encode property graph: {error}"))
@@ -301,17 +348,20 @@ impl PropertyGraphDefinition {
         validate_shared_labels(self)
     }
 
+    /// The vertex table with this alias.
     pub fn vertex_by_alias(&self, alias: &SqlIdentifier) -> Option<&VertexTableDefinition> {
         self.vertex_tables
             .iter()
             .find(|table| &table.alias == alias)
     }
 
+    /// The edge table with this alias.
     pub fn edge_by_alias(&self, alias: &SqlIdentifier) -> Option<&EdgeTableDefinition> {
         self.edge_tables.iter().find(|table| &table.alias == alias)
     }
 }
 
+/// Decode and validate one stored definition.
 pub fn decode_property_graph(bytes: &[u8]) -> Result<PropertyGraphDefinition, String> {
     if bytes.is_empty() || bytes.len() > MAX_PROPERTY_GRAPH_RECORD_BYTES {
         return Err(format!(

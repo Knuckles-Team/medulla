@@ -5,7 +5,8 @@
 use std::path::{Path, PathBuf};
 
 use medulla_sql_lang::sql::classify::{classify, StatementKind};
-use medulla_table_store::tables::{TableStore, TableTxn, TxnOp};
+use medulla_table_catalog::{TableTxn, TxnOp};
+use medulla_table_store::tables::TableStore;
 use medulla_tables::schema::{Column, ColumnType, RefAction, TableConstraint, TableSchema};
 use serde_json::json;
 

@@ -9,9 +9,9 @@ use medulla_protocol_types::protocol::Request;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_sql_lang::sql::typed_result::TypedQueryResult;
+use medulla_table_catalog::TableTxn;
+use medulla_table_catalog::TxnOp;
 use medulla_table_store::tables::TableStore;
-use medulla_table_store::tables::TableTxn;
-use medulla_table_store::tables::TxnOp;
 use medulla_tables::schema::Column;
 use medulla_tables::schema::ColumnType;
 use medulla_tables::schema::TableSchema;
@@ -1971,8 +1971,8 @@ pub mod wired_catalog_tests {
         assert!(store
             .property_graph(
                 &canonical_tenant,
-                &medulla_table_store::tables::SqlName::new(vec![
-                    medulla_table_store::tables::SqlIdentifier::unquoted("social").unwrap(),
+                &medulla_table_catalog::SqlName::new(vec![
+                    medulla_table_catalog::SqlIdentifier::unquoted("social").unwrap(),
                 ])
                 .unwrap(),
             )

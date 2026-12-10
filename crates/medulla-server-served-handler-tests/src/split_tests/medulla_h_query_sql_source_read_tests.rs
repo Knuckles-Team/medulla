@@ -32,7 +32,8 @@ use medulla_server_auth::sql_catalog_acl::revoke;
 use medulla_server_auth::sql_catalog_acl::with_source_authority_write;
 use medulla_server_auth::sql_tables::tenant_table_store;
 use medulla_server_auth::sql_tables::test_persist_dir;
-use medulla_table_store::{tables::TableStore, tables::TableTxn, tables::TxnOp};
+use medulla_table_catalog::{TableTxn, TxnOp};
+use medulla_table_store::tables::TableStore;
 use medulla_tables::{schema::Column, schema::ColumnType, schema::TableSchema};
 // `CmpOp` exists in BOTH medulla_query and medulla_types and they are distinct types.
 // `TxnOp::Update`'s selector is an `medulla_types::RowPredicate`, so this is the

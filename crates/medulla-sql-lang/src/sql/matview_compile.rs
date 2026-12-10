@@ -29,7 +29,7 @@ use datafusion::sql::sqlparser::ast::{
 };
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
 use datafusion::sql::sqlparser::parser::Parser;
-use medulla_table_store::tables::matview_incremental::{
+use medulla_table_catalog::matview_incremental::{
     EquiJoin, ExactAgg, IncrementalViewProgram, RowExpr, ViewOutput,
 };
 use medulla_tables::schema::ColumnType;

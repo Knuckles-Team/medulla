@@ -184,7 +184,7 @@ fn check_sql_column_source(
             "COLUMN_UNKNOWN: the source column is not in the table schema",
         )));
     };
-    if !medulla_table_store::tables::is_embeddable(column.ty) {
+    if !medulla_table_catalog::is_embeddable(column.ty) {
         return Err(Box::new(Response::err(
             ctx.req_id,
             "COLUMN_TYPE_UNSUPPORTED: only text and json columns can be embedded",

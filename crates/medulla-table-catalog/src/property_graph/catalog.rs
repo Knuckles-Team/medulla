@@ -20,11 +20,13 @@ use super::{
     MAX_PROPERTY_GRAPH_SELECT_GRANTEES, PROPERTY_GRAPH_CATALOG_SCHEMA_VERSION,
 };
 
+/// A bounded, non-empty catalog identity; `KIND` keeps graph ids, relation ids and owners apart.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct CatalogIdentity<const KIND: u8>(String);
 
 impl<const KIND: u8> CatalogIdentity<KIND> {
+    /// Validate and wrap an identity value.
     pub fn new(value: impl Into<String>) -> Result<Self, String> {
         let value = value.into();
         validate_bounded_text(
@@ -35,12 +37,15 @@ impl<const KIND: u8> CatalogIdentity<KIND> {
         Ok(Self(value))
     }
 
+    /// The identity text.
     pub fn value(&self) -> &str {
         &self.0
     }
 }
 
+/// The stable id of one property-graph object.
 pub type PropertyGraphObjectId = CatalogIdentity<1>;
+/// The stable id of one table or view.
 pub type RelationObjectId = CatalogIdentity<2>;
 /// One concrete owner resolved from `CURRENT_USER`/`SESSION_USER` before admission.
 pub type PropertyGraphOwner = CatalogIdentity<3>;
@@ -70,15 +75,22 @@ fn catalog_identity_max<const KIND: u8>() -> Result<usize, String> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RelationCatalogSnapshot {
+    /// The stable id of the relation.
     pub object_id: RelationObjectId,
+    /// Whether the relation is a table or a view.
     pub kind: RelationKind,
+    /// The tenant-scoped relation name.
     pub name: CanonicalCatalogName,
+    /// The catalog revision the snapshot was taken at.
     pub catalog_revision: u64,
+    /// The digest of the relation schema.
     pub schema_digest: String,
+    /// The relation schema.
     pub schema: TableSchema,
 }
 
 impl RelationCatalogSnapshot {
+    /// Build a snapshot and validate it.
     pub fn new(
         object_id: RelationObjectId,
         kind: RelationKind,
@@ -108,6 +120,7 @@ impl RelationCatalogSnapshot {
         Ok(snapshot)
     }
 
+    /// Check the identity, name and schema digest of the snapshot.
     pub fn validate(&self) -> Result<(), String> {
         validate_bounded_text(
             self.object_id.value(),
@@ -129,21 +142,31 @@ impl RelationCatalogSnapshot {
     }
 }
 
+/// One column a property graph reads, with its type at admission.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResolvedColumnDependency {
+    /// The column name.
     pub name: SqlIdentifier,
+    /// The column type at admission.
     pub column_type: ColumnType,
 }
 
+/// One relation a property graph depends on, pinned to its catalog revision and schema digest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PropertyGraphDependency {
+    /// The stable id of the relation.
     pub relation_object_id: RelationObjectId,
+    /// Whether the relation is a table or a view.
     pub kind: RelationKind,
+    /// The tenant-scoped relation name.
     pub name: CanonicalCatalogName,
+    /// The catalog revision the dependency was resolved at.
     pub catalog_revision: u64,
+    /// The digest of the relation schema.
     pub schema_digest: String,
+    /// The columns the graph reads.
     pub columns: Vec<ResolvedColumnDependency>,
 }
 
@@ -180,23 +203,35 @@ impl PropertyGraphDependency {
     }
 }
 
+/// The durable catalog row of one admitted property graph.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PropertyGraphCatalogRecord {
+    /// The version of the record layout.
     pub schema_version: u16,
+    /// The stable id of the graph object.
     pub object_id: PropertyGraphObjectId,
+    /// The concrete owner.
     pub owner: PropertyGraphOwner,
+    /// The tenant-scoped graph name.
     pub name: CanonicalCatalogName,
+    /// The catalog revision of the last change.
     pub catalog_revision: u64,
+    /// The revision of the accepted definition.
     pub definition_revision: u64,
+    /// The digest of the accepted definition.
     pub definition_digest: String,
+    /// The digest of the dependency list.
     pub dependency_digest: String,
+    /// The definition as admitted, with every key resolved.
     pub accepted_definition: PropertyGraphDefinition,
+    /// The relations the graph depends on.
     pub dependencies: Vec<PropertyGraphDependency>,
     /// Exact verified actors granted `SELECT`, sorted and duplicate-free.
     /// Grants live with the stable object id so DROP/recreate cannot resurrect
     /// a name-keyed authorization decision.
     pub select_grantees: Vec<PropertyGraphGrantee>,
+    /// The digest over the whole record.
     pub record_digest: String,
 }
 
@@ -373,6 +408,7 @@ impl PropertyGraphCatalogRecord {
         Ok(renamed)
     }
 
+    /// Check the record digests, bounds and grantee order.
     pub fn validate(&self) -> Result<(), String> {
         require(
             self.schema_version == PROPERTY_GRAPH_CATALOG_SCHEMA_VERSION,
@@ -457,6 +493,7 @@ impl PropertyGraphCatalogRecord {
         Ok(())
     }
 
+    /// The canonical encoding the record digest covers.
     pub fn canonical_bytes(&self) -> Result<Vec<u8>, String> {
         self.validate()?;
         serde_json::to_vec(self)
@@ -555,6 +592,7 @@ impl PropertyGraphCatalogRecord {
     }
 }
 
+/// Decode and validate one stored catalog record.
 pub fn decode_property_graph_catalog_record(
     bytes: &[u8],
 ) -> Result<PropertyGraphCatalogRecord, String> {
@@ -584,6 +622,7 @@ pub struct PropertyGraphCatalog {
 }
 
 impl PropertyGraphCatalog {
+    /// Build an empty catalog over the tenant's complete relation namespace.
     pub fn new(
         tenant_scope: impl Into<String>,
         relations: &[RelationCatalogSnapshot],
@@ -600,6 +639,7 @@ impl PropertyGraphCatalog {
         })
     }
 
+    /// Add one record, refusing a name or id already taken.
     pub fn insert(&mut self, record: PropertyGraphCatalogRecord) -> Result<(), String> {
         record.validate()?;
         let expected = PropertyGraphCatalogRecord::admit(
@@ -636,6 +676,7 @@ impl PropertyGraphCatalog {
         Ok(())
     }
 
+    /// Rename one graph object and advance its revisions.
     pub fn rename(
         &mut self,
         object_id: &PropertyGraphObjectId,
@@ -663,10 +704,12 @@ impl PropertyGraphCatalog {
         Ok(())
     }
 
+    /// The record of one graph object.
     pub fn get(&self, object_id: &PropertyGraphObjectId) -> Option<&PropertyGraphCatalogRecord> {
         self.records.get(object_id)
     }
 
+    /// The graphs that depend on one relation.
     pub fn dependents_of(&self, relation_id: &RelationObjectId) -> Vec<PropertyGraphObjectId> {
         self.reverse_dependencies
             .get(relation_id)

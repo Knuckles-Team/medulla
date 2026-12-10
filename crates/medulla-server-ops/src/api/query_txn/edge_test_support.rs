@@ -11,7 +11,7 @@ pub fn edge_status_spec(tenant: &str) -> medulla_edge_index::edge_index::EdgeInd
         name: "rel_emb".to_string(),
         property: "emb".to_string(),
         kind: medulla_edge_index::edge_index::EdgeIndexKind::Vector {
-            metric: medulla_table_store::tables::VectorMetric::L2,
+            metric: medulla_table_catalog::VectorMetric::L2,
         },
         scope: medulla_edge_index::edge_index::EdgeScope {
             tenant: tenant.to_string(),

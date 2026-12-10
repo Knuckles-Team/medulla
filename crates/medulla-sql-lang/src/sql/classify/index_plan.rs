@@ -7,7 +7,7 @@
 use datafusion::sql::sqlparser::ast::{
     CreateIndex, Expr, FunctionArg, FunctionArgExpr, FunctionArguments, IndexColumn, IndexType,
 };
-use medulla_table_store::tables::{IndexColumnPlan, IndexPlan};
+use medulla_table_catalog::{IndexColumnPlan, IndexPlan};
 use medulla_tables::index::{IndexExpr, INDEX_EXPR_NONDETERMINISTIC};
 
 use super::{decode_check_expr, ident_from_expr, last_ident, StatementKind};

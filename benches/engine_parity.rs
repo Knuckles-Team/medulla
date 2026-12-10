@@ -79,8 +79,9 @@ use std::time::{Duration, Instant};
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
+use medulla_table_catalog::{TableTxn, TxnOp};
 use medulla_table_store::tables::store::OccLog;
-use medulla_table_store::tables::{TableStore, TableTxn, TxnOp};
+use medulla_table_store::tables::TableStore;
 use medulla_tables::schema::{Column, ColumnType, TableSchema};
 use medulla_transaction_occ::occ::{KeyRange, TxnFootprint};
 use medulla_types_contract::contract::Digest256;
@@ -907,7 +908,7 @@ fn create_partial_index(store: &TableStore, sql: &str) {
     };
     let mut txn = TableTxn::new();
     txn.push(TxnOp::IndexCatalog(
-        medulla_table_store::tables::IndexCatalogTxnOp::PutSecondaryIndex { plan },
+        medulla_table_catalog::IndexCatalogTxnOp::PutSecondaryIndex { plan },
     ));
     store.commit_txn(&txn).expect("create index");
 }
@@ -1012,7 +1013,7 @@ fn sequence_nextval() -> Record {
 /// MEDULLA-ENGINE-PARITY-R014.3: refresh a materialized view of 1,000,000 rows through the
 /// one refresh transaction of the table store, then sample point reads of its result table.
 fn matview_refresh() -> Record {
-    use medulla_table_store::tables::{refresh_matview_txn, MatViewSpec};
+    use medulla_table_catalog::{refresh_matview_txn, MatViewSpec};
     let store = open_table_store("matview_refresh");
     let name = "bench_mv";
     let schema = TableSchema::new(

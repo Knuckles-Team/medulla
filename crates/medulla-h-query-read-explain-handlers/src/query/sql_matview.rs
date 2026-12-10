@@ -1,10 +1,11 @@
 use super::*;
 
 use medulla_sql_lang::sql::classify::StatementKind;
-use medulla_table_store::tables::{
-    create_matview_txn, drop_matview_txn, refresh_matview_txn, MatViewSpec, TableStore, TableTxn,
+use medulla_table_catalog::{
+    create_matview_txn, drop_matview_txn, refresh_matview_txn, MatViewSpec, TableTxn,
     MATVIEW_EXISTS, MATVIEW_UNKNOWN,
 };
+use medulla_table_store::tables::TableStore;
 
 /// The user tables `select_sql` reads, by leaf name. A graph input or an unknown
 /// relation is refused `FEATURE_NOT_SUPPORTED` (MEDULLA-ENGINE-PARITY-R014.1).

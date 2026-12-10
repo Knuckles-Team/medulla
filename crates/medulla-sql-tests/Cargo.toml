@@ -19,6 +19,7 @@ medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test
 tokio = { version = "1.53", features = ["rt", "rt-multi-thread", "macros"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-table-store = { path = "../medulla-table-store", features = ["dev-scope-grant"] }
+medulla-table-catalog = { path = "../medulla-table-catalog", features = ["sql"] }
 medulla-tables = { path = "../medulla-tables" }
 medulla-sql-udfs = { path = "../medulla-sql-udfs" }
 medulla-cypher = { path = "../medulla-cypher" }
@@ -39,7 +40,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 iceberg-federation = ["medulla-sql/iceberg-federation"]
 finance = ["medulla-sql/finance", "medulla-result-types/finance", "medulla-protocol-types/finance", "medulla-types/finance", "medulla-sql-udfs/finance"]
 numeric = ["medulla-sql/numeric", "dep:medulla-tsdb", "medulla-sql-udfs/numeric"]
-sql = ["medulla-sql/sql", "medulla-table-store/sql", "medulla-tables/sql", "medulla-sql-udfs/sql", "medulla-cypher/sql"]
+sql = ["medulla-sql/sql", "medulla-table-store/sql", "medulla-table-catalog/sql", "medulla-tables/sql", "medulla-sql-udfs/sql", "medulla-cypher/sql"]
 # MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
 [[test]]
 name = "integration"

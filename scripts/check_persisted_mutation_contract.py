@@ -1813,7 +1813,7 @@ def _semantic_authority_sources() -> dict[str, str]:
     query = "\n".join(
         read(path)
         for path in (
-            "crates/medulla-table-store/src/tables/embedding_binding.rs",
+            "crates/medulla-table-catalog/src/embedding_binding.rs",
             "crates/medulla-tables/src/index.rs",
             "crates/medulla-tables/src/migration.rs",
         )
@@ -2012,7 +2012,14 @@ def main() -> None:
     )
     native_store = mutation_kernel_source()
     native_store_with_tests = mutation_kernel_source(include_tests=True)
-    sql_store = read_module_tree("crates/medulla-table-store/src/tables/store.rs")
+    sql_store = "\n".join(
+        read_module_tree(relative)
+        for relative in (
+            "crates/medulla-table-store/src/tables/store.rs",
+            "crates/medulla-table-catalog/src/lib.rs",
+            "crates/medulla-table-constraints/src/lib.rs",
+        )
+    )
     reasoning = read("crates/medulla-h-retrieve/src/reasoning_projection.rs")
     reasoning_index = read_module_tree("crates/medulla-epistemic/src/incremental.rs")
     row_delta_producer = read_module_tree("crates/medulla-kernel/src/graph_delta.rs")

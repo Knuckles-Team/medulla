@@ -16,7 +16,7 @@ use std::fmt::Display;
 
 use redb::{ReadableTable, TableDefinition};
 
-use crate::tables::store::{SqlRead, SqlWrite};
+use crate::layout::{SqlRead, SqlWrite};
 
 use medulla_tables::schema::TableSchema;
 
@@ -48,22 +48,25 @@ const MAX_PROPERTY_GRAPHS: usize = 1024;
 /// already occupies. A view has no column schema, so it can only be a namespace
 /// occupant, never a base relation of a property graph.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct RelationCatalogInput {
+pub struct RelationCatalogInput {
     pub(crate) relations: Vec<(String, TableSchema, u64)>,
     pub(crate) occupied: BTreeSet<String>,
 }
 
 /// The `ALTER PROPERTY GRAPH` target and action, grouped so the durable entry
 /// point keeps a small argument list.
-pub(crate) struct AlterRequest<'a> {
+pub struct AlterRequest<'a> {
     /// The VERIFIED request scope, carried from the parsed statement. A record
     /// admitted under another tenant is not alterable through it: the physical
     /// catalog file is the boundary today, and this is the defence in depth
     /// that survives a store ever being opened multi-tenant.
-    pub(crate) tenant_scope: &'a str,
-    pub(crate) name: &'a SqlName,
-    pub(crate) if_exists: bool,
-    pub(crate) action: &'a AlterPropertyGraphAction,
+    pub tenant_scope: &'a str,
+    /// The graph the statement names.
+    pub name: &'a SqlName,
+    /// `IF EXISTS`: an absent graph is a no-op rather than an error.
+    pub if_exists: bool,
+    /// The change the statement makes to the graph.
+    pub action: &'a AlterPropertyGraphAction,
 }
 
 /// Read one record only when it belongs to `tenant_scope`.
@@ -173,7 +176,7 @@ fn record_in(wtx: &SqlWrite<'_>, key: &str) -> Result<Option<PropertyGraphCatalo
 }
 
 /// Read one admitted record from a read snapshot, only for `tenant_scope`.
-pub(crate) fn property_graph_snapshot(
+pub fn property_graph_snapshot(
     rtx: &SqlRead<'_>,
     tenant_scope: &str,
     name: &SqlName,
@@ -184,7 +187,7 @@ pub(crate) fn property_graph_snapshot(
 }
 
 /// Every admitted graph name, sorted for determinism.
-pub(crate) fn list_property_graphs_snapshot(rtx: &SqlRead<'_>) -> Result<Vec<String>, String> {
+pub fn list_property_graphs_snapshot(rtx: &SqlRead<'_>) -> Result<Vec<String>, String> {
     let table = rtx.open_owner_table(PROPERTY_GRAPHS)?;
     let mut names: Vec<String> = scan(&table)?
         .into_iter()
@@ -197,7 +200,7 @@ pub(crate) fn list_property_graphs_snapshot(rtx: &SqlRead<'_>) -> Result<Vec<Str
 /// Every admitted record in `tenant_scope`, sorted by canonical graph name.
 /// The serving authority filters this complete internal snapshot before it is
 /// exposed through SQL-visible metadata.
-pub(crate) fn list_property_graph_records_snapshot(
+pub fn list_property_graph_records_snapshot(
     rtx: &SqlRead<'_>,
     tenant_scope: &str,
 ) -> Result<Vec<PropertyGraphCatalogRecord>, String> {
@@ -262,7 +265,7 @@ fn ensure_name_free(
 /// `CREATE PROPERTY GRAPH`: admit `draft` against the exact relation namespace,
 /// stamp it with a fresh stable object id, owner and catalog revision, and write
 /// the record in this catalog transaction.
-pub(crate) fn create_property_graph_in(
+pub fn create_property_graph_in(
     wtx: &SqlWrite<'_>,
     owner: &str,
     input: &RelationCatalogInput,
@@ -289,7 +292,7 @@ pub(crate) fn create_property_graph_in(
 /// `ALTER PROPERTY GRAPH`: rebuild the definition, then re-admit it under the
 /// SAME object id with strictly advancing revisions, so every change re-resolves
 /// its base relations rather than trusting the stored dependency digest.
-pub(crate) fn alter_property_graph_in(
+pub fn alter_property_graph_in(
     wtx: &SqlWrite<'_>,
     actor: &str,
     input: &RelationCatalogInput,
@@ -328,7 +331,7 @@ pub(crate) fn alter_property_graph_in(
 
 /// Add one exact-principal `SELECT` grant to the stable graph object. A
 /// repeated GRANT is a semantic no-op and consumes no catalog revision.
-pub(crate) fn grant_property_graph_select_in(
+pub fn grant_property_graph_select_in(
     wtx: &SqlWrite<'_>,
     tenant_scope: &str,
     name: &SqlName,
@@ -354,7 +357,7 @@ pub(crate) fn grant_property_graph_select_in(
 
 /// Remove one exact-principal `SELECT` grant. Revoking an absent grant is a
 /// semantic no-op and consumes no catalog revision.
-pub(crate) fn revoke_property_graph_select_in(
+pub fn revoke_property_graph_select_in(
     wtx: &SqlWrite<'_>,
     tenant_scope: &str,
     name: &SqlName,
@@ -398,7 +401,7 @@ fn next_owner(
 /// meaningful only for base-relation DDL, and for `ALTER … DROP TABLES` inside a
 /// graph. `drop_cascade_and_restrict_are_equivalent_for_a_leaf_graph` asserts
 /// this rather than leaving the ignored parameter unexplained.
-pub(crate) fn drop_property_graphs_in(
+pub fn drop_property_graphs_in(
     wtx: &SqlWrite<'_>,
     tenant_scope: &str,
     names: &[SqlName],
@@ -443,7 +446,7 @@ pub(crate) fn property_graph_dependents_in(
 /// A base relation cannot be dropped or have its schema changed while an
 /// admitted property graph pins its revision and schema digest. The graph must
 /// be dropped or altered first; there is no silent invalidation.
-pub(crate) fn fence_base_relation_ddl_in(wtx: &SqlWrite<'_>, relation: &str) -> Result<(), String> {
+pub fn fence_base_relation_ddl_in(wtx: &SqlWrite<'_>, relation: &str) -> Result<(), String> {
     let dependents = property_graph_dependents_in(wtx, relation)?;
     if dependents.is_empty() {
         return Ok(());
@@ -455,7 +458,7 @@ pub(crate) fn fence_base_relation_ddl_in(wtx: &SqlWrite<'_>, relation: &str) -> 
 }
 
 /// A table or view may not take a name an admitted property graph already holds.
-pub(crate) fn ensure_relation_name_free_in(wtx: &SqlWrite<'_>, name: &str) -> Result<(), String> {
+pub fn ensure_relation_name_free_in(wtx: &SqlWrite<'_>, name: &str) -> Result<(), String> {
     if record_in(wtx, name)?.is_some() {
         return Err(format!(
             "`{name}` is a property graph; a table or view cannot share that name"

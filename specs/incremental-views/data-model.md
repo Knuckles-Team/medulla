@@ -59,7 +59,7 @@ The system table `medulla_catalog.matviews` has one column per field, in this or
 
 ## SQL view program (R009.1, R012.1, R013.1)
 
-File: `crates/medulla-table-store/src/tables/matview_incremental.rs`.
+File: `crates/medulla-table-catalog/src/matview_incremental.rs`.
 
 | Type | Shape |
 |---|---|

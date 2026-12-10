@@ -248,7 +248,7 @@ pub trait WireApi: Send + Sync {
         &self,
         source: &medulla_server_auth::sql_catalog_acl::SqlSourceAuthorityWrite<'_, '_>,
         table_store: &medulla_table_store::tables::TableStore,
-        txn: &mut medulla_table_store::tables::TableTxn,
+        txn: &mut medulla_table_catalog::TableTxn,
         committed_replay: bool,
     ) -> Result<Vec<medulla_tables::schema::TableSchema>, String> {
         Err("this seam method is not built into the installed implementation".to_string())

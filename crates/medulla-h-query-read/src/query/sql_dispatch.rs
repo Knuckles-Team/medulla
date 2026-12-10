@@ -142,10 +142,10 @@ async fn commit_catalog_op(
     scope: SqlWriteScope<'_>,
     sql_method: Method,
     store: &medulla_table_store::tables::TableStore,
-    op: medulla_table_store::tables::TxnOp,
+    op: medulla_table_catalog::TxnOp,
     tag: &'static str,
 ) -> Response {
-    let mut txn = medulla_table_store::tables::TableTxn::new();
+    let mut txn = medulla_table_catalog::TableTxn::new();
     txn.push(op);
     commit_sql_catalog_txn(req_id, scope, sql_method, store, txn, tag).await
 }
@@ -309,7 +309,7 @@ async fn exec_sql_catalog_insert(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::Insert {
+                medulla_table_catalog::TxnOp::Insert {
                     table: ins.table,
                     col_order: ins.columns,
                     rows: ins.rows,
@@ -348,7 +348,7 @@ async fn exec_sql_catalog_row(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::Update {
+                medulla_table_catalog::TxnOp::Update {
                     table: upd.table,
                     set: upd.set,
                     selector: upd.selector.pred,
@@ -363,7 +363,7 @@ async fn exec_sql_catalog_row(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::Delete {
+                medulla_table_catalog::TxnOp::Delete {
                     table: del.table,
                     selector: del.selector.pred,
                 },
@@ -395,7 +395,7 @@ async fn exec_sql_catalog_drop(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::DropTable {
+                medulla_table_catalog::TxnOp::DropTable {
                     name: plan.name,
                     if_exists: plan.if_exists,
                 },
@@ -409,7 +409,7 @@ async fn exec_sql_catalog_drop(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::DropView {
+                medulla_table_catalog::TxnOp::DropView {
                     name: plan.name,
                     if_exists: plan.if_exists,
                 },
@@ -423,7 +423,7 @@ async fn exec_sql_catalog_drop(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::DropExtension { name, if_exists },
+                medulla_table_catalog::TxnOp::DropExtension { name, if_exists },
                 "DROP EXTENSION",
             )
             .await
@@ -434,7 +434,7 @@ async fn exec_sql_catalog_drop(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::DropTrigger { table, name },
+                medulla_table_catalog::TxnOp::DropTrigger { table, name },
                 "DROP TRIGGER",
             )
             .await
@@ -445,7 +445,7 @@ async fn exec_sql_catalog_drop(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::DropSequence { name, if_exists },
+                medulla_table_catalog::TxnOp::DropSequence { name, if_exists },
                 "DROP SEQUENCE",
             )
             .await
@@ -456,7 +456,7 @@ async fn exec_sql_catalog_drop(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::DropFunction {
+                medulla_table_catalog::TxnOp::DropFunction {
                     name: plan.name,
                     if_exists: plan.if_exists,
                 },
@@ -472,7 +472,7 @@ async fn exec_sql_catalog_drop(
             );
             let op = match visible {
                 Ok(Some(table)) => {
-                    medulla_table_store::tables::IndexCatalogTxnOp::DropIndex { table, name }
+                    medulla_table_catalog::IndexCatalogTxnOp::DropIndex { table, name }
                 }
                 Ok(None) if if_exists => return sql_write_ack(req_id, "DROP INDEX", Ok(Ok(0))),
                 Ok(None) => {
@@ -483,7 +483,7 @@ async fn exec_sql_catalog_drop(
                 }
                 Err(error) => return Response::err(req_id, sql_refusal(error)),
             };
-            let op = medulla_table_store::tables::TxnOp::IndexCatalog(op);
+            let op = medulla_table_catalog::TxnOp::IndexCatalog(op);
             commit_catalog_op(req_id, scope, sql_method, store, op, "DROP INDEX").await
         }
         _ => unreachable!("catalog drop statement was classified before dispatch"),
@@ -510,7 +510,7 @@ async fn exec_sql_catalog_create(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::CreateView {
+                medulla_table_catalog::TxnOp::CreateView {
                     name: plan.name,
                     select_sql: plan.select_sql,
                     or_replace: plan.or_replace,
@@ -528,7 +528,7 @@ async fn exec_sql_catalog_create(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::CreateExtension {
+                medulla_table_catalog::TxnOp::CreateExtension {
                     name,
                     if_not_exists,
                 },
@@ -553,7 +553,7 @@ async fn exec_sql_catalog_create(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::CreateTrigger { spec },
+                medulla_table_catalog::TxnOp::CreateTrigger { spec },
                 "CREATE TRIGGER",
             )
             .await
@@ -564,7 +564,7 @@ async fn exec_sql_catalog_create(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::CreateSequence { def, if_not_exists },
+                medulla_table_catalog::TxnOp::CreateSequence { def, if_not_exists },
                 "CREATE SEQUENCE",
             )
             .await
@@ -575,7 +575,7 @@ async fn exec_sql_catalog_create(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::CreateFunction {
+                medulla_table_catalog::TxnOp::CreateFunction {
                     function: plan.func,
                     or_replace: plan.or_replace,
                 },
@@ -589,8 +589,8 @@ async fn exec_sql_catalog_create(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::IndexCatalog(
-                    medulla_table_store::tables::IndexCatalogTxnOp::PutSecondaryIndex { plan },
+                medulla_table_catalog::TxnOp::IndexCatalog(
+                    medulla_table_catalog::IndexCatalogTxnOp::PutSecondaryIndex { plan },
                 ),
                 "CREATE INDEX",
             )
@@ -602,8 +602,8 @@ async fn exec_sql_catalog_create(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::IndexCatalog(
-                    medulla_table_store::tables::IndexCatalogTxnOp::PutAnnIndex { plan },
+                medulla_table_catalog::TxnOp::IndexCatalog(
+                    medulla_table_catalog::IndexCatalogTxnOp::PutAnnIndex { plan },
                 ),
                 "CREATE INDEX",
             )
@@ -615,8 +615,8 @@ async fn exec_sql_catalog_create(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::IndexCatalog(
-                    medulla_table_store::tables::IndexCatalogTxnOp::PutHypertable { plan },
+                medulla_table_catalog::TxnOp::IndexCatalog(
+                    medulla_table_catalog::IndexCatalogTxnOp::PutHypertable { plan },
                 ),
                 "CREATE TABLE",
             )
@@ -628,7 +628,7 @@ async fn exec_sql_catalog_create(
                 scope,
                 sql_method,
                 store,
-                medulla_table_store::tables::TxnOp::CreateView {
+                medulla_table_catalog::TxnOp::CreateView {
                     name: plan.name,
                     select_sql: plan.select_sql,
                     or_replace: true,

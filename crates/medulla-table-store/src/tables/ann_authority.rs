@@ -55,10 +55,10 @@ use medulla_index_types::managed_index::ManagedIndexState;
 use medulla_index_types::managed_index::ManagedIndexStatus;
 use medulla_index_types::managed_index::ManagedIndexTarget;
 
-use crate::tables::ann_plan::AnnIndexPlan;
-use crate::tables::ann_plan::AnnMethod;
-use crate::tables::ann_plan::VectorMetric;
 use generation::AnnGeneration;
+use medulla_table_catalog::ann_plan::AnnIndexPlan;
+use medulla_table_catalog::ann_plan::AnnMethod;
+use medulla_table_catalog::ann_plan::VectorMetric;
 
 /// Serve receipts kept for inspection; the oldest is dropped first.
 const RECEIPT_CAPACITY: usize = 64;

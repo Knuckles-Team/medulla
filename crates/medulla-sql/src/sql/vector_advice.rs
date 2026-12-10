@@ -14,12 +14,13 @@ use arrow::record_batch::RecordBatch;
 use datafusion::datasource::MemTable;
 use datafusion::logical_expr::LogicalPlan;
 use datafusion::prelude::SessionContext;
-use medulla_table_store::tables::embedding_binding::{
+use medulla_table_catalog::embedding_binding::{
     is_embeddable, AdviceEligibility, ColumnVectorAdvice,
 };
-use medulla_table_store::tables::{
-    admit_pinned, catalog_schema_revision, rank_columns, AdviceColumn, AdviceInput, TableStore,
+use medulla_table_catalog::{
+    admit_pinned, catalog_schema_revision, rank_columns, AdviceColumn, AdviceInput,
 };
+use medulla_table_store::tables::TableStore;
 use medulla_tables::schema::{Cell, TableSchema};
 
 use super::filter_shape::text_search_columns;

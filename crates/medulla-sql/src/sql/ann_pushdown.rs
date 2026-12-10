@@ -26,9 +26,9 @@ use medulla_result_types::row_predicate::RowPredicate;
 
 use super::ann_filter::{admissible_prefilter, ann_query_shape, AnnDeclineReason, AnnQueryShape};
 use medulla_sql_lang::{sql::pgfamily::plan_ann_search, sql::pgfamily::AnnSearchPlan};
+use medulla_table_catalog::ann_plan::{AnnIndexPlan, AnnMethod};
 use medulla_table_store::tables::ann_authority::AnnTopKRequest;
 use medulla_table_store::tables::TableStore;
-use medulla_table_store::{tables::ann_plan::AnnIndexPlan, tables::ann_plan::AnnMethod};
 use medulla_tables::schema::TableSchema;
 
 /// Conservative predicate: could `sql` trigger an ANN pushdown against

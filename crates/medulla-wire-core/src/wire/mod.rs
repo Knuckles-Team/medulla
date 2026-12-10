@@ -51,8 +51,8 @@ use medulla_sql_lang::sql::classify::AlterTableAction;
 
 use medulla_sql_lang::sql::classify::AlterTablePlan;
 
-use medulla_table_store::tables::ann_plan::AnnIndexPlan;
-use medulla_table_store::tables::IndexPlan;
+use medulla_table_catalog::ann_plan::AnnIndexPlan;
+use medulla_table_catalog::IndexPlan;
 
 use medulla_tables::schema::Column;
 
@@ -82,9 +82,9 @@ use medulla_sql_lang::sql::classify::DropTablePlan;
 
 use medulla_sql_lang::sql::classify::DropViewPlan;
 
-use medulla_table_store::tables::ann_plan::HypertablePlan;
+use medulla_table_catalog::ann_plan::HypertablePlan;
 
-use medulla_table_store::tables::IndexCatalogTxnOp;
+use medulla_table_catalog::IndexCatalogTxnOp;
 
 use medulla_sql_lang::sql::classify::InsertNodes;
 
@@ -100,7 +100,7 @@ use medulla_sql_lang::sql::classify::OnConflictAction;
 
 use medulla_sql_lang::sql::typed_result::PgColType;
 
-use medulla_table_store::tables::PropertyGraphTxnOp;
+use medulla_table_catalog::PropertyGraphTxnOp;
 
 use medulla_sql_lang::sql::classify::StatementKind;
 
@@ -108,9 +108,9 @@ use medulla_tables::schema::TableSchema;
 
 use medulla_table_store::tables::TableStore;
 
-use medulla_table_store::tables::TableTxn;
+use medulla_table_catalog::TableTxn;
 
-use medulla_table_store::tables::TxnOp;
+use medulla_table_catalog::TxnOp;
 
 use medulla_sql_lang::sql::typed_result::TypedColumn;
 
@@ -1390,7 +1390,7 @@ pub struct WireSession {
     /// one entry per buffered table DML/DDL statement (or decoded `COPY`
     /// batch), in order. Used ONLY when a transaction mixes graph-node ops
     /// with table ops, to durably record how to rebuild the table-side
-    /// `TableTxn` on crash recovery (`medulla_table_store::tables::TxnOp` is not `Serialize`).
+    /// `TableTxn` on crash recovery (`medulla_table_catalog::TxnOp` is not `Serialize`).
     /// Reset by `begin_txn()`.
     pub txn_replay_log:
         parking_lot::Mutex<Vec<medulla_server_ops::api::query_txn::txn_intent::ReplayStep>>,

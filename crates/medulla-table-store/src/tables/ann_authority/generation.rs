@@ -19,11 +19,11 @@ use std::collections::BTreeSet;
 use medulla_ann::{HnswIndex, IvfPq, IvfPqParams, Metric, SearchParams};
 use serde::{Deserialize, Serialize};
 
-use crate::tables::ann_plan::isqrt;
-use crate::tables::ann_plan::metric_to_ann;
-use crate::tables::ann_plan::AnnMethod;
-use crate::tables::ann_plan::VectorMetric;
 use crate::tables::store::{AnnChangedRows, AnnSourceRows};
+use medulla_table_catalog::ann_plan::isqrt;
+use medulla_table_catalog::ann_plan::metric_to_ann;
+use medulla_table_catalog::ann_plan::AnnMethod;
+use medulla_table_catalog::ann_plan::VectorMetric;
 
 /// Deterministic seed for every maintained build, so two builds over the same
 /// snapshot are identical.

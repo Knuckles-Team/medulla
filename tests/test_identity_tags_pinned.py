@@ -377,27 +377,27 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla-incarnation-v1\\0",
     ),
     (
-        "crates/medulla-table-store/src/tables/embedding_binding.rs",
+        "crates/medulla-table-catalog/src/embedding_binding.rs",
         "epistemic-graph/embedding-model-digest\\0",
         "medulla/embedding-model-digest\\0",
     ),
     (
-        "crates/medulla-table-store/src/tables/property_graph/catalog.rs",
+        "crates/medulla-table-catalog/src/property_graph/catalog.rs",
         "epistemic-graph/sql-pgq/catalog-record/v2\\0",
         "medulla/sql-pgq/catalog-record/v2\\0",
     ),
     (
-        "crates/medulla-table-store/src/tables/property_graph/catalog.rs",
+        "crates/medulla-table-catalog/src/property_graph/catalog.rs",
         "epistemic-graph/sql-pgq/dependencies/v1\\0",
         "medulla/sql-pgq/dependencies/v1\\0",
     ),
     (
-        "crates/medulla-table-store/src/tables/property_graph/model.rs",
+        "crates/medulla-table-catalog/src/property_graph/model.rs",
         "epistemic-graph/sql-pgq/property-graph/v1\\0",
         "medulla/sql-pgq/property-graph/v1\\0",
     ),
     (
-        "crates/medulla-table-store/src/tables/property_graph/validate.rs",
+        "crates/medulla-table-catalog/src/property_graph/validate.rs",
         "epistemic-graph/sql-pgq/statement/v1\\0",
         "medulla/sql-pgq/statement/v1\\0",
     ),

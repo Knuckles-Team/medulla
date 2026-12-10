@@ -17,10 +17,10 @@ use medulla_result_types::row_predicate::RowPredicate;
 
 use super::generation::AnnGeneration;
 use super::{AnnFallbackReason, AnnLimits, AnnServeReceipt, AnnServingPath};
-use crate::tables::ann_plan::metric_to_ann;
-use crate::tables::ann_plan::AnnIndexPlan;
 use crate::tables::store::{AnnRowReader, ScanExtent};
 use crate::tables::TableStore;
+use medulla_table_catalog::ann_plan::metric_to_ann;
+use medulla_table_catalog::ann_plan::AnnIndexPlan;
 use medulla_tables::schema::Cell;
 
 /// A probe asks the graph for `k × OVERFETCH` candidates before exact ranking.

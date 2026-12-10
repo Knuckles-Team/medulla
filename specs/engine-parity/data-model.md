@@ -38,7 +38,7 @@ This file describes the entities that the rows add or extend.
 
 ### MatViewSpec
 
-- Fields: `MatViewSpec{name, select_sql, inputs, owner, refreshed_seq, stale}`; stored msgpack in the redb catalog table `__sql_matviews__`, written only by `TxnOp::PutMatView` and removed by `TxnOp::DropMatView`, with the result rows in a user table named like the view (R014.1). Owner: new `crates/medulla-table-store/src/tables/matview.rs`.
+- Fields: `MatViewSpec{name, select_sql, inputs, owner, refreshed_seq, stale}`; stored msgpack in the redb catalog table `__sql_matviews__`, written only by `TxnOp::PutMatView` and removed by `TxnOp::DropMatView`, with the result rows in a user table named like the view (R014.1). Owner: new `crates/medulla-table-catalog/src/matview.rs`.
 
 ### CdcEvent extension
 

@@ -25,7 +25,7 @@ use medulla_index_types::{
     managed_index::EdgeSearchHit, managed_index::EdgeSearchView,
 };
 use medulla_result_types::{row_predicate::CmpOp, row_predicate::RowPredicate};
-use medulla_table_store::tables::VectorMetric;
+use medulla_table_catalog::VectorMetric;
 
 use super::*;
 

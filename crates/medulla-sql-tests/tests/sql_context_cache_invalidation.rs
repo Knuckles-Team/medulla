@@ -47,7 +47,8 @@ use medulla_sql::{
     sql::exec_sql_typed_with_tables_cancellable, sql::CancellationToken, sql::SqlContextCache,
 };
 use medulla_sql_lang::sql::typed_result::TypedQueryResult;
-use medulla_table_store::{tables::TableStore, tables::TableTxn, tables::TxnOp};
+use medulla_table_catalog::{TableTxn, TxnOp};
+use medulla_table_store::tables::TableStore;
 use medulla_tables::{schema::Column, schema::ColumnType, schema::TableSchema};
 use serde_json::json;
 

@@ -29,10 +29,11 @@ use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_protocol_types::protocol::Method;
 use medulla_storage::{
-    ledger_scope_key, OwnedStoreHandle, PhysicalStoreIdentity, ScopeGrantVerifier, ScopedRead,
-    SqlOwner, StorageKernel, SQL_BOOTSTRAP_RESOURCE, SQL_SOURCE_AUTHORITY,
+    ledger_scope_key, OwnedStoreHandle, PhysicalStoreIdentity, ScopeGrantVerifier, SqlOwner,
+    StorageKernel, SQL_BOOTSTRAP_RESOURCE, SQL_SOURCE_AUTHORITY,
 };
-use medulla_transaction::{AdmittedMutation, AdmittedOwnerWrite, Begin, MutationKernel};
+use medulla_table_catalog::layout::{SqlRead, SqlWrite};
+use medulla_transaction::{AdmittedMutation, Begin, MutationKernel};
 use redb::ReadableTable;
 
 /// Operator-facing identity of the ONE physical SQL owner file. It names the
@@ -43,14 +44,6 @@ pub(crate) const SQL_PHYSICAL_STORE: &str = "eg-query:sql-user-tables";
 
 const SQL_SOURCE_AUTHORITY_KEY: &str = "current";
 const SQL_SOURCE_AUTHORITY_RECORD_BYTES: usize = 32 + 8;
-
-/// The only owner-row write handle for the SQL layout. Reachable solely between
-/// `AdmittedMutation::owner_rows` and `finish_owner`, and bounded to the tables
-/// `owner_table_names(OwnerLayout::Sql)` declares.
-pub(crate) type SqlWrite<'a> = AdmittedOwnerWrite<'a, SqlOwner>;
-
-/// One kernel-issued scoped read over the SQL owner file.
-pub(crate) type SqlRead<'a> = ScopedRead<'a, SqlOwner>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SqlSourceSnapshot {
