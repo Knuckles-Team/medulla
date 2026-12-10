@@ -135,6 +135,7 @@ mod tests {
     }
 
     // spec: MEDULLA-CONTRACT-R067.1
+    // spec: MEDULLA-CONTRACT-R077.1
     #[test]
     fn a_crate_of_15001_lines_fails_and_15000_passes() {
         let big = lines(15_001);

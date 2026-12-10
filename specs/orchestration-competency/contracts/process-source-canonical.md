@@ -1,7 +1,11 @@
 # Seam: Process sources and the canonical workflow
 
-Provider: medulla MEDULLA-CQ-ORCH-R701, MEDULLA-CQ-ORCH-R704.9 and MEDULLA-ORCH-VOCAB-R014.9
-Consumer: connectors `camunda-mcp` (BPMN 2.0, CONN-CAMUNDA-MCP-CONNECTOR-CONTENT-R003) and `aris-mcp` (EPC, the `CONN-ARIS-MCP` process source spec)
+Provider: medulla MEDULLA-CQ-ORCH-R701
+Provider: medulla MEDULLA-CQ-ORCH-R704.9
+Provider: medulla MEDULLA-ORCH-VOCAB-R014.9
+Consumer: camunda-mcp CONN-CAMUNDA-MCP-CONNECTOR-CONTENT-R003
+
+The `camunda-mcp` connector hands over BPMN 2.0; the `aris-mcp` connector hands over EPC through its process source spec (`CONN-ARIS-MCP`).
 
 ## Wire shape
 

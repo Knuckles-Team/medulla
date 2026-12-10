@@ -1717,7 +1717,7 @@ fn core_specs() -> &'static [CoreSpec] {
             optional: false,
             shapes: None,
             ontology: Some(include_str!(
-                "../../../medulla-core/ontology/geospatial-v1.ttl"
+                "../../medulla-core/ontology/geospatial-v1.ttl"
             )),
         },
         CoreSpec {
@@ -1725,7 +1725,7 @@ fn core_specs() -> &'static [CoreSpec] {
             version: 1,
             optional: false,
             shapes: Some(include_str!(
-                "../../../medulla-core/ontology/geospatial-v1.shapes.ttl"
+                "../../medulla-core/ontology/geospatial-v1.shapes.ttl"
             )),
             ontology: None,
         },
