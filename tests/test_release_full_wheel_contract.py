@@ -574,11 +574,19 @@ def test_sdist_backend_imports_from_declared_isolated_source_tree(tmp_path):
     closure = {"build_backend.py"}
     pending = ["build_backend.py"]
     while pending:
-        for line in (REPO / pending.pop()).read_text(encoding="utf-8").splitlines():
+        text = (REPO / pending.pop()).read_text(encoding="utf-8")
+        for line in text.splitlines():
             match = re.match(r"\s*from scripts\.(\w+) import", line)
             if match and f"scripts/{match[1]}.py" not in closure:
                 closure.add(f"scripts/{match[1]}.py")
                 pending.append(f"scripts/{match[1]}.py")
+        # A data file a helper opens beside itself ships with it (the pin that
+        # normalize_wheel_build_paths reads through fetch_duckdb_lib).
+        for name in re.findall(r"\"([\w.-]+\.toml)\"", text):
+            if (REPO / "scripts" / name).is_file():
+                closure.add(f"scripts/{name}")
+    assert "scripts/fetch_duckdb_lib.py" in closure
+    assert "scripts/duckdb-pin.toml" in closure
     assert closure <= includes
 
     isolated = tmp_path / "sdist"

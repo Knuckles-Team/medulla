@@ -86,6 +86,8 @@ _NATIVE_FILES = {
     "scripts/inject_numeric_kernel.py",
     "scripts/inject_ontology.py",
     "scripts/configure_rust_path_remap.py",
+    "scripts/duckdb-pin.toml",
+    "scripts/fetch_duckdb_lib.py",
     "scripts/normalize_wheel_build_paths.py",
     "scripts/normalize_wheel_sbom.py",
 }
