@@ -366,3 +366,6 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T366 [US2] MEDULLA-TYPED-PACKS-R023.1 A pack has no entry cap: its index arrives in ordered pages
 - [ ] T367 [US2] MEDULLA-TYPED-PACKS-R023.2 A large section is chunked, not admitted by a larger constant
 - [ ] T368 [US2] MEDULLA-TYPED-PACKS-R023.3 SHACL validation runs in bounded slices
+- [ ] T371 [US3] MEDULLA-TYPED-PACKS-R011.1 Agent Library list: one cursor-paged page of the tenant's agents
+- [ ] T372 [US3] MEDULLA-TYPED-PACKS-R011.2 Agent Library kinds: get and a kind on list
+- [ ] T373 [US2] MEDULLA-TYPED-PACKS-R814.1 ConnectorPack.catalog_reconciliation_receipt

@@ -111,3 +111,12 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T098 MEDULLA-IDENTITY-R023.16 Tenant observer event log
 - [ ] T109 [US7] MEDULLA-IDENTITY-R737 A person ingests telemetry spans of its own sessions, attributed to the verified principal
 - [ ] T110 [US7] MEDULLA-IDENTITY-R738 A person's telemetry event omits the principal pseudonym and the engine derives it
+- [ ] T111 [US7] MEDULLA-IDENTITY-R730 API keys: list a principal's keys and issue as an administrator without a session token
+- [ ] T112 [US7] MEDULLA-IDENTITY-R731 Session revoke by session handle
+- [ ] T113 [US7] MEDULLA-IDENTITY-R732 Issuer key ring: read and rotate
+- [ ] T114 [US7] MEDULLA-IDENTITY-R733 SCIM client credential records: create, read, update and delete
+- [ ] T115 [US7] MEDULLA-IDENTITY-R734 One-time administrator reset tokens: issue directly, hand off for delivery, consume once
+- [ ] T116 [US7] MEDULLA-IDENTITY-R735 Durable MFA challenge store: single use, five-minute lifetime, injected clock
+- [ ] T117 [US7] MEDULLA-IDENTITY-R741 The engine holds the TOTP secret: enroll, confirm, verify and disable inside the identity mfa ops
+- [ ] T118 [US6] MEDULLA-IDENTITY-R742 An agent-run delegation: A2A runs act for their original caller across a reclaim
+- [ ] T119 [US6] MEDULLA-IDENTITY-R744 A signed envelope can act under an agent-run delegation
