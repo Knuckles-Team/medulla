@@ -349,7 +349,7 @@ The arbitration part is the last block of `run_round`. The span verifier reads t
 
 ## R081.8 and R083.3: foreign-graph proofs use the door shape
 
-A deployment admits one tenant, so a served call for another graph is refused at the door. The retrieval-round served tests assert that refusal (no write lands, no verdict returns) instead of seeding a second tenant's graph through the one-tenant harness. The two-tenants-in-one-store isolation case lives in `crates/medulla-server-served-tests/src/split_tests/medulla_h_query_retrieval_round_two_tenant_tests.rs` (decision TENANT-SCOPE-TEST-SHAPE). It stands up one store holding both tenants' documents (each placed in its tenant's graph by `_tenant`), dispatches each tenant's verified context through `dispatch_verified_request`, and asserts that each tenant's feedback and arbitration read only its own documents, that a citation of the other tenant's document is `unknown` and abstains, and that a round leaves the store version unchanged. The door case (a foreign-tenant carrier refused `AUTH_TENANT_MISMATCH`, owner answer unchanged) sits in the same tests.
+A deployment admits one tenant, so a served call for another graph is refused at the door. The retrieval-round served tests assert that refusal (no write lands, no verdict returns) instead of seeding a second tenant's graph through the one-tenant harness. The two-tenants-in-one-store isolation case lives in `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_query_retrieval_round_two_tenant_tests.rs` (decision TENANT-SCOPE-TEST-SHAPE). It stands up one store holding both tenants' documents (each placed in its tenant's graph by `_tenant`), dispatches each tenant's verified context through `dispatch_verified_request`, and asserts that each tenant's feedback and arbitration read only its own documents, that a citation of the other tenant's document is `unknown` and abstains, and that a round leaves the store version unchanged. The door case (a foreign-tenant carrier refused `AUTH_TENANT_MISMATCH`, owner answer unchanged) sits in the same tests.
 ## R722.10: the foreign-read lifecycle machine (decision)
 
 - One explicit machine, `ForeignReadMachine`, replaces the session's `state` enum plus `consumed` flag. Phases: `open`, `complete`, `consumed`, `aborted`, `expired`; the three last are terminal, so a read has exactly one terminal outcome. Consumption is a transition (`Complete` to `Consumed`), so a second bind is refused `FOREIGN_READ_REPLAY` by the machine rather than by a flag.
@@ -509,46 +509,131 @@ Decisions and rejected options.
 
 ## Grounding
 
-- Entry point: `crates/medulla-h-query/src/query/uql_statement.rs:28` (`handle_uql`).
+- Entry point (UQL): `crates/medulla-h-query/src/query/uql_statement.rs:28` (`handle_uql`).
+- Query family dispatch: `crates/medulla-h-query/src/query/dispatch.rs:83` (`dispatch_query_family`).
+- Statement runner: `crates/medulla-plan/src/uql/serve.rs:52` (`run_statement`).
 - Executor: `crates/medulla-exec/src/exec.rs:941` (`execute`).
 - Grammar: `crates/medulla-uql/src/grammar.rs:212` (`traverse` production).
 - Existing walker: `crates/medulla-uql/src/parser/traverse.rs:235` and row `MEDULLA-FEDERATED-QUERY-R032.100`.
-- Consumer row: `MEDULLA-REPO-INGEST-R806.4`.
+- Unified read: `crates/medulla-h-query-read/src/query/sql_read.rs:483` (`handle_unified_query`).
+- SPARQL: `crates/medulla-h-sparql/src/rdf/sparql.rs:195` (`handle_sparql`) and `crates/medulla-server-graph/src/dispatch/sparql_update.rs:1072` (`coordinated_sparql_http_update`).
+- Retrieval round: `crates/medulla-h-query/src/query/retrieval_round.rs:117` (`handle_retrieval_round`) and `crates/medulla-plan/src/retrieval_round.rs:746` (`run_round`).
+- Context compile: `crates/medulla-h-query/src/query/context_compile.rs:653`; corpus retrieval: `crates/medulla-h-query-read/src/query/corpus_retrieve.rs:63`.
+- Discover: `crates/medulla-h-graph-gateway/src/graph_ops/semantic.rs:106` (`discover`) and `:751` (`try_handle_semantic_compute`).
+- NL planning: `crates/medulla-h-query/src/query/nl.rs:122` (`handle_nl_query_plan`).
+- Stored queries: `crates/medulla-h-query/src/query/stored_query.rs:69` (`dispatch_stored_query`).
+- Reasoning budget: `crates/medulla-reasoner/src/owl/budget.rs:17` (`DerivationBudget`) and `:106` (`classify_within`); tableau: `crates/medulla-reasoner/src/tableau/engine.rs:358`.
+- Topology and causal methods: `crates/medulla-h-graph/src/graph_ops/algorithms.rs:664` and `crates/medulla-h-query-read/src/query/explain_handlers.rs:644`.
+- Outbound guard: `crates/medulla-federation/src/federation_ssrf.rs:80` and `:405`.
+- Policy masks: `crates/medulla-exec/src/policy_mask.rs:277` (`apply_policies`).
+- Source coverage: `crates/medulla-h-query-read/src/query/source_coverage.rs:137`.
+- Refusal routing: `crates/medulla-capabilities/src/error_routing.rs:2999` (`add_typed_handler_errors`).
+- Consumer rows: `MEDULLA-REPO-INGEST-R806.4`, `MEDULLA-SRC-AUTH-R004.6.1`, `MEDULLA-DECISION-ENGINE-R010.100.3`.
+- Cross-repo rows: `ARBORA-FLEET-R015.4` (MCP source fleet call), `ARBORA-OPS-R006`, `SCION-SOURCE-INGEST-R004.12`, `MERISTEM-HARNESS-CYCLE-R079`.
 
 ## Assumptions
 
 - A-1: The adjacency view of `Traverse` serves a breadth-first walk without a copy. Status: decided D-1. Decision: `path_op` reuses it and the row bounds the visited count.
+- A-2: The cited `file:line` anchors were stale across the spec. Status: resolved-by-fact `crates/medulla-h-query/src/query/dispatch.rs:83`. Decision: every row now cites the lines read on 2026-12-10.
+- A-3: The retrieval round reaches `dispatch_sql_query`. Status: resolved-by-fact `crates/medulla-h-query/src/query/dispatch.rs:187`. Decision: the caller chains name `dispatch_query_family` calling `handle_retrieval_round` directly.
+- A-4: A row may name a refusal code the code does not emit yet. Status: decided D-2. Decision: the `Refuses:` clause names only codes the code returns or the row already names.
+- A-5: Rows whose code is unbuilt keep their text. Status: decided D-3. Decision: the clauses state the specified behaviour and status stays computed.
 
 ## Gap sweep
 
-- crud: n/a: the stage is a read and writes nothing
-- consumers: MEDULLA-FEDERATED-QUERY-R754
-- config: MEDULLA-FEDERATED-QUERY-R754
-- docs: n/a: the grammar table in `grammar.rs` documents the production
-- observability: n/a: the stage reports the visited count in its refusal and adds no new metric
-- security-privacy: MEDULLA-FEDERATED-QUERY-R754
-- performance: MEDULLA-FEDERATED-QUERY-R754
-- deploy: n/a: the row adds no service and no setting beyond two knobs
-- non-goals: n/a: weighted shortest paths and all-paths enumeration are out of scope
+- crud: MEDULLA-FEDERATED-QUERY-R708.12
+- consumers: MEDULLA-FEDERATED-QUERY-R081.11
+- config: MEDULLA-FEDERATED-QUERY-R708.11
+- docs: n/a: the grammar table in `grammar.rs` and the served method catalog document every surface
+- observability: MEDULLA-FEDERATED-QUERY-R044
+- security-privacy: MEDULLA-FEDERATED-QUERY-R043
+- performance: MEDULLA-FEDERATED-QUERY-R001
+- deploy: n/a: every row runs in the one engine binary and adds no service
+- non-goals: n/a: spec.md "Outcome and scope" lists the non-goals, such as prompts, orchestration and UI
 
 ## Contradictions
 
-- same-repo: none found against the `TRAVERSE` rows of this repository
-- cross-repo-index: none found with `pipelines-hook spec-id-index`
-- constitution: none found
-- ecosystem-boundaries: none found; medulla owns query
+- same-repo: the findings C-1 to C-9 and C-11 below, from a row-by-row read of the cited code on 2026-12-10
+- cross-repo-index: none found; every cross-repo ID the rows cite exists in the spec-id index
+- constitution: C-10 below (article R-II, every wait has a deadline)
+- ecosystem-boundaries: none found; medulla owns query and reasoning, and R073.3 leaves the MCP call to arbora
+- C-1: R013 and R014 named each other in `Depends:`, a cycle. Resolution: resolved MEDULLA-FEDERATED-QUERY-R013 (R014 checks shares inside the R013 catalog, so R013 depends on none).
+- C-2: The R072.2 line held a stale second copy of R073.3, and sixteen rows held bare pipes that split their cells. Resolution: resolved MEDULLA-FEDERATED-QUERY-R073.3 (the copy is removed and the pipes are escaped).
+- C-3: Rows name typed refusals the code returns as untyped text or never routes: R007, R013, R043, R054, R073.1, R707.4, R722.9.1, R721.2, R740.6, R653.4, R703.4, R028.1, R079.4, R700.2, R019, R058.4.7.2.1, R058.4.7.2.3. Resolution: decided D-2.
+- C-4: Rows name a different code than the code returns: R058.4.4 (`ENGINE_UNAVAILABLE`), R722.4 (`SOURCE_APPROVAL_NOT_ADMITTED`), R706.3 and R746.3 (`POLICY_SPARQL_MASK_UNSUPPORTED`). Resolution: decided D-2.
+- C-5: Rows describe behaviour with no production caller: R038.1, R048.1, R053.100, R063, R079.1, R079.3, R079.6, R081.102, R085.6, R091.7, R091.8, R709.5, R709.6, R709.7. Resolution: decided D-3.
+- C-6: Rows describe behaviour not built: R036, R040.5.3, R058.9, R068, R081.9.4, R081.10, R091.3, R091.4, R701.3, R737.1, R740.5. Resolution: decided D-3.
+- C-7: Bound tests the rows name are missing: R011, R087.6, R607.2, R700.2, R722.3, R722.4. Resolution: decided D-3.
+- C-8: The code differs from a stated detail: R016, R023, R024, R033, R045, R083.2, R077.6.2, R089.2, R090.2, R703.3, R708.9, R724, R731, R732.5, R755.1, R040.5.2, R705.5, R039.1.7, R708.7, R040.5.6. Resolution: decided D-4.
+- C-9: The code breaks a row rule in four rows. R003 keeps a second tableau counter. R751.1 keeps its own RDF key constants. R743.4 snapshots before the length check. R077.1 decodes a zero dimension. Resolution: decided D-5.
+- C-10: R703.2 checks the 2 s access-check timeout after the call returns, and R039.2.5 and R705.4 leave races unguarded. Resolution: decided D-5.
+- C-11: Three served writes are not atomic. R708.3 writes the version node, then the head node. R708.4 checks the published version without a guard against a concurrent put. R701.5 stores the artifact, then the refresh record, then the edge. Resolution: decided D-6.
+
+## Decisions
+
+- D-1: `path_op` reuses the `Traverse` adjacency view and bounds the visited count (R754).
+- D-2: The row's typed refusal stays the requirement. The `Refuses:` clause names only codes the code returns or the row names. Registering the missing code is open work under that row.
+- D-3: The row text stays the requirement. Its status stays open until the code and its bound test land, because status is computed.
+- D-4: The readiness clauses follow the code, and the row sentence stays until its owner amends it. An amendment must not widen access or weaken a refusal.
+- D-5: The row rule stands and the code is a defect. The fix is open work under that row and keeps the row open.
+- D-6: A served write that spans more than one graph write must commit them together. R708.3 and R708.4 must commit the version and head nodes in one guarded batch. R701.5 must commit the artifact, record and edge together. The fix is open work under those rows.
 
 ## Alternatives
 
 - A code-only path method. Rejected: it is a per-question read and a second walker.
 - A depth-first walk. Rejected: it does not give the shortest path.
+- Reword every row to match the code. Rejected: it changes requirement meaning without the row owner.
+- Invent refusal codes for untyped errors in the clauses. Rejected: a clause must name only codes the code or the row already holds.
 
 ## Review
 
-- Author: the authoring agent of the medulla spec lane
-- Reviewer: an independent read-only review agent in a separate session
+- Author: spec-readiness author agent F
+- Reviewer: spec-readiness reviewer agent FQR-R
 - R-1: the executor line citation was stale. Closed by: MEDULLA-FEDERATED-QUERY-R754
 - R-2: the new codes and knobs were unmarked. Closed by: MEDULLA-FEDERATED-QUERY-R754
+- R-3: Seven rows held a doubled backtick that opened a stray code span: R651, R652, R653, R654, R703, R704 and R705. In R652 to R654 the span swallowed the `Depends:` clause. Closed by: MEDULLA-FEDERATED-QUERY-R652
+- R-4: C-2 counted nine rows with bare pipes, but sixteen rows held them. Closed by: MEDULLA-FEDERATED-QUERY-R072.2
+- R-5: The R708.3 partial-failure cell said n/a, but the put writes the version and head nodes in two writes. Closed by: decided D-6
+- R-6: The R708.4 concurrency cell said n/a while it admitted an unguarded race on a published version. Closed by: decided D-6
+- R-7: The R701.5 cell said the record and artifact commit together, but `record_refresh` makes three separate writes. Closed by: decided D-6
+- R-8: The R705.4 and R039.2.5 concurrency cells said n/a for the races that C-10 records. Closed by: decided D-5
+- R-9: R650.3 omitted the four `CONTEXT_PACKAGE_` codes that `handle_context_compile` passes through. Closed by: MEDULLA-FEDERATED-QUERY-R650.3
+- R-10: R650.4 omitted `RESOURCE_ACCESS_DENIED` and `INVALID_ARGUMENT`, which the same handler returns. Closed by: MEDULLA-FEDERATED-QUERY-R650.4
+- R-11: The R706.7 trigger named `execute`, but `handle_uql` loads the policy set, and it also refuses `POLICY_SHAPE_INVALID`. Closed by: MEDULLA-FEDERATED-QUERY-R706.7
+- R-12: R090.3 said `Refuses: none.`, but deep `plan_discover` refuses six typed codes. Closed by: MEDULLA-FEDERATED-QUERY-R090.3
+- R-13: R720.9 said `Refuses: none.`, but a bad window refuses `UQL_UNEXPECTED_TOKEN`. Closed by: MEDULLA-FEDERATED-QUERY-R720.9
+- R-14: The R082.4 outcome said an uncalibrated round answers `RETRIEVAL_BUDGET_EXCEEDED`, but only an exhausted limit does. Closed by: MEDULLA-FEDERATED-QUERY-R082.4
+- R-15: R708.10 named one code of four, and its partial-failure cell called a writing path read only. Closed by: MEDULLA-FEDERATED-QUERY-R708.10
+- R-16: R708.7 named `ACCESS_DENIED` for a caller outside the share scope, but the code answers `STORED_QUERY_NOT_FOUND`. Closed by: MEDULLA-FEDERATED-QUERY-R708.7
+- R-17: R708.4 left out the `ACCESS_DENIED` put on a name another principal authored. Closed by: MEDULLA-FEDERATED-QUERY-R708.4
+- R-18: R058.2.2.1 omitted `NL_QUERY_STEPS_EXHAUSTED`, which `NlQueryExplain` returns. Closed by: MEDULLA-FEDERATED-QUERY-R058.2.2.1
+- R-19: R058.2.2.2 omitted `INVALID_ARGUMENT`, which `nl_refusal` returns for a planner error. Closed by: MEDULLA-FEDERATED-QUERY-R058.2.2.2
+- R-20: The R724 trigger covered only the list read, but `BOUNDARY_MAPPING_UNKNOWN` comes from the boundary write. Closed by: MEDULLA-FEDERATED-QUERY-R724
+- R-21: R039.2.5 omitted `ENCODE_BUDGET_EXHAUSTED` and `ENCODE_OVERLAP_INVALID`, which `encode` returns. Closed by: MEDULLA-FEDERATED-QUERY-R039.2.5
+- R-22: R721.2 said `Refuses: none.`, but the row and the code name four `MODALITY_` codes. Closed by: MEDULLA-FEDERATED-QUERY-R721.2
+- R-23: R653.11 omitted `CORPUS_DOCUMENT_UNREADABLE`, which its own text and the handler name. Closed by: MEDULLA-FEDERATED-QUERY-R653.11
+- R-24: R722.3 omitted `SOURCE_BINDING_NOT_REGISTERED`, which the bind path returns first. Closed by: MEDULLA-FEDERATED-QUERY-R722.3
+- R-25: R084.5 and R084.7 said `Refuses: none.`, but ShexValidate returns `INVALID_ARGUMENT` on this path. Closed by: MEDULLA-FEDERATED-QUERY-R084.7
+- R-26: The R064 trigger covered the whole parse, but the row refuses only the lexer and nesting codes. Closed by: MEDULLA-FEDERATED-QUERY-R064
+- R-27: The R090.7 outcome said every vector is adapted, but a vector of another width stays as planned. Closed by: MEDULLA-FEDERATED-QUERY-R090.7
+- R-28: R058.4.7.2.1 and R058.4.7.2.3 named only `NL_IDENTIFIER_UNKNOWN`, but the served code is `NL_QUERY_STEPS_EXHAUSTED`. Closed by: MEDULLA-FEDERATED-QUERY-R058.4.7.2.1
+- R-29: R058.3.2 named `INVALID_ARGUMENT`, but unparsable text returns to the planner as feedback. Closed by: MEDULLA-FEDERATED-QUERY-R058.3.2
+- R-30: R082.2 named `ROUND_NOT_CALIBRATED`, but `decide_stop` always returns a verdict and never fails. Closed by: MEDULLA-FEDERATED-QUERY-R082.2
+- R-31: R040.5.6 named `ANN_MANIFEST_INVALID`, but the served rank never reaches it and compaction skips an index with no identity. Closed by: MEDULLA-FEDERATED-QUERY-R040.5.6
+- R-32: R087.2 omitted `ACCESS_DENIED`, which `scoped_dataset_ref` returns for an empty reference. Closed by: MEDULLA-FEDERATED-QUERY-R087.2
+- R-33: The R090.1 outcome left out the refusal of a negative `as_of`. Closed by: MEDULLA-FEDERATED-QUERY-R090.1
+- R-34: R019 named market domain codes, but the served answer is `INVALID_ARGUMENT`, and its authz cell ignored the `compute:finance` scope. Closed by: MEDULLA-FEDERATED-QUERY-R019
+- R-35: The R058.6 upgrade cell cited a certification rule as a migration cover. Closed by: MEDULLA-FEDERATED-QUERY-R058.6
+- R-36: The R083.5 limit cell gave a reason about content, not about time or bounds. Closed by: MEDULLA-FEDERATED-QUERY-R083.5
+- R-37: The R081.10 authz cell said n/a, but its siblings cite the tenant narrowing of R081.11. Closed by: MEDULLA-FEDERATED-QUERY-R081.10
+- R-38: The R709.7 migration cell said the index lives in memory, but the row writes index rows in the graph commit. Closed by: MEDULLA-FEDERATED-QUERY-R709.7
+- R-39: The R754 matrix cells held one-word reasons, and the matrix intro named only the document intelligence rows. Closed by: MEDULLA-FEDERATED-QUERY-R754
+- R-40: Sixteen clauses and six matrix sentences ran past 20 words, and three term pairs mixed. Closed by: MEDULLA-FEDERATED-QUERY-R729
+- R-41: The sixteen rebuilt rows have three cells and no clause in a code span. Their prose differs from main beyond the escapes, and each change matches the code. Closed by: MEDULLA-FEDERATED-QUERY-R040.2.5
+- R-42: Each removed `(planned)` marker names code or a test that exists, and each added marker names a missing file. Closed by: MEDULLA-FEDERATED-QUERY-R091.2
+- R-43: The R083.1 dependency is real, because `MEDULLA-DECISION-ENGINE-R010.100.3` renames the enum to `AnswerGrounding`. Closed by: MEDULLA-FEDERATED-QUERY-R083.1
+- R-44: A sample of C-4, C-8, C-9 and C-10 matches the code, for example R058.4.4, R743.4, R077.1 and R703.2. Closed by: MEDULLA-FEDERATED-QUERY-R743.4
+- R-45: R081.8 named a test file that main moved to the served handler-test crate. Closed by: MEDULLA-FEDERATED-QUERY-R081.8
 
 ## Decision: the engine runs semantic index stages S1 to S5 (MEDULLA-FEDERATED-QUERY-R756, R039.2)
 
