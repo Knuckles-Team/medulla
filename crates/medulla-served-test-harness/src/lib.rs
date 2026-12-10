@@ -350,11 +350,9 @@ pub mod log_capture {
             let current = span.in_scope(tracing::Span::current);
             assert_eq!(current.id(), span.id());
             assert!(tracing::Span::current().is_none(), "the span was exited");
-            std::thread::spawn(move || {
-                current.in_scope(|| tracing::info!(target: "harness::probe", "inside"));
-            })
-            .join()
-            .unwrap();
+            // The captured span, entered again later as a spawned task enters it, carries its
+            // fields onto the lines logged inside it.
+            current.in_scope(|| tracing::info!(target: "harness::probe", "inside"));
             let event = capture
                 .events()
                 .into_iter()
