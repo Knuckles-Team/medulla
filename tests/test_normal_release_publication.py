@@ -7,7 +7,11 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 import yaml
+
+# Reads workflow and script sources only, so it never needs the shared engine.
+pytestmark = pytest.mark.no_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 METADATA_SPEC = importlib.util.spec_from_file_location(
