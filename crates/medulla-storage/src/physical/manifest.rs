@@ -29,25 +29,25 @@ impl OwnerManifestDigest {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct OwnerManifest {
-    pub(crate) schema_version: u16,
-    pub(crate) physical_identity: PhysicalStoreIdentity,
-    pub(crate) layout: OwnerLayout,
-    pub(crate) layout_digest: [u8; 32],
-    pub(crate) authority_epoch: u64,
-    pub(crate) tables: Vec<TableContract>,
+pub struct OwnerManifest {
+    pub schema_version: u16,
+    pub physical_identity: PhysicalStoreIdentity,
+    pub layout: OwnerLayout,
+    pub layout_digest: [u8; 32],
+    pub authority_epoch: u64,
+    pub tables: Vec<TableContract>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum TableOwnership {
+pub enum TableOwnership {
     Ledger,
     Owner,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum TableScope {
+pub enum TableScope {
     Physical,
     Serving,
     StorePrivate,
@@ -56,25 +56,25 @@ pub(crate) enum TableScope {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct TableContract {
-    pub(crate) table_id: String,
-    pub(crate) schema_id: String,
-    pub(crate) key_type_id: String,
-    pub(crate) value_type_id: String,
-    pub(crate) key_codec: String,
-    pub(crate) value_codec: String,
-    pub(crate) logical_schema_id: String,
-    pub(crate) logical_codec_id: String,
-    pub(crate) ownership: TableOwnership,
-    pub(crate) domain: Option<DurabilityDomain>,
-    pub(crate) scope: TableScope,
-    pub(crate) capabilities: u16,
-    pub(crate) index: bool,
-    pub(crate) derived: bool,
+pub struct TableContract {
+    pub table_id: String,
+    pub schema_id: String,
+    pub key_type_id: String,
+    pub value_type_id: String,
+    pub key_codec: String,
+    pub value_codec: String,
+    pub logical_schema_id: String,
+    pub logical_codec_id: String,
+    pub ownership: TableOwnership,
+    pub domain: Option<DurabilityDomain>,
+    pub scope: TableScope,
+    pub capabilities: u16,
+    pub index: bool,
+    pub derived: bool,
 }
 
 impl OwnerManifest {
-    pub(crate) fn new(
+    pub fn new(
         physical_identity: PhysicalStoreIdentity,
         layout: OwnerLayout,
     ) -> Result<Self, String> {
@@ -95,7 +95,7 @@ impl OwnerManifest {
     /// `OWNER_STORE_FORMAT_UNKNOWN`. The refusal lives HERE, at the manifest,
     /// so every open, adoption, classification and restore names it before a
     /// table census could report the same file as a generic mismatch.
-    pub(crate) fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), String> {
         crate::owner::lineage::validate_against_lineage(self)
     }
 
@@ -115,7 +115,7 @@ impl OwnerManifest {
         Ok(())
     }
 
-    pub(crate) fn authority_digest(&self, incarnation: &StoreIncarnation) -> [u8; 32] {
+    pub fn authority_digest(&self, incarnation: &StoreIncarnation) -> [u8; 32] {
         let mut hasher = Sha256::new();
         hasher.update(layout_domain_tag());
         hasher.update(incarnation.identity_digest().as_bytes());
@@ -125,7 +125,7 @@ impl OwnerManifest {
         hasher.finalize().into()
     }
 
-    pub(crate) fn digest(&self) -> Result<OwnerManifestDigest, String> {
+    pub fn digest(&self) -> Result<OwnerManifestDigest, String> {
         self.validate()?;
         let encoded = encode_bounded(self, "mutation owner manifest digest")?;
         let mut hasher = Sha256::new();

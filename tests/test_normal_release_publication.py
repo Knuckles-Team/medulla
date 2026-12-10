@@ -112,7 +112,8 @@ class ReleasePublication(unittest.TestCase):
         commands = [step.get("run", "") for step in jobs["gates-storage"]["steps"]]
         storage = (
             "python3 scripts/cargo_test_rescue.py cargo test --locked "
-            "-p medulla-storage --all-features --no-fail-fast -- --test-threads=1"
+            "-p medulla-storage -p medulla-storage-tests --all-features "
+            "--no-fail-fast -- --test-threads=1"
         )
         self.assertEqual(commands.count(storage), 1)
         workspace = next(
@@ -121,6 +122,7 @@ class ReleasePublication(unittest.TestCase):
             if "--locked --workspace" in step.get("run", "")
         )
         self.assertIn("--exclude medulla-storage ", workspace)
+        self.assertIn("--exclude medulla-storage-tests ", workspace)
         self.assertNotIn("--test-threads=1", workspace)
         steps = jobs["gates-storage"]["steps"]
         self.assertEqual(steps, jobs["gates-crates"]["steps"])

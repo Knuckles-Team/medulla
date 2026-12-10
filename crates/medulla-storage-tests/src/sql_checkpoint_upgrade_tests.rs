@@ -1,12 +1,33 @@
 //! Focused compatibility checks for the two SQL layouts actually declared by
 //! the Train 4 owner lineage.
 
-use super::*;
-use crate::owner::persisted_layout::create_predecessor_owner_file;
-use crate::recovery::evidence::strict_recovery_evidence;
 use medulla_direct_state::direct_state::private_local_tempdir;
+use medulla_storage::owner::domain::SqlOwner;
+use medulla_storage::owner::identity::PhysicalStoreIdentity;
+use medulla_storage::owner::layout::OwnerLayout;
+use medulla_storage::owner::lineage::SQL_BEFORE_DURABLE_ANN;
+use medulla_storage::owner::lineage::SQL_BEFORE_MATVIEWS;
+use medulla_storage::owner::lineage::SQL_BEFORE_NAMED_SEQUENCES;
+use medulla_storage::owner::lineage::SQL_BEFORE_SOURCE_CHECKPOINTS;
+use medulla_storage::owner::lineage::SQL_BEFORE_TRIGGER_REACTIONS;
+use medulla_storage::owner::persisted_layout::create_predecessor_owner_file;
+use medulla_storage::owner::registry::SQL_ANN_DIRTY;
+use medulla_storage::owner::registry::SQL_ANN_GENERATIONS;
+use medulla_storage::owner::registry::SQL_EDGE_INDEXES;
+use medulla_storage::owner::registry::SQL_MATVIEWS;
+use medulla_storage::owner::registry::SQL_SEQUENCES;
+use medulla_storage::owner::registry::SQL_SOURCE_CHECKPOINTS;
+use medulla_storage::owner::registry::SQL_TRIGGER_REACTIONS;
+use medulla_storage::owner::sql_checkpoint_upgrade::*;
+use medulla_storage::physical::root::store_handle;
+use medulla_storage::recovery::evidence::strict_recovery_evidence;
+use medulla_storage::StorageKernel;
+use medulla_storage_recovery::physical::incarnation::StoreIncarnation;
+use redb::Database;
 use redb::{ReadableDatabase, ReadableTable, TableDefinition};
 use sha2::{Digest, Sha256};
+use std::path::Path;
+use std::path::PathBuf;
 
 /// Serializes the tests here that open redb files. `upgrade_is_atomic_across_each_crash_stage`
 /// spawns child processes, and a child holds duplicates of every parent file
@@ -36,7 +57,7 @@ fn options(path: &Path) -> SqlSourceCheckpointInspectionOptions {
     .unwrap()
 }
 
-fn predecessor(path: &Path, old: &crate::owner::persisted_layout::LayoutPredecessor) {
+fn predecessor(path: &Path, old: &medulla_storage::owner::persisted_layout::LayoutPredecessor) {
     create_predecessor_owner_file(path, identity(), old).unwrap();
     let db = Database::open(path).unwrap();
     let write = db.begin_write().unwrap();
@@ -62,15 +83,17 @@ fn exact_predecessor_contracts_match_the_frozen_historical_digests() {
         ),
         (SQL_BEFORE_MATVIEWS, contract::PRE_MATVIEWS),
     ] {
-        let contracts: Vec<_> = crate::owner::contract::expected_table_contracts(OwnerLayout::Sql)
-            .into_iter()
-            .filter(|contract| {
-                contract.ownership == crate::physical::manifest::TableOwnership::Ledger
-                    || old.owner_tables.contains(&contract.table_id.as_str())
-            })
-            .collect();
+        let contracts: Vec<_> =
+            medulla_storage::owner::contract::expected_table_contracts(OwnerLayout::Sql)
+                .into_iter()
+                .filter(|contract| {
+                    contract.ownership
+                        == medulla_storage::physical::manifest::TableOwnership::Ledger
+                        || old.owner_tables.contains(&contract.table_id.as_str())
+                })
+                .collect();
         assert_eq!(
-            crate::owner::layout::layout_digest_over(OwnerLayout::Sql, &contracts),
+            medulla_storage::owner::layout::layout_digest_over(OwnerLayout::Sql, &contracts),
             pinned,
             "{} no longer matches its frozen layout contract",
             old.label
@@ -88,18 +111,6 @@ fn row(path: &Path) -> Vec<u8> {
         .unwrap()
         .value()
         .to_vec()
-}
-
-/// Only a subprocess receives the crash stage. Exiting without unwinding
-/// exercises redb's committed versus uncommitted upgrade boundary.
-pub(super) fn crash_at(stage: &str) {
-    if std::env::var("MEDULLA_SQL_LAYOUT_UPGRADE_CRASH")
-        .ok()
-        .as_deref()
-        == Some(stage)
-    {
-        std::process::exit(73);
-    }
 }
 
 #[test]
@@ -130,7 +141,7 @@ fn upgrade_is_atomic_across_each_crash_stage() {
         let status = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "owner::sql_checkpoint_upgrade::tests::layout_upgrade_crash_child",
+                "sql_checkpoint_upgrade_tests::layout_upgrade_crash_child",
                 "--nocapture",
             ])
             .env("MEDULLA_SQL_LAYOUT_UPGRADE_CHILD_PATH", &path)
@@ -207,8 +218,8 @@ fn both_declared_sql_predecessors_upgrade_once_and_preserve_rows() {
 #[test]
 fn an_undeclared_sql_predecessor_is_refused_by_the_shared_lineage_check() {
     let _serial = redb_files();
-    const SQL_UNDECLARED_GENERATION: crate::owner::persisted_layout::LayoutPredecessor =
-        crate::owner::persisted_layout::LayoutPredecessor {
+    const SQL_UNDECLARED_GENERATION: medulla_storage::owner::persisted_layout::LayoutPredecessor =
+        medulla_storage::owner::persisted_layout::LayoutPredecessor {
             layout: OwnerLayout::Sql,
             label: "SQL generation that no lineage declares",
             owner_tables: &["__nonexistent_sql_owner_table__"],
@@ -221,10 +232,12 @@ fn an_undeclared_sql_predecessor_is_refused_by_the_shared_lineage_check() {
 
     assert!(
         matches!(
-            crate::owner::offline_upgrade::classify_owner_store_format(&path),
-            Ok(crate::owner::offline_upgrade::OwnerStoreFormat::Unknown(
-                OwnerLayout::Sql
-            ))
+            medulla_storage::owner::offline_upgrade::classify_owner_store_format(&path),
+            Ok(
+                medulla_storage::owner::offline_upgrade::OwnerStoreFormat::Unknown(
+                    OwnerLayout::Sql
+                )
+            )
         ),
         "the shared classification must not treat an undeclared generation as upgradable"
     );
@@ -273,22 +286,28 @@ struct OldTable {
 /// [`OLD_COUNTER`], one table without a serial column, and one named sequence.
 fn serial_predecessor(
     path: &Path,
-    old: &crate::owner::persisted_layout::LayoutPredecessor,
+    old: &medulla_storage::owner::persisted_layout::LayoutPredecessor,
     tenant: &str,
 ) {
-    use crate::owner::registry::{SQL_CATALOG, SQL_SEQ};
+    use medulla_storage::owner::registry::{SQL_CATALOG, SQL_SEQ};
     predecessor(path, old);
     let (incarnation, _) = StoreIncarnation::derive(path).unwrap();
     let scope = medulla_mutation_types::mutation_scope::MutationScopeIdentity::fixed_native(
         tenant,
         medulla_mutation_types::mutation_scope::DurabilityDomain::SqlCatalog,
-        crate::owner::registry::SQL_BOOTSTRAP_RESOURCE,
+        medulla_storage::owner::registry::SQL_BOOTSTRAP_RESOURCE,
         "sql-upgrade-test",
     )
     .unwrap();
     let db = Database::open(path).unwrap();
     let write = db.begin_write().unwrap();
-    crate::physical::binding::bind_scope_in(&store_handle(incarnation), &write, &scope, 0).unwrap();
+    medulla_storage::physical::binding::bind_scope_in(
+        &store_handle(incarnation),
+        &write,
+        &scope,
+        0,
+    )
+    .unwrap();
     {
         let mut catalog = write.open_table(SQL_CATALOG).unwrap();
         for table in [
@@ -321,8 +340,12 @@ fn serial_predecessor(
         counters.insert("plain", 3).unwrap();
         counters
             .insert(
-                crate::owner::registry::sequence_row_key(tenant, "invoice_no", "high_mark")
-                    .as_str(),
+                medulla_storage::owner::registry::sequence_row_key(
+                    tenant,
+                    "invoice_no",
+                    "high_mark",
+                )
+                .as_str(),
                 OLD_NAMED_SEQUENCE_HIGH_MARK,
             )
             .unwrap();
@@ -331,7 +354,7 @@ fn serial_predecessor(
 }
 
 fn sequence_value(path: &Path, tenant: &str, name: &str, field: &str) -> Option<u64> {
-    use crate::owner::registry::{sequence_row_key, SQL_SEQUENCES};
+    use medulla_storage::owner::registry::{sequence_row_key, SQL_SEQUENCES};
     let db = Database::open(path).unwrap();
     let read = db.begin_read().unwrap();
     let table = read.open_table(SQL_SEQUENCES).unwrap();
@@ -394,7 +417,9 @@ fn named_sequence_upgrade_seeds_serial_sequences_above_the_old_high_mark() {
         );
         let db = Database::open(&path).unwrap();
         let read = db.begin_read().unwrap();
-        let counters = read.open_table(crate::owner::registry::SQL_SEQ).unwrap();
+        let counters = read
+            .open_table(medulla_storage::owner::registry::SQL_SEQ)
+            .unwrap();
         assert_eq!(
             counters.get("orders").unwrap().unwrap().value(),
             OLD_COUNTER
@@ -424,14 +449,20 @@ fn named_sequence_upgrade_seeds_every_served_tenant_scope() {
     let scope = medulla_mutation_types::mutation_scope::MutationScopeIdentity::fixed_native(
         "tenant-b",
         medulla_mutation_types::mutation_scope::DurabilityDomain::SqlCatalog,
-        crate::owner::registry::SQL_BOOTSTRAP_RESOURCE,
+        medulla_storage::owner::registry::SQL_BOOTSTRAP_RESOURCE,
         "sql-upgrade-test",
     )
     .unwrap();
     let (incarnation, _) = StoreIncarnation::derive(&path).unwrap();
     let db = Database::open(&path).unwrap();
     let write = db.begin_write().unwrap();
-    crate::physical::binding::bind_scope_in(&store_handle(incarnation), &write, &scope, 0).unwrap();
+    medulla_storage::physical::binding::bind_scope_in(
+        &store_handle(incarnation),
+        &write,
+        &scope,
+        0,
+    )
+    .unwrap();
     write.commit().unwrap();
     drop(db);
     let token =
@@ -465,7 +496,7 @@ fn named_sequence_upgrade_refuses_serial_columns_without_a_served_scope() {
         };
         let bytes = rmp_serde::to_vec_named(&table).unwrap();
         write
-            .open_table(crate::owner::registry::SQL_CATALOG)
+            .open_table(medulla_storage::owner::registry::SQL_CATALOG)
             .unwrap()
             .insert("orders", bytes.as_slice())
             .unwrap();
@@ -483,7 +514,7 @@ fn named_sequence_upgrade_refuses_serial_columns_without_a_served_scope() {
 // spec: MEDULLA-ENGINE-PARITY-R012.2
 #[test]
 fn trigger_reaction_upgrade_creates_the_empty_ledger_and_keeps_rows() {
-    use crate::owner::registry::SQL_TRIGGER_REACTIONS;
+    use medulla_storage::owner::registry::SQL_TRIGGER_REACTIONS;
     let _serial = redb_files();
     let directory = private_local_tempdir();
     let path = directory.path().join("sql.redb");
@@ -506,7 +537,7 @@ fn trigger_reaction_upgrade_creates_the_empty_ledger_and_keeps_rows() {
 // spec: MEDULLA-ENGINE-PARITY-R014.1
 #[test]
 fn matview_upgrade_creates_the_empty_catalog_and_keeps_rows() {
-    use crate::owner::registry::SQL_MATVIEWS;
+    use medulla_storage::owner::registry::SQL_MATVIEWS;
     let _serial = redb_files();
     let directory = private_local_tempdir();
     let path = directory.path().join("sql.redb");

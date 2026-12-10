@@ -13,7 +13,7 @@ use crate::physical::manifest::{TableContract, TableOwnership, TableScope};
 use medulla_storage_schema::graph_shard::is_derived_index;
 use medulla_storage_schema::{key_type_id, logical_codec_id, table_capabilities, value_type_id};
 
-pub(crate) fn expected_table_contracts(layout: OwnerLayout) -> Vec<TableContract> {
+pub fn expected_table_contracts(layout: OwnerLayout) -> Vec<TableContract> {
     medulla_storage_recovery::tables::ledger_table_names()
         .into_iter()
         .map(|name| table_contract(name, None))
@@ -30,7 +30,7 @@ pub(crate) fn expected_table_contracts(layout: OwnerLayout) -> Vec<TableContract
 /// `dropped_owner_table_names`), so a predecessor's frozen digest is reproduced exactly. A
 /// table renamed in place keeps its position under its retired name only in a predecessor
 /// that still carries the retired name; a later predecessor already has the current one.
-pub(crate) fn predecessor_table_contracts(
+pub fn predecessor_table_contracts(
     layout: OwnerLayout,
     owner_tables: &[&str],
 ) -> Vec<TableContract> {
@@ -103,7 +103,7 @@ pub(crate) fn frozen_revisions_agree(
 
 /// The contracts of one declared predecessor: [`predecessor_table_contracts`] at the logical
 /// schema revisions that predecessor froze.
-pub(crate) fn predecessor_contracts_of(predecessor: &LayoutPredecessor) -> Vec<TableContract> {
+pub fn predecessor_contracts_of(predecessor: &LayoutPredecessor) -> Vec<TableContract> {
     let mut contracts = predecessor_table_contracts(predecessor.layout, predecessor.owner_tables);
     freeze_logical_revisions(predecessor, &mut contracts);
     contracts
@@ -128,7 +128,7 @@ pub(crate) fn expected_owner_table_contract(name: &str, layout: OwnerLayout) -> 
     table_contract(name, Some(layout))
 }
 
-pub(crate) fn table_contract(name: &str, owner: Option<OwnerLayout>) -> TableContract {
+pub fn table_contract(name: &str, owner: Option<OwnerLayout>) -> TableContract {
     let ownership = if owner.is_some() {
         TableOwnership::Owner
     } else {

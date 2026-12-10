@@ -1,10 +1,10 @@
 //! Adoption, backup, restore, and recovery validation for one owner file.
 
-pub(crate) mod adopt;
+pub mod adopt;
 #[cfg(feature = "object-archive")]
-pub(crate) mod archiver;
-pub(crate) mod authority;
-pub(crate) mod backup;
-pub(crate) mod evidence;
-pub(crate) mod semantic_merge;
-pub(crate) mod validate;
+pub mod archiver;
+pub mod authority;
+pub mod backup;
+pub mod evidence;
+pub mod semantic_merge;
+pub mod validate;

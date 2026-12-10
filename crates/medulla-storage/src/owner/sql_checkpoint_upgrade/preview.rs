@@ -38,7 +38,7 @@ pub(crate) fn validate_options(root: &Path, maximum: u64) -> Result<(), String> 
 /// Lock exactly once through native FileBackend, then prove that this filesystem
 /// did not take its unsupported-lock fallback. The probe has a separate open
 /// description and must conflict; it is never a logical inspection source.
-pub(crate) fn exclusive_backend(file: File, path: &Path) -> Result<(FileBackend, File), String> {
+pub fn exclusive_backend(file: File, path: &Path) -> Result<(FileBackend, File), String> {
     let pinned = file.try_clone().map_err(|error| error.to_string())?;
     let backend = FileBackend::new(file).map_err(|error| error.to_string())?;
     let supported = prove_exclusive_lock(&pinned, path);
@@ -73,7 +73,7 @@ fn prove_exclusive_lock(_pinned: &File, _path: &Path) -> Result<(), String> {
     Err("SQL checkpoint lock proof is unsupported on this platform".into())
 }
 
-pub(super) fn inspect(
+pub fn inspect(
     source: &File,
     incarnation: &StoreIncarnation,
     physical: &PhysicalStoreIdentity,

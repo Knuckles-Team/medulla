@@ -1,30 +1,32 @@
-use crate::kernel::{
-    authenticate_scope_in, bind_serving_scope_in, create_physical, current_owner_manifest,
-    open_physical,
-};
-use crate::owner::blob_shared::{
-    authenticate_blob_shared_service, read_blob_shared, BlobSharedServiceVerifier,
-};
-use crate::owner::domain::{KvOwner, StatechartOwner};
-use crate::owner::grant::ScopeGrantVerifier;
-use crate::owner::identity::PhysicalStoreIdentity;
-use crate::owner::layout::OwnerLayout;
-use crate::owner::table_api::{owner_table_access, OwnerTableAccess};
-use crate::owner::validate_manifest_write;
-use crate::physical::binding::{bind_scope_in, binding_for_read, ScopeBinding};
-use crate::physical::manifest::OwnerManifestDigest;
-use crate::physical::root::PhysicalStore;
-use crate::recovery::adopt::{
-    adopt_recovery, adopt_staged_mutation_store, inspect_staged_mutation_store, open_recovery,
-};
-use crate::recovery::evidence::strict_recovery_evidence;
-use crate::recovery::evidence::{backup_strict_recovery_store_of, strict_evidence_of};
-use crate::recovery::validate::{validate_live_recovery_store, validate_recovery_store_read_only};
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::IncarnationId;
 use medulla_mutation_types::mutation_scope::LogicalName;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_mutation_types::mutation_scope::ScopeTenantId;
+use medulla_storage::kernel::{
+    authenticate_scope_in, bind_serving_scope_in, create_physical, current_owner_manifest,
+    open_physical,
+};
+use medulla_storage::owner::blob_shared::{
+    authenticate_blob_shared_service, read_blob_shared, BlobSharedServiceVerifier,
+};
+use medulla_storage::owner::domain::{KvOwner, StatechartOwner};
+use medulla_storage::owner::grant::ScopeGrantVerifier;
+use medulla_storage::owner::identity::PhysicalStoreIdentity;
+use medulla_storage::owner::layout::OwnerLayout;
+use medulla_storage::owner::validate_manifest_write;
+use medulla_storage::physical::binding::{bind_scope_in, binding_for_read, ScopeBinding};
+use medulla_storage::physical::manifest::OwnerManifestDigest;
+use medulla_storage::physical::root::PhysicalStore;
+use medulla_storage::recovery::adopt::{
+    adopt_recovery, adopt_staged_mutation_store, inspect_staged_mutation_store, open_recovery,
+};
+use medulla_storage::recovery::evidence::strict_recovery_evidence;
+use medulla_storage::recovery::evidence::{backup_strict_recovery_store_of, strict_evidence_of};
+use medulla_storage::recovery::validate::{
+    validate_live_recovery_store, validate_recovery_store_read_only,
+};
+use medulla_storage::{test_access::owner_table_access, OwnerTableAccess};
 use medulla_storage_recovery::codec::encode_bounded;
 use medulla_storage_recovery::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
 use medulla_storage_recovery::physical::read_only::open_read_only;
@@ -377,7 +379,7 @@ fn owner_row_crud_is_reserved_for_authenticated_domain_services() {
         OwnerLayout::Blob,
         OwnerLayout::SemanticIndex,
     ] {
-        for table in crate::owner::registry::owner_table_names(layout) {
+        for table in medulla_storage::owner::registry::owner_table_names(layout) {
             assert!(matches!(
                 owner_table_access(table),
                 OwnerTableAccess::DomainService | OwnerTableAccess::SharedService
@@ -761,7 +763,7 @@ fn a_missing_owner_table_fails_recovery_validation() {
 // ---- clean-shutdown marker (MEDULLA-DURABLE-KERNEL-R006.3) -------------------
 
 fn marker_for(path: &Path) -> std::path::PathBuf {
-    crate::physical::clean_marker::marker_path(path)
+    medulla_storage::physical::clean_marker::marker_path(path)
 }
 
 fn create_and_close(path: &Path) {
@@ -838,7 +840,7 @@ fn an_aborted_write_keeps_the_marker_valid() {
         .as_str()
         .to_string();
     assert!(
-        crate::physical::clean_marker::is_valid(&path, &incarnation, &name),
+        medulla_storage::physical::clean_marker::is_valid(&path, &incarnation, &name),
         "an aborted write leaves the marker in place and still matching the file"
     );
     drop(store);
@@ -894,7 +896,7 @@ fn a_skipped_scan_still_refuses_a_foreign_fence() {
                 fencing_token: 0,
             };
             let bytes = encode_bounded(&forged, "mutation fence").unwrap();
-            let key = crate::physical::binding::ledger_scope_key(&identity);
+            let key = medulla_storage::physical::binding::ledger_scope_key(&identity);
             fences.insert(key.as_str(), bytes.as_slice()).unwrap();
         }
         write.commit().unwrap();
@@ -912,7 +914,7 @@ fn a_skipped_scan_still_refuses_a_foreign_fence() {
         .name()
         .as_str()
         .to_string();
-    let forged = crate::physical::clean_marker::CleanMarker::new(
+    let forged = medulla_storage::physical::clean_marker::CleanMarker::new(
         &path,
         &incarnation,
         &name,
@@ -923,7 +925,7 @@ fn a_skipped_scan_still_refuses_a_foreign_fence() {
     );
     forged.restamp();
     drop(forged);
-    assert!(crate::physical::clean_marker::is_valid(
+    assert!(medulla_storage::physical::clean_marker::is_valid(
         &path,
         &incarnation,
         &name
@@ -987,7 +989,7 @@ fn clean_marker_crash_child() {
 
 fn run_crash_child(mode: &str, path: &Path) {
     let status = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "physical::tests::clean_marker_crash_child"])
+        .args(["--exact", "physical_tests::clean_marker_crash_child"])
         .env(CRASH_ENV, format!("{mode}:{}", path.display()))
         .status()
         .unwrap();
@@ -1031,7 +1033,7 @@ fn a_process_killed_without_writing_keeps_the_still_true_marker() {
 // spec: MEDULLA-DURABLE-KERNEL-R038.2
 #[test]
 fn write_admission_refuses_ephemeral_before_open_and_returns_the_sync_plan() {
-    use crate::kernel::StorageKernel;
+    use medulla_storage::kernel::StorageKernel;
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("durability-admission.redb");
@@ -1084,8 +1086,8 @@ fn write_admission_refuses_ephemeral_before_open_and_returns_the_sync_plan() {
 // spec: MEDULLA-DURABLE-KERNEL-R006.1
 #[test]
 fn reopening_a_bound_store_writes_nothing() {
-    use crate::kernel::StorageKernel;
-    use crate::owner::domain::LedgerOnlyOwner;
+    use medulla_storage::kernel::StorageKernel;
+    use medulla_storage::owner::domain::LedgerOnlyOwner;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("bound.redb");
     let identity = native_identity("tenant", "inc");
@@ -1137,7 +1139,7 @@ fn close_releases_a_shared_store_file_cleanly() {
     store.close();
     assert_eq!(
         shared.begin_read().err().as_deref(),
-        Some(crate::physical::root::STORE_CLOSED)
+        Some(medulla_storage::physical::root::STORE_CLOSED)
     );
     assert!(shared.database().is_err());
     redb::ReadOnlyDatabase::open(&path).expect("a closed store reopens with no repair");

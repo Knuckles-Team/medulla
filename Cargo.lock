@@ -12464,6 +12464,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "medulla-storage-tests"
+version = "0.1.0"
+dependencies = [
+ "medulla-direct-state",
+ "medulla-mutation-types",
+ "medulla-protocol-types",
+ "medulla-storage",
+ "medulla-storage-recovery",
+ "medulla-storage-schema",
+ "medulla-types",
+ "medulla-workspace-hack",
+ "redb",
+ "rmp-serde",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+]
+
+[[package]]
 name = "medulla-store"
 version = "0.1.0"
 dependencies = [

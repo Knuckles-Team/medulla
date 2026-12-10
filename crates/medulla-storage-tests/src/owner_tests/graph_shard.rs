@@ -2,20 +2,22 @@
 //! table scope classes, and the graph-scope binding rule that makes one shard
 //! file serve many graphs.
 
-use crate::kernel::{authenticate_scope_in, bind_serving_scope_in, create_physical, open_physical};
-use crate::owner::domain::GraphShardOwner;
-use crate::owner::grant::ScopeGrantVerifier;
-use crate::owner::identity::PhysicalStoreIdentity;
-use crate::owner::layout::{OwnerLayout, OWNER_LAYOUT_DOMAINS};
-use crate::owner::registry::{owner_layouts, owner_table_names};
-use crate::owner::table_api::{owner_table_access, OwnerTableAccess};
-use crate::physical::manifest::{OwnerManifest, TableScope};
-use crate::scoped::ScopeRow;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::IncarnationId;
 use medulla_mutation_types::mutation_scope::LogicalName;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_mutation_types::mutation_scope::ScopeTenantId;
+use medulla_storage::kernel::{
+    authenticate_scope_in, bind_serving_scope_in, create_physical, open_physical,
+};
+use medulla_storage::owner::domain::GraphShardOwner;
+use medulla_storage::owner::grant::ScopeGrantVerifier;
+use medulla_storage::owner::identity::PhysicalStoreIdentity;
+use medulla_storage::owner::layout::{OwnerLayout, OWNER_LAYOUT_DOMAINS};
+use medulla_storage::owner::registry::{owner_layouts, owner_table_names};
+use medulla_storage::physical::manifest::{OwnerManifest, TableScope};
+use medulla_storage::scoped::ScopeRow;
+use medulla_storage::{test_access::owner_table_access, OwnerTableAccess};
 
 /// The shard census is exact, and the eight private-ledger tables are absent.
 ///
@@ -152,7 +154,7 @@ fn the_graph_shard_census_is_exact_and_carries_no_private_mutation_ledger() {
     // RF-RULING-004: the shard's own admit/idempotency/OCC/fence/outbox/
     // projection ledger belongs to `MutationKernel`, so none of its eight
     // tables is an owner table of any layout.
-    for retired in crate::owner::graph_shard::RETIRED_SHARD_LEDGER_TABLES {
+    for retired in medulla_storage::owner::graph_shard::RETIRED_SHARD_LEDGER_TABLES {
         assert!(
             owner_layouts()
                 .into_iter()
@@ -226,7 +228,7 @@ fn the_shard_separates_graph_scoped_rows_from_file_wide_rows() {
 /// file-wide.
 #[test]
 fn only_the_catalog_is_readable_before_any_graph_scope_is_known() {
-    use crate::owner::row_key::{owner_row_key, RowKey};
+    use medulla_storage::owner::row_key::{owner_row_key, RowKey};
 
     assert_eq!(
         owner_row_key("graph_meta", OwnerLayout::GraphShard),
@@ -250,7 +252,11 @@ fn only_the_shard_layout_accepts_a_graph_scope() {
     let graph = MutationScopeIdentity::fixed_graph("tenant-a", "graph-a", "inc-1").unwrap();
     for layout in owner_layouts() {
         let expected = matches!(layout, OwnerLayout::LedgerOnly | OwnerLayout::GraphShard);
-        assert_eq!(layout.accepts(&graph), expected, "{layout:?}");
+        assert_eq!(
+            medulla_storage::test_access::layout_accepts(layout, &graph),
+            expected,
+            "{layout:?}"
+        );
     }
 
     // The pairing `accepts` used to spell out by hand, asserted as a whole: a
@@ -275,7 +281,11 @@ fn only_the_shard_layout_accepts_a_graph_scope() {
         for layout in owner_layouts() {
             let expected = layout == OwnerLayout::LedgerOnly
                 || OWNER_LAYOUT_DOMAINS[layout as usize] == domain;
-            assert_eq!(layout.accepts(&identity), expected, "{layout:?} {domain:?}");
+            assert_eq!(
+                medulla_storage::test_access::layout_accepts(layout, &identity),
+                expected,
+                "{layout:?} {domain:?}"
+            );
         }
     }
 }
@@ -413,10 +423,10 @@ fn scope_rows_yields_one_scopes_rows_and_never_a_neighbours() {
         if *graph == "graph-empty" {
             continue;
         }
-        let write = crate::capability::PhysicalWriteCapability::open(&store, owner).unwrap();
+        let write = medulla_storage::test_access::open_write_capability(&store, owner).unwrap();
         {
             let mut nodes = write
-                .scoped_owner_table_mut(crate::owner::graph_shard::NODES)
+                .scoped_owner_table_mut(medulla_storage::owner::graph_shard::NODES)
                 .unwrap();
             for node in ["n1", "n2"] {
                 nodes.insert((*graph, node), b"row".as_slice()).unwrap();
@@ -426,9 +436,9 @@ fn scope_rows_yields_one_scopes_rows_and_never_a_neighbours() {
     }
 
     for (graph, owner) in &owners {
-        let read = crate::capability::ScopedRead::open(&store, owner).unwrap();
+        let read = medulla_storage::test_access::open_scoped_read(&store, owner).unwrap();
         let table = read
-            .scoped_owner_table(crate::owner::graph_shard::NODES)
+            .scoped_owner_table(medulla_storage::owner::graph_shard::NODES)
             .unwrap();
         let seen = scanned_pairs(table.scope_rows().unwrap());
         let expected: Vec<(String, String)> = if *graph == "graph-empty" {
@@ -455,7 +465,7 @@ fn scope_rows_yields_one_scopes_rows_and_never_a_neighbours() {
 /// sort immediately after -- and a start key naming another scope is refused
 /// rather than read.
 fn assert_seek_is_confined(
-    table: &crate::scoped::ScopedOwnerTable<(&'static str, &'static str), &'static [u8]>,
+    table: &medulla_storage::scoped::ScopedOwnerTable<(&'static str, &'static str), &'static [u8]>,
     graph: &str,
     expected: &[(String, String)],
 ) {

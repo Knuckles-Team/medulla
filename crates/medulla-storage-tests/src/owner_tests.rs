@@ -1,14 +1,16 @@
-use crate::kernel::{create_physical, open_physical, StorageKernel};
-use crate::owner::domain::SqlOwner;
-use crate::owner::identity::PhysicalStoreIdentity;
-use crate::owner::layout::{OwnerLayout, OWNER_LAYOUT_DOMAINS};
-use crate::owner::registry::{
+use medulla_storage::kernel::{create_physical, open_physical, StorageKernel};
+use medulla_storage::owner::domain::SqlOwner;
+use medulla_storage::owner::identity::PhysicalStoreIdentity;
+use medulla_storage::owner::layout::{OwnerLayout, OWNER_LAYOUT_DOMAINS};
+use medulla_storage::owner::registry::{
     declared_table_names, is_known_mutation_table, owner_layouts, owner_table_names, KV,
 };
-use crate::owner::table_api::{owner_table_access, OwnerTableAccess};
-use crate::physical::manifest::{OwnerManifest, TableContract, TableOwnership, TableScope};
-use crate::physical::root::{is_retired_prototype_table, retired_prototype_table_names};
-use crate::recovery::adopt::{classify_recovery_store, RecoveryExpectation};
+use medulla_storage::physical::manifest::{
+    OwnerManifest, TableContract, TableOwnership, TableScope,
+};
+use medulla_storage::physical::root::{is_retired_prototype_table, retired_prototype_table_names};
+use medulla_storage::recovery::adopt::{classify_recovery_store, RecoveryExpectation};
+use medulla_storage::{test_access::owner_table_access, OwnerTableAccess};
 use medulla_storage_recovery::tables::ledger_table_names;
 use medulla_storage_schema::{CAP_CAS, CAP_DELETE, CAP_INSERT, CAP_READ, CAP_UPDATE};
 use redb::{MultimapTableDefinition, ReadableDatabase, TableDefinition};
@@ -89,10 +91,11 @@ fn every_owner_surface_has_one_closed_cutover_disposition() {
 #[test]
 fn manifest_has_no_compatibility_or_inference_entrypoint() {
     let source = concat!(
-        include_str!("contract.rs"),
-        include_str!("layout.rs"),
-        include_str!("manifest_io.rs"),
-        include_str!("../physical/manifest.rs"),
+        include_str!("../../medulla-storage/src/owner/contract.rs"),
+        include_str!("../../medulla-storage/src/owner/layout.rs"),
+        include_str!("../../medulla-storage/src/owner/manifest_io.rs"),
+        include_str!("../../medulla-storage/src/physical/manifest.rs"),
+        include_str!("../../medulla-storage-schema/src/lib.rs"),
     );
     for forbidden in [
         concat!("migrate_", "owner_manifest"),
@@ -631,9 +634,9 @@ fn signed_semantic_layout_is_closed_domain_service_authority() {
 /// `semantic_ann_codes::tests::two_generations_coexist_and_retiring_one_leaves_the_other_serving`.
 #[test]
 fn the_ann_code_table_is_keyed_by_generation_so_two_can_coexist() {
-    use crate::owner::domain::SemanticIndexOwner;
-    use crate::owner::registry::ANN_CODES;
-    use crate::owner::table_api::{AnnCodeRows, OwnerTable};
+    use medulla_storage::owner::domain::SemanticIndexOwner;
+    use medulla_storage::owner::registry::ANN_CODES;
+    use medulla_storage::owner::table_api::{AnnCodeRows, OwnerTable};
 
     assert_eq!(
         <AnnCodeRows as OwnerTable<SemanticIndexOwner>>::TABLE_ID,
@@ -848,5 +851,5 @@ fn the_sql_census_rejects_a_retired_private_mutation_ledger_table() {
 /// the same guarantee `validate_owner_registry_equality` gives owner tables.
 #[test]
 fn ledger_contract_types_match_their_real_redb_types() {
-    crate::owner::registry::validate_ledger_registry_types().unwrap();
+    medulla_storage::owner::registry::validate_ledger_registry_types().unwrap();
 }

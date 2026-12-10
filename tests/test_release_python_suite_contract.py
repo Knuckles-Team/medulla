@@ -564,7 +564,8 @@ COMPILER_CACHE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
         ("Test (storage crate, isolated crash-process lifecycle)"): (
             (
                 "python3 scripts/cargo_test_rescue.py cargo test --locked -p "
-                "medulla-storage --all-features --no-fail-fast -- --test-threads=1"
+                "medulla-storage -p medulla-storage-tests --all-features "
+                "--no-fail-fast -- --test-threads=1"
             ),
         ),
     },
@@ -585,7 +586,8 @@ COMPILER_CACHE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
                 "python3 scripts/cargo_test_rescue.py cargo test --locked "
                 "--workspace --exclude medulla-types "
                 "--exclude medulla-core --exclude medulla-compute "
-                "--exclude medulla-storage --exclude medulla-tts-piper "
+                "--exclude medulla-storage --exclude medulla-storage-tests "
+                "--exclude medulla-tts-piper "
                 "--exclude medulla-numeric --exclude medulla-pyengine "
                 "--all-features --no-fail-fast"
             ),

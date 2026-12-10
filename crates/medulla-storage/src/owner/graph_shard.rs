@@ -41,17 +41,16 @@ use medulla_storage_schema::graph_shard::GRAPH_SHARD_TABLES;
 use redb::TableDefinition;
 
 // -- graph rows -----------------------------------------------------------
-pub(crate) const NODES: TableDefinition<'static, (&str, &str), &[u8]> =
-    TableDefinition::new("nodes");
+pub const NODES: TableDefinition<'static, (&str, &str), &[u8]> = TableDefinition::new("nodes");
 pub(crate) const EDGES: TableDefinition<'static, (&str, &str, &str, u32), &[u8]> =
     TableDefinition::new("edges");
 pub(crate) const LEDGER: TableDefinition<'static, (&str, u64), &str> =
     TableDefinition::new("ledger");
 pub(crate) const SEMANTIC_STORE: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("semantic_store");
-pub(crate) const AUDIT_CHAIN: TableDefinition<'static, (&str, u64), &[u8]> =
+pub const AUDIT_CHAIN: TableDefinition<'static, (&str, u64), &[u8]> =
     TableDefinition::new("audit_chain");
-pub(crate) const AUDIT_REQUESTS: TableDefinition<'static, (&str, &str), &[u8]> =
+pub const AUDIT_REQUESTS: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("audit_requests");
 pub(crate) const PROVENANCE_ANCHOR_MEMBERS: TableDefinition<'static, (&str, u64), &[u8]> =
     TableDefinition::new("provenance_anchor_members");
@@ -61,7 +60,7 @@ pub(crate) const WORK_ITEM_COMMAND_SEQUENCE: TableDefinition<'static, &str, u64>
     TableDefinition::new("work_item_command_sequence");
 
 // -- resource reservation -------------------------------------------------
-pub(crate) const RESOURCE_RESERVATIONS: TableDefinition<'static, (&str, &str), &[u8]> =
+pub const RESOURCE_RESERVATIONS: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("resource_reservations");
 pub(crate) const RESOURCE_RESERVATION_TENANT_INDEX: TableDefinition<
     'static,
@@ -108,13 +107,13 @@ pub(crate) const RAFT_META: TableDefinition<'static, (u64, &str), &[u8]> =
     TableDefinition::new("raft_meta");
 pub(crate) const XSHARD_PREPARE: TableDefinition<'static, (&str, u64), &[u8]> =
     TableDefinition::new("xshard_prepare");
-pub(crate) const XSHARD_DECISION: TableDefinition<'static, &str, u8> =
+pub const XSHARD_DECISION: TableDefinition<'static, &str, u8> =
     TableDefinition::new("xshard_decision");
 /// The sealed coordinator-decision certificate of one cross-shard transaction,
 /// keyed by `txn_id`. A table of its own, never a reserved key of
 /// `xshard_prepare` or `xshard_decision`: a reserved key would leak into the
 /// prepare scan, backup and shard migration.
-pub(crate) const XSHARD_DECISION_CERTIFICATE: TableDefinition<'static, &str, &[u8]> =
+pub const XSHARD_DECISION_CERTIFICATE: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("xshard_decision_certificate");
 
 // -- materialized views (store-private: keyed by view name) ----------------
@@ -159,14 +158,14 @@ pub(crate) const WORK_ITEM_CLAIM_CAPABILITY_INVOCATIONS: TableDefinition<
 pub(crate) const NATIVE_WORK_ITEM_AUTHORITY: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("native_work_item_authority");
 
-pub(crate) const CURRENT_PLANS: TableDefinition<'static, (&str, &str), &[u8]> =
+pub const CURRENT_PLANS: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("work_item_current_plans");
 
-pub(crate) const RUN_CHECKPOINTS: TableDefinition<'static, (&str, &str), &[u8]> =
+pub const RUN_CHECKPOINTS: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("work_item_run_checkpoints");
 
 /// The one effect receipt per `(graph, work_item_id, attempt)` (MEDULLA-DURABLE-KERNEL-R820.1).
-pub(crate) const EFFECT_RECEIPTS: TableDefinition<'static, (&str, &str, u64), &[u8]> =
+pub const EFFECT_RECEIPTS: TableDefinition<'static, (&str, &str, u64), &[u8]> =
     TableDefinition::new("work_item_effect_receipts");
 
 /// The admitted request per `(graph, work_item_id, attempt)` (MEDULLA-DURABLE-KERNEL-R820.1).
@@ -175,23 +174,23 @@ pub(crate) const ADMITTED_REQUESTS: TableDefinition<'static, (&str, &str, u64), 
 
 /// Writes per `(graph, principal, day)`, `day` = whole days since the epoch
 /// (MEDULLA-IDENTITY-R700.7). The source of `writes_30d` for the ownership plan.
-pub(crate) const WRITE_DAYS: TableDefinition<'static, (&str, &str, u32), u64> =
+pub const WRITE_DAYS: TableDefinition<'static, (&str, &str, u32), u64> =
     TableDefinition::new("write_days");
 
 /// The principal that created each graph, keyed by graph name
 /// (MEDULLA-IDENTITY-R700.7).
-pub(crate) const GRAPH_CREATOR: TableDefinition<'static, &str, &str> =
+pub const GRAPH_CREATOR: TableDefinition<'static, &str, &str> =
     TableDefinition::new("graph_creator");
 
 /// The WorkItem state-transition ledger, one sealed entry per
 /// `(graph, work_item_id, lifecycle_revision)` (MEDULLA-DURABLE-KERNEL-R028.2.1).
-pub(crate) const WORK_ITEM_TRANSITIONS: TableDefinition<'static, (&str, &str, u64), &[u8]> =
+pub const WORK_ITEM_TRANSITIONS: TableDefinition<'static, (&str, &str, u64), &[u8]> =
     TableDefinition::new("work_item_transitions");
 
 /// The tenant observer event log, one sealed event per `(observer scope, seq)`
 /// (MEDULLA-IDENTITY-R023.16). The scope is `observer-log:<tenant>`; the table is not
 /// hash-chained.
-pub(crate) const OBSERVER_EVENTS: TableDefinition<'static, (&str, u64), &[u8]> =
+pub const OBSERVER_EVENTS: TableDefinition<'static, (&str, u64), &[u8]> =
     TableDefinition::new("observer_events");
 
 // -- development lane -----------------------------------------------------
@@ -329,8 +328,8 @@ pub(crate) use visit_graph_shard_tables;
 /// admission, idempotency, ordering, fencing, outbox and projection cursors, so
 /// these are not owner tables of any layout. They are named here so the
 /// quarantine list and its test have one source.
-#[cfg(test)]
-pub(crate) const RETIRED_SHARD_LEDGER_TABLES: &[&str] = &[
+#[cfg(any(test, feature = "test-support"))]
+pub const RETIRED_SHARD_LEDGER_TABLES: &[&str] = &[
     "mutation_batches",
     "mutation_idempotency",
     "mutation_outbox",
@@ -360,7 +359,7 @@ pub(crate) const RETIRED_SHARD_LEDGER_TABLES: &[&str] = &[
 /// catalog is per-graph, so the catalog belongs to the control scope, and a
 /// graph's meta row is written by the control member of the same admitted
 /// group that writes the graph's rows.
-pub(crate) fn scope(name: &str) -> Option<TableScope> {
+pub fn scope(name: &str) -> Option<TableScope> {
     match name {
         "graph_meta"
         | "raft_log"

@@ -391,6 +391,7 @@ units = [
   "medulla-storage-owner",
   "medulla-storage-recovery",
   "medulla-storage-schema",
+  "medulla-storage-tests",
   "medulla-tables",
   "medulla-transaction",
   "medulla-transaction-occ",

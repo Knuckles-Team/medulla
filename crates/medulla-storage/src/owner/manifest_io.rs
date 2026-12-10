@@ -60,7 +60,7 @@ pub(crate) fn validate_cached_manifest_read(
     Ok(())
 }
 
-pub(crate) fn validate_manifest_write(
+pub fn validate_manifest_write(
     wtx: &WriteTransaction,
     expected: &PhysicalStoreIdentity,
     layout: OwnerLayout,

@@ -768,11 +768,11 @@ jobs:
       # crash-test module: no sleeps, lock-error retries, or skipped assertions.
       - name: Test (storage crate, isolated crash-process lifecycle)
         if: github.job == 'gates-storage'
-        run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-storage --all-features --no-fail-fast -- --test-threads=1
+        run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-storage -p medulla-storage-tests --all-features --no-fail-fast -- --test-threads=1
 
       - name: Test (every other workspace crate, all features; push to main / release tag)
         if: github.job == 'gates-crates' && github.event_name != 'pull_request'
-        run: python3 scripts/cargo_test_rescue.py cargo test --locked --workspace --exclude medulla-types --exclude medulla-core --exclude medulla-compute --exclude medulla-storage --exclude medulla-tts-piper --exclude medulla-numeric --exclude medulla-pyengine --all-features --no-fail-fast
+        run: python3 scripts/cargo_test_rescue.py cargo test --locked --workspace --exclude medulla-types --exclude medulla-core --exclude medulla-compute --exclude medulla-storage --exclude medulla-storage-tests --exclude medulla-tts-piper --exclude medulla-numeric --exclude medulla-pyengine --all-features --no-fail-fast
       - name: Test (pyo3 crates, every feature except python)
         if: github.job == 'gates-pyo3'
         run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-numeric -p medulla-pyengine --features medulla-numeric/analytics,medulla-numeric/contract,medulla-numeric/complex,medulla-numeric/decision,medulla-numeric/motif,medulla-numeric/evaluate,medulla-pyengine/security,medulla-pyengine/ml-pipeline,medulla-pyengine/reasoning,medulla-pyengine/query,medulla-pyengine/cypher,medulla-pyengine/tsdb,medulla-pyengine/streaming,medulla-pyengine/wasm-udf,medulla-pyengine/rdf,medulla-pyengine/blob,medulla-pyengine/jobs,medulla-pyengine/statechart,medulla-pyengine/finance --no-fail-fast

@@ -45,7 +45,7 @@ pub type GraphShardInspectionOptions = SqlSourceCheckpointInspectionOptions;
 mod commit;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum UpgradeTarget {
+pub enum UpgradeTarget {
     AgentLibrary(AgentLibrarySource),
     GraphShard(GraphShardSource),
     /// The semantic index before the promotion-gate records.
@@ -222,17 +222,17 @@ impl GraphShardSource {
         }
     }
 
-    fn declared_generation(self) -> &'static LayoutPredecessor {
+    pub(crate) fn declared_generation(self) -> &'static LayoutPredecessor {
         self.descriptor().0
     }
 
-    fn frozen_digest(self) -> [u8; 32] {
+    pub(crate) fn frozen_digest(self) -> [u8; 32] {
         self.descriptor().1
     }
 }
 
 impl UpgradeTarget {
-    fn layout(self) -> OwnerLayout {
+    pub fn layout(self) -> OwnerLayout {
         match self {
             Self::AgentLibrary(_) => OwnerLayout::AgentLibrary,
             Self::GraphShard(_) => OwnerLayout::GraphShard,
@@ -243,7 +243,7 @@ impl UpgradeTarget {
         }
     }
 
-    fn predecessor(self) -> &'static LayoutPredecessor {
+    pub fn predecessor(self) -> &'static LayoutPredecessor {
         match self {
             Self::AgentLibrary(source) => source.descriptor().0,
             Self::GraphShard(source) => source.declared_generation(),
@@ -254,7 +254,7 @@ impl UpgradeTarget {
         }
     }
 
-    fn pinned(self) -> [u8; 32] {
+    pub fn pinned(self) -> [u8; 32] {
         match self {
             Self::AgentLibrary(source) => source.descriptor().1,
             Self::GraphShard(source) => source.frozen_digest(),
@@ -269,8 +269,8 @@ impl UpgradeTarget {
 /// An exact predecessor inspection, tied to the source descriptor and bytes.
 /// This token cannot be cloned or constructed outside the storage kernel.
 pub struct ValidatedOwnerLayoutUpgrade {
-    target: UpgradeTarget,
-    source: ValidatedUpgradeSource,
+    pub target: UpgradeTarget,
+    pub source: ValidatedUpgradeSource,
 }
 pub type ValidatedAgentLibraryUpgrade = ValidatedOwnerLayoutUpgrade;
 pub type ValidatedGraphShardUpgrade = ValidatedOwnerLayoutUpgrade;
@@ -644,7 +644,7 @@ pub(super) fn upgrade_layout(
     Ok((kernel, report))
 }
 
-fn contracts_for(
+pub fn contracts_for(
     manifest: &OwnerManifest,
     target: UpgradeTarget,
 ) -> Result<Vec<TableContract>, String> {
@@ -768,6 +768,3 @@ fn validate_descriptor(token: &ValidatedAgentLibraryUpgrade, file: &File) -> Res
         "owner physical file changed after inspection",
     )
 }
-
-#[cfg(test)]
-mod tests;

@@ -23,8 +23,8 @@ backup enumerates, and whose first real access panics.  ``agent_component``
 shipped in exactly that state.
 
 The existing mechanism -- the frozen-cardinality assertions in
-``crates/medulla-storage/src/owner/tests.rs`` -- only notices when a test happens to
-OPEN the table.  This gate asserts it at the DEFINITION, which is the point a
+``crates/medulla-storage-tests/src/owner_tests.rs`` -- only notices when a test
+happens to OPEN the table.  This gate asserts it at the DEFINITION, which is the point a
 new table actually enters the tree.
 
 The property

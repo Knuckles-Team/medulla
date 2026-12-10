@@ -612,7 +612,7 @@ Each line binds one row to its proving test. A test marked planned does not exis
 - `MEDULLA-TYPED-PACKS-R014`: `crates/medulla-h-admin-tests/src/connector_pack_served/content_model.rs::an_absent_entry_is_withdrawn_and_returns_under_the_same_id` (existing)
 - `MEDULLA-TYPED-PACKS-R015`: `crates/medulla-h-admin-tests/src/connector_pack_served/admin.rs::an_environment_importer_is_a_bootstrap_default_superseded_by_an_admin_bind` (existing)
 - `MEDULLA-TYPED-PACKS-R016`: `crates/medulla-agent-types/src/agent_component.rs::package_version_leaves_the_v4_digest_and_v3_rows_still_validate` (existing); `crates/medulla-h-admin-tests/src/connector_pack_served/content_model.rs::a_server_contract_version_change_revises_its_pin` (existing)
-- `MEDULLA-TYPED-PACKS-R017`: `crates/medulla-storage/src/owner/agent_library_upgrade/tests.rs::earlier_connector_packless_layout_is_not_upgradeable` (existing)
+- `MEDULLA-TYPED-PACKS-R017`: `crates/medulla-storage-tests/src/agent_library_upgrade_tests.rs::earlier_connector_packless_layout_is_not_upgradeable` (existing)
 - `MEDULLA-TYPED-PACKS-R018`: `crates/medulla-catalog-types/src/connector_pack/ops.rs::tests::pack_op_exposes_no_body_read_variant` (existing); `crates/medulla-h-admin-tests/src/connector_pack_served/admin.rs::holder_refcounts_transition_across_unchanged_revised_and_withdrawn_entries` (existing)
 - `MEDULLA-TYPED-PACKS-R020`: `crates/medulla-h-admin-tests/src/connector_pack_served/admin.rs::only_the_bound_importer_may_import` (existing)
 - `MEDULLA-TYPED-PACKS-R021`: `tests/test_connector_pack_planted.py::test_planted_defect_is_refused_by_its_rule` (existing)

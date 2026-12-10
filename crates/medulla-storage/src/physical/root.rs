@@ -65,7 +65,7 @@ const RETIRED_PROTOTYPE_TABLES: &[&str] = &[
 /// on crash — un-consuming an acknowledged replay nonce and re-enabling the
 /// double apply `record_replay_in` exists to prevent. No caller can select
 /// anything else, because there is nothing else to select.
-pub(crate) const WRITE_DURABILITY: redb::Durability = redb::Durability::Immediate;
+pub const WRITE_DURABILITY: redb::Durability = redb::Durability::Immediate;
 
 /// A redb write transaction whose store authority -- persisted root, owner
 /// manifest, declared table census -- [`PhysicalStore::begin_write`] proved
@@ -97,7 +97,7 @@ impl ValidatedWrite {
     /// redb's commit starts, so no commit can become durable while a marker
     /// exists (MEDULLA-DURABLE-KERNEL-R006.3). An aborted write never reaches this,
     /// so it leaves the marker in place and still valid.
-    pub(crate) fn commit(self) -> Result<(), String> {
+    pub fn commit(self) -> Result<(), String> {
         if let Some(marker) = &self.marker {
             marker.clear_before_commit()?;
         }
@@ -106,7 +106,7 @@ impl ValidatedWrite {
     }
 
     /// Discard the transaction.
-    pub(crate) fn abort(self) -> Result<(), String> {
+    pub fn abort(self) -> Result<(), String> {
         self.transaction.abort().map_err(|error| error.to_string())
     }
 }
@@ -123,7 +123,7 @@ impl std::ops::Deref for ValidatedWrite {
 /// exact physical database.
 #[derive(Debug, Clone)]
 pub(crate) struct StoreHandle {
-    pub(crate) incarnation: StoreIncarnation,
+    pub incarnation: StoreIncarnation,
 }
 
 /// One open physical owner file: its database, its non-forgeable root, its
@@ -131,11 +131,11 @@ pub(crate) struct StoreHandle {
 ///
 /// This is the whole physical authority. It is never handed to a consumer; the
 /// kernel issues scoped read, snapshot and write capabilities over it instead.
-pub(crate) struct PhysicalStore {
+pub struct PhysicalStore {
     /// `None` once [`Self::close`] released the file; every later open of a
     /// transaction is refused as [`STORE_CLOSED`].
     database: std::sync::RwLock<Option<Database>>,
-    pub(crate) handle: StoreHandle,
+    pub handle: StoreHandle,
     physical_path: PathBuf,
     private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,
     owner_manifest: OwnerManifest,
@@ -162,7 +162,7 @@ pub(crate) struct PhysicalStore {
 }
 
 /// Refusal for a transaction begun on a store [`PhysicalStore::close`] released.
-pub(crate) const STORE_CLOSED: &str = "the owner store was closed at shutdown";
+pub const STORE_CLOSED: &str = "the owner store was closed at shutdown";
 
 /// A borrowed open database: the read guard over [`PhysicalStore`]'s handle,
 /// held only while a transaction is begun on it.
@@ -204,7 +204,7 @@ impl PhysicalStore {
     /// still shared through an `Arc` that is never dropped (a served backend's
     /// side stores) would otherwise leave the file flagged for repair.
     /// Idempotent; a transaction begun later is refused as [`STORE_CLOSED`].
-    pub(crate) fn close(&self) {
+    pub fn close(&self) {
         let database = self.database.write().expect(STORE_LOCK_POISONED).take();
         drop(database);
         let marker = self.marker.lock().expect(STORE_LOCK_POISONED).take();
@@ -215,11 +215,11 @@ impl PhysicalStore {
         &self.validated_manifest_bytes
     }
 
-    pub(crate) fn open_report(&self) -> OpenReport {
+    pub fn open_report(&self) -> OpenReport {
         self.open_report
     }
 
-    pub(crate) fn database(&self) -> Result<OpenDatabase<'_>, String> {
+    pub fn database(&self) -> Result<OpenDatabase<'_>, String> {
         let guard = self.database.read().expect(STORE_LOCK_POISONED);
         if guard.is_none() {
             return Err(STORE_CLOSED.to_string());
@@ -227,17 +227,17 @@ impl PhysicalStore {
         Ok(OpenDatabase(guard))
     }
 
-    pub(crate) fn incarnation(&self) -> &StoreIncarnation {
+    pub fn incarnation(&self) -> &StoreIncarnation {
         &self.handle.incarnation
     }
 
-    pub(crate) fn manifest(&self) -> &OwnerManifest {
+    pub fn manifest(&self) -> &OwnerManifest {
         &self.owner_manifest
     }
 
     /// Begin the one physical write transaction, revalidating physical root,
     /// persisted root, manifest authority and the declared table census first.
-    pub(crate) fn begin_write(&self) -> Result<ValidatedWrite, String> {
+    pub fn begin_write(&self) -> Result<ValidatedWrite, String> {
         // The read-only refusal is here as well as in the kernel's withheld
         // mutation authority: one bound is on the token, this one is on the
         // physical file, so neither a leaked token nor a crate-internal caller
@@ -290,7 +290,7 @@ impl PhysicalStore {
         Ok(transaction)
     }
 
-    pub(crate) fn begin_read(&self) -> Result<ReadTransaction, String> {
+    pub fn begin_read(&self) -> Result<ReadTransaction, String> {
         self.database()?
             .begin_read()
             .map_err(|error| error.to_string())
@@ -341,7 +341,7 @@ impl PhysicalStore {
         self
     }
 
-    pub(crate) fn options(&self) -> StoreOpenOptions {
+    pub fn options(&self) -> StoreOpenOptions {
         self.options
     }
 
@@ -392,7 +392,7 @@ pub(crate) fn initialize_strict_in(
     initialize_in(wtx, expected)
 }
 
-pub(crate) fn store_handle(incarnation: StoreIncarnation) -> StoreHandle {
+pub fn store_handle(incarnation: StoreIncarnation) -> StoreHandle {
     StoreHandle { incarnation }
 }
 
@@ -444,11 +444,11 @@ pub(crate) fn reject_prototype_names(
     Ok(())
 }
 
-pub(crate) fn is_retired_prototype_table(name: &str) -> bool {
+pub fn is_retired_prototype_table(name: &str) -> bool {
     RETIRED_PROTOTYPE_TABLES.contains(&name)
 }
 
-#[cfg(test)]
-pub(crate) fn retired_prototype_table_names() -> &'static [&'static str] {
+#[cfg(any(test, feature = "test-support"))]
+pub fn retired_prototype_table_names() -> &'static [&'static str] {
     RETIRED_PROTOTYPE_TABLES
 }

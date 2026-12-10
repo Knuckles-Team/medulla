@@ -1,14 +1,29 @@
-use super::*;
-use crate::owner::graph_shard::{AUDIT_CHAIN, AUDIT_REQUESTS, NODES};
-use crate::owner::lineage_fixtures::{
+use crate::lineage_fixtures;
+use crate::lineage_fixtures::{
     recorded_identity, RecordedLayout, BEFORE_AUDIT_REQUESTS, BEFORE_ENRICHMENT,
 };
-use crate::owner::persisted_layout::create_predecessor_owner_file;
-use crate::owner::registry::{
+use medulla_direct_state::direct_state::private_local_tempdir;
+use medulla_storage::owner::agent_library_upgrade::*;
+use medulla_storage::owner::domain::AgentLibraryOwner;
+use medulla_storage::owner::domain::GraphShardOwner;
+use medulla_storage::owner::domain::KvOwner;
+use medulla_storage::owner::graph_shard::{AUDIT_CHAIN, AUDIT_REQUESTS, NODES};
+use medulla_storage::owner::identity::PhysicalStoreIdentity;
+use medulla_storage::owner::layout::layout_digest_over;
+use medulla_storage::owner::layout::OwnerLayout;
+use medulla_storage::owner::lineage::AGENT_LIBRARY_BEFORE_MCP_CATALOG;
+use medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_CURRENT_PLANS;
+use medulla_storage::owner::lineage::KV_BEFORE_NAMESPACE_COLD;
+use medulla_storage::owner::persisted_layout::create_predecessor_owner_file;
+use medulla_storage::owner::persisted_layout::LayoutPredecessor;
+use medulla_storage::owner::registry::{
     AGENT_LIBRARY_REVISIONS, KV, KV_COLD, MCP_CATALOG_CONFIGS, MCP_CATALOG_SCOPES,
 };
-use medulla_direct_state::direct_state::private_local_tempdir;
+use medulla_storage::physical::manifest::TableOwnership;
+use medulla_storage::StorageKernel;
+use redb::Database;
 use redb::{ReadableDatabase, ReadableTableMetadata};
+use std::path::Path;
 
 fn identity() -> PhysicalStoreIdentity {
     PhysicalStoreIdentity::new("physical:test:agent-library-mcp-upgrade").unwrap()
@@ -36,7 +51,7 @@ fn write_agent_revision(path: &Path, bytes: &[u8]) {
 #[test]
 fn frozen_predecessor_contract_matches_historical_digest() {
     let contracts: Vec<_> =
-        super::super::contract::expected_table_contracts(OwnerLayout::AgentLibrary)
+        medulla_storage::owner::contract::expected_table_contracts(OwnerLayout::AgentLibrary)
             .into_iter()
             .filter(|contract| {
                 contract.ownership == TableOwnership::Ledger
@@ -47,7 +62,7 @@ fn frozen_predecessor_contract_matches_historical_digest() {
             .collect();
     assert_eq!(
         layout_digest_over(OwnerLayout::AgentLibrary, &contracts),
-        super::super::lineage::AGENT_LIBRARY_PRE_MCP_CATALOG_DIGEST
+        medulla_storage::owner::lineage::AGENT_LIBRARY_PRE_MCP_CATALOG_DIGEST
     );
 }
 
@@ -114,7 +129,7 @@ fn earlier_connector_packless_layout_is_not_upgradeable() {
     create_predecessor_owner_file(
         &path,
         identity(),
-        &super::super::lineage::AGENT_LIBRARY_BEFORE_CONNECTOR_PACKS,
+        &medulla_storage::owner::lineage::AGENT_LIBRARY_BEFORE_CONNECTOR_PACKS,
     )
     .unwrap();
     assert!(
@@ -181,7 +196,8 @@ impl GraphGeneration {
     /// proven byte-identical in manifest and census to the recorded build
     /// before any row is added.
     fn create_with_rows(&self, path: &Path) {
-        let predecessor = self.source.declared_generation();
+        let predecessor =
+            medulla_storage::test_access::graph_shard_declared_generation(self.source);
         create_predecessor_owner_file(path, self.identity(), predecessor).unwrap();
         assert_eq!(
             RecordedLayout::read(path),
@@ -242,12 +258,15 @@ fn frozen_graph_predecessor_contracts_match_the_recorded_manifests() {
     for generation in &GRAPH_GENERATIONS {
         let recorded = RecordedLayout::parse(generation.recorded).manifest();
         let target = UpgradeTarget::GraphShard(generation.source);
-        assert_eq!(recorded.layout_digest, generation.source.frozen_digest());
+        assert_eq!(
+            recorded.layout_digest,
+            medulla_storage::test_access::graph_shard_frozen_digest(generation.source)
+        );
         let contracts = contracts_for(&recorded, target).unwrap();
         assert_eq!(contracts, recorded.tables);
         assert_eq!(
             layout_digest_over(OwnerLayout::GraphShard, &contracts),
-            generation.source.frozen_digest()
+            medulla_storage::test_access::graph_shard_frozen_digest(generation.source)
         );
     }
 }
@@ -270,11 +289,11 @@ fn graph_upgrades_preserve_rows_add_the_missing_tables_and_run_once() {
         let (kernel, report) = upgrade_graph_shard(token).unwrap();
         assert_eq!(
             report.previous_layout_digest,
-            generation.source.frozen_digest()
+            medulla_storage::test_access::graph_shard_frozen_digest(generation.source)
         );
         assert_eq!(
             report.current_layout_digest,
-            OwnerLayout::GraphShard.digest()
+            medulla_storage::test_access::layout_digest(OwnerLayout::GraphShard)
         );
         assert_eq!(
             report.previous_authority_epoch + 1,
@@ -359,10 +378,10 @@ fn assert_graph_upgrade_preserves_rows<K: redb::Key + 'static>(
 #[test]
 fn current_plan_upgrade_preserves_existing_graph_rows() {
     assert_graph_upgrade_preserves_rows(
-        &super::super::lineage::GRAPH_SHARD_BEFORE_CURRENT_PLANS,
-        super::super::lineage::GRAPH_SHARD_PRE_CURRENT_PLANS_DIGEST,
+        &medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_CURRENT_PLANS,
+        medulla_storage::owner::lineage::GRAPH_SHARD_PRE_CURRENT_PLANS_DIGEST,
         GraphShardSource::BeforeCurrentPlans,
-        super::super::graph_shard::CURRENT_PLANS,
+        medulla_storage::owner::graph_shard::CURRENT_PLANS,
     );
 }
 
@@ -370,10 +389,10 @@ fn current_plan_upgrade_preserves_existing_graph_rows() {
 #[test]
 fn checkpoint_upgrade_preserves_existing_graph_rows() {
     assert_graph_upgrade_preserves_rows(
-        &super::super::lineage::GRAPH_SHARD_BEFORE_RUN_CHECKPOINTS,
-        super::super::lineage::GRAPH_SHARD_PRE_RUN_CHECKPOINTS_DIGEST,
+        &medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_RUN_CHECKPOINTS,
+        medulla_storage::owner::lineage::GRAPH_SHARD_PRE_RUN_CHECKPOINTS_DIGEST,
         GraphShardSource::BeforeRunCheckpoints,
-        super::super::graph_shard::RUN_CHECKPOINTS,
+        medulla_storage::owner::graph_shard::RUN_CHECKPOINTS,
     );
 }
 
@@ -381,10 +400,10 @@ fn checkpoint_upgrade_preserves_existing_graph_rows() {
 #[test]
 fn effect_receipt_upgrade_preserves_existing_graph_rows() {
     assert_graph_upgrade_preserves_rows(
-        &super::super::lineage::GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS,
-        super::super::lineage::GRAPH_SHARD_PRE_EFFECT_RECEIPTS_DIGEST,
+        &medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS,
+        medulla_storage::owner::lineage::GRAPH_SHARD_PRE_EFFECT_RECEIPTS_DIGEST,
         GraphShardSource::BeforeEffectReceipts,
-        super::super::graph_shard::EFFECT_RECEIPTS,
+        medulla_storage::owner::graph_shard::EFFECT_RECEIPTS,
     );
 }
 
@@ -407,7 +426,7 @@ fn write_kv_rows(path: &Path) {
 // spec: MEDULLA-DURABLE-KERNEL-R083.5
 #[test]
 fn frozen_kv_predecessor_contract_matches_the_previous_pin() {
-    let contracts = super::super::contract::predecessor_table_contracts(
+    let contracts = medulla_storage::owner::contract::predecessor_table_contracts(
         OwnerLayout::Kv,
         KV_BEFORE_NAMESPACE_COLD.owner_tables,
     )
@@ -421,7 +440,7 @@ fn frozen_kv_predecessor_contract_matches_the_previous_pin() {
     .collect::<Vec<_>>();
     assert_eq!(
         layout_digest_over(OwnerLayout::Kv, &contracts),
-        super::super::lineage::KV_PRE_NAMESPACE_COLD_DIGEST
+        medulla_storage::owner::lineage::KV_PRE_NAMESPACE_COLD_DIGEST
     );
 }
 
@@ -444,9 +463,12 @@ fn kv_upgrade_keeps_every_kv_row_deletes_the_cold_table_and_runs_once() {
     );
     assert_eq!(
         report.previous_layout_digest,
-        super::super::lineage::KV_PRE_NAMESPACE_COLD_DIGEST
+        medulla_storage::owner::lineage::KV_PRE_NAMESPACE_COLD_DIGEST
     );
-    assert_eq!(report.current_layout_digest, OwnerLayout::Kv.digest());
+    assert_eq!(
+        report.current_layout_digest,
+        medulla_storage::test_access::layout_digest(OwnerLayout::Kv)
+    );
     drop(kernel);
     let database = Database::open(&path).unwrap();
     let read = database.begin_read().unwrap();

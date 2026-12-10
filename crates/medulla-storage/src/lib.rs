@@ -14,12 +14,34 @@
 #[cfg(feature = "object-archive")]
 pub mod object;
 
+#[cfg(not(any(test, feature = "test-support")))]
 mod capability;
+#[cfg(any(test, feature = "test-support"))]
+pub mod capability;
+#[cfg(not(any(test, feature = "test-support")))]
 mod kernel;
+#[cfg(any(test, feature = "test-support"))]
+pub mod kernel;
+#[cfg(not(any(test, feature = "test-support")))]
 mod owner;
+#[cfg(any(test, feature = "test-support"))]
+pub mod owner;
+#[cfg(not(any(test, feature = "test-support")))]
 mod physical;
+#[cfg(any(test, feature = "test-support"))]
+pub mod physical;
+#[cfg(not(any(test, feature = "test-support")))]
 mod recovery;
+#[cfg(any(test, feature = "test-support"))]
+pub mod recovery;
+#[cfg(not(any(test, feature = "test-support")))]
 mod scoped;
+#[cfg(any(test, feature = "test-support"))]
+pub mod scoped;
+
+/// Test-only forwarders for `medulla-storage-tests`; absent from production builds.
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_access;
 
 pub use capability::{OwnerPayloadRetirement, PhysicalWriteCapability, ScopedRead, ScopedSnapshot};
 pub use kernel::{MutationOwnerAuthority, StorageKernel, StoreOpenOptions};

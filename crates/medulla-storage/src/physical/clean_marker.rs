@@ -47,7 +47,7 @@ use std::time::UNIX_EPOCH;
 
 const DOMAIN: &[u8] = b"eg/clean-shutdown-marker/v1\0";
 
-pub(crate) fn marker_path(database: &Path) -> PathBuf {
+pub fn marker_path(database: &Path) -> PathBuf {
     let mut name = database.as_os_str().to_os_string();
     name.push(".clean");
     PathBuf::from(name)
@@ -77,11 +77,7 @@ fn binding(database: &Path, incarnation: &StoreIncarnation, physical_name: &str)
 }
 
 /// True only when a marker exists and matches the file's current state.
-pub(crate) fn is_valid(
-    database: &Path,
-    incarnation: &StoreIncarnation,
-    physical_name: &str,
-) -> bool {
+pub fn is_valid(database: &Path, incarnation: &StoreIncarnation, physical_name: &str) -> bool {
     let Ok(text) = fs::read_to_string(marker_path(database)) else {
         return false;
     };
@@ -116,7 +112,7 @@ pub(crate) struct CleanMarker {
 }
 
 impl CleanMarker {
-    pub(crate) fn new(
+    pub fn new(
         database: &Path,
         incarnation: &StoreIncarnation,
         physical_name: &str,

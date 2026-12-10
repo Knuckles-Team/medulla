@@ -5,12 +5,15 @@
 //! the current tables. These do not: each compares the registry with bytes
 //! recorded from the build that had that layout.
 
-use super::*;
-use crate::owner::layout::layout_digest_over;
-use crate::owner::lineage_fixtures::{
+use crate::lineage_fixtures;
+use crate::lineage_fixtures::{
     recorded_identity, RecordedLayout, BEFORE_AUDIT_REQUESTS, BEFORE_ENRICHMENT,
 };
-use crate::owner::persisted_layout::create_predecessor_owner_file;
+use medulla_storage::owner::layout::layout_digest_over;
+use medulla_storage::owner::layout::OwnerLayout;
+use medulla_storage::owner::lineage::*;
+use medulla_storage::owner::persisted_layout::create_predecessor_owner_file;
+use medulla_storage::owner::persisted_layout::LayoutPredecessor;
 
 /// Each recorded generation: its fixture, the predecessor the registry must
 /// recognize it as, and the digest that generation pinned as current.
@@ -38,8 +41,15 @@ fn recorded_manifests_carry_the_frozen_historical_digests() {
             "{}",
             predecessor.label
         );
-        assert_ne!(digest, OwnerLayout::GraphShard.digest());
-        assert!(predecessor.matches(&manifest), "{}", predecessor.label);
+        assert_ne!(
+            digest,
+            medulla_storage::test_access::layout_digest(OwnerLayout::GraphShard)
+        );
+        assert!(
+            medulla_storage::test_access::predecessor_matches(&predecessor, &manifest),
+            "{}",
+            predecessor.label
+        );
     }
 }
 
@@ -138,7 +148,7 @@ fn historical_graph_shard_tables_preserve_introduction_boundaries() {
         assert!(!predecessor.owner_tables.contains(&"work_item_run_events"));
     }
     assert!(
-        crate::owner::registry::owner_table_names(OwnerLayout::GraphShard)
+        medulla_storage::owner::registry::owner_table_names(OwnerLayout::GraphShard)
             .contains(&"audit_requests")
     );
 }

@@ -600,7 +600,7 @@ impl MutationOwnerAuthority {
 
 /// Authenticate one exact logical serving identity against a store's declared
 /// owner authority.
-pub(crate) fn authenticate_scope_in<D: OwnerDomain>(
+pub fn authenticate_scope_in<D: OwnerDomain>(
     store: &PhysicalStore,
     verifier: &dyn ScopeGrantVerifier,
     identity: MutationScopeIdentity,
@@ -629,7 +629,7 @@ pub(crate) fn authenticate_scope_in<D: OwnerDomain>(
 }
 
 /// Bind one authenticated grant once, yielding its owner handle.
-pub(crate) fn bind_serving_scope_in<D: OwnerDomain>(
+pub fn bind_serving_scope_in<D: OwnerDomain>(
     store: &PhysicalStore,
     grant: AuthenticatedScopeGrant<D>,
     initial_version: u64,
@@ -670,7 +670,7 @@ pub(crate) fn bind_serving_scope_in<D: OwnerDomain>(
     Ok(OwnedStoreHandle::new(identity, principal, authority_digest))
 }
 
-pub(crate) fn current_owner_manifest(store: &PhysicalStore) -> Result<OwnerManifest, String> {
+pub fn current_owner_manifest(store: &PhysicalStore) -> Result<OwnerManifest, String> {
     store.validate_physical_root()?;
     let cached = store.manifest();
     let transaction = store.begin_read()?;
@@ -684,7 +684,7 @@ pub(crate) fn current_owner_manifest(store: &PhysicalStore) -> Result<OwnerManif
 
 /// Create one current-format physical owner file at `path` under the default
 /// open options.
-pub(crate) fn create_physical(
+pub fn create_physical(
     path: &Path,
     physical_identity: PhysicalStoreIdentity,
     private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,
@@ -773,7 +773,7 @@ pub(crate) fn create_physical_prebound_with(
 
 /// Open one exact current-format physical owner file under the default open
 /// options.
-pub(crate) fn open_physical(
+pub fn open_physical(
     path: &Path,
     physical_identity: PhysicalStoreIdentity,
     private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,
@@ -789,7 +789,7 @@ pub(crate) fn open_physical(
 }
 
 /// Open one exact current-format physical owner file under `options`.
-pub(crate) fn open_physical_with(
+pub fn open_physical_with(
     path: &Path,
     physical_identity: PhysicalStoreIdentity,
     private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,

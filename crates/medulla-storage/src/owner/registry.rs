@@ -34,10 +34,10 @@ const JOB_TABLES_STR: [TableDefinition<'static, &str, &str>; 3] = [
 /// `not_before_ms` beside a six-variant `state`; the records of the current layout are one
 /// state with its data (`analytics_job_records`). The definition stays only so the offline
 /// upgrade can hash, convert and delete the table of a `JOBS_BEFORE_JOB_MACHINE` file.
-pub(crate) const ANALYTICS_JOBS_BEFORE_JOB_MACHINE: TableDefinition<'static, &str, &[u8]> =
+pub const ANALYTICS_JOBS_BEFORE_JOB_MACHINE: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("analytics_jobs");
 /// The current analytics-job record table.
-pub(crate) const ANALYTICS_JOB_RECORDS: TableDefinition<'static, &str, &[u8]> =
+pub const ANALYTICS_JOB_RECORDS: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("analytics_job_records");
 const JOB_META: TableDefinition<'static, &str, u64> =
     TableDefinition::new("analytics_job_scheduler_meta");
@@ -54,14 +54,14 @@ const BY_DEADLINE: TableDefinition<'static, (i64, &str), ()> =
 const CANCELLATION: TableDefinition<'static, &str, ()> =
     TableDefinition::new("analytics_job_cancellation_reconcile");
 /// (tenant, queue) to (queued, running) task counts (MEDULLA-INGEST-WORKER-R001.4.1).
-pub(crate) const TASK_QUEUE_TOTALS: TableDefinition<'static, (&str, &str), (u64, u64)> =
+pub const TASK_QUEUE_TOTALS: TableDefinition<'static, (&str, &str), (u64, u64)> =
     TableDefinition::new("analytics_job_task_queue_totals");
 /// (tenant, queue, created_at_ms, job id) of every non-terminal task.
 /// One parked ingest task per task id: the canonical JSON of its `DeadLetterItem`
 /// (MEDULLA-INGEST-WORKER-R001.9).
-pub(crate) const TASK_DEAD_LETTERS: TableDefinition<'static, &str, &[u8]> =
+pub const TASK_DEAD_LETTERS: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("analytics_job_task_dead_letters");
-pub(crate) const TASK_QUEUE_OLDEST: TableDefinition<'static, (&str, &str, i64, &str), ()> =
+pub const TASK_QUEUE_OLDEST: TableDefinition<'static, (&str, &str, i64, &str), ()> =
     TableDefinition::new("analytics_job_task_queue_oldest");
 const STATECHARTS: [TableDefinition<'static, &str, &[u8]>; 2] = [
     TableDefinition::new("statechart_defs"),
@@ -73,12 +73,11 @@ const TS_ROWS: [TableDefinition<'static, &str, &[u8]>; 2] = [
     TableDefinition::new("series_meta"),
     TableDefinition::new("series_projection_state"),
 ];
-pub(crate) const KV: TableDefinition<'static, (&str, &str), &[u8]> = TableDefinition::new("kv");
+pub const KV: TableDefinition<'static, (&str, &str), &[u8]> = TableDefinition::new("kv");
 /// The retired KV-cache cold table. No current layout declares it: the cache's cold rung
 /// is a namespace of the `kv` table. The definition stays only so the offline upgrade can
 /// hash and delete the table of a `KV_BEFORE_NAMESPACE_COLD` file.
-pub(crate) const KV_COLD: TableDefinition<'static, &[u8], &[u8]> =
-    TableDefinition::new("eg_kvcache_cold");
+pub const KV_COLD: TableDefinition<'static, &[u8], &[u8]> = TableDefinition::new("eg_kvcache_cold");
 const PATH_INDEX: TableDefinition<'static, &str, &[u8]> = TableDefinition::new("path_index");
 /// The ANN code buffers of one semantic index generation.
 ///
@@ -133,7 +132,7 @@ pub const SQL_ANN_DIRTY: TableDefinition<'static, (&str, u64), u64> =
 pub const SQL_EDGE_INDEXES: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("__sql_edge_indexes__");
 /// The table catalog: table name -> MessagePack `TableSchema`.
-pub(crate) const SQL_CATALOG: TableDefinition<'static, &str, &[u8]> =
+pub const SQL_CATALOG: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("__sql_catalog__");
 const SQL_STR_BYTES: [TableDefinition<'static, &str, &[u8]>; 7] = [
     SQL_CATALOG,
@@ -150,7 +149,7 @@ const SQL_STR_STR: [TableDefinition<'static, &str, &str>; 2] = [
 ];
 const SQL_ROWS: TableDefinition<'static, (&str, u64), &[u8]> = TableDefinition::new("__sql_rows__");
 /// The per-table physical rowid allocator: table name -> next rowid.
-pub(crate) const SQL_SEQ: TableDefinition<'static, &str, u64> = TableDefinition::new("__sql_seq__");
+pub const SQL_SEQ: TableDefinition<'static, &str, u64> = TableDefinition::new("__sql_seq__");
 /// Named sequences (MEDULLA-ENGINE-PARITY-R013.1/R013.2): four `u64` entries per
 /// sequence (`start`, `increment`, `cache`, `high_mark`) under
 /// [`sequence_row_key`]. A `SERIAL` column draws its values from
@@ -988,7 +987,7 @@ pub(crate) fn is_mutation_authority_marker(name: &str) -> bool {
     is_known_mutation_table(name) || is_retired_prototype_table(name)
 }
 
-pub(crate) fn is_known_mutation_table(name: &str) -> bool {
+pub fn is_known_mutation_table(name: &str) -> bool {
     medulla_storage_recovery::tables::ledger_table_names().contains(&name)
         || owner_layouts()
             .iter()
@@ -1035,7 +1034,7 @@ fn validate_owner_registry_equality_uncached() -> Result<(), String> {
 /// The ledger tables get the same K/V-vs-contract cross-check the owner tables
 /// already had. Without it, a wrong `key_type_id`/`value_type_id` string in
 /// `contract.rs` silently shifts the layout digest instead of failing.
-pub(crate) fn validate_ledger_registry_types() -> Result<(), String> {
+pub fn validate_ledger_registry_types() -> Result<(), String> {
     macro_rules! check {
         ($table:expr) => {{
             validate_ledger_type($table)?;
@@ -1080,7 +1079,7 @@ where
 }
 
 /// Every layout, in registry order (the lineage module's one list).
-pub(crate) fn owner_layouts() -> [OwnerLayout; 23] {
+pub fn owner_layouts() -> [OwnerLayout; 23] {
     crate::owner::lineage::ALL_LAYOUTS
 }
 

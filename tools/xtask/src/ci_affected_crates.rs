@@ -55,7 +55,7 @@ medulla-pyengine/cypher,medulla-pyengine/tsdb,medulla-pyengine/streaming,\
 medulla-pyengine/wasm-udf,medulla-pyengine/rdf,medulla-pyengine/blob,medulla-pyengine/jobs,\
 medulla-pyengine/statechart,medulla-pyengine/finance";
 const PYO3_PACKAGES: [&str; 2] = ["medulla-numeric", "medulla-pyengine"];
-const SERIAL_PACKAGES: [&str; 1] = ["medulla-storage"];
+const SERIAL_PACKAGES: [&str; 2] = ["medulla-storage", "medulla-storage-tests"];
 /// Tested only by their own job, as in the main workspace sweep: medulla-tts-piper needs a real
 /// onnxruntime under --all-features (job `tts-piper-inference`).
 const OWN_JOB_PACKAGES: [&str; 1] = ["medulla-tts-piper"];

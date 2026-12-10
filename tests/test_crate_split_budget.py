@@ -3247,3 +3247,41 @@ def test_medulla_storage_backend_spec_split_is_above_the_origin() -> None:
     workspace = (REPO / "Cargo.toml").read_text()
     assert '"crates/medulla-storage-backend-spec"' in workspace
     assert '"medulla-storage-backend-spec",' in (REPO / "pyproject.toml").read_text()
+
+
+def test_medulla_storage_tests_split_is_within_budget() -> None:
+    """The medulla-storage split: the white-box suite (the test files under
+    `src/` and every inline test module) moved to the test crate
+    medulla-storage-tests. It reaches the origin's internals through the
+    origin's `test-support` feature: the internal modules are `pub` only under
+    that gate, and `test_access` forwards to crate-private members of exported
+    types. The origin names no test crate."""
+    new = REPO / "crates" / "medulla-storage-tests"
+    origin = REPO / "crates" / "medulla-storage"
+    for crate in ("medulla-storage", "medulla-storage-tests"):
+        lines = _rust_lines(crate)
+        assert 0 < lines <= 14_500, f"{crate} holds {lines} lines"
+    manifest = tomllib.loads((new / "Cargo.toml").read_text())
+    assert manifest["package"]["publish"] is False
+    assert "default" not in manifest.get("features", {})
+    assert manifest["dependencies"]["medulla-storage"]["features"] == ["test-support"]
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert origin_manifest["features"]["test-support"] == []
+    for section in ("dependencies", "dev-dependencies"):
+        assert "medulla-storage-tests" not in origin_manifest.get(section, {})
+    sources = {
+        path.relative_to(origin / "src").as_posix(): path.read_text()
+        for path in (origin / "src").rglob("*.rs")
+    }
+    assert not any(rel.endswith(("tests.rs", "lineage_fixtures.rs")) for rel in sources)
+    for rel, text in sources.items():
+        assert "#[cfg(test)]" not in text, rel
+    lib = sources["lib.rs"]
+    gate = '#[cfg(any(test, feature = "test-support"))]'
+    for module in ("capability", "kernel", "owner", "physical", "recovery", "scoped"):
+        assert f'#[cfg(not(any(test, feature = "test-support")))]\nmod {module};' in lib
+        assert f"{gate}\npub mod {module};" in lib
+    assert f"{gate}\npub mod test_access;" in lib
+    workspace = (REPO / "Cargo.toml").read_text()
+    assert '"crates/medulla-storage-tests"' in workspace
+    assert '"medulla-storage-tests",' in (REPO / "pyproject.toml").read_text()

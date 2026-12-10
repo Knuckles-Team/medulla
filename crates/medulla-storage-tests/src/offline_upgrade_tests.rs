@@ -4,12 +4,26 @@
 //! across an upgrade are asserted by the operator command's tests and by each
 //! upgrade's own tests.
 
-use super::*;
-use crate::owner::domain::KvOwner;
-use crate::owner::lineage::BLOB_BEFORE_HOLDERS;
-use crate::owner::persisted_layout::create_predecessor_owner_file;
 use medulla_direct_state::direct_state::private_local_tempdir;
+use medulla_storage::owner::domain::KvOwner;
+use medulla_storage::owner::identity::PhysicalStoreIdentity;
+use medulla_storage::owner::layout::OwnerLayout;
+use medulla_storage::owner::lineage::layout_predecessors;
+use medulla_storage::owner::lineage::AGENT_LIBRARY_BEFORE_MCP_CATALOG;
+use medulla_storage::owner::lineage::AGENT_LIBRARY_BEFORE_RETRY_ALLOWANCES;
+use medulla_storage::owner::lineage::BLOB_BEFORE_HOLDERS;
+use medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES;
+use medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_OBSERVER_EVENTS;
+use medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS;
+use medulla_storage::owner::lineage::GRAPH_SHARD_BEFORE_WRITE_LEDGER;
+use medulla_storage::owner::lineage::JOBS_BEFORE_TASK_DEAD_LETTER;
+use medulla_storage::owner::lineage::JOBS_BEFORE_TASK_QUEUE;
+use medulla_storage::owner::offline_upgrade::*;
+use medulla_storage::owner::persisted_layout::create_predecessor_owner_file;
+use medulla_storage::owner::persisted_layout::LayoutPredecessor;
+use medulla_storage::StorageKernel;
 use sha2::{Digest, Sha256};
+use std::path::Path;
 
 const KV_UNDECLARED_GENERATION: LayoutPredecessor = LayoutPredecessor {
     layout: OwnerLayout::Kv,
@@ -38,12 +52,12 @@ fn file_digest(path: &Path) -> Vec<u8> {
 }
 
 fn ordinary_open(path: &Path, layout: OwnerLayout) -> Result<(), String> {
-    crate::kernel::open_physical_with(
+    medulla_storage::kernel::open_physical_with(
         path,
         identity(),
         None,
         layout,
-        crate::StoreOpenOptions::default(),
+        medulla_storage::StoreOpenOptions::default(),
     )
     .map(drop)
 }
@@ -149,7 +163,10 @@ fn every_registered_upgrade_runs_once_and_reaches_the_current_layout() {
             .unwrap();
         let report = inspected.apply().unwrap();
 
-        assert_eq!(report.current_layout_digest, predecessor.layout.digest());
+        assert_eq!(
+            report.current_layout_digest,
+            medulla_storage::test_access::layout_digest(predecessor.layout)
+        );
         assert_ne!(report.previous_layout_digest, report.current_layout_digest);
         assert_eq!(
             report.previous_authority_epoch + 1,
@@ -169,7 +186,9 @@ fn every_registered_upgrade_runs_once_and_reaches_the_current_layout() {
 // spec: MEDULLA-DECISION-ENGINE-R036.105.1
 #[test]
 fn graph_shard_upgrade_creates_empty_decision_certificate_table() {
-    use crate::owner::graph_shard::{NODES, XSHARD_DECISION, XSHARD_DECISION_CERTIFICATE};
+    use medulla_storage::owner::graph_shard::{
+        NODES, XSHARD_DECISION, XSHARD_DECISION_CERTIFICATE,
+    };
     use redb::{ReadableDatabase, ReadableTableMetadata};
 
     let predecessor = &GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES;
@@ -252,7 +271,7 @@ fn graph_shard_upgrade_creates_empty_decision_certificate_table() {
 // spec: MEDULLA-IDENTITY-R700.7
 #[test]
 fn graph_shard_upgrade_creates_empty_write_ledger_tables() {
-    use crate::owner::graph_shard::{GRAPH_CREATOR, NODES, WRITE_DAYS};
+    use medulla_storage::owner::graph_shard::{GRAPH_CREATOR, NODES, WRITE_DAYS};
     use redb::{ReadableDatabase, ReadableTableMetadata};
 
     let predecessor = &GRAPH_SHARD_BEFORE_WRITE_LEDGER;
@@ -295,7 +314,7 @@ fn graph_shard_upgrade_creates_empty_write_ledger_tables() {
 // spec: MEDULLA-DURABLE-KERNEL-R028.2.1
 #[test]
 fn graph_shard_upgrade_creates_empty_work_item_transitions_table() {
-    use crate::owner::graph_shard::{NODES, WORK_ITEM_TRANSITIONS};
+    use medulla_storage::owner::graph_shard::{NODES, WORK_ITEM_TRANSITIONS};
     use redb::{ReadableDatabase, ReadableTableMetadata};
 
     let predecessor = &GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS;
@@ -344,7 +363,7 @@ fn graph_shard_upgrade_creates_empty_work_item_transitions_table() {
 // spec: MEDULLA-IDENTITY-R023.16
 #[test]
 fn graph_shard_upgrade_creates_empty_observer_events_table() {
-    use crate::owner::graph_shard::{NODES, OBSERVER_EVENTS};
+    use medulla_storage::owner::graph_shard::{NODES, OBSERVER_EVENTS};
     use redb::{ReadableDatabase, ReadableTableMetadata};
 
     let predecessor = &GRAPH_SHARD_BEFORE_OBSERVER_EVENTS;
@@ -387,8 +406,8 @@ fn graph_shard_upgrade_creates_empty_observer_events_table() {
 // spec: MEDULLA-DECISION-ENGINE-R113.3.1.1
 #[test]
 fn agent_library_upgrade_creates_empty_retry_allowance_table() {
-    use crate::owner::domain::AgentLibraryOwner;
-    use crate::owner::registry::{AGENT_LIBRARY_REVISIONS, DECISION_RETRY_ALLOWANCES};
+    use medulla_storage::owner::domain::AgentLibraryOwner;
+    use medulla_storage::owner::registry::{AGENT_LIBRARY_REVISIONS, DECISION_RETRY_ALLOWANCES};
     use redb::{ReadableDatabase, ReadableTableMetadata};
 
     let upgrade = registered_offline_upgrade(&AGENT_LIBRARY_BEFORE_RETRY_ALLOWANCES)
@@ -422,11 +441,11 @@ fn agent_library_upgrade_creates_empty_retry_allowance_table() {
         .unwrap();
     assert_eq!(
         report.current_layout_digest,
-        OwnerLayout::AgentLibrary.digest()
+        medulla_storage::test_access::layout_digest(OwnerLayout::AgentLibrary)
     );
     assert_eq!(
         report.previous_layout_digest,
-        crate::owner::lineage::AGENT_LIBRARY_PRE_RETRY_ALLOWANCES_DIGEST
+        medulla_storage::owner::lineage::AGENT_LIBRARY_PRE_RETRY_ALLOWANCES_DIGEST
     );
     let database = redb::Database::open(&path).unwrap();
     let read = database.begin_read().unwrap();
@@ -454,8 +473,8 @@ fn agent_library_upgrade_creates_empty_retry_allowance_table() {
 // spec: MEDULLA-INGEST-WORKER-R001.4.1
 #[test]
 fn jobs_upgrade_creates_empty_task_queue_tables() {
-    use crate::owner::domain::JobsOwner;
-    use crate::owner::registry::{TASK_QUEUE_OLDEST, TASK_QUEUE_TOTALS};
+    use medulla_storage::owner::domain::JobsOwner;
+    use medulla_storage::owner::registry::{TASK_QUEUE_OLDEST, TASK_QUEUE_TOTALS};
     use redb::{ReadableDatabase, ReadableTableMetadata};
 
     let upgrade = registered_offline_upgrade(&JOBS_BEFORE_TASK_QUEUE)
@@ -470,10 +489,13 @@ fn jobs_upgrade_creates_empty_task_queue_tables() {
         .unwrap()
         .apply()
         .unwrap();
-    assert_eq!(report.current_layout_digest, OwnerLayout::Jobs.digest());
+    assert_eq!(
+        report.current_layout_digest,
+        medulla_storage::test_access::layout_digest(OwnerLayout::Jobs)
+    );
     assert_eq!(
         report.previous_layout_digest,
-        crate::owner::lineage::JOBS_PRE_TASK_QUEUE_DIGEST
+        medulla_storage::owner::lineage::JOBS_PRE_TASK_QUEUE_DIGEST
     );
     let database = redb::Database::open(&path).unwrap();
     let read = database.begin_read().unwrap();
@@ -493,8 +515,8 @@ fn jobs_upgrade_creates_empty_task_queue_tables() {
 // spec: MEDULLA-INGEST-WORKER-R001.9
 #[test]
 fn jobs_upgrade_creates_empty_dead_letter_table() {
-    use crate::owner::domain::JobsOwner;
-    use crate::owner::registry::TASK_DEAD_LETTERS;
+    use medulla_storage::owner::domain::JobsOwner;
+    use medulla_storage::owner::registry::TASK_DEAD_LETTERS;
     use redb::{ReadableDatabase, ReadableTableMetadata};
 
     let upgrade = registered_offline_upgrade(&JOBS_BEFORE_TASK_DEAD_LETTER)
@@ -508,10 +530,13 @@ fn jobs_upgrade_creates_empty_dead_letter_table() {
         .unwrap()
         .apply()
         .unwrap();
-    assert_eq!(report.current_layout_digest, OwnerLayout::Jobs.digest());
+    assert_eq!(
+        report.current_layout_digest,
+        medulla_storage::test_access::layout_digest(OwnerLayout::Jobs)
+    );
     assert_eq!(
         report.previous_layout_digest,
-        crate::owner::lineage::JOBS_PRE_TASK_DEAD_LETTER_DIGEST
+        medulla_storage::owner::lineage::JOBS_PRE_TASK_DEAD_LETTER_DIGEST
     );
     let database = redb::Database::open(&path).unwrap();
     let read = database.begin_read().unwrap();

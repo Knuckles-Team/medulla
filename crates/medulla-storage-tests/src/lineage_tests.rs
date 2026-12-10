@@ -2,14 +2,17 @@
 //! predecessor is refused by name through the real open and the manifest
 //! chokepoint, and the operator doc is exactly what the registry renders.
 
-use super::*;
-use crate::owner::identity::PhysicalStoreIdentity;
-use crate::owner::layout::layout_digest_over;
-use crate::owner::persisted_layout::create_predecessor_owner_file;
-use crate::owner::registry::owner_table_names;
 use medulla_direct_state::direct_state::private_local_tempdir;
+use medulla_storage::owner::identity::PhysicalStoreIdentity;
+use medulla_storage::owner::layout::layout_digest_over;
+use medulla_storage::owner::lineage::*;
+use medulla_storage::owner::persisted_layout::create_predecessor_owner_file;
+use medulla_storage::owner::persisted_layout::LayoutPredecessor;
+use medulla_storage::owner::registry::owner_table_names;
+use medulla_storage::physical::manifest::OwnerManifest;
 use redb::ReadableDatabase;
 use sha2::{Digest, Sha256};
+use std::path::Path;
 
 fn identity() -> PhysicalStoreIdentity {
     PhysicalStoreIdentity::new("physical:test:lineage").unwrap()
@@ -23,10 +26,10 @@ fn predecessor_manifest(predecessor: &LayoutPredecessor) -> OwnerManifest {
     let mut manifest = OwnerManifest::new(identity(), predecessor.layout).unwrap();
     // The predecessor's own contracts: a table the current layout renamed in place keeps its
     // retired name in a generation that predates the rename, and a retired table is carried.
-    manifest.tables = crate::owner::contract::predecessor_contracts_of(predecessor)
+    manifest.tables = medulla_storage::owner::contract::predecessor_contracts_of(predecessor)
         .into_iter()
         .filter(|table| {
-            table.ownership == crate::physical::manifest::TableOwnership::Ledger
+            table.ownership == medulla_storage::physical::manifest::TableOwnership::Ledger
                 || predecessor.owner_tables.contains(&table.table_id.as_str())
         })
         .collect();
@@ -60,16 +63,16 @@ fn every_layout_digest_is_pinned() {
 fn graph_shard_before_policy_revisions_matches_the_previous_pin() {
     let predecessor = &GRAPH_SHARD_BEFORE_POLICY_REVISIONS;
     let mut contracts: Vec<_> =
-        crate::owner::contract::expected_table_contracts(OwnerLayout::GraphShard)
+        medulla_storage::owner::contract::expected_table_contracts(OwnerLayout::GraphShard)
             .into_iter()
             .filter(|contract| {
-                contract.ownership == crate::physical::manifest::TableOwnership::Ledger
+                contract.ownership == medulla_storage::physical::manifest::TableOwnership::Ledger
                     || predecessor
                         .owner_tables
                         .contains(&contract.table_id.as_str())
             })
             .collect();
-    crate::owner::contract::freeze_logical_revisions(predecessor, &mut contracts);
+    medulla_storage::owner::contract::freeze_logical_revisions(predecessor, &mut contracts);
     let digest: String = layout_digest_over(OwnerLayout::GraphShard, &contracts)
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -85,10 +88,10 @@ fn graph_shard_before_policy_revisions_matches_the_previous_pin() {
 fn semantic_index_before_promotion_matches_the_previous_pin() {
     let predecessor = &SEMANTIC_INDEX_BEFORE_PROMOTION;
     let contracts: Vec<_> =
-        crate::owner::contract::expected_table_contracts(OwnerLayout::SemanticIndex)
+        medulla_storage::owner::contract::expected_table_contracts(OwnerLayout::SemanticIndex)
             .into_iter()
             .filter(|contract| {
-                contract.ownership == crate::physical::manifest::TableOwnership::Ledger
+                contract.ownership == medulla_storage::physical::manifest::TableOwnership::Ledger
                     || predecessor
                         .owner_tables
                         .contains(&contract.table_id.as_str())
@@ -104,15 +107,16 @@ fn semantic_index_before_promotion_matches_the_previous_pin() {
 #[test]
 fn rbac_before_profile_grants_matches_the_previous_pin() {
     let predecessor = &RBAC_BEFORE_PROFILE_GRANTS;
-    let contracts: Vec<_> = crate::owner::contract::expected_table_contracts(OwnerLayout::Rbac)
-        .into_iter()
-        .filter(|contract| {
-            contract.ownership == crate::physical::manifest::TableOwnership::Ledger
-                || predecessor
-                    .owner_tables
-                    .contains(&contract.table_id.as_str())
-        })
-        .collect();
+    let contracts: Vec<_> =
+        medulla_storage::owner::contract::expected_table_contracts(OwnerLayout::Rbac)
+            .into_iter()
+            .filter(|contract| {
+                contract.ownership == medulla_storage::physical::manifest::TableOwnership::Ledger
+                    || predecessor
+                        .owner_tables
+                        .contains(&contract.table_id.as_str())
+            })
+            .collect();
     assert_eq!(
         layout_digest_over(OwnerLayout::Rbac, &contracts),
         RBAC_PRE_PROFILE_GRANTS_DIGEST
@@ -123,15 +127,16 @@ fn rbac_before_profile_grants_matches_the_previous_pin() {
 #[test]
 fn rbac_before_data_products_matches_the_previous_pin() {
     let predecessor = &RBAC_BEFORE_DATA_PRODUCTS;
-    let contracts: Vec<_> = crate::owner::contract::expected_table_contracts(OwnerLayout::Rbac)
-        .into_iter()
-        .filter(|contract| {
-            contract.ownership == crate::physical::manifest::TableOwnership::Ledger
-                || predecessor
-                    .owner_tables
-                    .contains(&contract.table_id.as_str())
-        })
-        .collect();
+    let contracts: Vec<_> =
+        medulla_storage::owner::contract::expected_table_contracts(OwnerLayout::Rbac)
+            .into_iter()
+            .filter(|contract| {
+                contract.ownership == medulla_storage::physical::manifest::TableOwnership::Ledger
+                    || predecessor
+                        .owner_tables
+                        .contains(&contract.table_id.as_str())
+            })
+            .collect();
     assert_eq!(
         layout_digest_over(OwnerLayout::Rbac, &contracts),
         RBAC_PRE_DATA_PRODUCTS_DIGEST
@@ -144,10 +149,10 @@ fn rbac_before_data_products_matches_the_previous_pin() {
 fn agent_library_before_capability_reward_matches_the_previous_pin() {
     let predecessor = &AGENT_LIBRARY_BEFORE_CAPABILITY_REWARD;
     let contracts: Vec<_> =
-        crate::owner::contract::expected_table_contracts(OwnerLayout::AgentLibrary)
+        medulla_storage::owner::contract::expected_table_contracts(OwnerLayout::AgentLibrary)
             .into_iter()
             .filter(|contract| {
-                contract.ownership == crate::physical::manifest::TableOwnership::Ledger
+                contract.ownership == medulla_storage::physical::manifest::TableOwnership::Ledger
                     || predecessor
                         .owner_tables
                         .contains(&contract.table_id.as_str())
@@ -212,12 +217,12 @@ fn every_declared_predecessor_file_is_refused_by_name_without_a_write() {
                 .join(format!("{}-{generation}.redb", layout.canonical_name()));
             create_predecessor_owner_file(&path, identity(), predecessor).unwrap();
             let before = file_digest(&path);
-            let error = crate::kernel::open_physical_with(
+            let error = medulla_storage::kernel::open_physical_with(
                 &path,
                 identity(),
                 None,
                 layout,
-                crate::StoreOpenOptions::default(),
+                medulla_storage::StoreOpenOptions::default(),
             )
             .err()
             .expect("a predecessor file must not open");
@@ -295,7 +300,7 @@ fn the_named_manifest_refusal_wins_over_a_table_census_mismatch() {
     let census = {
         let database = redb::Database::open(&path).unwrap();
         let read = database.begin_read().unwrap();
-        crate::owner::registry::validate_declared_owner_tables(&read, predecessor.layout)
+        medulla_storage::owner::registry::validate_declared_owner_tables(&read, predecessor.layout)
             .unwrap_err()
     };
     assert!(!census.contains("FORMAT_UPGRADE_REQUIRED"), "{census}");
@@ -305,12 +310,12 @@ fn the_named_manifest_refusal_wins_over_a_table_census_mismatch() {
     let error = manifest.validate().unwrap_err();
     assert!(error.starts_with(&predecessor.error_code()), "{error}");
     // ...and so does the real open of the doubly-defective file.
-    let error = crate::kernel::open_physical_with(
+    let error = medulla_storage::kernel::open_physical_with(
         &path,
         identity(),
         None,
         predecessor.layout,
-        crate::StoreOpenOptions::default(),
+        medulla_storage::StoreOpenOptions::default(),
     )
     .err()
     .expect("a predecessor file must not open");
@@ -436,7 +441,10 @@ fn graph_shard_before_decision_certificates_is_a_frozen_predecessor() {
         manifest.layout_digest,
         GRAPH_SHARD_PRE_DECISION_CERTIFICATES_DIGEST
     );
-    assert_ne!(manifest.layout_digest, OwnerLayout::GraphShard.digest());
+    assert_ne!(
+        manifest.layout_digest,
+        medulla_storage::test_access::layout_digest(OwnerLayout::GraphShard)
+    );
     let error = validate_against_lineage(&manifest).unwrap_err();
     assert!(error.starts_with("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED:"));
     assert!(error.contains(predecessor.label));
@@ -447,10 +455,13 @@ fn graph_shard_before_decision_certificates_is_a_frozen_predecessor() {
     let path = directory.path().join("graph-before-certificates.redb");
     create_predecessor_owner_file(&path, identity(), predecessor).unwrap();
     let before = file_digest(&path);
-    let refused =
-        crate::StorageKernel::open_owner::<crate::GraphShardOwner>(&path, identity(), None)
-            .err()
-            .expect("ordinary open refuses the predecessor");
+    let refused = medulla_storage::StorageKernel::open_owner::<medulla_storage::GraphShardOwner>(
+        &path,
+        identity(),
+        None,
+    )
+    .err()
+    .expect("ordinary open refuses the predecessor");
     assert!(
         refused.starts_with("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED:"),
         "{refused}"
@@ -463,10 +474,10 @@ fn graph_shard_before_decision_certificates_is_a_frozen_predecessor() {
 fn agent_library_before_concept_lineage_matches_the_previous_pin() {
     let predecessor = &AGENT_LIBRARY_BEFORE_CONCEPT_LINEAGE;
     let contracts: Vec<_> =
-        crate::owner::contract::expected_table_contracts(OwnerLayout::AgentLibrary)
+        medulla_storage::owner::contract::expected_table_contracts(OwnerLayout::AgentLibrary)
             .into_iter()
             .filter(|contract| {
-                contract.ownership == crate::physical::manifest::TableOwnership::Ledger
+                contract.ownership == medulla_storage::physical::manifest::TableOwnership::Ledger
                     || predecessor
                         .owner_tables
                         .contains(&contract.table_id.as_str())
@@ -483,10 +494,10 @@ fn agent_library_before_concept_lineage_matches_the_previous_pin() {
 fn agent_library_before_retry_allowances_is_a_frozen_predecessor() {
     let predecessor = &AGENT_LIBRARY_BEFORE_RETRY_ALLOWANCES;
     let contracts: Vec<_> =
-        crate::owner::contract::expected_table_contracts(OwnerLayout::AgentLibrary)
+        medulla_storage::owner::contract::expected_table_contracts(OwnerLayout::AgentLibrary)
             .into_iter()
             .filter(|contract| {
-                contract.ownership == crate::physical::manifest::TableOwnership::Ledger
+                contract.ownership == medulla_storage::physical::manifest::TableOwnership::Ledger
                     || predecessor
                         .owner_tables
                         .contains(&contract.table_id.as_str())
@@ -498,7 +509,7 @@ fn agent_library_before_retry_allowances_is_a_frozen_predecessor() {
     );
     assert_ne!(
         AGENT_LIBRARY_PRE_RETRY_ALLOWANCES_DIGEST,
-        OwnerLayout::AgentLibrary.digest()
+        medulla_storage::test_access::layout_digest(OwnerLayout::AgentLibrary)
     );
     // The predecessor lacks exactly the new table and has every other one.
     let current = owner_table_names(OwnerLayout::AgentLibrary);
@@ -522,12 +533,12 @@ fn agent_library_before_retry_allowances_is_a_frozen_predecessor() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("agent_library.redb");
     create_predecessor_owner_file(&path, identity(), predecessor).unwrap();
-    let error = crate::kernel::open_physical_with(
+    let error = medulla_storage::kernel::open_physical_with(
         &path,
         identity(),
         None,
         OwnerLayout::AgentLibrary,
-        crate::StoreOpenOptions::default(),
+        medulla_storage::StoreOpenOptions::default(),
     )
     .err()
     .expect("a predecessor file must not open");
@@ -578,7 +589,10 @@ fn graph_shard_before_reservation_tombstone_removal_is_a_frozen_predecessor() {
         manifest.layout_digest,
         GRAPH_SHARD_PRE_RESERVATION_TOMBSTONE_REMOVAL_DIGEST
     );
-    assert_ne!(manifest.layout_digest, OwnerLayout::GraphShard.digest());
+    assert_ne!(
+        manifest.layout_digest,
+        medulla_storage::test_access::layout_digest(OwnerLayout::GraphShard)
+    );
     let error = validate_against_lineage(&manifest).unwrap_err();
     assert!(error.starts_with("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED:"));
     assert!(error.contains(predecessor.label));
@@ -606,7 +620,7 @@ fn graph_shard_before_write_ledger_is_a_frozen_predecessor() {
     assert!(current.contains(&"graph_creator"));
     assert_ne!(
         GRAPH_SHARD_PRE_WRITE_LEDGER_DIGEST,
-        OwnerLayout::GraphShard.digest()
+        medulla_storage::test_access::layout_digest(OwnerLayout::GraphShard)
     );
     let manifest = predecessor_manifest(predecessor);
     assert_eq!(manifest.layout_digest, GRAPH_SHARD_PRE_WRITE_LEDGER_DIGEST);
@@ -632,7 +646,7 @@ fn graph_shard_before_work_item_transitions_is_a_frozen_predecessor() {
     assert!(predecessor.owner_tables.contains(&"write_days"));
     assert_ne!(
         GRAPH_SHARD_PRE_WORK_ITEM_TRANSITIONS_DIGEST,
-        OwnerLayout::GraphShard.digest()
+        medulla_storage::test_access::layout_digest(OwnerLayout::GraphShard)
     );
     let manifest = predecessor_manifest(predecessor);
     assert_eq!(
@@ -659,7 +673,7 @@ fn graph_shard_before_observer_events_is_a_frozen_predecessor() {
     assert!(predecessor.owner_tables.contains(&"work_item_transitions"));
     assert_ne!(
         GRAPH_SHARD_PRE_OBSERVER_EVENTS_DIGEST,
-        OwnerLayout::GraphShard.digest()
+        medulla_storage::test_access::layout_digest(OwnerLayout::GraphShard)
     );
     let manifest = predecessor_manifest(predecessor);
     assert_eq!(
@@ -676,20 +690,24 @@ fn graph_shard_before_observer_events_is_a_frozen_predecessor() {
 #[test]
 fn jobs_before_task_queue_is_a_frozen_predecessor() {
     let predecessor = &JOBS_BEFORE_TASK_QUEUE;
-    let contracts: Vec<_> = crate::owner::contract::expected_table_contracts(OwnerLayout::Jobs)
-        .into_iter()
-        .filter(|contract| {
-            contract.ownership == crate::physical::manifest::TableOwnership::Ledger
-                || predecessor
-                    .owner_tables
-                    .contains(&contract.table_id.as_str())
-        })
-        .collect();
+    let contracts: Vec<_> =
+        medulla_storage::owner::contract::expected_table_contracts(OwnerLayout::Jobs)
+            .into_iter()
+            .filter(|contract| {
+                contract.ownership == medulla_storage::physical::manifest::TableOwnership::Ledger
+                    || predecessor
+                        .owner_tables
+                        .contains(&contract.table_id.as_str())
+            })
+            .collect();
     assert_eq!(
         layout_digest_over(OwnerLayout::Jobs, &contracts),
         JOBS_PRE_TASK_QUEUE_DIGEST
     );
-    assert_ne!(JOBS_PRE_TASK_QUEUE_DIGEST, OwnerLayout::Jobs.digest());
+    assert_ne!(
+        JOBS_PRE_TASK_QUEUE_DIGEST,
+        medulla_storage::test_access::layout_digest(OwnerLayout::Jobs)
+    );
     // The predecessor lacks exactly the two task-queue tables and the dead-letter table the
     // next generation added (`jobs_before_task_dead_letter_is_a_frozen_predecessor`), and has
     // every other one.
@@ -712,20 +730,24 @@ fn jobs_before_task_queue_is_a_frozen_predecessor() {
 #[test]
 fn jobs_before_task_dead_letter_is_a_frozen_predecessor() {
     let predecessor = &JOBS_BEFORE_TASK_DEAD_LETTER;
-    let contracts: Vec<_> = crate::owner::contract::expected_table_contracts(OwnerLayout::Jobs)
-        .into_iter()
-        .filter(|contract| {
-            contract.ownership == crate::physical::manifest::TableOwnership::Ledger
-                || predecessor
-                    .owner_tables
-                    .contains(&contract.table_id.as_str())
-        })
-        .collect();
+    let contracts: Vec<_> =
+        medulla_storage::owner::contract::expected_table_contracts(OwnerLayout::Jobs)
+            .into_iter()
+            .filter(|contract| {
+                contract.ownership == medulla_storage::physical::manifest::TableOwnership::Ledger
+                    || predecessor
+                        .owner_tables
+                        .contains(&contract.table_id.as_str())
+            })
+            .collect();
     assert_eq!(
         layout_digest_over(OwnerLayout::Jobs, &contracts),
         JOBS_PRE_TASK_DEAD_LETTER_DIGEST
     );
-    assert_ne!(JOBS_PRE_TASK_DEAD_LETTER_DIGEST, OwnerLayout::Jobs.digest());
+    assert_ne!(
+        JOBS_PRE_TASK_DEAD_LETTER_DIGEST,
+        medulla_storage::test_access::layout_digest(OwnerLayout::Jobs)
+    );
     assert!(owner_table_names(OwnerLayout::Jobs).contains(&"analytics_job_task_dead_letters"));
     assert!(!predecessor
         .owner_tables

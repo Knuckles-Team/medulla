@@ -5,11 +5,11 @@
 //! crate wrote for a fresh graph shard, captured by running that build (see the
 //! fixture directory's `README.md` for the commit and command of each). They
 //! are the evidence that a layout predecessor declared in
-//! [`crate::owner::lineage`] is the layout existing files really have, rather
+//! [`medulla_storage::owner::lineage`] is the layout existing files really have, rather
 //! than whatever the current table list happens to reduce to.
 
-use crate::owner::identity::PhysicalStoreIdentity;
-use crate::physical::manifest::OwnerManifest;
+use medulla_storage::owner::identity::PhysicalStoreIdentity;
+use medulla_storage::physical::manifest::OwnerManifest;
 use medulla_storage_recovery::codec::decode_ledger_record;
 use medulla_storage_recovery::tables::OWNER_MANIFEST;
 use redb::{ReadableDatabase, TableHandle};
@@ -17,12 +17,12 @@ use std::path::Path;
 
 /// A fresh graph shard as written before the repository-enrichment tables.
 pub(crate) const BEFORE_ENRICHMENT: &str =
-    include_str!("../../fixtures/lineage/graph-shard-before-enrichment.txt");
+    include_str!("../../medulla-storage/fixtures/lineage/graph-shard-before-enrichment.txt");
 
 /// A fresh graph shard as written immediately before the operation
 /// audit-append idempotency index.
 pub(crate) const BEFORE_AUDIT_REQUESTS: &str =
-    include_str!("../../fixtures/lineage/graph-shard-before-audit-requests.txt");
+    include_str!("../../medulla-storage/fixtures/lineage/graph-shard-before-audit-requests.txt");
 
 /// What one build persisted for a fresh graph shard.
 #[derive(Debug, PartialEq, Eq)]

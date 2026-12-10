@@ -500,7 +500,4 @@ pub(crate) fn render_offline_upgrade_procedure() -> String {
     out
 }
 
-pub(crate) mod reservation_tombstone;
-
-#[cfg(test)]
-mod tests;
+pub mod reservation_tombstone;

@@ -1,8 +1,9 @@
 //! MEDULLA-DURABLE-KERNEL-R043.102: no redb table is written outside the transaction crates.
 //!
 //! `cargo xtask sole-write-envelope`. Every durable write goes through the mutation envelope in
-//! `crates/medulla-transaction` and `crates/medulla-storage`; the white-box suite of the first,
-//! `crates/medulla-transaction-tests`, belongs to the same owner. Anywhere else under `crates/` or
+//! `crates/medulla-transaction` and `crates/medulla-storage`; their white-box suites,
+//! `crates/medulla-transaction-tests` and `crates/medulla-storage-tests`, belong to the same
+//! owners. Anywhere else under `crates/` or
 //! `src/` an `open_table` call on a write transaction is a direct table write and is reported as
 //! `SOLE_ENVELOPE_VIOLATION <file>:<line>`. A write transaction is recognised syntactically: a
 //! binding taken from `begin_write()`, a chained `begin_write()?.open_table(`, or a parameter typed
@@ -21,10 +22,11 @@ pub const SUMMARY: &str = "no redb table is written outside the transaction crat
 
 const ALLOW: &str = "tools/xtask/sole_write_envelope.allow";
 const SCAN_ROOTS: [&str; 2] = ["crates", "src"];
-const EXEMPT: [&str; 3] = [
+const EXEMPT: [&str; 4] = [
     "crates/medulla-transaction/",
     "crates/medulla-transaction-tests/",
     "crates/medulla-storage/",
+    "crates/medulla-storage-tests/",
 ];
 const CODE: &str = "SOLE_ENVELOPE_VIOLATION";
 
@@ -181,10 +183,11 @@ mod tests {
     const READER: &str = "fn r(db: &redb::Database) {\n    let read = db.begin_read().unwrap();\n    read.open_table(T);\n}\n";
 
     /// One Rust file in every owner path, so a fixture tree passes the owner check.
-    const OWNERS: [(&str, &str); 3] = [
+    const OWNERS: [(&str, &str); 4] = [
         ("crates/medulla-transaction/src/lib.rs", DIRECT),
         ("crates/medulla-transaction-tests/src/lib.rs", DIRECT),
         ("crates/medulla-storage/src/lib.rs", READER),
+        ("crates/medulla-storage-tests/src/lib.rs", DIRECT),
     ];
 
     fn tree_with_owners(extra: &[(&'static str, &'static str)]) -> Tree {
@@ -253,6 +256,9 @@ mod tests {
                     "{CODE} crates/medulla-transaction-tests/: owner path is missing or holds no Rust source"
                 ),
                 format!("{CODE} crates/medulla-storage/: owner path is missing or holds no Rust source"),
+                format!(
+                    "{CODE} crates/medulla-storage-tests/: owner path is missing or holds no Rust source"
+                ),
             ]
         );
     }

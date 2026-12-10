@@ -8,24 +8,24 @@
 //! count cannot go negative, and that a chunk row and the refcount that
 //! accounts for it live or die with the caller's one transaction.
 
-use crate::capability::PhysicalWriteCapability;
-use crate::kernel::{StorageKernel, StoreOpenOptions};
-use crate::owner::blob_shared::{
-    BlobSharedServiceHandle, BlobSharedServiceVerifier, BlobSharedTable,
-};
-use crate::owner::domain::{BlobOwner, KvOwner};
-use crate::owner::grant::ScopeGrantVerifier;
-use crate::owner::handle::OwnedStoreHandle;
-use crate::owner::identity::PhysicalStoreIdentity;
-use crate::owner::layout::OwnerLayout;
-use crate::owner::registry::owner_table_names;
-use crate::owner::table_api::{owner_table_access, OwnerTableAccess};
-use crate::{CasChunkRows, CasRefcountRows, MutationOwnerAuthority};
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::IncarnationId;
 use medulla_mutation_types::mutation_scope::LogicalName;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_mutation_types::mutation_scope::ScopeTenantId;
+use medulla_storage::capability::PhysicalWriteCapability;
+use medulla_storage::kernel::{StorageKernel, StoreOpenOptions};
+use medulla_storage::owner::blob_shared::{
+    BlobSharedServiceHandle, BlobSharedServiceVerifier, BlobSharedTable,
+};
+use medulla_storage::owner::domain::{BlobOwner, KvOwner};
+use medulla_storage::owner::grant::ScopeGrantVerifier;
+use medulla_storage::owner::handle::OwnedStoreHandle;
+use medulla_storage::owner::identity::PhysicalStoreIdentity;
+use medulla_storage::owner::layout::OwnerLayout;
+use medulla_storage::owner::registry::owner_table_names;
+use medulla_storage::{test_access::owner_table_access, OwnerTableAccess};
+use medulla_storage::{CasChunkRows, CasRefcountRows, MutationOwnerAuthority};
 use redb::TableDefinition;
 use std::path::Path;
 
@@ -535,7 +535,7 @@ fn a_read_only_open_has_no_write_authority_at_either_bound() {
 fn no_open_option_can_weaken_write_durability() {
     // `redb::Durability` is not `PartialEq`, so match it structurally.
     assert!(matches!(
-        crate::physical::root::WRITE_DURABILITY,
+        medulla_storage::physical::root::WRITE_DURABILITY,
         redb::Durability::Immediate
     ));
 

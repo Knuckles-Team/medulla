@@ -31,7 +31,7 @@ const OWNER_LAYOUT_NAMES: [&str; 23] = [
     "graph_source_bindings",
     "observe_startup",
 ];
-pub(crate) const OWNER_LAYOUT_DOMAINS: [DurabilityDomain; 23] = [
+pub const OWNER_LAYOUT_DOMAINS: [DurabilityDomain; 23] = [
     DurabilityDomain::ControlPlane,
     DurabilityDomain::ControlPlane,
     DurabilityDomain::AnalyticsJob,
@@ -165,7 +165,7 @@ impl OwnerLayout {
 /// [`OwnerLayout::digest`] is this over the compiled contracts; a persisted
 /// manifest's own contract list gives the digest that file was written under,
 /// which is how a predecessor file is told apart from a corrupt one.
-pub(crate) fn layout_digest_over(layout: OwnerLayout, contracts: &[TableContract]) -> [u8; 32] {
+pub fn layout_digest_over(layout: OwnerLayout, contracts: &[TableContract]) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(OWNER_LAYOUT_DOMAIN);
     hasher.update(layout.canonical_name().as_bytes());

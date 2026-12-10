@@ -106,8 +106,8 @@ pub fn visit_graph_scoped_tables<V: GraphTableVisitor>(visitor: &mut V) -> Resul
 }
 
 struct Export<'r, 'a> {
-    read: &'r ScopedRead<'a, GraphShardOwner>,
-    tables: Vec<TableRows>,
+    pub read: &'r ScopedRead<'a, GraphShardOwner>,
+    pub tables: Vec<TableRows>,
 }
 
 impl GraphTableVisitor for Export<'_, '_> {
@@ -149,39 +149,4 @@ pub fn export_graph_table_rows(
     };
     visit_graph_scoped_tables(&mut export)?;
     Ok(export.tables)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::physical::manifest::TableScope;
-
-    struct Names(Vec<String>);
-
-    impl GraphTableVisitor for Names {
-        fn visit<K, V>(&mut self, definition: TableDefinition<'static, K, V>) -> Result<(), String>
-        where
-            K: redb::Key + 'static,
-            for<'k> K::SelfType<'k>: OwnerRowScope + OwnerRowScopeStart<'k>,
-            V: redb::Value + 'static,
-        {
-            self.0.push(definition.name().to_string());
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn visits_exactly_the_registry_serving_tables() {
-        let mut visited = Names(Vec::new());
-        visit_graph_scoped_tables(&mut visited).unwrap();
-        let mut expected: Vec<String> =
-            crate::owner::registry::owner_table_names(crate::OwnerLayout::GraphShard)
-                .iter()
-                .filter(|name| shard::scope(name) == Some(TableScope::Serving))
-                .map(|name| name.to_string())
-                .collect();
-        visited.0.sort();
-        expected.sort();
-        assert_eq!(visited.0, expected);
-    }
 }

@@ -1072,7 +1072,7 @@ pub fn layout_digest_hex(layout: OwnerLayout) -> String {
 /// The lineage chokepoint: accept a current manifest, refuse a declared
 /// predecessor by name, and report any other digest as unknown -- possibly
 /// corrupt or written by another build -- rather than as a predecessor.
-pub(crate) fn validate_against_lineage(manifest: &OwnerManifest) -> Result<(), String> {
+pub fn validate_against_lineage(manifest: &OwnerManifest) -> Result<(), String> {
     let Err(error) = manifest.validate_current() else {
         return Ok(());
     };
@@ -1197,11 +1197,3 @@ fn render_predecessor_tables(
         None => tables,
     }
 }
-
-#[cfg(test)]
-#[path = "lineage_tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "lineage_fixture_tests.rs"]
-mod fixture_tests;

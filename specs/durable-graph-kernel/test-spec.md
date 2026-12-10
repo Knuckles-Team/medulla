@@ -611,7 +611,7 @@ Planned test names do not claim passing results. Each path is the post-split loc
 - `MEDULLA-DURABLE-KERNEL-R028.1.2.1`: Planned: `tests/adopt_workitem_authenticated_replay.rs::retention_is_enforced_through_served_publish` (L3).
 - `MEDULLA-DURABLE-KERNEL-R028.1.2.2`: Planned: `tests/adopt_workitem_authenticated_replay.rs::cross_tenant_memory_ref_is_indistinguishable_from_absent` (L3).
 - `MEDULLA-DURABLE-KERNEL-R028.1.2.3`: Planned: `tests/adopt_workitem_authenticated_replay.rs::stale_holder_cannot_read_the_checkpoint_head` (L3).
-- `MEDULLA-DURABLE-KERNEL-R028.1.3`: Planned: `crates/medulla-storage/src/owner/lineage_tests.rs::checkpoint_only_layout_digest_is_stable` (L1).
+- `MEDULLA-DURABLE-KERNEL-R028.1.3`: Planned: `crates/medulla-storage-tests/src/lineage_tests.rs::checkpoint_only_layout_digest_is_stable` (L1).
 - `MEDULLA-DURABLE-KERNEL-R028.1.3`: Planned: `tests/operator_command_store_upgrade_cli.rs::pre_checkpoint_store_migrates_and_reads_back_identical_heads` (L4).
 - `MEDULLA-DURABLE-KERNEL-R028.1.3.2`: Planned: `tests/test_run_checkpoint_client.py::test_memory_refs_round_trip_against_a_served_engine` (L4).
 - `MEDULLA-DURABLE-KERNEL-R028.1.3.2`: Existing: `tests/test_wire_vectors.py::test_models_round_trip_every_rust_vector` (L2) over the emitted checkpoint vectors.

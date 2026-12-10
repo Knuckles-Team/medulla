@@ -39,6 +39,10 @@ medulla-storage-schema = { path = "../medulla-storage-schema" }
 # The fetch/commit/counting seams moved to medulla-storage-recovery
 # (MEDULLA-CONTRACT-R076.3 row 9) and ride the forwarded gate.
 object-archive = ["dep:object_store", "medulla-storage-recovery/object-archive"]
+# The white-box suite in medulla-storage-tests reaches the internal modules
+# and the `test_access` forwarders through this feature; production builds
+# leave it off, so the crate's public surface is unchanged.
+test-support = []
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.5", features = ["fs", "process"] }
