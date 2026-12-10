@@ -11,6 +11,7 @@
 //! implementation of the cumulative checkpoint exists.
 
 use super::*;
+use crate::semantic_ann_codes::RefusalCause;
 use medulla_index_types::semantic_index::{
     SemanticAnnIndexManifest, SemanticExpectedEntity, SemanticGenerationAggregate,
     SemanticGenerationCheckpoint, SemanticGenerationCheckpointDraft,
@@ -158,7 +159,10 @@ impl CumulativeCheckpoint {
 }
 
 fn failed(detail: impl std::fmt::Display) -> SemanticCodeError {
-    SemanticCodeError::Refused(format!("{STAGE_FAILED}: {detail}"))
+    SemanticCodeError::refusal(
+        RefusalCause::StageFailed,
+        format!("{STAGE_FAILED}: {detail}"),
+    )
 }
 
 fn digest_of(domain: &str, parts: &[&[u8]]) -> SemanticDigest {

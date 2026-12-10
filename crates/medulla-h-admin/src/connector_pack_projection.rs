@@ -65,6 +65,7 @@ pub fn spawn(state: Arc<RwLock<ServerState>>) {
     feature = "security"
 ))]
 mod grant;
+pub mod pack_admin;
 
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 pub mod worker {
@@ -85,6 +86,7 @@ pub mod worker {
     use medulla_server_api::state::ServerState;
     use medulla_transaction::OutboxWrite;
 
+    pub(crate) mod importer_migration;
     pub(crate) mod native;
 
     /// The label a failed blocking store task names.
@@ -116,6 +118,15 @@ pub mod worker {
     type ConnectorClaims = (Option<String>, Vec<(usize, Option<PackImportRecord>)>);
 
     pub(super) async fn run(state: Arc<RwLock<ServerState>>) {
+        // MEDULLA-TYPED-PACKS-R074.2: stored importer bindings name agent ids before the first
+        // sweep reads one. A failed rewrite leaves the earlier rows, which every reader refuses.
+        if let Err(error) = importer_migration::run(&state).await {
+            tracing::warn!(
+                code = "CONNECTOR_PACK_IMPORTER_MIGRATION_FAILED",
+                %error,
+                "connector pack importer migration failed; earlier bindings stay refused"
+            );
+        }
         let subscribed = AtomicBool::new(false);
         let mut turns = 0_u64;
         loop {
@@ -454,12 +465,14 @@ pub mod worker {
         if head.visible_record_id.as_deref() == Some(head.record_id.as_str()) {
             return Ok(false);
         }
+        // An unresolved importer binding projects nothing until it is rebound
+        // (MEDULLA-TYPED-PACKS-R074.2).
+        store.connector_pack_importer(tenant, connector)?;
         let plan = store.prepare_connector_pack_projection(tenant, connector)?;
         let (anonymous, verified, context) =
             write_context(state, store, tenant, &plan, None).await?;
         if !anonymous {
-            if let Err(error) = grant_projection_access(state, tenant, connector).await {
-                let error = format!("PACK_PROJECTION_GRANT_FAILED: {error}");
+            if let Err(error) = pack_admin_access(state, &plan.importer).await {
                 return Err(
                     crate::admin::connector_pack::reproject::record_projection_failure(
                         store, &context, &plan, &error,
@@ -474,32 +487,17 @@ pub mod worker {
         .map(|_| true)
     }
 
-    /// Let the projection actor write exactly this row's pack graph and the
-    /// commons graph that holds the glossary terms. A build
-    /// without the RBAC policy decides graph access by graph type alone, so
-    /// there is nothing to provision there.
-    async fn grant_projection_access(
+    /// The pack administration check of one projection (MEDULLA-TYPED-PACKS-R074.1): the
+    /// role is defined, and the importer the projection commits as holds it NOW. An importer
+    /// that lost the role ends `ACCESS_DENIED`; no fixed service actor writes a pack graph.
+    async fn pack_admin_access(
         state: &Arc<RwLock<ServerState>>,
-        tenant: &str,
-        connector: &medulla_types::contract::ResourceId,
+        importer: &str,
     ) -> Result<(), String> {
-        #[cfg(feature = "security")]
-        {
-            let graph = medulla_catalog_types::connector_pack::ids::pack_projection_graph_name(
-                tenant, connector,
-            )?;
-            let mut guard = state.write().await;
-            super::grant::ensure(&mut guard.isolation, &graph)?;
-            // The glossary terms a pack defines join the tenant's commons graph
-            // after the projection commits (MEDULLA-FEDERATED-QUERY-R058.9); the
-            // actor writes that one graph as well, through the same gateway.
-            super::grant::ensure(&mut guard.isolation, super::grant::COMMONS_GRAPH)
-        }
-        #[cfg(not(feature = "security"))]
-        {
-            let _ = (state, tenant, connector);
-            Ok(())
-        }
+        let mut guard = state.write().await;
+        super::pack_admin::ensure_pack_admin_role(&mut guard.isolation)
+            .map_err(|error| format!("PACK_PROJECTION_GRANT_FAILED: {error}"))?;
+        super::pack_admin::require_pack_admin(&guard.isolation, importer)
     }
 
     /// The verified identity and Agent Library context one projection write of

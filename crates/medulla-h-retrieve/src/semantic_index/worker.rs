@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use medulla_ann_codes::semantic_ann_codes::{RefusalCause, SemanticCodeError};
 use medulla_index_types::{
     semantic_index::SemanticIndexOp, semantic_index::SemanticStageLeaseEntry,
     semantic_index::SemanticStageLeasePage,
@@ -98,7 +99,7 @@ async fn claim(
     let now_ms = ctx.now_ms;
     let claimed = blocking(ctx.req_id, move || {
         let mut budget = OutboxClaimBudget::new(limit, lease_ms, now_ms)
-            .map_err(medulla_ann_codes::semantic_ann_codes::SemanticCodeError::Refused)?;
+            .map_err(|error| SemanticCodeError::refusal(RefusalCause::BoundExceeded, error))?;
         let outcome = service.claim_stage_class(&consumer, queue_class, &mut budget)?;
         let mut entries = Vec::with_capacity(outcome.claims.len());
         for lease in outcome.claims {
@@ -174,11 +175,10 @@ async fn record_probe(
             PromotionProbePoint::AnnIndex => SemanticStage::AnnIndex,
         };
         if intent.stage != expected {
-            return Err(
-                medulla_ann_codes::semantic_ann_codes::SemanticCodeError::Refused(
-                    "probe measurement requires a lease of the measured stage".to_string(),
-                ),
-            );
+            return Err(SemanticCodeError::refusal(
+                RefusalCause::OwnerCheck,
+                "probe measurement requires a lease of the measured stage",
+            ));
         }
         service.record_probe_measurement(stage, generation, modality, &retrieved, now_ms)
     });

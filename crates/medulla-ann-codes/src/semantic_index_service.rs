@@ -9,6 +9,7 @@
 
 #![cfg(feature = "ann-redb")]
 
+use crate::semantic_ann_codes::RefusalCause;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
@@ -175,20 +176,25 @@ fn validate_reconciliation_page(
 ) -> Result<u64, SemanticCodeError> {
     if let Some(cursor_bytes) = cursor {
         if !seen_cursors.insert(cursor_bytes.to_vec()) {
-            return Err(SemanticCodeError::Refused(
+            return Err(SemanticCodeError::refusal(
+                RefusalCause::SourceInconsistent,
                 "authoritative SQL source cursor repeated during reconciliation".to_string(),
             ));
         }
     }
     page.validate().map_err(|error| {
-        SemanticCodeError::Refused(format!("authoritative SQL source page rejected: {error:?}"))
+        SemanticCodeError::refusal(
+            RefusalCause::SourceInconsistent,
+            format!("authoritative SQL source page rejected: {error:?}"),
+        )
     })?;
     // This check deliberately precedes the source loop. An empty page still
     // carries an authority/epoch and must not bypass the durable binding head.
     validate_page_revision_against_binding(binding, &page.source_revision)?;
     match previous_revision {
         Some(previous) if previous != &page.source_revision => {
-            return Err(SemanticCodeError::Refused(
+            return Err(SemanticCodeError::refusal(
+                RefusalCause::SourceInconsistent,
                 "authoritative SQL source revision changed between pages".to_string(),
             ));
         }
@@ -202,17 +208,22 @@ fn validate_reconciliation_page(
             total.checked_add(source.source_bytes_len() as u64)
         })
         .ok_or_else(|| {
-            SemanticCodeError::Refused(
+            SemanticCodeError::refusal(
+                RefusalCause::BoundExceeded,
                 "authoritative SQL source page byte count overflowed".to_string(),
             )
         })?;
     for source in &page.sources {
         validate_source_record_against_binding(binding, source).map_err(|error| {
-            SemanticCodeError::Refused(format!("authoritative SQL source row rejected: {error:?}"))
+            SemanticCodeError::refusal(
+                RefusalCause::SourceInconsistent,
+                format!("authoritative SQL source row rejected: {error:?}"),
+            )
         })?;
         let source_entity_id = source.source_entity_id();
         if !seen_entities.insert(source_entity_id.clone()) {
-            return Err(SemanticCodeError::Refused(
+            return Err(SemanticCodeError::refusal(
+                RefusalCause::SourceInconsistent,
                 "authoritative SQL source entity is repeated during reconciliation".to_string(),
             ));
         }
@@ -221,7 +232,8 @@ fn validate_reconciliation_page(
                 .store
                 .source_entity_exists(binding.generation, &source_entity_id)?
         {
-            return Err(SemanticCodeError::Refused(
+            return Err(SemanticCodeError::refusal(
+                RefusalCause::SourceInconsistent,
                 "authoritative SQL source tombstone names no durable prior entity".to_string(),
             ));
         }
@@ -239,7 +251,10 @@ fn admission_result(
     complete: bool,
 ) -> Result<SemanticSqlSourceReconciliationAdmission, SemanticCodeError> {
     let page_count = usize::try_from(checkpoint.pages_seen).map_err(|_| {
-        SemanticCodeError::Refused("source reconciliation page count exceeds usize".to_string())
+        SemanticCodeError::refusal(
+            RefusalCause::BoundExceeded,
+            "source reconciliation page count exceeds usize".to_string(),
+        )
     })?;
     Ok(SemanticSqlSourceReconciliationAdmission {
         receipts,
@@ -613,18 +628,20 @@ impl SemanticIndexService {
                     &replacement.source_revision,
                 )
                 .map_err(|error| {
-                    SemanticCodeError::Refused(format!(
-                        "semantic refresh source lineage rejected: {error:?}"
-                    ))
+                    SemanticCodeError::refusal(
+                        RefusalCause::ContractRejected,
+                        format!("semantic refresh source lineage rejected: {error:?}"),
+                    )
                 })?;
             }
         }
         source_manifest
             .validate_against_binding(replacement)
             .map_err(|error| {
-                SemanticCodeError::Refused(format!(
-                    "semantic refresh source manifest rejected: {error:?}"
-                ))
+                SemanticCodeError::refusal(
+                    RefusalCause::ContractRejected,
+                    format!("semantic refresh source manifest rejected: {error:?}"),
+                )
             })?;
         let replacement_intent = coalesce_authoritative_revision_to_s1(
             replacement,
@@ -633,9 +650,10 @@ impl SemanticIndexService {
             source_manifest.source_content_digest,
         )
         .map_err(|error| {
-            SemanticCodeError::Refused(format!(
-                "semantic refresh source intent rejected: {error:?}"
-            ))
+            SemanticCodeError::refusal(
+                RefusalCause::ContractRejected,
+                format!("semantic refresh source intent rejected: {error:?}"),
+            )
         })?;
         self.store.refresh_binding_operation_with_s1(
             expected_generation,
@@ -726,9 +744,10 @@ impl SemanticIndexService {
         let intent =
             coalesce_sql_source_record_to_s1(binding, resolved_source_scope_digest, record, source)
                 .map_err(|error| {
-                    SemanticCodeError::Refused(format!(
-                        "semantic contract rejected record: {error:?}"
-                    ))
+                    SemanticCodeError::refusal(
+                        RefusalCause::ContractRejected,
+                        format!("semantic contract rejected record: {error:?}"),
+                    )
                 })?;
         self.store.enqueue_stage_intent(&intent, now_ms)
     }
@@ -758,7 +777,10 @@ impl SemanticIndexService {
         cursor: Option<&str>,
     ) -> Result<(Vec<SemanticBinding>, Option<String>), SemanticCodeError> {
         filter.validate().map_err(|error| {
-            SemanticCodeError::Refused(format!("semantic filter rejected: {error:?}"))
+            SemanticCodeError::refusal(
+                RefusalCause::ContractRejected,
+                format!("semantic filter rejected: {error:?}"),
+            )
         })?;
         let Some(binding) = self.store.read_binding()? else {
             return Ok((Vec::new(), None));
@@ -768,7 +790,8 @@ impl SemanticIndexService {
         }
         if let Some(cursor) = cursor {
             if cursor != binding.binding_id {
-                return Err(SemanticCodeError::Refused(
+                return Err(SemanticCodeError::refusal(
+                    RefusalCause::ScopeViolation,
                     "semantic binding cursor is outside this owner".to_string(),
                 ));
             }

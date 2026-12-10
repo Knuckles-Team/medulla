@@ -99,7 +99,7 @@ fn errors_and_the_store_render_their_context_without_the_door() {
             "semantic code store content error: c",
         ),
         (
-            SemanticCodeError::Refused("r".to_string()),
+            SemanticCodeError::refusal(super::RefusalCause::OwnerCheck, "r"),
             "semantic code store refused: r",
         ),
     ] {

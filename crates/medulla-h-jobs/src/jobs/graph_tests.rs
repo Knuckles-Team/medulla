@@ -916,11 +916,18 @@ mod colocated_executor_tests {
     ) -> medulla_jobs::AnalyticsJob {
         let payload = rmp_serde::to_vec_named(&kind).unwrap();
         let digest = "e".repeat(64);
-        let (tenant, actor) = authority
-            .as_ref()
-            .map_or((String::new(), String::new()), |authority| {
-                (authority.tenant.clone(), authority.originator.clone())
-            });
+        // Every job carries the scheduler's tenant and actor scalars (the tenant index, the
+        // quota and fairness key on them). A housekeeping job carries no originator record:
+        // its scalars name the tenant it runs in and the maintenance principal it runs as.
+        let (tenant, actor) = authority.as_ref().map_or_else(
+            || {
+                (
+                    TENANT.to_string(),
+                    medulla_isolation::isolation::maintenance::MAINTENANCE_AGENT.to_string(),
+                )
+            },
+            |authority| (authority.tenant.clone(), authority.originator.clone()),
+        );
         store
             .submit(medulla_jobs::store::SubmitSpec {
                 input_snapshot: medulla_jobs::model::InputSnapshotHandle::new(graph_ref, 1)
@@ -996,9 +1003,10 @@ mod colocated_executor_tests {
         (dir, state, store)
     }
 
-    // spec: MEDULLA-IDENTITY-R761.1
+    // spec: MEDULLA-IDENTITY-R761.1.1
+    #[cfg(feature = "security")]
     #[tokio::test]
-    async fn the_runner_mints_a_job_whose_wire_originator_stands_its_record() {
+    async fn an_unresolvable_originator_never_runs_and_fails_with_a_typed_code() {
         use super::super::executor_claim::execute_claim;
         use super::super::job_authority::{gate, JobAuthorityGate};
         use medulla_jobs::model::JobState;
@@ -1006,7 +1014,9 @@ mod colocated_executor_tests {
 
         let (_dir, state, store) = harness_state_with_graph().await;
 
-        // The originator every served Submit records: the submitter's opaque persistence id.
+        // A principal persistence id names no identity whose grants can be read now: the
+        // record does not resolve, so the job never runs under it, and never as System or
+        // the maintenance principal instead.
         let originator = format!("principal:sha256:{}", "ab".repeat(32));
         let job = submitted_job(
             &store,
@@ -1017,7 +1027,7 @@ mod colocated_executor_tests {
                 algorithm: "fpgrowth".to_string(),
             },
             Some(medulla_jobs::JobAuthority {
-                originator: originator.clone(),
+                originator,
                 tenant: TENANT.to_string(),
                 scopes: vec!["work:submit".to_string()],
                 delegation: vec![],
@@ -1038,20 +1048,66 @@ mod colocated_executor_tests {
             .unwrap()
             .expect("the job is claimed");
         assert_eq!(claim.job.job_id, job.job_id);
-        // The gate admits the claim: an opaque persistence id has no standing identity to
-        // lose, so the recorded authority is the originator's whole authority.
         assert!(matches!(
             gate(&state, &claim.job).await,
-            JobAuthorityGate::Run
+            JobAuthorityGate::Fail("JOB_AUTHORITY_REVOKED")
         ));
-        // The whole path then runs the job to success under the record.
         execute_claim(&state, &store, claim).await.unwrap();
         let ended = store.get(&job.job_id).unwrap();
-        assert!(
-            matches!(ended.state, JobState::Succeeded { .. }),
-            "the job succeeded under its recorded authority: {:?}",
-            ended.state
+        let JobState::Failed { reason, .. } = &ended.state else {
+            panic!(
+                "an unresolvable originator ends the job failed: {:?}",
+                ended.state
+            );
+        };
+        assert_eq!(reason, "JOB_AUTHORITY_REVOKED");
+    }
+
+    // spec: MEDULLA-IDENTITY-R761.1.4
+    #[cfg(feature = "security")]
+    #[tokio::test]
+    async fn an_originator_whose_hold_cannot_be_evaluated_never_runs() {
+        use super::super::job_authority::{gate, JobAuthorityGate};
+        use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+        use medulla_jobs::store::TenantJobQuota;
+
+        let (_dir, state, store) = harness_state_with_graph().await;
+        // A registered agent resolves, but its roles are no store role: no plane confers it a
+        // scope, so its record is not evidence of a hold and the job never runs.
+        let agent = "agent:held-by-nothing";
+        state.write().await.isolation.register_agent(AgentIdentity {
+            agent_id: agent.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: vec!["not-a-store-role".to_string()],
+        });
+        submitted_job(
+            &store,
+            dispatch_kind("never-written"),
+            Some(medulla_jobs::JobAuthority {
+                originator: agent.to_string(),
+                tenant: TENANT.to_string(),
+                scopes: vec!["node:write".to_string()],
+                delegation: vec![],
+            }),
+            false,
+            &super::super::helpers::native_opaque_ref("graph", GRAPH),
+            1,
         );
+        let claim = store
+            .claim_next(
+                "worker-ref",
+                &[],
+                super::super::helpers::unix_ms(),
+                60_000,
+                TenantJobQuota::default(),
+            )
+            .unwrap()
+            .expect("the job is claimed");
+        assert!(matches!(
+            gate(&state, &claim.job).await,
+            JobAuthorityGate::Fail("JOB_AUTHORITY_REVOKED")
+        ));
     }
 
     // spec: MEDULLA-IDENTITY-R761.1
@@ -1246,7 +1302,11 @@ mod colocated_executor_tests {
         // originator is the owner and the scope set is exactly the tick's row, with no
         // delegation. The substitution is the scheduler's alone — every other submitter's
         // record still captures the submitter's own held set.
-        let owner = format!("principal:sha256:{}", "a".repeat(64));
+        // The tick names the owner by the schedule's resolvable originator (its agent id,
+        // MEDULLA-IDENTITY-R761.1.3); the owner scope is that principal's persistence id.
+        let owner = "agent:schedule-owner".to_string();
+        let owner_scope =
+            medulla_server_api::mutation_batch::identity_metadata::principal_persistence_id(&owner);
         let scheduler_context = VerifiedRequestContext::verified_for_test(
             super::super::submit::SCHEDULER_SERVICE_ACTOR,
         );
@@ -1312,8 +1372,8 @@ mod colocated_executor_tests {
         );
         assert!(record.delegation.is_empty(), "the owner is not delegated");
         assert_eq!(
-            submitted.policy.actor, owner,
-            "the owner owns the fired job"
+            submitted.policy.actor, owner_scope,
+            "the owner's scope owns the fired job"
         );
 
         // The substitution does not leak: a plain submitter naming someone else in the
@@ -1352,8 +1412,8 @@ mod colocated_executor_tests {
             .expect("the plain submitter's job records its own authority");
         assert_eq!(
             plain_record.originator,
-            plain.actor_scope(),
-            "a plain submitter never records the spec's actor"
+            plain.agent_id(),
+            "a plain submitter records its own verified agent, never the spec's actor"
         );
         let mut held = plain.scopes().to_vec();
         held.sort();

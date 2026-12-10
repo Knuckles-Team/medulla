@@ -6661,6 +6661,8 @@ fn insert_in_at(
     }
     let schema =
         get_schema_in(wtx, table)?.ok_or_else(|| format!("table `{table}` does not exist"))?;
+    let positional = positional_columns(&schema, table, col_order, rows)?;
+    let col_order = positional.as_deref().unwrap_or(col_order);
     if trigger::insert_has_triggers(&schema) {
         return trigger::insert_triggered_in(
             wtx,
@@ -6709,6 +6711,35 @@ fn insert_plain_in(
 
 /// Resolve a named insert column list to schema indices (shared by the plain and
 /// ON CONFLICT insert paths).
+/// The target columns of a positional `INSERT INTO t VALUES …` (no column list):
+/// the table's leading columns in declaration order, one per value, as in
+/// Postgres. `None` when the statement names its columns. More values than
+/// columns refuses.
+fn positional_columns(
+    schema: &TableSchema,
+    table: &str,
+    col_order: &[String],
+    rows: &[Vec<Value>],
+) -> Result<Option<Vec<String>>, String> {
+    if !col_order.is_empty() {
+        return Ok(None);
+    }
+    let width = rows.first().map_or(0, Vec::len);
+    let columns = schema.columns();
+    if width > columns.len() {
+        return Err(format!(
+            "INSERT has more expressions than target columns: {width} values, table `{table}` has {} columns",
+            columns.len()
+        ));
+    }
+    Ok(Some(
+        columns[..width]
+            .iter()
+            .map(|column| column.name.clone())
+            .collect(),
+    ))
+}
+
 fn resolve_targets(
     schema: &TableSchema,
     table: &str,
@@ -6811,6 +6842,10 @@ fn insert_on_conflict_in(
             rows.len()
         ));
     }
+    let schema =
+        get_schema_in(wtx, table)?.ok_or_else(|| format!("table `{table}` does not exist"))?;
+    let positional = positional_columns(&schema, table, col_order, rows)?;
+    let col_order = positional.as_deref().unwrap_or(col_order);
     let ctx = prepare_insert_on_conflict_context(wtx, table, col_order)?;
     let mut state = build_conflict_scan_state_in(
         wtx,

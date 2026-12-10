@@ -102,6 +102,22 @@ mod tests {
         let mut layer = IsolationLayer::new();
         assert!(is_maintenance(MAINTENANCE_AGENT));
         assert!(!is_maintenance("engine-root"));
+        // An empty store awaits its first-run bootstrap: the boot registration leaves it
+        // pending rather than consuming it.
+        layer.register_maintenance_identity().unwrap();
+        assert!(!layer.is_registered(MAINTENANCE_AGENT));
+        assert!(layer.identity_bootstrap_pending());
+        // The bootstrap that closes first-run setup registers the principal with it, and the
+        // boot registration is idempotent after.
+        layer
+            .try_bootstrap_system_identity(medulla_identity_core_types::acl::AgentIdentity {
+                agent_id: "engine-root".into(),
+                role: AgentRole::System,
+                teams: Vec::new(),
+                roles: Vec::new(),
+            })
+            .unwrap();
+        assert!(layer.is_registered(MAINTENANCE_AGENT));
         layer.register_maintenance_identity().unwrap();
         assert!(layer.is_registered(MAINTENANCE_AGENT));
 

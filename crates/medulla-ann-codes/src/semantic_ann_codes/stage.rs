@@ -6,9 +6,10 @@ use super::checkpoint::{authoritative_generation_state, GenerationCoordinates};
 use super::reconciliation::compare_source_revision;
 use super::record::{decode, encode, encode_valid, row};
 use super::{
-    ensure, is_stage_intent_topic, kernel_error, refused, semantic_contract_error, stage_consumer,
-    stage_consumer_parts, stage_intent_topic, SemanticCodeError, SemanticCodeStore,
-    SemanticMutationReceipt, SEMANTIC_QUEUE_CLASSES, SEMANTIC_STAGE_RECEIPT_TOPIC,
+    ensure, ensure_as, is_stage_intent_topic, kernel_error, refused, semantic_contract_error,
+    stage_consumer, stage_consumer_parts, stage_intent_topic, RefusalCause, SemanticCodeError,
+    SemanticCodeStore, SemanticMutationReceipt, SEMANTIC_QUEUE_CLASSES,
+    SEMANTIC_STAGE_RECEIPT_TOPIC,
 };
 use medulla_index_types::{
     semantic_index::SemanticBinding, semantic_index::SemanticBindingState,
@@ -337,7 +338,10 @@ impl SemanticCodeStore {
         now_ms: u64,
     ) -> Result<(), SemanticCodeError> {
         lease.record.validate().map_err(|error| {
-            SemanticCodeError::Refused(format!("invalid semantic lease record: {error}"))
+            SemanticCodeError::refusal(
+                RefusalCause::OwnerCheck,
+                format!("invalid semantic lease record: {error}"),
+            )
         })?;
         ensure(
             !consumer.trim().is_empty() && lease_belongs_to(&lease.consumer, consumer),
@@ -373,15 +377,17 @@ impl SemanticCodeStore {
         // `validate_stage_lease` reads it, so dropping the requirement adds
         // no way to bypass this gate — it only stops the gate from bypassing
         // a real, correctly-issued lease.
-        ensure(
+        ensure_as(
             lease.lease_epoch != 0,
+            RefusalCause::LeaseAbsent,
             &format!(
                 "semantic stage lease is ABSENT: lease_epoch=0 for consumer \
                  {consumer:?} — no lease has ever been issued for this outbox row"
             ),
         )?;
-        ensure(
+        ensure_as(
             lease.lease_until_ms > now_ms,
+            RefusalCause::LeaseExpired,
             &format!(
                 "semantic stage lease has EXPIRED: lease_until_ms={} <= \
                  now_ms={now_ms} for consumer {consumer:?}",
@@ -405,8 +411,9 @@ impl SemanticCodeStore {
         let binding = self
             .read_binding_in(&read)?
             .ok_or_else(|| refused("semantic stage lease has no durable binding authority"))?;
-        ensure(
+        ensure_as(
             intent.generation >= binding.generation,
+            RefusalCause::LeaseSuperseded,
             &format!(
                 "{GENERATION_SUPERSEDED}: {}",
                 superseded_detail(&binding, intent)
@@ -523,9 +530,10 @@ fn ensure_canonical_intent_event(
     )?;
     for (name, expected) in intent_headers(intent) {
         if event.headers.get(name).map(String::as_str) != Some(expected.as_str()) {
-            return Err(SemanticCodeError::Refused(format!(
-                "semantic stage lease header {name} does not match its canonical intent"
-            )));
+            return Err(SemanticCodeError::refusal(
+                RefusalCause::OwnerCheck,
+                format!("semantic stage lease header {name} does not match its canonical intent"),
+            ));
         }
     }
     Ok(())
@@ -768,7 +776,12 @@ fn derived_successor(
         })
     })
     .transpose()
-    .map_err(|error| SemanticCodeError::Refused(format!("successor intent rejected: {error:?}")))
+    .map_err(|error| {
+        SemanticCodeError::refusal(
+            RefusalCause::TransitionRefused,
+            format!("successor intent rejected: {error:?}"),
+        )
+    })
 }
 
 impl SemanticCodeStore {
@@ -823,7 +836,10 @@ impl SemanticCodeStore {
             })
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| {
-                SemanticCodeError::Refused(format!("sibling successor intent rejected: {error:?}"))
+                SemanticCodeError::refusal(
+                    RefusalCause::TransitionRefused,
+                    format!("sibling successor intent rejected: {error:?}"),
+                )
             })
     }
 }

@@ -121,10 +121,88 @@ pub enum SemanticCodeError {
     Kernel(String),
     /// A stored generation is absent, truncated, or does not describe itself.
     Corrupt(String),
-    /// A write was refused by this owner's own row-key or identity ACL.
-    Refused(String),
+    /// A write was refused by this owner's own checks, for an engine-authored cause from a
+    /// closed set (MEDULLA-MEDIA-VOCAB-R001.102.2.1).
+    Refused(Refusal),
     /// A source wakeup or its authoritative page was refused for a reason with a declared code.
     SourceRefused(SourceRefusal),
+}
+
+/// One refusal by the semantic index owner: its closed, engine-authored cause and the detail
+/// text that goes only to the log (MEDULLA-MEDIA-VOCAB-R001.102.2.1). A response names the
+/// cause, never the detail, which may carry backend or path text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refusal {
+    cause: RefusalCause,
+    detail: String,
+}
+
+impl Refusal {
+    /// The engine-authored cause a response names.
+    pub const fn cause(&self) -> RefusalCause {
+        self.cause
+    }
+
+    /// The log-only detail. Never part of a response.
+    pub fn detail(&self) -> &str {
+        &self.detail
+    }
+}
+
+/// The closed set of causes the semantic index owner refuses for. Each has one stable name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefusalCause {
+    /// One of the owner's own row-key, identity, binding or state checks failed.
+    OwnerCheck,
+    /// No lease was ever issued for the outbox row a stage names.
+    LeaseAbsent,
+    /// The stage lease ran out before the stage completed.
+    LeaseExpired,
+    /// The lease names a generation the binding head has moved past.
+    LeaseSuperseded,
+    /// A record failed the semantic contract's own validation.
+    ContractRejected,
+    /// An authoritative source page, row, cursor or proof is inconsistent.
+    SourceInconsistent,
+    /// A bounded counter or size overflowed.
+    BoundExceeded,
+    /// A write addressed rows outside the owner's binding or generation.
+    ScopeViolation,
+    /// A lifecycle transition was refused (a disabled direct path or a missing successor).
+    TransitionRefused,
+    /// Promotion was blocked by its gate.
+    PromotionBlocked,
+    /// An engine stage failed.
+    StageFailed,
+}
+
+impl RefusalCause {
+    /// The stable name a response carries.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::OwnerCheck => "SEMANTIC_OWNER_CHECK",
+            Self::LeaseAbsent => "SEMANTIC_LEASE_ABSENT",
+            Self::LeaseExpired => "SEMANTIC_LEASE_EXPIRED",
+            Self::LeaseSuperseded => "SEMANTIC_WORKER_GENERATION_SUPERSEDED",
+            Self::ContractRejected => "SEMANTIC_CONTRACT_REJECTED",
+            Self::SourceInconsistent => "SEMANTIC_SOURCE_INCONSISTENT",
+            Self::BoundExceeded => "SEMANTIC_BOUND_EXCEEDED",
+            Self::ScopeViolation => "SEMANTIC_SCOPE_VIOLATION",
+            Self::TransitionRefused => "SEMANTIC_TRANSITION_REFUSED",
+            Self::PromotionBlocked => "PROMOTION_BLOCKED",
+            Self::StageFailed => "SEMANTIC_WORKER_STAGE_FAILED",
+        }
+    }
+}
+
+impl SemanticCodeError {
+    /// A refusal for `cause`, with `detail` kept for the log only.
+    pub fn refusal(cause: RefusalCause, detail: impl Into<String>) -> Self {
+        Self::Refused(Refusal {
+            cause,
+            detail: detail.into(),
+        })
+    }
 }
 
 /// Why a source wakeup or its authoritative page was refused. Each reason has one declared
@@ -168,7 +246,9 @@ impl std::fmt::Display for SemanticCodeError {
             Self::Io(error) => write!(f, "semantic code store io error: {error}"),
             Self::Kernel(error) => write!(f, "semantic code store kernel error: {error}"),
             Self::Corrupt(error) => write!(f, "semantic code store content error: {error}"),
-            Self::Refused(error) => write!(f, "semantic code store refused: {error}"),
+            Self::Refused(refusal) => {
+                write!(f, "semantic code store refused: {}", refusal.detail)
+            }
             Self::SourceRefused(reason) => {
                 write!(f, "semantic source refused: {}", reason.code())
             }
@@ -190,15 +270,24 @@ pub(crate) fn kernel_error(error: impl std::fmt::Display) -> SemanticCodeError {
 
 /// A refusal by this owner's own checks.
 pub(crate) fn refused(message: &str) -> SemanticCodeError {
-    SemanticCodeError::Refused(message.to_string())
+    SemanticCodeError::refusal(RefusalCause::OwnerCheck, message)
 }
 
 /// Refuse with `message` unless `condition` holds.
 pub(crate) fn ensure(condition: bool, message: &str) -> Result<(), SemanticCodeError> {
+    ensure_as(condition, RefusalCause::OwnerCheck, message)
+}
+
+/// Refuse for `cause`, with `message` for the log, unless `condition` holds.
+pub(crate) fn ensure_as(
+    condition: bool,
+    cause: RefusalCause,
+    message: &str,
+) -> Result<(), SemanticCodeError> {
     if condition {
         Ok(())
     } else {
-        Err(refused(message))
+        Err(SemanticCodeError::refusal(cause, message))
     }
 }
 
@@ -252,7 +341,10 @@ pub struct SemanticMutationReceipt {
 }
 
 pub(super) fn semantic_contract_error(error: SemanticIndexError) -> SemanticCodeError {
-    SemanticCodeError::Refused(format!("semantic contract rejected record: {error:?}"))
+    SemanticCodeError::refusal(
+        RefusalCause::ContractRejected,
+        format!("semantic contract rejected record: {error:?}"),
+    )
 }
 
 /// Who asked for a caller-attributed (operation-surface) mutation, and under

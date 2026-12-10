@@ -632,7 +632,7 @@ async fn text_rows(client: &tokio_postgres::Client, sql: &str) -> Vec<String> {
     client
         .simple_query(sql)
         .await
-        .unwrap_or_else(|error| panic!("{sql}: {error}"))
+        .unwrap_or_else(|error| panic!("{sql}: {error:?}"))
         .iter()
         .filter_map(|message| match message {
             SimpleQueryMessage::Row(row) => Some(

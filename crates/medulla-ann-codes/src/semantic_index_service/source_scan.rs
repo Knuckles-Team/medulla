@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_ann_codes::RefusalCause;
 
 impl SemanticIndexService {
     pub(super) fn admit_sql_source_page(
@@ -18,7 +19,8 @@ impl SemanticIndexService {
                     .store
                     .source_entity_exists(binding.generation, &source_entity_id)?
             {
-                return Err(SemanticCodeError::Refused(
+                return Err(SemanticCodeError::refusal(
+                    RefusalCause::SourceInconsistent,
                     "authoritative SQL source tombstone names no durable prior entity".to_string(),
                 ));
             }
@@ -143,7 +145,8 @@ impl SemanticIndexService {
             )
         })?;
         if cursor == Some(next_cursor.as_slice()) {
-            return Err(SemanticCodeError::Refused(
+            return Err(SemanticCodeError::refusal(
+                RefusalCause::SourceInconsistent,
                 "authoritative SQL source cursor did not advance".to_string(),
             ));
         }
@@ -219,9 +222,10 @@ impl SemanticIndexService {
                 proof,
             )
             .map_err(|error| {
-                SemanticCodeError::Refused(format!(
-                    "authoritative SQL deletion proof rejected: {error:?}"
-                ))
+                SemanticCodeError::refusal(
+                    RefusalCause::SourceInconsistent,
+                    format!("authoritative SQL deletion proof rejected: {error:?}"),
+                )
             })?;
             receipts.push(
                 self.store
@@ -309,7 +313,10 @@ impl SemanticIndexService {
         let replacement = binding
             .pinned_successor(&page.source_revision)
             .map_err(|error| {
-                SemanticCodeError::Refused(format!("semantic advance rejected: {error:?}"))
+                SemanticCodeError::refusal(
+                    RefusalCause::ContractRejected,
+                    format!("semantic advance rejected: {error:?}"),
+                )
             })?;
         let key = format!(
             "engine-semantic-advance:{}:{}",

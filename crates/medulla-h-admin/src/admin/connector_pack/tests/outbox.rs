@@ -1006,3 +1006,176 @@ async fn native_component_event_projects() {
         "a tool revision is never projected as a prompt"
     );
 }
+
+/// A pack ontology whose projection writes the connector's pack graph.
+fn schema_ontology(connector: &str) -> Content {
+    Content {
+        kind: PackEntryKind::Ontology,
+        uri: format!("ontology://{connector}/core.ttl"),
+        name: "core.ttl".to_string(),
+        media_type: "text/turtle",
+        body: b"<https://example.org/Thing> a <http://www.w3.org/2002/07/owl#Class> ; <http://www.w3.org/2000/01/rdf-schema#subClassOf> <https://knuckles-team.github.io/ontology/core#DomainEntity> .\n".to_vec(),
+        input_schema: None,
+        annotations: PackAnnotations::default(),
+        references: Vec::new(),
+    }
+}
+
+/// Assign or withdraw the pack administration role on the registered `agent_id`, as an
+/// operator does.
+async fn set_pack_admin(served: &Served, agent_id: &str, held: bool) {
+    use crate::connector_pack_projection::pack_admin::PACK_ADMIN_ROLE;
+    let mut state = served.state.write().await;
+    let mut identity = state.isolation.get_identity(agent_id).unwrap();
+    identity.roles.retain(|role| role != PACK_ADMIN_ROLE);
+    if held {
+        identity.roles.push(PACK_ADMIN_ROLE.to_string());
+    }
+    state.isolation.try_register_agent(identity).unwrap();
+}
+
+// spec: MEDULLA-TYPED-PACKS-R074.1
+/// Only a pack administrator's import writes a pack graph: the projection commits as the
+/// importer named on the import record, the importer must hold `pack-admin` when the
+/// projection runs, and an importer without it ends `ACCESS_DENIED` with its head `failed`.
+/// The role's grants, not a System standing or a fixed service actor, are what let a regular
+/// agent write the pack graphs; an agent without the role cannot write them.
+#[tokio::test]
+async fn a_pack_projection_commits_as_an_importer_holding_the_pack_admin_role() {
+    use medulla_catalog_types::connector_pack::PackProjectionState;
+
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let schema = "pack-admin-schema";
+    let connector = ResourceId::new(schema).unwrap();
+    bind(&served, schema, ADMIN).await;
+    let first = imported(
+        &served,
+        &build_pack(
+            schema,
+            &[tool(schema, "a", "Tool a."), schema_ontology(schema)],
+        ),
+        None,
+    )
+    .await;
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    assert_eq!(
+        store
+            .prepare_connector_pack_projection(TENANT, &connector)
+            .unwrap()
+            .importer,
+        ADMIN,
+        "the import record names the importer's agent id"
+    );
+    let subscribed = AtomicBool::new(false);
+    while sweep(&served.state, &subscribed).await.unwrap() {}
+    let applied = store
+        .connector_pack_status(TENANT, &connector)
+        .unwrap()
+        .projection;
+    assert!(
+        matches!(applied, PackProjectionState::Applied { .. }),
+        "a pack administrator's import projects: {applied:?}"
+    );
+
+    // Without the role the import itself is refused.
+    set_pack_admin(&served, ADMIN, false).await;
+    let refused = super::refused(
+        "Import",
+        super::import(
+            &served,
+            &build_pack(
+                schema,
+                &[
+                    tool(schema, "a", "Tool a."),
+                    tool(schema, "b", "Tool b."),
+                    schema_ontology(schema),
+                ],
+            ),
+            Some(super::head_of(&first)),
+        )
+        .await,
+    );
+    assert!(refused.starts_with("ACCESS_DENIED"), "{refused}");
+
+    // An importer that loses the role between its import and the projection is refused at
+    // the projection: the head records ACCESS_DENIED.
+    set_pack_admin(&served, ADMIN, true).await;
+    imported(
+        &served,
+        &build_pack(
+            schema,
+            &[
+                tool(schema, "a", "Tool a."),
+                tool(schema, "c", "Tool c."),
+                schema_ontology(schema),
+            ],
+        ),
+        Some(super::head_of(&first)),
+    )
+    .await;
+    set_pack_admin(&served, ADMIN, false).await;
+    while sweep(&served.state, &subscribed).await.unwrap() {}
+    let failed = store
+        .connector_pack_status(TENANT, &connector)
+        .unwrap()
+        .projection;
+    match &failed {
+        PackProjectionState::Failed { code, .. } => assert_eq!(code, "ACCESS_DENIED"),
+        other => panic!("the projection ran without the role: {other:?}"),
+    }
+
+    // The role's grants decide a regular agent's access to the pack graphs.
+    #[cfg(feature = "security")]
+    {
+        use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+        use medulla_isolation::isolation::AccessLevel;
+        use medulla_protocol_types::protocol::GraphType;
+
+        let graph = medulla_catalog_types::connector_pack::ids::pack_projection_graph_name(
+            TENANT, &connector,
+        )
+        .unwrap();
+        let mut state = served.state.write().await;
+        for (agent_id, roles) in [
+            (
+                "pack-admin-agent",
+                vec![crate::connector_pack_projection::pack_admin::PACK_ADMIN_ROLE.to_string()],
+            ),
+            ("pack-other-agent", Vec::new()),
+        ] {
+            state
+                .isolation
+                .try_register_agent(AgentIdentity {
+                    agent_id: agent_id.to_string(),
+                    role: AgentRole::Agent,
+                    teams: Vec::new(),
+                    roles,
+                })
+                .unwrap();
+        }
+        let may = |agent: &str, graph: &str, access: AccessLevel| {
+            state
+                .isolation
+                .check_access(agent, graph, GraphType::Global, None, access)
+        };
+        for target in [graph.as_str(), "__commons__"] {
+            assert!(
+                may("pack-admin-agent", target, AccessLevel::Read),
+                "{target}"
+            );
+            assert!(
+                may("pack-admin-agent", target, AccessLevel::Write),
+                "{target}"
+            );
+            assert!(
+                !may("pack-other-agent", target, AccessLevel::Write),
+                "{target}"
+            );
+        }
+        assert!(
+            !may("pack-admin-agent", "tenant-graph", AccessLevel::Write),
+            "the role writes pack graphs and the commons graph only"
+        );
+    }
+}

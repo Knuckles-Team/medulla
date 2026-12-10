@@ -51,27 +51,12 @@ fn rejected_codes(result: PackImportResult) -> Vec<PackViolationCode> {
 // spec: MEDULLA-TYPED-PACKS-R015
 #[tokio::test]
 async fn an_environment_importer_is_a_bootstrap_default_superseded_by_an_admin_bind() {
-    const ENV_VAR: &str = "MEDULLA_CONNECTOR_PACK_IMPORTERS";
     const ENV_CONNECTOR: &str = "pack-admin-env-bootstrap";
 
-    struct RestoreEnv(Option<std::ffi::OsString>);
-    impl Drop for RestoreEnv {
-        fn drop(&mut self) {
-            match self.0.take() {
-                Some(previous) => std::env::set_var(ENV_VAR, previous),
-                None => std::env::remove_var(ENV_VAR),
-            }
-        }
-    }
-
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    let _restore = RestoreEnv(std::env::var_os(ENV_VAR));
-    std::env::set_var(
-        ENV_VAR,
-        format!("{ENV_CONNECTOR}={}", super::persistence_id(ADMIN)),
-    );
-
+    // The state reads `MEDULLA_CONNECTOR_PACK_IMPORTERS` once when it is composed; the test
+    // sets that read value on its own state and never touches the process environment.
     let served = Served::new();
+    served.state.write().await.connector_pack_importers = Some(format!("{ENV_CONNECTOR}={ADMIN}"));
     let pack = build_pack(ENV_CONNECTOR, &[tool(ENV_CONNECTOR, "a", "Tool a.")]);
 
     // No admin Bind yet for this connector: the environment-configured
@@ -376,7 +361,7 @@ async fn bind_unbind_and_retire_require_admin_connector_pack_and_the_head_surviv
                     request: medulla_catalog_types::connector_pack::ConnectorPackBindRequest {
                         context: context(&key),
                         connector: ResourceId::new(connector).unwrap(),
-                        importer: persistence_id(ADMIN),
+                        importer: ADMIN.to_string(),
                     },
                 }),
             },

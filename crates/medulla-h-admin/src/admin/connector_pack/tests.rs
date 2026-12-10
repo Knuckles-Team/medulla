@@ -99,11 +99,15 @@ impl Served {
         let dir = tempfile::tempdir().unwrap();
         // The second write-back approver (MEDULLA-DECISION-ENGINE-R615.3) holds admin capability
         // like the admin: the approve op is gated on `admin:decision-head`.
-        let isolation = ServerState::test_isolation_for([
+        let mut isolation = ServerState::test_isolation_for([
             ADMIN.to_string(),
             SECOND_APPROVER.to_string(),
             OTHER_PRINCIPAL.to_string(),
         ]);
+        // The importing administrators hold the pack administration role
+        // (MEDULLA-TYPED-PACKS-R074.1); OTHER_PRINCIPAL does not.
+        ServerState::provision_test_pack_admin(&mut isolation, ADMIN);
+        ServerState::provision_test_pack_admin(&mut isolation, SECOND_APPROVER);
         let mut state = medulla_server::seams_install::new_state_for_test(SECRET, isolation);
         state.persist_dir = Some(dir.path().to_string_lossy().into_owned());
         let blob_dir = dir.path().join("blob");
@@ -492,7 +496,7 @@ pub(in crate::admin) async fn bind(served: &Served, connector: &str, principal: 
                     request: medulla_catalog_types::connector_pack::ConnectorPackBindRequest {
                         context: context(&key),
                         connector: ResourceId::new(connector).unwrap(),
-                        importer: persistence_id(principal),
+                        importer: principal.to_string(),
                     },
                 },
             )

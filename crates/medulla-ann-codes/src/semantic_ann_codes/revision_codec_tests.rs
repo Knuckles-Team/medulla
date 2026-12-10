@@ -72,7 +72,7 @@ fn phase_offset(checkpoint: &SemanticSourceReconciliationCheckpoint) -> usize {
 
 fn refused(result: Result<(), SemanticCodeError>) -> String {
     match result {
-        Err(SemanticCodeError::Refused(message)) => message,
+        Err(SemanticCodeError::Refused(refusal)) => refusal.detail().to_string(),
         other => panic!("expected a refusal, got {other:?}"),
     }
 }

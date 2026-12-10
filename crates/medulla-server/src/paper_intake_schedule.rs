@@ -40,6 +40,8 @@ pub fn paper_intake_record(tenant: &str, owner: &str, interval_s: u64) -> Schedu
     ScheduleRecord {
         name: PAPER_INTAKE_SCHEDULE.to_string(),
         owner: owner.to_string(),
+        // The paper intake service is the schedule's one writer (the Paper-intake row).
+        originator: PAPER_INTAKE_ACTOR.to_string(),
         tenant: tenant.to_string(),
         spec: ScheduleSpec::Interval {
             every_ms: interval_s.saturating_mul(1_000),
