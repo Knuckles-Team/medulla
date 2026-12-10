@@ -44,7 +44,6 @@ use {
 };
 
 const SECRET: &str = "scm-r011-simulation-secret";
-const ENCRYPTION_KEY: &str = "scm-r011-simulation-encryption-key-0123456789";
 const MODE: u32 = 0o100644;
 const POOL: [&str; 4] = ["a", "b", "dir/c", "dir/d"];
 const LINES: usize = 8;
