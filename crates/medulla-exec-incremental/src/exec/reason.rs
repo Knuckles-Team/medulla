@@ -60,7 +60,7 @@ impl ReasonMembership {
     }
 
     /// Every (possibly only-inferred) member, scored by its membership confidence.
-    pub(crate) fn members(&self) -> RowSet {
+    pub fn members(&self) -> RowSet {
         let scored = instances_of_weighted(&self.cls, &self.asserted, &self.target, 0.0)
             .into_iter()
             .map(|(id, conf)| (id, conf as f32));

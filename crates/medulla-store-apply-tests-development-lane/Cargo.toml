@@ -24,6 +24,10 @@ medulla-store-apply = { path = "../medulla-store-apply", features = ["test-suppo
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
+[features]
+default = ["security"]
+security = ["medulla-store-apply/security", "medulla-store/security", "medulla-protocol-types/security", "medulla-kernel/security", "medulla-resource-store/security", "medulla-lane-store/security"]
+
 [dev-dependencies]
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-graph-core = { path = "../medulla-graph-core" }
