@@ -19,11 +19,11 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 
 ### Gaps and decisions
 
-1. **The engine records verdicts but does not run gates.** Today a harness runs the hooks and posts verdicts. Decision: gates become engine tasks (R015). Their definitions are records (R015.1). Structural gates run over the graph as shapes or queries (R015.2), which is where an ontology-driven engine is stronger than a file-based one. Selection uses the reasoned dependency closure (R015.3). Verdicts are reused per gate input closure (R015.4). Admission honours declared worker capacity, cheap first (R015.5). One task registry and one state machine carry every background job (R015.6). Tool gates get a sparse tree (R015.7).
+1. **The engine records verdicts but does not run gates.** Today a harness runs the hooks and posts verdicts. Decision: gates become engine tasks (R015). Their definitions are records (R015.1). Structural gates run over the graph as shapes or queries (R015.2), which is where an ontology-driven engine is stronger than a file-based one. Selection uses the reasoned dependency closure (R015.3). Verdicts are reused per gate input closure (R015.4). Admission honours declared worker capacity, cheap first (R015.5). One task registry and one state machine carry every background job (R015.6). Tool gates read only their input closure and run in the meristem sandbox (R015.7).
 2. **Merge model.** The first design drops the global merge queue for post-landing tests plus bisect and revert. Decision: support both per branch (R015.8). `PreLand` stays the default for public repositories, because the public mirror keeps owner-only merges.
 3. **Embeddings.** Freshness was implicit. Decision: re-embed only changed bodies, off the accept path, and expose `freshness: pending` rather than a stale vector (R006.1).
 4. **Footprint.** Ingesting the whole ecosystem must not repeat the disk pressure that retired a build host. Decision: a bound derived from the laptop-size targets, checked before write (R006.2).
-5. **Release.** Package index trusted publishing accepts identities from hosted CI providers only. Decision: the engine builds and records the artifact (R016.1), tags through the mirror (R016.2), public CI publishes keylessly, and the two digests are compared (R016.3). The engine never holds an index token.
+5. **Release.** Package index trusted publishing accepts identities from hosted CI providers only. Decision: a sandboxed build runs as a tool gate and the engine records its artifact (R016.1), tags through the mirror (R016.2), public CI publishes keylessly, and the two digests are compared (R016.3). The engine never holds an index token.
 6. **Read tiers.** Both designs serve reads through tiered caches. Not specified yet: at the ecosystem's current size one engine serves the reads. Revisit when the read rate of agents measures above one engine's capacity.
 
 ### Dependencies and order
@@ -36,5 +36,5 @@ The first design is close to this spec: the changeset log (R001 to R003), trees 
 
 - `PIPE`: the gate catalog record each repository adopts (gate id, kind, inputs, cost class), and the release rule that a publish reads engine verdicts for the tagged head.
 - `ARBORA`: served gate operations (status of a changeset's gates, re-run, landing policy) over the door.
-- `MERISTEM`: the sandbox that runs a `Tool` gate on a materialized sparse tree with no network.
+- `MERISTEM`: the sandbox that materializes a `Tool` gate's input closure, runs the tool with no network, and returns the verdict and any build artifacts.
 - `SCION`: the client calls for gate status and verdict reads.
