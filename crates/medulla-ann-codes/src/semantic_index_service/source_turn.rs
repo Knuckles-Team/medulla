@@ -1,4 +1,5 @@
 use super::*;
+use crate::semantic_ann_codes::RefusalCause;
 
 struct ScanCounters {
     rows_seen: u64,
@@ -28,19 +29,28 @@ fn scan_counters(
         .map_or(0, |state| state.rows_seen)
         .checked_add(page_rows)
         .ok_or_else(|| {
-            SemanticCodeError::Refused("source reconciliation row counter overflowed".to_string())
+            SemanticCodeError::refusal(
+                RefusalCause::BoundExceeded,
+                "source reconciliation row counter overflowed".to_string(),
+            )
         })?;
     let source_bytes_seen = checkpoint
         .map_or(0, |state| state.source_bytes_seen)
         .checked_add(page_source_bytes)
         .ok_or_else(|| {
-            SemanticCodeError::Refused("source reconciliation byte counter overflowed".to_string())
+            SemanticCodeError::refusal(
+                RefusalCause::BoundExceeded,
+                "source reconciliation byte counter overflowed".to_string(),
+            )
         })?;
     let pages_seen = checkpoint
         .map_or(0, |state| state.pages_seen)
         .checked_add(1)
         .ok_or_else(|| {
-            SemanticCodeError::Refused("source reconciliation page counter overflowed".to_string())
+            SemanticCodeError::refusal(
+                RefusalCause::BoundExceeded,
+                "source reconciliation page counter overflowed".to_string(),
+            )
         })?;
     Ok(ScanCounters {
         rows_seen,
@@ -279,14 +289,18 @@ impl SemanticIndexService {
         let (binding, scope_digest, wakeup) = self.validated_source_wakeup(record)?;
         let page = self.validated_source_page(&binding, &wakeup, record, read_port, None)?;
         if !page.complete || page.sources.len() != 1 {
-            return Err(SemanticCodeError::Refused(
+            return Err(SemanticCodeError::refusal(
+                RefusalCause::SourceInconsistent,
                 "single-row SQL admission requires one complete source page".to_string(),
             ));
         }
         let admission =
             self.admit_sql_source_page(&binding, scope_digest, record, &page, now_ms)?;
         admission.receipts.into_iter().next().ok_or_else(|| {
-            SemanticCodeError::Refused("complete single-row SQL page was empty".to_string())
+            SemanticCodeError::refusal(
+                RefusalCause::SourceInconsistent,
+                "complete single-row SQL page was empty".to_string(),
+            )
         })
     }
 
@@ -302,7 +316,8 @@ impl SemanticIndexService {
         now_ms: u64,
     ) -> Result<SemanticMutationReceipt, SemanticCodeError> {
         let current = self.store.read_binding()?.ok_or_else(|| {
-            SemanticCodeError::Refused(
+            SemanticCodeError::refusal(
+                RefusalCause::SourceInconsistent,
                 "replacement source wakeup has no current semantic binding".to_string(),
             )
         })?;
@@ -312,13 +327,17 @@ impl SemanticIndexService {
             || current.binding_digest != replacement.binding_digest
             || current.durable_state != SemanticBindingState::Pending
         {
-            return Err(SemanticCodeError::Refused(
+            return Err(SemanticCodeError::refusal(
+                RefusalCause::SourceInconsistent,
                 "replacement source wakeup does not name the durable binding head".to_string(),
             ));
         }
         let scope_digest = SemanticDigest::from_bytes(*record.identity.binding_digest().as_bytes());
         validate_source_dirty_record(&current, scope_digest, record).map_err(|error| {
-            SemanticCodeError::Refused(format!("source wakeup rejected: {error:?}"))
+            SemanticCodeError::refusal(
+                RefusalCause::SourceInconsistent,
+                format!("source wakeup rejected: {error:?}"),
+            )
         })?;
         let source_entity_id = source_manifest.source_entity_id.as_str();
         let intent = coalesce_sql_snapshot_to_s1(
@@ -329,7 +348,10 @@ impl SemanticIndexService {
             source_manifest,
         )
         .map_err(|error| {
-            SemanticCodeError::Refused(format!("semantic replacement rejected: {error:?}"))
+            SemanticCodeError::refusal(
+                RefusalCause::ContractRejected,
+                format!("semantic replacement rejected: {error:?}"),
+            )
         })?;
         self.store.enqueue_stage_intent(&intent, now_ms)
     }

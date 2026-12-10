@@ -16,6 +16,7 @@
 //! prior `Live` generation's recall for the same stage and modality as the
 //! baseline.
 
+use crate::semantic_ann_codes::RefusalCause;
 use std::collections::BTreeMap;
 
 use super::batch::{semantic_digest, MetadataMutation};
@@ -73,7 +74,10 @@ impl PromotionApproval for VerdictApproval<'_> {
 }
 
 fn blocked(detail: &str) -> SemanticCodeError {
-    SemanticCodeError::Refused(format!("{PROMOTION_BLOCKED}: {detail}"))
+    SemanticCodeError::refusal(
+        RefusalCause::PromotionBlocked,
+        format!("{PROMOTION_BLOCKED}: {detail}"),
+    )
 }
 
 fn record_error(error: String) -> SemanticCodeError {

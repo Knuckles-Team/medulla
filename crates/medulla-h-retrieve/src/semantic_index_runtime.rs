@@ -117,24 +117,36 @@ use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome};
 /// The declared refusal text for a semantic index storage error.
 ///
 /// A storage cause is classified, never collapsed: a declared code the store raised keeps
-/// that code, and an out-of-order acknowledgement or a service refusal is a `CONFLICT`, each
-/// with the store's own detail (a refusal reason, a batch id and ordinal; never source text). `ENGINE_UNAVAILABLE` stays
-/// for an error that names no cause, which is the only case where the store is unavailable.
+/// that code with the store's own detail, an out-of-order acknowledgement is a `CONFLICT`, and
+/// an owner refusal is a `CONFLICT` whose detail is the stable name of its engine-authored cause
+/// (MEDULLA-MEDIA-VOCAB-R001.102.2.1). Text from a backend or path (I/O, corrupt rows, refusal
+/// detail) goes only to the log. `ENGINE_UNAVAILABLE` stays for an error that names no cause,
+/// which is the only case where the store is unavailable.
 #[cfg(feature = "query")]
 pub(crate) fn semantic_failure_message(
     error: &medulla_ann_codes::semantic_ann_codes::SemanticCodeError,
 ) -> String {
     use medulla_ann_codes::semantic_ann_codes::SemanticCodeError;
     match error {
-        SemanticCodeError::Refused(reason) => {
-            format!("CONFLICT: semantic index operation refused: {reason}")
+        SemanticCodeError::Refused(refusal) => {
+            let cause = refusal.cause().name();
+            tracing::warn!(
+                cause,
+                detail = refusal.detail(),
+                "semantic index refused an operation"
+            );
+            format!("CONFLICT: {cause}")
         }
         SemanticCodeError::SourceRefused(reason) => source_refusal_message(*reason).to_string(),
         SemanticCodeError::Kernel(cause) => kernel_cause_message(cause),
-        SemanticCodeError::Io(_) => {
+        SemanticCodeError::Io(error) => {
+            tracing::warn!(%error, "semantic index storage failed");
             "ENGINE_UNAVAILABLE: semantic index storage is unavailable".to_string()
         }
-        SemanticCodeError::Corrupt(_) => "INTERNAL: semantic index state is invalid".to_string(),
+        SemanticCodeError::Corrupt(detail) => {
+            tracing::warn!(detail = detail.as_str(), "semantic index state is invalid");
+            "INTERNAL: semantic index state is invalid".to_string()
+        }
     }
 }
 
@@ -146,7 +158,10 @@ fn kernel_cause_message(cause: &str) -> String {
         Some((code, _)) if medulla_protocol_types::error_registry::declared_error_code(code) => {
             cause.to_string()
         }
-        _ => "ENGINE_UNAVAILABLE: semantic index storage is unavailable".to_string(),
+        _ => {
+            tracing::warn!(cause, "semantic index kernel error names no declared cause");
+            "ENGINE_UNAVAILABLE: semantic index storage is unavailable".to_string()
+        }
     }
 }
 
@@ -881,7 +896,7 @@ fn semantic_owner_registry_is_scoped_to_persistence_root() {
 
 #[cfg(all(test, feature = "query"))]
 mod failure_message_tests {
-    use medulla_ann_codes::semantic_ann_codes::SemanticCodeError;
+    use medulla_ann_codes::semantic_ann_codes::{RefusalCause, SemanticCodeError};
     use medulla_protocol_types::protocol::Response;
 
     use super::semantic_failure_message;
@@ -890,7 +905,7 @@ mod failure_message_tests {
         Response::err(1, semantic_failure_message(&error))
     }
 
-    // spec: MEDULLA-MEDIA-VOCAB-R001.102.2
+    // spec: MEDULLA-MEDIA-VOCAB-R001.102.2.1
     #[test]
     fn a_storage_cause_keeps_its_own_code_and_detail() {
         let gap = response_of(SemanticCodeError::Kernel(
@@ -903,9 +918,23 @@ mod failure_message_tests {
         ));
         assert_eq!(stale.error.as_deref(), Some("STALE_OUTBOX_LEASE"));
         assert!(stale.error_detail.unwrap().contains("superseded"));
-        let refused = response_of(SemanticCodeError::Refused("lease is ABSENT".into()));
-        assert_eq!(refused.error.as_deref(), Some("CONFLICT"));
-        assert!(refused.error_detail.unwrap().contains("lease is ABSENT"));
+        for (cause, name) in [
+            (RefusalCause::LeaseAbsent, "SEMANTIC_LEASE_ABSENT"),
+            (
+                RefusalCause::LeaseSuperseded,
+                "SEMANTIC_WORKER_GENERATION_SUPERSEDED",
+            ),
+            (RefusalCause::OwnerCheck, "SEMANTIC_OWNER_CHECK"),
+        ] {
+            let refused = response_of(SemanticCodeError::refusal(
+                cause,
+                "lease held by worker-7 at /private/path",
+            ));
+            assert_eq!(refused.error.as_deref(), Some("CONFLICT"));
+            let detail = refused.error_detail.unwrap();
+            assert_eq!(detail, name);
+            assert!(!detail.contains("worker-7") && !detail.contains("/private"));
+        }
         let unnamed = response_of(SemanticCodeError::Kernel("disk closed".into()));
         assert_eq!(unnamed.error.as_deref(), Some("ENGINE_UNAVAILABLE"));
     }

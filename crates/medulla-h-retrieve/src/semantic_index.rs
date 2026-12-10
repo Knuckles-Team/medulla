@@ -471,13 +471,14 @@ where
 #[cfg(test)]
 mod error_contract_tests {
     use super::{decode_cursor, semantic_failure_response};
-    use medulla_ann_codes::semantic_ann_codes::{SemanticCodeError, SourceRefusal};
+    use medulla_ann_codes::semantic_ann_codes::{RefusalCause, SemanticCodeError, SourceRefusal};
 
+    // spec: MEDULLA-MEDIA-VOCAB-R001.102.2.1
     #[test]
     fn worker_errors_use_declared_codes_without_backend_text() {
         for (error, expected) in [
             (
-                SemanticCodeError::Refused("private lease".into()),
+                SemanticCodeError::refusal(RefusalCause::LeaseAbsent, "private lease"),
                 "CONFLICT",
             ),
             (
