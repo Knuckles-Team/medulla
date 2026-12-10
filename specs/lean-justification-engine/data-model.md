@@ -1,27 +1,35 @@
 # MEDULLA-LEAN-JUSTIFICATION — Data model
 
-The entities the rows add or reshape. The receipt is one type at one anchor; the wire carries it; the evidence surface stores it.
+The entities the rows add or reshape. The receipt is one type at one anchor; the job surface, the wire and the evidence surface carry it.
 
 ## The receipt (the canonical record)
 
-`ProofReceipt { checker_id, toolchain_version, declaration, artifact_digest, axioms, has_sorry, verdict }` and `ProofVerdict { pass, fail }` — anchored at `crates/medulla-types/src/proof.rs` beside the R006 `Proof`, re-exported from `crates/medulla-decision-statistical-types/src/claims.rs` (`MEDULLA-LEAN-JUSTIFICATION-R007` rule 2). Fields are the connector's receipt fields (`CONN-LEAN-MCP-R001`): `checker_id` answers the connector's `CHECKER_ID` (`lean4`); `artifact_digest` is 64 lower-case hex characters; `axioms` is sorted and deduplicated; a `pass` verdict never carries `has_sorry`. Validation (`Evidence::check` → `ProofReceipt::check`, `MEDULLA-DECISION-ENGINE-R652.10`): non-empty strings, the digest shape, the pass/sorry rule, and the pinned checker vocabulary `PROOF_CHECKER_IDS = {"lean4"}` — drift refuses `PROOF_RECEIPT_INVALID` (`MEDULLA-LEAN-JUSTIFICATION-R007` rule 3).
+`ProofReceipt { checker_id, toolchain_version, toolchain_digest, declaration, statement_digest, type_digest, artifact_digest, axioms, has_sorry, verdict, checker_run_id }` and `ProofVerdict { pass, fail }`, anchored at `crates/medulla-types/src/proof.rs` beside the R006 `Proof` and re-exported from `crates/medulla-decision-statistical-types/src/claims.rs` (`MEDULLA-LEAN-JUSTIFICATION-R007` rule 2). `statement_digest`, `type_digest`, `toolchain_digest` and `checker_run_id` carry `serde(default)`: a receipt recorded before them decodes with empty fields, and `ProofReceipt::is_proven` reads it unproven (`MEDULLA-LEAN-JUSTIFICATION-R009`). Validation: `ProofReceipt::check` (non-empty strings, the digest shape, the pass/sorry rule, the pinned checker vocabulary `{"lean4"}`). Binding to a job: `medulla_prover::admit_receipt` (`MEDULLA-LEAN-JUSTIFICATION-R008`).
+
+## The one predicate
+
+`ProofReceipt::is_passing` (`check()` passes, verdict `pass`, no `sorry`) and `ProofReceipt::is_proven` (passing, the four binding fields non-empty, every axiom in `PROOF_STANDARD_AXIOMS`) at `crates/medulla-types/src/proof.rs` (`MEDULLA-LEAN-JUSTIFICATION-R009`).
 
 ## The proof (the derived view)
 
-`Proof { premises, generation, rule_digests }` — the R006 shape at `crates/medulla-types/src/proof.rs` (`MEDULLA-FEDERATED-QUERY-R006`). The justification instantiation: `premises = [theorem-statement digest, toolchain-version string]` (the version string is record-normative; the SHA-256 of the `lean --version` output is the deployment pin, an operational control and not a stored field), `generation` = the serving generation, `rule_digests` empty. Bound only from a passing, sorry-free receipt (`MEDULLA-LEAN-JUSTIFICATION-R003`).
+`Proof { premises, generation, rule_digests }` — the R006 shape (`MEDULLA-FEDERATED-QUERY-R006`). The justification instantiation: `premises = [statement digest, toolchain-version string]`, `generation` = the job's recorded serving generation, `rule_digests` empty. Bound only when `is_proven` holds (`MEDULLA-LEAN-JUSTIFICATION-R003`).
 
-## The check request and result (the port)
+## The proof-check job
 
-`CheckRequest { claim_id, theorem_statement, check_target, max_steps }` with `check_target = { project_dir, file, declaration }` — the `lean_check` arguments the engine holds as references only; artifact ownership stays with the connector (`MEDULLA-LEAN-JUSTIFICATION-R001`). `ProofCheck { theorem_digest, receipt }` — the statement digest is engine-computed; the receipt is the connector's verbatim; a budget-exhausted partial carries the statement digest and no receipt (`MEDULLA-LEAN-JUSTIFICATION-R004`). `ProverRefusal { code, detail }` — the closed code vocabulary (`CLAIM_NOT_DECIDABLE`, `PROVER_BUDGET_EXCEEDED`, `PROVER_UNAVAILABLE`, `PROOF_DIGEST_MISMATCH`, `PROOF_GENERATION_STALE`).
+`JobKind::ProofCheck { claim_id, theorem_statement, statement_digest, check_target, generation, tenant_scope, agent }` in `crates/medulla-work-types/src/jobs.rs`, `required_capabilities = ["proof_check"]` (`HeavyCapability::ProofCheck`, `MEDULLA-PLACEMENT-R004.1`). `check_target = { project_dir, file, declaration }` — references into the connector workspace only. Submission of the receipt: `JobOp::WorkerProofReceipt { job_id, worker_instance, lease_epoch, receipt }`. Published output row: `{ receipt, proof: Option<Proof> }` (`MEDULLA-LEAN-JUSTIFICATION-R001`, `-R003`, `-R008`).
+
+## The engine's toolchain record
+
+`ToolchainPin` (`crates/medulla-prover/src/job.rs`): the 64 lowercase-hex SHA-256 of the trimmed `lean --version` output, from `MEDULLA_LEAN_TOOLCHAIN_PIN`. A receipt's `toolchain_digest` is compared with it; it is never derived from a receipt.
 
 ## The served wire
 
-`JustifyClaimContent::Theorem { theorem_statement, check_target }` — the reviewed formalization plus the connector check target (`MEDULLA-LEAN-JUSTIFICATION-R002`). `JustifyClaimResult { claim_id, receipt, proof: Option<Proof> }` — the receipt always rides; `proof` binds only from a passing, sorry-free receipt (`MEDULLA-LEAN-JUSTIFICATION-R003`). The landing entity is the existing `Evidence { ..., proof: Option<ProofReceipt> }` written through `Claims::RecordEvidence` (`MEDULLA-DECISION-ENGINE-R652.10`); standing is derived, never stored (`MEDULLA-DECISION-ENGINE-R652.11`).
+`JustifyClaimContent::Theorem { theorem_statement, check_target }` (`MEDULLA-LEAN-JUSTIFICATION-R002`). `JustifyClaimResult { claim_id, job_id, statement_digest }` (`MEDULLA-LEAN-JUSTIFICATION-R003`). Landing: `ClaimOp::RecordEvidence { ..., proof_job: Option<String> }`; the `Claims` handler copies the receipt from the succeeded job into `Evidence { ..., proof: Option<ProofReceipt> }` (`MEDULLA-DECISION-ENGINE-R652.10`).
 
 ## The pack proof payload
 
-One `prover#ProofPayload` individual per justification the pack declares: `claim`, `theoremStatement`, `theoremDigest` (claimed), `toolchainDigest` (claimed), `projectDir`, `file`, `declaration` (the connector check target) — `MEDULLA-LEAN-JUSTIFICATION-R005`. Verification: the claimed theorem digest against the SHA-256 of the named statement; the claimed toolchain digest against the SHA-256 of the receipt's trimmed `toolchain_version` the connector's check reports; a mismatch refuses the payload with `PROOF_DIGEST_MISMATCH`.
+One `prover#ProofPayload` individual per justification the pack declares: `claim`, `theoremStatement`, `theoremDigest` (claimed), `toolchainDigest` (claimed), `projectDir`, `file`, `declaration` (`MEDULLA-LEAN-JUSTIFICATION-R005`). Both claimed digests verify at import without a checker; a verified payload enqueues one proof-check job.
 
-## No new stores
+## The audit record
 
-No table, no second store and no mirror type: the recorded receipt rides the existing evidence path (the claim statechart store, `MEDULLA-DECISION-ENGINE-R652.3`), and the standing is recomputed on every read (`MEDULLA-DECISION-ENGINE-R652.11`).
+One operation-audit record per answered `JustifyClaim` and per answered `WorkerProofReceipt`: op, principal, tenant, `params_sha256`, outcome code; no theorem text (`MEDULLA-LEAN-JUSTIFICATION-R010`).
