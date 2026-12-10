@@ -87,7 +87,7 @@ specified in their owning repos.
 - **Interface depth**: the module's public surface is its class and property
   IRIs plus the shapes; connectors reach it through `ontology_class` hints
   ([contracts/connector-geospatial-mapping.md](contracts/connector-geospatial-mapping.md)).
-- **Special cases**: an empty track (zero fixes in a window) derives empty,
+- **Special cases**: a feed window with zero fixes derives no track record,
   not an error; a fix without course or speed is valid, both optional; an
   estimated geometry served without `estimateKind` is refused by shape; a
   local name colliding with a core name is refused by the core-closed gate
@@ -146,7 +146,8 @@ Phase 1: Design records.
   read through this surface.
 - Shapes: `crates/medulla-core/ontology/geospatial-v1.shapes.ttl` — the
   engine's SHACL/ICV layer (`crates/medulla-shacl/`) validates
-  connector-ingested records against the packaged shapes at commit time.
+  connector-ingested records against the packaged shapes at commit time
+  when the graph's integrity mode is not none.
 - Consumers: connector ingest certification resolves `ontology_class` hints
   against the packaged ontology (the world-reference pattern); a served
   world-query read (arbora seam) is an open question in research.md.
