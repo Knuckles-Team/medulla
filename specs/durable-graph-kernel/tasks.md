@@ -52,6 +52,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T046 [US2] MEDULLA-DURABLE-KERNEL-R029 Universal read-RLS gate checks the current TsScan dispatch path
 - [x] T047 [US2] MEDULLA-DURABLE-KERNEL-R031.1 The audit append accounts the serving write version
 - [x] T048 [US2] MEDULLA-DURABLE-KERNEL-R031.2 Writes are stamped from the authoritative scope version
+- [ ] T341 [US2] MEDULLA-DURABLE-KERNEL-R031.3 AuditAppend carries bounded evidence into the chain entry
 - [x] T049 MEDULLA-DURABLE-KERNEL-R032.1 PrimaryKeyOperation and FastPathDecision are typed. Routing refuses instead of silently bypassing checks
 - [x] T050 MEDULLA-DURABLE-KERNEL-R033.1 HotStoreEngine, WorkloadProfile, and BenchmarkResult are typed. Winner selection refuses rather than silently defaulting
 - [x] T051 [US1] MEDULLA-DURABLE-KERNEL-R034.1 TransactionScope and CommitPath are typed, and a single-store scope structurally can never map to the cross-store commit path
@@ -71,6 +72,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T064 [US6] MEDULLA-DURABLE-KERNEL-R039.3 Call-envelope storage and consumption is atomic
 - [ ] T065 [US6] MEDULLA-DURABLE-KERNEL-R039.4.1 Plan-bound call storage works end to end
 - [x] T066 [US6] MEDULLA-DURABLE-KERNEL-R039.4.2 Add `.github/workflows/nightly-work-item-budgets.yml` running `cargo bench --features full --bench redb_write_latency_bench` (shared with R028.4.2 and R028.5.4)
+- [ ] T342 MEDULLA-DURABLE-KERNEL-R039.6 A control lease view carries its decider and its decision time
 - [x] T067 [US6] MEDULLA-DURABLE-KERNEL-R041.1 PlanCacheKey/PlanCacheLookup are a typed key and a pure lookup decision, refusing to reuse a plan whose schema version has gone stale
 - [x] T068 [US6] MEDULLA-DURABLE-KERNEL-R041.2 PlanCache::prepare is the one entry point a SQL statement handler calls at prepare time
 - [x] T069 [US6] MEDULLA-DURABLE-KERNEL-R040.1 PipelineBatch and BatchCommitDecision are typed, proving one admission maps to exactly one commit with order-preserving replies
@@ -258,6 +260,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T244 [US1] MEDULLA-DURABLE-KERNEL-R043.100.2 OpenGraphSnapshot returns the exact high-water cursor
 - [ ] T245 [US1] MEDULLA-DURABLE-KERNEL-R043.100.3 ReadGraphChanges pages events and revokes cursors
 - [x] T246 [US1] MEDULLA-DURABLE-KERNEL-R043.100.4 Python client methods for the feed
+- [ ] T343 [US1] MEDULLA-DURABLE-KERNEL-R043.100.5 One read-only method answers the live-graph latency and layout limits from engine config
 - [ ] T247 [US1] MEDULLA-DURABLE-KERNEL-R043.101 Every store member commits through the envelope with an idempotent terminal outcome; add `common::signed_request_with_key` and `tests/mutation_batch_sole_envelope.rs`
 - [ ] T248 [US1] MEDULLA-DURABLE-KERNEL-R043.102 No direct table write exists outside the transaction crate
 - [ ] T259 MEDULLA-DURABLE-KERNEL-R094.7.1 Known concept ids and the lineage edge store
