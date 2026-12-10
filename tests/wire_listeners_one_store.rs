@@ -237,6 +237,7 @@ mod one_store {
     struct RunningServer {
         child: std::process::Child,
         socket: std::path::PathBuf,
+        log: std::path::PathBuf,
     }
 
     impl RunningServer {
@@ -284,7 +285,11 @@ mod one_store {
             }
             std::fs::create_dir_all(dir.join("persist")).expect("persist dir");
             let child = command.spawn().expect("spawn medulla-server");
-            let mut server = Self { child, socket };
+            let mut server = Self {
+                child,
+                socket,
+                log: dir.join("server.log"),
+            };
             server.wait_ready(addresses).await;
             server
         }
@@ -292,7 +297,8 @@ mod one_store {
         async fn wait_ready(&mut self, addresses: &Addresses) {
             for _ in 0..1500 {
                 if let Some(status) = self.child.try_wait().expect("poll server") {
-                    panic!("medulla-server exited before it listened: {status}");
+                    let log = std::fs::read_to_string(&self.log).unwrap_or_default();
+                    panic!("medulla-server exited before it listened: {status}\n{log}");
                 }
                 let native = tokio::net::UnixStream::connect(&self.socket).await.is_ok();
                 let mut wire = true;
