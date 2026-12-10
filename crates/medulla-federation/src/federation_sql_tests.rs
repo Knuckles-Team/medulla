@@ -149,7 +149,7 @@ fn sql_source_real_dsn_path_errors_cleanly_when_unreachable() {
         columns: Vec::new(),
     };
     let err =
-        crate::federation::source_for(&spec, &crate::federation_ssrf::OutboundAllow::default())
+        medulla_federation_engine::federation::source_for(&spec, &medulla_federation_engine::federation_ssrf::OutboundAllow::default())
             .fetch()
             .expect_err("an unreachable SQL DSN must error, not yield rows");
     assert!(
@@ -169,7 +169,7 @@ fn sql_source_unsupported_scheme_errors() {
         columns: Vec::new(),
     };
     let err =
-        crate::federation::source_for(&spec, &crate::federation_ssrf::OutboundAllow::default())
+        medulla_federation_engine::federation::source_for(&spec, &medulla_federation_engine::federation_ssrf::OutboundAllow::default())
             .fetch()
             .unwrap_err();
     assert!(
@@ -195,7 +195,7 @@ fn sql_source_rejects_mutation_stacking_and_locking_before_connect() {
             columns: Vec::new(),
         };
         let err =
-            crate::federation::source_for(&spec, &crate::federation_ssrf::OutboundAllow::default())
+            medulla_federation_engine::federation::source_for(&spec, &medulla_federation_engine::federation_ssrf::OutboundAllow::default())
                 .fetch()
                 .unwrap_err();
         assert!(
@@ -217,7 +217,7 @@ fn sql_source_errors_never_reflect_connection_secrets_or_query_text() {
         columns: Vec::new(),
     };
     let err =
-        crate::federation::source_for(&spec, &crate::federation_ssrf::OutboundAllow::default())
+        medulla_federation_engine::federation::source_for(&spec, &medulla_federation_engine::federation_ssrf::OutboundAllow::default())
             .fetch()
             .unwrap_err();
     assert!(!err.contains(secret));
@@ -227,7 +227,7 @@ fn sql_source_errors_never_reflect_connection_secrets_or_query_text() {
 // spec: MEDULLA-FEDERATED-QUERY-R085.4
 #[test]
 fn approved_source_query_has_no_write_effects() {
-    use crate::federation::{validate_source_query_sql, READ_ONLY_SQL_FUNCTIONS};
+    use medulla_federation_engine::federation::{validate_source_query_sql, READ_ONLY_SQL_FUNCTIONS};
     use medulla_result_types::source_query::{SourceQueryDialect, SourceQueryError};
 
     assert!(

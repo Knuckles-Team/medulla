@@ -24,7 +24,7 @@ pub struct DerivedClasses {
 #[cfg(feature = "owl")]
 mod imp {
     use super::*;
-    use medulla_reasoner::{
+    use medulla_reasoner_datalog::{
         rules::capability::classify_components, rules::capability::ClassificationPolicy,
         rules::capability::ProfiledComponent, rules::capability::DERIVATION_RULES,
     };

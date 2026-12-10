@@ -422,7 +422,7 @@ async fn handle_backup(
             };
             Ok(Response::ok(
                 req_id,
-                ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::storage::Backup>(
+                ResultPayload::of::<medulla_protocol_types::result_contract::storage::Backup>(
                     receipt,
                 ),
             ))
@@ -554,7 +554,7 @@ async fn handle_restore(
                 encrypted_recovery_plans: r.admin_mutations.encrypted_private_payloads,
             };
             let committed = ResultPayload::of::<
-                medulla_protocol_types_result_contract::result_contract::storage::Restore,
+                medulla_protocol_types::result_contract::storage::Restore,
             >(receipt)
             .and_then(|durable| {
                 finish_admin_saga(backend, saga.batch, saga.created_at_ms, durable)

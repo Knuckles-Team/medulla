@@ -66,19 +66,3 @@ pub use columns::{
 pub use oq2::{kind, target_capabilities, Oq2ReadMode, Oq2TargetCapabilities};
 pub use session::FederationSession;
 pub use snapshot::{Consistency, SnapshotBound, SnapshotConn, SnapshotHandle};
-
-use medulla_exec_incremental::rowset::RowSet;
-
-/// Fuse a foreign RowSet with the local candidate set the SAME way for EVERY foreign kind:
-/// `join=false` ⇒ the foreign rows REPLACE the input (a pure source); `join=true` ⇒
-/// intersect keyed on id, preserving the input's order (a foreign∩local JOIN). An empty
-/// input under `join=true` keeps the source behaviour (MEDULLA-405: an empty intermediate
-/// re-seeds).
-pub(crate) fn fuse_foreign(input: RowSet, foreign: RowSet, join: bool) -> RowSet {
-    if join && !input.is_empty() {
-        let keep = foreign.id_set();
-        input.intersect_keep_order(&keep)
-    } else {
-        foreign
-    }
-}

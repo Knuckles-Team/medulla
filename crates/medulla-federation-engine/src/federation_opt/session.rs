@@ -245,7 +245,7 @@ impl FederationSession {
 
     /// Bind the text query a search or raw source `op` is fused with, as `prepare` does for the
     /// `RankText` branch of an enclosing `FuseRrf`.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn bind_search_text(&self, op: &Op, text: &str) {
         self.lock()
             .search_texts

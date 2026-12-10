@@ -85,3 +85,7 @@ mod federation_tests;
 #[cfg(all(test, feature = "federation"))]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod federation_registry_tests;
+// External-SQL federation proofs: an external relational source composes with the local
+// graph in one plan through the same `federation_opt::fuse_foreign` the executor runs.
+#[cfg(all(test, feature = "federation-sql"))]
+mod federation_sql_tests;

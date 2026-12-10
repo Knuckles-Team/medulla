@@ -14,10 +14,6 @@ pub mod clickhouse_foreign;
 #[allow(missing_docs)]
 pub mod federation;
 
-#[cfg(all(test, feature = "federation-sql"))]
-#[allow(missing_docs)]
-mod federation_sql_tests;
-
 #[cfg(feature = "federation")]
 #[allow(missing_docs)]
 pub mod federation_ssrf;

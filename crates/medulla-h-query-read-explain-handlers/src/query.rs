@@ -120,7 +120,6 @@ where
 {
     Response::ok(req_id, ResultPayload::of_dynamic::<M, T>(body))
 }
-pub use base::*;
 #[cfg(feature = "federation")]
 pub mod foreign_leg;
 #[cfg(feature = "federation")]
@@ -128,7 +127,6 @@ pub use foreign_leg::*;
 
 #[cfg(feature = "query")]
 pub mod code_map;
-pub use sql_read::*;
 #[cfg(feature = "query")]
 pub mod column_lineage;
 #[cfg(feature = "query")]
@@ -164,22 +162,16 @@ pub use explain_handlers::*;
 
 #[cfg(feature = "graphql")]
 pub mod graphql;
-#[cfg(feature = "cypher")]
-pub use cypher::*;
 #[cfg(feature = "graphql")]
 pub use graphql::*;
-pub use planning::*;
 #[cfg(feature = "query")]
 pub mod segment_filter;
 #[cfg(feature = "query")]
 pub use segment_filter::*;
 #[cfg(all(feature = "query", feature = "result-cache"))]
 pub mod foreign_watermarks;
-pub use explain_wire_a::*;
 #[cfg(all(feature = "query", feature = "result-cache"))]
 pub use foreign_watermarks::*;
-#[cfg(all(feature = "query", feature = "result-cache"))]
-pub use freshness_feed::*;
 #[cfg(any(
     feature = "epistemic-tms",
     feature = "evidence-graph",
@@ -192,11 +184,8 @@ pub mod explain_wire_b;
     feature = "epistemic-causal"
 ))]
 pub use explain_wire_b::*;
-pub use overlay::*;
-pub use sql_write::*;
 #[cfg(feature = "query")]
 pub mod sql_matview;
-pub use sql_dispatch::*;
 pub mod sql_catalog;
 pub use sql_catalog::*;
 #[cfg(feature = "query")]
