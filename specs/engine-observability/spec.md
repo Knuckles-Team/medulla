@@ -1,7 +1,7 @@
 # MEDULLA-OBSERVE — Engine observability and explicit runtime state
 
 Owner: medulla. Sole owner of runtime introspection, the task registry, runtime state machines, progress proofs, readiness reporting, the startup report, trace correlation and on-demand profiling.
-Cross-repo IDs: `ARBORA-HOST-R008.1007.1` sends the caller's trace id (consumer of `MEDULLA-OBSERVE-R002.2`). The clustering kernel binds its training-run progress to `MEDULLA-OBSERVE-R003` (consumer). See [contracts/task-registry.md](contracts/task-registry.md) and [contracts/trace-correlation.md](contracts/trace-correlation.md).
+Cross-repo IDs: `ARBORA-HOST-R008.1007` sends the caller's trace id (consumer of `MEDULLA-OBSERVE-R002.2`). The clustering kernel binds its training-run progress to `MEDULLA-OBSERVE-R003` (consumer). See [contracts/task-registry.md](contracts/task-registry.md) and [contracts/trace-correlation.md](contracts/trace-correlation.md).
 
 ## Delivery mapping
 
@@ -9,7 +9,7 @@ Component: Observability
 Part: eg.observe — Engine Observability
 Depends-on: MEDULLA-ORCH-VOCAB-R811.1, MEDULLA-ORCH-VOCAB-R811.4
 References: [MEDULLA-DURABLE-KERNEL](../durable-graph-kernel/spec.md), [MEDULLA-CONTRACT](../public-engine-contract-and-release/spec.md), [MEDULLA-DECISION-ENGINE](../decision-engine/spec.md), [MEDULLA-IDENTITY](../engine-identity-and-scope/spec.md)
-Code: ../../crates/medulla-protocol-types/src/protocol/support_04.rs ../../crates/medulla-persistence/src/cold_offload.rs ../../crates/medulla-server-router/src/dispatch/router/service_control.rs ../../crates/medulla-kernel/src/otel.rs ../../crates/medulla-h-admin/src/boot_maintenance.rs
+Code: `../../crates/medulla-protocol-types/src/protocol/support_04.rs` `../../crates/medulla-persistence/src/cold_offload.rs` `../../crates/medulla-server-router-arms/src/dispatch/router/service_control.rs` `../../crates/medulla-kernel/src/otel.rs` `../../crates/medulla-h-admin/src/boot_maintenance.rs`
 
 ## User Scenarios & Testing
 
