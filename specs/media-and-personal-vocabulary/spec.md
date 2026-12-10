@@ -1,5 +1,7 @@
 # MEDULLA-MEDIA-VOCAB — Media and personal-content vocabulary
 
+Part: eg.media — Media and personal-content vocabulary
+
 Owner: medulla. Cross-repo IDs: MEDULLA-CQ-CONN (consumer, specs/connector-competency); SCION-SOURCE-INGEST (provider of bookmark and paper envelopes); ARBORA-OPS (served adapters); OVERSTORY-APPS (renderers); MERISTEM-HARNESS-CYCLE (summary receipts).
 Public provenance: gap found by specs/connector-competency, which marked the vocabulary of fifteen media and personal-content connectors MISSING.
 

@@ -1359,8 +1359,8 @@ mod colocated_executor_tests {
             .expect("the plain submitter's job records its own authority");
         assert_eq!(
             plain_record.originator,
-            plain.actor_scope(),
-            "a plain submitter never records the spec's actor"
+            plain.agent_id(),
+            "a plain submitter records its own verified agent, never the spec's actor"
         );
         let mut held = plain.scopes().to_vec();
         held.sort();

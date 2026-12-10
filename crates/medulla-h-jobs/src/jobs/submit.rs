@@ -96,13 +96,23 @@ fn captured_authority(
         )
         .ok();
     }
+    submitter_authority(authority, tenant)
+}
+
+/// The record of a submitter acting for itself (MEDULLA-IDENTITY-R761.1.2): the originator is
+/// the verified agent id, the identity the runner's re-check resolves, never the opaque
+/// persistence id, which no re-check can resolve (MEDULLA-IDENTITY-R761.1.1). The delegation
+/// chain names the same agent, then the acting host.
+fn submitter_authority(
+    authority: &CarrierAuthority,
+    tenant: &str,
+) -> Option<medulla_jobs::JobAuthority> {
     let held = authority.scopes();
     let delegation = authority
         .acting_host_scope()
-        .map(|host| vec![authority.actor_scope().to_string(), host.to_string()])
+        .map(|host| vec![authority.agent_id().to_string(), host.to_string()])
         .unwrap_or_default();
-    medulla_jobs::JobAuthority::capture(authority.actor_scope(), tenant, held, held, delegation)
-        .ok()
+    medulla_jobs::JobAuthority::capture(authority.agent_id(), tenant, held, held, delegation).ok()
 }
 
 /// The verified actor of the engine's own scheduler service.
@@ -765,6 +775,25 @@ pub(super) fn ensure_program_optimization_capability(
 #[cfg(test)]
 mod tests {
     use super::MAX_ASSOCIATION_DISTINCT_ITEMS;
+
+    // spec: MEDULLA-IDENTITY-R761.1.2
+    #[test]
+    fn a_served_submit_records_the_verified_agent_as_the_originator() {
+        let context =
+            medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+                "agent:submitter",
+                "tenant-shared",
+                &["work:submit"],
+            );
+        let carrier = super::CarrierAuthority::from_verified(&context).unwrap();
+        let record = super::submitter_authority(&carrier, "tenant-shared")
+            .expect("a verified submitter records its authority");
+        assert_eq!(record.originator, "agent:submitter");
+        assert_ne!(record.originator, carrier.actor_scope());
+        assert!(!record.originator.starts_with("principal:sha256:"));
+        assert_eq!(record.tenant, "tenant-shared");
+        assert_eq!(record.scopes, carrier.scopes());
+    }
 
     // spec: MEDULLA-PLACEMENT-R003.1
     #[test]

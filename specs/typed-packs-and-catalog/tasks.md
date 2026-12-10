@@ -119,6 +119,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T112 [US3] MEDULLA-TYPED-PACKS-R071.100 Canonical hierarchical concept paths
 - [ ] T113 [US3] MEDULLA-TYPED-PACKS-R073 Raise the core schema source bound to 64 and split world_model
 - [ ] T114 [US3] MEDULLA-TYPED-PACKS-R074 Least-privilege per-pack projection grant with recorded failure
+- [ ] T371 [US3] MEDULLA-TYPED-PACKS-R074.2 The importer binding names a resolvable principal, rewritten once by migration (next train, after IDENTITY T111)
+- [ ] T372 [US3] MEDULLA-TYPED-PACKS-R074.1 Pack graphs belong to the engine system tenant, and only a pack administrator's import writes them (next train, after T371 and IDENTITY T113)
 - [ ] T115 [US3] MEDULLA-TYPED-PACKS-R077 GraphSchemaClasses exposes canonical class and property names
 - [ ] T116 [US3] MEDULLA-TYPED-PACKS-R078 Proven retrieval-plan templates keyed by task class and schema digest
 - [ ] T117 [US3] MEDULLA-TYPED-PACKS-R081 The Rust engine owns the object model; medulla/ontology is a read-only Python API

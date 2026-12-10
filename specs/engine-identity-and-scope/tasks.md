@@ -106,6 +106,10 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T108 [US6] MEDULLA-IDENTITY-R760.5 A write passes the same row rule as a read of the node it changes (current train, with T100)
 - [ ] T100 [US6] MEDULLA-IDENTITY-R760.2 A steward approves a dataset share by a row rule (current train, 2 of 3, after T092)
 - [ ] T102 [US6] MEDULLA-IDENTITY-R761.1 A job acts with its originator's authority, re-checked at execution (next train, after T101)
+- [ ] T110 [US6] MEDULLA-IDENTITY-R761.1.1 An originator the identity plane cannot resolve never runs (next train, after T111 and T112)
+- [ ] T111 [US6] MEDULLA-IDENTITY-R761.1.2 A served Submit records its verified agent as the originator (next train)
+- [ ] T112 [US6] MEDULLA-IDENTITY-R761.1.3 A schedule records its owner's verified agent as the originator of its fired jobs (next train, after T111, before T110)
+- [ ] T113 [US6] MEDULLA-IDENTITY-R761.1.4 An originator whose current hold cannot be evaluated never runs (next train, after T110)
 - [ ] T103 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (next train, after T102)
 - [ ] T106 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (next train, last, after T105)
 - [ ] T098 MEDULLA-IDENTITY-R023.16 Tenant observer event log
