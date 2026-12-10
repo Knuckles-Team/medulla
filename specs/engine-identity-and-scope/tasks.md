@@ -43,7 +43,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T036 [US6] MEDULLA-IDENTITY-R023.13.4 Refusal: share operations
 - [ ] T037 [US6] MEDULLA-IDENTITY-R023.13.5 Evidence: share audit event
 - [ ] T038 [US6] MEDULLA-IDENTITY-R023.13.6 Hot-path journey: org share revoke survives restart
-- [ ] T092 [US6] MEDULLA-IDENTITY-R023.13.7 A commons share keeps no copy and needs no sweep (current train)
+- [ ] T092 [US6] MEDULLA-IDENTITY-R023.13.7 A commons share keeps no copy and needs no sweep
 - [ ] T039 [US5] MEDULLA-IDENTITY-R610.1 Model
 - [ ] T040 [US5] MEDULLA-IDENTITY-R610.2 Behavior
 - [ ] T041 [US5] MEDULLA-IDENTITY-R610.3 Wiring: tenant predicate in the UQL executor
@@ -101,11 +101,11 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T091 MEDULLA-IDENTITY-R751 SAML assertion id register-if-new
 - [ ] T096 MEDULLA-IDENTITY-R752 Resolve an external identity link to its principal
 - [ ] T097 MEDULLA-IDENTITY-R753 Record one credential use receipt
-- [ ] T099 [US6] MEDULLA-IDENTITY-R760.1 Only the engine core and the anonymous local owner are System (current train)
-- [ ] T107 [US6] MEDULLA-IDENTITY-R760.4 Only an asset's owner or a governance admin may write a node that confers authority (current train, with T100)
-- [ ] T108 [US6] MEDULLA-IDENTITY-R760.5 A write passes the same row rule as a read of the node it changes (current train, with T100)
-- [ ] T100 [US6] MEDULLA-IDENTITY-R760.2 A steward approves a dataset share by a row rule (current train, 2 of 3, after T092)
-- [ ] T102 [US6] MEDULLA-IDENTITY-R761.1 A job acts with its originator's authority, re-checked at execution (next train, after T101)
-- [ ] T103 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (next train, after T102)
-- [ ] T106 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (next train, last, after T105)
+- [ ] T099 [US6] MEDULLA-IDENTITY-R760.1 Only the engine core and the anonymous local owner are System
+- [ ] T107 [US6] MEDULLA-IDENTITY-R760.4 Only an asset's owner or a governance admin may write a node that confers authority (with T100)
+- [ ] T108 [US6] MEDULLA-IDENTITY-R760.5 A write passes the same row rule as a read of the node it changes (with T100)
+- [ ] T100 [US6] MEDULLA-IDENTITY-R760.2 A steward approves a dataset share by a row rule (after T092)
+- [ ] T102 [US6] MEDULLA-IDENTITY-R761.1 A job acts with its originator's authority, re-checked at execution (after T101)
+- [ ] T103 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (after T102)
+- [ ] T106 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (after T105)
 - [ ] T098 MEDULLA-IDENTITY-R023.16 Tenant observer event log
