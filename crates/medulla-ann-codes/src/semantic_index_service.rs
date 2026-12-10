@@ -810,6 +810,24 @@ impl SemanticIndexService {
     pub fn read_live(&self) -> Result<Option<(u64, SemanticGenerationImage)>, SemanticCodeError> {
         self.store.read_live()
     }
+
+    /// MEDULLA-ANN-INDEX-QUALITY-R003: the engine-facing entry to the
+    /// refuse-then-rebuild trigger. The serving read (`read_live`) refuses a
+    /// generation whose content no longer describes itself with a typed
+    /// `Corrupt`; this trigger turns that refusal into the existing
+    /// refuse-then-rebuild path: the corrupt generation is refused from
+    /// serving and re-entered into the rebuildable-projection machinery so the
+    /// existing build/stage pipeline re-derives it from the authoritative shard
+    /// state. An engine entry, not a served surface: the engine calls it when
+    /// a serving read refuses a generation as corrupt.
+    pub fn refuse_corrupt_generation_and_trigger_rebuild(
+        &self,
+        expected_generation: u64,
+        now_ms: u64,
+    ) -> Result<SemanticMutationReceipt, SemanticCodeError> {
+        self.store
+            .refuse_corrupt_generation_and_trigger_rebuild(expected_generation, now_ms)
+    }
 }
 
 /// Shared `SemanticBinding` test-fixture builder for this module's own unit
