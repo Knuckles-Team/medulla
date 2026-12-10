@@ -85,6 +85,18 @@ question -> ontology class (kg:Table, dp:ConsumerGroup, dp:SecretPath ...)
 
 Dependency direction: `data_platform-v1` imports `virtual_graph-v1`; nothing in `virtual_graph-v1` imports it. Package-local ontologies stay as the connector's emitted shape; each term gets an `rdfs:subClassOf` / `owl:equivalentProperty` alignment row from the package term to the `dp:` term (task rows R008.x) so the two cannot drift silently.
 
+**Owner.** Medulla owns the `core:data-platform@1` module and its shapes; each connector package owns only the alignment rows from its package-local terms to the `dp:` terms.
+
+**Cohesion.** Every `dp:` class, property and shape lives in the one module pair `data_platform-v1.ttl` and `data_platform-v1.shapes.ttl`; no `dp:` term is declared anywhere else.
+
+**Interface depth.** None: the spec adds vocabulary and shapes only, with no method, trait or code abstraction.
+
+**Special cases.** None in code: the one rule that differs by term, a secret-valued property, is refused by the closed shapes for every term alike.
+
+**State.** None: the module is static vocabulary composed at server bootstrap, with no runtime writer and no lifecycle.
+
+**Environment.** None: no knob, environment variable or host dependency; the module is compiled into the engine with `include_str!`.
+
 ### Vocabulary
 
 Prefix `dp:` = `https://knuckles-team.github.io/ontology/data-platform#`. All classes/properties live in `data_platform-v1.ttl` unless stated. "Domain/Range" given where not obvious.

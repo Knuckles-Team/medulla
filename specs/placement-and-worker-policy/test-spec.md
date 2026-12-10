@@ -132,3 +132,11 @@ Each entry below is planned. The test file or function does not exist in the tre
 - `MEDULLA-PLACEMENT-R790.1`: `crates/medulla-jobs/src/model.rs::tests::a_job_authority_is_a_subset_of_the_originators_scopes_and_round_trips` (L2): the record is a subset of the originator's scopes and round-trips.
 - `MEDULLA-PLACEMENT-R790.2`: `crates/medulla-h-jobs/src/jobs/graph_tests.rs::a_job_runs_as_its_originator_and_a_housekeeping_job_as_the_maintenance_principal` (L3): a job runs as its originator; a housekeeping job runs as the maintenance principal.
 - `MEDULLA-PLACEMENT-R790.3`: `crates/medulla-h-jobs/src/jobs/graph_tests.rs::every_background_actor_runs_as_a_job_with_its_originator` (L3): one case per actor of the classification table.
+
+## Failure modes
+
+Each line names the row that covers a failure mode, or the reason it does not apply.
+
+| Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
+|---|---|---|---|---|---|---|---|---|
+| `MEDULLA-PLACEMENT-R781.4` | `MEDULLA-PLACEMENT-R781.4` | `MEDULLA-PLACEMENT-R781.4` | n/a: an offline upgrade with the store closed | `MEDULLA-PLACEMENT-R781.4` | n/a: a converted file no longer matches the predecessor | n/a: an operator-run offline step | n/a: an operator command on local files | `MEDULLA-PLACEMENT-R781.4` |

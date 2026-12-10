@@ -41,3 +41,13 @@ Governing spec: [spec.md](spec.md).
 
 - `MEDULLA-WORLD-VIEW-R004`: `tests/test_world_view_city_state.py::test_snapshot_is_revisioned_and_heartbeat_is_subject_bound_and_fenced` and `::test_heartbeat_stores_activity_and_target_and_refuses_unknown_values` (L2) (planned): proves an unknown `activity_state` refuses `INVALID_ARGUMENT`; a stale revision refuses `REVISION_CONFLICT`; another subject's write refuses; an expired human node is absent from the snapshot.
 - `MEDULLA-WORLD-VIEW-R004.1`: `tests/test_world_view_city_state.py::test_human_presence_id_is_the_one_name_the_writer_and_reader_use` (L2) (planned).
+
+## Failure modes
+
+Each line names the row that covers a failure mode, or the reason it does not apply.
+
+| Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
+|---|---|---|---|---|---|---|---|---|
+| `MEDULLA-WORLD-VIEW-R001` | n/a: static Turtle checked at build | n/a: the file is compiled in | n/a: a read-only vocabulary | n/a: one module file | n/a: it writes nothing | n/a: composed once at bootstrap | n/a: public vocabulary | n/a: additive terms |
+| `MEDULLA-WORLD-VIEW-R002` | `MEDULLA-WORLD-VIEW-R002` | `MEDULLA-WORLD-VIEW-R002` | n/a: one node per server id | n/a: one node write per override | n/a: a put rewrites the same node id | `MEDULLA-WORLD-VIEW-R002` | n/a: tenant and principal come from the connection | n/a: additive ontology properties |
+| `MEDULLA-WORLD-VIEW-R003` | `MEDULLA-WORLD-VIEW-R002` | `MEDULLA-WORLD-VIEW-R003` | n/a: a read writes nothing | n/a: a read writes nothing | n/a: a read writes nothing | `MEDULLA-WORLD-VIEW-R002` | n/a: the tenant comes from the connection | `MEDULLA-WORLD-VIEW-R003` |

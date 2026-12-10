@@ -1,5 +1,7 @@
 # MEDULLA-EDGEVDB-ABSORPTION — EDGEVDB comparative-absorption program (vector-index quality seams)
 
+Part: eg.query — Query and Reasoning
+
 Owner: Medulla. Cross-repo IDs: none (cites `MEDULLA-FEDERATED-QUERY` rows by stable ID; that spec owns the vector-retrieval and index-lifecycle contracts this program consumes).
 Public provenance: spec-only change; no implementation lands with this spec. Source project: EDGEVDB (public Apache-2.0 C++17 device-scale vector database, `https://github.com/XformAI/EDGEVDB`), studied as a comparative-assimilation input; nothing in the engine build depends on it.
 

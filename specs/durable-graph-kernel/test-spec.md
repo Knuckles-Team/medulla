@@ -852,3 +852,11 @@ Each entry names a planned test at its exact path. The served tests run on any h
 | `MEDULLA-DURABLE-KERNEL-R083.9.7` | n/a: counters take no input | `MEDULLA-DURABLE-KERNEL-R800.5` | `MEDULLA-DURABLE-KERNEL-R800.5` | n/a: a counter is best effort | n/a: counters are monotonic | `MEDULLA-DURABLE-KERNEL-R800.5` | `MEDULLA-DURABLE-KERNEL-R083.9.7` | n/a: new series only (planned) |
 | `MEDULLA-DURABLE-KERNEL-R083.9.8` | `MEDULLA-DURABLE-KERNEL-R083.9.6` | `MEDULLA-DURABLE-KERNEL-R083.9.5` | `MEDULLA-DURABLE-KERNEL-R083.9.3` | `MEDULLA-DURABLE-KERNEL-R083.8` | `MEDULLA-DURABLE-KERNEL-R083.9.3` | `MEDULLA-DURABLE-KERNEL-R083.9.4` | `MEDULLA-DURABLE-KERNEL-R083.4` | n/a: a test row (planned) |
 | `MEDULLA-DURABLE-KERNEL-R042.8` | n/a: a fixed-seed trace | `MEDULLA-DURABLE-KERNEL-R083.9.3` | n/a: single-threaded replay | n/a: a missed case fails the job | n/a: the trace is deterministic | `MEDULLA-DURABLE-KERNEL-R042.8` | n/a: no served surface | n/a: receipts only (planned) |
+
+## Failure modes
+
+Each line names the row that covers a failure mode, or the reason it does not apply.
+
+| Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
+|---|---|---|---|---|---|---|---|---|
+| `MEDULLA-DURABLE-KERNEL-R011.2` | `MEDULLA-DURABLE-KERNEL-R011.2` | `MEDULLA-DURABLE-KERNEL-R011.2` | n/a: a static manifest | n/a: it only builds an argument list | n/a: a pure function | `MEDULLA-DURABLE-KERNEL-R011.3` | n/a: CI tooling with no caller | n/a: no stored state |

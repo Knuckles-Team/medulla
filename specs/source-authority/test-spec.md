@@ -71,3 +71,11 @@ Each entry below is planned. The test file or function does not exist in the tre
 
 - `MEDULLA-SRC-AUTH-R802`: retired (no remaining lifecycle; see `MEDULLA-SRC-AUTH-R802.1`).
 - `MEDULLA-SRC-AUTH-R802.1`: retired (`MappingApprovalState` is fixed at construction; no machine).
+
+## Failure modes
+
+Each line names the row that covers a failure mode, or the reason it does not apply.
+
+| Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
+|---|---|---|---|---|---|---|---|---|
+| `MEDULLA-SRC-AUTH-R012.9` | n/a: a fixed test journey | `MEDULLA-SRC-AUTH-R012.6` | `MEDULLA-SRC-AUTH-R012.9` | n/a: one mutation batch per sync | `MEDULLA-SRC-AUTH-R012.6` | n/a: an in-process test | `MEDULLA-SRC-AUTH-R012.6` | n/a: no production code changes |

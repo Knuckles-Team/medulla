@@ -196,3 +196,12 @@ Each entry below is planned. The test file or function does not exist in the tre
 - `MEDULLA-ORCH-VOCAB-R818`: `tests/orchestration/test_harness_metrics_served.py::test_tool_call_page_pages_newest_first_without_values` (L4) (planned): proves an unknown cursor refuses `INVALID_ARGUMENT`; a tenant with no tool calls returns no rows.
 - `MEDULLA-ORCH-VOCAB-R820.2`: `tests/orchestration/test_run_metrics_served.py::test_answer_carries_accounting_version_interval_coverage_and_pages` (L3).
 - `MEDULLA-ORCH-VOCAB-R820.3`: `tests/orchestration/test_run_metrics_served.py::test_usage_limits_publish_knob_values_or_refuse_unset` (L3).
+
+## Failure modes
+
+Each line names the row that covers a failure mode, or the reason it does not apply.
+
+| Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
+|---|---|---|---|---|---|---|---|---|
+| `MEDULLA-ORCH-VOCAB-R005.5` | `MEDULLA-ORCH-VOCAB-R005.5` | `MEDULLA-ORCH-VOCAB-R003.6` | `MEDULLA-ORCH-VOCAB-R003.6.1` | `MEDULLA-ORCH-VOCAB-R003.6` | `MEDULLA-ORCH-VOCAB-R003.6` | n/a: a pure mapping | n/a: the component tenant's own graph | n/a: additive triples |
+| `MEDULLA-ORCH-VOCAB-R014.3` | `MEDULLA-ORCH-VOCAB-R014.3` | n/a: the Turtle is compiled in | n/a: composed once at bootstrap | `MEDULLA-ORCH-VOCAB-R014.3` | n/a: it writes nothing at run time | `MEDULLA-ORCH-VOCAB-R014.3` | n/a: public vocabulary | n/a: additive terms |

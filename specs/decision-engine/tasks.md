@@ -812,6 +812,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T795 [US9] MEDULLA-DECISION-ENGINE-R801.6 Ledger nightly budget
 - [ ] T796 [US9] MEDULLA-DECISION-ENGINE-R801.7 Served tenant-scoped usage read (UsageOp::Read, records and rollup views)
 - [ ] T797 [US9] MEDULLA-DECISION-ENGINE-R801.8 Served usage append and price put
+- [ ] T1060 [US9] MEDULLA-DECISION-ENGINE-R801.9 Usage rollup grouped by model, project or agent with currency, latency and a watermark
 - [ ] T798 [US6] MEDULLA-DECISION-ENGINE-R802.1 Model
 - [ ] T799 [US6] MEDULLA-DECISION-ENGINE-R802.2 Behavior
 - [ ] T800 [US6] MEDULLA-DECISION-ENGINE-R802.3 Wiring

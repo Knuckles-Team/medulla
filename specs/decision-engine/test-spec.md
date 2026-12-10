@@ -2028,6 +2028,7 @@ Every row below has a planned test at its exact post-split path; the row text na
 | `MEDULLA-DECISION-ENGINE-R801.6` | `tests/usage/test_usage_ledger_served.py::test_append_then_read_cost_end_to_end` |
 | `MEDULLA-DECISION-ENGINE-R801.7` | `crates/medulla-h-decide/src/usage/tests.rs::read_is_tenant_scoped`; `tests/usage/test_usage_ledger_served.py::test_usage_read_is_tenant_scoped` |
 | `MEDULLA-DECISION-ENGINE-R801.8` | `crates/medulla-h-decide/src/usage/tests.rs::service_append_succeeds_and_human_is_refused`; `crates/medulla-h-decide/src/usage/tests.rs::two_tenant_appends_stay_in_their_own_tenant`; `crates/medulla-protocol-types-result-contract/src/error_registry.rs::tests::usage_ledger_refusals_reach_the_wire_with_their_code`; `tests/usage/test_usage_ledger_served.py::test_service_append_and_price_put` |
+| `MEDULLA-DECISION-ENGINE-R801.9` | `crates/medulla-persistence-catalog-ledgers/src/usage_ledger/tests.rs::groups_fold_by_project_and_agent_with_cost_currency_and_p95`; `crates/medulla-persistence-catalog-ledgers/src/usage_ledger/tests.rs::a_group_with_unpriced_calls_or_mixed_currencies_reports_no_cost`; `crates/medulla-persistence-catalog-ledgers/src/usage_ledger/tests.rs::watermark_is_the_newest_recorded_time_and_survives_older_appends`; `crates/medulla-h-decide/src/usage/tests.rs::grouped_rollup_is_tenant_scoped_and_carries_the_watermark`; `tests/usage/test_usage_ledger_served.py::test_grouped_rollup_reports_currency_latency_and_watermark` |
 | `MEDULLA-DECISION-ENGINE-R810.7` | `tests/program_held_out_evidence_served.rs::evaluated_revision_carries_held_out_evidence` |
 | `MEDULLA-DECISION-ENGINE-R811.7` | `crates/medulla-server-graph-served-methods/src/dispatch/policy_evolution/gate/tests.rs::knob_set_evaluation_names_its_policy_revision` |
 | `MEDULLA-DECISION-ENGINE-R811.8` | `crates/medulla-decision-outcome-types/src/decision/promotion.rs::tests::policy_evaluation_maps_to_held_out_evidence`; `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_decide_policy_evolution_tests.rs::capture_train_evaluate_and_promote` |
@@ -2296,3 +2297,12 @@ Hot-path proof for `MEDULLA-DECISION-ENGINE-R135.16`: `tests/decide/test_program
 - `MEDULLA-DECISION-ENGINE-R902`: `crates/medulla-h-decide-family-served-tests/src/decide/stat_tests/commit_tests.rs::a_commit_emits_one_decision_event` (L1); `tests/decision/test_decision_observer_feed_served.py::test_a_commit_appends_one_decision_event` (L3) (planned): proves an abstained record emits state `abstained`; a refused commit emits nothing.
 - `MEDULLA-DECISION-ENGINE-R805.15`: `crates/medulla-h-decide-family-served-tests/src/decide/stat_tests/review_tests.rs::review_publishes_or_retires_an_evaluated_revision_once` (planned, L1) and `tests/decide/test_revision_review_served.py::test_review_refuses_stale_digest_self_approval_and_wrong_stage` (planned, L3): proves approve publishes and veto retires an `evaluated` row, a repeat writes nothing, and a stale digest, the author as reviewer and a row in any other stage each refuse.
 | `MEDULLA-DECISION-ENGINE-R817.1` | `crates/medulla-h-decide-served-tests/src/decide/stat_tests/revision_proposal_tests.rs::rows_carry_runs_traces_progress_and_metric_keys` |
+
+## Failure modes
+
+Each line names the row that covers a failure mode, or the reason it does not apply.
+
+| Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
+|---|---|---|---|---|---|---|---|---|
+| `MEDULLA-DECISION-ENGINE-R801.9` | `MEDULLA-DECISION-ENGINE-R801.9` | `MEDULLA-DECISION-ENGINE-R801.9` | `MEDULLA-DECISION-ENGINE-R801.9` | `MEDULLA-DECISION-ENGINE-R801.9` | n/a: a read writes nothing | n/a: the fold covers one tenant window | `MEDULLA-DECISION-ENGINE-R801.9` | `MEDULLA-DECISION-ENGINE-R801.9` |
+| `MEDULLA-DECISION-ENGINE-R829.4` | n/a: a fixed body the engine defines | `MEDULLA-DECISION-ENGINE-R829.4` | n/a: one body per point, pinned by digest | n/a: one publish per point | `MEDULLA-DECISION-ENGINE-R829.4` | n/a: a pure function | `MEDULLA-DECISION-ENGINE-R829.4` | n/a: a point pins one digest |
