@@ -96,7 +96,7 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla-decision:",
     ),
     (
-        "crates/medulla-persistence-auxiliary-stores/src/node_info_store.rs",
+        "crates/medulla-persistence/src/node_info_store.rs",
         "epistemic-graph/member-identity/v1\\0",
         "medulla/member-identity/v1\\0",
     ),
@@ -232,7 +232,7 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla/partition-move-lock/v1\\0",
     ),
     (
-        "crates/medulla-server-api/src/api/persistence.rs",
+        "crates/medulla-server-api-knob-config/src/lib.rs",
         "epistemic-graph-raft-control-plane",
         "medulla-raft-control-plane",
     ),

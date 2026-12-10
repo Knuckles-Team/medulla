@@ -1229,19 +1229,33 @@ def _graph_gateway_sources(declared_paths: set[Path]) -> tuple[str, str]:
 def persisted_contract_source(*, include_tests: bool = False) -> str:
     """The persisted mutation contract: the batch and its validation in
     `medulla-protocol-types`, plus the typed identity, scope and outbox structs
-    in `medulla-mutation-types`."""
+    in `medulla-mutation-types`. With tests, the batch's white-box tests too:
+    the batch, identity, machine and commit tests live in
+    `medulla-protocol-types-tests` (MEDULLA-CONTRACT-R077.3)."""
 
-    return "\n".join(
-        (
+    sources = [
+        read_module_tree(
+            "crates/medulla-protocol-types/src/mutation_batch.rs",
+            include_tests=include_tests,
+        ),
+        read_module_tree(
+            "crates/medulla-mutation-types/src/lib.rs", include_tests=include_tests
+        ),
+    ]
+    if include_tests:
+        sources.extend(
             read_module_tree(
-                "crates/medulla-protocol-types/src/mutation_batch.rs",
-                include_tests=include_tests,
-            ),
-            read_module_tree(
-                "crates/medulla-mutation-types/src/lib.rs", include_tests=include_tests
-            ),
+                f"crates/medulla-protocol-types-tests/src/{module}.rs",
+                include_tests=True,
+            )
+            for module in (
+                "mutation_batch_tests",
+                "identity_tests",
+                "mutation_batch_machine_tests",
+                "commit_tests",
+            )
         )
-    )
+    return "\n".join(sources)
 
 
 def mutation_inventory_sources() -> dict[str, str]:
@@ -1634,6 +1648,9 @@ _TRANSACTION_KERNEL_MODULE_ROOTS: tuple[str, ...] = (
     "crates/medulla-transaction/src/tables.rs",
 )
 _TRANSACTION_TESTS_ROOT = "crates/medulla-transaction-tests/src/lib.rs"
+# The storage kernel's white-box tests (physical store among them) moved to their
+# own crate under the size cap (MEDULLA-CONTRACT-R077.3).
+_STORAGE_TESTS_ROOT = "crates/medulla-storage-tests/src/lib.rs"
 
 
 def _write_path_source() -> str:
@@ -1656,7 +1673,7 @@ def mutation_kernel_source(*, include_tests: bool = False) -> str:
 
     roots = list(_STORAGE_KERNEL_MODULE_ROOTS) + list(_TRANSACTION_KERNEL_MODULE_ROOTS)
     if include_tests:
-        roots.append(_TRANSACTION_TESTS_ROOT)
+        roots.extend((_STORAGE_TESTS_ROOT, _TRANSACTION_TESTS_ROOT))
     return "\n".join(
         read_module_tree(root, include_tests=include_tests) for root in roots
     )
