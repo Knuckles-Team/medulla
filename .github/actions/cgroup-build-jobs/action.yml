@@ -1,11 +1,13 @@
 name: Size cargo build jobs to the runner
 description: >-
   Set CARGO_BUILD_JOBS from the runner's cgroup CPU quota, capped so each
-  parallel compile keeps about 8 GiB (an LTO release compile of the larger crates needs it; 3 GiB per job got rustc SIGKILLed by the cgroup OOM killer) inside the cgroup memory limit (or host memory when the cgroup is unbounded). The warm
-  self-hosted runners are far larger than the hosted 4-vCPU runners that a fixed
-  low job count was written for; a fixed count of 2 left a cold full-feature
-  build running past the 180-minute job limit. Leaves the variable untouched
-  when the runner has no cgroup quota.
+  parallel compile keeps the measured per-job memory of a release or LTO build
+  inside the cgroup memory limit (or host memory when the cgroup is unbounded).
+  The rule and the measured figure live in scripts/cgroup_build_jobs.sh
+  (MEDULLA-CONTRACT-R074.10). The warm self-hosted runners are far larger than
+  the hosted 4-vCPU runners that a fixed low job count was written for; a fixed
+  count of 2 left a cold full-feature build running past the 180-minute job
+  limit. Leaves the variable untouched when the runner has no cgroup quota.
 runs:
   using: composite
   steps:
@@ -13,17 +15,8 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        if read -r quota period < /sys/fs/cgroup/cpu.max 2>/dev/null && [ "$quota" != max ]; then
-          jobs=$(( quota / period ))
-          mem=max
-          read -r mem < /sys/fs/cgroup/memory.max 2>/dev/null || true
-          if [ "$mem" = max ]; then
-            mem=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) * 1024 ))
-          fi
-          mem_jobs=$(( mem / (8 * 1024 * 1024 * 1024) ))
-          [ "$mem_jobs" -lt "$jobs" ] && jobs=$mem_jobs
-          if [ "$jobs" -ge 1 ]; then
-            echo "CARGO_BUILD_JOBS=$jobs" >> "$GITHUB_ENV"
-            echo "cargo build jobs: $jobs (cgroup quota)"
-          fi
+        jobs="$(sh "$GITHUB_WORKSPACE/scripts/cgroup_build_jobs.sh")"
+        if [ -n "$jobs" ]; then
+          echo "CARGO_BUILD_JOBS=$jobs" >> "$GITHUB_ENV"
+          echo "cargo build jobs: $jobs (cgroup quota and measured per-job memory)"
         fi
