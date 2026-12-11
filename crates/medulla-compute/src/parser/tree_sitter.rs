@@ -177,6 +177,8 @@ pub const SUPPORTED_EXTENSIONS: &[&str] = &[
     // DreamMaker (real class/proc extraction) — CONCEPT:EH-281 ABI-15
     // follow-up.
     "tf", "hcl", "dm",
+    // Lean 4 (MEDULLA-REPO-INGEST-R012) — the formalization-corpus dialect.
+    "lean",
 ];
 
 const PARSER_CAPABILITY_DIGEST_DOMAIN: &[u8] = b"eg/index-repository-parser-capability/v1\0";
@@ -294,7 +296,8 @@ pub(super) fn first_child_of_kind<'a>(node: Node<'a>, kind: &str) -> Option<Node
 /// grammars, or `None` when it can't be read. Python `import a.b` /
 /// `from a.b import x`, JS/TS `import … from "src"`, Go `import_spec` path,
 /// Rust `use a::b`, Java `import a.b.C`, C/C++ `#include "x"`, Julia
-/// `using a.b`/`import a: b` (CONCEPT:EH-281), Fortran `use a` (CONCEPT:EH-281).
+/// `using a.b`/`import a: b` (CONCEPT:EH-281), Fortran `use a` (CONCEPT:EH-281),
+/// Lean 4 `import Mathlib.Data.Nat` (MEDULLA-REPO-INGEST-R012).
 /// The raw string is resolved to a file downstream in
 /// [`super::resolve::resolve_import`].
 fn import_module(node: Node, source: &[u8]) -> Option<String> {
@@ -345,7 +348,47 @@ fn import_module(node: Node, source: &[u8]) -> Option<String> {
         "use_statement" => {
             first_child_of_kind(node, "module_name").map(|c| get_node_text(c, source))
         }
+        // Lean 4 `import Mathlib.Data.Nat.Basic` (MEDULLA-REPO-INGEST-R012) —
+        // the module path is a dotted run on the `module` field: every segment
+        // AND each separating dot carries the field, so the full path is the
+        // run's text, read by `field_run_text`. JavaScript's and Kotlin's bare
+        // `import` node kinds (the only other registered grammars carrying
+        // that kind — audited against their node-types.json) declare no
+        // fields at all, so they resolve to `None` here exactly as before.
+        "import" => field_run_text(node, source, "module"),
         _ => None,
+    }
+}
+
+/// The full text of every direct child carrying `field`, joined — the read
+/// for a field whose value is a multi-node run. Lean's dotted names tag every
+/// segment AND each separating dot with the field (`theorem Mathlib.Foo.bar`,
+/// `import Mathlib.Data.Nat`), so the single-node `child_by_field_name` read
+/// would truncate at the first segment. When the run carries its own dots
+/// their text is joined verbatim; when a dotted run's dots are not
+/// field-carrying the segments are joined with ".". Either shape reads the
+/// same full name; a single-segment name reads itself. `None` when no child
+/// carries the field — a nameless declaration stays nameless, never wrong.
+pub(super) fn field_run_text(node: Node, source: &[u8], field: &str) -> Option<String> {
+    let mut cursor = node.walk();
+    let mut parts: Vec<String> = Vec::new();
+    if cursor.goto_first_child() {
+        loop {
+            if cursor.field_name() == Some(field) {
+                parts.push(get_node_text(cursor.node(), source));
+            }
+            if !cursor.goto_next_sibling() {
+                break;
+            }
+        }
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    if parts.iter().any(|part| part == ".") {
+        Some(parts.concat())
+    } else {
+        Some(parts.join("."))
     }
 }
 
