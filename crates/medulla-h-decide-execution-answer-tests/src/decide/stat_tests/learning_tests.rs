@@ -318,8 +318,7 @@ pub fn axis(dims: usize, index: usize, scale: f32) -> Vec<f32> {
     v
 }
 
-#[cfg(test)]
-pub(super) fn plus(mut left: Vec<f32>, right: &[f32]) -> Vec<f32> {
+pub fn plus(mut left: Vec<f32>, right: &[f32]) -> Vec<f32> {
     left.iter_mut().zip(right).for_each(|(l, r)| *l += r);
     left
 }

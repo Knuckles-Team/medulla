@@ -8,11 +8,8 @@ use super::*;
 use medulla_decision_policy_types::decision::statistical::enrichment_schedule::COST_KEY;
 #[cfg(test)]
 use medulla_decision_policy_types::decision::statistical::enrichment_schedule::EXPECTED_VALUE_KEY;
-#[cfg(test)]
 use medulla_decision_run_types::decision::statistical::log::AbstentionResolution;
-#[cfg(test)]
 use medulla_decision_run_types::decision::statistical::log::AbstentionResolver;
-#[cfg(test)]
 use medulla_decision_run_types::decision::statistical::log::StoredResolution;
 #[cfg(test)]
 use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
@@ -93,8 +90,7 @@ pub fn declared_request(
     }
 }
 
-#[cfg(test)]
-pub(super) fn resolution(
+pub fn resolution(
     record_id: &str,
     id: &str,
     option: &str,
@@ -111,8 +107,7 @@ pub(super) fn resolution(
     }
 }
 
-#[cfg(test)]
-pub(super) async fn resolve(h: &Harness, op: DecisionLogOp) -> Result<StoredResolution, String> {
+pub async fn resolve(h: &Harness, op: DecisionLogOp) -> Result<StoredResolution, String> {
     decode(log_op(h, "decider", op).await)
 }
 
@@ -136,8 +131,7 @@ pub async fn declared_abstention(h: &Harness) -> StatisticalDecisionRecord {
     batch.records.as_slice()[0].clone()
 }
 
-#[cfg(test)]
-pub(super) async fn logged_abstention(h: &Harness) -> DecisionLogCommitted {
+pub async fn logged_abstention(h: &Harness) -> DecisionLogCommitted {
     let record = declared_abstention(h).await;
     let commit = DecisionLogOp::Commit {
         record: Box::new(record),

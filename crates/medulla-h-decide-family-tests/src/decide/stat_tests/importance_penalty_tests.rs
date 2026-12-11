@@ -3,6 +3,7 @@
 //! a request without it is unchanged, and an out-of-range weight never
 //! reaches the handler.
 
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::{route_fixture, RouteFixture};
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_protocol_types_result_contract::support_04::Response;
 use {

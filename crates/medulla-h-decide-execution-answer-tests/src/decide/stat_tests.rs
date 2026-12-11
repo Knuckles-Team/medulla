@@ -1003,6 +1003,10 @@ pub async fn graph_log_record(h: &Harness) -> StatisticalDecisionRecord {
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "redb")]
 pub mod assemble_tests;
+// MEDULLA-DECISION-ENGINE-R815: the model media capability on the assembly answer.
+#[cfg(feature = "redb")]
+#[cfg(test)]
+mod assemble_size_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod log_tests;
 pub use log_tests::decision_log_round_trip;
@@ -1014,6 +1018,9 @@ pub use log_tests::retention_compacts_and_verifies;
 pub use log_tests::retention_retires;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod consumer_tests;
+// EH-523: the served per-component slate split.
+#[cfg(test)]
+mod attribution_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod harness_contrast_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split

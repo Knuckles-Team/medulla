@@ -3,6 +3,7 @@
 //! refuses malformed questions with registered codes.
 //! MEDULLA-DECISION-ENGINE-R029.2: the partition is complete.
 
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::{route_fixture, RouteFixture};
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use std::collections::BTreeMap;
 use {
