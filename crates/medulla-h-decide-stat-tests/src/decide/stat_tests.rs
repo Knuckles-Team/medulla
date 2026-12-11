@@ -1017,8 +1017,6 @@ mod delegation_tests;
 #[cfg(test)]
 mod answer_ranking_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)]
-// docs pending: reached across the crate split
 
 // MEDULLA-DECISION-ENGINE-R822: the rerank calibration head.
 #[cfg(feature = "query")]
