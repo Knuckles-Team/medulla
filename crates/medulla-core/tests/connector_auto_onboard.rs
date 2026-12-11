@@ -58,7 +58,8 @@ fn fixture_parses_and_is_linked_to_the_parent() {
     let triples = parse_turtle(fixture).expect("connector pack fixture parses");
     let parents = parent_classes();
 
-    let orphans = ontology_orphan_classes(&[fixture], &parents);
+    let orphans =
+        ontology_orphan_classes(&[fixture], &parents).expect("the fixture parses as Turtle");
     assert!(
         orphans.is_empty(),
         "fixture ontology has orphan classes: {orphans:?}"

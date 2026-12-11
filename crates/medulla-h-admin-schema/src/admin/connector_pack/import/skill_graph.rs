@@ -117,8 +117,12 @@ pub fn validate_graph_bundles(
 /// `skillgraph/<graph>`: the ontology IRI that entry declares must be the layer IRI
 /// `SKILL_GRAPH_LAYER_NS` plus the graph name, and each class it declares must reach a
 /// parent class through the existing `ontology_orphan_classes` computation (R105), so the
-/// IRI and the roll-up are checked in one pass over the entry. A graph with no layer entry
-/// contributes nothing; the first violation returns. The cost is O(total classes).
+/// IRI and the roll-up are checked in one pass over the entry. A layer entry that is not
+/// valid Turtle refuses with `ONTOLOGY_INVALID` against the entry before the layer-IRI
+/// check (MEDULLA-TYPED-PACKS-R105.1.1): the orphan computation fails closed, where a
+/// swallowed parse would have declared nothing and misreported the layer as an IRI
+/// mismatch. A graph with no layer entry contributes nothing; the first violation
+/// returns. The cost is O(total classes).
 #[cfg(feature = "rdf")]
 pub fn bind_layers(
     archive: &[u8],
@@ -182,6 +186,27 @@ pub fn bind_layers(
                     "the skill graph layer ontology is not readable text",
                 )
             })?;
+        // MEDULLA-TYPED-PACKS-R105.1.1: the orphan computation parses this entry
+        // once and fails closed. Running it before the layer-IRI check refuses an
+        // unparseable layer with ONTOLOGY_INVALID against this entry, instead of
+        // the layer-IRI mismatch a swallowed parse ("declares nothing") produced.
+        let orphans = match medulla_rdf::pack::ontology_orphan_classes(
+            &[text],
+            super::validation::parent_classes(),
+        ) {
+            Ok(orphans) => orphans,
+            Err(refusal) => {
+                return Err(violation(
+                    PackViolationCode::OntologyInvalid,
+                    Some(&layer.uri),
+                    &format!(
+                        "ONTOLOGY_INVALID: {} (layer ontology document {})",
+                        refusal.reason(),
+                        refusal.document + 1
+                    ),
+                ));
+            }
+        };
         let expected = format!("{SKILL_GRAPH_LAYER_NS}{graph}");
         let (classes, ontologies) = medulla_rdf::pack::declared_classes_and_ontologies(text);
         if ontologies.len() != 1 || !ontologies.contains(&expected) {
@@ -195,10 +220,6 @@ pub fn bind_layers(
                 ),
             ));
         }
-        let orphans = medulla_rdf::pack::ontology_orphan_classes(
-            &[text],
-            super::validation::parent_classes(),
-        );
         if !orphans.is_empty() {
             return Err(violation(
                 PackViolationCode::OntologyOrphan,
@@ -633,5 +654,23 @@ mod tests {
         let refused = bind_layers(&archive, &refs).unwrap_err();
         assert_eq!(refused.code, PackViolationCode::SkillGraphLayerIriMismatch);
         assert!(refused.detail.contains("graph other declares"));
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R105.1.1
+    #[cfg(feature = "rdf")]
+    #[test]
+    fn unparseable_layer_ontology_refuses_with_its_own_code() {
+        let (archive, entries) = layer_pack(&[(GRAPH, Some("not Turtle"))]);
+        let refs: Vec<&PackEntry> = entries.iter().collect();
+        let refused = bind_layers(&archive, &refs).unwrap_err();
+        // The layer entry is refused with its own code against the layer entry's
+        // URI: not the layer-IRI mismatch a swallowed parse ("declares nothing")
+        // would misreport, and not an orphan verdict.
+        assert_eq!(refused.code, PackViolationCode::OntologyInvalid);
+        assert_eq!(
+            refused.uri.as_deref(),
+            Some("mcp://connector-a/skillgraph/demo")
+        );
+        assert!(refused.detail.starts_with("ONTOLOGY_INVALID"));
     }
 }

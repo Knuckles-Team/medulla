@@ -102,14 +102,39 @@ pub fn is_parent_ontology_iri(iri: &str) -> bool {
             .is_some_and(|module| !module.is_empty() && !module.contains(['#', '/']))
 }
 
+/// A pack ontology document that is not valid Turtle
+/// (MEDULLA-TYPED-PACKS-R105.1.1). The orphan computation refuses with this
+/// instead of reading the malformed document as "declares nothing"; callers
+/// refuse the import with `PackViolationCode::OntologyInvalid`. The fixed
+/// reason never echoes the pack's own values, mirroring `ObjectModelError`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OntologyParseRefusal {
+    /// Position of the offending document in the caller's document slice.
+    pub document: usize,
+}
+
+impl OntologyParseRefusal {
+    /// A fixed reason; it never echoes the pack's own values.
+    pub fn reason(&self) -> &'static str {
+        "a pack ontology document is not valid Turtle"
+    }
+}
+
 /// Named classes (`owl:Class` / `rdfs:Class`) and named ontology IRIs one
 /// document declares. Malformed Turtle declares nothing.
 pub fn declared_classes_and_ontologies(text: &str) -> (BTreeSet<String>, BTreeSet<String>) {
+    declared_declarations(&crate::mapping::parse_turtle(text).unwrap_or_default())
+}
+
+/// The same declarations read from already-parsed triples: the fail-closed
+/// orphan computation (MEDULLA-TYPED-PACKS-R105.1.1) parses each document
+/// once and reads its classes and subclass edges from one parse.
+fn declared_declarations(triples: &[crate::oxrdf::Triple]) -> (BTreeSet<String>, BTreeSet<String>) {
     use crate::oxrdf::{NamedOrBlankNode, Term};
 
     let mut classes = BTreeSet::new();
     let mut ontologies = BTreeSet::new();
-    for triple in crate::mapping::parse_turtle(text).unwrap_or_default() {
+    for triple in triples {
         let (NamedOrBlankNode::NamedNode(subject), Term::NamedNode(object)) =
             (&triple.subject, &triple.object)
         else {
@@ -159,18 +184,27 @@ pub fn declared_properties(text: &str) -> BTreeSet<String> {
 /// graph: a declared class that is not itself a parent class and has no named
 /// `rdfs:subClassOf` path, through any of these documents, to a parent class.
 /// Sorted, so the warning a caller reads is stable.
+///
+/// Each document is parsed once, and a document that is not valid Turtle
+/// refuses the computation with its position
+/// (MEDULLA-TYPED-PACKS-R105.1.1): a swallowed parse declares no classes and
+/// no subclass edges, which turns every class whose path to the parent
+/// catalog ran through it into a false orphan and hides the malformed
+/// document itself.
 pub fn ontology_orphan_classes(
     documents: &[&str],
     parent_classes: &BTreeSet<String>,
-) -> Vec<String> {
+) -> Result<Vec<String>, OntologyParseRefusal> {
     use crate::oxrdf::{NamedOrBlankNode, Term};
     use std::collections::BTreeMap;
 
     let mut declared = BTreeSet::new();
     let mut supers: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for text in documents {
-        declared.extend(declared_classes_and_ontologies(text).0);
-        for triple in crate::mapping::parse_turtle(text).unwrap_or_default() {
+    for (index, text) in documents.iter().enumerate() {
+        let triples = crate::mapping::parse_turtle(text)
+            .map_err(|_| OntologyParseRefusal { document: index })?;
+        declared.extend(declared_declarations(&triples).0);
+        for triple in &triples {
             if triple.predicate.as_str() != RDFS_SUBCLASS_OF_IRI {
                 continue;
             }
@@ -197,11 +231,11 @@ pub fn ontology_orphan_classes(
         }
         false
     };
-    declared
+    Ok(declared
         .iter()
         .filter(|class| !linked(class))
         .cloned()
-        .collect()
+        .collect())
 }
 
 /// Named shapes used by the pack duplicate-shape warning; blank shapes are file-local.
