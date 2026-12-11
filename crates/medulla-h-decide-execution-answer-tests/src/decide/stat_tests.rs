@@ -1042,9 +1042,11 @@ mod belief_revision_tests;
 #[cfg(test)]
 mod belief_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-
 // MEDULLA-ORCH-VOCAB-R750.751: recruit, allocate, twin replay and the instance chart.
 pub mod kernel_family_support;
+// MEDULLA-DECISION-ENGINE-R134.102: delegation admission over an outcome window;
+// the stat-tests partition re-exports this module for its served-log journey.
+pub mod delegation_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod scorer_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split

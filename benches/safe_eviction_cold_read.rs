@@ -40,8 +40,7 @@ fn process_cpu_time() -> Duration {
 
 async fn write_nodes(state: &test_support::SharedState) {
     const BLOCK: usize = 5_000;
-    let mut id = 10;
-    for start in (0..NODE_COUNT).step_by(BLOCK) {
+    for (id, start) in (10..).zip((0..NODE_COUNT).step_by(BLOCK)) {
         let ops: Vec<serde_json::Value> = (start..(start + BLOCK).min(NODE_COUNT))
             .map(|i| {
                 serde_json::json!({
@@ -61,7 +60,6 @@ async fn write_nodes(state: &test_support::SharedState) {
             },
         )
         .await;
-        id += 1;
     }
 }
 

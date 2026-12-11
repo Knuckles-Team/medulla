@@ -1008,7 +1008,10 @@ mod assemble_size_tests;
 #[cfg(test)]
 mod assemble_vocabulary_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op;
+pub use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests;
+pub use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::{
+    decision_log_round_trip, fit_from_the_engine_log, log_op,
+};
 
 #[allow(missing_docs)]
 // docs pending: reached across the crate split
@@ -1019,7 +1022,6 @@ mod a2a_route_tests;
 #[cfg(test)]
 mod classes_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-
 // MEDULLA-DECISION-ENGINE-R135.3: the served run-record commit and program lookup.
 pub mod program_store_tests;
 // MEDULLA-DECISION-ENGINE-R134.14: branch outcome records and the fusion receipt, served.
@@ -1027,9 +1029,10 @@ pub mod program_store_tests;
 mod branch_outcomes_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod promotion_tests;
-// MEDULLA-DECISION-ENGINE-R134.102: delegation admission over an outcome window.
-#[cfg(test)]
-mod delegation_tests;
+// MEDULLA-DECISION-ENGINE-R134.102: delegation admission over an outcome window;
+// one implementation in the execution-answer partition, re-exported for the
+// served-log journey.
+pub use medulla_h_decide_execution_answer_tests::decide::stat_tests::delegation_tests;
 // MEDULLA-DECISION-ENGINE-R134.106: the served answer ranking.
 #[cfg(test)]
 mod answer_ranking_tests;
@@ -1060,7 +1063,6 @@ pub mod rank_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod registry_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-
 // MEDULLA-DECISION-ENGINE-R129.1: rule promotion attach point.
 pub mod rule_promotion_tests;
 
@@ -1073,7 +1075,6 @@ mod claims_tests;
 #[cfg(test)]
 mod changeset_review_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-
 // MEDULLA-DECISION-ENGINE-R159.3: routing-path preference, served.
 pub mod path_preference_tests;
 // MEDULLA-DECISION-ENGINE-R751 to R753: the pure-kernel families, served.

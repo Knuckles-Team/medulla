@@ -14,6 +14,7 @@ use medulla_decision_run_types::decision::statistical::log::AbstentionResolution
 use medulla_decision_run_types::decision::statistical::log::AbstentionResolver;
 #[cfg(test)]
 use medulla_decision_run_types::decision::statistical::log::StoredResolution;
+#[cfg(test)]
 use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 use {
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredNumber,

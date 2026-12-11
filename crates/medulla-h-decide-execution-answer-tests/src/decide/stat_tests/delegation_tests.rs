@@ -185,10 +185,7 @@ fn refused(record: &StatisticalDecisionRecord, code: &str) {
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R134.102
-pub(super) async fn window_matrix_admits_or_refuses(
-    h: &Harness,
-    template: &StatisticalDecisionRecord,
-) {
+pub async fn window_matrix_admits_or_refuses(h: &Harness, template: &StatisticalDecisionRecord) {
     // A complete, closed, single-revision, fresh window above the default 0.8.
     seed_class(h, template, "c-admit", "p1", 30, 30, 2);
     let admitted = verdict(h, "c-admit", 0.0, closed()).await;

@@ -513,7 +513,7 @@ impl Gate {
 /// and records them in call order. An empty text, the width probe, never waits.
 struct GatedEmbedder {
     gate: Arc<Gate>,
-    entered: tokio::sync::mpsc::UnboundedSender<String>,
+    entered: tokio::sync::mpsc::Sender<String>,
     order: Arc<Mutex<Vec<String>>>,
 }
 
@@ -541,7 +541,7 @@ async fn a_restart_reclaims_an_expired_lease_and_finishes_the_generation() {
         "vector recall cosine",
     ];
     let gate = Arc::new(Gate::default());
-    let (entered, mut entered_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (entered, mut entered_rx) = tokio::sync::mpsc::channel(8);
     let order = Arc::new(Mutex::new(Vec::new()));
     let served = bookmark_served(
         "semantic-worker-restart",
@@ -830,7 +830,7 @@ const THREE: [(&str, &str); 3] = [
 async fn three_bookmarks_through_s5(graph: &str) -> (Served, Arc<Mutex<Vec<String>>>) {
     let gate = Arc::new(Gate::default());
     gate.open();
-    let (entered, _entered_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (entered, _entered_rx) = tokio::sync::mpsc::channel(8);
     let order = Arc::new(Mutex::new(Vec::new()));
     let served = bookmark_served(
         graph,
