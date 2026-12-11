@@ -50,9 +50,9 @@ env:
   # Registry and git fetches retry dropped connections (curl [55] SSL_read
   # resets from crates.io failed a feature-build leg) instead of cargo's 3.
   CARGO_NET_RETRY: "10"
-  # A crates.io download that stalls gets two minutes, not cargo's 30 s, and the sparse index
-  # fetches only the crates a lockfile names (two runs in a row failed on 30 s timeouts).
-  CARGO_HTTP_TIMEOUT: "120"
+  # The sparse index fetches only the crates a lockfile names, and the lockfile-keyed registry
+  # cache below restores downloads, so a stalled fetch is retried (CARGO_NET_RETRY) under
+  # cargo's default timeout rather than waited out.
   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
   RUST_BACKTRACE: 1
   PYTHONDONTWRITEBYTECODE: "1"
