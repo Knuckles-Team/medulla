@@ -32,9 +32,7 @@ pub mod entity_resolution_source;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod finance_factors;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod finance_order_proposal;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod finance_receipts;
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -47,8 +45,6 @@ pub mod gateway_graph_routes;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(any(feature = "graphlearn", feature = "ml-pipeline"))]
 pub mod gateway_mining_ml;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod harness_edit;
 #[cfg(test)]
@@ -69,7 +65,6 @@ pub mod observation_state_tests;
 pub mod participant_derive;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod participant_surface;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod process_document;
 #[allow(missing_docs)] // docs pending: reached across the crate split

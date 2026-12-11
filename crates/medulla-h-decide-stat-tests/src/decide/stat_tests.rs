@@ -980,49 +980,6 @@ pub async fn graph_log_record(h: &Harness) -> StatisticalDecisionRecord {
     batch.records.as_slice()[0].clone()
 }
 
-/// Gold items that are noisy copies of the live matrix, gold = the option the
-/// query matches best (row 0 after sorting by id).
-
-/// A caller can mark its inline labels Human and non-synthetic, but the
-/// server has no independent gold-set authority for those bytes. Even with
-/// disjoint fit/eval items, this path cannot publish a threshold claim.
-
-/// What the route fixture publishes and reads back.
-
-/// Publish three tools and the route feature schema, then decide without a
-/// head under the default (deterministic-only) policy: that abstains, records
-/// the matrix exactly, and returns it for fixtures shaped like it.
-
-// spec: MEDULLA-DECISION-ENGINE-R122
-#[tokio::test]
-// spec: MEDULLA-DECISION-ENGINE-R020
-#[tokio::test]
-#[tokio::test]
-
-/// The executor's visibility step runs before the candidate source is even
-/// read: a request naming another tenant is refused `ACCESS_DENIED` whether
-/// its `CandidateSource` is the agent library or an RLS-filtered graph plan --
-/// a foreign tenant never reaches the graph ACL that would otherwise refuse
-/// the plan itself.
-// spec: MEDULLA-DECISION-ENGINE-R057
-#[tokio::test]
-
-/// EH-059: graph candidates are the rows a SELECT-only plan returns over the
-/// caller's RLS-filtered snapshot; a ranking stage is refused and an
-/// unregistered caller is refused by the graph ACL before any row is read.
-#[cfg(feature = "query")]
-#[tokio::test]
-
-/// EH-059/EH-060: a graph-sourced record is logged under `RecordVisibility::
-/// Principal` -- the same per-principal visibility a caller-`Declared` record
-/// gets, never the whole-tenant visibility an `AgentLibrary` record gets.
-/// Committing it from the graph candidates above, the committing principal's
-/// own `DecisionLog.get` sees it; a different reader in the SAME tenant does
-/// not -- proving the row's RLS-routed read is finer than tenant scope.
-#[cfg(feature = "query")]
-// spec: MEDULLA-DECISION-ENGINE-R058
-#[tokio::test]
-#[cfg(feature = "query")]
 // MEDULLA-DECISION-ENGINE-R815: the model media capability on the assembly answer.
 #[cfg(feature = "redb")]
 #[cfg(test)]
@@ -1060,8 +1017,6 @@ mod delegation_tests;
 #[cfg(test)]
 mod answer_ranking_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)]
 // docs pending: reached across the crate split
 
@@ -1081,7 +1036,6 @@ mod attribution_tests;
 #[cfg(feature = "redb")]
 #[cfg(test)]
 mod capacity_tests;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(all(feature = "query", feature = "ann"))]
 pub mod generation_cycle_tests;
@@ -1109,7 +1063,6 @@ pub mod path_preference_tests;
 // MEDULLA-DECISION-ENGINE-R751 to R753: the pure-kernel families, served.
 #[cfg(test)]
 mod autonomy_tests;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod trajectory_join_tests;
 // MEDULLA-DECISION-ENGINE-R172.7, R172.8: the served capability_designation family.

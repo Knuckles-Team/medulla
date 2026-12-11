@@ -32,7 +32,6 @@ pub mod recursion_mode;
 pub mod resolve_entity;
 pub mod revert_or_fix_forward;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod scale_intent;
 pub mod skill_workflow;
 pub mod sub_call_admission;

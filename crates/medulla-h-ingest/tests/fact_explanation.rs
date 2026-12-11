@@ -1,14 +1,11 @@
 //! The served explanation of one fact (MEDULLA-INGEST-WORKER-R921.7).
 #![cfg(all(feature = "blob", feature = "decide"))]
 
-#[path = "ontology_support/mod.rs"]
-mod ontology_support;
-
 use medulla_graph_core::graph::GraphCore;
 use medulla_h_ingest_repository::fact_explanation::explain_fact;
 use medulla_ingestion_types::extracted_fact::FactOutcome;
 use medulla_query_types::fact_explanation::{ExplainFactRequest, FactStatus};
-use ontology_support::{admit, apply, fact, NS};
+use crate::ontology_support::{admit, apply, fact, NS};
 
 fn request(subject: &str, predicate: &str, object: &str) -> ExplainFactRequest {
     ExplainFactRequest {
@@ -51,7 +48,7 @@ fn entailed_fact_proof_leaves_resolve_to_spans() {
         .all(|unit| unit.outcome != FactOutcome::Rejected));
     apply(&core, &admission.methods);
 
-    let sources = ontology_support::sources();
+    let sources = crate::ontology_support::sources();
     let inputs =
         medulla_h_ingest_source::source_ingestion::facts::ontology_inputs(&sources, None).unwrap();
     let visible = |_: &str| true;

@@ -1001,8 +1001,6 @@ pub use log_tests::retention_compacts_and_verifies;
 #[cfg(test)]
 pub use log_tests::retention_retires;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod consumer_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod harness_contrast_tests;
@@ -1032,15 +1030,11 @@ mod belief_revision_tests;
 #[cfg(test)]
 mod belief_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 
 // MEDULLA-ORCH-VOCAB-R750.751: recruit, allocate, twin replay and the instance chart.
 pub mod kernel_family_support;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod scorer_tests;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod task_plan_tests;
 // MEDULLA-DECISION-ENGINE-R142.101: the served local-skill certification.

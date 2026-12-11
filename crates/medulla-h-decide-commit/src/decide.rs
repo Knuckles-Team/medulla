@@ -1,17 +1,7 @@
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod claims;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod commit;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod knowledge_curation;
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -21,16 +11,13 @@ pub mod knowledge_curation;
 #[cfg(feature = "decide")]
 pub mod limit_stage;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod loops;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod participant_card;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod participant_derivation;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod seam;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "decide")]
 pub mod stat_concentration;
@@ -48,8 +35,6 @@ pub mod stat_feedback;
 pub mod stat_freshness;
 #[cfg(feature = "decide")]
 pub mod stat_package_run;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(all(test, feature = "decide"))]
 pub mod stat_tests;

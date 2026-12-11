@@ -47,7 +47,6 @@ pub mod argument_map;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod assistant_profile;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod process_compile;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod retrieval_feedback;
@@ -55,9 +54,6 @@ pub mod run_failure_defect;
 // MEDULLA-ORCH-VOCAB-R009.101.1: the harness session index write.
 #[cfg(all(test, feature = "query"))]
 pub mod discover_generation_tests;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod discover_plan;
 #[cfg(feature = "query")]
@@ -73,16 +69,11 @@ pub mod finance_alerts;
 #[cfg(feature = "finance")]
 pub mod finance_order_limit_check;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "finance")]
 pub mod finance_performance;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod gateway_graph;
 pub mod harness_session;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 // MEDULLA-SRC-AUTH-R801: the reviewed policy source binding.
 pub mod ops_context;

@@ -1,10 +1,8 @@
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "decide")]
 pub mod family;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod knowledge_flag;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "decide")]
 mod stat_gold_guarantee;
@@ -14,10 +12,8 @@ mod stat_grounded_eval;
 #[cfg(feature = "decide")]
 pub mod stat_jobs;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "decide")]
 pub mod stat_memory_change;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_skill_eval;
 // MEDULLA-DECISION-ENGINE-R142.101: the served local-skill certification.
@@ -28,7 +24,6 @@ mod stat_ranking_eval;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "decide")]
 pub mod stat_replay;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "decide")]
 pub mod stat_task_plan_hi;

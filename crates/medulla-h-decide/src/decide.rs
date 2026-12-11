@@ -5,8 +5,6 @@ pub mod belief_revise;
 #[cfg(feature = "redb")]
 pub mod capability_feed;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod coverage;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod execution_answer;
@@ -24,14 +22,9 @@ pub mod guardrail;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod jobs;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod log;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod participant_ask;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod skill_telemetry;
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -65,7 +58,6 @@ pub mod statistical;
 #[cfg(feature = "decide")]
 mod stat_capacity;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "decide")]
 pub mod stat_run_credit;
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -78,7 +70,6 @@ pub mod stat_session_note;
 ))]
 #[allow(missing_docs)]
 pub mod stat_test_support;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "decide")]
 pub mod triage;

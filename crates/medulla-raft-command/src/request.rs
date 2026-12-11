@@ -130,6 +130,15 @@ impl RaftRequest {
     }
 }
 
+/// openraft 0.10's `AppData` bound now requires `Display` (the log entry is
+/// `Display`). A terse graph-only form is sufficient for the trace/log lines
+/// openraft emits and avoids rendering command payloads.
+impl std::fmt::Display for RaftRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "RaftRequest(graph={})", self.graph_name)
+    }
+}
+
 #[cfg(test)]
 mod raft_authority_contract_tests {
     use super::*;
@@ -285,14 +294,5 @@ mod raft_authority_contract_tests {
                 "{mismatched_name}"
             );
         }
-    }
-}
-
-/// openraft 0.10's `AppData` bound now requires `Display` (the log entry is
-/// `Display`). A terse graph-only form is sufficient for the trace/log lines
-/// openraft emits and avoids rendering command payloads.
-impl std::fmt::Display for RaftRequest {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "RaftRequest(graph={})", self.graph_name)
     }
 }
