@@ -50,9 +50,9 @@ env:
   # Registry and git fetches retry dropped connections (curl [55] SSL_read
   # resets from crates.io failed a feature-build leg) instead of cargo's 3.
   CARGO_NET_RETRY: "10"
-  # A crates.io download that stalls gets two minutes, not cargo's 30 s, and the sparse index
-  # fetches only the crates a lockfile names (two runs in a row failed on 30 s timeouts).
-  CARGO_HTTP_TIMEOUT: "120"
+  # The sparse index fetches only the crates a lockfile names, and the registry cache below is
+  # warmed and saved by the first job of a lockfile, so a stalled fetch is retried
+  # (CARGO_NET_RETRY) under cargo's default 30 s timeout rather than waited out.
   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
   RUST_BACKTRACE: 1
   PYTHONDONTWRITEBYTECODE: "1"
@@ -250,19 +250,13 @@ jobs:
           persist-credentials: false
           # The workspace PR selector must resolve the published base.
           fetch-depth: ${{ github.job != 'gates-crates' && 1 || 0 }}
-      # Every job that resolves crates restores the cargo registry and git caches first, keyed on
-      # the lockfile, so a download timeout on the runner network cannot fail the job.
+      # Every job that resolves crates warms the cargo registry and git caches first, keyed on
+      # the lockfile: a miss fetches every locked crate and saves the cache at once, so the cache
+      # exists after the first job even when that job later fails (a post-job save runs only on
+      # success, which left a red main with no registry cache and every job downloading).
       - &ci-cargo-registry
-        name: Restore the cargo registry and git caches
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-          key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            cargo-registry-${{ runner.os }}-
+        name: Warm the cargo registry and git caches
+        uses: ./.github/actions/cargo-registry-cache
 
       # actions/setup-python downloads a prebuilt CPython that requires AVX2;
       # on the homelab self-hosted runners (no AVX2) it fails fast with
