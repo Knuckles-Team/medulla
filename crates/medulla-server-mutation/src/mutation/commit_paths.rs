@@ -95,6 +95,8 @@ where
     .await
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn commit_prepublish_durable_batch(
     ctx: &MutationCtx<'_>,
     method: &Method,
@@ -212,6 +214,8 @@ where
 /// the authoritative base image, apply the mutation against an isolated staged
 /// core, enforce the native-write integrity policy, and diff staged-vs-base into a
 /// row delta + its serialized/size-checked state blob.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn commit_mutation_body_stage_and_diff<F>(
     ctx: &MutationCtx<'_>,
     persistence: &Arc<dyn PersistenceBackend>,
@@ -271,6 +275,8 @@ where
 /// projection's snapshot at its authoritative version. Shared by
 /// [`commit_mutation_body_stage_and_diff`] and
 /// [`super::conditional::commit_conditional_stage_and_diff`].
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn resolve_authoritative_base_snapshot(
     ctx: &MutationCtx<'_>,
     persistence: &Arc<dyn PersistenceBackend>,

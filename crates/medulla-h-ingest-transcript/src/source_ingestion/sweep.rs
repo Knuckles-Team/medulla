@@ -265,7 +265,9 @@ fn page_digests(bytes: &serde_bytes::ByteBuf) -> Result<Vec<[u8; 32]>, String> {
         return Err("SOURCE_ENUMERATION_STAGE_INVALID: staged page is not whole digests".into());
     }
     Ok(bytes
-        .chunks_exact(32)
+        .as_chunks::<32>()
+        .0
+        .iter()
         .map(|chunk| {
             let mut digest = [0u8; 32];
             digest.copy_from_slice(chunk);

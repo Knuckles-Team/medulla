@@ -459,9 +459,9 @@ impl GradAccum {
     fn flatten(&self, scale: f64) -> Vec<f64> {
         let mut out = Vec::new();
         for l in 0..self.coeffs.len() {
-            for j in 0..self.coeffs[l].len() {
-                for i in 0..self.coeffs[l][j].len() {
-                    for &g in &self.coeffs[l][j][i] {
+            for row in self.coeffs[l].iter() {
+                for edge in row.iter() {
+                    for &g in edge {
                         out.push(g * scale);
                     }
                 }
@@ -476,10 +476,10 @@ impl GradAccum {
 
 fn zero_layer_coeffs(layer: &KanLayer) -> Vec<Vec<Vec<f64>>> {
     let mut coeffs = Vec::with_capacity(layer.out_dim);
-    for j in 0..layer.out_dim {
+    for fns_row in layer.fns.iter() {
         let mut outputs = Vec::with_capacity(layer.in_dim);
-        for i in 0..layer.in_dim {
-            outputs.push(vec![0.0; layer.fns[j][i].coeffs.len()]);
+        for fns_cell in fns_row.iter() {
+            outputs.push(vec![0.0; fns_cell.coeffs.len()]);
         }
         coeffs.push(outputs);
     }
@@ -539,9 +539,9 @@ fn init_layers(layers: &mut [KanLayer], seed: u64) {
 fn flatten_params(layers: &[KanLayer]) -> Vec<f64> {
     let mut out = Vec::new();
     for layer in layers {
-        for j in 0..layer.out_dim {
-            for i in 0..layer.in_dim {
-                out.extend_from_slice(&layer.fns[j][i].coeffs);
+        for fns_row in layer.fns.iter() {
+            for fns_cell in fns_row.iter() {
+                out.extend_from_slice(&fns_cell.coeffs);
             }
         }
         out.extend_from_slice(&layer.bias);
@@ -819,8 +819,8 @@ mod tests {
         assert_eq!(model.feature_names.len(), N_FEATURES);
         // At least one structural-overlap feature must carry a learned, non-zero curve.
         let mut max_norm = 0.0f64;
-        for i in 0..N_FEATURES {
-            let norm: f64 = model.layers[0].fns[0][i].coeffs.iter().map(|c| c * c).sum();
+        for fns_cell in &model.layers[0].fns[0] {
+            let norm: f64 = fns_cell.coeffs.iter().map(|c| c * c).sum();
             max_norm = max_norm.max(norm);
         }
         assert!(max_norm > 1e-4, "no feature learned a non-trivial curve");
