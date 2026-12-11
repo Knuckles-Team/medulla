@@ -9,8 +9,6 @@
 pub mod graph_ops;
 
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-/// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[cfg(feature = "ml-pipeline")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod pipeline;

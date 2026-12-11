@@ -18,8 +18,6 @@ pub mod action;
 pub mod delegation;
 
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-/// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[cfg(feature = "jobs")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod jobs;

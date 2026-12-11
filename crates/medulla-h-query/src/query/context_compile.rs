@@ -337,15 +337,22 @@ struct Compiled {
     cacheable: bool,
 }
 
+/// The caller-scoped inputs of one compile: who asks, under which policy
+/// digest, with which access and federation settings and champion curve.
+/// Bundled so `run_compile` stays at three arguments.
+struct CompileCall<'a> {
+    tenant: &'a str,
+    principal: &'a str,
+    policy_digest: &'a str,
+    access_servers: BTreeMap<String, String>,
+    federation_allow: Vec<String>,
+    curve: Option<&'a RerankCurve>,
+}
+
 fn run_compile(
     core: &GraphCore,
     request: &ContextBundleRequest,
-    tenant: &str,
-    principal: &str,
-    policy_digest: &str,
-    access_servers: BTreeMap<String, String>,
-    federation_allow: Vec<String>,
-    curve: Option<&RerankCurve>,
+    call: CompileCall<'_>,
 ) -> Result<Compiled, Refusal> {
     let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let bytes_per_token = knobs.context_facts_bytes_per_token;
@@ -390,8 +397,8 @@ fn run_compile(
         .unwrap_or(0);
     let filtered = filter_hits(
         hits,
-        principal,
-        &mut ForeignAccessCheckPort::new(access_servers, federation_allow),
+        call.principal,
+        &mut ForeignAccessCheckPort::new(call.access_servers, call.federation_allow),
         &mut cache,
         now_ms,
     );
@@ -450,7 +457,7 @@ fn run_compile(
     let rerank = (!request.query_text.trim().is_empty()).then(|| RerankInputs {
         query: request.query_text.clone(),
         rerank_k: usize::try_from(knobs.retrieval_rerank_k).unwrap_or(usize::MAX),
-        curve: curve.cloned(),
+        curve: call.curve.cloned(),
         docs: nodes
             .iter()
             .filter_map(|(id, node)| {
@@ -468,9 +475,9 @@ fn run_compile(
             .collect(),
     });
     let inputs = CompileInputs {
-        tenant: tenant.to_string(),
+        tenant: call.tenant.to_string(),
         graph_revision: revision,
-        policy_digest: policy_digest.to_string(),
+        policy_digest: call.policy_digest.to_string(),
         rankings,
         pre_excluded,
         unchecked_dropped,
@@ -721,12 +728,14 @@ pub(crate) async fn handle_context_compile(
         run_compile(
             &core,
             &worker_request,
-            &worker_tenant,
-            &principal,
-            &policy,
-            access_servers,
-            federation_allow,
-            curve.as_ref(),
+            CompileCall {
+                tenant: &worker_tenant,
+                principal: &principal,
+                policy_digest: &policy,
+                access_servers,
+                federation_allow,
+                curve: curve.as_ref(),
+            },
         )
     })
     .await;
