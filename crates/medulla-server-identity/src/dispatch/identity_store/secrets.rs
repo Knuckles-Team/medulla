@@ -1,6 +1,7 @@
 //! The identity store's cryptography, all at the request boundary:
 //! argon2id for passwords, domain-separated SHA-256 for high-entropy tokens,
-//! sealing of TOTP secrets, and RFC 6238 TOTP verification.
+//! sealing of TOTP secrets, and RFC 6238 TOTP verification under its hash
+//! variants (SHA-1 default, SHA-256 and SHA-512).
 //!
 //! Nothing here keeps a secret: every function takes the plaintext by
 //! reference and returns a hash, a verdict or a sealed blob.
@@ -10,7 +11,7 @@ use std::sync::OnceLock;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::{Algorithm, Argon2, Params, Version};
 use hmac::{Hmac, Mac};
-use sha2::{Digest, Sha256};
+use sha2::{Digest, Sha256, Sha512};
 
 /// argon2id parameters (§3.3): 64 MiB, 3 passes, 1 lane. Tests use a small
 /// cost so the suite stays fast; the verdicts are identical.
@@ -195,44 +196,111 @@ fn uri_component(text: &str) -> String {
         .collect()
 }
 
-/// The `otpauth://totp` provisioning URI of `secret_base32` for `account` under `issuer`.
-pub fn provisioning_uri(secret_base32: &str, issuer: &str, account: &str) -> String {
+/// The `otpauth://totp` provisioning URI of `secret_base32` for `account` under `issuer`,
+/// carrying the `algorithm=` label of `variant` (MEDULLA-IDENTITY-R707.1).
+pub fn provisioning_uri(
+    secret_base32: &str,
+    issuer: &str,
+    account: &str,
+    variant: TotpVariant,
+) -> String {
     let (issuer, account) = (uri_component(issuer), uri_component(account));
     format!(
         "otpauth://totp/{issuer}:{account}?secret={secret_base32}&issuer={issuer}\
-         &algorithm=SHA1&digits=6&period={STEP_SECS}"
+         &algorithm={algorithm}&digits=6&period={STEP_SECS}",
+        algorithm = variant.algorithm_label()
     )
+}
+
+/// The RFC 6238 hash a TOTP secret is verified with
+/// (MEDULLA-IDENTITY-R707.1). `Sha1` is the RFC 6238 default; SHA-256 and
+/// SHA-512 exist for seed interoperability with authenticator apps that
+/// provision a SHA-2 hash. The stored record names the variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TotpVariant {
+    Sha1,
+    Sha256,
+    Sha512,
+}
+
+impl TotpVariant {
+    /// The `algorithm=` label of `variant` in an `otpauth://` URI.
+    pub fn algorithm_label(self) -> &'static str {
+        match self {
+            TotpVariant::Sha1 => "SHA1",
+            TotpVariant::Sha256 => "SHA256",
+            TotpVariant::Sha512 => "SHA512",
+        }
+    }
+
+    /// The variant a stored record name resolves to. A name outside the known
+    /// set is `None`: verification matches no code with it, so an unknown
+    /// record answers like a wrong code and is no oracle.
+    pub fn from_stored(name: &str) -> Option<Self> {
+        match name {
+            "sha1" => Some(TotpVariant::Sha1),
+            "sha256" => Some(TotpVariant::Sha256),
+            "sha512" => Some(TotpVariant::Sha512),
+            _ => None,
+        }
+    }
+
+    /// The variant of a stored record name: the absent name (a record written
+    /// before MEDULLA-IDENTITY-R707.1, or an enrolment that named none) is
+    /// the RFC 6238 default SHA-1; an unknown name is `None`.
+    pub fn from_stored_name(name: Option<&str>) -> Option<Self> {
+        match name {
+            None => Some(TotpVariant::Sha1),
+            Some(name) => TotpVariant::from_stored(name),
+        }
+    }
 }
 
 /// RFC 6238 step length.
 const STEP_SECS: u64 = 30;
 
-/// The 6-digit RFC 4226 code of `secret` at `step`.
-fn hotp(secret: &[u8], step: u64) -> Option<u32> {
-    let mut mac = Hmac::<sha1::Sha1>::new_from_slice(secret).ok()?;
-    mac.update(&step.to_be_bytes());
-    let digest = mac.finalize().into_bytes();
+/// The 6-digit RFC 4226 code of `secret` at `step` under `variant`. The
+/// comparison stays the integer compare of the truncated value; no
+/// early-exit byte compare of the candidate exists (MEDULLA-IDENTITY-R707.1).
+fn hotp(secret: &[u8], step: u64, variant: TotpVariant) -> Option<u32> {
+    let digest = match variant {
+        TotpVariant::Sha1 => {
+            let mut mac = Hmac::<sha1::Sha1>::new_from_slice(secret).ok()?;
+            mac.update(&step.to_be_bytes());
+            mac.finalize().into_bytes().to_vec()
+        }
+        TotpVariant::Sha256 => {
+            let mut mac = Hmac::<Sha256>::new_from_slice(secret).ok()?;
+            mac.update(&step.to_be_bytes());
+            mac.finalize().into_bytes().to_vec()
+        }
+        TotpVariant::Sha512 => {
+            let mut mac = Hmac::<Sha512>::new_from_slice(secret).ok()?;
+            mac.update(&step.to_be_bytes());
+            mac.finalize().into_bytes().to_vec()
+        }
+    };
     let offset = usize::from(digest[digest.len() - 1] & 0x0f);
     let window: [u8; 4] = digest.get(offset..offset + 4)?.try_into().ok()?;
     Some((u32::from_be_bytes(window) & 0x7fff_ffff) % 1_000_000)
 }
 
-/// The step (±1 around `now_secs`) whose code is `code`, if any.
-pub fn totp_step(secret: &[u8], code: &str, now_secs: u64) -> Option<u64> {
+/// The step (±1 around `now_secs`) whose code is `code` under `variant`, if any.
+pub fn totp_step(secret: &[u8], code: &str, now_secs: u64, variant: TotpVariant) -> Option<u64> {
     let valid = code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit());
     let wanted: u32 = code.parse().ok().filter(|_| valid)?;
     let now_step = now_secs / STEP_SECS;
     [now_step.saturating_sub(1), now_step, now_step + 1]
         .into_iter()
-        .find(|step| hotp(secret, *step) == Some(wanted))
+        .find(|step| hotp(secret, *step, variant) == Some(wanted))
 }
 
 /// Generate a code for boundary regression fixtures using the RFC-tested primitive.
 #[cfg(any(test, feature = "test-support"))]
-pub fn totp_code_for_test(secret: &[u8], now_secs: u64) -> String {
+pub fn totp_code_for_test(secret: &[u8], now_secs: u64, variant: TotpVariant) -> String {
     format!(
         "{:06}",
-        hotp(secret, now_secs / STEP_SECS).expect("valid test HMAC key")
+        hotp(secret, now_secs / STEP_SECS, variant).expect("valid test HMAC key")
     )
 }
 

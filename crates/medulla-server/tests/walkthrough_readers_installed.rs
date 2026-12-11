@@ -23,6 +23,22 @@ fn props(value: serde_json::Value) -> Vec<u8> {
     rmp_serde::to_vec_named(&value).expect("encode node properties")
 }
 
+/// The readers fail closed on a busy state lock -- their documented contract is
+/// that the caller retries (MEDULLA-ORCH-VOCAB-R013.7.5). Boot installs the
+/// planner-champion restore task, which holds the state write lock once across
+/// its one-shot write phase; that is the only writer in this test process and it
+/// finishes in bounded time, so a bounded retry converges: a confirming read
+/// succeeds as soon as the boot task is done, and no writer exists after it.
+fn retry_read<T>(mut read: impl FnMut() -> Option<T>) -> Option<T> {
+    for _ in 0..100 {
+        if let Some(value) = read() {
+            return Some(value);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    read()
+}
+
 // proves R013.7.5: Production walkthrough readers installed at boot
 // spec: MEDULLA-ORCH-VOCAB-R013.7.5
 #[tokio::test]
@@ -98,18 +114,27 @@ async fn installed_readers_confirm_a_current_revision_and_refuse_another_tenant(
     let index = medulla_server::walkthrough_readers::GraphIndexReader::new(Arc::clone(&shared));
     let blobs = medulla_server::walkthrough_readers::ServerBlobReader::new(Arc::clone(&shared));
     let (index, blobs) = tokio::task::spawn_blocking(move || {
+        // The confirming reads retry through the boot task's one-shot write-lock
+        // phase -- the readers fail closed on a busy lock and the caller retries;
+        // the tenant-refusing reads below run after them, once a read has
+        // confirmed the lock is free.
         assert_eq!(
-            index.current_revision(TENANT_A, REPOSITORY).as_deref(),
+            retry_read(|| index.current_revision(TENANT_A, REPOSITORY)).as_deref(),
             Some(REVISION)
         );
         let good = Digest256::sha256(SOURCE_TEXT);
-        assert!(index.snapshot_contains(TENANT_A, REPOSITORY, REVISION, ENTITY, REVISION, &good));
+        assert!(retry_read(|| {
+            index
+                .snapshot_contains(TENANT_A, REPOSITORY, REVISION, ENTITY, REVISION, &good)
+                .then_some(())
+        })
+        .is_some());
         let wrong = Digest256::sha256(b"other text");
         assert!(!index.snapshot_contains(TENANT_A, REPOSITORY, REVISION, ENTITY, REVISION, &wrong));
         assert_eq!(index.current_revision(TENANT_B, REPOSITORY), None);
         assert!(!index.snapshot_contains(TENANT_B, REPOSITORY, REVISION, ENTITY, REVISION, &good));
         assert_eq!(
-            blobs.read(TENANT_A, &artifact_ref).as_deref(),
+            retry_read(|| blobs.read(TENANT_A, &artifact_ref)).as_deref(),
             Some(&b"walkthrough artifact"[..])
         );
         assert_eq!(blobs.read(TENANT_B, &artifact_ref), None);
