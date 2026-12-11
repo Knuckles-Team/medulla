@@ -29,6 +29,8 @@ env:
   MEDULLA_WHEEL_MATURIN_ARGS: ""
   MEDULLA_WHEEL_JOBS_ARG: --jobs 2
   MEDULLA_WHEEL_MANYLINUX: "2_28"
+  # MEDULLA-CONTRACT-R053.14.1: mount the warmed registry into the container builds.
+  MEDULLA_WHEEL_REGISTRY_MOUNT: "1"
 
 jobs:
   wheel-fixed-point:
@@ -57,6 +59,12 @@ jobs:
 
       - id: rust-toolchain
         uses: ./.github/actions/pinned-rust-toolchain
+
+      # MEDULLA-CONTRACT-R053.14.1: the container passes read the locked crates from
+      # this warmed cache through the registry mount, so a crates.io stall cannot fail
+      # a build the cache already answered.
+      - name: Warm the cargo registry cache
+        uses: ./.github/actions/cargo-registry-cache
 
       - name: Bind build time to the source revision
         shell: bash

@@ -85,6 +85,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T074 [US3] MEDULLA-CONTRACT-R053.12 One version and a build-only dispatch
 - [ ] T075 [US3] MEDULLA-CONTRACT-R053.13 Retain the validated wheel for installed acceptance
 - [ ] T111 [US3] MEDULLA-CONTRACT-R053.14 Building one tag twice gives byte-identical artifacts: the release fixed point
+- [ ] T232 [US3] MEDULLA-CONTRACT-R053.14.1 The nightly wheel leg's container passes read the locked crates from the runner's warmed registry cache
 - [ ] T076 [US1] MEDULLA-CONTRACT-R054 The engine serves its method descriptors and scope registry
 - [x] T077 [US4] MEDULLA-CONTRACT-R055 Decision reachability gate
 - [ ] T078 [US5] MEDULLA-CONTRACT-R056.1 Step 0: the server contract wave is removed before any move
@@ -203,6 +204,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T188 MEDULLA-CONTRACT-R074.7 The laptop path, the linker rule and the same-process rule are written once.
 - [ ] T189 MEDULLA-CONTRACT-R074.8 The prune script removes superseded artifacts.
 - [ ] T190 MEDULLA-CONTRACT-R074.9 Hot-path proof: the measured before and after, with every test still listed.
+- [ ] T231 MEDULLA-CONTRACT-R074.10 The CI release job count uses a measured per-job memory figure.
 - [ ] T191 MEDULLA-CONTRACT-R056.14 Remove the stale sccache expectation from `profiles_match_the_standard` and its tests in build_profiles.rs, and report a finding when ci.yml, .cargo/config.toml or a build script names sccache or a linker override (hard cutover).
 - [ ] T192 MEDULLA-CONTRACT-R075 Validation runs each check once per distinct input and meets stage time budgets (rollup).
 - [ ] T193 MEDULLA-CONTRACT-R075.1 Every check declares its inputs in the check-inputs file.
