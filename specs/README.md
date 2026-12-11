@@ -151,3 +151,5 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 - [`MEDULLA-OBSERVE`](engine-observability/spec.md) — engine observability: task registry, runtime introspection, explicit runtime state machines, progress proofs, readiness, trace correlation and profiling.
 - [`MEDULLA-LEAN-JUSTIFICATION`](lean-justification-engine/spec.md) — Lean-backed machine-checked justification for claims.
 - [`MEDULLA-ANN-INDEX-QUALITY`](ann-index-quality/spec.md) — vector index hot-path pooled scratch and corruption-triggered derived-index rebuild.
+
+- [MEDULLA-VIDEO — Repo onboarding video](repo-onboarding-video/spec.md)
