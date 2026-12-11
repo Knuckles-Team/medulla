@@ -4,7 +4,9 @@
 //! only, and every refusal is typed and writes nothing.
 
 use super::*;
+#[cfg(test)]
 use medulla_decision_memory::memory::capability_index::Change;
+#[cfg(test)]
 use medulla_decision_types::decision::record::ResolutionKind;
 use medulla_types_contract::contract::{OpaqueId, TenantId};
 use std::collections::BTreeSet;
@@ -13,18 +15,23 @@ use {
     medulla_decision_policy_types::decision::capability_designation::CapabilityDesignationQuestion,
     medulla_decision_policy_types::decision::capability_designation::CapabilityOutcomeApplied,
     medulla_decision_policy_types::decision::capability_designation::CapabilityRecord,
-    medulla_decision_policy_types::decision::capability_designation::CapabilityReward,
     medulla_decision_policy_types::decision::capability_designation::DesignationAsk,
-    medulla_decision_policy_types::decision::capability_designation::DesignationKnobs,
     medulla_decision_policy_types::decision::capability_designation::DesignationWeights,
     medulla_decision_policy_types::decision::capability_designation::EntityKind,
     medulla_decision_policy_types::decision::capability_designation::QueryVector,
     medulla_decision_policy_types::decision::capability_designation::SchemaProjection,
     medulla_decision_policy_types::decision::capability_designation::DESIGNATION_PARAM,
-    medulla_decision_policy_types::decision::capability_designation::KNOBS as DESIGNATION_KNOBS,
-    medulla_decision_policy_types::decision::capability_designation::NEUTRAL_REWARD_Q32,
     medulla_decision_policy_types::decision::capability_designation::Q32_ONE,
 };
+
+#[cfg(test)]
+use {
+    medulla_decision_policy_types::decision::capability_designation::CapabilityReward,
+    medulla_decision_policy_types::decision::capability_designation::DesignationKnobs,
+    medulla_decision_policy_types::decision::capability_designation::KNOBS as DESIGNATION_KNOBS,
+    medulla_decision_policy_types::decision::capability_designation::NEUTRAL_REWARD_Q32,
+};
+#[cfg(test)]
 use {
     medulla_decision_statistical_types::decision::knobs::KnobName,
     medulla_decision_statistical_types::decision::knobs::KnobValue,
@@ -951,10 +958,12 @@ async fn pack_target_refusals() {
 
 // --- the active adapter re-aims the task embedding before rank ------------
 
+#[cfg(test)]
 use medulla_decision_run_types::decision::statistical::retrieval::{PointerMovement, PointerRef};
 use medulla_decision_run_types::decision::statistical::retrieval_adapter::{
     AdapterDirection, QueryAdapterBody,
 };
+#[cfg(test)]
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::{
     activate, embedded_graph, fit_request, judged_runs, pointer_state, GRAPH,
 };

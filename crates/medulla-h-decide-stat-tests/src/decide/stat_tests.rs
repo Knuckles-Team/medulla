@@ -22,7 +22,9 @@ pub use medulla_decision_program_types::decision::statistical::features::{
     FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
 };
 pub use medulla_decision_run_types::decision::jobs::{
-    DecisionEvalOp, DecisionEvalRequest, DecisionFitRequest, DecisionJobRecord,
+    DatasetSource, DecisionEvalOp, DecisionEvalRequest, DecisionFitOp, DecisionFitRequest,
+    DecisionJobOutcome, DecisionJobOutput, DecisionJobRecord, EvalCandidate, LabelRegime,
+    OpeEstimatorKind, OptimiserSpec, RecordWindow,
 };
 pub use medulla_decision_run_types::{
     decision::statistical::log::DecisionLogCommitted, decision::statistical::log::DecisionLogEntry,
@@ -36,6 +38,7 @@ pub use medulla_decision_statistical_types::decision::numeric::{
     QuantScaleTag, QuantisedValue, UnitRationalWire,
 };
 pub use medulla_decision_statistical_types::decision::policy::{ColdStart, ExplorationBudget};
+pub use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
 pub use medulla_decision_types::decision::statistical::head::HeadKind;
 pub use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
 pub use medulla_decision_types::decision::statistical::{
@@ -1001,20 +1004,14 @@ pub async fn graph_log_record(h: &Harness) -> StatisticalDecisionRecord {
 #[cfg(feature = "redb")]
 #[cfg(test)]
 mod assemble_size_tests;
-#[allow(missing_docs)]
-// docs pending: reached across the crate split
-// MEDULLA-ORCH-VOCAB-R007: the orchestration vocabulary consumed by assembly.
-#[cfg(feature = "redb")]
-#[cfg(test)]
-mod assemble_vocabulary_tests;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests;
+#[cfg(feature = "blob")]
+pub use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::retention_compacts_and_verifies;
+#[cfg(feature = "blob")]
+pub use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::retention_retires;
 pub use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::{
     decision_log_round_trip, fit_from_the_engine_log, log_op,
 };
-
-#[allow(missing_docs)]
-// docs pending: reached across the crate split
 
 // MEDULLA-DECISION-ENGINE-R044.2.2: the served A2A routing family.
 #[cfg(test)]
@@ -1036,9 +1033,6 @@ pub use medulla_h_decide_execution_answer_tests::decide::stat_tests::delegation_
 // MEDULLA-DECISION-ENGINE-R134.106: the served answer ranking.
 #[cfg(test)]
 mod answer_ranking_tests;
-#[allow(missing_docs)]
-// docs pending: reached across the crate split
-
 // MEDULLA-DECISION-ENGINE-R822: the rerank calibration head.
 #[cfg(feature = "query")]
 #[cfg(test)]
@@ -1047,9 +1041,6 @@ mod calibration_tests;
 // EH-523: the served per-component slate split.
 #[cfg(test)]
 mod attribution_tests;
-#[allow(missing_docs)]
-// docs pending: reached across the crate split
-
 // MEDULLA-DECISION-ENGINE-R819, MEDULLA-DECISION-ENGINE-R820 and
 // MEDULLA-DECISION-ENGINE-R826: the serving, process and ingest families.
 #[cfg(feature = "redb")]

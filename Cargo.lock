@@ -6932,6 +6932,7 @@ dependencies = [
  "medulla-h-decide-base",
  "medulla-h-decide-commit",
  "medulla-h-decide-execution-answer-tests",
+ "medulla-h-decide-families",
  "medulla-h-decide-learning",
  "medulla-h-decide-runlog",
  "medulla-identity-core-types",

@@ -1023,15 +1023,18 @@ pub mod resolve_entity_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "query")]
 pub mod learning_tests;
+
+// MEDULLA-ORCH-VOCAB-R007: the orchestration vocabulary consumed by assembly;
+// the placement journey below drives its state_edges helper.
+#[cfg(feature = "redb")]
+#[cfg(test)]
+mod assemble_vocabulary_tests;
 #[cfg(all(feature = "decide", feature = "redb"))]
 #[cfg(test)]
 mod placement_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "query")]
 pub mod retrieval_tests;
-
-#[allow(missing_docs)]
-// docs pending: reached across the crate split
 
 // MEDULLA-DECISION-ENGINE-R700: belief revision, retraction proposals and
 // tracked contradictions.

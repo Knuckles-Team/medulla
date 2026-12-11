@@ -524,7 +524,9 @@ impl TextEmbedder for GatedEmbedder {
                 .lock()
                 .expect("the order lock")
                 .push(text.to_string());
-            let _ = self.entered.send(text.to_string());
+            // try_send, not send: `embed` is synchronous and the bounded send is
+            // async; the tap discards the outcome either way.
+            let _ = self.entered.try_send(text.to_string());
             self.gate.pass();
         }
         WordEmbedder.embed(text)

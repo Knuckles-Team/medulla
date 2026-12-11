@@ -123,6 +123,7 @@ test-support = ["dep:medulla-uql", "medulla-server-mutation/test-support", "dep:
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 medulla-h-decide-execution-answer-tests = { path = ".", features = ["test-support"] }
 medulla-h-decide = { path = "../medulla-h-decide", features = ["decide", "security", "nl-query", "test-support"] }
+medulla-h-decide-families = { path = "../medulla-h-decide-families" }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types", features = ["test-support"] }
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["test-support"] }
