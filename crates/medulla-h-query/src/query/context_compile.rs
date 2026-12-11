@@ -337,6 +337,11 @@ struct Compiled {
     cacheable: bool,
 }
 
+// The compile-pipeline entry carries the full request context — graph, request, tenant +
+// principal, policy digest, access-server and federation allowlists, rerank curve; splitting
+// the parameter bundle would ripple every call site — precedent: run_unified_overlaid's
+// too_many_arguments allow in medulla-h-query-read.
+#[allow(clippy::too_many_arguments)]
 fn run_compile(
     core: &GraphCore,
     request: &ContextBundleRequest,

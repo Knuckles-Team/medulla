@@ -434,10 +434,7 @@ impl DecisionFamily for RouteFamily {
         if request.is_none() {
             return Ok(executed);
         }
-        let preferred = match request.map(preferred_option).transpose() {
-            Ok(preferred) => preferred.flatten(),
-            Err(detail) => return Err(detail),
-        };
+        let preferred = request.map(preferred_option).transpose()?.flatten();
         apply_cost_tie(
             executed,
             &costs_of_views(views),

@@ -126,6 +126,8 @@ async fn handle_cluster_hierarchy_clusters(
 /// error `Response` the two `ClusterHierarchy*` read handlers previously built
 /// inline (both carried a byte-identical copy of this block before the
 /// extraction). `Err(Response)` is the caller's early return.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn load_cached_cluster_hierarchy(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
