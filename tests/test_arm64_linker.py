@@ -17,7 +17,14 @@ TRACKED_CHANNEL = tomllib.loads((ROOT / "rust-toolchain.toml").read_text())[
 ]["channel"]
 
 
-def fixture_tools(tmp_path: Path, *, version: str = "LLD 22.1.2") -> Path:
+def fixture_tools(
+    tmp_path: Path,
+    *,
+    # MEDULLA-CONTRACT-R078.1: mirrors the reviewed LLD literal in the
+    # preflight script; the probe workflow re-reviews it against the
+    # bundled toolchain on every run.
+    version: str = "LLD 23.1.5",
+) -> Path:
     tools = tmp_path / "bin"
     tools.mkdir()
     shim = tmp_path / "lib/rustlib/aarch64-unknown-linux-gnu/bin/gcc-ld"

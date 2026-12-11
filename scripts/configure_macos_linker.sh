@@ -11,7 +11,7 @@ medulla_configure_macos_linker() {
     [ -n "${CARGO_ENCODED_RUSTFLAGS:-}" ] || return 1
     linker="$(rustc --print sysroot)/lib/rustlib/$1/bin/gcc-ld/ld64.lld"
     version="$("$linker" --version)" || return
-    case "$version" in 'LLD 22.1.2'*) ;; *) echo "Unexpected Mach-O linker: $version" >&2; return 1 ;; esac
+    case "$version" in 'LLD 23.1.5'*) ;; *) echo "Unexpected Mach-O linker: $version" >&2; return 1 ;; esac
     export SDKROOT
     SDKROOT="$(xcrun --sdk macosx --show-sdk-path)" || return
     sdk_version="$(xcrun --sdk macosx --show-sdk-version)" || return
