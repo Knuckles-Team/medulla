@@ -249,7 +249,7 @@ fn refusal_carries_machine_from_event() {
     assert_eq!(refused.code().as_str(), "TRANSITION_REFUSED");
 }
 
-// spec: MEDULLA-IDENTITY-R721.1
+// spec: MEDULLA-IDENTITY-R721
 
 #[test]
 fn every_transition_and_refusal_is_covered() {
