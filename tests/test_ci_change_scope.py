@@ -55,6 +55,7 @@ def native_acceptance_steps(steps: list[dict]) -> list[dict]:
 @pytest.mark.parametrize(
     "job_name", ["gates-plan-fuzz", "gates-wheel", "gates-facade", "gates-whisper"]
 )
+@pytest.mark.spec("MEDULLA-CONTRACT-R053.7.4")
 def test_shared_native_setup_preserves_locked_tools_and_order(job_name: str) -> None:
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
     steps = jobs[job_name]["steps"]
