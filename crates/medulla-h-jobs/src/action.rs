@@ -46,6 +46,8 @@ pub struct HandleContext<'a> {
 }
 
 /// Handle `ActionRegister` and `ActionSubmit`; hand any other method back.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(ctx: HandleContext<'_>, method: Method) -> Result<Response, Method> {
     let id = ctx.req_id;
     match method {
