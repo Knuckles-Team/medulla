@@ -208,11 +208,15 @@ def test_method_reaches_each_mode(start_medulla_server) -> None:
         )
 
     _with_graph(body)
-    # One implementation per mode: the handler defines none of its own.
+    # One implementation per mode: the handler dispatches to the shared retrieval,
+    # and the breadth-first walk lives once in the shared view — neither mode
+    # implementation is defined by the handler itself.
     handler = (
-        _ROOT / "crates/medulla-h-query-read/src/query/corpus_retrieve.rs"
+        _ROOT
+        / "crates/medulla-h-query-read-explain-handlers/src/query/corpus_retrieve.rs"
     ).read_text()
-    assert "dispatch(" in handler and "expand_hops(" in handler
+    view = (_ROOT / "crates/medulla-plan/src/corpus_core_view.rs").read_text()
+    assert "dispatch(" in handler and "expand_hops(" in view
     assert not re.search(
         r"fn\s+(grep_corpus|entity_context|session_hits|lineage_path)", handler
     )

@@ -469,7 +469,7 @@ def _sources(module) -> dict[str, str]:
         "store_read": module.read("crates/medulla-store/src/redb_store/store_read.rs"),
         "access": module.read_module_tree("crates/medulla-server-auth/src/access.rs"),
         "canonical": module.read(
-            "crates/medulla-server-api/src/batch_compile/canonical.rs"
+            "crates/medulla-server-api-knob-config/src/batch_compile/canonical.rs"
         ),
     }
 

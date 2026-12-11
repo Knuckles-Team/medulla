@@ -41,9 +41,21 @@ FIXTURES = (
     / "tests"
     / "fixtures"
 )
+# The core split moved the process_equivalence fixtures into medulla-core-exchange.
+EXCHANGE_FIXTURES = (
+    Path(__file__).resolve().parents[2]
+    / "crates"
+    / "medulla-core-exchange"
+    / "tests"
+    / "fixtures"
+)
 AUTHORITY = (FIXTURES / "process_sync" / "authority.ttl").read_text()
-INVOICE = (FIXTURES / "process_equivalence" / "invoice-approval.bpmn").read_text()
-APPROVAL_SPLIT = (FIXTURES / "process_equivalence" / "or_split_join.bpmn").read_text()
+INVOICE = (
+    EXCHANGE_FIXTURES / "process_equivalence" / "invoice-approval.bpmn"
+).read_text()
+APPROVAL_SPLIT = (
+    EXCHANGE_FIXTURES / "process_equivalence" / "or_split_join.bpmn"
+).read_text()
 ARIS_CONNECTION = (
     "https://knuckles-team.github.io/ontology/source-record/process-sync#aris"
 )
@@ -194,7 +206,7 @@ def test_sync_then_deploy_releases_change_set(clean_graph, tmp_path):
 
 # MEDULLA-CQ-ORCH-R703.8: the ARIS repository as a process source.
 
-EQUIVALENCE = FIXTURES / "process_equivalence"
+EQUIVALENCE = EXCHANGE_FIXTURES / "process_equivalence"
 
 
 def _aris_definition(key: str, canonical_file: str, revision: str) -> dict[str, Any]:
