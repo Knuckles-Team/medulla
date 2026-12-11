@@ -200,7 +200,7 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 
 ## Grounding
 
-- Lifecycle routing: `crates/medulla-server-router/src/dispatch/router.rs:189` registers the `sdlc` plane handler, and `crates/medulla-server-router-arms/src/dispatch/router/sdlc.rs:92` (`dispatch_sdlc_methods`) serves MEDULLA-SDLC-R002.3, MEDULLA-SDLC-R005.3 and MEDULLA-SDLC-R006.3.
+- Lifecycle routing: `crates/medulla-server-router/src/dispatch/router.rs:189` registers the `sdlc` plane handler, and `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs:92` (`dispatch_sdlc_methods`) serves MEDULLA-SDLC-R002.3, MEDULLA-SDLC-R005.3 and MEDULLA-SDLC-R006.3.
 - Edge derivation: `crates/medulla-core-lifecycle/src/lifecycle/derive.rs` (`derive_lifecycle_edges`) and `crates/medulla-core-lifecycle/src/lifecycle/accept.rs` (`accept_changeset_edges`) own MEDULLA-SDLC-R001.2 and MEDULLA-SDLC-R001.3.
 - Changeset accept hook: `crates/medulla-server-graph/src/dispatch/changeset_lifecycle.rs:493` (`accept_edges`) writes the derived edges (MEDULLA-SDLC-R001.3).
 - Defect machine: `crates/medulla-source-types/src/lifecycle.rs:1293` (`DefectStatus`) and the writes at `crates/medulla-core-lifecycle/src/lifecycle/defect.rs` and line 157 (MEDULLA-SDLC-R030.3).
@@ -212,7 +212,7 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - Contract and bundle projection: `crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs:400` (`project_contracts`) and line 495 (`project_bundles`) back MEDULLA-SDLC-R014.4 and MEDULLA-SDLC-R018.1.
 - Delivery mandate: `crates/medulla-sdlc/src/lifecycle/delivery/mandate.rs:16` (`revalidate_mandate`) backs MEDULLA-SDLC-R019.6.
 - Policy resolution: `crates/medulla-decision-policy/src/policy.rs:93` (`resolve_policy`) backs MEDULLA-SDLC-R006.7.
-- Served filing: `crates/medulla-server-router-arms/src/dispatch/router/sdlc.rs:787` (`file_defect`) and `crates/medulla-core-lifecycle/src/lifecycle/defect.rs` (the new id) ground C-5 and MEDULLA-SDLC-R003.3.
+- Served filing: `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs:787` (`file_defect`) and `crates/medulla-core-lifecycle/src/lifecycle/defect.rs` (the new id) ground C-5 and MEDULLA-SDLC-R003.3.
 - Triage read: `crates/medulla-h-decide-base/src/decide/triage_read.rs:105` matches a defect by id only, which grounds C-6 and MEDULLA-SDLC-R004.3.
 - Served spec index: `crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs:2017` passes `Unresolved::Skip`, and line 2238 drops removal operations (C-9).
 - Refusal codes: every `Refuses:` code is in the engine refusal tables or already named in its row, for example `DEFECT_TRANSITION_ILLEGAL` of MEDULLA-SDLC-R003.4.
@@ -242,7 +242,7 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - cross-repo-index: none found; every foreign `Depends:` ID of this spec is in the cross-repository row index or in this repository's specs
 - constitution: none found; the benches of MEDULLA-SDLC-R005.6 and MEDULLA-SDLC-R006.6 are absent, but each row still names its budget and bench, as article R-III asks
 - ecosystem-boundaries: none found; research and pull-request calls reach connectors through arbora, for example MEDULLA-SDLC-R016.3 and MEDULLA-SDLC-R017.8
-- C-1: Rows cited router files that moved. Resolution: resolved `crates/medulla-server-router-arms/src/dispatch/router/sdlc.rs:92`; the rows now name that file, `changeset_lifecycle.rs` in `medulla-server-graph`, and `router.rs:189`.
+- C-1: Rows cited router files that moved. Resolution: resolved `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs:92`; the rows now name that file, `changeset_lifecycle.rs` in `medulla-server-graph`, and `router.rs:189`.
 - C-2: Rows cited stale line numbers, for example `DefectStatus` at `lifecycle.rs:378`. Resolution: resolved `crates/medulla-source-types/src/lifecycle.rs:1293`; the rows now cite the current lines.
 - C-3: MEDULLA-SDLC-R001.3 says an edge to an absent record drops. The code stores an `UnresolvedReference` node that waits. Resolution: decided D-3; see `crates/medulla-server-graph/src/dispatch/changeset_lifecycle.rs:493`.
 - C-4: MEDULLA-SDLC-R002.3 names the node `deployment:<digest>`. The code hashes environment, workload, image digest and start time. MEDULLA-SDLC-R002.4 refuses a repeat, but a byte-identical repeat replays. Resolution: decided D-3.

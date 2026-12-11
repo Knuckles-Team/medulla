@@ -24,7 +24,7 @@
 - Approval claim seam: `crates/medulla-graph-schema-sources/src/lib.rs` refuses `APPROVAL_CLAIM_REFUSED` for a `Pack` or `Ingestion` origin.
 - Match knobs: `crates/medulla-server-api-knob-config/src/knob_config.rs` declares `entity_link.match_min`.
 - UQL entry: `crates/medulla-h-query/src/query/uql_statement.rs:28` (`handle_uql`); per-row evidence at `crates/medulla-exec/src/exec.rs:2933`.
-- Foreign reads: `crates/medulla-h-query-read/src/query/sql_read.rs:483` (`handle_unified_query`) and `crates/medulla-federation/src/federation_opt/run.rs:34` (`foreign_scan`).
+- Foreign reads: `crates/medulla-h-query-read-explain-handlers/src/query/sql_read.rs:483` (`handle_unified_query`) and `crates/medulla-federation/src/federation_opt/run.rs:34` (`foreign_scan`).
 - Seed attach: `crates/medulla-h-admin-schema/src/graph_schema/approved.rs:1` attaches the authority seeds under `Operator` origin.
 - Existing rows: `MEDULLA-SRC-AUTH-R004.6.1`, `MEDULLA-SRC-AUTH-R006.1`, `MEDULLA-SUPPLY-VOCAB-R004.1`, `MEDULLA-UNIFIED-DATA-PLANE-R030.3`, `MEDULLA-FEDERATED-QUERY-R720.2`.
 - Cross-repo rows: `ARBORA-FLEET-R052.1`, `ARBORA-FLEET-R052.2` and `ARBORA-OPS-R018`, with seams in `contracts/`; connector rows are in `contracts/connector-operation-contracts.md:3`.

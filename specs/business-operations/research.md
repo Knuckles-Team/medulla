@@ -26,7 +26,7 @@
 - Kinds: `recurrence.rs:343`, `threshold.rs:244`, `reconcile.rs:473`, `reorder.rs:123` and `phrase_policy.rs:239`, all under `crates/medulla-numeric-business/src/business/`. Rows MEDULLA-BUSINESS-OPS-R002.2 to MEDULLA-BUSINESS-OPS-R002.6.
 - Digest queries: `crates/medulla-source-types/src/business_digest.rs:64` and `crates/medulla-h-query/src/query/stored_query.rs:777` (`handle_stored_call`). Rows MEDULLA-BUSINESS-OPS-R003.1, MEDULLA-BUSINESS-OPS-R003.2.
 - Read scope: `crates/medulla-server-api-knob-config/src/read_scope.rs` (`scope_view`). Row MEDULLA-BUSINESS-OPS-R003.3.
-- Approval gate: `crates/medulla-server-router-arms/src/dispatch/router/sdlc.rs:140`, `crates/medulla-server-router-arms/src/dispatch/router/sdlc/deploy.rs:177` and `crates/medulla-source-types/src/approval_gate.rs:273`. Row MEDULLA-BUSINESS-OPS-R004.
+- Approval gate: `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs:140`, `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc/deploy.rs:177` and `crates/medulla-source-types/src/approval_gate.rs:273`. Row MEDULLA-BUSINESS-OPS-R004.
 - Cross-repo rows: ARBORA-OPS-R855 consumes MEDULLA-BUSINESS-OPS-R003 through `contracts/arbora-digest-queries.md`. ARBORA-OPS-R977 reads the incident terms of MEDULLA-BUSINESS-OPS-R001.10. MEDULLA-CQ-XSRC-R004, MEDULLA-CQ-XSRC-R005 and MEDULLA-FEDERATED-QUERY-R058 own the retired rows' proofs.
 
 ## Assumptions

@@ -515,7 +515,7 @@ Decisions and rejected options.
 - Executor: `crates/medulla-exec/src/exec.rs:941` (`execute`).
 - Grammar: `crates/medulla-uql/src/grammar.rs:212` (`traverse` production).
 - Existing walker: `crates/medulla-uql/src/parser/traverse.rs:235` and row `MEDULLA-FEDERATED-QUERY-R032.100`.
-- Unified read: `crates/medulla-h-query-read/src/query/sql_read.rs:483` (`handle_unified_query`).
+- Unified read: `crates/medulla-h-query-read-explain-handlers/src/query/sql_read.rs:483` (`handle_unified_query`).
 - SPARQL: `crates/medulla-h-sparql/src/rdf/sparql.rs:195` (`handle_sparql`) and `crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs` (`coordinated_sparql_http_update`).
 - Retrieval round: `crates/medulla-h-query/src/query/retrieval_round.rs:117` (`handle_retrieval_round`) and `crates/medulla-plan/src/retrieval_round.rs:746` (`run_round`).
 - Context compile: `crates/medulla-h-query/src/query/context_compile.rs:653`; corpus retrieval: `crates/medulla-h-query-read-explain-handlers/src/query/corpus_retrieve.rs`.

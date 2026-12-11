@@ -3517,7 +3517,7 @@ components:
       - "src/server/redis_wire"
       - "crates/medulla-server/src/registry_reaper.rs"
       - "crates/medulla-server/src/replica.rs"
-      - "crates/medulla-h-query-read/src/request_cancel.rs"
+      - "crates/medulla-h-query-read-explain-handlers/src/request_cancel.rs"
       - - "crates/medulla-server-api-knob-config/src/request_replay.rs"
       - "crates/medulla-wire-msg/src/ros2_bridge.rs"
       - - "crates/medulla-server-api-knob-config/src/routed_write_coalescer.rs"
