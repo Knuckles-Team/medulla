@@ -1,0 +1,141 @@
+# MEDULLA-QUANTUM-WISDOM research
+
+Governing spec: [spec.md](spec.md). Questions asked before writing the
+rows, and the evidence found in the repositories at the revision this
+spec lands on (2026-12-11).
+
+## What does the quantum surface do today?
+
+The served quantum method carries three operations (rank, optimize-QAOA
+and expectation) over a registered backend, gated by default-off
+features. Results are always proposals: the result contract offers
+`into_proposal` and reserves `into_hard_constraint` for exact results
+(it returns `NotExactError` today, and the h-compute handler documents
+the reservation). The planner selects a backend by rule (PlannerRule
+R0-R5); the statevector simulator carries a hard ceiling of 24 qubits
+with a memory model of 16·2^n bytes; the stabilizer simulator covers
+Clifford circuits. The hardware crate carries three adapter modules, a
+credential path, a quota ledger, a job machine and a registration macro
+— but nothing outside the crate registers a backend, so hardware is
+present but unreachable. The workload path already writes `:QuantumJob`,
+`:Claim` and `:Evidence` nodes for its max-cut proposals with the
+unvalidated claim state, and never mutates the candidate subgraph.
+
+## Where do the run's facts live today?
+
+In the caller's trace and the workload's write-back — not as a general
+run record. The program hash, the backend, the shots and counts, the
+planner audit and the exactness live on the `QuantumResult` value and in
+the job payload; nothing persists them as graph records for every run.
+That is the gap R001 closes.
+
+## Which surface verifies a Lean certificate?
+
+The proof-checking connector (lean-mcp) already checks a project, file
+or declaration against a pinned toolchain and answers a receipt with
+checker id, toolchain version, declaration, artifact digest, axioms,
+has_sorry and verdict, failing on `sorry` by its own rule. The engine
+adds no checker and pins no toolchain of its own.
+
+## Where do molecule descriptors come from?
+
+The direction names a periodic-table connector sourcing molecules from
+public chemistry databases; that repo does not exist in the
+organization (checked 2026-12-11 against the organization's repository
+list). The descriptor contract therefore rides the source-adapter
+lifecycle the connector SDK governs (stages, checkpoints, bounded pages,
+idempotent submission), and the gap is recorded below. The databases
+themselves (public chemistry compounds and nomenclature) are data
+sources, named here as the intended provenance of the descriptors.
+
+## Is the ceiling 24 or 40 qubits?
+
+The code says 24 (`STATEVECTOR_MAX_QUBITS`); the owner direction says
+">40". The routing rule must fire above the ceiling that exists, so the
+code constant governs and the direction's figure is recorded as owner
+intent (D-1). If the ceiling is raised, the rule follows the constant —
+the row never hard-codes either number.
+
+## Honest limits
+
+These limits are part of the spec's honesty contract, not caveats:
+
+- Sampling is not an oracle. A quantum run on hardware or simulator
+  returns samples from a distribution; its statistical error grows with
+  circuit depth and noise. Only the analytic path (R009) is exact, and
+  a sampled result can never carry `exact: true`.
+- The classical simulation ceiling is real. Statevector simulation is
+  bounded by 16·2^n bytes of memory (24 qubits today); the stabilizer
+  simulator covers Clifford circuits. Above the ceiling the engine
+  routes to hardware or refuses — it never simulates what it cannot.
+- A VQE ground-state estimate inherits ansatz and shot noise. The
+  reference-energy comparison is recorded precisely so the estimate is
+  judged, never believed.
+- QAOA on near-term hardware is a heuristic optimizer, not an exact
+  solver. The recorded classical-baseline comparison is the honesty
+  mechanism: a quantum result never wins by default.
+
+## Grounding
+
+- Served method: `crates/medulla-protocol-types/src/protocol/method/method_04.rs:578` (`Method::Quantum`).
+- Features: root `Cargo.toml:1353` (`quantum`, default-off), `:1356` (`quantum-hardware`), `:1362` (`quantum-sim`), `:1378` (`quantum-jobs`), `:1406` (`quantum-agent-api`).
+- Result contract: `crates/medulla-quantum-core/src/result.rs:66` (`QuantumResult`), `:185` (`is_exact`), `:192` (`into_hard_constraint`, `NotExactError`), `:204` (`into_proposal`).
+- Planner: `crates/medulla-quantum-core/src/planner.rs:55` (PlannerRule), `:116` (`select_backend`).
+- Simulation ceiling: `crates/medulla-quantum-sim/src/statevector.rs:366` (`STATEVECTOR_MAX_QUBITS: u32 = 24`); memory model: `crates/medulla-quantum-sim/src/estimate.rs:213`.
+- Handler: `crates/medulla-h-compute/src/quantum.rs:119` (`handle`: rank, optimize-QAOA, expectation; proposal-only today).
+- Workload path: `crates/medulla-quantum-workloads/src/propose.rs:226` (`plan_maxcut_proposal`), `:338` (`commit_maxcut_proposal`: `:QuantumJob`, `:Claim`, `:Evidence` writes); `subgraph.rs:61` (`pull_candidate_subgraph`); `run.rs:99` (`run_qaoa_maxcut`).
+- Job path: `crates/medulla-quantum-jobs/src/job.rs:94` (`QuantumJobPayload`), `:182` (`submit_quantum_job`), `:266` (`claim_and_run_quantum_job`); claim state: `crates/medulla-jobs/src/claim.rs:59` (`CLAIM_VALIDATION_STATE`).
+- Epistemic edges: `crates/medulla-epistemic/src/model.rs:25` (`classify_relationship`).
+- Hardware crate: `crates/medulla-quantum-hardware/src/registry.rs:611` (`impl_hardware_backend`), plus `ibm.rs`, `braket.rs`, `azure.rs`, `credentials.rs`, `quota.rs`, `job_machine.rs` — no registration outside the crate.
+- Write guard (SHACL verification path): `crates/medulla-server-api/src/icv_guard.rs:273`.
+- Cross-repo rows: CONN-LEAN-MCP-R001 (the proof-checking surface), SCION-SOURCE-INGEST-R001 (the source-adapter lifecycle).
+
+## Assumptions
+
+- A-1: The quantum feature surface is default-off and stays so. Status: resolved-by-fact `Cargo.toml:1353`. Decision: the family specifies behaviour when the features are on and enables nothing by default.
+- A-2: Results are always proposals today. Status: resolved-by-fact `crates/medulla-quantum-core/src/result.rs:204`. Decision: R002 keeps the proposal as the default state; admission requires a recorded verdict.
+- A-3: `into_hard_constraint` is reserved for exact results. Status: resolved-by-fact `crates/medulla-quantum-core/src/result.rs:192`. Decision: R009 is the only path that lifts the reservation, and only with a recorded certificate.
+- A-4: The hardware adapters exist but nothing registers them. Status: resolved-by-fact `crates/medulla-quantum-hardware/src/registry.rs:611`. Decision: R004 wires registration behind secret-store credentials; no adapter code changes.
+- A-5: The owner's ">40 qubits" figure and the code's 24-qubit ceiling disagree. Status: decided D-1. Decision: the code ceiling governs the routing rule; the rule fires above whatever the constant says.
+
+## Gap sweep
+
+- crud: MEDULLA-QUANTUM-WISDOM-R001 owns create and read of run records; MEDULLA-QUANTUM-WISDOM-R002 owns the admission transition; deletion and retention of run records are out of this family — records are immutable graph facts.
+- consumers: MEDULLA-QUANTUM-WISDOM-R002 (admitted knowledge is consumed by the graph's readers); the served quantum method's callers are the production consumers; a served door over these records is a later arbora lane.
+- config: MEDULLA-QUANTUM-WISDOM-R006 names the cost and queue budgets; MEDULLA-QUANTUM-WISDOM-R009's certificate obligations and MEDULLA-QUANTUM-WISDOM-R002's verify bound are named settings.
+- docs: n/a: spec.md, plan.md, data-model.md and quickstart.md document the family; the implementation lane's user docs follow the row.
+- observability: MEDULLA-QUANTUM-WISDOM-R001 (the run records are the family's observability surface) and MEDULLA-QUANTUM-WISDOM-R006 (the spend ledger).
+- security-privacy: MEDULLA-QUANTUM-WISDOM-R004 (credentials only from the secret store, never from a call argument).
+- performance: MEDULLA-QUANTUM-WISDOM-R005 and MEDULLA-QUANTUM-WISDOM-R006 carry the family's binding budgets (planner p99, budget gates).
+- deploy: n/a: the quantum features stay default-off; deployment shape does not change.
+- non-goals: n/a: no new simulator, verifier, adapter or feature; the molecule-source connector repo the direction names does not exist yet and the exact hardware backends' commercial terms are out of scope — the engine's contract with them is the registry and the budgets, nothing more.
+
+## Contradictions
+
+- same-repo: none found; the public-engine-contract family owns the served quantum method's wire shape and the state-naming rows, and this family adds no method and renames nothing.
+- cross-repo-index: none found; no row of another repository claims quantum run provenance, proposal admission or hardware registration.
+- constitution: none found; every row names a budget and a benchmark, and no row adds a crate.
+- ecosystem-boundaries: none found; medulla owns storage, query and reasoning, the proof-checking surface stays lean-mcp's, and the source lifecycle stays the connector SDK's.
+
+## Decisions
+
+- D-1: The code's statevector ceiling (`STATEVECTOR_MAX_QUBITS`, currently 24) governs the routing rule of R005; the direction's ">40 qubits" figure is recorded as owner intent, and the rule fires above whatever the constant says.
+- D-2: The verify gate of R002 names exactly three verifiers — SHACL shapes (the write guard), OWL consistency (the reasoner), Lean certificates (the proof-checking surface); the engine builds no fourth.
+- D-3: Molecule descriptors ride the source-adapter lifecycle until a periodic-table connector repo exists; the gap is recorded in the Gap sweep and no row waits on the missing repo.
+- D-4: Every benchmark is a new key in `crates/medulla-plan/benches/thresholds.json` with the baseline recorded on first run, the pattern the federated-query rows established.
+
+## Alternatives
+
+- Treating a high-shot sampled result as exact. Rejected: sampling is not an oracle; exactness comes only from the analytic path (Honest limits, R009).
+- A fourth in-engine verifier for certificates. Rejected: the engine owns no toolchain; the proof-checking surface owns checking (D-2).
+- Registering the hardware adapters unconditionally at build. Rejected: credentials must come from the secret store, and an uncredentialed backend must stay unreachable (R004).
+- Auto-admitting a quantum result that beats its baseline. Rejected: a quantum result never wins by default; admission needs the verify gate plus a recorded advantage (R008).
+- Hard-coding the 40-qubit figure from the direction. Rejected: the rule must follow the constant that exists (D-1).
+
+## Review
+
+- Author: the rq-specs lane authoring agent
+- Reviewer: pending
+- R-1: The first draft routed programs "above 40 qubits" per the direction; the code ceiling is 24, so the rule would never fire between the two numbers. Closed by: decided D-1
+- R-2: The first draft let a workload commit its result when the quantum side beat the baseline; the rule is never-by-default. Closed by: MEDULLA-QUANTUM-WISDOM-R008
+- R-3: The first draft had the chemistry workload depend on rows of the nonexistent molecule-source repo, which cannot resolve. Closed by: decided D-3
