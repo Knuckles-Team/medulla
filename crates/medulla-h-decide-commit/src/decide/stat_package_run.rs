@@ -13,7 +13,7 @@ use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_log_reader::store_once;
 
 /// Store one package run exactly once.
-pub(super) fn record_package_run(
+pub fn record_package_run(
     ctx: &ExecutionContext,
     run: RunHistoryEntry,
 ) -> Result<RunHistoryEntry, String> {

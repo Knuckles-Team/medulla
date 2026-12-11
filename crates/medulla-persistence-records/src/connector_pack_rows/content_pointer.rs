@@ -6,7 +6,6 @@
 //! hold their bodies this way.
 
 use medulla_types_contract::contract::Digest256;
-use redb::ReadableTable;
 
 use super::ConnectorPackBodyHolderRow;
 use crate::agent_library::AgentLibraryStore;

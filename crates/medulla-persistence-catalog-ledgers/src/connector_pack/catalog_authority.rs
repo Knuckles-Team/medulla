@@ -509,7 +509,7 @@ fn attested_candidate_digest(
 }
 
 #[cfg(test)]
-pub mod tests {
+mod tests {
     use super::*;
 
     fn authority_row() -> McpCatalogAuthorityRow {

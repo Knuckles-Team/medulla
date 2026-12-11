@@ -40,6 +40,10 @@ pub mod stat_calibration;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)]
 pub mod stat_decide;
+// The freshness refresh machinery moved down to the commit partition
+// (MEDULLA-CONTRACT-R077.3); the decide facade keeps the served path stable.
+#[cfg(feature = "decide")]
+pub use medulla_h_decide_commit::decide::stat_freshness;
 #[cfg(feature = "decide")]
 mod stat_learning;
 #[cfg(feature = "decide")]

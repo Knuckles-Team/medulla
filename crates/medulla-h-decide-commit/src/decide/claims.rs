@@ -131,7 +131,7 @@ pub async fn handle_claims_planned(
 /// The core of the request graph, or `None` when the server holds no such graph (which holds no
 /// participant either).
 #[cfg(feature = "statechart")]
-pub(super) async fn participants_of(
+pub async fn participants_of(
     state: &SharedState,
     graph: &str,
 ) -> Option<std::sync::Arc<medulla_graph_core::graph::GraphCore>> {
@@ -247,19 +247,16 @@ pub mod served {
     const KEY_DOMAIN: &str = "medulla-claims/v1";
 
     /// The `"CODE: detail"` text of one refusal.
-    pub(in crate::decide) fn refuse(
-        code: ServerErrorCode,
-        detail: impl std::fmt::Display,
-    ) -> String {
+    pub fn refuse(code: ServerErrorCode, detail: impl std::fmt::Display) -> String {
         format!("{}: {detail}", code.as_str())
     }
 
-    pub(in crate::decide) fn invalid(detail: &str) -> String {
+    pub fn invalid(detail: &str) -> String {
         format!("PARAMETER_INVALID: {detail}")
     }
 
     /// The opaque request key an instance is created under.
-    pub(in crate::decide) fn request_key(kind: &str, tenant: &str, id: &str) -> String {
+    pub fn request_key(kind: &str, tenant: &str, id: &str) -> String {
         let mut hasher = Sha256::new();
         for part in [KEY_DOMAIN, kind, tenant, id] {
             hasher.update((part.len() as u64).to_be_bytes());
@@ -273,7 +270,7 @@ pub mod served {
     }
 
     /// The claim knobs loaded at startup.
-    pub(in crate::decide) fn claim_knobs() -> ClaimKnobs {
+    pub fn claim_knobs() -> ClaimKnobs {
         let knobs = medulla_server_api_knob_config::knob_config::knobs();
         ClaimKnobs {
             weight_cap_ppm: knob_u32(knobs.claims_weight_cap_ppm),
@@ -289,10 +286,7 @@ pub mod served {
         }
     }
 
-    pub(in crate::decide) fn field<T: DeserializeOwned + Default>(
-        context: &Context,
-        key: &str,
-    ) -> Result<T, String> {
+    pub fn field<T: DeserializeOwned + Default>(context: &Context, key: &str) -> Result<T, String> {
         match context.get(key) {
             None | Some(serde_json::Value::Null) => Ok(T::default()),
             Some(value) => serde_json::from_value(value.clone())
@@ -408,20 +402,20 @@ pub mod served {
         }
 
         /// The store of a caller whose transitions announce events into `graph`.
-        pub(in crate::decide) fn in_graph(mut self, graph: &str) -> Self {
+        pub fn in_graph(mut self, graph: &str) -> Self {
             self.graph = graph.to_string();
             self
         }
 
         /// The memory events of the transitions committed so far, taken once.
-        pub(in crate::decide) fn take_events(
+        pub fn take_events(
             &self,
         ) -> Vec<medulla_decision_statistical_types::memory_events::MemoryEvent> {
             std::mem::take(&mut *self.events.lock_recovering("claim memory events"))
         }
 
         /// Run one operation to its typed result.
-        pub(in crate::decide) fn serve(
+        pub fn serve(
             &self,
             op: ClaimOp,
             reader: Option<&ReaderView>,
@@ -488,7 +482,7 @@ pub mod served {
             }
         }
 
-        pub(in crate::decide) fn now_ms() -> u64 {
+        pub fn now_ms() -> u64 {
             medulla_kernel::kernel::dispatch_support::authoritative_now_ms()
         }
 
@@ -828,10 +822,7 @@ pub mod served {
 
         /// One claim of this tenant, or `None` when it does not exist
         /// (MEDULLA-DECISION-ENGINE-R700.3 reads claims through here).
-        pub(in crate::decide) fn claim_record(
-            &self,
-            claim_id: &str,
-        ) -> Result<Option<ClaimRecord>, String> {
+        pub fn claim_record(&self, claim_id: &str) -> Result<Option<ClaimRecord>, String> {
             self.find("claim", claim_id)?
                 .map(|instance| record_of(&instance))
                 .transpose()
@@ -897,7 +888,7 @@ pub mod served {
         /// `reader` may see, each with the instant it last changed, in claim-id order
         /// (MEDULLA-DECISION-ENGINE-R655.2, R655.3). A claim with no statement is not about the
         /// subject in words and is left out.
-        pub(in crate::decide) fn perspective_claims(
+        pub fn perspective_claims(
             &self,
             subject: &ParticipantId,
             observer: &ObserverRef,

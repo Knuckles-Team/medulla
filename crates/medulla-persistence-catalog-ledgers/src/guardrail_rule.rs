@@ -97,4 +97,4 @@ fn published_of_kind<T>(
 }
 
 #[cfg(test)]
-pub mod tests;
+mod tests;

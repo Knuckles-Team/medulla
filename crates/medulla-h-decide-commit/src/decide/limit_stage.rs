@@ -60,7 +60,7 @@ fn premise(breach: &LimitBreach) -> PremiseRef {
 /// Check the policy's limits against the request's action and fold the verdict
 /// into `executed`: the premises of every breach, and an abstention in place of
 /// the outcome when any rule is breached.
-pub(super) fn apply(
+pub fn apply(
     request: &DecideRequest,
     policy: &DecisionPolicy,
     executed: Executed,

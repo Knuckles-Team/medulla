@@ -106,15 +106,15 @@ fn entries(request: &DecideRequest) -> Result<Option<&[RetrievedEntry]>, String>
 
 /// What the stage hands on: the admitted entries as premises, and the refused
 /// entries for the sealed record (MEDULLA-DECISION-ENGINE-R132.5).
-pub(super) struct EntryOutcome {
-    pub(super) premises: Vec<PremiseRef>,
-    pub(super) refused: Vec<RefusedEntry>,
+pub struct EntryOutcome {
+    pub premises: Vec<PremiseRef>,
+    pub refused: Vec<RefusedEntry>,
 }
 
 /// The premises of the entries the policy admits, the refused entries, and an
 /// abstention in place of the outcome when a required fact has entries but none
 /// is admitted.
-pub(super) fn apply(
+pub fn apply(
     request: &DecideRequest,
     policy: &DecisionPolicy,
     executed: Executed,

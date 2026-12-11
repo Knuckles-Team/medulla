@@ -164,7 +164,7 @@ fn stored_scores(
 /// Store one batch of judgments and chain the manifest digest
 /// (MEDULLA-DECISION-ENGINE-R147.3). A batch that repeats stored judgments
 /// exactly changes nothing; a different score for a stored document refuses.
-pub(super) fn upload_scores(
+pub fn upload_scores(
     ctx: &ExecutionContext,
     upload: DistilledUpload,
 ) -> Result<DistilledScorerManifest, String> {
@@ -298,7 +298,7 @@ fn premise(fact: String, source: FamilyPremiseSource) -> FamilyPremise {
 /// Rank the visible graph candidates of a `rank` question from stored scores,
 /// when the request carries the `distilled_scorer` parameter; `None` for every
 /// other request. Every refusal precedes ranking and writes nothing.
-pub(super) fn rank(
+pub fn rank(
     ctx: &ExecutionContext,
     request: &DecideRequest,
     policy: &DecisionPolicy,

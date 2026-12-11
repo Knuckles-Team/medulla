@@ -76,7 +76,7 @@ fn iri_param<'a>(request: &'a DecideRequest, name: &str) -> Result<&'a str, Stri
 
 /// Open the graph an `edit_concentration` question names, under the same
 /// RLS-filtered snapshot a graph-sourced candidate plan gets.
-pub(super) async fn concentration_view(
+pub async fn concentration_view(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     agent_id: &str,
     request: &DecideRequest,
@@ -264,7 +264,7 @@ fn inputs(
 }
 
 /// Answer one concentration question over the caller's filtered graph view.
-pub(super) fn conclude(
+pub fn conclude(
     request: &DecideRequest,
     tenant: &str,
     graph_view: Option<&GraphView>,

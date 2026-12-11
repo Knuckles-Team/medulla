@@ -18,7 +18,6 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
 use medulla_h_decide_base::decide::SharedState;
-use medulla_persistence_catalog_ledgers::guardrail_rule::GuardrailRuleExt;
 
 /// Plan one `CorrectionRecord` operation for the verified caller against the
 /// request `graph`.
@@ -50,6 +49,7 @@ mod served {
     };
     use medulla_decision_statistical_types::decision::knobs::KnobValue;
     use medulla_graph_core::graph::GraphView;
+    use medulla_persistence_catalog_ledgers::guardrail_rule::GuardrailRuleExt;
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
     use medulla_protocol_types_result_contract::result_contract::coordination::{
         CorrectionRecordGet, CorrectionRecordNearest, CorrectionRecordOutcomes, CorrectionRecordRun,

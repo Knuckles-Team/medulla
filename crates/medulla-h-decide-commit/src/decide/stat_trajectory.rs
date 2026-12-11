@@ -46,7 +46,7 @@ use {
 };
 
 /// The trajectory query a request carries, when it carries one.
-pub(super) fn query_of(request: &DecideRequest) -> Option<&TrajectoryQuery> {
+pub fn query_of(request: &DecideRequest) -> Option<&TrajectoryQuery> {
     request.params.iter().find_map(|param| match &param.value {
         TypedValue::Trajectory(query) if param.name == TRAJECTORY_PARAM => Some(&**query),
         _ => None,
@@ -117,7 +117,7 @@ fn stored_outcomes(
 }
 
 /// Take the decision `query` asks for, with the premises it rests on.
-pub(super) fn decide(
+pub fn decide(
     ctx: &ExecutionContext,
     reader: &LogReader,
     policy: &ResolvedPolicy,

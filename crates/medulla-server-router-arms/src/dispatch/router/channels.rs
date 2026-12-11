@@ -2,8 +2,7 @@ use super::*;
 use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 use medulla_protocol_types_result_contract::messaging_wire::{
-    messaging_wire::ChannelCreated, messaging_wire::ChannelDeparture,
-    messaging_wire::ChannelDepartureStatus, messaging_wire::ChannelSummary,
+    ChannelCreated, ChannelDeparture, ChannelDepartureStatus, ChannelSummary,
 };
 use medulla_protocol_types_result_contract::result_contract::messaging as results;
 

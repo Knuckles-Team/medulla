@@ -698,7 +698,7 @@ fn receipt_sequence(receipt: &WriteBackReceiptRecord) -> u64 {
 }
 
 #[cfg(test)]
-pub mod tests {
+mod tests {
     use std::collections::BTreeMap;
 
     use medulla_mutation_types::{

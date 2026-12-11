@@ -25,9 +25,9 @@ mod served {
     use medulla_source_types_machine::source_path_grant::PathAccess;
 
     /// The history index rows of one branch as a read sees them.
-    pub(in crate::dispatch::router) struct RegistryHistory<'a> {
-        pub(in crate::dispatch::router) registry: &'a BranchRegistry,
-        pub(in crate::dispatch::router) branch: &'a BranchRef,
+    pub struct RegistryHistory<'a> {
+        pub registry: &'a BranchRegistry,
+        pub branch: &'a BranchRef,
     }
 
     impl HistoryIndex for RegistryHistory<'_> {
@@ -117,7 +117,7 @@ mod served {
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub use served::handle_read_path_history;
 #[cfg(all(feature = "redb", feature = "blob"))]
-pub(in crate::dispatch::router) use served::RegistryHistory;
+pub use served::RegistryHistory;
 
 /// `ReadPathHistory` needs the `redb` branch registry and the `blob` ingest handlers.
 #[cfg(not(all(feature = "redb", feature = "blob")))]

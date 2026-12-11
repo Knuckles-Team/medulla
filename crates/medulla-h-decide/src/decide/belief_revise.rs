@@ -103,10 +103,10 @@ pub(super) mod served {
         medulla_decision_statistical_types::claims::EvidenceChannel,
     };
 
-    use super::super::claims::served::{
+    use super::SharedState;
+    use medulla_h_decide_commit::decide::claims::served::{
         claim_knobs, field, invalid, refuse, request_key, ClaimStore,
     };
-    use super::SharedState;
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
     /// Where a pass runs: the persistence directory and, when the named graph

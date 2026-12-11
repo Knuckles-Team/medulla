@@ -24,8 +24,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_types_contract::contract::{Digest256, ResourceId};
 
 use super::commit::{
-    apply_catalog_rows, component_effects, ConnectorPackComponentCommit, ConnectorPackHolderCommit,
-    PackCatalogRows,
+    apply_catalog_rows, component_effects, ConnectorPackComponentCommit, PackCatalogRows,
 };
 use super::{ConnectorPackBindingRow, ConnectorPackBodyHolderRow, ConnectorPackMemberRow};
 use crate::connector_pack::ConnectorPackCatalogExt;
@@ -33,6 +32,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack_rows::admitted::{
     PackOwnerWrite, PackWriteEffects, PackWriteIdentity,
 };
+use medulla_persistence_records::connector_pack_rows::ConnectorPackHolderCommit;
 
 /// Typed mutation-result schema of a binding change.
 pub(crate) const CONNECTOR_PACK_BINDING_RESULT_SCHEMA_ID: &str = "connector-pack-binding-result.v1";
@@ -43,7 +43,10 @@ pub(crate) const CONNECTOR_PACK_RETIRE_RESULT_SCHEMA_ID: &str = "connector-pack-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BindingChange<'a> {
     /// Bind the connector to exactly this importer principal.
-    Bind { importer: &'a str },
+    Bind {
+        /// The principal persistence id the connector is bound to.
+        importer: &'a str,
+    },
     /// Remove the connector's binding; the bootstrap importer applies again.
     Unbind,
 }
@@ -396,7 +399,7 @@ fn apply_binding(
 }
 
 #[cfg(test)]
-pub mod tests {
+mod tests {
     use super::*;
     use medulla_persistence_records::agent_fixtures::mutation_context;
     use medulla_persistence_records::agent_fixtures::open_agent_store;

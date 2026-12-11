@@ -85,8 +85,10 @@ pub(super) fn replay_family_conclusion(
     )?;
     // The limit and entry stages seal after the family concluded, so a conclusion they
     // replaced with an abstention is re-derived through them as well.
-    let (replayed, _) = super::limit_stage::apply(&request, &policy.policy, replayed)?;
-    let (replayed, _) = super::entry_stage::apply(&request, &policy.policy, replayed)?;
+    let (replayed, _) =
+        medulla_h_decide_commit::decide::limit_stage::apply(&request, &policy.policy, replayed)?;
+    let (replayed, _) =
+        medulla_h_decide_commit::decide::entry_stage::apply(&request, &policy.policy, replayed)?;
     if replayed.ladder.outcome != record.outcome {
         return Err(mismatch(
             "re-running the family conclusion on its stored inputs gives another answer",

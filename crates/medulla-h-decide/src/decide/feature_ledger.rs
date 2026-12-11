@@ -130,7 +130,9 @@ pub(super) mod served {
         medulla_decision_stats_records::decision::feature_match::LedgerChangeError,
     };
 
-    use super::super::claims::served::{field, invalid, request_key, ClaimStore};
+    use medulla_h_decide_commit::decide::claims::served::{
+        field, invalid, request_key, ClaimStore,
+    };
 
     type Entries = BTreeMap<String, LedgerEntry>;
 

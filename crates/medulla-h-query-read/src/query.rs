@@ -27,8 +27,6 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
-#[cfg(feature = "graphql")]
-use medulla_graphql::parser::{Field, GqlValue};
 use medulla_protocol_types::protocol::Method;
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
 use medulla_protocol_types_result_contract::support_04::Response;
@@ -38,15 +36,11 @@ use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 #[cfg(feature = "federation")]
 use medulla_server_ops::api::query_txn::foreign_catalog::bound_registry;
-#[cfg(feature = "query")]
-use medulla_server_ops::api::query_txn::query_support::bind_sql_text_embedder;
+use medulla_server_ops::api::query_txn::query_support::execute_rows;
 use medulla_server_ops::api::query_txn::query_support::overlay_write_set;
-#[cfg(all(feature = "query", feature = "tsdb"))]
-use medulla_server_ops::api::query_txn::query_support::plan_needs_tsdb;
 use medulla_server_ops::api::query_txn::query_support::uql_text_embedder;
 #[cfg(feature = "tsdb")]
 use medulla_server_ops::api::query_txn::query_support::TsdbLegBind;
-use medulla_server_ops::api::query_txn::query_support::{execute_ranked, execute_rows};
 
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
 use medulla_protocol_types::result_contract::query as query_results;
@@ -56,6 +50,8 @@ use medulla_protocol_types_result_contract::result_contract::Dynamic;
 use medulla_protocol_types_result_contract::result_contract::EncodeRef;
 use medulla_protocol_types_result_contract::result_contract::MethodResult;
 pub type UqlParams = std::collections::BTreeMap<String, medulla_query_types::wire::UqlParam>;
+/// MessagePack bytes of a value that is not itself a result: a result-cache key, or one
+/// row of a SQL result.
 pub fn msgpack_bytes<T: serde::Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, String> {
     rmp_serde::to_vec_named(value)
         .map_err(|error| format!("INTERNAL: result serialization failed: {error}"))
@@ -85,6 +81,12 @@ where
         .and_then(|(hash, dep)| cached_payload(core, tenant, *hash, dep))
         .map(|bytes| Response::ok(req_id, ResultPayload::of_cache_hit::<M>(bytes)))
 }
+/// Encode a [`medulla_sql::sql::TypedQueryResult`] as the wire `Sql` response:
+/// msgpack every cell, or fail the whole response if one cell can't encode.
+/// The plain, cancellable, and graph-table-backed typed-SQL execution paths
+/// all reach exactly this row-to-wire step once DataFusion has produced
+/// typed rows — one owner so a change to how a cell fails to encode can't
+/// land on one path and not the others.
 pub fn typed_sql_response(
     req_id: u64,
     typed: medulla_sql_lang::sql::typed_result::TypedQueryResult,
@@ -102,6 +104,7 @@ pub fn typed_sql_response(
         Err(error) => Response::err(req_id, error),
     }
 }
+/// Answer with `body` encoded as `M`'s declared result.
 pub fn result_response<M>(req_id: u64, body: &M::Body) -> Response
 where
     M: MethodResult,
@@ -109,6 +112,7 @@ where
 {
     Response::ok(req_id, ResultPayload::of_ref::<M>(body))
 }
+/// Answer with a caller-shaped `body` encoded as `M`'s declared `Raw` result.
 pub fn dynamic_response<M, T>(req_id: u64, body: &T) -> Response
 where
     M: MethodResult<Body = Dynamic, Encoding = encoding::Raw>,
@@ -117,39 +121,36 @@ where
     Response::ok(req_id, ResultPayload::of_dynamic::<M, T>(body))
 }
 
-#[cfg(feature = "query")]
-
-/// MessagePack bytes of a value that is not itself a result: a result-cache key, or one
-/// row of a SQL result.
-#[cfg(feature = "query")]
-#[cfg(feature = "query")]
-#[cfg(all(feature = "query", feature = "result-cache"))]
-
-/// Encode a [`medulla_sql::sql::TypedQueryResult`] as the wire `Sql` response:
-/// msgpack every cell, or fail the whole response if one cell can't encode.
-/// The plain, cancellable, and graph-table-backed typed-SQL execution paths
-/// all reach exactly this row-to-wire step once DataFusion has produced
-/// typed rows — one owner so a change to how a cell fails to encode can't
-/// land on one path and not the others.
-#[cfg(feature = "query")]
-
-/// Answer with `body` encoded as `M`'s declared result.
-#[cfg(feature = "query")]
-
-/// Answer with a caller-shaped `body` encoded as `M`'s declared `Raw` result.
+// The shared query-handler foundation moved down to the partition crate
+// (MEDULLA-CONTRACT-R077.3): this crate sits above
+// medulla-h-query-read-explain-handlers, and that crate's own handlers consume
+// these items, so they live there and are re-exported from here.
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
-pub mod base;
-pub use base::*;
+pub use medulla_h_query_read_explain_handlers::query::base::*;
 #[cfg(feature = "federation")]
-pub use foreign_leg::*;
+pub use medulla_h_query_read_explain_handlers::query::foreign_leg::*;
 #[cfg(feature = "query")]
 pub mod spec_intelligence;
-pub mod sql_read;
-pub use sql_read::*;
+pub use medulla_h_query_read_explain_handlers::query::sql_read;
+pub use medulla_h_query_read_explain_handlers::query::sql_read::*;
+// The handler modules the partition crate owns (MEDULLA-CONTRACT-R077.3):
+// the router above reaches them through this crate's query namespace.
+#[cfg(feature = "query")]
+pub use medulla_h_query_read_explain_handlers::query::column_lineage::*;
+#[cfg(feature = "query")]
+pub use medulla_h_query_read_explain_handlers::query::corpus_retrieve::*;
+#[cfg(feature = "query")]
+pub use medulla_h_query_read_explain_handlers::query::schema_projections::*;
+#[cfg(all(feature = "query", feature = "federation", feature = "rdf"))]
+pub use medulla_h_query_read_explain_handlers::query::source_coverage::*;
+#[cfg(feature = "query")]
+pub use medulla_h_query_read_explain_handlers::query::standards::*;
 #[cfg(feature = "query")]
 pub mod access_port;
 #[cfg(feature = "query")]
-pub mod asset_usage;
+pub use medulla_h_query_read_explain_handlers::query::asset_usage;
+#[cfg(feature = "query")]
+pub use medulla_h_query_read_explain_handlers::query::asset_usage::*;
 #[cfg(feature = "query")]
 pub mod catalog_search;
 #[cfg(feature = "query")]
@@ -162,11 +163,11 @@ pub mod node_body;
 #[cfg(all(feature = "query", feature = "federation"))]
 pub mod schema_context;
 #[cfg(feature = "query")]
-pub mod sql_nearest;
-#[cfg(feature = "query")]
 pub use code_context::{
     handle_code_context, handle_code_health_sweep, handle_code_navigation, handle_diagnose,
 };
+#[cfg(feature = "query")]
+pub use medulla_h_query_read_explain_handlers::query::sql_nearest::*;
 #[cfg(all(feature = "query", feature = "nl-query"))]
 pub mod expansion;
 #[cfg(feature = "query")]
@@ -190,43 +191,36 @@ pub async fn handle_schema_context(
         ),
     )
 }
-pub use explain_handlers::*;
+pub use medulla_h_query_read_explain_handlers::query::explain_handlers::*;
 #[cfg(feature = "graphql")]
-pub use graphql::*;
+pub use medulla_h_query_read_explain_handlers::query::graphql::*;
 #[cfg(feature = "cypher")]
 pub mod cypher;
 #[cfg(feature = "cypher")]
 pub use cypher::*;
-pub mod planning;
 #[cfg(all(feature = "query", feature = "result-cache"))]
-pub use foreign_watermarks::*;
-pub use planning::*;
+pub use medulla_h_query_read_explain_handlers::query::foreign_watermarks::*;
+pub use medulla_h_query_read_explain_handlers::query::planning;
+pub use medulla_h_query_read_explain_handlers::query::planning::*;
 #[cfg(feature = "query")]
-pub use segment_filter::*;
+pub use medulla_h_query_read_explain_handlers::query::segment_filter::*;
 #[cfg(all(feature = "query", feature = "result-cache"))]
 pub mod freshness_feed;
 #[cfg(all(feature = "query", feature = "result-cache"))]
 pub use freshness_feed::*;
-pub mod explain_wire_a;
-pub use explain_wire_a::*;
+pub use medulla_h_query_read_explain_handlers::query::explain_wire_a::*;
 #[cfg(any(
     feature = "epistemic-tms",
     feature = "evidence-graph",
     feature = "epistemic-causal"
 ))]
-#[cfg(any(
-    feature = "epistemic-tms",
-    feature = "evidence-graph",
-    feature = "epistemic-causal"
-))]
-pub use explain_wire_b::*;
-pub mod overlay;
-pub use overlay::*;
-pub mod sql_write;
-pub use sql_write::*;
-pub mod sql_dispatch;
-pub use sql_catalog::*;
-pub use sql_dispatch::*;
+pub use medulla_h_query_read_explain_handlers::query::explain_wire_b::*;
+pub use medulla_h_query_read_explain_handlers::query::overlay;
+pub use medulla_h_query_read_explain_handlers::query::overlay::*;
+pub use medulla_h_query_read_explain_handlers::query::sql_catalog::*;
+pub use medulla_h_query_read_explain_handlers::query::sql_dispatch;
+pub use medulla_h_query_read_explain_handlers::query::sql_dispatch::*;
+pub use medulla_h_query_read_explain_handlers::query::sql_write::*;
 #[cfg(feature = "query")]
 pub mod argument_map;
 #[cfg(feature = "query")]

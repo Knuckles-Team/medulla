@@ -120,10 +120,38 @@ where
 {
     Response::ok(req_id, ResultPayload::of_dynamic::<M, T>(body))
 }
+// The shared query-handler foundation (MEDULLA-CONTRACT-R077.3): the moved partition
+// and the origin both consume these, and the origin sits above this crate, so the
+// foundation lives here.
+#[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
+pub mod base;
+#[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
+pub use base::*;
+pub mod sql_read;
+pub use sql_read::*;
+pub mod sql_write;
+pub use sql_write::*;
+pub mod explain_wire_a;
+pub use explain_wire_a::*;
 #[cfg(feature = "federation")]
 pub mod foreign_leg;
+#[cfg(feature = "query")]
+pub mod sql_nearest;
+// The served-read planning machinery moved down with the read path it serves
+// (MEDULLA-CONTRACT-R077.3): sql_read and the explain handlers consume it, and
+// planning itself consumes the moved read/write foundation above.
+pub mod planning;
+pub use planning::*;
+#[cfg(feature = "query")]
+pub mod asset_usage;
+#[cfg(feature = "query")]
+pub use asset_usage::*;
+pub mod overlay;
+pub use overlay::*;
+pub mod sql_dispatch;
 #[cfg(feature = "federation")]
 pub use foreign_leg::*;
+pub use sql_dispatch::*;
 
 #[cfg(feature = "query")]
 pub mod code_map;

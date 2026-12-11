@@ -217,7 +217,7 @@ pub trait DecisionRecordExt {
     /// already have passed the engine's re-derivation.
     fn commit_decision_record(
         &self,
-        mut context: AgentLibraryMutationContext,
+        context: AgentLibraryMutationContext,
         record: &DecisionRecord,
         expected_catalog_digest: &str,
         approval: Option<&RecommendationApproval>,
@@ -341,7 +341,7 @@ impl DecisionRecordExt for AgentLibraryStore {
         let body = serde_json::to_vec(record).map_err(|error| error.to_string())?;
         let draft = record_component(&context, record, approval);
         let (expected_revision, owner) = revision_scope(self, &context, "decision record")?;
-        let txn = self.mutations.open_write(&owner)?;
+        let txn = self.open_owner_write(&owner)?;
         let tenant = context.tenant_id.clone();
         let record_id = record.record_id.clone();
         write_revision_with_rows::<ComponentLayer>(

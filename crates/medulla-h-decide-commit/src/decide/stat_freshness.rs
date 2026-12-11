@@ -523,7 +523,7 @@ pub fn refresh_with(
 /// Open the materialized tenant graph a refresh writes its rows into, for the verified
 /// caller. `None` when the request's logical graph is virtual only (no tenant graph of that
 /// name is registered): the rows are then held as decision artifacts alone.
-pub(super) async fn open_graph(
+pub async fn open_graph(
     state: &medulla_h_decide_base::decide::SharedState,
     verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     request: &FreshnessRefresh,
@@ -548,7 +548,7 @@ pub(super) async fn open_graph(
 }
 
 /// Serve one refresh through the registered port.
-pub(super) fn refresh(
+pub fn refresh(
     ctx: &ExecutionContext,
     request: &FreshnessRefresh,
     view: Option<&GraphVectors>,

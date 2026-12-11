@@ -2,8 +2,6 @@
 
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
-
 use tokio::sync::RwLock;
 
 use crate::state::ServerState;

@@ -32,7 +32,7 @@ fn refused(refusal: &HeldItemRefusal) -> String {
 }
 
 /// Plan the critique of `request` onto the proposal node read from `view`.
-pub(super) fn plan(
+pub fn plan(
     view: &GraphView,
     verified: &VerifiedRequestContext,
     request: &HeldItemCritiqueRequest,

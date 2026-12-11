@@ -22,7 +22,8 @@ mod test_support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use medulla_protocol_types::protocol::{Method, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 const SECRET: &str = "safe-eviction-cold-read-bench-secret";
 const KEY: &str = "safe-eviction-cold-read-bench-encryption-key";

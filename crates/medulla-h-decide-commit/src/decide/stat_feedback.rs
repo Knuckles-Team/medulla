@@ -47,7 +47,7 @@ fn highest_stored_revision(ctx: &ExecutionContext, event_id: &str) -> Result<u64
 }
 
 /// Join one feedback event to its committed retrieval-plan record and store it.
-pub(super) fn record_feedback(
+pub fn record_feedback(
     ctx: &ExecutionContext,
     reader: &LogReader,
     event: FeedbackEvent,

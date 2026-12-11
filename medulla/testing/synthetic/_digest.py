@@ -1,8 +1,8 @@
 """Byte-level digests shared by the synthetic generators.
 
 `framed` is the pure-Python form of the engine's `Digest256::framed`
-(`crates/medulla-types-contract/src/contract/crypto.rs`): a domain-separated SHA-256 over
-length-prefixed fields. Generators use it for their own stream and fixture
+(`crates/medulla-types-contract/src/contract/crypto.rs`): a domain-separated
+SHA-256 over length-prefixed fields. Generators use it for their own stream and fixture
 identities, and the connector-pack generator uses it for the normative pack
 digest layout.
 """

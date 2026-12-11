@@ -22,8 +22,9 @@ use medulla_table_catalog::layout::{decode_stored, MAX_SQL_STORED_VALUE_BYTES};
 use medulla_table_catalog::{TableTxn, TxnOp};
 use medulla_table_store::tables::store::{
     dev_scope_grant, sql_scope_identity_for_test, ConflictAction, SqlMutationCrashpoint,
-    TableStore, ROW_SNAPSHOT_MAX_SCAN_BYTES,
+    TableStore, ROW_SNAPSHOT_MAX_RECORDS, ROW_SNAPSHOT_MAX_SCAN_BYTES,
 };
+use medulla_tables::migration::{SchemaMigration, SchemaMigrationOperation};
 use medulla_tables::schema::{Cell, Column, StoredFunction, TableSchema};
 use serde_json::Value;
 // The mutation ledger is the kernel's now, so the store itself no longer

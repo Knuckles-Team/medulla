@@ -415,6 +415,11 @@ impl SanitizedModalityRaftCommand {
         Ok(command)
     }
 
+    /// The served modality this command mutates; the change feed names it on apply.
+    pub fn modality(&self) -> medulla_types_contract::modality::ServedModalityKind {
+        self.modality
+    }
+
     /// The method recorded in the durable receipt for this command.
     pub fn receipt_method(&self) -> Method {
         Method::ApplyMutation {

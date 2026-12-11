@@ -35,7 +35,7 @@ use medulla_protocol_types::mutation_batch::MutationEnvelope;
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_storage::{OwnedStoreHandle, PhysicalStoreIdentity, ScopedRead, StorageKernel};
 use medulla_storage_recovery::tables::RecordedOperation;
-use medulla_transaction::{AdmittedOwnerWrite, MutationKernel};
+use medulla_transaction::{AdmittedMutation, AdmittedOwnerWrite, MutationKernel};
 
 use medulla_server_api::api::persistence::BundledStoreSource;
 
@@ -189,6 +189,16 @@ impl AgentLibraryStore {
 
     pub fn read(&self) -> Result<ScopedRead<'_, medulla_storage::AgentLibraryOwner>, String> {
         self.kernel.read_scope(&self.bootstrap)
+    }
+
+    /// Open one admitted write on a tenant's `owner` scope through this store's mutation
+    /// kernel. The decision and catalog ledgers of the crate above write through it; the
+    /// kernel itself stays private to this store.
+    pub fn open_owner_write<'a>(
+        &'a self,
+        owner: &OwnedStoreHandle<medulla_storage::AgentLibraryOwner>,
+    ) -> Result<AdmittedMutation<'a, medulla_storage::AgentLibraryOwner>, String> {
+        self.mutations.open_write(owner)
     }
 
     /// Read the current head for one tenant/agent pair.

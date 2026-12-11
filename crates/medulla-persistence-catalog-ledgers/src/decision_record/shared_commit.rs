@@ -66,7 +66,7 @@ pub trait TopologyDecisionCommitExt {
     /// (MEDULLA-DECISION-ENGINE-R019.100.2).
     fn commit_topology_decision(
         &self,
-        mut context: AgentLibraryMutationContext,
+        context: AgentLibraryMutationContext,
         record: &DecisionRecord,
         expected_catalog_digest: &str,
         evidence: AgentGraphPublishRequest,
@@ -139,7 +139,7 @@ impl TopologyDecisionCommitExt for AgentLibraryStore {
         let graph_expected = evidence.context.expected_revision.ok_or_else(|| {
             "agent graph writes require an explicit expected_revision".to_string()
         })?;
-        let txn = self.mutations.open_write(&owner)?;
+        let txn = self.open_owner_write(&owner)?;
         let tenant = context.tenant_id.clone();
         let record_id = record.record_id.clone();
         let staged_graph: RefCell<Option<(AgentGraphEntry, Vec<u8>)>> = RefCell::new(None);

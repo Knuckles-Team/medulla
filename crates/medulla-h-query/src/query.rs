@@ -17,9 +17,9 @@ use medulla_server_ops::api::query_txn::query_support::bind_sql_text_embedder;
 use medulla_server_ops::api::query_txn::query_support::uql_text_embedder;
 
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
-use medulla_protocol_types_result_contract::result_contract::{
-    query as query_results, MethodResult,
-};
+use medulla_protocol_types::result_contract::query as query_results;
+#[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
+use medulla_protocol_types_result_contract::result_contract::MethodResult;
 
 use medulla_h_query_read::query::*;
 

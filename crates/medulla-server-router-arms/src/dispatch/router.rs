@@ -22,10 +22,13 @@ pub mod list_path_grants;
 pub mod memory_events;
 pub mod quality;
 pub mod read_blame;
-pub mod read_path_history;
+// The sdlc and read-path-history handlers moved down to the request-boundary
+// partition (MEDULLA-CONTRACT-R077.3); the arms crate re-exports them so the
+// served router paths stay stable.
+pub use medulla_server_router_arms_request_boundary::dispatch::router::read_path_history;
 pub mod record_reads;
 pub mod schema_drift;
-pub mod sdlc;
+pub use medulla_server_router_arms_request_boundary::dispatch::router::sdlc;
 pub mod service_control;
 pub mod source_bisect;
 pub mod submit_symbol_edit;

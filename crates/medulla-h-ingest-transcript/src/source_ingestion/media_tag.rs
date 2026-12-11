@@ -59,7 +59,13 @@ async fn current_revision(
     ))
 }
 
-pub(super) async fn materialize_media_tags(
+/// Materialize the batch's `media_tag` features into `admitted`: each feature becomes one
+/// `MediaTag` node, one `taggedMedia` edge to its media item and one policy record, joining
+/// the batch's own methods so they commit in the one `SourceIngest` change envelope
+/// (MEDULLA-MEDIA-VOCAB-R001.100.2). A feature without producer provenance refuses with
+/// `TAG_PROVENANCE_MISSING`; one that does not advance the stored media revision
+/// refuses with `TAG_MEDIA_REVISION_STALE`.
+pub async fn materialize_media_tags(
     ctx: &PrepareContext<'_>,
     batch: &SourceIngestionBatch,
     persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,

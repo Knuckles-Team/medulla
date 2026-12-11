@@ -28,9 +28,11 @@ pub mod git_export_pack;
 pub mod graph_source;
 pub mod import_git_history;
 pub mod memory_change;
+pub mod read_path_history;
 pub mod read_tree;
 pub mod resource_cost;
 pub mod revert_changeset;
+pub mod sdlc;
 pub mod set_path_grant;
 #[cfg(feature = "security")]
 pub mod share;

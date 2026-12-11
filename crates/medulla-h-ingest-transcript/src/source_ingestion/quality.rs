@@ -363,7 +363,7 @@ pub fn incident_methods(
 
 /// The graph methods and the ids of the nodes they write that carry a policy, for every
 /// outside quality score of `batch`: empty when the batch holds none.
-pub(super) fn admit_outside_scores(
+pub fn admit_outside_scores(
     core: &medulla_graph_core::graph::GraphCore,
     tenant: &str,
     agent: &str,

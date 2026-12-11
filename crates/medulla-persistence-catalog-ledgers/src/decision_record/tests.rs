@@ -736,8 +736,11 @@ fn shared_commit_is_blocked_by_an_admission_fence() {
         .expect("the fence holder commits");
 }
 
+#[cfg(test)]
 use crate::decision_record::retry_allowance::DenialAllowanceExt;
+#[cfg(test)]
 use crate::decision_record::shared_commit::TopologyDecisionCommitExt;
+#[cfg(test)]
 use crate::decision_record::sources::DecisionSourcesExt;
 use crate::decision_record::DecisionRecordExt;
 #[cfg(test)]

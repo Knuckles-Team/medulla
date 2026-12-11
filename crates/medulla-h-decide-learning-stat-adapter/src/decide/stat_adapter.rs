@@ -12,12 +12,7 @@
 
 use medulla_decision_policy_types::decision::statistical::retrieval_pointer::PointerState;
 use medulla_decision_run_types::decision::statistical::retrieval::RetrievalOutcome;
-use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_types::decision::statistical::feedback::{
-    FeedbackEvent, StoredFeedback, FEEDBACK_PREFIX,
-};
-use medulla_decision_types::decision::statistical::run_credit::RunCreditReceipt;
-use medulla_decision_types::{
+use medulla_decision_run_types::{
     decision::statistical::retrieval_adapter::AdapterEvalReceipt,
     decision::statistical::retrieval_adapter::AdapterFitRequest,
     decision::statistical::retrieval_adapter::AdapterFitted,
@@ -29,8 +24,13 @@ use medulla_decision_types::{
         AdapterMonitorRequest, AdapterMonitored, AdapterScope, AdapterSide, AdapterVerdict,
         OutcomeSource, SourceCount,
     },
-    decision::statistical::retrieval_generation::IndexAdapterRef,
 };
+use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
+use medulla_decision_types::decision::statistical::feedback::{
+    FeedbackEvent, StoredFeedback, FEEDBACK_PREFIX,
+};
+use medulla_decision_types::decision::statistical::retrieval_generation::IndexAdapterRef;
+use medulla_decision_types::decision::statistical::run_credit::RunCreditReceipt;
 use medulla_h_decide_base::decide::stat_adapter_lo::scoped_adapter_pointer;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_log_reader::LogReader;

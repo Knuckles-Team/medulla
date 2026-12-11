@@ -34,15 +34,19 @@ const MESSAGE_DOMAIN: &[u8] = b"eg/transcript-message";
 
 /// One validated message with the identity the engine derived for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct ValidatedMessage {
+pub struct ValidatedMessage {
+    /// The message's own id, as sent.
     pub message_id: String,
+    /// The message as validated against the request.
     pub message: TranscriptMessage,
 }
 
 /// A validated thread: its derived identity and its messages in source order.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct ValidatedTranscript {
+pub struct ValidatedTranscript {
+    /// The thread identity the engine derived for it.
     pub thread_id: String,
+    /// Its messages in source order, each with the derived identity.
     pub messages: Vec<ValidatedMessage>,
 }
 
@@ -89,15 +93,18 @@ const MENTIONS_CONCEPT: &str = "mentionsConcept";
 
 /// A decoded transcripts batch: the thread header and its messages in the order sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct DecodedTranscript {
+pub struct DecodedTranscript {
+    /// The batch's declared transcript dialect.
     pub dialect: TranscriptDialect,
+    /// The thread header item.
     pub thread: TranscriptThread,
+    /// Its message items in the order sent.
     pub messages: Vec<TranscriptMessage>,
 }
 
 impl DecodedTranscript {
     /// Every distinct concept id the messages name.
-    pub(super) fn concept_ids(&self) -> BTreeSet<String> {
+    pub fn concept_ids(&self) -> BTreeSet<String> {
         self.messages
             .iter()
             .flat_map(|message| message.concept_refs.iter().cloned())
@@ -108,7 +115,7 @@ impl DecodedTranscript {
 /// Decode the items of a transcripts batch: item 0 is the one `thread` item and every later item
 /// is a `message` item. An undecodable item, and a missing, repeated or misplaced thread item,
 /// are `TRANSCRIPT_INVALID`; the declared format goes through [`parse_dialect`].
-pub(super) fn decode_transcript_items(items: &[SourceJson]) -> Result<DecodedTranscript, String> {
+pub fn decode_transcript_items(items: &[SourceJson]) -> Result<DecodedTranscript, String> {
     let mut decoded = Vec::with_capacity(items.len());
     for item in items {
         let value = item.value().map_err(invalid)?;
@@ -210,7 +217,7 @@ pub fn conversation_of(
 
 /// The methods of one validated transcripts batch, in write order.
 #[derive(Debug, Default)]
-pub(super) struct TranscriptAdmission {
+pub struct TranscriptAdmission {
     /// Nodes first, then edges.
     pub methods: Vec<Method>,
     /// The nodes written: each takes one policy record.
@@ -236,7 +243,7 @@ fn edge(source: &str, target: &str, relationship: &str) -> Result<Method, String
 /// `transcriptOf` (message to thread), `precedes` (message to the next) and `mentionsConcept`
 /// (message to each concept ref). `sequence` is the 0-based position in the thread; an absent
 /// `narrative_time_ms` stays absent.
-pub(super) fn transcript_methods(
+pub fn transcript_methods(
     decoded: &DecodedTranscript,
     validated: &ValidatedTranscript,
 ) -> Result<TranscriptAdmission, String> {
@@ -333,7 +340,7 @@ pub(super) fn transcript_methods(
 /// source identity, the declared format, the messages and concept links written, and the
 /// digests of the batch and of the checkpoint it accepts. It never carries message text; each
 /// message node keeps the `source_record_id` of its provenance (`transcript_methods`).
-pub(super) fn transcript_receipt(
+pub fn transcript_receipt(
     decoded: &DecodedTranscript,
     validated: &ValidatedTranscript,
     admission: &TranscriptAdmission,
@@ -534,7 +541,7 @@ pub(super) fn parse_dialect(name: &str) -> Result<TranscriptDialect, TranscriptI
 /// `TRANSCRIPT_MISSING_EVENT_TIME`. A message id sent twice with different content refuses with
 /// `TRANSCRIPT_DUPLICATE_MESSAGE_CONFLICT`; the same content is an idempotent no-op
 /// (MEDULLA-INGEST-WORKER-R003.16). The messages returned follow `thread.message_ids` exactly.
-pub(super) fn validate_transcript(
+pub fn validate_transcript(
     tenant: &str,
     request: &SourceIngestionRequest,
     thread: &TranscriptThread,

@@ -150,7 +150,7 @@ pub fn proposal_class(ontology_class: &str) -> Option<(&str, &str)> {
 /// Refuse the whole batch when a resolved entity mapping names a proposed class whose
 /// proposal is absent, is not `admitted` or does not declare the class: instances populate
 /// only against admitted proposals, and nothing is written.
-pub(super) async fn gate_proposal_classes(
+pub async fn gate_proposal_classes(
     persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
     graph_fname: &str,
     resolved: &super::ResolvedIngestionMappings,

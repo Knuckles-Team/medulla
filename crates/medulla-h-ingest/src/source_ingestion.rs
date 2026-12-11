@@ -32,6 +32,13 @@ use medulla_h_ingest_source::source_ingestion::{
     action_record, bookmark, containers, drift_gate, facts, governance, permissions, row_version,
     skill_document,
 };
+#[cfg(all(
+    feature = "redb",
+    feature = "blob",
+    feature = "query",
+    feature = "modality-serving"
+))]
+use medulla_h_ingest_transcript::source_ingestion::sweep;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_h_ingest_transcript::source_ingestion::{
     admit_kind, admit_raw, admit_relationship_tombstones, admit_relationships, admit_tombstones,
@@ -47,6 +54,8 @@ use medulla_h_ingest_transcript::source_ingestion::{
     EnvelopeContents, PaperLookups, PermissionReports, QuarantineInputs, RawAdmissions,
     ReceiptReports, RelationshipAdmissionContext, ResolvedIngestionMappings, SourceLiveSetMarker,
 };
+#[cfg(all(feature = "redb", feature = "blob"))]
+use medulla_h_ingest_transcript::source_ingestion::{media_tag, proposals, quality, transcript};
 use medulla_h_ingest_transcript::source_ingestion::{PrepareContext, PreparedSourceIngestion};
 
 #[cfg(all(feature = "redb", feature = "blob"))]

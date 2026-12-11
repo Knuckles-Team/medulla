@@ -727,7 +727,7 @@ fn forbidden_mapping_key_byte(byte: u8) -> bool {
 }
 
 #[cfg(test)]
-pub mod tests {
+mod tests {
     use super::*;
 
     #[test]

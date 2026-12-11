@@ -39,6 +39,12 @@
     all(feature = "stream", feature = "timeseries"),
 ))]
 use medulla_graph_core::graph::GraphCore;
+#[cfg(any(
+    feature = "owl",
+    feature = "geo",
+    feature = "tensor",
+    all(feature = "stream", feature = "timeseries"),
+))]
 use medulla_graph_core::graph::GraphView;
 #[cfg(any(
     feature = "owl",
@@ -63,6 +69,13 @@ use serde_json::json;
     all(feature = "stream", feature = "timeseries"),
 ))]
 use medulla_exec::exec::execute;
+#[cfg(any(
+    feature = "owl",
+    feature = "federation",
+    feature = "geo",
+    feature = "tensor",
+    all(feature = "stream", feature = "timeseries"),
+))]
 use medulla_exec_incremental::exec::PlanCtx;
 #[cfg(any(feature = "federation", feature = "geo"))]
 use medulla_query_types::wire::Pred;

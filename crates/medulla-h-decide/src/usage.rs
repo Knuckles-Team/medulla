@@ -15,7 +15,6 @@ use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 use medulla_h_decide_base::decide::SharedState;
-use medulla_persistence_catalog_ledgers::usage_ledger::UsageLedgerExt;
 
 /// Append usage records or store a price catalog for the verified tenant.
 pub async fn handle_usage(
@@ -42,6 +41,7 @@ pub async fn handle_usage(
 mod served {
     use super::{UsageOp, VerifiedRequestContext};
     use medulla_h_decide_base::decide::SharedState;
+    use medulla_persistence_catalog_ledgers::usage_ledger::UsageLedgerExt;
     use medulla_persistence_catalog_ledgers::usage_ledger::UsageRefusal;
     use medulla_persistence_catalog_ledgers::usage_ledger::{DAY_MS, USAGE_READ_PAGE};
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;

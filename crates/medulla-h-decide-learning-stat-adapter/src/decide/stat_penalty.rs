@@ -23,15 +23,17 @@ use {
 };
 
 /// A penalty ready for the optimiser, with the evidence it leaves behind.
-pub(super) struct ResolvedPenalty {
-    pub(super) penalty: ImportancePenalty,
-    pub(super) receipt: PenaltyReceipt,
+pub struct ResolvedPenalty {
+    /// The resolved importance penalty for the fit request.
+    pub penalty: ImportancePenalty,
+    /// The evidence receipt sealed for the resolution.
+    pub receipt: PenaltyReceipt,
 }
 
 /// The penalty a fit request names, or `None` for an unpenalised fit. The
 /// importance of a feature without an entry is 0; a missing parent head is a
 /// parent of all zeros.
-pub(super) fn resolve_penalty(
+pub fn resolve_penalty(
     store: &AgentLibraryStore,
     request: &DecisionFitRequest,
     schema_digest: &str,
@@ -91,7 +93,7 @@ pub(super) fn resolve_penalty(
 /// created, so a refused request writes no job record and no artifact. The
 /// feature names come from the pinned feature schema; a pin that does not
 /// resolve is left to the fit, which refuses it with its own code.
-pub(super) fn precheck_importance(
+pub fn precheck_importance(
     store: &AgentLibraryStore,
     request: &DecisionFitRequest,
 ) -> Result<(), String> {
@@ -152,7 +154,7 @@ fn check_importance(request: &DecisionFitRequest, names: &[String]) -> Result<()
 
 /// The premises a draft's penalty adds to an evaluation of that draft: the one
 /// `penalty:<digest>` entry of a penalised fit, none otherwise.
-pub(super) fn draft_premises(
+pub fn draft_premises(
     store: &AgentLibraryStore,
     tenant_id: &str,
     draft_sha256: &str,

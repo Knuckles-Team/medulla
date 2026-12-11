@@ -25,6 +25,7 @@ medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-compute = { path = "../medulla-compute" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-core = { path = "../medulla-core" }
+medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 medulla-h-admin = { path = "../medulla-h-admin" }
 medulla-h-admin-schema = { path = "../medulla-h-admin-schema" }
 medulla-h-compute = { path = "../medulla-h-compute" }
@@ -58,6 +59,7 @@ medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-decision-policy = { path = "../medulla-decision-policy" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
+medulla-decision-run-types = { path = "../medulla-decision-run-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-stream = { path = "../medulla-stream", optional = true }

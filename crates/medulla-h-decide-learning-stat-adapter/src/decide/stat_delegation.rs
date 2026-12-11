@@ -27,7 +27,7 @@ use medulla_h_decide_base::decide::stat_support::resolve_policy;
 
 /// Judge `request` against the policy's `delegation.*` knobs at `now_ms`, seal
 /// the admission, and answer with the scope's authoritative artifact.
-pub(super) fn seal(
+pub fn seal(
     store: &AgentLibraryStore,
     now_ms: u64,
     request: &DelegationQualityRequest,

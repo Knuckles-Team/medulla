@@ -715,7 +715,7 @@ fn apply_projection_rows(
 }
 
 #[cfg(test)]
-pub mod tests {
+mod tests {
     use super::*;
     use crate::connector_pack::commit::ConnectorPackCommitExt;
     use crate::connector_pack::ConnectorPackCatalogExt;

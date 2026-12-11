@@ -51,7 +51,7 @@ use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_h_ingest_source::source_ingestion::{facts, governance, permissions, row_version};
 
 #[cfg(all(feature = "redb", feature = "blob"))]
-mod media_tag;
+pub mod media_tag;
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub mod proposals;
 #[cfg(all(feature = "redb", feature = "blob"))]

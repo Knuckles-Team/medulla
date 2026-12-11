@@ -508,7 +508,8 @@ pub mod worker {
         // The originator of the row: the authenticated caller the gateway
         // recorded on the outbox event (`performing_actor`). Every projection
         // of the row commits as that principal (MEDULLA-PLACEMENT-R790.3).
-        let mut originator = String::new();
+        // Both stream arms assign it before the first read; a reject path returns first.
+        let originator;
         // The row's subject: an agent for the entry stream, a component for the
         // component stream. A row from another tenant is never read.
         let (event, component) = match stream {

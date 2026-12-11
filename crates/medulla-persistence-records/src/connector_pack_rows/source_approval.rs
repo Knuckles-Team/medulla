@@ -7,7 +7,6 @@ use medulla_catalog_types::{
     connector_pack::ConnectorPackSourceApprovalResult, connector_pack::PackHeadRef,
     connector_pack::PackSourceApproval, connector_pack::CONNECTOR_PACK_SCHEMA_VERSION,
 };
-use redb::ReadableTable;
 
 use super::{ConnectorPackHeadRow, ConnectorPackMemberRow};
 use crate::agent_library::AgentLibraryStore;
