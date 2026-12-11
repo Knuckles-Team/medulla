@@ -64,6 +64,19 @@
 // `preproc_include` (CONCEPT:EH-281) shares its node KIND with C/C++'s but
 // uses a DIFFERENT field name for the included path (`file`, not `path`) —
 // `import_module` tries both.
+//
+// Lean 4 (MEDULLA-REPO-INGEST-R012) needed vocabulary work of a shape none
+// of the precedents above covers: its grammar collapses `def`/`theorem`/
+// `lemma`/`abbrev` into ONE `definition` node kind — the keyword rides on
+// the node's `kind` field — aliases anonymous/named `instance` declarations
+// onto the same kind, and parses Lean's `class` as a `structure`. The
+// shared kind tables key on the node-kind string alone, so they see only
+// `definition`/`structure`; the language granularity the graph model needs
+// (the theorem-vs-definition `kind_detail` filter) is stamped by the
+// language-scoped seam in `tree_sitter_walk.rs` that Python's structural
+// facts already use, and the dotted declaration/import name runs (every
+// segment AND each separating dot carries the field) are read by
+// `field_run_text` — a single-field read would truncate them.
 
 use super::{language_table_entry, LangCtor};
 use tree_sitter::Language;
@@ -149,6 +162,14 @@ const EXTENDED_LANGUAGES: &[(&[&str], LangCtor, &str)] = &[
     (&["tf", "hcl"], || tree_sitter_hcl::LANGUAGE.into(), "hcl"),
     // DreamMaker (CONCEPT:EH-281 follow-up, ABI 15).
     (&["dm"], || tree_sitter_dm::LANGUAGE.into(), "dreammaker"),
+    // Lean 4 (MEDULLA-REPO-INGEST-R012, ABI 15) — the formalization-corpus
+    // dialect. Exact-pinned tree-sitter-lean4 0.3.0 (MIT): LANGUAGE_VERSION
+    // 15 read directly from the crate's src/parser.c, inside tree-sitter
+    // 0.25's core range 13..=15; its build.rs compiles the bundled generated
+    // parser.c with cc, so no tree-sitter CLI is needed at build time. Unlike
+    // every other row, this crate exposes `language()` (returning `Language`
+    // directly) rather than a `LANGUAGE` LanguageFn const.
+    (&["lean"], || tree_sitter_lean4::language(), "lean"),
 ];
 
 /// Resolve `ext` against the extended-language tier, or `None` if it isn't

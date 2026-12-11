@@ -6,9 +6,12 @@
 //! reproducible without depending on a checked-in corpus, and reports bytes/sec.
 //!
 //! Gated to `--features ast` (the grammars `parse_files` needs); a default
-//! `cargo check --benches` skips it.
+//! `cargo check --benches` skips it. The Lean 4 row (MEDULLA-REPO-INGEST-
+//! R012.1) is additionally gated to `ast-extended`, where the lean grammar
+//! is compiled in.
 //!
 //! Run: cargo bench -p medulla-compute --features ast --bench parse_bench
+//! Lean row: cargo bench -p medulla-compute --features ast-extended --bench parse_bench
 
 use criterion::{criterion_group, criterion_main, Criterion, Throughput};
 use medulla_compute::parser::tree_sitter::parse_files;
@@ -53,6 +56,47 @@ fn bench_parse(c: &mut Criterion) {
         });
     });
     group.finish();
+
+    // Lean 4 (MEDULLA-REPO-INGEST-R012.1 budget): the formalization-corpus
+    // dialect's throughput beside the Rust baseline. Gated to `ast-extended`,
+    // where the lean grammar is compiled in; an `ast`-only run keeps the Rust
+    // row alone.
+    #[cfg(feature = "ast-extended")]
+    {
+        let files = lean_sample_files(32);
+        let total_bytes: usize = files.iter().map(|(_, b)| b.len()).sum();
+        let mut group = c.benchmark_group("parse_files_lean");
+        group.throughput(Throughput::Bytes(total_bytes as u64));
+        group.bench_function("lean_32_files", |b| {
+            b.iter(|| {
+                let out = parse_files(std::hint::black_box(&files));
+                std::hint::black_box(out);
+            });
+        });
+        group.finish();
+    }
+}
+
+/// Build a small in-bench Lean 4 sample (`n_files` `.lean` modules) in the
+/// same spirit as [`sample_files`]: defs and proof-carrying theorems with an
+/// import each, so the parser does real work (kind-field stamps, proof
+/// references, dotted name runs, import edges).
+#[cfg(feature = "ast-extended")]
+fn lean_sample_files(n_files: usize) -> Vec<(String, Vec<u8>)> {
+    (0..n_files)
+        .map(|f| {
+            let mut src = String::new();
+            src.push_str("import Std.Data.Nat\n\n");
+            for g in 0..20 {
+                src.push_str(&format!(
+                    "def widget_{f}_{g} : Nat := {g}\n\n\
+                     theorem widget_{f}_{g}_spec : widget_{f}_{g} = {g} := by\n  \
+                     simp [widget_{f}_{g}]\n\n"
+                ));
+            }
+            (format!("Form/widget_{f}.lean"), src.into_bytes())
+        })
+        .collect()
 }
 
 criterion_group!(benches, bench_parse);
