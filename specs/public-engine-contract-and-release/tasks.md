@@ -232,3 +232,6 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T222 MEDULLA-CONTRACT-R079.4 The lean-build recipe for a modest device is written once
 - [ ] T223 MEDULLA-CONTRACT-R079 The compiler cache scales with the device (rollup)
 - [ ] T214 MEDULLA-CONTRACT-R070.4 The release fails when its artifact set is incomplete, and the Windows server link is memory-bounded.
+- [ ] T228 MEDULLA-CONTRACT-R078.1 The pin is an exact stable the accelerator supports, and every referencing surface moves with it
+- [ ] T229 MEDULLA-CONTRACT-R078.2 The migration lands with every build surface green
+- [ ] T230 MEDULLA-CONTRACT-R078 The tracked Rust toolchain is one reviewed standard channel every build surface reads (rollup)

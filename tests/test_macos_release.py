@@ -9,6 +9,11 @@ import tomllib
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+# MEDULLA-CONTRACT-R078.1: the helper fixture reports the tracked pin, derived
+# from rust-toolchain.toml, so the preflight's reviewed literal cannot drift.
+TRACKED_CHANNEL = tomllib.loads((ROOT / "rust-toolchain.toml").read_text())[
+    "toolchain"
+]["channel"]
 
 
 def invoke_helper(
@@ -23,7 +28,7 @@ def invoke_helper(
         "if name=='uname': print('Darwin' if '-s' in sys.argv else 'arm64')\n"
         "elif name=='rustc':\n"
         " print(os.environ['FIXTURE_ROOT'] if '--print' in sys.argv "
-        "else 'rustc 1.96.0')\n"
+        "else 'rustc '+os.environ['FIXTURE_CHANNEL'])\n"
         "elif name=='ld64.lld': print('LLD '+os.environ['FIXTURE_LLD'])\n"
         "elif name=='xcrun':\n"
         " print(os.environ['FIXTURE_SDK'] if '--show-sdk-version' in sys.argv "
@@ -51,6 +56,7 @@ def invoke_helper(
             "FIXTURE_ROOT": str(tmp_path),
             "FIXTURE_LLD": lld,
             "FIXTURE_SDK": sdk,
+            "FIXTURE_CHANNEL": TRACKED_CHANNEL,
             "CARGO_ENCODED_RUSTFLAGS": flags,
         },
         capture_output=True,
@@ -75,6 +81,8 @@ def test_macho_refuses_unverified_inputs(tmp_path, overrides):
     assert invoke_helper(tmp_path, **overrides).returncode != 0
 
 
+@pytest.mark.spec("MEDULLA-CONTRACT-R078")
+@pytest.mark.spec("MEDULLA-CONTRACT-R078.1")
 def test_mac_probe_has_only_bounded_hosted_native_targets():
     workflow = yaml.safe_load(
         (ROOT / ".github/workflows/macos-release-probe.yml").read_text()
@@ -85,7 +93,13 @@ def test_mac_probe_has_only_bounded_hosted_native_targets():
         "macos-15",
     }
     assert workflow["permissions"] == {"contents": "read"}
-    assert job["env"]["RUSTUP_TOOLCHAIN"] == "1.96.0"
+    # MEDULLA-CONTRACT-R078.1: the probe's toolchain is the tracked pin, so the
+    # expectation is derived from rust-toolchain.toml and a bump that misses the
+    # workflow fails here instead of drifting.
+    channel = tomllib.loads((ROOT / "rust-toolchain.toml").read_text())["toolchain"][
+        "channel"
+    ]
+    assert job["env"]["RUSTUP_TOOLCHAIN"] == channel
     assert not any("upload" in step.get("uses", "") for step in job["steps"])
 
 

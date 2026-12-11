@@ -7,7 +7,7 @@ medulla_configure_macos_linker() {
         *) return 0 ;;
     esac
     [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = "$expected" ] || return 1
-    [ "$(rustc --version | cut -d ' ' -f 2)" = 1.96.0 ] || return 1
+    [ "$(rustc --version | cut -d ' ' -f 2)" = 1.100.1 ] || return 1
     [ -n "${CARGO_ENCODED_RUSTFLAGS:-}" ] || return 1
     linker="$(rustc --print sysroot)/lib/rustlib/$1/bin/gcc-ld/ld64.lld"
     version="$("$linker" --version)" || return

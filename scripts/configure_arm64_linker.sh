@@ -4,7 +4,7 @@
 medulla_configure_arm64_linker() {
     [ "${1:-}" = aarch64-unknown-linux-gnu ] || return 0
     [ "$(uname -m)" = aarch64 ] || { echo 'ARM64 linker requires a native ARM64 container' >&2; return 1; }
-    [ "$(rustc --version | cut -d ' ' -f 2)" = 1.96.0 ] || { echo 'Expected release Rust 1.96.0' >&2; return 1; }
+    [ "$(rustc --version | cut -d ' ' -f 2)" = 1.100.1 ] || { echo 'Expected release Rust 1.100.1' >&2; return 1; }
     [ -n "${CARGO_ENCODED_RUSTFLAGS:-}" ] || { echo 'Missing encoded release path remaps' >&2; return 1; }
     local linker_dir version driver
     linker_dir="$(rustc --print sysroot)/lib/rustlib/aarch64-unknown-linux-gnu/bin/gcc-ld"
