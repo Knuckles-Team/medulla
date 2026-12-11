@@ -60,6 +60,16 @@ where
     Ok(out)
 }
 
+/// Parse the `MEDULLA_REDB_SHARDS` override text: a count clamped to `1..=MAX_SHARD_COUNT`, or
+/// `None` when it is not a number (the auto-sizing then decides). Split from the environment
+/// read so a test supplies the text instead of mutating the process environment.
+pub fn parse_shard_count_override(raw: &str) -> Option<usize> {
+    raw.trim()
+        .parse::<usize>()
+        .ok()
+        .map(|n| n.clamp(1, medulla_store::redb_layout::MAX_SHARD_COUNT))
+}
+
 /// Resolve the shard count K (CONCEPT:MEDULLA-KG.backend.sharded-k-way-durable).
 ///   * Under the `raft` feature AND a configured Raft node (ADR-2 / W1.2,
 ///     `reports/wave1/ADR-scale-trio.md` §ADR-2): K == N raft groups — raft group `g`
@@ -93,10 +103,12 @@ pub fn resolve_shard_count() -> usize {
         );
         return groups as usize;
     }
-    if let Ok(v) = std::env::var("MEDULLA_REDB_SHARDS") {
-        if let Ok(n) = v.trim().parse::<usize>() {
-            return n.clamp(1, medulla_store::redb_layout::MAX_SHARD_COUNT);
-        }
+    if let Some(n) = std::env::var("MEDULLA_REDB_SHARDS")
+        .ok()
+        .as_deref()
+        .and_then(parse_shard_count_override)
+    {
+        return n;
     }
     #[cfg(any(test, feature = "test-support"))]
     {

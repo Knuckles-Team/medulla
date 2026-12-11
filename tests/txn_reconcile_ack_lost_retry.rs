@@ -227,12 +227,8 @@ async fn commit_retry_after_ack_loss_reconciles_across_resident_graphs() {
 
     // The single/multi-graph OCC `Commit` receipt is sealed via the transaction
     // recovery cipher (CONCEPT:MEDULLA-KG.txn.multi-op-occ-acid), so a durable Commit
-    // requires an encryption key configured. This test is the only one in this
-    // binary, so setting the process-global env var here is race-free.
-    std::env::set_var(
-        medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
-        "txn-reconcile-ack-lost-retry-test-key",
-    );
+    // requires an encryption key configured: `redb_state_at` opens the store under
+    // `test_at_rest_config()`, injected into the store.
 
     let (backend, state) = test_support::redb_state_at(SECRET, common::current_isolation(), &dir_s);
 
@@ -415,10 +411,9 @@ async fn commit_retry_after_ack_loss_reconciles_across_resident_graphs() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A fault child's engine: the durable backend at `dir_s`, opened under the
-/// child's own encryption key (set process-wide; the child owns its process).
-fn fault_child_state(dir_s: &str, encryption_key: &str) -> test_support::SharedState {
-    std::env::set_var(medulla_kernel::crypto::ENCRYPTION_KEY_ENV, encryption_key);
+/// A fault child's engine: the durable backend at `dir_s`, keyed through
+/// `test_at_rest_config()` like the parent that reopens it.
+fn fault_child_state(dir_s: &str) -> test_support::SharedState {
     test_support::redb_state_at(SECRET, common::current_isolation(), dir_s).1
 }
 
@@ -437,11 +432,8 @@ async fn signed_dispatch_commit_fault_child() {
     let dir_s = std::env::var(FAULT_DIR_ENV)
         .expect("fault dir from parent harness; run signed_dispatch_commit_fault_windows_recover_parent_once instead of setting the child env by hand");
     let phase = std::env::var(FAULT_PHASE_ENV).expect("fault phase from parent harness");
-    std::env::set_var(
-        "MEDULLA_CERTIFICATION_FAULT",
-        certification_fault_spec(405, &phase),
-    );
-    let state = fault_child_state(&dir_s, "txn-signed-commit-fault-test-key");
+    // The parent armed `MEDULLA_CERTIFICATION_FAULT` in this child's environment at spawn.
+    let state = fault_child_state(&dir_s);
     let created: Response = Box::pin(dispatch(
         &state,
         test_support::request(
@@ -597,6 +589,10 @@ async fn signed_dispatch_commit_fault_windows_recover_parent_once() {
             .env(FAULT_CHILD_ENV, "1")
             .env(FAULT_PHASE_ENV, phase)
             .env(FAULT_DIR_ENV, &dir_s)
+            .env(
+                "MEDULLA_CERTIFICATION_FAULT",
+                certification_fault_spec(405, phase),
+            )
             .status()
             .expect("spawn signed Commit fault child");
         assert_fault_abort(child, phase);
@@ -607,10 +603,6 @@ async fn signed_dispatch_commit_fault_windows_recover_parent_once() {
             "fault child must arm the requested signed Commit boundary before aborting"
         );
 
-        std::env::set_var(
-            medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
-            "txn-signed-commit-fault-test-key",
-        );
         let backend = test_support::reopen_with_bounded_retry(
             || test_support::open_redb_backend(dir_s.clone()),
             "reopen signed Commit fault backend",
@@ -811,7 +803,7 @@ async fn signed_dispatch_lifecycle_fault_child() {
     let dir_s = std::env::var(LIFECYCLE_DIR_ENV)
         .expect("lifecycle fault dir from parent harness; run signed_dispatch_lifecycle_fault_windows_refuse_ambiguous_replay instead of setting the child env by hand");
     let mode = std::env::var(LIFECYCLE_MODE_ENV).expect("lifecycle fault mode from parent harness");
-    let state = fault_child_state(&dir_s, "txn-signed-lifecycle-fault-test-key");
+    let state = fault_child_state(&dir_s);
     let created: Response = Box::pin(dispatch(
         &state,
         test_support::request(
@@ -832,7 +824,6 @@ async fn signed_dispatch_lifecycle_fault_child() {
     );
 
     if mode == "begin" {
-        std::env::set_var("MEDULLA_LIFECYCLE_EFFECT_FAULT_REQUEST_ID", "501");
         std::fs::write(
             std::path::Path::new(&dir_s).join(LIFECYCLE_ARMED_MARKER_FILE),
             "armed:begin:501\n",
@@ -879,7 +870,6 @@ async fn signed_dispatch_lifecycle_fault_child() {
             &txn_id,
         )
         .expect("persist lifecycle stage handle for restart harness");
-        std::env::set_var("MEDULLA_LIFECYCLE_EFFECT_FAULT_REQUEST_ID", "503");
         std::fs::write(
             std::path::Path::new(&dir_s).join(LIFECYCLE_ARMED_MARKER_FILE),
             "armed:stage:503\n",
@@ -936,6 +926,11 @@ async fn signed_dispatch_lifecycle_fault_windows_refuse_ambiguous_replay() {
             .env(LIFECYCLE_CHILD_ENV, "1")
             .env(LIFECYCLE_MODE_ENV, mode)
             .env(LIFECYCLE_DIR_ENV, &dir_s)
+            // The request whose effect the child's engine aborts on, armed at spawn.
+            .env(
+                "MEDULLA_LIFECYCLE_EFFECT_FAULT_REQUEST_ID",
+                if mode == "begin" { "501" } else { "503" },
+            )
             .status()
             .expect("spawn signed lifecycle fault child");
         assert_fault_abort(child, mode);
@@ -951,10 +946,6 @@ async fn signed_dispatch_lifecycle_fault_windows_refuse_ambiguous_replay() {
             "lifecycle child must arm the requested effect boundary before aborting"
         );
 
-        std::env::set_var(
-            medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
-            "txn-signed-lifecycle-fault-test-key",
-        );
         let backend = test_support::reopen_with_bounded_retry(
             || test_support::open_redb_backend(dir_s.clone()),
             "reopen signed lifecycle fault backend",
@@ -1060,10 +1051,6 @@ async fn native_lifecycle_reopen_refuses_stale_begin_and_stage_success() {
     let _env_lock = TEST_ENV_LOCK.lock().await;
     let dir = test_support::fresh_dir("medulla-txn-lifecycle-restart");
     let dir_s = dir.to_string_lossy().to_string();
-    std::env::set_var(
-        medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
-        "txn-lifecycle-restart-test-key",
-    );
 
     let (backend, state) = test_support::redb_state_at(SECRET, common::current_isolation(), &dir_s);
     let target = "txn-lifecycle-restart-graph";

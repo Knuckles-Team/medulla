@@ -110,10 +110,10 @@ impl GraphCore {
     // explicit `contains_key`/`len`-then-`insert` is the correct shape here.
     #[allow(clippy::map_entry)]
     pub(super) fn ensure_key_indexed(&self, idx: &mut PropertyIndex, key: &str) -> Option<()> {
-        let cap = Self::max_indexed_properties();
+        let cap = self.index_policy.max_properties;
         // First-build pre-seed: index every env-named key (subject to the cap).
         if idx.keys.is_empty() {
-            for seed in Self::seed_indexed_properties() {
+            for seed in self.index_policy.property_seeds.clone() {
                 if idx.keys.len() >= cap || idx.keys.contains_key(&seed) {
                     continue;
                 }
@@ -181,54 +181,5 @@ impl GraphCore {
             serde_json::Value::Number(n) => Some(n.to_string()),
             _ => None,
         }
-    }
-
-    /// Read a positive bounded-index limit from an environment variable, falling
-    /// back when it is unset, malformed, or zero. The query crate uses this same
-    /// policy so its relational pushdown cannot drift from the graph indexes.
-    pub fn configured_index_limit(env_key: &str, default: usize) -> usize {
-        let raw = match std::env::var(env_key) {
-            Ok(raw) => raw,
-            Err(_) => return default,
-        };
-        match raw.trim().parse::<usize>() {
-            Ok(value) if value > 0 => value,
-            _ => default,
-        }
-    }
-
-    /// Cap on the number of distinct property keys ever indexed
-    /// (`MEDULLA_MAX_INDEXED_PROPERTIES`, default 32). `0` is treated as the
-    /// default rather than "disable" so a misconfigured empty value can't silently
-    /// turn the index off.
-    pub fn max_indexed_properties() -> usize {
-        Self::configured_index_limit(
-            "MEDULLA_MAX_INDEXED_PROPERTIES",
-            DEFAULT_MAX_INDEXED_PROPERTIES,
-        )
-    }
-
-    /// Property keys to pre-seed into the index on first build
-    /// (`MEDULLA_INDEXED_PROPERTIES`, comma-separated). Empty when unset.
-    pub(super) fn seed_indexed_properties() -> Vec<String> {
-        Self::indexed_properties_from_env()
-    }
-
-    /// Parse the shared property-index seed setting for GraphCore and query providers.
-    pub fn indexed_properties_from_env() -> Vec<String> {
-        Self::seed_indexed_values("MEDULLA_INDEXED_PROPERTIES")
-    }
-
-    pub(super) fn seed_indexed_values(env_key: &str) -> Vec<String> {
-        std::env::var(env_key)
-            .ok()
-            .map(|s| {
-                s.split(',')
-                    .map(str::trim)
-                    .filter(|k| !k.is_empty())
-                    .map(str::to_string)
-                    .collect()
-            })
-            .unwrap_or_default()
     }
 }

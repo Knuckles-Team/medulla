@@ -166,7 +166,9 @@ fn deep(query: Vec<f32>) -> Method {
 // spec: MEDULLA-FEDERATED-QUERY-R090.6
 fn discover_planning(c: &mut Criterion) {
     // The deep arms embed their expansions with the hash embedder, set before the first dispatch.
-    std::env::set_var("MEDULLA_UQL_TEXT_EMBEDDER", "hash");
+    medulla_server_ops::api::query_txn::query_support::bind_text_embedder_from(&|name| {
+        (name == "MEDULLA_UQL_TEXT_EMBEDDER").then(|| "hash".to_string())
+    });
     set_expansion_provider(Arc::new(FixedExpansions));
     let rt = Builder::new_multi_thread().enable_all().build().unwrap();
     let state = rt.block_on(seeded_state());

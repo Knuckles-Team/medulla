@@ -585,14 +585,29 @@ pub(crate) struct PushdownRegistry {
     batch: RecordBatch,
     /// `column name → (value → row positions)`, built lazily under the bound.
     index: RwLock<HashMap<String, HashMap<IndexKey, Vec<u32>>>>,
+    /// The bounded-index caps and seeds, resolved once at composition.
+    policy: medulla_graph_core::graph::IndexPolicy,
 }
 
 impl PushdownRegistry {
     pub fn new(schema: SchemaRef, batch: RecordBatch) -> Self {
+        Self::with_policy(
+            schema,
+            batch,
+            medulla_graph_core::graph::IndexPolicy::from_env(),
+        )
+    }
+
+    pub fn with_policy(
+        schema: SchemaRef,
+        batch: RecordBatch,
+        policy: medulla_graph_core::graph::IndexPolicy,
+    ) -> Self {
         Self {
             schema,
             batch,
             index: RwLock::new(HashMap::new()),
+            policy,
         }
     }
 
@@ -606,14 +621,6 @@ impl PushdownRegistry {
             ),
             None => false,
         }
-    }
-
-    fn max_indexed() -> usize {
-        medulla_graph_core::graph::GraphCore::max_indexed_properties()
-    }
-
-    fn seed_columns() -> Vec<String> {
-        medulla_graph_core::graph::GraphCore::indexed_properties_from_env()
     }
 
     /// Canonical string form of an Arrow cell at `(col, row)`, or `None` for null /
@@ -670,9 +677,9 @@ impl PushdownRegistry {
             }
         }
         let mut guard = self.index.write().unwrap();
-        let cap = Self::max_indexed();
+        let cap = self.policy.max_properties;
         if guard.is_empty() {
-            for seed in Self::seed_columns() {
+            for seed in self.policy.property_seeds.clone() {
                 if guard.len() >= cap {
                     break;
                 }
@@ -739,6 +746,20 @@ impl NodesTableProvider {
             schema: schema.clone(),
             batch: batch.clone(),
             registry: PushdownRegistry::new(schema, batch),
+        }
+    }
+
+    /// A provider whose pushdown index follows an injected policy.
+    #[cfg(test)]
+    pub fn with_index_policy(
+        schema: SchemaRef,
+        batch: RecordBatch,
+        policy: medulla_graph_core::graph::IndexPolicy,
+    ) -> Self {
+        Self {
+            schema: schema.clone(),
+            batch: batch.clone(),
+            registry: PushdownRegistry::with_policy(schema, batch, policy),
         }
     }
 }

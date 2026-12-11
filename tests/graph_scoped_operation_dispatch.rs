@@ -83,13 +83,17 @@ async fn parallel_state_construction_provisions_signer_policy_before_requests() 
     for worker in workers {
         states.push(worker.await.expect("state constructor panicked"));
     }
-    for (name, expected) in [
-        ("MEDULLA_AUDIENCE", "medulla-integration-tests"),
-        ("MEDULLA_TENANT", "integration-test-tenant"),
-        ("MEDULLA_POLICY_VERSION", "integration-test-policy-v1"),
-    ] {
-        assert_eq!(std::env::var(name).as_deref(), Ok(expected), "{name}");
-    }
+    // The fixture provisions the policy through the process-wide latches bound from
+    // one constant lookup (MEDULLA-CONTRACT-R076: the test process's environment is
+    // never written), so the provisioned policy is read back from the latch it was
+    // bound into — not from an environment variable.
+    let context = medulla_server_api::server_context::ServerContext::shared_for_tests();
+    let policy = context
+        .request_policy()
+        .expect("the signer policy is provisioned before requests");
+    assert_eq!(policy.expected_audience, "medulla-integration-tests");
+    assert_eq!(policy.expected_tenant, "integration-test-tenant");
+    assert_eq!(policy.expected_policy_version, "integration-test-policy-v1");
     for (index, state) in states.iter().enumerate() {
         create_graph(state, 1, &format!("cx06-init-{index}")).await;
     }

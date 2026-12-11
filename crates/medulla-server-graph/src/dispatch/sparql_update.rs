@@ -1693,9 +1693,10 @@ mod tests {
         state.persist_dir = Some(dir.to_string_lossy().into_owned());
         let root = dir.join("graphs");
         std::fs::create_dir_all(&root).unwrap();
-        let backend = medulla_persistence::redb_backend::RedbBackend::open(
+        let backend = medulla_persistence::redb_backend::RedbBackend::open_with_crypto(
             root.to_string_lossy().into_owned(),
             64,
+            &medulla_kernel::crypto::test_at_rest_config(),
         )
         .unwrap();
         state.persistence = Some(Arc::new(backend));
@@ -1753,7 +1754,7 @@ mod tests {
     // spec: MEDULLA-FEDERATED-QUERY-R749.1
     #[tokio::test]
     async fn a_commit_on_a_moved_graph_refuses_base_stale_and_writes_nothing() {
-        let _env = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let dir = tempfile::tempdir().unwrap();
         let (state, context) = state_with_pointer(dir.path()).await;
         let backend = state.read().await.persistence.clone().unwrap();

@@ -1467,7 +1467,7 @@ mod tests {
         // `MEDULLA_ENCRYPTION_KEY`, so the two opens must observe the SAME env
         // var value or the reopen panics with "encrypted durable value is missing
         // sealed framing" (or, with a different key, "decryption failed"). Without
-        // this lock, a concurrent `crypto::tests::EnvGuard`-protected test elsewhere in
+        // this lock, a concurrent environment-mutating test elsewhere in
         // the crate can transiently flip that process-global var between the two
         // opens. See `medulla_kernel::crypto::acquire_test_env_lock`'s doc for the full
         // mechanism (this was the actual root cause of this test's parallel flake).

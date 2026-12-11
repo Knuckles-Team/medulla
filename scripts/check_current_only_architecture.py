@@ -309,6 +309,67 @@ def require_no_retired_graph_topology() -> None:
     require(not result.stdout, f"retired graph topology returned:\n{result.stdout}")
 
 
+ENVIRONMENT_MUTATION = re.compile(
+    r"(?<![A-Za-z0-9_])(?:set_var|remove_var)(?![A-Za-z0-9_])|EnvVarGuard|EnvGuard"
+)
+ENVIRONMENT_SCOPES = ("crates", "tests", "benches")
+
+
+def environment_mutations(path: str, source: str) -> list[str]:
+    """`path:line` of each Rust *code* token that mutates the process environment.
+
+    Comments and string literals are blanked first, so prose naming the ban is fine
+    and a real call is not. Engine configuration is injected through the composition
+    (`AtRestConfig`, the `ServerState` fields), never set in the process environment
+    by a test: a mutation leaks into every test sharing the process
+    (MEDULLA-CONTRACT-R076.2).
+    Reading the environment is not a mutation and is never reported.
+    """
+
+    code = _rust_code_mask(source)
+    return [
+        f"{path}:{code.count(chr(10), 0, match.start()) + 1}"
+        for match in ENVIRONMENT_MUTATION.finditer(code)
+    ]
+
+
+def check_test_environment_hygiene() -> None:
+    """No Rust file under crates/, tests/ or benches/ mutates the process environment.
+
+    A whole-repo ban: no base ref, no baseline, no skip. A listing that fails or finds
+    no Rust file fails the gate, because a scan of nothing would report coverage it
+    lacks.
+    """
+
+    listing = subprocess.run(
+        [
+            "git",
+            "ls-files",
+            "-z",
+            "--",
+            *(f"{scope}/**/*.rs" for scope in ENVIRONMENT_SCOPES),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    require(listing.returncode == 0, f"cannot list Rust files: {listing.stderr}")
+    files = [name for name in listing.stdout.split("\0") if name]
+    require(bool(files), "environment-mutation scan found no Rust files to judge")
+    offenders: list[str] = []
+    for name in files:
+        file = ROOT / name
+        if file.is_file():
+            offenders += environment_mutations(name, file.read_text(encoding="utf-8"))
+    listed = ", ".join(offenders)
+    require(
+        not offenders,
+        "a Rust file mutates the process environment "
+        "(set_var/remove_var/an env guard); "
+        f"inject the configuration through the composition instead: {listed}",
+    )
+
+
 def check_protocol(protocol: str, wire: str) -> None:
     for helper in LEGACY_PROTOCOL_DEFAULT_HELPERS:
         require(
@@ -561,6 +622,7 @@ def main() -> None:
         read("crates/medulla-geo/src/geometry.rs"),
         tree("crates/medulla-wire/src/mysql_wire/mod.rs"),
     )
+    check_test_environment_hygiene()
     print("current-only architecture gate passed")
 
 

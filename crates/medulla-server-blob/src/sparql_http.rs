@@ -109,8 +109,19 @@ fn resolve_bearer_credential() -> Result<Option<medulla_server_auth::auth::Beare
         .map(medulla_server_auth::auth::BearerCredential::Static))
 }
 
-/// Serve the SPARQL 1.1 HTTP protocol on `listener`, backed by the engine `state`.
+/// Serve the SPARQL 1.1 HTTP protocol on `listener`, backed by the engine `state`, with the read
+/// leg's credential resolved from the process environment.
 pub async fn serve(listener: TcpListener, state: Arc<RwLock<ServerState>>) {
+    serve_with_credential(listener, state, resolve_bearer_credential()).await;
+}
+
+/// [`serve`] with the read leg's credential the composition already resolved: a static bearer
+/// token wraps as `Some(BearerCredential::Static(..))`, no credential as `Ok(None)`.
+pub async fn serve_with_credential(
+    listener: TcpListener,
+    state: Arc<RwLock<ServerState>>,
+    credential: Result<Option<medulla_server_auth::auth::BearerCredential>, String>,
+) {
     if let Err(error) =
         medulla_server_api::api::dispatch_support::require_loopback_listener(&listener)
     {
@@ -123,7 +134,7 @@ pub async fn serve(listener: TcpListener, state: Arc<RwLock<ServerState>>) {
     // broken config logged below) means the SELECT/CONSTRUCT/ASK read leg
     // denies every request; SPARQL UPDATE and the Graph Store PUT/POST/DELETE
     // legs are unaffected (they authenticate via the `eg2.` envelope already).
-    let bearer = match resolve_bearer_credential() {
+    let bearer = match credential {
         Ok(credential) => credential,
         Err(error) => {
             tracing::error!(
@@ -482,7 +493,7 @@ impl ServiceClient {
     /// the exact same guarded client production code uses WITHOUT mutating the shared,
     /// process-global `SERVICE_ALLOW_ENV` var — several of those tests run concurrently in
     /// the same test binary, and env-var mutation is not per-test-thread isolated in Rust,
-    /// so racing `std::env::set_var` calls would make the suite flaky. Not used by
+    /// so racing an environment change calls would make the suite flaky. Not used by
     /// production code (which always goes through `from_env`, so a live deploy's
     /// fail-closed default is untouched by this constructor's existence).
     #[cfg(any(test, feature = "test-support"))]
@@ -493,7 +504,13 @@ impl ServiceClient {
     /// Build from `SERVICE_ALLOW_ENV`. Empty / unset ⇒ `None` (SERVICE disabled, fail-closed).
     /// `pub(crate)`: see the CA-12 note on the struct above.
     pub fn from_env() -> Option<Self> {
-        let raw = std::env::var(SERVICE_ALLOW_ENV).ok()?;
+        Self::from_allow_text(std::env::var(SERVICE_ALLOW_ENV).ok().as_deref())
+    }
+
+    /// Build from the text of `SERVICE_ALLOW_ENV` (`None` = unset), so a caller or test
+    /// supplies the allowlist instead of the process environment.
+    pub fn from_allow_text(raw: Option<&str>) -> Option<Self> {
+        let raw = raw?;
         let allow: Vec<String> = raw
             .split(',')
             .map(|s| s.trim().to_ascii_lowercase())

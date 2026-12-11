@@ -81,11 +81,26 @@ pub trait LineageTransport: Send + Sync {
 /// no-ops exactly as `maybe_push_http` does when `MEDULLA_OPENLINEAGE_URL`
 /// is unset, so `HttpTransport` is always present in
 /// [`configured_transports`]'s list regardless of configuration.
-pub struct HttpTransport;
+pub struct HttpTransport {
+    endpoint: Option<String>,
+}
+
+impl HttpTransport {
+    /// The transport for the endpoint `MEDULLA_OPENLINEAGE_URL` names, read once when the
+    /// transport set is composed.
+    pub fn from_env() -> Self {
+        Self::to(std::env::var(lineage::OPENLINEAGE_URL_ENV).ok())
+    }
+
+    /// The transport for an explicit endpoint (`None` = unconfigured, a silent no-op).
+    pub fn to(endpoint: Option<String>) -> Self {
+        Self { endpoint }
+    }
+}
 
 impl LineageTransport for HttpTransport {
     fn push(&self, event: &Value) {
-        lineage::maybe_push_http(event);
+        lineage::push_http_to(self.endpoint.as_deref(), event);
     }
 
     fn name(&self) -> &'static str {
@@ -133,7 +148,13 @@ impl KafkaTransport {
     /// [`HttpTransport`]), exactly `cdc_sink::install_from_env`'s
     /// fail-open-to-fewer-transports precedent.
     pub fn from_env() -> Option<Self> {
-        let brokers = std::env::var(Self::ENV_BROKERS).ok()?;
+        Self::from_lookup(&|name| std::env::var(name).ok())
+    }
+
+    /// [`Self::from_env`] over an injected variable lookup, so a test supplies the broker
+    /// configuration instead of mutating the process environment.
+    pub fn from_lookup(lookup: &dyn Fn(&str) -> Option<String>) -> Option<Self> {
+        let brokers = lookup(Self::ENV_BROKERS)?;
         if brokers.trim().is_empty() {
             return None;
         }
@@ -143,10 +164,10 @@ impl KafkaTransport {
             // rather than `OPENLINEAGE_TOPIC` to make that explicit at a
             // glance in a debugger/log dump of `KafkaConfig`.
             topic_prefix: String::new(),
-            security_protocol: std::env::var(Self::ENV_SECURITY_PROTOCOL).ok(),
-            sasl_mechanism: std::env::var(Self::ENV_SASL_MECHANISM).ok(),
-            sasl_username: std::env::var(Self::ENV_SASL_USERNAME).ok(),
-            sasl_password: std::env::var(Self::ENV_SASL_PASSWORD).ok(),
+            security_protocol: lookup(Self::ENV_SECURITY_PROTOCOL),
+            sasl_mechanism: lookup(Self::ENV_SASL_MECHANISM),
+            sasl_username: lookup(Self::ENV_SASL_USERNAME),
+            sasl_password: lookup(Self::ENV_SASL_PASSWORD),
         };
         match medulla_stream::sink::RawKafkaProducer::new(&config) {
             Ok(producer) => Some(KafkaTransport { producer }),
@@ -222,7 +243,7 @@ impl LineageTransports {
 // passes" trap this program's brief calls out by name.
 #[cfg(feature = "lineage-transport-kafka")]
 fn build_from_env() -> LineageTransports {
-    let mut transports: Vec<Box<dyn LineageTransport>> = vec![Box::new(HttpTransport)];
+    let mut transports: Vec<Box<dyn LineageTransport>> = vec![Box::new(HttpTransport::from_env())];
     if let Some(kafka) = KafkaTransport::from_env() {
         transports.push(Box::new(kafka));
     }
@@ -232,7 +253,7 @@ fn build_from_env() -> LineageTransports {
 #[cfg(not(feature = "lineage-transport-kafka"))]
 fn build_from_env() -> LineageTransports {
     LineageTransports {
-        transports: vec![Box::new(HttpTransport)],
+        transports: vec![Box::new(HttpTransport::from_env())],
     }
 }
 
@@ -278,20 +299,9 @@ mod tests {
 
     #[test]
     fn http_transport_is_a_noop_when_url_env_is_unset() {
-        // `OPENLINEAGE_URL_ENV` is also touched by `lake::mod::tests`'
-        // negative-transport test and (indirectly, via `KafkaTransport`'s
-        // own env var) the Kafka tests below -- this repo's established
-        // `medulla_kernel::crypto::acquire_test_env_lock_blocking()` convention
-        // (used pervasively in `src/server/mod.rs`/`bolt_wire`/`persistence`
-        // for exactly this "tests mutate process-global env state"
-        // interleaving hazard) serializes them so `cargo test`'s default
-        // multi-threaded runner can never race a `remove_var`/`set_var`
-        // pair across two tests.
-        let _env_lock = medulla_kernel::crypto::acquire_test_env_lock_blocking();
-        std::env::remove_var(lineage::OPENLINEAGE_URL_ENV);
         // Must not panic -- this is the "unconfigured deployment" case
         // acceptance gate #5/the migration note require to stay a no-op.
-        HttpTransport.push(&serde_json::json!({"eventType": "COMPLETE"}));
+        HttpTransport::to(None).push(&serde_json::json!({"eventType": "COMPLETE"}));
     }
 
     #[test]
@@ -334,23 +344,17 @@ mod tests {
         assert!(transports.names().is_empty());
     }
 
-    /// Both `KafkaTransport::from_env`'s no-op and its unroutable-broker
-    /// path in ONE test (not two): both set/remove the SAME process-global
-    /// `ENV_BROKERS` var, so splitting them across two `#[test]` fns would
-    /// race under the default parallel test runner even with the env lock
-    /// held (one test's guard drops before the other's mutation is safe to
-    /// observe) -- a single sequential test has no such window regardless.
+    /// `KafkaTransport`'s no-op without brokers and its unroutable-broker path, with the
+    /// broker configuration injected through a variable lookup.
     #[cfg(feature = "lineage-transport-kafka")]
     #[test]
     fn kafka_transport_env_contract_no_brokers_then_unroutable_broker() {
-        let _env_lock = medulla_kernel::crypto::acquire_test_env_lock_blocking();
+        assert!(KafkaTransport::from_lookup(&|_| None).is_none());
 
-        std::env::remove_var(KafkaTransport::ENV_BROKERS);
-        assert!(KafkaTransport::from_env().is_none());
-
-        std::env::set_var(KafkaTransport::ENV_BROKERS, "127.0.0.1:1");
-        let transport =
-            KafkaTransport::from_env().expect("construction never requires connectivity");
+        let transport = KafkaTransport::from_lookup(&|name| {
+            (name == KafkaTransport::ENV_BROKERS).then(|| "127.0.0.1:1".to_string())
+        })
+        .expect("construction never requires connectivity");
         let started = std::time::Instant::now();
         transport.push(&serde_json::json!({"run": {"runId": "r-unreachable"}}));
         assert!(
@@ -358,6 +362,5 @@ mod tests {
             "push against an unroutable broker took {:?} -- must be non-blocking",
             started.elapsed()
         );
-        std::env::remove_var(KafkaTransport::ENV_BROKERS);
     }
 }

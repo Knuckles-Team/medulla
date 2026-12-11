@@ -134,7 +134,6 @@ async fn graphql_cross_modal_commit_survives_reopen() {
     // exactly this (it is `Once`-guarded, so it is safe for both tests in this
     // binary), and it must run BEFORE the backend opens: the cipher is resolved
     // once at open.
-    test_support::provision_encryption_key_once("gql-crossmodal-durable-encryption-key");
 
     // ── Phase 1: open the durable tier, create the graph, run the cross-modal txn ──
     let backend = test_support::open_redb_backend(dir_s.clone()).unwrap();
