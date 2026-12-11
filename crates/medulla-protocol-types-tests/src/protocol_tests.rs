@@ -6,13 +6,12 @@ use medulla_protocol_types_result_contract::support_04::{ChannelType, GraphType,
 // Globs mirror the origin's former `pub use support_0X::*` re-exports the
 // tests globbed through `super::*` on main (globs, not explicit imports: the
 // per-type feature gates stay with the types themselves). Only the mining and
-// query tests name support_01 types.
+// query tests name support_01 types; support_03's names are named by no test
+// here, so its mirror glob stays out (an unused private glob fails -D warnings).
 #[cfg(any(feature = "mining", feature = "query"))]
 use medulla_protocol_types_result_contract::support_01::*;
 #[cfg(feature = "query")]
 use medulla_protocol_types_result_contract::support_02::*;
-#[cfg(feature = "epistemic")]
-use medulla_protocol_types_result_contract::support_03::*;
 use medulla_protocol_types_result_contract::support_04::*;
 
 fn node_binding_fixture_claims() -> medulla_identity_core_types::acl::RequestContextClaims {

@@ -1,4 +1,4 @@
-use crate::protocol::Method;
+use medulla_protocol_types::protocol::Method;
 
 // spec: MEDULLA-FEDERATED-QUERY-R746.1
 #[test]
