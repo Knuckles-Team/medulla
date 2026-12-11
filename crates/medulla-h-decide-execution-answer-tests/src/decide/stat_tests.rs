@@ -18,18 +18,34 @@ pub use medulla_agent_types::{
     agent_component::AgentComponentKind, agent_component::AgentComponentPublishRequest,
     agent_component::ComponentDependency,
 };
-pub use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
+pub use medulla_decision_policy_types::decision::statistical::dataset::{
+    ItemLabel, LabelSource, LabelledDataset, LabelledItem, OutcomeFidelity,
+    LABELLED_DATASET_SCHEMA_VERSION,
+};
 pub use medulla_decision_program_types::decision::statistical::body::encode_body;
+pub use medulla_decision_program_types::decision::statistical::features::{
+    FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
+};
 pub use medulla_decision_run_types::decision::jobs::{
-    DatasetSource, DecisionJobOutcome, DecisionJobOutput, EvalCandidate, LabelRegime,
+    DatasetSource, DecisionEvalOp, DecisionEvalRequest, DecisionFitOp, DecisionFitRequest,
+    DecisionJobOutcome, DecisionJobOutput, DecisionJobRecord, EvalCandidate, LabelRegime,
     OpeEstimatorKind, OptimiserSpec, RecordWindow,
 };
 pub use medulla_decision_run_types::decision::statistical::log::{
     DecisionLogCommitted, DecisionLogEntry, DecisionLogOp, DecisionOutcomeEvaluation, EntryInputs,
     OutcomeAggregate, OutcomeAggregateRequest, StoredEvaluation,
 };
-pub use medulla_decision_types::decision::statistical::FeatureMatrixRef;
-pub use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
+pub use medulla_decision_statistical_types::decision::numeric::{
+    QuantScaleTag, QuantisedValue, UnitRationalWire,
+};
+pub use medulla_decision_statistical_types::decision::policy::{ColdStart, ExplorationBudget};
+pub use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
+pub use medulla_decision_types::decision::statistical::head::HeadKind;
+pub use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
+pub use medulla_decision_types::decision::statistical::{
+    CandidateSource, DecideRequest, DecisionBatch, FeatureMatrixRef, QuestionSafety,
+    StatisticalDecisionRecord, StatisticalQuestion, TypedParam, TypedValue,
+};
 pub use medulla_types::evidence_class::EvidenceClass;
 pub use medulla_types_contract::contract::BoundedVec;
 
@@ -989,16 +1005,12 @@ pub async fn graph_log_record(h: &Harness) -> StatisticalDecisionRecord {
 pub mod assemble_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod log_tests;
-#[cfg(test)]
 pub use log_tests::decision_log_round_trip;
-#[cfg(test)]
 pub use log_tests::fit_from_the_engine_log;
 pub use log_tests::log_op;
-#[cfg(all(feature = "blob", feature = "query"))]
-#[cfg(test)]
+#[cfg(feature = "blob")]
 pub use log_tests::retention_compacts_and_verifies;
-#[cfg(all(feature = "blob", feature = "query"))]
-#[cfg(test)]
+#[cfg(feature = "blob")]
 pub use log_tests::retention_retires;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod consumer_tests;

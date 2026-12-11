@@ -649,7 +649,7 @@ pub async fn promote_on_shadow_evidence(
     }
 
     let schema = engine.schema_pin().await?;
-    let request = promotion_request(&tenant, schema, &written.record_id, &challenger_ref)?;
+    let request = promotion_request(tenant, schema, &written.record_id, &challenger_ref)?;
     let batch: DecisionBatch = decode(
         engine
             .call(

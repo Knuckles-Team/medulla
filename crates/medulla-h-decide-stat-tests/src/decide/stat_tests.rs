@@ -13,8 +13,17 @@ pub use medulla_agent_types::{
     agent_component::AgentComponentKind, agent_component::AgentComponentPublishRequest,
     agent_component::ComponentDependency,
 };
-pub use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
+pub use medulla_decision_policy_types::decision::statistical::dataset::{
+    ItemLabel, LabelSource, LabelledDataset, LabelledItem, OutcomeFidelity,
+    LABELLED_DATASET_SCHEMA_VERSION,
+};
 pub use medulla_decision_program_types::decision::statistical::body::encode_body;
+pub use medulla_decision_program_types::decision::statistical::features::{
+    FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
+};
+pub use medulla_decision_run_types::decision::jobs::{
+    DecisionEvalOp, DecisionEvalRequest, DecisionFitRequest, DecisionJobRecord,
+};
 pub use medulla_decision_run_types::{
     decision::statistical::log::DecisionLogCommitted, decision::statistical::log::DecisionLogEntry,
     decision::statistical::log::DecisionLogOp,
@@ -23,8 +32,16 @@ pub use medulla_decision_run_types::{
     decision::statistical::log::OutcomeAggregateRequest,
     decision::statistical::log::StoredEvaluation,
 };
-pub use medulla_decision_types::decision::statistical::FeatureMatrixRef;
-pub use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
+pub use medulla_decision_statistical_types::decision::numeric::{
+    QuantScaleTag, QuantisedValue, UnitRationalWire,
+};
+pub use medulla_decision_statistical_types::decision::policy::{ColdStart, ExplorationBudget};
+pub use medulla_decision_types::decision::statistical::head::HeadKind;
+pub use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
+pub use medulla_decision_types::decision::statistical::{
+    CandidateSource, DecideRequest, DecisionBatch, FeatureMatrixRef, QuestionSafety,
+    StatisticalDecisionRecord, StatisticalQuestion, TypedParam, TypedValue,
+};
 pub use medulla_types::evidence_class::EvidenceClass;
 pub use medulla_types_contract::contract::BoundedVec;
 
@@ -1016,7 +1033,8 @@ mod delegation_tests;
 // MEDULLA-DECISION-ENGINE-R134.106: the served answer ranking.
 #[cfg(test)]
 mod answer_ranking_tests;
-#[allow(missing_docs)] // docs pending: reached across the crate split
+#[allow(missing_docs)]
+// docs pending: reached across the crate split
 
 // MEDULLA-DECISION-ENGINE-R822: the rerank calibration head.
 #[cfg(feature = "query")]
