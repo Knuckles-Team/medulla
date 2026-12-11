@@ -1,5 +1,5 @@
 name: Run release Maturin
-description: Shared container, linker and target-directory policy for each folded-wheel component.
+description: Shared container, linker, target-directory and registry-mount policy for each folded-wheel component.
 inputs:
   args:
     description: Component-specific Maturin build arguments.
@@ -21,6 +21,22 @@ inputs:
 runs:
   using: composite
   steps:
+    # MEDULLA-CONTRACT-R053.14.1: when the calling job sets
+    # MEDULLA_WHEEL_REGISTRY_MOUNT, mount the runner's warmed registry cache into
+    # the container at the container cargo home (/root/.cargo, the rustup default
+    # the action's own script installs), so the build reads the locked crates from
+    # the cache instead of downloading them. The mount carries only the registry
+    # index and the .crate cache the cargo-registry-cache action warms.
+    - name: Select the container registry mount
+      id: registry-mount
+      shell: bash
+      run: |
+        args=""
+        if [ -n "${MEDULLA_WHEEL_REGISTRY_MOUNT:-}" ]; then
+          args="--volume ${HOME}/.cargo/registry/index:/root/.cargo/registry/index --volume ${HOME}/.cargo/registry/cache:/root/.cargo/registry/cache"
+        fi
+        echo "args=$args" >> "$GITHUB_OUTPUT"
+
     - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
       env:
         CARGO_EG_PREPARE_SCRIPT: ${{ inputs.prepare-script }}
@@ -38,5 +54,10 @@ runs:
           fi
         # This path is accepted by the deployed ownership adapter. Share only
         # build output; never mount other temporary or credential directories.
-        docker-options: --volume "${{ env.CARGO_TARGET_DIR }}:${{ env.CARGO_TARGET_DIR }}"
+        # MEDULLA-CONTRACT-R053.14.1: the registry mount above is a build-input
+        # cache (the index and the .crate files), selected by the calling job —
+        # never a credential or temporary directory.
+        docker-options: >-
+          --volume "${{ env.CARGO_TARGET_DIR }}:${{ env.CARGO_TARGET_DIR }}"
+          ${{ steps.registry-mount.outputs.args }}
         sccache: 'false'
