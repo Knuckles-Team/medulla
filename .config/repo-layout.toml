@@ -63,7 +63,7 @@ vendor = "exact-hash-pinned upstream Rust source snapshots used for the security
 "Cargo.lock" = "workspace-wide dependency lockfile (cargo reads it beside the workspace Cargo.toml)"
 "Cargo.toml" = "workspace manifest: the 48 [workspace].members plus the root package's own dependencies/features"
 "pyproject.toml" = "maturin/package metadata plus tool config (including [tool.pytest.ini_options]); version is sourced dynamically from Cargo.toml [package].version so the wheel always matches the release tag"
-"rust-toolchain.toml" = "pinned rustc channel (1.96.0) and components (clippy, rustfmt) for reproducible builds; rustup discovers it only in the working directory or a parent (RUSTUP_TOOLCHAIN cannot carry the component list)"
+"rust-toolchain.toml" = "pinned rustc channel (the exact stable the tracked build surfaces review against) and components (clippy, rustfmt) for reproducible builds; rustup discovers it only in the working directory or a parent (RUSTUP_TOOLCHAIN cannot carry the component list)"
 "mkdocs.yml" = "mkdocs site config; mkdocs and the shared pages_pipeline read it only at the root, and its INHERIT/docs_dir paths are root-relative"
 "uv.lock" = "uv lockfile (uv reads it only beside pyproject.toml)"
 

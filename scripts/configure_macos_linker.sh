@@ -7,11 +7,11 @@ medulla_configure_macos_linker() {
         *) return 0 ;;
     esac
     [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = "$expected" ] || return 1
-    [ "$(rustc --version | cut -d ' ' -f 2)" = 1.96.0 ] || return 1
+    [ "$(rustc --version | cut -d ' ' -f 2)" = 1.100.1 ] || return 1
     [ -n "${CARGO_ENCODED_RUSTFLAGS:-}" ] || return 1
     linker="$(rustc --print sysroot)/lib/rustlib/$1/bin/gcc-ld/ld64.lld"
     version="$("$linker" --version)" || return
-    case "$version" in 'LLD 22.1.2'*) ;; *) echo "Unexpected Mach-O linker: $version" >&2; return 1 ;; esac
+    case "$version" in 'LLD 23.1.5'*) ;; *) echo "Unexpected Mach-O linker: $version" >&2; return 1 ;; esac
     export SDKROOT
     SDKROOT="$(xcrun --sdk macosx --show-sdk-path)" || return
     sdk_version="$(xcrun --sdk macosx --show-sdk-version)" || return

@@ -482,6 +482,8 @@ fn validate_stream_preflight(
 }
 
 /// Route the one native stream method. A non-stream method is returned unchanged.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     ctx: KnowledgeStreamHandlerCtx<'_>,
     method: Method,

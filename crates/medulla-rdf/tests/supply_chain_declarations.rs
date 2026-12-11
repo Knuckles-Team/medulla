@@ -312,7 +312,7 @@ fn uses_image_shares_the_container_manager_iri_and_deployed_as_declared() {
     // in the shared kg namespace, not a per-module redefinition.
     assert_eq!(
         format!("{KG}usesImage"),
-        format!("https://knuckles-team.github.io/ontology/core#usesImage")
+        "https://knuckles-team.github.io/ontology/core#usesImage"
     );
     let subject = format!("{KG}usesImage");
     assert!(has_iri(

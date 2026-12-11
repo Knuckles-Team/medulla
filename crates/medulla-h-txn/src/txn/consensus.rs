@@ -156,6 +156,8 @@ pub async fn prepare_consensus_commit(
 /// The `prepare_consensus_commit`-time path for a txn still open in RAM:
 /// authorize the staged plan and atomically seal it as Prepared (or return
 /// its replay). `Err(_)` carries the final `Response` for an early return.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn prepare_consensus_open_txn(
     state: &Arc<RwLock<ServerState>>,
     args: CommitOpenTxnArgs<'_>,
@@ -166,6 +168,8 @@ pub(super) async fn prepare_consensus_open_txn(
 /// The `prepare_consensus_commit`-time path when no matching txn is open in
 /// RAM: reconcile a crash-recovered commit, or resume a durably Prepared
 /// parent. `Err(_)` carries the final `Response` for an early return.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn prepare_consensus_resume_txn(
     state: &Arc<RwLock<ServerState>>,
     request: ResumeTxnRequest<'_>,

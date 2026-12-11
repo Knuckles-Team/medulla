@@ -188,6 +188,8 @@ pub async fn run_s6_worker(
 /// Record the binding's graph text property, when it has one, in the registry the graph commit
 /// chokepoint reads to decide which commits wake a semantic index, and in the owner table the
 /// registry is rebuilt from at startup.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn register_graph_source(
     req_id: u64,
     state: &Arc<RwLock<ServerState>>,
@@ -221,6 +223,8 @@ async fn register_graph_source(
 
 /// The graph snapshot a source operation over a graph-sourced binding reads. Every other
 /// operation, and every SQL-sourced binding, reads none.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn graph_source_for(
     req_id: u64,
     service: &Arc<SemanticIndexService>,
@@ -311,6 +315,8 @@ fn authorize(
     Ok(authority)
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn open_service(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -404,6 +410,8 @@ pub(super) fn decode_cursor(cursor: Option<String>) -> Result<Option<Vec<u8>>, S
     }
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn current_binding(
     req_id: u64,
     service: &Arc<SemanticIndexService>,
@@ -425,6 +433,8 @@ pub(super) fn consumer_ack() -> bool {
 }
 
 /// Run one synchronous owner operation off the async worker.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn blocking<T, F>(req_id: u64, work: F) -> Result<T, Response>
 where
     T: Send + 'static,

@@ -3233,7 +3233,6 @@ fn plan_fk_cascade(
         ref_columns,
         on_delete,
         on_update,
-        name: _,
         ..
     } = constraint
     else {

@@ -2,6 +2,8 @@
 
 use super::*;
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -35,6 +37,8 @@ pub(super) struct TxnMethodContext {
     measurement_authority: Option<CarrierAuthority>,
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn try_handle_prepare(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -85,6 +89,8 @@ pub(super) async fn try_handle_prepare(
     })
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub(super) async fn dispatch_txn_method(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -173,6 +179,8 @@ struct TxnDispatchArgs<'a> {
     measurement_authority: Option<&'a CarrierAuthority>,
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn dispatch_txn_operation(
     args: &TxnDispatchArgs<'_>,
     method: Method,
@@ -184,6 +192,8 @@ async fn dispatch_txn_operation(
     dispatch_txn_extended(args, method).await
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn dispatch_txn_core(args: &TxnDispatchArgs<'_>, method: Method) -> Result<Response, Method> {
     let TxnDispatchArgs {
         state,
@@ -226,6 +236,8 @@ async fn dispatch_txn_core(args: &TxnDispatchArgs<'_>, method: Method) -> Result
     }
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn dispatch_txn_stage(
     args: &TxnDispatchArgs<'_>,
     method: Method,
@@ -337,6 +349,8 @@ async fn dispatch_txn_stage(
     }
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 async fn dispatch_txn_extended(
     args: &TxnDispatchArgs<'_>,
     method: Method,

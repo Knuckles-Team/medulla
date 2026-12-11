@@ -458,6 +458,8 @@ async fn forward_to_broker(
 
 /// Reach the lazily-created CEP surface off the CDC hub (creating it on first use), or an
 /// ERROR response if the engine somehow booted without a CDC hub.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn surface_of(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -475,6 +477,8 @@ async fn surface_of(
 /// Handle the live CEP standing-query methods (CONCEPT:MEDULLA-KG.query.protocol-types). Returns `Err(method)` for
 /// any non-CEP method so the dispatch chain falls through — though dispatch only routes the
 /// `Cep*` methods here.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -501,6 +505,8 @@ pub async fn try_handle(
 
 /// `CepSubscribe`: decode the bounded pattern, register it as a standing query, and
 /// answer its subscription id. `Err` carries the ERROR response to send instead.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn cep_subscribe(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -540,6 +546,8 @@ async fn cep_subscribe(
 }
 
 /// `CepPoll`: long-poll one standing query for the matches it has accumulated.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn cep_poll(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -575,6 +583,8 @@ fn cep_match_payload(matched: Match) -> CepMatch {
 }
 
 /// `CepUnsubscribe`: drop a standing query, answering whether it existed.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn cep_unsubscribe(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
