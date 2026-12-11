@@ -24,3 +24,9 @@ mod ontology_slice;
 mod ontology_support;
 #[path = "profile_proposals.rs"]
 mod profile_proposals;
+
+// Hoisted once for the whole binary (MEDULLA-CONTRACT-R074): competency_check,
+// fact_explanation and ontology_admission share these fixtures via
+// `crate::ontology_support` — declaring it per-file tripped clippy::duplicate_mod.
+#[path = "ontology_support/mod.rs"]
+mod ontology_support;

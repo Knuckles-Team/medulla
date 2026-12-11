@@ -124,6 +124,11 @@ pub fn add_node_slice(
 }
 
 /// Wait for an asynchronous harness condition with an explicit polling cadence.
+// Harness-contract allow: `wait_until` is a public fixture; its sole caller is a
+// `cfg(test)` site that maps the unit `Err` to a String. A `bool` return would
+// ripple the public fixture signature, and a dedicated error type would
+// over-engineer harness code — so the unit error stays, allow-scoped here.
+#[allow(clippy::result_unit_err)]
 pub async fn wait_until<F, Fut>(timeout: Duration, mut predicate: F) -> Result<(), ()>
 where
     F: FnMut() -> Fut,
