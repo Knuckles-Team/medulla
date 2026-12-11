@@ -200,7 +200,8 @@ fn rewrite_binding(
                 bound_by: earlier.bound_by,
                 bound_at_ms: earlier.bound_at_ms,
             };
-            let bytes = medulla_storage::encode_bounded(&row, "connector pack binding")?;
+            let bytes =
+                medulla_storage_recovery::codec::encode_bounded(&row, "connector pack binding")?;
             bindings
                 .insert(key, bytes.as_slice())
                 .map_err(|error| error.to_string())?;
@@ -243,7 +244,7 @@ pub(crate) fn plant_earlier_binding(
     let tenant = context.tenant_id.as_str();
     store
         .commit_pack_write(context, identity, effects, |write, _| {
-            let bytes = medulla_storage::encode_bounded(
+            let bytes = medulla_storage_recovery::codec::encode_bounded(
                 &Planted {
                     importer,
                     bound_by: "principal:sha256:planted",
