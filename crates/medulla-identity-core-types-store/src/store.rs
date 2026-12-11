@@ -258,6 +258,15 @@ impl IdentityStore {
             .map(|record| record.sealed_secret.as_str())
     }
 
+    /// The RFC 6238 hash variant the principal's TOTP record names, or
+    /// `None` when the record names none and the SHA-1 default applies
+    /// (MEDULLA-IDENTITY-R707.1).
+    pub fn totp_hash_variant_of(&self, principal_id: &str) -> Option<&str> {
+        self.totp
+            .get(principal_id)
+            .and_then(|record| record.hash_variant.as_deref())
+    }
+
     /// The principal a live session hash belongs to. A session minted under
     /// an older mode epoch is not live for admission purposes either
     /// (MEDULLA-IDENTITY-R003.6).
