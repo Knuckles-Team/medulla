@@ -33,6 +33,29 @@ FULL_MATRIX = (
 )
 
 
+REGISTRY_CACHE = "./.github/actions/cargo-registry-cache"
+
+
+def assert_registry_cache_saves_before_the_job_can_fail() -> None:
+    """The registry cache is restored on the lockfile key and, on a miss, fetched
+    and saved at once: a post-job save runs only when the job succeeds, so a red
+    main would otherwise never write the cache and every job would download."""
+    action = yaml.safe_load((ROOT / REGISTRY_CACHE / "action.yml").read_text())
+    assert action["runs"]["using"] == "composite"
+    restore, fetch, save = action["runs"]["steps"]
+    assert restore["uses"].startswith("actions/cache/restore@")
+    assert "hashFiles('Cargo.lock')" in restore["with"]["key"]
+    assert fetch["if"] == "steps.restore.outputs.cache-hit != 'true'"
+    assert "cargo fetch --locked" in fetch["run"]
+    assert save["uses"].startswith("actions/cache/save@")
+    assert save["with"]["key"] == restore["with"]["key"]
+    assert save["with"]["path"] == restore["with"]["path"]
+    assert save["if"] == "steps.fetch.outputs.fetched == 'true'"
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+    # Cargo's own 30 s HTTP timeout stands; a stalled fetch is retried, not waited out.
+    assert "CARGO_HTTP_TIMEOUT" not in workflow
+
+
 def native_acceptance_steps(steps: list[dict]) -> list[dict]:
     """Expose the fixed composite's original steps to workflow contract checks."""
     expanded = []
@@ -59,12 +82,12 @@ def native_acceptance_steps(steps: list[dict]) -> list[dict]:
 def test_shared_native_setup_preserves_locked_tools_and_order(job_name: str) -> None:
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
     steps = jobs[job_name]["steps"]
-    # Every native job restores the lockfile-keyed cargo registry cache first
-    # (79e8244f95, 8aa56780d9): one anchored object defined by the reference
-    # job and aliased by all of them, so no job can silently lose it.
+    # Every native job warms the lockfile-keyed cargo registry cache first: one
+    # anchored object defined by the reference job and aliased by all of them, so
+    # no job can silently lose it.
     assert steps[1] is jobs["gates"]["steps"][1]
-    assert steps[1]["uses"].startswith("actions/cache@")
-    assert "hashFiles('Cargo.lock')" in steps[1]["with"]["key"]
+    assert steps[1]["uses"] == REGISTRY_CACHE
+    assert_registry_cache_saves_before_the_job_can_fail()
     # The shared native setup sits directly behind it: the anchored object is
     # defined by gates-plan-fuzz and aliased verbatim by the other three jobs.
     assert steps[2] is jobs["gates-plan-fuzz"]["steps"][2]
