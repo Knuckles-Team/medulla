@@ -2,15 +2,11 @@
 // block. The lifecycle re-exports the routed text carried are NOT merged: the
 // lifecycle module stayed in medulla-server-router-arms and this crate references
 // none of its names.
+use super::request_boundary::dispatch_boxed;
 #[cfg(feature = "cost")]
 use super::request_boundary::dispatch_resource_stats;
-use super::request_boundary::{
-    append_native_capacity_ops, append_native_resource_ops, append_native_work_item_ops,
-    dispatch_boxed,
-};
 use crate::dispatch::*;
 use medulla_server_api::handlers::{DispatchCtx, DispatchHeader};
-use medulla_server_graph::dispatch::change_envelope::dispatch_change_envelopes;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph_request_boundary::dispatch::request_boundary::screen::decode_screen_observation;
 #[cfg(feature = "ast")]

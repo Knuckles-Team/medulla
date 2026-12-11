@@ -24,23 +24,12 @@
 
 use std::sync::Arc;
 
-use tokio::sync::RwLock;
-
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::compute::compute_off_lock;
-use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
-#[cfg(feature = "federation")]
-use medulla_server_ops::api::query_txn::foreign_catalog::bound_registry;
-use medulla_server_ops::api::query_txn::query_support::execute_rows;
-use medulla_server_ops::api::query_txn::query_support::overlay_write_set;
-use medulla_server_ops::api::query_txn::query_support::uql_text_embedder;
-#[cfg(feature = "tsdb")]
-use medulla_server_ops::api::query_txn::query_support::TsdbLegBind;
 
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
 use medulla_protocol_types::result_contract::query as query_results;

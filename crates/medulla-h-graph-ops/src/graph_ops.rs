@@ -10,19 +10,12 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::compute::{compute_off_lock, weight_semantic_results};
 use medulla_server_api::state::ServerState;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
-use medulla_server_auth::access::check_graph_access;
-use medulla_server_auth::access::requires_write;
-use medulla_server_mutation::{
-    mutation, mutation::GatewayAuthzCtx, mutation::MutationCtx, mutation::MutationPlan,
-};
+use medulla_server_mutation::{mutation, mutation::MutationCtx, mutation::MutationPlan};
 /// Same boundary as [`commit_gateway`](medulla_server::api::ingest::graph::commit_gateway), for the five coalescable structural
 /// writes (`AddNode`/`RemoveNode`/`AddEdge`/`RemoveEdge`/CAS) — routed through
 /// `mutation::commit_coalescable_mutation` instead of `commit_mutation` so

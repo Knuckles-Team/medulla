@@ -45,7 +45,7 @@ fn recorded_manifests_carry_the_frozen_historical_digests() {
             medulla_storage::test_access::layout_digest(OwnerLayout::GraphShard)
         );
         assert!(
-            medulla_storage::test_access::predecessor_matches(&predecessor, &manifest),
+            medulla_storage::test_access::predecessor_matches(predecessor, &manifest),
             "{}",
             predecessor.label
         );
