@@ -93,6 +93,16 @@ A state-space series keeps its model, checkpoint, last observation and cursor in
 - Record authorization: `crates/medulla-server-router-arms/src/dispatch/request_boundary/authorization.rs:77` gates `FinanceRecordPut` for `TradingPolicy`.
 - Ontology: `crates/medulla-core/ontology/finance-v1.ttl:1` holds the finance classes once.
 - Cross-repo callers: `ARBORA-DATA-MARKET-R003`, `ARBORA-DATA-MARKET-R003.9` and `ARBORA-DATA-MARKET-R007.3` exist in the cross-repo row index.
+- Kernel registry: `crates/medulla-numeric/src/evaluation/registry.rs:151` (`evaluate`) serves the `NumericEvaluateOp` variants of `crates/medulla-types/src/numeric_kernel.rs:36`; the ceilings are defined at `crates/medulla-types/src/numeric_kernel.rs:14` (`MAX_KERNEL_INPUT`), `:17` (`MAX_REFIT_OBSERVATIONS`) and `:19` (`MAX_CPCV_SPLITS`), and enforced by `registry.rs:38` (`within_budget`).
+- OU and ADF machinery: `crates/medulla-numeric/src/evaluation/statarb.rs:231` (`ou_phi`), `:241` (`ou_calibrate`) and `:164` (`adf_test`); `OuParams.half_life` at `crates/medulla-types/src/numeric_kernel.rs:246` carries the INFINITY sentinel when theta is at or below the reversion floor.
+- Moments and normal distribution: `crates/medulla-numeric/src/evaluation/special.rs:89` (`skew`) and `:101` (`excess_kurtosis`); `crates/medulla-numeric/src/detkernel/kernels.rs:86` (`normal_cdf`); `crates/medulla-numeric/src/stats/scipy.rs:113` (`norm_ppf`) and `:123` (`norm_pdf`).
+- Linear algebra: `crates/medulla-numeric/src/linalg.rs:93` (`solve`) and `:163` (`eigh`).
+- Seeded randomness: `crates/medulla-numeric/src/random.rs:30` (`Generator::new`).
+- Sizing: `crates/medulla-finance-quant/src/sizing.rs:61` (`KellyInput`) and `:116` (`kelly_fraction`).
+- Execution and risk: `crates/medulla-finance-quant/src/execution.rs:296` (`almgren_chriss_schedule`); `crates/medulla-finance-quant/src/risk.rs:36` (`historical_var`), `:61` (`max_drawdown`) and `:168` (`monte_carlo_var`).
+- Derivatives: `crates/medulla-finance-quant/src/derivatives.rs:13` (`sabr_implied_vol`); the R907 option kernels and the R002.1.29 add-ons land beside them.
+- Margin module: `crates/medulla-finance-quant/src/leverage.rs:34` (`LiveOrderRefusal`), `:54` (`live_order_eligibility`) and `:150` (`daily_reset_path`); money ticks at `crates/medulla-finance/src/lot_accounting.rs:17` (`SCALE`).
+- Cointegration drift: no cointegration kernel exists in `crates/medulla-finance-quant/src`; its `statespace.rs:15` (`markov_transition_matrix`) is the whole state-space file, and the cointegration kernel lands under MEDULLA-FINANCE-PRIMITIVES-R002.1.17 in `crates/medulla-numeric/src/evaluation/`.
 
 ## Assumptions
 
@@ -100,6 +110,8 @@ A state-space series keeps its model, checkpoint, last observation and cursor in
 - A-2: The finance crates keep no re-export of a numeric kernel. Status: resolved-by-fact `crates/medulla-finance-quant/src/quant.rs:36`. Decision: the crate re-exports only its own modules.
 - A-3: The engine never places an order and never writes back to a portfolio source. Status: decided D-1. Decision: an order stays a proposal record, and an import is one-way.
 - A-4: Rows without a stated latency budget are bounded pure functions. Status: decided D-2. Decision: the budget rows named in D-2 hold the measured and fixed budgets.
+- A-5: The 2026-12-10 owner-approved quant-math absorption proposal maps each promised formula to exactly one row, and the filed rows compute as specified. Status: decided D-9. Decision: the seventeen filed rows (MEDULLA-FINANCE-PRIMITIVES-R002.1.17 to R002.1.29, R009.2, R010.3, R010.4 and R017.1) hold the proposal's mapping, and the R750 and D-8 drifts are corrected in place.
+- A-6: MEDULLA-FINANCE-PRIMITIVES-R010's promised margin-call, liquidation and risk-of-ruin behaviour is fully covered by its children. Status: decided D-10. Decision: R010.3 holds the simulation slice and R010.4 the Reg T account and instrument-spec slice; no promise is deleted or weakened.
 
 ## Gap sweep
 
@@ -115,7 +127,7 @@ A state-space series keeps its model, checkpoint, last observation and cursor in
 
 ## Contradictions
 
-- same-repo: C-1, C-2, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12
+- same-repo: C-1, C-2, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12, C-13, C-14
 - cross-repo-index: none found; every `ARBORA-`, `SCION-` row this spec names exists in the cross-repo row index
 - constitution: C-3, C-4
 - ecosystem-boundaries: none found; medulla owns the records, kernels and decisions. Arbora owns the served operations, and connectors own source calls
@@ -131,6 +143,8 @@ A state-space series keeps its model, checkpoint, last observation and cursor in
 - C-10: Row MEDULLA-FINANCE-PRIMITIVES-R002.9 returns maintenance refusals. `TsAppend` only logs them (`crates/medulla-h-txn/src/timeseries/derived.rs:192`). Resolution: decided D-4.
 - C-11: Row MEDULLA-FINANCE-PRIMITIVES-R002.11.3 applies the risk cap. The code abstains with `RISK_CAP_EXCEEDED` (`crates/medulla-h-graph/src/graph_ops/finance_regime_gate.rs:281`), as the regime decision in this file states. Resolution: resolved `crates/medulla-h-graph/src/graph_ops/finance_regime_gate.rs:281`.
 - C-12: Rows MEDULLA-FINANCE-PRIMITIVES-R012.1 and R012.2 name a served import method. Only the import functions exist (`crates/medulla-finance/src/ghostfolio_import.rs:30`). Resolution: decided D-4.
+- C-13: MEDULLA-FINANCE-PRIMITIVES-R750 said cointegration already lives in `crates/medulla-finance-quant/src`, but `statespace.rs` holds only the Markov transition matrix and no cointegration kernel exists anywhere in the workspace. Resolution: resolved — R750's text is corrected in place to drop cointegration from that list and to point at MEDULLA-FINANCE-PRIMITIVES-R002.1.17 under `crates/medulla-numeric/src/evaluation/`, served through `NumericEvaluate`.
+- C-14: D-8 listed the square-root impact and the OU half-life among already-served kernels and gambler's ruin as teaching material with no served caller. The code shows no square-root impact kernel exists (only the Almgren-Chriss schedules of `crates/medulla-finance-quant/src/execution.rs:296`), the half-life exists only as the `OuParams.half_life` parameter with an INFINITY sentinel (`crates/medulla-types/src/numeric_kernel.rs:246`), and MEDULLA-FINANCE-PRIMITIVES-R010 promises risk-of-ruin behaviour. Resolution: resolved — the square-root impact is MEDULLA-FINANCE-PRIMITIVES-R002.1.28, the half-life op is MEDULLA-FINANCE-PRIMITIVES-R002.1.18 and the ruin simulation is MEDULLA-FINANCE-PRIMITIVES-R010.3; D-8's list stands corrected by this entry.
 
 ## Decisions
 
@@ -142,6 +156,9 @@ A state-space series keeps its model, checkpoint, last observation and cursor in
 - D-6: Public prose names the capability, a portfolio tracker, and not the product. The module, its types, functions and bound tests still carry the product name. The spec cites them as code identifiers, because a bound test must name the real path. The rename is open work of MEDULLA-FINANCE-PRIMITIVES-R012.1.
 - D-7: A rollup lists its children or no dependency, and a leaf depends only on what it calls. So MEDULLA-FINANCE-PRIMITIVES-R002.1 depends on none, and MEDULLA-FINANCE-PRIMITIVES-R002.2.5 drops it: the kernels plug into the registry. MEDULLA-FINANCE-PRIMITIVES-R002.5 drops MEDULLA-FINANCE-PRIMITIVES-R002.4, because the carriers exist before their ceilings. MEDULLA-FINANCE-PRIMITIVES-R011.2.1 drops MEDULLA-FINANCE-PRIMITIVES-R011.2.3, because the door calls the compiler.
 - D-8: A 2026-12-10 comparison of the finance kernels with an external teaching library of standard formulas found four model gaps: GARCH(1,1) conditional variance, shrinkage covariance, European option pricing with implied-volatility inversion on the forward, and implementation shortfall. They are filed as MEDULLA-FINANCE-PRIMITIVES-R002.1.15, MEDULLA-FINANCE-PRIMITIVES-R002.1.16, MEDULLA-FINANCE-PRIMITIVES-R907 and MEDULLA-FINANCE-PRIMITIVES-R613.7 and implemented from the standard published formulas, not from that library's code. Every other formula it holds is already an engine kernel (Kelly, Sharpe and deflated Sharpe, value at risk, drawdown, the market-making quotes, VWAP and TWAP, the square-root impact, Kalman, ADF, OU half-life, the regime HMM, mean-variance) or is teaching material with no served caller (coupon collector, gambler's ruin, Taylor expansions, classification metrics).
+- D-9: The 2026-12-10 owner-approved quant-math absorption proposal's medulla mapping is filed as seventeen rows: MEDULLA-FINANCE-PRIMITIVES-R002.1.17 to R002.1.29 (the thirteen kernel and add-on rows), R009.2 (the track-record evidence verdict), R010.3 and R010.4 (the margin-simulation and Reg T account slices) and R017.1 (the survivorship audit). The proposal named sixteen rows; R010.4 is the seventeenth, added because the owner's instruction is that R010's children cover R010's whole promise. The R750 and D-8 drifts are corrected in place (C-13, C-14) rather than by weakening the promises.
+- D-10: MEDULLA-FINANCE-PRIMITIVES-R010.4 owns the Reg T margin account and instrument specs: initial 5000 bp and maintenance 2500 bp (the constants named in the R010 Shape), futures contract multiplier and tick, the US FX leverage limits and the margin-bounded sizing. R010.3 reads the maintenance threshold from R010.4 and never recomputes it; the general Kelly sizing stays with MEDULLA-FINANCE-PRIMITIVES-R900.
+- D-11: The new kernels live under `crates/medulla-numeric/src/evaluation/` so R002.1's one-implementation rule holds, except MEDULLA-FINANCE-PRIMITIVES-R002.1.23 (beside the sizing route of MEDULLA-FINANCE-PRIMITIVES-R900) and MEDULLA-FINANCE-PRIMITIVES-R002.1.29 (beside the R907 derivatives kernels), and the verdict, simulation and audit slices live in the finance crate that owns their served route. The served `NumericEvaluateOp` wire text of MEDULLA-FINANCE-PRIMITIVES-R002.2.5 keeps its "17 ops" count as family precedent; the count note is stale bookkeeping, not a behaviour promise, and the registry census guard of R002.2.4 is the authority.
 
 ## Alternatives
 
@@ -150,6 +167,10 @@ A state-space series keeps its model, checkpoint, last observation and cursor in
 - A second store or a new write method for the pinned regime model. Rejected: `FinanceRecordPut` already owns tenant scope, shape checks, record heads and audit.
 - A per-kernel finance wrapper beside each numeric kernel. Rejected: a wrapper copies the maths and adds a second rounding convention.
 - A second hasher for the sealed run digest. Rejected: `digest::of_json` already gives one canonical digest.
+- A second ADF or OU implementation for the cointegration and half-life ops. Rejected: MEDULLA-FINANCE-PRIMITIVES-R002.1.17 and R002.1.18 reuse `statarb.rs::adf_test`, `ou_phi` and `ou_calibrate`; a second implementation breaks R002.1's one-implementation rule.
+- Exposing the `OuParams.half_life` INFINITY sentinel as the wire outcome of a non-reverting fit. Rejected: MEDULLA-FINANCE-PRIMITIVES-R002.1.18 returns a typed non-reverting outcome; the internal sentinel is not a wire value.
+- The bet-form Kelly for the continuous-asset sizing request. Rejected: MEDULLA-FINANCE-PRIMITIVES-R002.1.23 adds the continuous form beside `kelly_fraction`, which keeps the bet form unchanged for MEDULLA-FINANCE-PRIMITIVES-R900.2.
+- Deleting MEDULLA-FINANCE-PRIMITIVES-R010's risk-of-ruin promise as unimplemented. Rejected: the owner's instruction forbids deleting or weakening a promise; R010.3 and R010.4 carry the slices (D-10).
 
 ## Review
 

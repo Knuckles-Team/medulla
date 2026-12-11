@@ -189,3 +189,20 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T470 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.16 Shrinkage covariance shared kernel
 - [ ] T471 [US4] MEDULLA-FINANCE-PRIMITIVES-R907 European option price, sensitivities and implied volatility on the forward
 - [ ] T472 [US4] MEDULLA-FINANCE-PRIMITIVES-R613.7 Implementation shortfall of a filled order
+- [ ] T473 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.17 Cointegration shared kernel
+- [ ] T474 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.18 Mean-reversion half-life shared kernel
+- [ ] T475 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.19 Sharpe significance shared kernel
+- [ ] T476 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.20 Probabilistic Sharpe ratio shared kernel
+- [ ] T477 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.21 Multiple-testing correction shared kernel
+- [ ] T478 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.22 Parametric VaR and expected-shortfall shared kernel
+- [ ] T479 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.23 Continuous Kelly leverage kernel and the sizing request form
+- [ ] T480 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.24 CAPM and factor-loading shared kernel
+- [ ] T481 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.25 Returns covariance PCA shared kernel
+- [ ] T482 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.26 Return-transform and autocorrelation shared kernel
+- [ ] T483 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.27 Seeded Brownian and GBM simulation shared kernel
+- [ ] T484 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.28 Square-root impact shared kernel
+- [ ] T485 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.29 Option add-on kernels beside the R907 pricing path
+- [ ] T486 [US5] MEDULLA-FINANCE-PRIMITIVES-R009.2 Track-record evidence verdict
+- [ ] T487 [US5] MEDULLA-FINANCE-PRIMITIVES-R010.3 Ruin and liquidation simulation slice
+- [ ] T488 [US5] MEDULLA-FINANCE-PRIMITIVES-R010.4 Reg T margin-account and instrument-spec slice
+- [ ] T489 [US3] MEDULLA-FINANCE-PRIMITIVES-R017.1 Survivorship audit on the sealed run
