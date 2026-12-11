@@ -3,7 +3,6 @@
 //! Public mutation surfaces lower their already-validated `Method` values here;
 //! persistence (see [`crate::mutation_batch`]) owns the atomic commit.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod compile;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod digest;

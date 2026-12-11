@@ -14,7 +14,6 @@ pub mod api;
 
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod batch_compile;
 
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
@@ -36,14 +35,10 @@ pub mod denial_sample;
 pub mod handlers;
 
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-/// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[cfg(feature = "shacl")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod icv_guard;
 
-/// Moved from the facade (MEDULLA-CONTRACT-R056).
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 /// Foreground activity and the latest downtime selections (MEDULLA-DURABLE-KERNEL-R101.3).
 pub mod downtime;
 
@@ -55,17 +50,9 @@ pub mod rdf_body_bound;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod mutation_apply;
 
-/// Moved from the facade (MEDULLA-CONTRACT-R056).
-#[cfg(feature = "oidc")]
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-/// Moved from the facade (MEDULLA-CONTRACT-R056).
-#[cfg(feature = "redb")]
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 /// The read and claim audit sink (MEDULLA-IDENTITY-R610.5).
 pub mod read_audit;
 
-/// Moved from the facade (MEDULLA-CONTRACT-R056).
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod request_scope;
