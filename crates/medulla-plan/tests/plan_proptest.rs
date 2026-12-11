@@ -42,15 +42,17 @@ fn stage_strategy() -> impl Strategy<Value = String> {
         // Graph-native rerankers.
         Just("RERANK MENTIONS".to_string()),
         Just("RERANK NODE_DISTANCE FROM d1".to_string()),
-        (0.0f64..1.0, 0usize..6).prop_map(|(l, k)| format!("RERANK MMR {l:.3} {k}")),
+        (0.0f64..1.0, 1usize..6).prop_map(|(l, k)| format!("RERANK MMR {l:.3} {k}")),
         // A later-stage relational filter.
         (2000i64..2030).prop_map(|y| format!("WHERE year > {y}")),
         (2000i64..2030).prop_map(|y| format!("WHERE year < {y}")),
         // Time context ops.
         (0u64..2_000_000_000).prop_map(|ts| format!("AS OF @{ts}")),
         (1u64..7200).prop_map(|s| format!("WINDOW {s}")),
-        // LIMIT.
-        (0usize..20).prop_map(|k| format!("LIMIT {k}")),
+        // LIMIT. A row count is drawn from 1 upward: these pipelines are all valid, and a
+        // ranked step asked for zero rows is refused (MEDULLA-FEDERATED-QUERY-R039), which
+        // `a_ranked_step_asked_for_zero_rows_is_refused` checks on its own.
+        (1usize..20).prop_map(|k| format!("LIMIT {k}")),
     ]
 }
 
@@ -67,6 +69,20 @@ fn pipeline_strategy() -> impl Strategy<Value = String> {
             }
             q
         })
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R039
+/// MEDULLA-FEDERATED-QUERY-R039: a ranked step asked for zero rows is refused, not answered
+/// with an empty set.
+#[test]
+fn a_ranked_step_asked_for_zero_rows_is_refused() {
+    let (view, semantic) = build_docs();
+    let plan =
+        medulla_uql::parse("MATCH (:Doc) |> RANK BY ~[0.1000,0.2000,0.3000,0.4000] |> LIMIT 0")
+            .expect("valid UQL");
+    let ctx = PlanCtx::new(&view, &semantic);
+    let refused = execute(&plan, &ctx).expect_err("RANK then LIMIT 0 must be refused");
+    assert!(refused.starts_with("RETRIEVAL_K_INVALID"), "{refused}");
 }
 
 proptest! {
