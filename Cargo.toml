@@ -2717,10 +2717,14 @@ panic = "unwind"
 # the certified kernels with this profile instead of release — dev semantics
 # for speed (opt-level 1, no LTO, 256 codegen units, incremental, no debug
 # info) with debug-assertions and overflow-checks off, so the compiled
-# behaviour matches the release artifacts. scripts/_kernel_build.py reaches
-# it through `--profile validate`; the release/wheel path keeps
-# [profile.release] unchanged.
+# behaviour matches the release artifacts. Cargo requires an explicit
+# `inherits` on every custom profile (as release-tiny above does); the seven
+# keys below override every dev setting that shapes the artifact, so the
+# effective profile is exactly what the bound test pins.
+# scripts/_kernel_build.py reaches it through `--profile validate`; the
+# release/wheel path keeps [profile.release] unchanged.
 [profile.validate]
+inherits = "dev"
 opt-level = 1
 lto = false
 codegen-units = 256

@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_validate_profile_settings_and_the_release_path_unchanged() -> None:
     profile = tomllib.loads((ROOT / "Cargo.toml").read_text())["profile"]
     validate = profile["validate"]
+    # Cargo requires an explicit inherits on custom profiles; dev semantics,
+    # with every artifact-shaping key overridden below.
+    assert validate["inherits"] == "dev"
     # Dev-semantics speed ...
     assert validate["opt-level"] == 1
     assert validate["lto"] is False
