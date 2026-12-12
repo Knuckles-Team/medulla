@@ -1136,7 +1136,7 @@ async fn a_pack_projection_commits_as_an_importer_holding_the_pack_admin_role() 
     {
         use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
         use medulla_isolation::isolation::AccessLevel;
-        use medulla_protocol_types::protocol::GraphType;
+        use medulla_protocol_types_result_contract::support_04::GraphType;
 
         let graph = medulla_catalog_types::connector_pack::ids::pack_projection_graph_name(
             TENANT, &connector,
