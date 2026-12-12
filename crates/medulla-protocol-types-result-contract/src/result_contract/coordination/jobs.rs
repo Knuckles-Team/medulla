@@ -43,6 +43,18 @@ pub struct JobPlacement {
     pub required_capabilities: Vec<String>,
 }
 
+/// The authority a job runs under: its originator, tenant, the scope set the job
+/// needs and the ordered delegation path to the acting agent (MEDULLA-PLACEMENT-R790.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct JobAuthority {
+    pub originator: String,
+    pub tenant: String,
+    pub scopes: Vec<String>,
+    pub delegation: Vec<String>,
+}
+
 /// The authority and limits a job runs under.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -57,6 +69,14 @@ pub struct JobPolicy {
     pub policy_fingerprint: String,
     pub resources: JobResourceBudget,
     pub placement: JobPlacement,
+    /// The authority of the principal whose action caused the job, captured at
+    /// enqueue (MEDULLA-PLACEMENT-R790.1). Absent only on a housekeeping job.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authority: Option<JobAuthority>,
+    /// The housekeeping marker (MEDULLA-PLACEMENT-R790.2): a job that is the
+    /// engine's own housekeeping, executed as the engine maintenance principal.
+    #[serde(default)]
+    pub housekeeping: bool,
 }
 
 /// The full algorithm lineage a job's result is bound to.
