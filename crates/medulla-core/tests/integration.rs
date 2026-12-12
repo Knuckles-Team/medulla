@@ -58,6 +58,8 @@ mod glossary;
 mod harness_shapes;
 #[path = "infrastructure_vocabulary.rs"]
 mod infrastructure_vocabulary;
+#[path = "jesus_christ_bible_vocab.rs"]
+mod jesus_christ_bible_vocab;
 #[path = "lifecycle_derive.rs"]
 mod lifecycle_derive;
 #[path = "lifecycle_trace.rs"]
