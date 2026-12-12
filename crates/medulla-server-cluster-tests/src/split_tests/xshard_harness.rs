@@ -552,7 +552,7 @@ async fn txn_handle(
     req_id: u64,
     _caller: Option<&str>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     // A per-request idempotency key, exactly as a signed client envelope carries
     // (`auth.rs` binds it into the MAC per request). The shared
     // `verified_for_test` helper pins a CONSTANT key, and this harness issues two
@@ -579,6 +579,7 @@ async fn txn_handle(
     };
     txn.try_handle(state, req_id, XSHARD_HARNESS_TEST_AGENT, &context, method)
         .await
+        .map_err(|method| Box::new(method))
 }
 
 /// Register `shardA`/`shardB` in the registry + wire `state.multi_raft` so the
