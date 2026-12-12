@@ -72,7 +72,7 @@ async fn staging_root_for_writer(
     req_id: u64,
     actor: &str,
     graph: &str,
-) -> Result<PathBuf, Response> {
+) -> Result<PathBuf, Box<Response>> {
     let current = timed_read(state).await;
     if let Some(entry) = current.registry.get(graph) {
         if let Err(error) = check_graph_access(
@@ -84,17 +84,17 @@ async fn staging_root_for_writer(
             entry.importing.as_deref(),
             AccessLevel::Write,
         ) {
-            return Err(Response::err(
+            return Err(Box::new(Response::err(
                 req_id,
                 format!("SPARQL_UPDATE_FORBIDDEN: {error}"),
-            ));
+            )));
         }
     }
     let Some(dir) = current.persist_dir.as_deref() else {
-        return Err(Response::err(
+        return Err(Box::new(Response::err(
             req_id,
             "RDF_STAGE_NOT_FOUND: staging requires durable persistence",
-        ));
+        )));
     };
     Ok(stage_root(Path::new(dir)))
 }
@@ -110,7 +110,7 @@ pub async fn handle_rdf_stage_chunk(
     let root = match staging_root_for_writer(state, req_id, context.agent_id().trim(), graph).await
     {
         Ok(root) => root,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let limits = RdfStageLimits::from_knobs();
     let principal = context.principal_persistence_id();
@@ -178,7 +178,7 @@ pub async fn handle_rdf_stage_commit(
     .await
     {
         Ok(root) => root,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let replace = match commit.mode.as_str() {
         "replace" => true,

@@ -119,13 +119,13 @@ pub async fn compile_change_envelope_drafts(
     state: &Arc<RwLock<ServerState>>,
     mut req: Request,
     verified: &VerifiedRequestContext,
-) -> Result<Request, Response> {
+) -> Result<Request, Box<Response>> {
     if !is_draft(&req.method) {
         return Ok(req);
     }
     let current_version = current_graph_version(state, &req.graph)
         .await
-        .map_err(|error| Response::err(req.id, error))?;
+        .map_err(|error| Box::new(Response::err(req.id, error)))?;
     let authority = DraftAuthority {
         req_id: req.id,
         batch: matches!(req.method, Method::ApplyChangeEnvelopeDrafts { .. }),
@@ -154,7 +154,7 @@ pub async fn compile_change_envelope_drafts(
             req.method = method;
             Ok(req)
         }
-        Err(error) => Err(Response::err(req.id, error)),
+        Err(error) => Err(Box::new(Response::err(req.id, error))),
     }
 }
 
