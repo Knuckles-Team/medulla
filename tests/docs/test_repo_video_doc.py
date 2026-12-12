@@ -7,6 +7,7 @@ video cannot drift away from the repository's own words.
 
 # spec: MEDULLA-VIDEO-R001.1
 # spec: MEDULLA-VIDEO-R001.2
+# spec: MEDULLA-VIDEO-R001.3
 
 import ast
 import json
@@ -26,6 +27,18 @@ PRIVACY = ROOT / "tests/test_documentation_privacy.py"
 MAX_SENTENCES = 40
 MAX_WORDS = 32
 SPEED_RANGE = (80, 260)
+SCENE_KINDS = {
+    "title",
+    "diagram",
+    "code",
+    "stat",
+    "chain",
+    "terminal",
+    "quote",
+    "endcard",
+    "canopy",
+}
+MIN_DISTINCT_KINDS = 6
 
 
 def _script() -> dict:
@@ -67,6 +80,47 @@ def test_the_video_source_names_its_grounding() -> None:
         if "pip install" in sentence["text"]:
             command = sentence["text"].split("pip install ")[1].split(",")[0]
             assert f"pip install {command}" in source.read_text(encoding="utf-8")
+
+
+def test_every_sentence_declares_its_scene() -> None:
+    """MEDULLA-VIDEO-R001.3: one scene per sentence, kind and ref, grounded."""
+    kinds: set[str] = set()
+    for index, sentence in enumerate(_sentences()):
+        scene = sentence.get("scene")
+        assert isinstance(scene, dict), f"sentence {index} declares no scene"
+        kind = scene.get("kind")
+        assert kind in SCENE_KINDS, f"sentence {index} declares scene kind {kind!r}"
+        ref = scene.get("ref")
+        assert isinstance(ref, str) and ref.strip(), (
+            f"sentence {index} scene {kind} holds no ref"
+        )
+        kinds.add(kind)
+        if kind == "diagram":
+            assert (ROOT / ref).is_file(), ref
+        elif kind == "code":
+            path, _, span = ref.partition("#")
+            target = ROOT / path
+            assert target.is_file(), path
+            low, _, high = span.removeprefix("L").partition("-L")
+            total = len(target.read_text(encoding="utf-8").splitlines())
+            assert 1 <= int(low) <= int(high) <= total, ref
+        elif kind == "terminal" and "pip install" in sentence["text"]:
+            assert ref.startswith("pip install "), ref
+        elif kind == "canopy":
+            assert ref == "canopy:medulla", ref
+        elif kind == "chain":
+            assert ref.startswith("catalogue:UC-"), ref
+        elif kind == "stat":
+            assert ref == "specs" and (ROOT / "specs").is_dir(), ref
+        elif kind == "title":
+            assert ref == "repo", ref
+        elif kind == "quote":
+            assert ref == "sentence", ref
+        elif kind == "endcard":
+            assert ref == "links", ref
+    assert len(kinds) >= MIN_DISTINCT_KINDS, (
+        f"the script paints only {len(kinds)} kinds; a video needs variety"
+    )
 
 
 def _public_surfaces() -> tuple[str, ...]:

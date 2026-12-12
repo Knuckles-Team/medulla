@@ -3,17 +3,17 @@
   "voice": "af_heart",
   "speed": 165,
   "sentences": [
-    {"beat": "hook", "source": "README.md", "text": "Medulla is a database that remembers why every fact is true."},
-    {"beat": "framing", "source": "README.md", "text": "It is a Rust-native engine for connected, evidence-rich data."},
-    {"beat": "what", "source": "README.md", "text": "Graph records, relational tables, RDF knowledge, vectors, time series, events and media live in one engine."},
-    {"beat": "what", "source": "README.md", "text": "You query it with UQL, SQL, SPARQL, Cypher, GraphQL or a typed client."},
-    {"beat": "evidence", "source": "README.md", "text": "Claims keep their evidence, provenance, confidence and time of validity."},
-    {"beat": "connect", "source": "README.md", "text": "Arbora serves clients and agents. Meristem runs them. Medulla stores their durable knowledge."},
-    {"beat": "connect", "source": "README.md", "text": "Source systems enter through connector contracts. External stores stay virtual graphs."},
-    {"beat": "use", "source": "README.md", "text": "Use one: agent memory that keeps the evidence behind every claim."},
-    {"beat": "use", "source": "README.md", "text": "Use two: analytics over time series, joined to the graph that explains them."},
-    {"beat": "start", "source": "README.md", "text": "Start with one install: pip install medulla, then import medulla."},
-    {"beat": "start", "source": "README.md", "text": "The platform wheel carries the native server, so the engine runs in-process."},
-    {"beat": "callback", "source": "README.md", "text": "One durable store. Many query surfaces. Every claim answerable."}
+    {"beat": "hook", "source": "README.md", "text": "Medulla is a database that remembers why every fact is true.", "scene": {"kind": "title", "ref": "repo"}},
+    {"beat": "framing", "source": "README.md", "text": "It is a Rust-native engine for connected, evidence-rich data.", "scene": {"kind": "quote", "ref": "sentence"}},
+    {"beat": "what", "source": "README.md", "text": "Graph records, relational tables, RDF knowledge, vectors, time series, events and media live in one engine.", "scene": {"kind": "diagram", "ref": "docs/assets/engine-architecture.svg"}},
+    {"beat": "what", "source": "README.md", "text": "You query it with UQL, SQL, SPARQL, Cypher, GraphQL or a typed client.", "scene": {"kind": "code", "ref": "docs/interfaces/sparql.md#L33-L38"}},
+    {"beat": "evidence", "source": "README.md", "text": "Claims keep their evidence, provenance, confidence and time of validity.", "scene": {"kind": "code", "ref": "crates/medulla-decision-statistical-types/src/claims.rs#L448-L461"}},
+    {"beat": "connect", "source": "README.md", "text": "Arbora serves clients and agents. Meristem runs them. Medulla stores their durable knowledge.", "scene": {"kind": "canopy", "ref": "canopy:medulla"}},
+    {"beat": "connect", "source": "README.md", "text": "Source systems enter through connector contracts. External stores stay virtual graphs.", "scene": {"kind": "chain", "ref": "catalogue:UC-Q17"}},
+    {"beat": "use", "source": "README.md", "text": "Use one: agent memory that keeps the evidence behind every claim.", "scene": {"kind": "stat", "ref": "specs"}},
+    {"beat": "use", "source": "README.md", "text": "Use two: analytics over time series, joined to the graph that explains them.", "scene": {"kind": "chain", "ref": "catalogue:UC-Q11"}},
+    {"beat": "start", "source": "README.md", "text": "Start with one install: pip install medulla, then import medulla.", "scene": {"kind": "terminal", "ref": "pip install medulla"}},
+    {"beat": "start", "source": "README.md", "text": "The platform wheel carries the native server, so the engine runs in-process.", "scene": {"kind": "terminal", "ref": "python -c \"from medulla.server_binary import resolve_server_binary; print(resolve_server_binary())\""}},
+    {"beat": "callback", "source": "README.md", "text": "One durable store. Many query surfaces. Every claim answerable.", "scene": {"kind": "endcard", "ref": "links"}}
   ]
 }
