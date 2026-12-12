@@ -1,0 +1,4186 @@
+{
+  "row": "MEDULLA-FORMAL-VERIFICATION-R001.8",
+  "formal": "fv/generated_model_matches_the_statechart",
+  "toolchain": "leanprover/lean4:v4.37.0-rc2",
+  "generator_sha256": "dfd9c796a516984a9c71b30d17e429761f3e089c5f6eddf509285fe8ac885580",
+  "machines": [
+    {
+      "name": "agent_instance",
+      "module": "models.agent_instance",
+      "file": "formal/models/agent_instance.lean",
+      "chart_fn": "agent_instance_statechart_def",
+      "source": "crates/medulla-store/src/loop_statechart.rs",
+      "source_sha256": "f824ebe8952980621beac6bd479bede6c5311b871c066229c4e911e9545a5e09",
+      "model_sha256": "26b760c968fc868e7555520a4d28abfcbfc05db34fb26315e204909344d21917",
+      "chart_name": "agent_instance",
+      "initial": "registered",
+      "finals": [
+        "terminated"
+      ],
+      "counts": {
+        "states": 4,
+        "events": 3,
+        "transitions": 4,
+        "finals": 1
+      },
+      "warnings": [],
+      "relation": [
+        {
+          "state": "registered",
+          "event": "activate",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "active",
+            "label": null
+          }
+        },
+        {
+          "state": "registered",
+          "event": "drain",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "registered",
+          "event": "terminate",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "terminated",
+            "label": null
+          }
+        },
+        {
+          "state": "active",
+          "event": "activate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "active",
+          "event": "drain",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "draining",
+            "label": null
+          }
+        },
+        {
+          "state": "active",
+          "event": "terminate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "draining",
+          "event": "activate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "draining",
+          "event": "drain",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "draining",
+          "event": "terminate",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "terminated",
+            "label": null
+          }
+        },
+        {
+          "state": "terminated",
+          "event": "activate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "terminated",
+          "event": "drain",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "terminated",
+          "event": "terminate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        }
+      ]
+    },
+    {
+      "name": "agent_lifecycle",
+      "module": "models.agent_lifecycle",
+      "file": "formal/models/agent_lifecycle.lean",
+      "chart_fn": "agent_lifecycle_statechart_def",
+      "source": "crates/medulla-h-jobs/src/agent_lifecycle_statechart.rs",
+      "source_sha256": "2bf59cc264a94538164baab4ddc7075a27eb236706b518c3d7ff26e5a6e561db",
+      "model_sha256": "2c67f0bec2d75f66ce9092bdba56fd83f8057b2dc3c37bef450be5f27dda261e",
+      "chart_name": "agent_lifecycle",
+      "initial": "dormant",
+      "finals": [
+        "terminated"
+      ],
+      "counts": {
+        "states": 3,
+        "events": 3,
+        "transitions": 4,
+        "finals": 1
+      },
+      "warnings": [],
+      "relation": [
+        {
+          "state": "dormant",
+          "event": "activate",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "active",
+            "label": null
+          }
+        },
+        {
+          "state": "dormant",
+          "event": "deactivate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "dormant",
+          "event": "terminate",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "terminated",
+            "label": null
+          }
+        },
+        {
+          "state": "active",
+          "event": "activate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "active",
+          "event": "deactivate",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "dormant",
+            "label": null
+          }
+        },
+        {
+          "state": "active",
+          "event": "terminate",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "terminated",
+            "label": null
+          }
+        },
+        {
+          "state": "terminated",
+          "event": "activate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "terminated",
+          "event": "deactivate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "terminated",
+          "event": "terminate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        }
+      ]
+    },
+    {
+      "name": "belief_ledger",
+      "module": "models.belief_ledger",
+      "file": "formal/models/belief_ledger.lean",
+      "chart_fn": "belief_statechart_def",
+      "source": "crates/medulla-store/src/belief_statechart.rs",
+      "source_sha256": "01cbde16d0e75fa0214fadb75bbe0e04d461eadfb9aa64279541cf145415adf9",
+      "model_sha256": "d050db3f4c0332b06d60336c1098cbcf6b56cf83b723459d3b96c789a43c40c4",
+      "chart_name": "belief_ledger",
+      "initial": "ready",
+      "finals": [],
+      "counts": {
+        "states": 1,
+        "events": 2,
+        "transitions": 2,
+        "finals": 0
+      },
+      "warnings": [],
+      "relation": [
+        {
+          "state": "ready",
+          "event": "enqueue",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "ready",
+            "label": null
+          }
+        },
+        {
+          "state": "ready",
+          "event": "record_pass",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "ready",
+            "label": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "claim",
+      "module": "models.claim",
+      "file": "formal/models/claim.lean",
+      "chart_fn": "claim_statechart_def",
+      "source": "crates/medulla-store/src/claim_statechart.rs",
+      "source_sha256": "8cb4dc50d07b117e20b7fefec813de8ca97eee24249c24a062b43bf8d54622f9",
+      "model_sha256": "9df947e05ff0f7af4c66dcb17ae720287483504a89eb7b15f183cca3cfdef6f4",
+      "chart_name": "claim",
+      "initial": "proposed",
+      "finals": [
+        "retired"
+      ],
+      "counts": {
+        "states": 5,
+        "events": 2,
+        "transitions": 14,
+        "finals": 1
+      },
+      "warnings": [],
+      "relation": [
+        {
+          "state": "proposed",
+          "event": "advance",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "allGuardsFalse"
+          }
+        },
+        {
+          "state": "proposed",
+          "event": "advance",
+          "payload": [
+            [
+              "to",
+              {
+                "kind": "string",
+                "value": "supported"
+              }
+            ],
+            [
+              "guard_met",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "supported",
+            "label": null
+          }
+        },
+        {
+          "state": "proposed",
+          "event": "advance",
+          "payload": [
+            [
+              "to",
+              {
+                "kind": "string",
+                "value": "contested"
+              }
+            ],
+            [
+              "guard_met",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "contested",
+            "label": null
+          }
+        },
+        {
+          "state": "proposed",
+          "event": "advance",
+          "payload": [
+            [
+              "to",
+              {
+                "kind": "string",
+                "value": "retired"
+              }
+            ],
+            [
+              "guard_met",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "retired",
+            "label": null
+          }
+        },
+        {
+          "state": "proposed",
+          "event": "record_evidence",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "proposed",
+            "label": null
+          }
+        },
+        {
+          "state": "supported",
+          "event": "advance",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "allGuardsFalse"
+          }
+        },
+        {
+          "state": "supported",
+          "event": "advance",
+          "payload": [
+            [
+              "to",
+              {
+                "kind": "string",
+                "value": "accepted"
+              }
+            ],
+            [
+              "guard_met",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "accepted",
+            "label": null
+          }
+        },
+        {
+          "state": "supported",
+          "event": "advance",
+          "payload": [
+            [
+              "to",
+              {
+                "kind": "string",
+                "value": "contested"
+              }
+            ],
+            [
+              "guard_met",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "contested",
+            "label": null
+          }
+        },
+        {
+          "state": "supported",
+          "event": "advance",
+          "payload": [
+            [
+              "to",
+              {
+                "kind": "string",
+                "value": "retired"
+              }
+            ],
+            [
+              "guard_met",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "retired",
+            "label": null
+          }
+        },
+        {
+          "state": "supported",
+          "event": "record_evidence",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "supported",
+            "label": null
+          }
+        },
+        {
+          "state": "contested",
+          "event": "advance",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "allGuardsFalse"
+          }
+        },
+        {
+          "state": "contested",
+          "event": "advance",
+          "payload": [
+            [
+              "to",
+              {
+                "kind": "string",
+                "value": "supported"
+              }
+            ],
+            [
+              "guard_met",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "supported",
+            "label": null
+          }
+        },
+        {
+          "state": "contested",
+          "event": "advance",
+          "payload": [
+            [
+              "to",
+              {
+                "kind": "string",
+                "value": "retired"
+              }
+            ],
+            [
+              "guard_met",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "retired",
+            "label": null
+          }
+        },
+        {
+          "state": "contested",
+          "event": "record_evidence",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "contested",
+            "label": null
+          }
+        },
+        {
+          "state": "accepted",
+          "event": "advance",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "allGuardsFalse"
+          }
+        },
+        {
+          "state": "accepted",
+          "event": "advance",
+          "payload": [
+            [
+              "to",
+              {
+                "kind": "string",
+                "value": "contested"
+              }
+            ],
+            [
+              "guard_met",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "contested",
+            "label": null
+          }
+        },
+        {
+          "state": "accepted",
+          "event": "advance",
+          "payload": [
+            [
+              "to",
+              {
+                "kind": "string",
+                "value": "retired"
+              }
+            ],
+            [
+              "guard_met",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "retired",
+            "label": null
+          }
+        },
+        {
+          "state": "accepted",
+          "event": "record_evidence",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "accepted",
+            "label": null
+          }
+        },
+        {
+          "state": "retired",
+          "event": "advance",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "retired",
+          "event": "record_evidence",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        }
+      ]
+    },
+    {
+      "name": "feature_ledger",
+      "module": "models.feature_ledger",
+      "file": "formal/models/feature_ledger.lean",
+      "chart_fn": "feature_ledger_statechart_def",
+      "source": "crates/medulla-store/src/feature_ledger_statechart.rs",
+      "source_sha256": "9df6d192e784535a6da6fe6bc045c38ad627fe4a15ebc460d174a8f59693bcb0",
+      "model_sha256": "1f75f9a8ea8512a7266894332d74bcfc9860fcceec4504de7cdb18af5173f558",
+      "chart_name": "feature_ledger",
+      "initial": "ready",
+      "finals": [],
+      "counts": {
+        "states": 1,
+        "events": 1,
+        "transitions": 1,
+        "finals": 0
+      },
+      "warnings": [],
+      "relation": [
+        {
+          "state": "ready",
+          "event": "record",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "ready",
+            "label": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "friction",
+      "module": "models.friction",
+      "file": "formal/models/friction.lean",
+      "chart_fn": "friction_statechart_def",
+      "source": "crates/medulla-store/src/loop_statechart.rs",
+      "source_sha256": "f824ebe8952980621beac6bd479bede6c5311b871c066229c4e911e9545a5e09",
+      "model_sha256": "50a6a8c9ef50b6c7d71bf3011fec48f1f3c01632960514be2be5f83955ea3fc8",
+      "chart_name": "friction",
+      "initial": "reported",
+      "finals": [
+        "closed",
+        "rejected"
+      ],
+      "counts": {
+        "states": 10,
+        "events": 9,
+        "transitions": 13,
+        "finals": 2
+      },
+      "warnings": [],
+      "relation": [
+        {
+          "state": "reported",
+          "event": "Triage",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "triaged",
+            "label": null
+          }
+        },
+        {
+          "state": "reported",
+          "event": "RootCause",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "reported",
+          "event": "Fix",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "reported",
+          "event": "Evaluate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "reported",
+          "event": "Approve",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "reported",
+          "event": "Measure",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "reported",
+          "event": "CheckRegression",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "reported",
+          "event": "Close",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "reported",
+          "event": "Reject",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "rejected",
+            "label": null
+          }
+        },
+        {
+          "state": "triaged",
+          "event": "Triage",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "triaged",
+          "event": "RootCause",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "root_caused",
+            "label": null
+          }
+        },
+        {
+          "state": "triaged",
+          "event": "Fix",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "triaged",
+          "event": "Evaluate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "triaged",
+          "event": "Approve",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "triaged",
+          "event": "Measure",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "triaged",
+          "event": "CheckRegression",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "triaged",
+          "event": "Close",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "triaged",
+          "event": "Reject",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "rejected",
+            "label": null
+          }
+        },
+        {
+          "state": "root_caused",
+          "event": "Triage",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "root_caused",
+          "event": "RootCause",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "root_caused",
+          "event": "Fix",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "fixed",
+            "label": null
+          }
+        },
+        {
+          "state": "root_caused",
+          "event": "Evaluate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "root_caused",
+          "event": "Approve",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "root_caused",
+          "event": "Measure",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "root_caused",
+          "event": "CheckRegression",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "root_caused",
+          "event": "Close",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "root_caused",
+          "event": "Reject",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "rejected",
+            "label": null
+          }
+        },
+        {
+          "state": "fixed",
+          "event": "Triage",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "fixed",
+          "event": "RootCause",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "fixed",
+          "event": "Fix",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "fixed",
+          "event": "Evaluate",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "evaluated",
+            "label": null
+          }
+        },
+        {
+          "state": "fixed",
+          "event": "Approve",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "fixed",
+          "event": "Measure",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "fixed",
+          "event": "CheckRegression",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "fixed",
+          "event": "Close",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "fixed",
+          "event": "Reject",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "rejected",
+            "label": null
+          }
+        },
+        {
+          "state": "evaluated",
+          "event": "Triage",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "evaluated",
+          "event": "RootCause",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "evaluated",
+          "event": "Fix",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "evaluated",
+          "event": "Evaluate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "evaluated",
+          "event": "Approve",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "approved",
+            "label": null
+          }
+        },
+        {
+          "state": "evaluated",
+          "event": "Measure",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "evaluated",
+          "event": "CheckRegression",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "evaluated",
+          "event": "Close",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "evaluated",
+          "event": "Reject",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "rejected",
+            "label": null
+          }
+        },
+        {
+          "state": "approved",
+          "event": "Triage",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "approved",
+          "event": "RootCause",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "approved",
+          "event": "Fix",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "approved",
+          "event": "Evaluate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "approved",
+          "event": "Approve",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "approved",
+          "event": "Measure",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "measured",
+            "label": null
+          }
+        },
+        {
+          "state": "approved",
+          "event": "CheckRegression",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "approved",
+          "event": "Close",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "approved",
+          "event": "Reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "measured",
+          "event": "Triage",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "measured",
+          "event": "RootCause",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "measured",
+          "event": "Fix",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "measured",
+          "event": "Evaluate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "measured",
+          "event": "Approve",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "measured",
+          "event": "Measure",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "measured",
+          "event": "CheckRegression",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "regression_checked",
+            "label": null
+          }
+        },
+        {
+          "state": "measured",
+          "event": "Close",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "measured",
+          "event": "Reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "regression_checked",
+          "event": "Triage",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "regression_checked",
+          "event": "RootCause",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "regression_checked",
+          "event": "Fix",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "regression_checked",
+          "event": "Evaluate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "regression_checked",
+          "event": "Approve",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "regression_checked",
+          "event": "Measure",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "regression_checked",
+          "event": "CheckRegression",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "regression_checked",
+          "event": "Close",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "closed",
+            "label": null
+          }
+        },
+        {
+          "state": "regression_checked",
+          "event": "Reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "closed",
+          "event": "Triage",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "closed",
+          "event": "RootCause",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "closed",
+          "event": "Fix",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "closed",
+          "event": "Evaluate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "closed",
+          "event": "Approve",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "closed",
+          "event": "Measure",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "closed",
+          "event": "CheckRegression",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "closed",
+          "event": "Close",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "closed",
+          "event": "Reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "Triage",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "RootCause",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "Fix",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "Evaluate",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "Approve",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "Measure",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "CheckRegression",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "Close",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "Reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        }
+      ]
+    },
+    {
+      "name": "knowledge_flag",
+      "module": "models.knowledge_flag",
+      "file": "formal/models/knowledge_flag.lean",
+      "chart_fn": "flag_statechart_def",
+      "source": "crates/medulla-store/src/loop_statechart.rs",
+      "source_sha256": "f824ebe8952980621beac6bd479bede6c5311b871c066229c4e911e9545a5e09",
+      "model_sha256": "141ae5835b51cd30195a3314b22786c6e3097347311e2bd2cc44a5035dcff8c8",
+      "chart_name": "knowledge_flag",
+      "initial": "open",
+      "finals": [],
+      "counts": {
+        "states": 3,
+        "events": 4,
+        "transitions": 4,
+        "finals": 0
+      },
+      "warnings": [],
+      "relation": [
+        {
+          "state": "open",
+          "event": "Adopt",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "curated",
+            "label": null
+          }
+        },
+        {
+          "state": "open",
+          "event": "Dismiss",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "dismissed",
+            "label": null
+          }
+        },
+        {
+          "state": "open",
+          "event": "Reraise",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "open",
+          "event": "ReraiseChanged",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "curated",
+          "event": "Adopt",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "curated",
+          "event": "Dismiss",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "curated",
+          "event": "Reraise",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "open",
+            "label": null
+          }
+        },
+        {
+          "state": "curated",
+          "event": "ReraiseChanged",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "dismissed",
+          "event": "Adopt",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "dismissed",
+          "event": "Dismiss",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "dismissed",
+          "event": "Reraise",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "dismissed",
+          "event": "ReraiseChanged",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "open",
+            "label": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "loop",
+      "module": "models.loop",
+      "file": "formal/models/loop.lean",
+      "chart_fn": "loop_statechart_def",
+      "source": "crates/medulla-store/src/loop_statechart.rs",
+      "source_sha256": "f824ebe8952980621beac6bd479bede6c5311b871c066229c4e911e9545a5e09",
+      "model_sha256": "7c76875c081ecfc0b21bf2de236da256c0fb34d1299ab2113146ae762fec6c76",
+      "chart_name": "loop",
+      "initial": "submitted",
+      "finals": [
+        "completed",
+        "failed",
+        "cancelled",
+        "rejected",
+        "max_iterations_exceeded",
+        "budget_exceeded",
+        "wall_clock_exceeded",
+        "stalled",
+        "error_threshold_exceeded",
+        "external_event_satisfied"
+      ],
+      "counts": {
+        "states": 16,
+        "events": 6,
+        "transitions": 76,
+        "finals": 10
+      },
+      "warnings": [],
+      "relation": [
+        {
+          "state": "submitted",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "running",
+            "label": null
+          }
+        },
+        {
+          "state": "submitted",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "submitted",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "submitted",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "submitted",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "rejected",
+            "label": null
+          }
+        },
+        {
+          "state": "submitted",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "running",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "running",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "allGuardsFalse"
+          }
+        },
+        {
+          "state": "running",
+          "event": "pretick",
+          "payload": [
+            [
+              "human_signal",
+              {
+                "kind": "string",
+                "value": "pause"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "paused",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "pretick",
+          "payload": [
+            [
+              "human_signal",
+              {
+                "kind": "string",
+                "value": "kill"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "cancelled",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "pretick",
+          "payload": [
+            [
+              "budget_exceeded",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "budget_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "pretick",
+          "payload": [
+            [
+              "external_event_fired",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "external_event_satisfied",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "allGuardsFalse"
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "measured_pass",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "completed",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "retryable_failure",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ],
+            [
+              "error_threshold_tripped",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "error_threshold_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "stalled",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "stalled",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "retryable_failure",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "running",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "completed"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "completed",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "failed"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "failed",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "cancelled"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "cancelled",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "rejected"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "rejected",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "max_iterations_exceeded"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "max_iterations_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "budget_exceeded"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "budget_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "wall_clock_exceeded"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "wall_clock_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "stalled"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "stalled",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "error_threshold_exceeded"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "error_threshold_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "external_event_satisfied"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "external_event_satisfied",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "turn_cap_reached",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "max_iterations_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "deadline_passed",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "wall_clock_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "heartbeat_target",
+              {
+                "kind": "string",
+                "value": "running"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "running",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "heartbeat_target",
+              {
+                "kind": "string",
+                "value": "pending"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "pending",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "posttick",
+          "payload": [
+            [
+              "heartbeat_target",
+              {
+                "kind": "string",
+                "value": "validating"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "validating",
+            "label": null
+          }
+        },
+        {
+          "state": "running",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "running",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "orphaned",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "pending",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "allGuardsFalse"
+          }
+        },
+        {
+          "state": "pending",
+          "event": "pretick",
+          "payload": [
+            [
+              "human_signal",
+              {
+                "kind": "string",
+                "value": "pause"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "paused",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "pretick",
+          "payload": [
+            [
+              "human_signal",
+              {
+                "kind": "string",
+                "value": "kill"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "cancelled",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "pretick",
+          "payload": [
+            [
+              "budget_exceeded",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "budget_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "pretick",
+          "payload": [
+            [
+              "external_event_fired",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "external_event_satisfied",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "allGuardsFalse"
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "measured_pass",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "completed",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "retryable_failure",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ],
+            [
+              "error_threshold_tripped",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "error_threshold_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "stalled",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "stalled",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "retryable_failure",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "pending",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "completed"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "completed",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "failed"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "failed",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "cancelled"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "cancelled",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "rejected"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "rejected",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "max_iterations_exceeded"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "max_iterations_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "budget_exceeded"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "budget_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "wall_clock_exceeded"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "wall_clock_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "stalled"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "stalled",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "error_threshold_exceeded"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "error_threshold_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "external_event_satisfied"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "external_event_satisfied",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "turn_cap_reached",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "max_iterations_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "deadline_passed",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "wall_clock_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "heartbeat_target",
+              {
+                "kind": "string",
+                "value": "running"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "running",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "heartbeat_target",
+              {
+                "kind": "string",
+                "value": "pending"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "pending",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "posttick",
+          "payload": [
+            [
+              "heartbeat_target",
+              {
+                "kind": "string",
+                "value": "validating"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "validating",
+            "label": null
+          }
+        },
+        {
+          "state": "pending",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "pending",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "orphaned",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "validating",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "allGuardsFalse"
+          }
+        },
+        {
+          "state": "validating",
+          "event": "pretick",
+          "payload": [
+            [
+              "human_signal",
+              {
+                "kind": "string",
+                "value": "pause"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "paused",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "pretick",
+          "payload": [
+            [
+              "human_signal",
+              {
+                "kind": "string",
+                "value": "kill"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "cancelled",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "pretick",
+          "payload": [
+            [
+              "budget_exceeded",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "budget_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "pretick",
+          "payload": [
+            [
+              "external_event_fired",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "external_event_satisfied",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "allGuardsFalse"
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "measured_pass",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "completed",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "retryable_failure",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ],
+            [
+              "error_threshold_tripped",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "error_threshold_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "stalled",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "stalled",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "retryable_failure",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "validating",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "completed"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "completed",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "failed"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "failed",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "cancelled"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "cancelled",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "rejected"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "rejected",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "max_iterations_exceeded"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "max_iterations_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "budget_exceeded"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "budget_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "wall_clock_exceeded"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "wall_clock_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "stalled"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "stalled",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "error_threshold_exceeded"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "error_threshold_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "callee_terminal",
+              {
+                "kind": "string",
+                "value": "external_event_satisfied"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "external_event_satisfied",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "turn_cap_reached",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "max_iterations_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "deadline_passed",
+              {
+                "kind": "bool",
+                "value": true
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "wall_clock_exceeded",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "heartbeat_target",
+              {
+                "kind": "string",
+                "value": "running"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "running",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "heartbeat_target",
+              {
+                "kind": "string",
+                "value": "pending"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "pending",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "posttick",
+          "payload": [
+            [
+              "heartbeat_target",
+              {
+                "kind": "string",
+                "value": "validating"
+              }
+            ]
+          ],
+          "outcome": {
+            "kind": "fired",
+            "target": "validating",
+            "label": null
+          }
+        },
+        {
+          "state": "validating",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "validating",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "orphaned",
+            "label": null
+          }
+        },
+        {
+          "state": "paused",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "paused",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "paused",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "running",
+            "label": null
+          }
+        },
+        {
+          "state": "paused",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "paused",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "paused",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "orphaned",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "running",
+            "label": null
+          }
+        },
+        {
+          "state": "orphaned",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "orphaned",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "orphaned",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "orphaned",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "orphaned",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "completed",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "completed",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "completed",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "completed",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "completed",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "completed",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "failed",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "failed",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "failed",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "failed",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "failed",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "failed",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "cancelled",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "cancelled",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "cancelled",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "cancelled",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "cancelled",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "cancelled",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "max_iterations_exceeded",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "max_iterations_exceeded",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "max_iterations_exceeded",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "max_iterations_exceeded",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "max_iterations_exceeded",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "max_iterations_exceeded",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "budget_exceeded",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "budget_exceeded",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "budget_exceeded",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "budget_exceeded",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "budget_exceeded",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "budget_exceeded",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "wall_clock_exceeded",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "wall_clock_exceeded",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "wall_clock_exceeded",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "wall_clock_exceeded",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "wall_clock_exceeded",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "wall_clock_exceeded",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "stalled",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "stalled",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "stalled",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "stalled",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "stalled",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "stalled",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "error_threshold_exceeded",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "error_threshold_exceeded",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "error_threshold_exceeded",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "error_threshold_exceeded",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "error_threshold_exceeded",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "error_threshold_exceeded",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "external_event_satisfied",
+          "event": "claim",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "external_event_satisfied",
+          "event": "pretick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "external_event_satisfied",
+          "event": "resume",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "external_event_satisfied",
+          "event": "posttick",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "external_event_satisfied",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "external_event_satisfied",
+          "event": "lease_lost",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        }
+      ]
+    },
+    {
+      "name": "loop_record",
+      "module": "models.loop_record",
+      "file": "formal/models/loop_record.lean",
+      "chart_fn": "loop_record_statechart_def",
+      "source": "crates/medulla-store/src/loop_statechart.rs",
+      "source_sha256": "f824ebe8952980621beac6bd479bede6c5311b871c066229c4e911e9545a5e09",
+      "model_sha256": "d0e02148e9d3a7ce215289dce813f4cabec41af56081ba5b201a88b01b6f6458",
+      "chart_name": "loop_record",
+      "initial": "recorded",
+      "finals": [],
+      "counts": {
+        "states": 1,
+        "events": 1,
+        "transitions": 1,
+        "finals": 0
+      },
+      "warnings": [],
+      "relation": [
+        {
+          "state": "recorded",
+          "event": "write",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "recorded",
+            "label": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "research_artifact",
+      "module": "models.research_artifact",
+      "file": "formal/models/research_artifact.lean",
+      "chart_fn": "research_artifact_statechart_def",
+      "source": "crates/medulla-store/src/claim_statechart.rs",
+      "source_sha256": "8cb4dc50d07b117e20b7fefec813de8ca97eee24249c24a062b43bf8d54622f9",
+      "model_sha256": "a1a5a28f367d6ccbd1108c0fdbc567b1630c0191795607266de4b786b6f694b0",
+      "chart_name": "research_artifact",
+      "initial": "sealed",
+      "finals": [],
+      "counts": {
+        "states": 1,
+        "events": 0,
+        "transitions": 0,
+        "finals": 0
+      },
+      "warnings": [],
+      "relation": []
+    },
+    {
+      "name": "spec_proposal",
+      "module": "models.spec_proposal",
+      "file": "formal/models/spec_proposal.lean",
+      "chart_fn": "spec_proposal_statechart_def",
+      "source": "crates/medulla-store/src/loop_statechart.rs",
+      "source_sha256": "f824ebe8952980621beac6bd479bede6c5311b871c066229c4e911e9545a5e09",
+      "model_sha256": "125a8111a30df2fca98721acd8d3e5cae494d3a9dd6f2f7923a7d1886a4b49ef",
+      "chart_name": "spec_proposal",
+      "initial": "drafted",
+      "finals": [
+        "rejected",
+        "delivered"
+      ],
+      "counts": {
+        "states": 6,
+        "events": 5,
+        "transitions": 5,
+        "finals": 2
+      },
+      "warnings": [],
+      "relation": [
+        {
+          "state": "drafted",
+          "event": "submit",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "in_review",
+            "label": null
+          }
+        },
+        {
+          "state": "drafted",
+          "event": "approve",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "drafted",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "drafted",
+          "event": "start",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "drafted",
+          "event": "deliver",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "in_review",
+          "event": "submit",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "in_review",
+          "event": "approve",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "approved",
+            "label": null
+          }
+        },
+        {
+          "state": "in_review",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "rejected",
+            "label": null
+          }
+        },
+        {
+          "state": "in_review",
+          "event": "start",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "in_review",
+          "event": "deliver",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "approved",
+          "event": "submit",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "approved",
+          "event": "approve",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "approved",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "approved",
+          "event": "start",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "in_development",
+            "label": null
+          }
+        },
+        {
+          "state": "approved",
+          "event": "deliver",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "submit",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "approve",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "start",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "rejected",
+          "event": "deliver",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "in_development",
+          "event": "submit",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "in_development",
+          "event": "approve",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "in_development",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "in_development",
+          "event": "start",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "in_development",
+          "event": "deliver",
+          "payload": [],
+          "outcome": {
+            "kind": "fired",
+            "target": "delivered",
+            "label": null
+          }
+        },
+        {
+          "state": "delivered",
+          "event": "submit",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "delivered",
+          "event": "approve",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "delivered",
+          "event": "reject",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "delivered",
+          "event": "start",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        },
+        {
+          "state": "delivered",
+          "event": "deliver",
+          "payload": [],
+          "outcome": {
+            "kind": "noop",
+            "reason": "noTransitionDefined"
+          }
+        }
+      ]
+    }
+  ]
+}
