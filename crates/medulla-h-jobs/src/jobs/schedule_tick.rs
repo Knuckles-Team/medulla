@@ -1147,7 +1147,6 @@ mod schedule_lifecycle_tick_tests {
     };
     use medulla_persistence::redb_backend::RedbBackend;
     use medulla_protocol_types::protocol::Method;
-    use medulla_protocol_types_result_contract::result_contract::coordination::AnalyticsJobRecord;
     use medulla_protocol_types_result_contract::result_contract::coordination::ScheduleTickList;
     use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_server_auth::auth::{
@@ -1378,16 +1377,21 @@ mod schedule_lifecycle_tick_tests {
         }
         // The fired job records the schedule's creator, a resolvable agent, as its originator,
         // never the owner's persistence id (MEDULLA-IDENTITY-R761.1.3); the owner's own cancel
-        // below succeeds because the owner scope is derived from that same originator.
+        // below succeeds because the owner scope is derived from that same originator. The
+        // served record never carries the authority (MEDULLA-PLACEMENT-R790.1), so the
+        // durable job is read from the store.
         let fired = ticks(&state, &clock, "runs").await.ticks[0]
             .work_item_id
             .clone()
             .expect("the fired tick links its job");
-        let status: AnalyticsJobRecord =
-            body(job_op(&state, &clock, JobOp::Status { job_id: fired }).await);
-        let authority = status
+        let store = outbox_job_store(&state)
+            .await
+            .expect("the process job store resolves");
+        let durable = store.get(&fired).expect("the fired job is stored");
+        let authority = durable
             .policy
             .authority
+            .as_ref()
             .expect("the fired job records its originator's authority");
         assert_eq!(authority.originator, ISSUER);
 
