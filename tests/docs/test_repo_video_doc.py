@@ -8,6 +8,7 @@ video cannot drift away from the repository's own words.
 # spec: MEDULLA-VIDEO-R001.1
 # spec: MEDULLA-VIDEO-R001.2
 # spec: MEDULLA-VIDEO-R001.3
+# spec: MEDULLA-VIDEO-R001.4
 
 import ast
 import json
@@ -121,6 +122,42 @@ def test_every_sentence_declares_its_scene() -> None:
     assert len(kinds) >= MIN_DISTINCT_KINDS, (
         f"the script paints only {len(kinds)} kinds; a video needs variety"
     )
+
+
+def test_the_code_scenes_name_a_documented_symbol() -> None:
+    """MEDULLA-VIDEO-R001.4: the code span holds a public item the sentence names."""
+    item_rules = {
+        ".rs": re.compile(r"^\s*pub (?:async )?(?:fn|struct|enum) (\w+)"),
+        ".py": re.compile(r"^\s*(?:async )?(?:def|class) (\w+)"),
+    }
+    for index, sentence in enumerate(_sentences()):
+        scene = sentence["scene"]
+        if scene["kind"] != "code":
+            continue
+        path, _, span = scene["ref"].partition("#")
+        target = ROOT / path
+        rule = item_rules.get(target.suffix)
+        if rule is None:
+            # A markdown span names its lines, not a public symbol.
+            continue
+        low, _, high = span.removeprefix("L").partition("-L")
+        region = target.read_text(encoding="utf-8").splitlines()[
+            int(low) - 1 : int(high)
+        ]
+        names = {
+            match.group(1) for line in region for match in [rule.match(line)] if match
+        }
+        assert names, f"sentence {index} span holds no public item: {scene['ref']}"
+        spoken = set(re.findall(r"[a-z0-9]+", sentence["text"].lower()))
+        named = any(
+            any(
+                part in spoken or any(word.startswith(part) for word in spoken)
+                for word in spoken
+            )
+            for name in names
+            for part in name.split("_")
+        )
+        assert named, f"sentence {index} names no item in {scene['ref']}: {names}"
 
 
 def _public_surfaces() -> tuple[str, ...]:

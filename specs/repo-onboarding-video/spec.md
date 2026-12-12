@@ -36,6 +36,8 @@ in, and its words come only from this repository's own documents.
   privacy suite scans both as public surfaces.
 - **FR-002** (row `MEDULLA-VIDEO-R001.2`): The repository's Pages deploy opts into the shared renderer and the
   README links the rendered video on the site.
+- **FR-003** (rows `MEDULLA-VIDEO-R001.3`, `MEDULLA-VIDEO-R001.4`): Every sentence declares the scene that
+  paints it, and each code scene paints the documented public symbol its narration names.
 
 ## Success Criteria
 
@@ -44,6 +46,8 @@ in, and its words come only from this repository's own documents.
 - **SC-002** (row `MEDULLA-VIDEO-R001.1`): Every committed sentence holds at most 32 words and the committed
   source holds at most 40 sentences, so one video stays inside one minute and a
   half.
+- **SC-003** (row `MEDULLA-VIDEO-R001.4`): A code frame paints a documented public symbol the narration
+  names, at most eighteen lines, never constructor boilerplate.
 
 ## Assumptions
 
