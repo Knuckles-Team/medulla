@@ -49,21 +49,21 @@ async fn read_committed_graph_version(
     backend: &Arc<dyn PersistenceBackend>,
     graph_fname: &str,
     req_id: u64,
-) -> Result<u64, Response> {
+) -> Result<u64, Box<Response>> {
     match backend.read_mutation_graph_version(graph_fname).await {
         Ok(Some(version)) if version > 0 => Ok(version),
-        Ok(Some(_)) => Err(Response::err(
+        Ok(Some(_)) => Err(Box::new(Response::err(
             req_id,
             "INTERNAL: durable graph registration published an invalid zero version",
-        )),
-        Ok(None) => Err(Response::err(
+        ))),
+        Ok(None) => Err(Box::new(Response::err(
             req_id,
             "INTERNAL: durable graph registration published no authoritative version",
-        )),
-        Err(error) => Err(Response::err(
+        ))),
+        Err(error) => Err(Box::new(Response::err(
             req_id,
             format!("INTERNAL: durable graph version read failed: {error}"),
-        )),
+        ))),
     }
 }
 
@@ -341,7 +341,7 @@ async fn create_declared_graph(
     let committed_version = match read_committed_graph_version(&backend, &graph_fname, req_id).await
     {
         Ok(version) => version,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
 
     let mut s = timed_write(state).await;
