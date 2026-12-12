@@ -17,3 +17,10 @@ package formal where
 
 @[default_target]
 lean_lib models
+
+-- MEDULLA-IDENTITY-R764: the identity isolation models. `Identity.lean` is
+-- the hand-written root; the committed cells under `models/identity_cases.lean`
+-- are emitted by `scripts/export_identity_models.py` and pinned by content
+-- hash in `formal/identity-manifest.json`.
+@[default_target]
+lean_lib Identity
