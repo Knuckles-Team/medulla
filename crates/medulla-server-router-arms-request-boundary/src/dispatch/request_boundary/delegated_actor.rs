@@ -31,34 +31,34 @@ pub async fn resolve_delegated_actor(
     state: &Arc<RwLock<ServerState>>,
     req: &Request,
     context: VerifiedRequestContext,
-) -> Result<VerifiedRequestContext, Response> {
+) -> Result<VerifiedRequestContext, Box<Response>> {
     let Some(delegation_id) = context.delegation_claim().map(str::to_owned) else {
         return Ok(context);
     };
     if !context.allows_method(DELEGATE_SCOPE, true) {
         medulla_kernel::metrics::process().access_denied();
-        return Err(Response::err(
+        return Err(Box::new(Response::err(
             req.id,
             format!(
                 "ACCESS_DENIED: verified request context lacks required scope '{DELEGATE_SCOPE}'"
             ),
-        ));
+        )));
     }
     let Some(actor) = lookup(state, context.tenant(), &delegation_id).await else {
-        return Err(Response::err(req.id, DELEGATION_UNUSABLE));
+        return Err(Box::new(Response::err(req.id, DELEGATION_UNUSABLE)));
     };
     let Some(acting) =
         context.acting_under_delegation(&actor.principal, actor.roles, actor.operations)
     else {
-        return Err(Response::err(req.id, DELEGATION_UNUSABLE));
+        return Err(Box::new(Response::err(req.id, DELEGATION_UNUSABLE)));
     };
     audit_acting(state, req, &acting, &delegation_id)
         .await
         .map_err(|code| {
-            Response::err(
+            Box::new(Response::err(
                 req.id,
                 format!("{}: the delegated request cannot be audited", code.as_str()),
-            )
+            ))
         })?;
     Ok(acting)
 }

@@ -196,11 +196,13 @@ pub async fn preflight_commit_owner(
     req_id: u64,
     req: &Request,
     verified_context: &VerifiedRequestContext,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     let Method::Commit { txn_id, .. } = &req.method else {
         return Ok(());
     };
-    medulla_h_txn::txn::preflight_open_txn_authority(state, req_id, verified_context, txn_id).await
+    medulla_h_txn::txn::preflight_open_txn_authority(state, req_id, verified_context, txn_id)
+        .await
+        .map_err(|error| Box::new(error))
 }
 
 /// Derive and clear identity secrets while preserving the request error id.
@@ -210,7 +212,7 @@ pub async fn stamp_identity_request(
     req: &mut Request,
     verified_context: &VerifiedRequestContext,
     state_machine_authorized: bool,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     medulla_server_identity::dispatch::identity_store::stamp_identity(
         state,
         &mut req.method,
@@ -220,7 +222,7 @@ pub async fn stamp_identity_request(
         ),
     )
     .await
-    .map_err(|error| Response::err(req.id, error))
+    .map_err(|error| Box::new(Response::err(req.id, error)))
 }
 
 /// Register the sandbox principal as an ordinary agent when it has not been seen
@@ -269,7 +271,7 @@ pub async fn dispatch_preamble_checks(
     mut req: Request,
     verified_context: &VerifiedRequestContext,
     state_machine_authorized: bool,
-) -> Result<(Request, DispatchAuthority), Response> {
+) -> Result<(Request, DispatchAuthority), Box<Response>> {
     // EH-404: who acts on an elevation comes from the verified context, never
     // the body, and is fixed here -- before consensus routing -- so a replica
     // applies exactly the actor this boundary authorized.
@@ -325,7 +327,7 @@ pub async fn dispatch_preamble_checks(
         .engine_internal_message()
         .filter(|_| !state_machine_authorized)
     {
-        return Err(Response::err(req.id, refusal));
+        return Err(Box::new(Response::err(req.id, refusal)));
     }
 
     // After the ledger's scope check, before consensus routing --
@@ -346,13 +348,13 @@ pub async fn dispatch_preamble_checks(
         .await?;
 
     if let Err(error) = preflight_request_msgpack(&req.method) {
-        return Err(Response::err(req.id, error));
+        return Err(Box::new(Response::err(req.id, error)));
     }
 
     // MEDULLA-FEDERATED-QUERY-R747.4: an inline RDF body over its bound refuses with its
     // limit and its alternative before any parser sees it.
     if let Err(error) = preflight_rdf_body_bound(&req.method) {
-        return Err(Response::err(req.id, error));
+        return Err(Box::new(Response::err(req.id, error)));
     }
 
     // BUG-254 / NE-023: reject an unsupported lifecycle type at the first
@@ -364,7 +366,7 @@ pub async fn dispatch_preamble_checks(
     // callers; this check protects in-process and future-variant callers too.
     if let Method::CreateGraph { graph_type, .. } = &req.method {
         if let Err(error) = validate_graph_create_type(*graph_type) {
-            return Err(Response::err(req.id, error));
+            return Err(Box::new(Response::err(req.id, error)));
         }
     }
 
@@ -373,8 +375,7 @@ pub async fn dispatch_preamble_checks(
     // remains in the post-removal receipt boundary.
     preflight_commit_owner(state, req.id, &req, verified_context).await?;
 
-    check_submit_work_item_context(&req, verified_context, authority)
-        .map_err(|response| *response)?;
+    check_submit_work_item_context(&req, verified_context, authority)?;
     check_agent_run_delegation(state, &req, verified_context, authority).await?;
 
     // Cluster writes cross consensus at the authenticated request boundary. The

@@ -5,7 +5,7 @@ use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 pub async fn check_cluster_placement_before_consensus(
     state: &Arc<RwLock<ServerState>>,
     req: &Request,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     if medulla_kernel::kernel::dispatch_support::is_replicated_apply() {
         // The command is already committed in the owning group's log. Its
         // domain kernel must apply locally on every replica without proposing
@@ -20,7 +20,7 @@ pub async fn check_cluster_placement_before_consensus(
         placement,
         medulla_server_api::state::PlacementAuthorityKind::Local
     ) {
-        return clustered_route_admission(req, &placement).map_err(|response| *response);
+        return clustered_route_admission(req, &placement);
     }
     Ok(())
 }
@@ -73,7 +73,7 @@ pub async fn route_consensus_before_gateway(
     req: Request,
     verified_context: &VerifiedRequestContext,
     identity_bootstrap: bool,
-) -> Result<Request, Response> {
+) -> Result<Request, Box<Response>> {
     if !medulla_kernel::kernel::dispatch_support::is_replicated_apply()
         && matches!(
             timed_read(state).await.placement_authority(),
@@ -87,15 +87,17 @@ pub async fn route_consensus_before_gateway(
         if matches!(req.method, Method::FinanceRecordPut { .. }) {
             precheck_finance_record_put_on_leader(state, &req, verified_context).await?;
         }
-        return Err(propose_native_mutation(
-            state,
-            &req.graph,
-            req.id,
-            verified_context,
-            identity_bootstrap,
-            req.method,
-        )
-        .await);
+        return Err(Box::new(
+            propose_native_mutation(
+                state,
+                &req.graph,
+                req.id,
+                verified_context,
+                identity_bootstrap,
+                req.method,
+            )
+            .await,
+        ));
     }
 
     if !medulla_kernel::kernel::dispatch_support::is_replicated_apply()
@@ -104,7 +106,7 @@ pub async fn route_consensus_before_gateway(
             medulla_server_mutation::mutation::ClusterMutationRoute::ConsensusFanout
         )
     {
-        return Err(match req.method {
+        return Err(Box::new(match req.method {
             Method::MultiGraphBatchUpdate { batches_msgpack } => {
                 multi_graph_batch_update(
                     state,
@@ -152,7 +154,7 @@ pub async fn route_consensus_before_gateway(
                 .await
             }
             _ => Response::err(req.id, "consensus fanout routing error"),
-        });
+        }));
     }
 
     Ok(req)
@@ -167,7 +169,7 @@ async fn precheck_finance_record_put_on_leader(
     state: &Arc<RwLock<ServerState>>,
     req: &Request,
     verified_context: &VerifiedRequestContext,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     use medulla_raft::raft::RaftStateExt;
     let (core, multi) = {
         let current = timed_read(state).await;
@@ -195,11 +197,11 @@ async fn precheck_finance_record_put_on_leader(
     };
     let authority =
         medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified_context)
-            .map_err(|error| Response::err(req.id, error))?;
+            .map_err(|error| Box::new(Response::err(req.id, error)))?;
     medulla_h_graph_gateway::graph_ops::precheck_replicated_put(
         &core,
         authority.tenant_scope(),
         &req.method,
     )
-    .map_err(|error| Response::err(req.id, error))
+    .map_err(|error| Box::new(Response::err(req.id, error)))
 }
