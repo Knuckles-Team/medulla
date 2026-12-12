@@ -3,13 +3,13 @@
 
 use std::collections::BTreeMap;
 
+use crate::ontology_support::{admit, apply, fact, NS};
 use medulla_graph_core::graph::GraphCore;
 use medulla_h_ingest_repository::competency_check::{check_competency, declared_terms};
 use medulla_ingestion_types::competency_check::{
     CompetencyCheckRequest, CompetencyQuestion, CqExpect, CqVerdict,
 };
 use medulla_ingestion_types::extracted_fact::TripleWire;
-use crate::ontology_support::{admit, apply, fact, NS};
 
 fn question(id: &str, sparql: &str, expect: CqExpect) -> CompetencyQuestion {
     CompetencyQuestion {

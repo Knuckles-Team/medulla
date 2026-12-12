@@ -3,10 +3,10 @@
 
 use std::collections::BTreeMap;
 
+use crate::ontology_support::{admit, apply, fact, NS};
 use medulla_graph_core::graph::GraphCore;
 use medulla_h_ingest_source::source_ingestion::facts::FactAdmission;
 use medulla_protocol_types::protocol::Method;
-use crate::ontology_support::{admit, apply, fact, NS};
 
 /// Hold `turtle` in `core` as the already admitted data.
 fn hold(core: &GraphCore, turtle: &str) {

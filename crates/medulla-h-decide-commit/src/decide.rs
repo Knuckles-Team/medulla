@@ -4,7 +4,8 @@ pub mod claims;
 pub mod commit;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod knowledge_curation;
-#[allow(missing_docs)] // docs pending: reached across the crate split
+#[allow(missing_docs)]
+// docs pending: reached across the crate split
 // MEDULLA-DECISION-ENGINE-R131.3: the served limit stage.
 #[cfg(feature = "decide")]
 pub mod limit_stage;
