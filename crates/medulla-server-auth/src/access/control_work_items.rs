@@ -1,0 +1,138 @@
+//! Tenant principals on the control graph's WorkItems (MEDULLA-IDENTITY-R763).
+//!
+//! The control graph holds every tenant's WorkItems, so no tenant role carries a graph grant
+//! on it: a tenant role reads only its own tenant's graphs and the commons. The five WorkItem
+//! calls a tenant session makes for its own work are still the caller's business, because
+//! every row they touch is bound to the caller's verified tenant below the graph gate: a read
+//! names its tenant and is refused unless that is the verified tenant, and reads only that
+//! tenant's rows; a submit or cancel naming another tenant is refused before anything is
+//! written. This rule admits exactly those five calls, on exactly that graph, for a caller
+//! holding a tenant role, and leaves the row rules to decide. It never widens any other method,
+//! graph or principal, and a principal that passes the graph grant is unaffected by it.
+
+use medulla_isolation::isolation::IsolationLayer;
+use medulla_protocol_types::protocol::Method;
+
+/// The global graph that holds every tenant's WorkItems.
+pub const CONTROL_GRAPH: &str = "__control__";
+
+/// Whether the graph gate admits `method` on `graph_name` for `caller` because the per-row
+/// tenant rule decides it: one of the five tenant-scoped WorkItem calls, on the control graph,
+/// by a verified caller holding a tenant role.
+pub fn admits_tenant_control_work_item(
+    isolation: &IsolationLayer,
+    caller: Option<&str>,
+    graph_name: &str,
+    method: &Method,
+) -> bool {
+    graph_name == CONTROL_GRAPH
+        && is_tenant_scoped_work_item_call(method)
+        && caller
+            .filter(|agent| !agent.trim().is_empty())
+            .is_some_and(|agent| isolation.holds_tenant_role(agent))
+}
+
+/// The five WorkItem calls whose every row is bound to the caller's verified tenant.
+fn is_tenant_scoped_work_item_call(method: &Method) -> bool {
+    matches!(
+        method,
+        Method::SubmitWorkItem { .. }
+            | Method::SubmitWorkItems { .. }
+            | Method::GetWorkItem { .. }
+            | Method::ListWorkItems { .. }
+            | Method::CancelWorkItem { .. }
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+
+    fn layer_with(agent: &str, roles: &[&str]) -> IsolationLayer {
+        let mut isolation = IsolationLayer::new();
+        isolation.register_agent(AgentIdentity {
+            agent_id: agent.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: roles.iter().map(|role| role.to_string()).collect(),
+        });
+        isolation
+    }
+
+    fn get() -> Method {
+        Method::GetWorkItem {
+            tenant: "acme".into(),
+            work_item_id: "item".into(),
+        }
+    }
+
+    fn list() -> Method {
+        Method::ListWorkItems {
+            tenant: "acme".into(),
+            cursor: None,
+            limit: 10,
+            kind: None,
+            metadata_match: Default::default(),
+        }
+    }
+
+    fn cancel() -> Method {
+        Method::CancelWorkItem {
+            tenant: "acme".into(),
+            work_item_id: "item".into(),
+            idempotency_key: "cancel-key".into(),
+            reason_ref: None,
+            now_ms: 1,
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R763
+    #[test]
+    fn only_a_tenant_role_on_the_control_graph_is_admitted_for_the_tenant_scoped_calls() {
+        let tenant = layer_with("tenant-user", &["tenant:acme"]);
+        for method in [get(), list(), cancel()] {
+            assert!(admits_tenant_control_work_item(
+                &tenant,
+                Some("tenant-user"),
+                CONTROL_GRAPH,
+                &method
+            ));
+            assert!(!admits_tenant_control_work_item(
+                &tenant,
+                Some("tenant-user"),
+                "tenant__acme__default",
+                &method
+            ));
+            assert!(!admits_tenant_control_work_item(
+                &tenant,
+                None,
+                CONTROL_GRAPH,
+                &method
+            ));
+            assert!(!admits_tenant_control_work_item(
+                &tenant,
+                Some("unregistered"),
+                CONTROL_GRAPH,
+                &method
+            ));
+        }
+        let outcome = Method::GetWorkItemOutcome {
+            tenant: "acme".into(),
+            work_item_id: "item".into(),
+        };
+        assert!(!admits_tenant_control_work_item(
+            &tenant,
+            Some("tenant-user"),
+            CONTROL_GRAPH,
+            &outcome
+        ));
+        let other = layer_with("graph-user", &["graph-reader-acme"]);
+        assert!(!admits_tenant_control_work_item(
+            &other,
+            Some("graph-user"),
+            CONTROL_GRAPH,
+            &get()
+        ));
+    }
+}

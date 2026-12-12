@@ -67,6 +67,8 @@ mod bolt_roundtrip;
 mod bundle_import_recovery_served;
 #[path = "capability_claim_served.rs"]
 mod capability_claim_served;
+#[path = "control_workitem_tenant_isolation_served.rs"]
+mod control_workitem_tenant_isolation_served;
 #[cfg(all(feature = "numeric", feature = "query", feature = "promql"))]
 #[path = "derive_golden.rs"]
 mod derive_golden;
