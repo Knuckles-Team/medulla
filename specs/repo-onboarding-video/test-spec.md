@@ -6,6 +6,7 @@ Governing spec: [spec.md](spec.md).
 
 - `MEDULLA-VIDEO-R001.1`: `tests/docs/test_repo_video_doc.py::test_the_video_source_shape_is_valid`, `::test_the_video_source_stays_inside_the_sentence_ceiling`, `::test_the_video_source_names_its_grounding`, `::test_the_video_source_is_a_privacy_surface`. The committed source validates against its shape, stays inside the sentence ceiling, names the document each sentence echoes, and appears in the privacy suite's public surfaces.
 - `MEDULLA-VIDEO-R001.2`: `tests/docs/test_repo_video_doc.py::test_the_pages_deploy_opts_into_the_video_render`, `::test_the_readme_links_the_rendered_video`. The Pages caller passes the opt-in and the README links the rendered video on the site.
+- `MEDULLA-VIDEO-R001.3`: `tests/docs/test_repo_video_doc.py::test_every_sentence_declares_its_scene`. Every sentence declares a grounded scene and the script paints at least six distinct kinds.
 
 ## Failure modes
 
