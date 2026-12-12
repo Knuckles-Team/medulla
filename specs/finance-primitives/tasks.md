@@ -189,3 +189,6 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T470 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.16 Shrinkage covariance shared kernel
 - [ ] T471 [US4] MEDULLA-FINANCE-PRIMITIVES-R907 European option price, sensitivities and implied volatility on the forward
 - [ ] T472 [US4] MEDULLA-FINANCE-PRIMITIVES-R613.7 Implementation shortfall of a filled order
+- [ ] T473 [US1] MEDULLA-FINANCE-PRIMITIVES-R908.1 model the subsystem in the planned model file, prove `fin/exact_decimal_arithmetic` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_exact_decimal.py::test_decimal_arithmetic_is_exact` (planned).
+- [ ] T474 [US1] MEDULLA-FINANCE-PRIMITIVES-R908.2 model the subsystem in the planned model file, prove `fin/rounding_modes` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_rounding_modes.py::test_modes_match_their_declarations` (planned).
+- [ ] T475 [US1] MEDULLA-FINANCE-PRIMITIVES-R908.3 model the subsystem in the planned model file, prove `fin/ledger_conservation` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_ledger_conservation.py::test_postings_conserve_the_ledger` (planned).

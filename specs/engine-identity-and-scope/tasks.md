@@ -141,3 +141,6 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T126 MEDULLA-IDENTITY-R742 An agent-run delegation: A2A runs act for their original caller across a reclaim
 - [ ] T127 MEDULLA-IDENTITY-R743 The scope `webhook:manage` is registered for the door's webhook subscription operations
 - [ ] T128 MEDULLA-IDENTITY-R744 A signed envelope can act under an agent-run delegation
+- [ ] T130 [US1] MEDULLA-IDENTITY-R764.1 model the subsystem in the planned model file, prove `eid/tenant_non_interference` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_tenant_non_interference.py::test_one_tenant_cannot_see_another` (planned).
+- [ ] T131 [US1] MEDULLA-IDENTITY-R764.2 model the subsystem in the planned model file, prove `eid/policy_evaluation_is_total` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_policy_totality.py::test_every_input_has_a_typed_decision` (planned).
+- [ ] T132 [US1] MEDULLA-IDENTITY-R764.3 model the subsystem in the planned model file, prove `eid/single_dispatch_chokepoint` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_dispatch_chokepoint.py::test_no_method_bypasses_the_filter` (planned).

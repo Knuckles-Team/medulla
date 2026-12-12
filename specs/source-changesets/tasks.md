@@ -46,3 +46,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T038 [US7] MEDULLA-SCM-R016.2 A release tags through the mirror and publishes on public CI
 - [ ] T039 [US7] MEDULLA-SCM-R016.3 The published artifact matches the engine build
 - [ ] T040 [US3] MEDULLA-SCM-R009.1 RevertChangeset restores the tree and is idempotent
+- [ ] T042 [US1] MEDULLA-SCM-R852.1 model the subsystem in the planned model file, prove `scm/changeset_identity_is_content` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_changeset_identity.py::test_same_content_is_same_changeset` (planned).

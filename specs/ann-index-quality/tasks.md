@@ -4,3 +4,5 @@ Governing spec: [spec.md](spec.md). Design: [plan.md](plan.md). Rows: [requireme
 
 - [ ] T001 [US1] MEDULLA-ANN-INDEX-QUALITY-R002 Move `search_layer` and `expand_hops` to worker-scoped pooled scratch with generation marks; prove identical results, independent concurrent marks and zero steady-state visit-container allocation.
 - [ ] T002 [US2] MEDULLA-ANN-INDEX-QUALITY-R003 Wire the generation digest check to one bounded rebuild trigger with the `SEMANTIC_INDEX_CORRUPT` refusal and one audit event; prove refuse, rebuild, safe read, and the failed-rebuild refusal.
+- [ ] T003 [US1] MEDULLA-ANN-INDEX-QUALITY-R004.1 model the subsystem in the planned model file, prove `ann/metric_axioms` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_metric_axioms.py::test_metric_axioms_hold` (planned).
+- [ ] T004 [US1] MEDULLA-ANN-INDEX-QUALITY-R004.2 model the subsystem in the planned model file, prove `ann/quantizer_reconstruction_bound` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_quantizer_bound.py::test_reconstruction_within_declared_bound` (planned).

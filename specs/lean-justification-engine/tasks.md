@@ -26,3 +26,5 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
 
 - [ ] T010 [US1] MEDULLA-LEAN-JUSTIFICATION-R007 run the repo gates (build, clippy, tests, no-duplicate-authority check: one prover port, one client adapter, one receipt type, one proof shape, one budget counter family, one retraction authority, and the engine spawns no `lean` or `lake` process). Confirm SC-001 through SC-004.
 - [ ] T011 [US1] MEDULLA-LEAN-JUSTIFICATION-R003 open the landing PR with a `Spec:` trailer citing the delivered rows and the bound tests above.
+- [ ] T012 [US1] MEDULLA-LEAN-JUSTIFICATION-R008.1 model the subsystem in the planned model file, prove `lj/proves_edge_binds_content_hash` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_proves_edge.py::test_stale_edge_never_reports_proven` (planned).
+- [ ] T013 [US1] MEDULLA-LEAN-JUSTIFICATION-R008.2 model the subsystem in the planned model file, prove `lj/answers_carry_current_proofs` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_proof_carrying_answers.py::test_standing_reads_proven_only_while_current` (planned).

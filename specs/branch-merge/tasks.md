@@ -18,3 +18,5 @@ One task per leaf row of `requirements.md`, producer first: the branch model (US
 - [ ] T0083 [US3] MEDULLA-BRANCH-MERGE-R007 Retry-safe two-commit apply, property removals, main target, `BRANCH_PAYLOAD_UNREPLAYABLE`
 - [ ] T009 [US3] MEDULLA-BRANCH-MERGE-R009 Landing policy check at merge publish
 - [ ] T010 [US3] MEDULLA-BRANCH-MERGE-R010 Line-granularity file merge for source changesets
+- [ ] T084 [US1] MEDULLA-BRANCH-MERGE-R011.1 model the subsystem in the planned model file, prove `bm/merge_laws` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_merge_laws.py::test_merge_laws_hold` (planned).
+- [ ] T085 [US1] MEDULLA-BRANCH-MERGE-R011.2 model the subsystem in the planned model file, prove `bm/conflict_completeness` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_conflict_completeness.py::test_every_conflict_is_reported` (planned).

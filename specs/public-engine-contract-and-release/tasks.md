@@ -227,3 +227,5 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T221 MEDULLA-CONTRACT-R079.3 The shared remote backend decision is recorded in research.md
 - [ ] T222 MEDULLA-CONTRACT-R079.4 The lean-build recipe for a modest device is written once
 - [ ] T223 MEDULLA-CONTRACT-R079 The compiler cache scales with the device (rollup)
+- [ ] T224 [US1] MEDULLA-CONTRACT-R080.1 model the subsystem in the planned model file, prove `pc/wire_round_trip` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_wire_round_trip.py::test_round_trip_is_the_identity` (planned).
+- [ ] T225 [US1] MEDULLA-CONTRACT-R080.2 model the subsystem in the planned model file, prove `pc/schema_evolution_compatibility` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_schema_evolution.py::test_compatible_pairs_survive_evolution` (planned).

@@ -45,6 +45,8 @@ Test contract for the rows of `MEDULLA-LEAN-JUSTIFICATION`. Positive, negative, 
 | `MEDULLA-LEAN-JUSTIFICATION-R005` | MEDULLA-LEAN-JUSTIFICATION-R005 | MEDULLA-LEAN-JUSTIFICATION-R001 | n/a: payload verification is a function of the payloads and the backend receipts; commit ordering belongs to the typed-packs import | MEDULLA-LEAN-JUSTIFICATION-R005 | n/a: verification has no side effect; commit idempotency belongs to the typed-packs import | MEDULLA-LEAN-JUSTIFICATION-R004 | n/a: pack import authority belongs to the typed-packs import | n/a: the payload type is added to the pack vocabulary |
 | `MEDULLA-LEAN-JUSTIFICATION-R006` | n/a: the verdict domain is a closed enum | n/a: the mapping is total over the enum | n/a: the mapping is pure | n/a: the mapping is pure | n/a: the mapping is pure | n/a: the mapping does constant work | n/a: retraction stays with the separate authorization step | n/a: adding a verdict extends the total mapping test |
 | `MEDULLA-LEAN-JUSTIFICATION-R007` | MEDULLA-LEAN-JUSTIFICATION-R007 | n/a: the receipt type has one anchor | n/a: the claims handler is the single writer | MEDULLA-LEAN-JUSTIFICATION-R007 | n/a: recording the same receipt again is refused by the claims path | n/a: the receipt size is fixed by its fields | MEDULLA-LEAN-JUSTIFICATION-R007 | n/a: the receipt keeps one type across wire and store |
+| `MEDULLA-LEAN-JUSTIFICATION-R008.1` | n/a: malformed model content is refused by the toolchain pin before any theorem runs | n/a: the theorem has no row dependency; the justification rows it proves own their inputs | n/a: the edge binding is a pure function of the recorded and current hash | n/a: a failed theorem fails the run; nothing partial lands | n/a: the check is deterministic over the model content | n/a: the check budget is set by the formal-verification family's pin row | n/a: a CI and test surface with no tenant scope | MEDULLA-LEAN-JUSTIFICATION-R008.1 (a covered-content change stales the verdict through the same binding) |
+| `MEDULLA-LEAN-JUSTIFICATION-R008.2` | n/a: malformed model content is refused by the toolchain pin before any theorem runs | n/a: the theorem has no row dependency; the justification rows it proves own their inputs | n/a: the standing predicate is a pure function of the recorded and current hash | n/a: a failed theorem fails the run; nothing partial lands | n/a: the check is deterministic over the model content | n/a: the check budget is set by the formal-verification family's pin row | n/a: a CI and test surface with no tenant scope | MEDULLA-LEAN-JUSTIFICATION-R008.2 (a covered-content change stales the verdict through the same binding) |
 
 ## Coverage map
 
@@ -57,3 +59,8 @@ Test contract for the rows of `MEDULLA-LEAN-JUSTIFICATION`. Positive, negative, 
 | `MEDULLA-LEAN-JUSTIFICATION-R005` | T-003 | T-008 | T-010 | Q-001 |
 | `MEDULLA-LEAN-JUSTIFICATION-R006` | T-011 | — | T-010, T-011 | Q-001 |
 | `MEDULLA-LEAN-JUSTIFICATION-R007` | T-001, T-014 | T-012 | T-010, T-014 | Q-001, Q-003 |
+
+## Row test entries
+
+- `MEDULLA-LEAN-JUSTIFICATION-R008.1`: `tests/formal/test_proves_edge.py::test_stale_edge_never_reports_proven` (planned): the theorem checks against the current model content; a planted stale edge is rejected with FORMAL_PROOF_STALE.
+- `MEDULLA-LEAN-JUSTIFICATION-R008.2`: `tests/formal/test_proof_carrying_answers.py::test_standing_reads_proven_only_while_current` (planned): the theorem checks against the current model content; a planted stale standing is rejected with FORMAL_PROOF_STALE.

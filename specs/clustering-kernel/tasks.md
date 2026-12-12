@@ -81,3 +81,5 @@ The spec itself lands first as PR 1.
 ## Bindings
 
 - [ ] T056 [US5] MEDULLA-CLUSTER-R004.3 Consumer: progress reaches the background-task registry. Provider row `MEDULLA-OBSERVE-R003` is bound in the row; replace the log sink in `activate_one` with the registry adapter when the registry crate lands.
+- [ ] T058 [US1] MEDULLA-CLUSTER-R012.1 model the subsystem in the planned model file, prove `clu/connectivity_after_insert_delete` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_clustering_connectivity.py::test_connectivity_is_preserved` (planned).
+- [ ] T059 [US1] MEDULLA-CLUSTER-R012.2 model the subsystem in the planned model file, prove `clu/rebuild_equivalence` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_clustering_rebuild.py::test_rebuild_equals_incremental` (planned).
