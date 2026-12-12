@@ -2,6 +2,7 @@
 
 ## Grounding
 
+- lean-spike lane (oc-lean-spike): its REPORT.md and out/ artifacts carry the toolchain cost, the extractability survey and the worked proofs this family consumes. At filing (2026-12-12) the lane was still running and had not published REPORT.md; its differential-oracle artifacts already encode the real architecture export (9589 rows across medulla, arbora and pipelines) as Lean data over the status-lattice model — the first worked instance of MEDULLA-FORMAL-VERIFICATION-R001.5's differential oracle over real data. When the lane publishes, this family folds its toolchain-cost numbers into R001.1's pin and the D-5 benchmark baseline and updates this citation.
 - Existing row: MEDULLA-FORMAL-VERIFICATION-R001 (rollup) and its children R001.1–R001.11.
 - Caller: `crates/medulla-statechart/src/transition.rs:140` (the pure transition function the generator exports).
 - Caller: `crates/medulla-statechart/src/check.rs:172` (the definition-time completeness check the generator reuses; reachability at `crates/medulla-statechart/src/check.rs:401`).
