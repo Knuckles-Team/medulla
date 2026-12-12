@@ -45,13 +45,14 @@ fn encode(value: &serde_json::Value) -> Result<Vec<u8>, String> {
         .map_err(|error| format!("INTERNAL: node encoding failed: {error}"))
 }
 
-/// Commit `methods` as one engine-lowered envelope; a refusal is the error.
+/// Commit `methods` as one engine-lowered envelope; a refusal is the error
+/// (boxed Err — clippy::result_large_err under the 1.100.1 pin).
 async fn commit(
     ctx: GraphOpRouting<'_>,
     domain: &[u8],
     methods: Vec<Method>,
-) -> Result<(), Response> {
-    let fail = |error: String| Response::err(ctx.req_id, error);
+) -> Result<(), Box<Response>> {
+    let fail = |error: String| Box::new(Response::err(ctx.req_id, error));
     let write_set =
         IndexWriteSet::from_methods("ontology-modelling:", domain, methods).map_err(fail)?;
     let (placement_epoch, fencing_token) = source_ingestion_route_fence(&ctx).await?;
@@ -60,11 +61,11 @@ async fn commit(
         write_set,
         &LABELS,
     )
-    .map_err(|error| Response::err(ctx.req_id, error))?;
+    .map_err(|error| Box::new(Response::err(ctx.req_id, error)))?;
     let committed =
         crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await;
     match committed.refusal_text() {
-        Some(refusal) => Err(Response::err(committed.id, refusal)),
+        Some(refusal) => Err(Box::new(Response::err(committed.id, refusal))),
         None => Ok(()),
     }
 }
@@ -103,7 +104,7 @@ pub async fn sample(ctx: GraphOpRouting<'_>, request: OntologySampleRequest) -> 
     )
     .await
     {
-        return response;
+        return *response;
     }
     Response::ok(
         ctx.req_id,
@@ -143,7 +144,7 @@ pub async fn revise(ctx: GraphOpRouting<'_>, request: ProposalRevision) -> Respo
         Err(error) => return Response::err(ctx.req_id, error),
     };
     if let Err(response) = commit(ctx, b"eg/proposal-revision-envelope", revision.methods).await {
-        return response;
+        return *response;
     }
     Response::ok(
         ctx.req_id,
@@ -278,7 +279,7 @@ pub async fn check(ctx: GraphOpRouting<'_>, request: CompetencyCheckRequest) -> 
             )
             .await
             {
-                return response;
+                return *response;
             }
             results
         }

@@ -177,6 +177,7 @@ async fn branch_changesets(
 }
 
 /// Decode, validate and parse+project one scoped batch (off the reactor).
+/// The Err variant is boxed — clippy::result_large_err under the 1.100.1 pin.
 #[cfg(feature = "ast")]
 async fn index_scoped(
     ctx: GraphOpRouting<'_>,
@@ -187,7 +188,7 @@ async fn index_scoped(
         medulla_ingestion_types::ingestion_wire::IndexResult,
         AcceptFollow,
     ),
-    Response,
+    Box<Response>,
 > {
     use medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::{
         ast_input_limits, decode_ast_sources,
@@ -218,7 +219,7 @@ async fn index_scoped(
         ..
     } = branch_changesets(&ctx, &branch_name, &stored_specs)
         .await
-        .map_err(|error| Response::err(req_id, error))?;
+        .map_err(|error| Box::new(Response::err(req_id, error)))?;
     #[cfg(all(feature = "redb", feature = "blob"))]
     let follow = AcceptFollow {
         delta: changesets
@@ -302,7 +303,7 @@ async fn index_scoped(
             Ok::<_, String>((result, files, scope.repository_id.clone()))
         })
         .await?
-        .map_err(|error| Response::err(req_id, error))?;
+        .map_err(|error| Box::new(Response::err(req_id, error)))?;
     let refs = admit_repository_sources(ctx, &repository_id, &files).await?;
     attach_content_refs(&mut result, &refs);
     Ok((result, follow))
@@ -337,11 +338,14 @@ async fn index_scoped(
         medulla_ingestion_types::ingestion_wire::IndexResult,
         AcceptFollow,
     ),
-    Response,
+    Box<Response>,
 > {
     let req_id = ctx.req_id;
     let _ = (files_msgpack, scope);
-    Err(Response::err(req_id, "AST feature not enabled".to_string()))
+    Err(Box::new(Response::err(
+        req_id,
+        "AST feature not enabled".to_string(),
+    )))
 }
 
 /// Admit source bytes as one tenant/repository-scoped CAS owner transaction.
@@ -352,7 +356,7 @@ async fn admit_repository_sources(
     ctx: GraphOpRouting<'_>,
     repository_id: &str,
     files: &[(String, Vec<u8>)],
-) -> Result<std::collections::BTreeMap<String, (String, u64)>, Response> {
+) -> Result<std::collections::BTreeMap<String, (String, u64)>, Box<Response>> {
     use sha2::{Digest, Sha256};
     let Some(blob) = ctx.state.read().await.blob_cursors().cloned() else {
         return Ok(Default::default());
@@ -379,8 +383,8 @@ async fn admit_repository_sources(
         )
     })
     .await
-    .map_err(|error| Response::err(ctx.req_id, error.to_string()))?
-    .map_err(|error| Response::err(ctx.req_id, error))?;
+    .map_err(|error| Box::new(Response::err(ctx.req_id, error.to_string())))?
+    .map_err(|error| Box::new(Response::err(ctx.req_id, error)))?;
     Ok(stored
         .into_iter()
         .map(|body| {
@@ -397,17 +401,20 @@ async fn admit_repository_sources(
     _ctx: GraphOpRouting<'_>,
     _repository_id: &str,
     _files: &[(String, Vec<u8>)],
-) -> Result<std::collections::BTreeMap<String, (String, u64)>, Response> {
+) -> Result<std::collections::BTreeMap<String, (String, u64)>, Box<Response>> {
     Ok(Default::default())
 }
 
 /// Whether this exact write-set was already committed to the graph.
-async fn already_committed(ctx: &GraphOpRouting<'_>, envelope_id: &str) -> Result<bool, Response> {
+async fn already_committed(
+    ctx: &GraphOpRouting<'_>,
+    envelope_id: &str,
+) -> Result<bool, Box<Response>> {
     let Some(persistence) = ctx.persistence.as_ref() else {
-        return Err(Response::err(
+        return Err(Box::new(Response::err(
             ctx.req_id,
             "branch-aware repository indexing requires durable persistence",
-        ));
+        )));
     };
     persistence
         .read_change_envelope(
@@ -416,7 +423,7 @@ async fn already_committed(ctx: &GraphOpRouting<'_>, envelope_id: &str) -> Resul
         )
         .await
         .map(|record| record.is_some())
-        .map_err(|error| Response::err(ctx.req_id, error))
+        .map_err(|error| Box::new(Response::err(ctx.req_id, error)))
 }
 
 /// The verified coordinates an engine-lowered envelope commits under, shared
@@ -453,7 +460,7 @@ pub async fn route_repository_index(
     let repository_id = scope.repository_id.clone();
     let (result, follow) = match index_scoped(ctx, files_msgpack, scope).await {
         Ok(indexed) => indexed,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     // The requirement records this index writes: references waiting on them resolve once the
     // batch commits.
@@ -474,7 +481,7 @@ pub async fn route_repository_index(
             return medulla_h_ingest_repository::repository_index::respond(ctx.req_id, result)
         }
         Ok(false) => {}
-        Err(response) => return response,
+        Err(response) => return *response,
     }
     #[cfg(all(feature = "ast", feature = "redb"))]
     let pending = match enrichment::pending_intent(ctx, &result, &envelope_id).await {

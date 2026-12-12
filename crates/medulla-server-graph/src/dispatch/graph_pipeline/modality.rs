@@ -349,7 +349,7 @@ mod replicated_identity_tests {
 pub async fn stage_modality_base_core(
     ctx: &ModalityReplication<'_>,
     graph_fname: &str,
-) -> Result<medulla_graph_core::graph::GraphCore, Response> {
+) -> Result<medulla_graph_core::graph::GraphCore, Box<Response>> {
     let (base_snapshot, source_version) = match ctx
         .persistence
         .read_authoritative_graph_snapshot(graph_fname)
@@ -363,14 +363,14 @@ pub async fn stage_modality_base_core(
                 .await
             {
                 Ok(value) => value.unwrap_or_else(|| ctx.core.version()),
-                Err(error) => return Err(Response::err(ctx.req_id, error)),
+                Err(error) => return Err(Box::new(Response::err(ctx.req_id, error))),
             };
             (ctx.core.snapshot(), version)
         }
-        Err(error) => return Err(Response::err(ctx.req_id, error)),
+        Err(error) => return Err(Box::new(Response::err(ctx.req_id, error))),
     };
     medulla_graph_core::graph::GraphCore::from_snapshot(base_snapshot, source_version)
-        .map_err(|error| Response::err(ctx.req_id, error))
+        .map_err(|error| Box::new(Response::err(ctx.req_id, error)))
 }
 
 /// Seal the staged runtime node into the HMAC-authenticated command consensus
@@ -384,23 +384,23 @@ pub async fn build_modality_raft_command(
     authority: &medulla_h_ingest_repository::modality::ModalityAuthority,
     graph_fname: &str,
     payload: &ResultPayload,
-) -> Result<medulla_raft_command::modality::SanitizedModalityRaftCommand, Response> {
+) -> Result<medulla_raft_command::modality::SanitizedModalityRaftCommand, Box<Response>> {
     let node_id = authority.node_id(inputs.modality);
     let Some(sealed_runtime_state) = staged.get_node_properties(&node_id) else {
-        return Err(Response::err(
+        return Err(Box::new(Response::err(
             ctx.req_id,
             "served modality produced no encrypted state",
-        ));
+        )));
     };
     if !medulla_kernel::crypto::is_sealed(&sealed_runtime_state) {
-        return Err(Response::err(
+        return Err(Box::new(Response::err(
             ctx.req_id,
             "served modality produced unsealed state",
-        ));
+        )));
     }
     let result_msgpack = match rmp_serde::to_vec_named(payload) {
         Ok(value) => value,
-        Err(error) => return Err(Response::err(ctx.req_id, error.to_string())),
+        Err(error) => return Err(Box::new(Response::err(ctx.req_id, error.to_string()))),
     };
     let server_secret = timed_read(ctx.state).await.auth_secret.clone();
     medulla_raft_command::modality::SanitizedModalityRaftCommand::new(
@@ -412,7 +412,7 @@ pub async fn build_modality_raft_command(
         inputs.receipt_query.clone(),
         result_msgpack,
     )
-    .map_err(|error| Response::err(ctx.req_id, error))
+    .map_err(|error| Box::new(Response::err(ctx.req_id, error)))
 }
 
 /// Propose the sanitized command and answer with the prepared payload once the
@@ -533,7 +533,7 @@ pub async fn prepare_and_replicate_modality(
 ) -> Response {
     let staged = match stage_modality_base_core(ctx, &graph_fname).await {
         Ok(staged) => staged,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let payload = match medulla_h_ingest_repository::modality::handle(&staged, authority, op) {
         Ok(payload) => payload,
@@ -544,7 +544,7 @@ pub async fn prepare_and_replicate_modality(
             .await
         {
             Ok(command) => command,
-            Err(response) => return response,
+            Err(response) => return *response,
         };
     submit_modality_replication(ctx, batch_id, graph_fname, command, payload).await
 }

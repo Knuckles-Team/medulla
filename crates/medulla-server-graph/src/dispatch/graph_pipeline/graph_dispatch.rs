@@ -45,7 +45,7 @@ async fn capture_graph_dispatch<'a>(
     state: &'a Arc<RwLock<ServerState>>,
     ctx: GraphOpContext<'a>,
     method: &Method,
-) -> Result<GraphDispatchCapture<'a>, Response> {
+) -> Result<GraphDispatchCapture<'a>, Box<Response>> {
     let GraphOpContext {
         graph_name,
         req_id,
@@ -54,7 +54,7 @@ async fn capture_graph_dispatch<'a>(
     } = ctx;
     #[cfg(feature = "cypher")]
     if let Err(error) = medulla_h_query_read::query::validate_cypher_mode(method) {
-        return Err(Response::err(req_id, error));
+        return Err(Box::new(Response::err(req_id, error)));
     }
     #[cfg(feature = "redb")]
     let mut s = timed_read(state).await;
@@ -153,7 +153,7 @@ pub async fn dispatch_graph_op_inner(
 ) -> Response {
     let capture = match capture_graph_dispatch(state, ctx, &method).await {
         Ok(capture) => capture,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     #[cfg(feature = "raft")]
     if let Some(error) = capture.placement_authority.missing_error() {
@@ -172,7 +172,7 @@ pub async fn dispatch_graph_op_inner(
     .await
     {
         Ok(routed_raft) => routed_raft,
-        Err(resp) => return resp,
+        Err(resp) => return *resp,
     };
     if let Some(refusal) = refuse_client_session(&capture, &method) {
         return refusal;
@@ -212,7 +212,7 @@ pub async fn dispatch_graph_op_inner(
     };
     let method = match hop(|| route_graph_op_method(routing, method)).await {
         Ok(response) => return response,
-        Err(method) => method,
+        Err(method) => *method,
     };
 
     medulla_kernel::metrics::process().graph_op(capture.graph_name);
