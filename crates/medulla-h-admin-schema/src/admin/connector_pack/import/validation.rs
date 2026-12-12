@@ -995,14 +995,33 @@ pub fn parent_classes() -> &'static BTreeSet<String> {
 }
 
 /// Refuse a pack whose ontology declares a class with no subclass path to a
-/// parent-catalog class (MEDULLA-TYPED-PACKS-R105.1).
+/// parent-catalog class (MEDULLA-TYPED-PACKS-R105.1), or whose ontology
+/// document is not valid Turtle (MEDULLA-TYPED-PACKS-R105.1.1): the orphan
+/// computation fails closed and the import refuses instead of inheriting a
+/// swallowed parse. The served pre-parse (`parse_rdf_bounded`) normally refuses
+/// an unparseable entry first, by entry URI; this is the backstop for every
+/// other caller of the computation.
 #[cfg(feature = "rdf")]
 fn flag_ontology_orphans(validator: &mut IndexValidator<'_>) {
     if validator.ontologies.is_empty() {
         return;
     }
     let documents: Vec<&str> = validator.ontologies.iter().map(String::as_str).collect();
-    let orphans = medulla_rdf::pack::ontology_orphan_classes(&documents, parent_classes());
+    let orphans = match medulla_rdf::pack::ontology_orphan_classes(&documents, parent_classes()) {
+        Ok(orphans) => orphans,
+        Err(refusal) => {
+            validator.reject(
+                PackViolationCode::OntologyInvalid,
+                None,
+                &format!(
+                    "{} (pack ontology document {})",
+                    refusal.reason(),
+                    refusal.document + 1
+                ),
+            );
+            return;
+        }
+    };
     if orphans.is_empty() {
         return;
     }
