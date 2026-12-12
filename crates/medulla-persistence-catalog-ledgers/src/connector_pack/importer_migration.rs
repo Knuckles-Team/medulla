@@ -157,9 +157,12 @@ fn rewrite_binding(
         );
     }
     let resolved = matches!(importer, ConnectorPackImporter::Agent(_));
+    // Owned: the write closure moves `importer`, so `identity`'s discriminator
+    // must not borrow it (the borrow kept `importer` borrowed across the
+    // `commit_pack_write` call — E0505 in the workspace check).
     let discriminator = match &importer {
-        ConnectorPackImporter::Agent(agent_id) => agent_id.as_str(),
-        ConnectorPackImporter::Unresolved => "unresolved",
+        ConnectorPackImporter::Agent(agent_id) => agent_id.clone(),
+        ConnectorPackImporter::Unresolved => "unresolved".to_string(),
     };
     let identity = PackWriteIdentity {
         purpose: "connector-pack:bind",
@@ -167,7 +170,7 @@ fn rewrite_binding(
         slug: "connector-pack-importer-migrate",
         subject: binding.connector.as_str(),
         revision: 0,
-        discriminator: Some(discriminator),
+        discriminator: Some(discriminator.as_str()),
         result_schema: MIGRATION_RESULT_SCHEMA_ID,
         noun: "connector pack importer migration",
     };
@@ -175,7 +178,7 @@ fn rewrite_binding(
         operations: super::admin::admin_operation(
             "connector-pack-importer-migrate",
             &binding.connector,
-            discriminator,
+            discriminator.as_str(),
         ),
         outbox: Vec::new(),
     };
