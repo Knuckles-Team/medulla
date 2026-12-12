@@ -47,6 +47,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -372,29 +373,27 @@ def shard_plan(
 
     Longest-processing-time over the recorded per-test durations (ties broken
     by node id, so the plan is stable across runs and hosts), each test going
-    to the shard with the smallest recorded load. With no durations recorded
-    the plan degrades to a stable contiguous split of ``fallback_nodes``
-    (the collected node ids) sorted by node id.
+    to the shard with the smallest recorded load. A test the durations do not
+    name costs zero and still lands in the shard with the smallest load, so a
+    partial seed -- the slowest tests of an earlier run -- never drops a test:
+    every node of ``fallback_nodes`` (the collected node ids) lands in exactly
+    one shard. With no durations at all the plan is a stable split of the
+    sorted ``fallback_nodes``.
     """
 
     if shard_refuses(index, total):
         raise ValueError(f"SHARD_OUT_OF_RANGE: {index}/{total}")
-    if not durations:
-        nodes = sorted(fallback_nodes or [])
-        return _contiguous_slice(nodes, index, total)
-    items = sorted(durations.items(), key=lambda kv: (-kv[1], kv[0]))
+    items = dict(durations)
+    for nodeid in fallback_nodes or ():
+        items.setdefault(nodeid, 0.0)
+    ordered = sorted(items.items(), key=lambda kv: (-kv[1], kv[0]))
     loads = [0.0] * total
     shards: list[list[str]] = [[] for _ in range(total)]
-    for nodeid, seconds in items:
+    for nodeid, seconds in ordered:
         least = min(range(total), key=lambda i: (loads[i], shards[i]))
         shards[least].append(nodeid)
         loads[least] += seconds
     return sorted(shards[index - 1])
-
-
-def _contiguous_slice(nodes: list[str], index: int, total: int) -> list[str]:
-    size = (len(nodes) + total - 1) // total
-    return nodes[(index - 1) * size : index * size]
 
 
 def xdist_workers(
@@ -465,6 +464,36 @@ def archive_is_reusable(root: Path, sha: str) -> bool:
 # --------------------------------------------------------------------------
 
 
+def _junit_nodeid(classname: str, name: str) -> str:
+    """The pytest nodeid a junit ``classname`` names.
+
+    pytest writes the junit ``classname`` as a dotted module path (and only
+    some versions write a ``file`` attribute); the nodeid pytest selects by
+    uses the file path, so ``tests.test_x`` becomes ``tests/test_x.py`` and
+    a trailing class segment becomes ``::Class``. A classname without a dot
+    is not a module path and is kept as it stands.
+    """
+
+    parts = classname.split(".")
+    if len(parts) < 2:
+        return f"{classname}::{name}" if name else classname
+    file_parts: list[str] = []
+    classes: list[str] = []
+    for part in parts:
+        if part[:1].isupper():
+            classes.append(part)
+        else:
+            file_parts.append(part)
+    if not file_parts:
+        return f"{classname}::{name}" if name else classname
+    nodeid = "/".join(file_parts) + ".py"
+    if classes:
+        nodeid += "::" + "::".join(classes)
+    if name:
+        nodeid += f"::{name}"
+    return nodeid
+
+
 def parse_junit(text: str) -> list[dict]:
     """One record per ``<testcase>``: name/class/file/status/duration.
 
@@ -503,7 +532,7 @@ def parse_junit(text: str) -> list[dict]:
         if file_attr:
             nodeid = f"{file_attr}::{name}" if name else file_attr
         elif classname:
-            nodeid = f"{classname}::{name}" if name else classname
+            nodeid = _junit_nodeid(classname, name)
         record = {
             "name": name,
             "classname": classname,
@@ -631,6 +660,858 @@ def _arm_handler(lines: list[str], start: int, window: int = 80) -> str | None:
         if j > body and _METHOD_TOKEN.search(lines[j]):
             return None  # the next arm began: this body names no handler crate
     return None
+
+
+# --------------------------------------------------------------------------
+# sharded full: one tree spread over the lane runner's hosts (R083.4)
+# --------------------------------------------------------------------------
+
+#: The default nextest archive flags: the workspace with every feature, the
+#: shape the certified full run uses. The operator may override them.
+DEFAULT_NEXTEST_ARCHIVE_FLAGS = ("--workspace", "--all-features")
+
+_SHARD_SEED_PHASES = re.compile(r"([\d.]+)s\s+(?:call|setup|teardown)\s+(\S+)")
+
+
+def load_durations_seed(path: Path) -> dict[str, float]:
+    """The recorded durations a sharded run seeds its plan with.
+
+    A JSON map of node id to seconds, or the text of a pytest ``--durations``
+    block (``60.54s call tests/x.py::test_y``): every phase a node id names
+    sums into its cost. An unreadable or unparseable file is an empty seed.
+    """
+
+    try:
+        text = path.read_text()
+    except OSError:
+        return {}
+    try:
+        loaded = json.loads(text)
+    except json.JSONDecodeError:
+        loaded = None
+    if isinstance(loaded, dict):
+        seed: dict[str, float] = {}
+        for nodeid, seconds in loaded.items():
+            try:
+                seed[str(nodeid)] = float(seconds)
+            except (TypeError, ValueError):
+                continue
+        return seed
+    seed = {}
+    for match in _SHARD_SEED_PHASES.finditer(text):
+        nodeid = match.group(2)
+        try:
+            seconds = float(match.group(1))
+        except ValueError:
+            continue
+        seed[nodeid] = seed.get(nodeid, 0.0) + seconds
+    return seed
+
+
+def shard_step_plan(
+    tree_sha: str,
+    index: int,
+    total: int,
+    *,
+    gate: list[str],
+    setup: list[str],
+    pytest_prep: list[str],
+    pytest_bin: str,
+    pytest_path: str,
+    pytest_extra: list[str],
+    workers: int | None,
+    packages: list[str],
+    archive_flags: list[str],
+    test_threads: int,
+    seed: dict[str, float] | None,
+    skip_nextest: bool,
+    skip_pytest: bool,
+) -> list[str]:
+    """The ``label=command`` steps one shard's host runs, in order.
+
+    The first shard also runs the operator's gate steps; every shard runs the
+    operator's setup steps. The nextest step archives the test build once per
+    tree SHA (the archive lives in the lane directory, which survives the run
+    tree being replaced) and runs only this shard's partition from it. The
+    pytest step runs only this shard's tests (``MEDULLA_TEST_SHARD``) with
+    the recorded durations as its plan seed. Every result lands under the
+    shard's capture directory inside ``.validate/`` so the run's return patch
+    carries it home; the merge turns them into one verdict.
+    """
+
+    capture = f"{STORE_DIR}/capture-{_safe(tree_sha)}/shard-{index}-of-{total}"
+    steps: list[str] = []
+    if index == 1:
+        steps.extend(gate)
+    steps.extend(setup)
+    if not skip_nextest:
+        archive = f"../../nextest-{_safe(tree_sha)}.tar.zst"
+        # The part name keeps the .tar.zst extension: nextest detects the
+        # archive format from the file name, and a bare .part is refused.
+        part = f"../../nextest-{_safe(tree_sha)}.part{index}.tar.zst"
+        flags = "".join(f" {flag}" for flag in archive_flags)
+        scope = "".join(f" -p {package}" for package in packages)
+        steps.append(
+            "nextest="
+            + " && ".join(
+                [
+                    f'[ -s "{archive}" ] '
+                    f'|| {{ cargo nextest archive --archive-file "{part}"'
+                    f'{flags}{scope} && mv "{part}" "{archive}"; }}',
+                    f"mkdir -p {capture}",
+                    # The junit move keeps the run's exit code: a failed run
+                    # still gets its (partial) junit home, and the step's
+                    # verdict stays the run's own.
+                    f'{{ cargo nextest run --archive-file "{archive}" '
+                    f"--partition {index}/{total} --no-tests=error "
+                    f"--test-threads={test_threads}"
+                    f"; rc=$?; "
+                    f"[ ! -f junit.xml ] || mv junit.xml {capture}/nextest-junit.xml; "
+                    f"exit $rc; }}",
+                ]
+            )
+        )
+    if not skip_pytest:
+        segments = [f"mkdir -p {capture}"]
+        if seed is not None:
+            payload = json.dumps(seed, sort_keys=True)
+            segments.append(
+                f"printf '%s' {shlex.quote(payload)} > {capture}/shard-durations.json"
+            )
+        if pytest_prep:
+            segments.append(" && ".join(pytest_prep))
+        command = [
+            pytest_bin,
+            "-m",
+            "pytest",
+            *shlex.split(pytest_path),
+            "-p",
+            "no:cacheprovider",
+        ]
+        if workers and workers > 1:
+            command += ["-n", str(workers)]
+        command += ["--durations=100", f"--junitxml={capture}/pytest-junit.xml"]
+        command += [shlex.quote(argument) for argument in pytest_extra]
+        environment = (
+            f"MEDULLA_TEST_SHARD={index}/{total} "
+            f"MEDULLA_SHARD_DURATIONS={capture}/shard-durations.json "
+            f"MEDULLA_METHOD_LOG_DIR={capture}/methods "
+            f"MEDULLA_FIXTURE_COST_DIR={capture}/fixtures"
+        )
+        segments.append(f"{environment} " + " ".join(command))
+        steps.append("pytest=" + " && ".join(segments))
+    return steps
+
+
+def plan_files(root: Path) -> list[Path]:
+    """The recorded shard plans of the tree, newest first."""
+
+    directory = root / STORE_DIR
+    if not directory.is_dir():
+        return []
+    plans = list(directory.glob("shards-*.json"))
+    # Newest first by the plan's own timestamp (the name's tail), never by
+    # the tree SHA the name leads with: two plans of different trees sort
+    # by SHA lexicographically, which is not when they were submitted.
+    return sorted(
+        plans,
+        key=lambda path: (path.name.rpartition("-")[2], path.stat().st_mtime),
+        reverse=True,
+    )
+
+
+def _load_json(path: Path) -> dict | None:
+    try:
+        loaded = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    return loaded if isinstance(loaded, dict) else None
+
+
+def capture_dir_for(root: Path, tree_sha: str, index: int, total: int) -> Path:
+    """The returned capture directory one shard's results land in."""
+
+    return root / f"{STORE_DIR}/capture-{_safe(tree_sha)}/shard-{index}-of-{total}"
+
+
+def dirty_paths(root: Path) -> set[str]:
+    """Every path git reports dirty: tracked changes plus untracked files.
+
+    Both listings are NUL-separated, so a path with a space or a quote stays
+    one record; an unreadable listing contributes nothing.
+    """
+
+    paths: set[str] = set()
+    for command in (
+        ["git", "diff", "--name-only", "-z", "HEAD"],
+        ["git", "ls-files", "--others", "--exclude-standard", "-z"],
+    ):
+        result = subprocess.run(command, cwd=root, capture_output=True, text=True)
+        if result.returncode == 0:
+            paths.update(part for part in result.stdout.split("\0") if part)
+    return paths
+
+
+def restore_submitted_tree(
+    root: Path, before: set[str], after: set[str]
+) -> tuple[list[str], list[str]]:
+    """Put everything the return patch touched outside the store back to HEAD.
+
+    The lane runner's return patch carries every file of the submitted tree
+    whose bytes changed on the host, not only the captures: a build host's
+    cargo rewrote ``Cargo.lock`` and the generated workspace-hack manifest
+    mid-run, and the fetch applied both. The verdict is keyed by the
+    submitted tree SHA, so the worktree must stay byte-identical to it:
+    everything the fetch touched outside the store goes back to HEAD. A path
+    the submitted tree does not track stays on disk, out of the index, and is
+    reported. The store's own paths are never touched. Returns
+    ``(restored, notes)``.
+    """
+
+    store = f"{STORE_DIR}/"
+    restored: list[str] = []
+    notes: list[str] = []
+    for path in sorted(after - before):
+        if path.startswith(store):
+            continue
+        result = subprocess.run(
+            ["git", "restore", "--source=HEAD", "--staged", "--worktree", "--", path],
+            cwd=root,
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode == 0:
+            restored.append(path)
+            continue
+        # Not in the submitted tree's HEAD: unstage it if the apply staged
+        # it, and leave the file itself in place.
+        subprocess.run(
+            ["git", "rm", "--cached", "-q", "--", path],
+            cwd=root,
+            capture_output=True,
+            text=True,
+        )
+        notes.append(
+            f"the return patch touched {path}, which the submitted tree "
+            "does not track; left on disk, out of the index"
+        )
+    return restored, notes
+
+
+def merge_shard_results(
+    tree_sha: str, total: int, shards: list[dict]
+) -> tuple[int, dict]:
+    """One verdict and one store entry from the returned shard results.
+
+    ``shards`` carries, per shard: ``index``, the step ``results`` (each with
+    ``label`` and ``exit``), the parsed pytest and nextest junit ``records``,
+    the joined ``methods`` lines and the summed ``fixture_costs``, plus any
+    ``problems`` the collection hit (a missing junit file, a failed fetch).
+    Green (0) only when every step of every shard exited 0, every test passed
+    or was skipped, no node id ran in two shards, and nothing is missing; a
+    node id in two shards is refused with 2 (the split lied); anything else
+    failing is 1.
+    """
+
+    problems: list[str] = []
+    pytest_records: list[dict] = []
+    nextest_records: list[dict] = []
+    method_lines: list[str] = []
+    costs: dict[str, dict] = {}
+    seen_nodes: dict[str, int] = {}
+    for shard in sorted(shards, key=lambda item: item.get("index", 0)):
+        index = shard.get("index", 0)
+        for problem in shard.get("problems", []):
+            problems.append(f"shard {index}: {problem}")
+        for result in shard.get("results", []):
+            if result.get("exit", 0) != 0:
+                step = result.get("label", "?")
+                code = result.get("exit")
+                problems.append(f"shard {index}: step {step} exited {code}")
+        for record in shard.get("pytest_records", []):
+            nodeid = record.get("nodeid") or record.get("id") or record.get("name", "")
+            if nodeid in seen_nodes:
+                problems.append(
+                    f"shard {index}: {nodeid} also ran in shard {seen_nodes[nodeid]}"
+                )
+            else:
+                seen_nodes[nodeid] = index
+            pytest_records.append(record)
+        nextest_records.extend(shard.get("nextest_records", []))
+        method_lines.extend(shard.get("methods", []))
+        for fixture, cost in shard.get("fixture_costs", {}).items():
+            slot = costs.setdefault(fixture, {"seconds": 0.0, "count": 0})
+            slot["seconds"] += cost.get("seconds", 0.0)
+            slot["count"] += cost.get("count", 0)
+
+    overlap = any("also ran in shard" in problem for problem in problems)
+    verdict = 2 if overlap else (1 if problems else 0)
+    failed = any(
+        record.get("status") in ("failed", "error")
+        for record in pytest_records + nextest_records
+    )
+    if failed and verdict == 0:
+        verdict = 1
+    methods = join_method_log(method_lines)
+    entry: dict = {
+        "schema": STORE_SCHEMA,
+        "tree_sha": tree_sha,
+        "updated": _utcnow(),
+        "dirty": tree_sha.endswith("-dirty"),
+        "sharded": {
+            "total": total,
+            "shards": [
+                {
+                    "index": shard.get("index"),
+                    "results": shard.get("results", []),
+                }
+                for shard in sorted(shards, key=lambda item: item.get("index", 0))
+            ],
+        },
+        "nextest": {
+            "status": "failed"
+            if any(
+                record.get("status") in ("failed", "error")
+                for record in nextest_records
+            )
+            else "passed"
+            if nextest_records
+            else "absent",
+            "packages": [],
+            "tests": nextest_records,
+            "junit": None,
+        },
+        "pytest": {
+            "status": "failed"
+            if any(
+                record.get("status") in ("failed", "error") for record in pytest_records
+            )
+            else "passed"
+            if pytest_records
+            else "absent",
+            "tests": pytest_records,
+            "workers": None,
+            "wall_s": None,
+            "shard": f"sharded 1..{total}",
+            "junit": None,
+        },
+        "method_map": {
+            "tree_sha": tree_sha,
+            "captured": bool(methods),
+            "tests": methods,
+            # The crate attribution needs a cargo metadata read; a merge that
+            # cannot run it leaves the methods unattributed, which the
+            # affected selector treats as served by every crate (the
+            # never-under-select direction).
+            "method_crates": {},
+        },
+    }
+    if costs:
+        entry["pytest"]["fixture_costs"] = costs
+    if pytest_records:
+        entry["pytest"]["durations"] = [
+            [record.get("duration_s"), record.get("nodeid")]
+            for record in pytest_records
+            if record.get("duration_s") is not None
+        ]
+    return verdict, entry
+
+
+def _lane_tool(explicit: str | None) -> str:
+    """The lane runner binary: the explicit path, else the environment, else PATH."""
+
+    if explicit:
+        return explicit
+    from_environment = os.environ.get("MEDULLA_LANE_TOOL")
+    if from_environment:
+        return from_environment
+    found = shutil.which("medulla-lane-run")
+    if found is None:
+        raise FileNotFoundError(
+            "LANE_TOOL_NOT_FOUND: pass --lane-tool PATH or set MEDULLA_LANE_TOOL"
+        )
+    return found
+
+
+def _lane_tool_json(tool: str, arguments: list[str]) -> dict | None:
+    """One lane runner invocation, its stdout parsed as JSON."""
+
+    result = subprocess.run([tool, *arguments], capture_output=True, text=True)
+    if result.returncode != 0:
+        return None
+    try:
+        loaded = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return None
+    return loaded if isinstance(loaded, dict) else None
+
+
+def _shard_problems_for_files(
+    directory: Path, expect_pytest: bool, expect_nextest: bool
+) -> list[str]:
+    """The junit files a finished shard should have returned but did not."""
+
+    problems = []
+    if expect_pytest and not (directory / "pytest-junit.xml").is_file():
+        problems.append("the pytest junit file was not returned")
+    if expect_nextest and not (directory / "nextest-junit.xml").is_file():
+        problems.append("the nextest junit file was not returned")
+    return problems
+
+
+def _shard_inputs(directory: Path, expect_pytest: bool, expect_nextest: bool) -> dict:
+    """One shard's merge inputs, read from its returned capture directory."""
+
+    inputs: dict = {
+        "problems": _shard_problems_for_files(directory, expect_pytest, expect_nextest)
+    }
+    if expect_pytest and (directory / "pytest-junit.xml").is_file():
+        inputs["pytest_records"] = parse_junit(
+            (directory / "pytest-junit.xml").read_text()
+        )
+    if expect_nextest and (directory / "nextest-junit.xml").is_file():
+        inputs["nextest_records"] = parse_junit(
+            (directory / "nextest-junit.xml").read_text()
+        )
+    methods: list[str] = []
+    methods_directory = directory / "methods"
+    if methods_directory.is_dir():
+        for path in sorted(methods_directory.glob("methods-*.jsonl")):
+            methods.extend(path.read_text().splitlines())
+    inputs["methods"] = methods
+    costs: dict[str, dict] = {}
+    fixtures_directory = directory / "fixtures"
+    if fixtures_directory.is_dir():
+        for path in sorted(fixtures_directory.glob("fixtures-*.json")):
+            try:
+                per_worker = json.loads(path.read_text())
+            except (json.JSONDecodeError, OSError):
+                continue
+            for fixture, cost in per_worker.items():
+                slot = costs.setdefault(fixture, {"seconds": 0.0, "count": 0})
+                slot["seconds"] += cost.get("seconds", 0.0)
+                slot["count"] += cost.get("count", 0)
+    inputs["fixture_costs"] = costs
+    return inputs
+
+
+def _collect_local_coverage(
+    root: Path, pytest_path: str, ran: set[str]
+) -> tuple[list[str], list[str]]:
+    """The coverage proof of a sharded run: local collection against the ran set.
+
+    A module this host cannot import (a compiled kernel or dependency it did
+    not build) does not fail the proof: the run's tests over such modules are
+    excluded from the comparison and reported, so the proof covers every test
+    the local collection reaches and says what it could not reach.
+    """
+
+    command = [
+        sys.executable,
+        "-m",
+        "pytest",
+        *shlex.split(pytest_path),
+        "--collect-only",
+        # -qq is the flat nodeid list on every pytest version: -q alone
+        # grew a collection tree on pytest 9, whose lines carry no nodeids.
+        "-qq",
+        # A module this host cannot import must not interrupt the collection
+        # the proof compares against.
+        "--continue-on-collection-errors",
+        "-p",
+        "no:cacheprovider",
+    ]
+    result = subprocess.run(command, cwd=root, capture_output=True, text=True)
+    collected = {
+        line.strip()
+        for line in result.stdout.splitlines()
+        if "::" in line and not line.startswith(("=", "no tests ran"))
+    }
+    if not collected:
+        lines = [line for line in result.stderr.splitlines() if line.strip()]
+        errors = [line for line in lines if "rror" in line]
+        tail = (errors or lines)[-1] if (errors or lines) else "unknown"
+        return [f"the local collection failed: {tail.strip()}"], []
+    uncollectable = {
+        line.split("ERROR collecting", 1)[1].split()[0]
+        for line in (result.stdout + result.stderr).splitlines()
+        if "ERROR collecting" in line
+    }
+    problems = []
+    for nodeid in sorted(collected - ran):
+        problems.append(f"{nodeid} ran in no shard")
+    skipped = 0
+    for nodeid in sorted(ran - collected):
+        file_part = nodeid.split("::", 1)[0]
+        if file_part in uncollectable:
+            skipped += 1
+            continue
+        problems.append(f"{nodeid} ran in a shard but is not collected")
+    notes: list[str] = []
+    if uncollectable:
+        listed = ", ".join(sorted(uncollectable)[:5])
+        if len(uncollectable) > 5:
+            listed += ", ..."
+        notes.append(
+            f"{len(uncollectable)} test module(s) this host cannot import "
+            f"({listed}); the {skipped} test(s) they hold ran on the shards "
+            "and rest on the shard plan, not this proof"
+        )
+    return problems, notes
+
+
+def run_sharded_full(
+    root: Path,
+    total: int,
+    hosts: list[str],
+    *,
+    lane: str,
+    lane_tool: str | None,
+    gate: list[str],
+    setup: list[str],
+    pytest_prep: list[str],
+    pytest_bin: str,
+    pytest_path: str,
+    pytest_extra: list[str],
+    workers: int | None,
+    packages: list[str],
+    archive_flags: list[str],
+    test_threads: int,
+    durations_seed: str | None,
+    warm: bool,
+    include_uncommitted: bool,
+    submit_only: bool,
+    collect_only: bool,
+    plan: str | None,
+    poll: int,
+    verify_coverage: bool,
+    skip_nextest: bool,
+    skip_pytest: bool,
+) -> int:
+    """Spread one tree's full validation over the lane runner's hosts."""
+
+    if collect_only:
+        return collect_shards(
+            root,
+            plan_path=Path(plan) if plan else None,
+            lane_tool_path=lane_tool,
+            pytest_path=pytest_path,
+            verify_coverage=verify_coverage,
+        )
+    if total < 1:
+        print("SHARDS_OUT_OF_RANGE: --shards wants a count >= 1", file=sys.stderr)
+        return 2
+    if not hosts:
+        print("SHARDS_NEED_HOSTS: --shards wants --hosts h1,h2,...", file=sys.stderr)
+        return 2
+    tree_sha = git_tree_sha(root)
+    if tree_sha.endswith("-dirty") and not include_uncommitted:
+        print(
+            "SHARDS_NEED_CLEAN_TREE: the worktree is dirty; commit it or pass "
+            "--include-uncommitted so the shipped tree is what the results key",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        tool = _lane_tool(lane_tool)
+    except FileNotFoundError as error:
+        print(str(error), file=sys.stderr)
+        return 2
+    store = load_store(root)
+    seed: dict[str, float] | None = None
+    seed_source = "none"
+    same_tree = store.get(tree_sha)
+    if isinstance(same_tree, dict) and _recorded_durations(same_tree):
+        seed = _recorded_durations(same_tree)
+        seed_source = f"the recorded durations of {tree_sha}"
+    elif durations_seed:
+        seed = load_durations_seed(Path(durations_seed))
+        seed_source = f"the seed file {durations_seed}"
+    else:
+        latest = latest_entry(store)
+        if latest is not None and _recorded_durations(latest[1]):
+            seed = _recorded_durations(latest[1])
+            seed_source = f"the recorded durations of {latest[0]}"
+    if seed is not None:
+        print(
+            f"shards: seeding the plan with {len(seed)} recorded duration(s) "
+            f"from {seed_source}"
+        )
+    else:
+        print(
+            "shards: no recorded durations; the plan splits the collected "
+            "tests by node id"
+        )
+
+    runs = []
+    for index in range(1, total + 1):
+        host = hosts[(index - 1) % len(hosts)]
+        steps = shard_step_plan(
+            tree_sha,
+            index,
+            total,
+            gate=gate,
+            setup=setup,
+            pytest_prep=pytest_prep,
+            pytest_bin=pytest_bin,
+            pytest_path=pytest_path,
+            pytest_extra=pytest_extra,
+            workers=workers,
+            packages=packages,
+            archive_flags=list(archive_flags),
+            test_threads=test_threads,
+            seed=seed,
+            skip_nextest=skip_nextest,
+            skip_pytest=skip_pytest,
+        )
+        command = [
+            tool,
+            "submit",
+            "--lane",
+            lane,
+            "--host",
+            host,
+            "--worktree",
+            str(root),
+            "--return",
+            ".validate",
+        ]
+        if warm:
+            command.append("--warm")
+        if include_uncommitted:
+            command.append("--include-uncommitted")
+        for step in steps:
+            command += ["--step", step]
+        print(f"shard {index}/{total} -> {host}", flush=True)
+        result = subprocess.run(command, capture_output=True, text=True)
+        if result.returncode != 0:
+            print(
+                f"shard {index}: the lane runner refused the submission:",
+                file=sys.stderr,
+            )
+            print(result.stderr.strip(), file=sys.stderr)
+            return 2
+        record = json.loads(result.stdout)
+        runs.append({"run_id": record["run_id"], "host": host, "index": index})
+        print(f"  run {record['run_id']} (tree {record['tree'][:9]})", flush=True)
+
+    stamp = time.strftime("%Y%m%d%H%M%S", time.gmtime())
+    plan_file = root / STORE_DIR / f"shards-{_safe(tree_sha)}-{stamp}.json"
+    plan_file.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "schema": STORE_SCHEMA,
+        "tree_sha": tree_sha,
+        "total": total,
+        "hosts": hosts,
+        "runs": runs,
+        "skip_nextest": skip_nextest,
+        "skip_pytest": skip_pytest,
+        "pytest_path": pytest_path,
+        "seed_source": seed_source,
+        "submitted": _utcnow(),
+    }
+    fd, tmp = tempfile.mkstemp(dir=str(plan_file.parent), suffix=".tmp")
+    with os.fdopen(fd, "w") as handle:
+        json.dump(payload, handle, indent=1)
+        handle.write("\n")
+    os.replace(tmp, plan_file)
+    print(f"shards: plan recorded at {plan_file.relative_to(root)}", flush=True)
+    if submit_only:
+        print("shards: submitted; merge later with --collect-only")
+        return 0
+    states = _wait_for_runs(tool, [run["run_id"] for run in runs], poll)
+    return _merge_collected(
+        root,
+        payload,
+        states,
+        tool=tool,
+        pytest_path=pytest_path,
+        verify_coverage=verify_coverage,
+    )
+
+
+def _wait_for_runs(tool: str, run_ids: list[str], poll: int) -> dict[str, dict]:
+    """Poll the lane runner's status until every run is finished."""
+
+    states: dict[str, dict] = {}
+    while len(states) < len(run_ids):
+        for run_id in run_ids:
+            if run_id in states:
+                continue
+            state = _lane_tool_json(tool, ["status", run_id])
+            if state is None:
+                print(f"  {run_id}: the lane runner cannot report it", flush=True)
+                states[run_id] = {"state": "unknown"}
+            elif state.get("state") == "finished":
+                states[run_id] = state
+                print(f"  {run_id}: finished", flush=True)
+        if len(states) < len(run_ids):
+            time.sleep(max(poll, 5))
+    return states
+
+
+def collect_shards(
+    root: Path,
+    *,
+    plan_path: Path | None,
+    lane_tool_path: str | None,
+    pytest_path: str,
+    verify_coverage: bool,
+) -> int:
+    """Merge the recorded shard plan's finished runs into one verdict."""
+
+    chosen = plan_path
+    if chosen is None:
+        plans = plan_files(root)
+        if not plans:
+            print(
+                "VALIDATE_NO_PLAN: no shard plan recorded; submit one first",
+                file=sys.stderr,
+            )
+            return 2
+        chosen = plans[0]
+    payload = _load_json(chosen)
+    if payload is None:
+        print(f"VALIDATE_NO_PLAN: {chosen} is not a readable plan", file=sys.stderr)
+        return 2
+    try:
+        tool = _lane_tool(lane_tool_path)
+    except FileNotFoundError as error:
+        print(str(error), file=sys.stderr)
+        return 2
+    states = {}
+    for run in payload.get("runs", []):
+        state = _lane_tool_json(tool, ["status", run["run_id"]])
+        states[run["run_id"]] = state or {"state": "unknown"}
+    return _merge_collected(
+        root,
+        payload,
+        states,
+        tool=tool,
+        pytest_path=pytest_path,
+        verify_coverage=verify_coverage,
+    )
+
+
+def _merge_collected(
+    root: Path,
+    payload: dict,
+    states: dict[str, dict],
+    *,
+    tool: str,
+    pytest_path: str,
+    verify_coverage: bool,
+) -> int:
+    """Fetch the returned captures of the plan's runs and merge one verdict."""
+
+    tree_sha = str(payload.get("tree_sha", ""))
+    total = int(payload.get("total", 1))
+    skip_nextest = bool(payload.get("skip_nextest", False))
+    skip_pytest = bool(payload.get("skip_pytest", False))
+    store = load_store(root)
+    shards: list[dict] = []
+    for run in payload.get("runs", []):
+        run_id = run["run_id"]
+        index = int(run["index"])
+        state = states.get(run_id) or {}
+        shard: dict = {"index": index, "results": [], "problems": []}
+        if state.get("state") != "finished":
+            shard["problems"].append(
+                f"the run is not finished (state: {state.get('state', 'unknown')})"
+            )
+            shards.append(shard)
+            continue
+        shard["results"] = state.get("results", [])
+        directory = capture_dir_for(root, tree_sha, index, total)
+        expected = []
+        if not skip_pytest:
+            expected.append(directory / "pytest-junit.xml")
+        if not skip_nextest:
+            expected.append(directory / "nextest-junit.xml")
+        missing = [path for path in expected if not path.is_file()]
+        if missing:
+            # A partial return: drop the local fragments so the fetch applies
+            # the whole capture, then fetch the run's return patch.
+            for path in expected:
+                path.unlink(missing_ok=True)
+            before = dirty_paths(root)
+            fetch = subprocess.run(
+                [tool, "fetch", run_id], cwd=root, capture_output=True, text=True
+            )
+            if fetch.returncode != 0:
+                lines = fetch.stderr.strip().splitlines()
+                tail = lines[-1] if lines else "unknown"
+                shard["problems"].append(f"the return patch did not apply: {tail}")
+            else:
+                # The return patch carries every tree file the run changed on
+                # the host, not only the captures: the tree the verdict keys
+                # is the one submitted, so everything the fetch touched
+                # outside the store goes back to it.
+                restored, notes = restore_submitted_tree(
+                    root, before, dirty_paths(root)
+                )
+                for note in notes:
+                    print(f"  fetch: {note}")
+                if restored:
+                    listed = ", ".join(restored[:5])
+                    if len(restored) > 5:
+                        listed += ", ..."
+                    print(
+                        f"  fetch: restored {len(restored)} file(s) the run "
+                        f"changed on the host to the submitted tree: {listed}"
+                    )
+                # The 3-way apply stages the returned capture files; the
+                # store stays out of the index (R083.1), so unstage them.
+                subprocess.run(
+                    ["git", "restore", "--staged", "--", f"{STORE_DIR}/"],
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                )
+        shard.update(_shard_inputs(directory, not skip_pytest, not skip_nextest))
+        shards.append(shard)
+    verdict, entry = merge_shard_results(tree_sha, total, shards)
+    if verify_coverage and verdict != 2:
+        ran = {
+            record.get("nodeid")
+            for record in entry["pytest"]["tests"]
+            if record.get("nodeid")
+        }
+        problems, notes = _collect_local_coverage(root, pytest_path, ran)
+        for note in notes:
+            print(f"  coverage: {note}")
+        if problems:
+            verdict = max(verdict, 1)
+            for problem in problems[:20]:
+                print(f"  coverage: {problem}", file=sys.stderr)
+            if len(problems) > 20:
+                print(
+                    f"  coverage: ... and {len(problems) - 20} more",
+                    file=sys.stderr,
+                )
+    entry["updated"] = _utcnow()
+    store[tree_sha] = entry
+    save_store(root, store)
+    failures = [
+        record
+        for record in entry["pytest"]["tests"] + entry["nextest"]["tests"]
+        if record.get("status") in ("failed", "error")
+    ]
+    if verdict == 0:
+        print(f"sharded full run for {tree_sha}: PASSED ({total} shard(s) merged)")
+    else:
+        print(
+            f"sharded full run for {tree_sha}: FAILED (verdict {verdict}; "
+            f"{len(failures)} failing test record(s))",
+            file=sys.stderr,
+        )
+        for record in failures[:20]:
+            nodeid = record.get("nodeid") or record.get("name")
+            print(f"  {record.get('status')}: {nodeid}", file=sys.stderr)
+        if len(failures) > 20:
+            print(f"  ... and {len(failures) - 20} more", file=sys.stderr)
+        print(f"rerun only them: {TARGETED_COMMAND}", file=sys.stderr)
+    return verdict
 
 
 # --------------------------------------------------------------------------
@@ -1073,6 +1954,109 @@ def build_parser() -> argparse.ArgumentParser:
     )
     full.add_argument("--nextest-only", action="store_true")
     full.add_argument("--pytest-only", action="store_true")
+    full.add_argument(
+        "--shards",
+        type=int,
+        default=None,
+        metavar="N",
+        help="split the full run over N shards on the lane runner's hosts",
+    )
+    full.add_argument(
+        "--hosts",
+        default=None,
+        help="comma-separated lane runner hosts, cycled across the shards",
+    )
+    full.add_argument("--lane", default="validate", help="the lane runner lane name")
+    full.add_argument(
+        "--lane-tool",
+        default=None,
+        help="the lane runner binary (default: $MEDULLA_LANE_TOOL, else PATH)",
+    )
+    full.add_argument(
+        "--gate",
+        action="append",
+        default=[],
+        metavar="LABEL=CMD",
+        help="a step only the first shard's host runs (repeatable)",
+    )
+    full.add_argument(
+        "--setup",
+        action="append",
+        default=[],
+        metavar="LABEL=CMD",
+        help="a step every shard's host runs (repeatable)",
+    )
+    full.add_argument(
+        "--pytest-prep",
+        action="append",
+        default=[],
+        metavar="CMD",
+        help="a shell command the generated pytest step runs first (repeatable)",
+    )
+    full.add_argument(
+        "--pytest-bin",
+        default="python3",
+        help="the interpreter of the shard pytest step",
+    )
+    full.add_argument(
+        "--pytest-path", default="tests/", help="the pytest collection path"
+    )
+    full.add_argument(
+        "--durations-seed",
+        default=None,
+        help="a recorded-durations file seeding the shard plan "
+        "(a JSON map or a pytest durations block)",
+    )
+    full.add_argument(
+        "--nextest-archive-flag",
+        action="append",
+        default=None,
+        dest="nextest_archive_flags",
+        metavar="FLAG",
+        help=f"an archive flag (default: {' '.join(DEFAULT_NEXTEST_ARCHIVE_FLAGS)})",
+    )
+    full.add_argument(
+        "--nextest-test-threads",
+        type=int,
+        default=4,
+        help="nextest test threads per shard (default 4)",
+    )
+    full.add_argument(
+        "--warm",
+        action="store_true",
+        help="submit the shards on the hosts' warm slots",
+    )
+    full.add_argument(
+        "--include-uncommitted",
+        action="store_true",
+        help="ship the working tree, not only HEAD (needed on a dirty tree)",
+    )
+    full.add_argument(
+        "--submit-only",
+        action="store_true",
+        help="submit the shards and stop (merge later with --collect-only)",
+    )
+    full.add_argument(
+        "--collect-only",
+        action="store_true",
+        help="merge the finished runs of a recorded shard plan",
+    )
+    full.add_argument(
+        "--plan",
+        default=None,
+        help="the shard plan file to collect (default: the newest)",
+    )
+    full.add_argument(
+        "--poll",
+        type=int,
+        default=120,
+        help="seconds between status polls while waiting (default 120)",
+    )
+    full.add_argument(
+        "--verify-coverage",
+        action="store_true",
+        help="collect locally and prove every collected test ran in exactly one shard",
+    )
 
     affected = sub.add_parser("affected", help="run only what the change can reach")
     common(affected)
@@ -1095,14 +2079,60 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 2
+        if args.shards is not None:
+            if args.shard is not None:
+                print(
+                    "full: --shard and --shards exclude each other",
+                    file=sys.stderr,
+                )
+                return 2
+            if args.collect_only:
+                print(
+                    "full: --collect-only merges a recorded plan; drop --shards",
+                    file=sys.stderr,
+                )
+                return 2
+        if args.shards is not None or args.collect_only:
+            hosts = [
+                host.strip() for host in (args.hosts or "").split(",") if host.strip()
+            ]
+            return run_sharded_full(
+                root,
+                args.shards if args.shards is not None else 1,
+                hosts,
+                lane=args.lane,
+                lane_tool=args.lane_tool,
+                gate=args.gate,
+                setup=args.setup,
+                pytest_prep=args.pytest_prep,
+                pytest_bin=args.pytest_bin,
+                pytest_path=args.pytest_path,
+                pytest_extra=args.pytest_extra,
+                workers=args.workers,
+                packages=args.packages,
+                archive_flags=args.nextest_archive_flags
+                if args.nextest_archive_flags is not None
+                else list(DEFAULT_NEXTEST_ARCHIVE_FLAGS),
+                test_threads=args.nextest_test_threads,
+                durations_seed=args.durations_seed,
+                warm=args.warm,
+                include_uncommitted=args.include_uncommitted,
+                submit_only=args.submit_only,
+                collect_only=args.collect_only,
+                plan=args.plan,
+                poll=args.poll,
+                verify_coverage=args.verify_coverage,
+                skip_nextest=args.pytest_only,
+                skip_pytest=args.nextest_only,
+            )
         return run_full(
             root,
             args.packages,
             args.shard,
             args.workers,
             args.pytest_extra,
-            args.nextest_only,
             args.pytest_only,
+            args.nextest_only,
         )
     if args.mode == "affected":
         return run_affected(
