@@ -6,7 +6,7 @@ use super::sessions::PendingSession;
 use super::throttle::account_key;
 use super::{ApplyContext, IdentityStore};
 use medulla_identity_core_types::identity::audit::IdentityEvent;
-use medulla_identity_core_types::identity::model::TotpRecord;
+use medulla_identity_core_types::identity::model::{TotpRecord, TOTP_HASH_VARIANTS};
 use medulla_identity_core_types::identity::ops::MfaOp;
 use medulla_identity_core_types::identity::stamp::IdentityStamp;
 use medulla_identity_core_types::identity::views::{
@@ -59,7 +59,7 @@ impl IdentityStore {
     /// Store a sealed secret, unconfirmed. A confirmed factor is never
     /// silently replaced. An enrolment names its RFC 6238 hash variant
     /// (MEDULLA-IDENTITY-R707.1): absent is the `sha1` default, and a name
-    /// outside [`super::super::model::TOTP_HASH_VARIANTS`] refuses
+    /// outside [`TOTP_HASH_VARIANTS`] refuses
     /// `IDENTITY_INVALID` before anything is written.
     fn enroll_totp(
         &mut self,
@@ -70,9 +70,7 @@ impl IdentityStore {
     ) -> Result<IdentityReply, IdentityRefusal> {
         // The refusal names no variant: an unknown name is refused and the
         // op stores nothing (MEDULLA-IDENTITY-R707.1).
-        if hash_variant
-            .is_some_and(|variant| !super::super::model::TOTP_HASH_VARIANTS.contains(&variant))
-        {
+        if hash_variant.is_some_and(|variant| !TOTP_HASH_VARIANTS.contains(&variant)) {
             return Err(IdentityRefusal::InvalidRequest);
         }
         let principal = self.mfa_subject(tenant, stamp, now_ms, PendingSession::AllowEnrollment)?;
