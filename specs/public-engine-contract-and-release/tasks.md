@@ -241,3 +241,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T228 MEDULLA-CONTRACT-R078.1 The pin is an exact stable the accelerator supports, and every referencing surface moves with it
 - [ ] T229 MEDULLA-CONTRACT-R078.2 The migration lands with every build surface green
 - [ ] T230 MEDULLA-CONTRACT-R078 The tracked Rust toolchain is one reviewed standard channel every build surface reads (rollup)
+- [ ] T205 MEDULLA-CONTRACT-R076.2 The current-only architecture gate fails on any process-environment mutation in crates, tests or benches.

@@ -3,6 +3,10 @@ use medulla_graph_core::graph::GraphCore;
 use serde_json::json;
 
 fn provider() -> NodesTableProvider {
+    provider_with(medulla_graph_core::graph::IndexPolicy::default())
+}
+
+fn provider_with(policy: medulla_graph_core::graph::IndexPolicy) -> NodesTableProvider {
     let core = GraphCore::new();
     for (id, team, rank) in [
         ("a", "blue", 1),
@@ -17,7 +21,7 @@ fn provider() -> NodesTableProvider {
     }
     let snap = core.analysis_snapshot();
     let (schema, batch) = infer_nodes(&snap).unwrap();
-    NodesTableProvider::new(schema, batch)
+    NodesTableProvider::with_index_policy(schema, batch, policy)
 }
 
 /// The index lookup returns exactly the row positions whose column value matches
@@ -103,16 +107,16 @@ fn user_table_pushdown_uses_index() {
 /// returns `None` (caller serves the full batch — still correct via `Inexact`).
 #[test]
 fn bounded_cap_overflows_to_none() {
-    std::env::set_var("MEDULLA_MAX_INDEXED_PROPERTIES", "1");
-    std::env::remove_var("MEDULLA_INDEXED_PROPERTIES");
-    let p = provider();
+    let p = provider_with(medulla_graph_core::graph::IndexPolicy {
+        max_properties: 1,
+        ..Default::default()
+    });
     let reg = &p.registry;
     assert!(reg.lookup("team", &"blue".to_string()).is_some());
     assert!(
         reg.lookup("rank", &"2".to_string()).is_none(),
         "cap=1 must refuse a second column"
     );
-    std::env::remove_var("MEDULLA_MAX_INDEXED_PROPERTIES");
 }
 
 /// Regression: a node whose OWN JSON properties carry a key literally named

@@ -40,7 +40,7 @@ fn retired_k1_layout_migrates_to_canonical_k1() {
     // Every store this test builds or reopens resolves the value cipher from
     // the process-global encryption env vars, and `cargo test` runs the whole
     // crate concurrently. Without this lock an unrelated test's transient
-    // set_var/remove_var lands between two of those resolutions and flips the
+    // an environment change lands between two of those resolutions and flips the
     // cipher -- see `medulla_kernel::crypto::acquire_test_env_lock`'s doc. Its five
     // sibling in-place migration tests already hold it; these did not.
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock_blocking();
@@ -67,7 +67,7 @@ fn migration_discovery_rejects_mixed_and_sparse_layouts() {
     // Every store this test builds or reopens resolves the value cipher from
     // the process-global encryption env vars, and `cargo test` runs the whole
     // crate concurrently. Without this lock an unrelated test's transient
-    // set_var/remove_var lands between two of those resolutions and flips the
+    // an environment change lands between two of those resolutions and flips the
     // cipher -- see `medulla_kernel::crypto::acquire_test_env_lock`'s doc. Its five
     // sibling in-place migration tests already hold it; these did not.
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock_blocking();
@@ -98,7 +98,7 @@ fn refuses_existing_destination() {
     // Every store this test builds or reopens resolves the value cipher from
     // the process-global encryption env vars, and `cargo test` runs the whole
     // crate concurrently. Without this lock an unrelated test's transient
-    // set_var/remove_var lands between two of those resolutions and flips the
+    // an environment change lands between two of those resolutions and flips the
     // cipher -- see `medulla_kernel::crypto::acquire_test_env_lock`'s doc. Its five
     // sibling in-place migration tests already hold it; these did not.
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock_blocking();

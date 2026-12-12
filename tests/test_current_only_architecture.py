@@ -275,3 +275,39 @@ def test_raft_store_family_rejects_orphan_children(tmp_path: Path, monkeypatch) 
     )
     with pytest.raises(SystemExit, match="orphan Rust module files"):
         module.raft_store_source()
+
+
+# spec: MEDULLA-CONTRACT-R076.2
+def test_environment_mutations_are_found(gate) -> None:
+    source = (
+        "// std::env::set_var is only named here\n"
+        'const NOTE: &str = "remove_var in prose";\n'
+        "fn f() {\n"
+        '    std::env::set_var("K", "v");\n'
+        "    let _g = EnvVarGuard::set(K, v);\n"
+        "    let _a = AuthEnvGuard::new();\n"
+        '    unsafe { std::env::remove_var("K") };\n'
+        '    let _read = std::env::var("K");\n'
+        "}\n"
+    )
+    assert gate.environment_mutations("crates/x/src/a.rs", source) == [
+        "crates/x/src/a.rs:4",
+        "crates/x/src/a.rs:5",
+        "crates/x/src/a.rs:6",
+        "crates/x/src/a.rs:7",
+    ]
+    assert (
+        gate.environment_mutations("crates/x/src/b.rs", "fn g() { std::env::var(K); }")
+        == []
+    )
+
+
+def test_environment_mutation_scan_fails_closed(gate, monkeypatch) -> None:
+    class Listing:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    monkeypatch.setattr(gate.subprocess, "run", lambda *args, **kwargs: Listing())
+    with pytest.raises(SystemExit, match="found no Rust files"):
+        gate.check_test_environment_hygiene()

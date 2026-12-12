@@ -33,6 +33,11 @@ enum ReplaySource {
     Memory(crate::request_replay::ReplayCache),
 }
 
+/// The context the test state constructors share, see [`ServerContext::shared_for_tests`].
+#[cfg(any(test, feature = "test-support"))]
+static SHARED_FOR_TESTS: std::sync::OnceLock<std::sync::Arc<ServerContext>> =
+    std::sync::OnceLock::new();
+
 /// The explicit process state of one server.
 pub struct ServerContext {
     request_policy: Result<RequestContextPolicy, String>,
@@ -126,13 +131,25 @@ impl ServerContext {
     /// own context, they share this one.
     #[cfg(any(test, feature = "test-support"))]
     pub fn shared_for_tests() -> std::sync::Arc<Self> {
-        static SHARED: std::sync::OnceLock<std::sync::Arc<ServerContext>> =
-            std::sync::OnceLock::new();
-        SHARED
+        SHARED_FOR_TESTS
             .get_or_init(|| {
                 std::sync::Arc::new(Self::build(None, &|name| std::env::var(name).ok()))
             })
             .clone()
+    }
+
+    /// Bind the context [`Self::shared_for_tests`] hands out from `lookup`, before its first use
+    /// resolves it from the process environment. One-shot: returns whether this call bound it. A
+    /// test harness passes the policy and ledger directory it wants instead of setting
+    /// environment variables.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn bind_shared_for_tests_from(env: &dyn Fn(&str) -> Option<String>) -> bool {
+        let mut bound = false;
+        SHARED_FOR_TESTS.get_or_init(|| {
+            bound = true;
+            std::sync::Arc::new(Self::build(None, env))
+        });
+        bound
     }
 
     /// The deployment policy that turns signed claims into a trusted context.

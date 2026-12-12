@@ -16,7 +16,3 @@ mod graph_tests;
 mod index_tests;
 mod sealed_record_tests;
 mod test_threads;
-
-/// Serializes the env-mutating property-index tests (env is process-global and Rust
-/// runs tests on parallel threads), shared by the graph and index-manager tests.
-pub(crate) static PROP_ENV_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());

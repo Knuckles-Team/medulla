@@ -107,7 +107,7 @@ impl PlanCache {
     /// the same discipline `ResultCache::with_cap` documents: tests use this
     /// directly so cache construction never depends on the process-global
     /// `MEDULLA_CYPHER_PLAN_CACHE` (which would otherwise let one test's
-    /// `set_var`/`remove_var` leak into a concurrently-constructed cache).
+    /// an environment change leak into a concurrently-constructed cache).
     pub(crate) fn with_cap(cap: usize) -> Self {
         PlanCache {
             inner: Mutex::new(Inner {

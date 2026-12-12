@@ -1,4 +1,4 @@
-use medulla_graph_core::graph::GraphCore;
+use medulla_graph_core::graph::{GraphCore, IndexPolicy};
 use medulla_graph_core::index::*;
 use serde_json::json;
 
@@ -232,13 +232,10 @@ fn lookup_matches_direct_graphcore_methods() {
 /// returns `None` (caller full-scans), exactly as the direct path does.
 #[test]
 fn lookup_propagates_bounded_cap_refusal() {
-    // Serialize against the `graph` property-index tests: this test pins the global
-    // cap to 1, which would otherwise race a sibling default-cap test (shared
-    // `crate::PROP_ENV_LOCK`, env is process-global under parallel test execution).
-    let _env = crate::PROP_ENV_LOCK.lock();
-    std::env::set_var("MEDULLA_MAX_INDEXED_PROPERTIES", "1");
-    std::env::remove_var("MEDULLA_INDEXED_PROPERTIES");
-    let g = graph();
+    let g = graph().with_index_policy(IndexPolicy {
+        max_properties: 1,
+        ..Default::default()
+    });
     let mgr = g.indexes();
     assert!(mgr
         .lookup(
@@ -260,7 +257,6 @@ fn lookup_propagates_bounded_cap_refusal() {
         .is_none(),
         "cap=1 must refuse a second key through the manager (full-scan fallback)"
     );
-    std::env::remove_var("MEDULLA_MAX_INDEXED_PROPERTIES");
 }
 
 /// Discovery: "what indexes cover column X?". The label virtual column is

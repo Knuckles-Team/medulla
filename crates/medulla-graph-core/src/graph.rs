@@ -42,6 +42,8 @@ mod core_readthrough;
 mod core_scene;
 mod core_schema_analysis;
 mod core_state;
+mod index_policy;
+pub use index_policy::IndexPolicy;
 mod core_stream_enqueue;
 #[cfg(any(test, feature = "test-support"))]
 mod core_test_access;
@@ -131,9 +133,6 @@ struct PropertyIndex {
     /// property (see [`GraphCore::property_value_key`]).
     keys: HashMap<String, HashMap<String, Vec<String>>>,
 }
-
-/// Default cap on the number of distinct property keys ever indexed.
-const DEFAULT_MAX_INDEXED_PROPERTIES: usize = 32;
 
 /// Version stamps for the four lazy node-derived indexes (CONCEPT:MEDULLA-KG.storage.incremental-index-stamp,
 /// W1.6/P7). See [`GraphCore::index_stamps`]. Each atomic holds the graph `version()` through
@@ -229,9 +228,6 @@ impl PathIndex {
         PathIndex { by_value, present }
     }
 }
-
-/// Default cap on the number of distinct JSONPaths ever indexed (CONCEPT:MEDULLA-KG.compute.json-deep-indexing).
-const DEFAULT_MAX_INDEXED_JSON_PATHS: usize = 64;
 
 /// Capability node types whose names/synonyms form the lexical gate vocabulary.
 const CAPABILITY_NODE_TYPES: &[&str] = &[
@@ -669,6 +665,8 @@ pub struct GraphCore {
     /// truncation across reads (watermark increased) instead of inferring
     /// completeness from a merely-nonzero read.
     ledger_dropped_total: std::sync::atomic::AtomicU64,
+    /// Bounded-index caps and eager seeds, read once at construction (MEDULLA-CONTRACT-R076.1).
+    index_policy: IndexPolicy,
 }
 
 impl Default for GraphCore {

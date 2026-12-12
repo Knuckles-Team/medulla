@@ -2,6 +2,8 @@
 //! so rustc and the linker run once instead of once per file (MEDULLA-CONTRACT-R074).
 
 // Helpers shared by several modules below: each file is declared once, here.
+// Its only users are the two archive-restore modules, so it shares their feature gate.
+#[cfg(all(feature = "redb", feature = "object-store", feature = "test-support"))]
 #[path = "common/replay_fixture.rs"]
 mod replay_fixture;
 

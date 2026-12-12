@@ -104,15 +104,29 @@ async fn s3_unsigned_put(addr: &str) -> String {
         "PUT /bucket/key HTTP/1.1\r\nHost: {host}\r\nContent-Length: 1\r\nConnection: close\r\n\r\nx"
     );
     stream.write_all(request.as_bytes()).await.expect("put");
-    String::from_utf8_lossy(&read_some(&mut stream).await).into_owned()
+    // The listener writes the head and the body as two writes and then closes the
+    // connection: read to EOF so the reply is captured whole. A single read can
+    // return the head while the body is still in flight, dropping the AccessDenied
+    // XML the assertion below looks for.
+    let mut buf = Vec::new();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        stream.read_to_end(&mut buf),
+    )
+    .await
+    .expect("listener answers")
+    .expect("read");
+    String::from_utf8_lossy(&buf).into_owned()
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R860.5
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn unauthenticated_sessions_refuse() {
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    std::env::set_var(medulla_wire_msg::s3::S3_ACCESS_KEY_ENV, "wire-access");
-    std::env::set_var(medulla_wire_msg::s3::S3_SECRET_KEY_ENV, "wire-secret");
+    let s3_auth = medulla_wire_msg::s3::S3Auth {
+        access_key: "wire-access".to_string(),
+        secret_key: "wire-secret".to_string(),
+    };
     let state = test_support::seeded_wire_state(
         AUTH_SECRET,
         USER,
@@ -153,8 +167,10 @@ async fn unauthenticated_sessions_refuse() {
     assert!(resp_unauthenticated_set(&resp).await.starts_with("-NOAUTH"));
 
     let s3_state = state.clone();
-    let s3 =
-        spawn(move |addr| async move { medulla_wire_msg::s3::serve(&addr, s3_state).await }).await;
+    let s3 = spawn(move |addr| async move {
+        medulla_wire_msg::s3::serve_with_credentials(&addr, s3_state, s3_auth).await
+    })
+    .await;
     let s3_reply = s3_unsigned_put(&s3).await;
     assert!(
         s3_reply.contains("403") && s3_reply.contains("AccessDenied"),
@@ -173,9 +189,7 @@ async fn unauthenticated_sessions_refuse() {
     )
     .await
     .is_err());
-    std::env::remove_var(medulla_wire_msg::s3::S3_ACCESS_KEY_ENV);
-    std::env::remove_var(medulla_wire_msg::s3::S3_SECRET_KEY_ENV);
-    assert!(medulla_wire_msg::s3::validate_startup_policy(remote, "").is_err());
+    assert!(medulla_wire_msg::s3::credentials_from(&|_| None).is_err());
 
     assert_eq!(
         commons_node_count(&state),
@@ -223,6 +237,7 @@ mod one_store {
     struct RunningServer {
         child: std::process::Child,
         socket: std::path::PathBuf,
+        log: std::path::PathBuf,
     }
 
     impl RunningServer {
@@ -261,21 +276,20 @@ mod one_store {
                 .env(medulla_wire_msg::s3::S3_SECRET_KEY_ENV, S3_SECRET)
                 .stdout(log.try_clone().expect("log handle"))
                 .stderr(log);
-            for name in [
-                "MEDULLA_REQUIRE_OIDC",
-                "MEDULLA_AUDIENCE",
-                "MEDULLA_TENANT",
-                "MEDULLA_POLICY_VERSION",
-                "MEDULLA_SECURITY_STATE_DIR",
-            ] {
-                command.env(
-                    name,
-                    std::env::var(name).expect("authority env is configured"),
-                );
+            // The child server resolves its authority policy from the environment; it
+            // gets the values from the same injected constants the in-process latches
+            // bind from. The test process's own environment is never read or written
+            // (MEDULLA-CONTRACT-R076).
+            for (name, value) in common::authority_config() {
+                command.env(name, value);
             }
             std::fs::create_dir_all(dir.join("persist")).expect("persist dir");
             let child = command.spawn().expect("spawn medulla-server");
-            let mut server = Self { child, socket };
+            let mut server = Self {
+                child,
+                socket,
+                log: dir.join("server.log"),
+            };
             server.wait_ready(addresses).await;
             server
         }
@@ -283,7 +297,8 @@ mod one_store {
         async fn wait_ready(&mut self, addresses: &Addresses) {
             for _ in 0..1500 {
                 if let Some(status) = self.child.try_wait().expect("poll server") {
-                    panic!("medulla-server exited before it listened: {status}");
+                    let log = std::fs::read_to_string(&self.log).unwrap_or_default();
+                    panic!("medulla-server exited before it listened: {status}\n{log}");
                 }
                 let native = tokio::net::UnixStream::connect(&self.socket).await.is_ok();
                 let mut wire = true;

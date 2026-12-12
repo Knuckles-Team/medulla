@@ -19,16 +19,34 @@ pub fn resolve_mode(
     missing_secret_error: &'static str,
     invalid_mode_error: &'static str,
 ) -> std::io::Result<()> {
+    resolve_mode_value(
+        auth_secret,
+        std::env::var_os(env_var).as_deref(),
+        expected,
+        missing_secret_error,
+        invalid_mode_error,
+    )
+}
+
+/// [`resolve_mode`] over an already-read value of the mode variable (`None` = unset), so a
+/// test supplies the configuration instead of mutating the process environment.
+pub fn resolve_mode_value(
+    auth_secret: &str,
+    configured: Option<&std::ffi::OsStr>,
+    expected: &str,
+    missing_secret_error: &'static str,
+    invalid_mode_error: &'static str,
+) -> std::io::Result<()> {
     if auth_secret.is_empty() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
             missing_secret_error,
         ));
     }
-    match std::env::var(env_var) {
-        Err(std::env::VarError::NotPresent) => Ok(()),
-        Ok(value) if value.trim().eq_ignore_ascii_case(expected) => Ok(()),
-        Ok(_) | Err(std::env::VarError::NotUnicode(_)) => Err(std::io::Error::new(
+    match configured.map(std::ffi::OsStr::to_str) {
+        None => Ok(()),
+        Some(Some(value)) if value.trim().eq_ignore_ascii_case(expected) => Ok(()),
+        Some(_) => Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
             invalid_mode_error,
         )),
