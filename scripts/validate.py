@@ -1,0 +1,1117 @@
+#!/usr/bin/env python3
+"""MEDULLA-CONTRACT-R083: the one entry point of the validation cycle.
+
+    scripts/validate.py full      run everything, record it, archive nextest
+    scripts/validate.py affected  run only what the change can reach
+    scripts/validate.py targeted  rerun only the last recorded failures
+
+Why one entry point: the ~3 h validation cycle is spent rediscovering what is
+already known. Every mode reads and writes one results store,
+``.validate/last-results.json`` (gitignored), keyed by the tree SHA of the run
+(``git rev-parse HEAD``, suffixed ``-dirty`` while the worktree is dirty), so:
+
+* ``targeted`` reruns only the failures of the last recorded run -- nextest
+  tests by test id, pytest tests by node id -- and exits green only when all
+  of them pass. It then prints the command of the one full run.
+* ``affected`` maps the diff against the base ref of ``scripts/gate_base_ref.sh``
+  to a nextest/clippy ``-p`` package set (changed crates closed under reverse
+  dependencies from ``cargo metadata``) and a pytest node set (the recorded
+  test-to-engine-method/crate map plus every changed test file). A change it
+  cannot map -- ``Cargo.lock``, a build script, the toolchain, a workflow,
+  ``tests/conftest.py``, a map stale against the tree, or anything else it
+  does not know -- selects full. It never under-selects.
+* ``full`` runs both suites, records their junit results, the pytest durations
+  and fixture costs, the test-to-method map, and archives the nextest test
+  build once per tree SHA (``cargo nextest archive``) so every later rerun and
+  shard reuses it instead of rebuilding.
+
+The store is a cache, never a gate: no mode consults it to skip work it must
+do. The selection functions are pure (fixture metadata in, sets out) so the
+planning is tested without cargo; only the runners shell out.
+
+Environment the runners honour (set by the caller, never here):
+
+* ``MEDULLA_TEST_BINARY`` -- the prebuilt server binary the pytest session
+  fixture uses (the fixture Cargo-builds one when it is unset).
+* ``CARGO_BUILD_JOBS`` -- the job count of every cargo step (the memory rule
+  of ``scripts/cargo_jobs.sh`` sizes it on the host).
+
+Bound tests: ``tests/test_validate_entry.py``,
+``tests/test_validate_targeted.py``, ``tests/test_validate_affected.py``,
+``tests/test_pytest_cycle.py``, ``tests/test_nextest_archive.py``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+STORE_DIR = ".validate"
+STORE_NAME = "last-results.json"
+FULL_COMMAND = "scripts/validate.py full"
+TARGETED_COMMAND = "scripts/validate.py targeted"
+STORE_SCHEMA = 1
+
+#: Exact paths that can never be mapped to a selection: they select full.
+UNMAPPABLE_EXACT = frozenset({"Cargo.lock", "rust-toolchain.toml"})
+
+
+# --------------------------------------------------------------------------
+# tree identity and the results store
+# --------------------------------------------------------------------------
+
+
+def git_tree_sha(root: Path) -> str:
+    """The tree SHA the store keys a run by: HEAD, suffixed while dirty."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=root, capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    sha = git("rev-parse", "HEAD")
+    dirty = bool(git("status", "--porcelain"))
+    return f"{sha}-dirty" if dirty else sha
+
+
+def store_path(root: Path) -> Path:
+    return root / STORE_DIR / STORE_NAME
+
+
+def load_store(root: Path) -> dict:
+    """The whole store; an absent or unreadable file is an empty store."""
+
+    path = store_path(root)
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text())
+    except (json.JSONDecodeError, OSError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def save_store(root: Path, store: dict) -> None:
+    """Write the store atomically: a temporary file, then a rename.
+
+    A concurrent reader sees the whole old or the whole new store, never a
+    half-written entry (R083.1 failure mode).
+    """
+
+    path = store_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as handle:
+            json.dump(store, handle, indent=1, sort_keys=True)
+            handle.write("\n")
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def latest_entry(store: dict) -> tuple[str, dict] | None:
+    """The most recently updated store entry, as (key, entry) or None."""
+
+    if not store:
+        return None
+    key = max(store, key=lambda k: str(store[k].get("updated", "")))
+    return key, store[key]
+
+
+# --------------------------------------------------------------------------
+# targeted: rerun only the recorded failures (R083.2)
+# --------------------------------------------------------------------------
+
+
+def plan_targeted(entry: dict) -> dict:
+    """The rerun plan of one recorded run: failed nextest names and node ids."""
+
+    nextest_names = [
+        record.get("name") or record["id"]
+        for record in entry.get("nextest", {}).get("tests", [])
+        if record.get("status") == "failed"
+    ]
+    pytest_nodeids = [
+        record["nodeid"]
+        for record in entry.get("pytest", {}).get("tests", [])
+        if record.get("status") in ("failed", "error")
+    ]
+    return {"nextest_names": nextest_names, "pytest_nodeids": pytest_nodeids}
+
+
+#: The regex metacharacters a nextest name filter must escape (R083.2).
+_FILTER_ESCAPES = re.compile(r"[\\^$.|?*+(){}\[\]]")
+
+
+def nextest_filter_expr(names: list[str]) -> str:
+    """One filterset expression matching exactly the given nextest test names.
+
+    Every name is regex-escaped and anchored, so a name that is also a regex
+    metacharacter sequence matches itself and nothing else. The caller never
+    passes an empty list: an empty expression would match every test.
+    """
+
+    alts = "|".join(
+        "^" + _FILTER_ESCAPES.sub(lambda m: "\\" + m.group(0), name) + "$"
+        for name in names
+    )
+    return f"test(/({alts})/)"
+
+
+# --------------------------------------------------------------------------
+# affected: selection from the diff (R083.3)
+# --------------------------------------------------------------------------
+
+
+def classify_change(path: str) -> str:
+    """One category per changed path; anything unknown is ``unmappable``.
+
+    Categories: ``rust`` (a path inside a package's source universe), ``test``
+    (a pytest test file), ``unmappable`` (everything the selector cannot map
+    to a crate or a test file: lock files, build scripts, the toolchain, the
+    workflows, the conftest, client and script sources, docs, specs ...).
+    An unmappable change selects full, never a subset.
+    """
+
+    if path in UNMAPPABLE_EXACT:
+        return "unmappable"
+    if path.startswith(".github/") or path.startswith(".gitignore"):
+        return "unmappable"
+    if path.endswith("build.rs") or path.startswith("build/"):
+        return "unmappable"
+    if path.startswith("tests/"):
+        if path == "tests/conftest.py":
+            return "unmappable"
+        name = Path(path).name
+        if name.startswith("test_") and name.endswith(".py"):
+            return "test"
+        return "unmappable"
+    if path.startswith("crates/") or path.startswith("src/") or path == "Cargo.toml":
+        return "rust"
+    return "unmappable"
+
+
+def _package_dirs(metadata: dict) -> list[tuple[str, Path]]:
+    """(package name, package directory) for every workspace package."""
+
+    return [
+        (package["name"], Path(package["manifest_path"]).parent)
+        for package in metadata.get("packages", [])
+    ]
+
+
+def _workspace_root(metadata: dict) -> Path:
+    return Path(metadata.get("workspace_root", "."))
+
+
+def crates_for_paths(paths: list[str], metadata: dict) -> set[str]:
+    """The workspace packages whose source universe owns the given paths.
+
+    Pure over fixture metadata: every package directory is made relative to
+    the metadata's ``workspace_root``, and a path belongs to the package
+    whose relative directory is a prefix of it. The root package (its
+    directory is the workspace root) owns exactly what no other package
+    owns -- the root manifest and the root ``src/``.
+    """
+
+    root_dir = _workspace_root(metadata)
+    packages = _package_dirs(metadata)
+    root_package = None
+    rel_dirs: list[tuple[str, str]] = []
+    for name, directory in packages:
+        try:
+            rel = directory.relative_to(root_dir).as_posix()
+        except ValueError:
+            rel = directory.as_posix()
+        if rel == ".":
+            root_package = name
+            continue
+        rel_dirs.append((name, rel))
+    owners: set[str] = set()
+    for path in paths:
+        norm = path.lstrip("./")
+        matched = False
+        for name, rel in rel_dirs:
+            if norm == rel or norm.startswith(rel + "/"):
+                owners.add(name)
+                matched = True
+                break
+        if not matched and root_package is not None:
+            owners.add(root_package)
+    return owners
+
+
+def _reverse_edges(metadata: dict) -> dict[str, set[str]]:
+    """package -> the packages that depend on it (every dep kind)."""
+
+    by_id = {
+        package["package_id"]: package["name"]
+        for package in metadata.get("packages", [])
+    }
+    edges: dict[str, set[str]] = {}
+    for package in metadata.get("packages", []):
+        for dep in package.get("deps", []):
+            target = by_id.get(dep.get("pkg"))
+            if target is None:
+                continue
+            # dev and build deps still run or compile the package's tests;
+            # every edge counts, so the closure never under-selects.
+            edges.setdefault(target, set()).add(package["name"])
+    return edges
+
+
+def reverse_dependencies(seeds: set[str], metadata: dict) -> set[str]:
+    """The seeds closed under reverse dependencies (transitive)."""
+
+    edges = _reverse_edges(metadata)
+    seen = set(seeds)
+    frontier = list(seeds)
+    while frontier:
+        current = frontier.pop()
+        for dependent in edges.get(current, ()):
+            if dependent not in seen:
+                seen.add(dependent)
+                frontier.append(dependent)
+    return seen
+
+
+def plan_affected(
+    changed_paths: list[str],
+    metadata: dict,
+    map_entry: dict | None,
+    tree_sha: str,
+) -> dict:
+    """The affected plan of a change set: full, or the selected sets.
+
+    ``map_entry`` is the recorded test-to-method map (``None`` when the tree
+    has none). A test-only change selects its changed test files and needs no
+    map. A Rust change needs the map: it is trusted only when its recorded
+    SHA equals the tree SHA, else the plan is full. Within a fresh map, a
+    test is selected when one of its methods is served by a package of the
+    change closure, or when the method is unattributed (served by nothing
+    known): the selection is a superset of what the change can reach, never
+    a subset.
+    """
+
+    unmappable = [p for p in changed_paths if classify_change(p) == "unmappable"]
+    if unmappable:
+        return {"mode": "full", "reasons": unmappable}
+
+    rust_paths = [p for p in changed_paths if classify_change(p) == "rust"]
+    test_paths = [p for p in changed_paths if classify_change(p) == "test"]
+
+    packages: list[str] = []
+    if rust_paths:
+        seeds = crates_for_paths(rust_paths, metadata)
+        if not seeds:
+            return {
+                "mode": "full",
+                "reasons": ["rust change owned by no workspace package"],
+            }
+        packages = sorted(reverse_dependencies(seeds, metadata))
+        if map_entry is None or map_entry.get("tree_sha") != tree_sha:
+            return {
+                "mode": "full",
+                "reasons": ["method map stale or absent for this tree"],
+            }
+
+    selected = sorted(set(test_paths))
+    if rust_paths and map_entry is not None:
+        methods = map_entry.get("tests", {})
+        crates = map_entry.get("method_crates", {})
+        package_set = set(packages)
+        for nodeid, used in sorted(methods.items()):
+            for method in used:
+                serving = crates.get(method)
+                if serving is None:
+                    selected.append(nodeid)  # unattributed: reach it always
+                    break
+                serving_set = set(serving) if isinstance(serving, list) else {serving}
+                if serving_set & package_set:
+                    selected.append(nodeid)
+                    break
+    return {
+        "mode": "affected",
+        "packages": packages,
+        "pytest_args": sorted(set(selected)),
+    }
+
+
+# --------------------------------------------------------------------------
+# pytest speed: sharding and worker sizing (R083.4)
+# --------------------------------------------------------------------------
+
+
+def shard_refuses(index: int, total: int) -> bool:
+    """True when ``--shard index/total`` is out of range."""
+
+    return total < 1 or index < 1 or index > total
+
+
+def shard_plan(
+    durations: dict[str, float],
+    index: int,
+    total: int,
+    fallback_nodes: list[str] | None = None,
+) -> list[str]:
+    """The node ids of shard ``index`` of ``total``, deterministic.
+
+    Longest-processing-time over the recorded per-test durations (ties broken
+    by node id, so the plan is stable across runs and hosts), each test going
+    to the shard with the smallest recorded load. With no durations recorded
+    the plan degrades to a stable contiguous split of ``fallback_nodes``
+    (the collected node ids) sorted by node id.
+    """
+
+    if shard_refuses(index, total):
+        raise ValueError(f"SHARD_OUT_OF_RANGE: {index}/{total}")
+    if not durations:
+        nodes = sorted(fallback_nodes or [])
+        return _contiguous_slice(nodes, index, total)
+    items = sorted(durations.items(), key=lambda kv: (-kv[1], kv[0]))
+    loads = [0.0] * total
+    shards: list[list[str]] = [[] for _ in range(total)]
+    for nodeid, seconds in items:
+        least = min(range(total), key=lambda i: (loads[i], shards[i]))
+        shards[least].append(nodeid)
+        loads[least] += seconds
+    return sorted(shards[index - 1])
+
+
+def _contiguous_slice(nodes: list[str], index: int, total: int) -> list[str]:
+    size = (len(nodes) + total - 1) // total
+    return nodes[(index - 1) * size : index * size]
+
+
+def xdist_workers(
+    ram_gib: float,
+    cpus: int,
+    per_worker_gib: float = 3.0,
+    reserve_gib: float = 3.0,
+) -> int:
+    """The xdist worker count that fits the machine memory.
+
+    The same shape as ``scripts/cargo_jobs.sh``: workers = max(1, min(cpus,
+    floor((ram - reserve) / per_worker))). Each pytest worker owns a session
+    engine and a test process, so the per-worker estimate is deliberately
+    generous; the memory rule of R074.6 sizes cargo jobs the same way.
+    """
+
+    if ram_gib <= 0 or cpus <= 0 or per_worker_gib <= 0:
+        raise ValueError("xdist_workers: positive memory, cpus and per-worker cost")
+    return max(1, min(cpus, int((ram_gib - reserve_gib) / per_worker_gib)))
+
+
+def machine_memory_gib() -> float:
+    """The smaller of the machine memory and a numeric cgroup memory.max."""
+
+    ram_gib = 0.0
+    meminfo = Path("/proc/meminfo")
+    if meminfo.is_file():
+        for line in meminfo.read_text().splitlines():
+            if line.startswith("MemTotal:"):
+                ram_gib = int(line.split()[1]) / 1048576
+                break
+    limit_file = Path("/sys/fs/cgroup/memory.max")
+    if limit_file.is_file():
+        text = limit_file.read_text().strip()
+        if text.isdigit():
+            limit_gib = int(text) / 1073741824
+            ram_gib = min(ram_gib, limit_gib) if ram_gib else limit_gib
+    return ram_gib
+
+
+def machine_cpus() -> int:
+    try:
+        return len(os.sched_getaffinity(0))
+    except AttributeError:
+        return os.cpu_count() or 1
+
+
+# --------------------------------------------------------------------------
+# nextest archive reuse (R083.5)
+# --------------------------------------------------------------------------
+
+
+def archive_path_for_sha(sha: str) -> str:
+    """The gitignored archive path one tree SHA's nextest build lives at."""
+
+    return f"{STORE_DIR}/nextest-{_safe(sha)}.tar.zst"
+
+
+def archive_is_reusable(root: Path, sha: str) -> bool:
+    """True when the archive of ``sha`` exists and is a non-empty file."""
+
+    path = root / archive_path_for_sha(sha)
+    return path.is_file() and path.stat().st_size > 0
+
+
+# --------------------------------------------------------------------------
+# junit parsing (shared by nextest and pytest)
+# --------------------------------------------------------------------------
+
+
+def parse_junit(text: str) -> list[dict]:
+    """One record per ``<testcase>``: name/class/file/status/duration.
+
+    Works on the junit XML both runners emit (nextest writes it from
+    ``.config/nextest.toml``, pytest from ``--junitxml``). A testcase with a
+    ``failure`` child is failed, an ``error`` child is error, a ``skipped``
+    child is skipped, anything else passed; the ``time`` attribute is the
+    duration in seconds.
+    """
+
+    root = ET.fromstring(text)
+    records = []
+    for testcase in root.iter("testcase"):
+        name = testcase.get("name", "")
+        classname = testcase.get("classname", "")
+        file_attr = testcase.get("file", "")
+        status = "passed"
+        for child in testcase:
+            if child.tag == "error":
+                status = "error"
+                break
+            if child.tag == "failure":
+                status = "failed"
+                break
+            if child.tag == "skipped":
+                status = "skipped"
+                break
+        duration = None
+        raw = testcase.get("time")
+        if raw is not None:
+            try:
+                duration = float(raw)
+            except ValueError:
+                duration = None
+        nodeid = ""
+        if file_attr:
+            nodeid = f"{file_attr}::{name}" if name else file_attr
+        elif classname:
+            nodeid = f"{classname}::{name}" if name else classname
+        record = {
+            "name": name,
+            "classname": classname,
+            "file": file_attr,
+            "nodeid": nodeid,
+            "status": status,
+            "duration_s": duration,
+        }
+        if classname:
+            record["id"] = f"{classname}::{name}" if name else classname
+        records.append(record)
+    return records
+
+
+# --------------------------------------------------------------------------
+# the method map: capture join and the method-to-crate table (R083.3)
+# --------------------------------------------------------------------------
+
+
+def join_method_log(lines: list[str]) -> dict[str, list[str]]:
+    """nodeid -> the sorted engine methods it drove, from one method log.
+
+    Each log line is one served method as the client send seam recorded it
+    (``{"nodeid": ..., "method": ...}`` per line, one file per xdist worker).
+    """
+
+    joined: dict[str, set[str]] = {}
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        nodeid = entry.get("nodeid")
+        method = entry.get("method")
+        if not nodeid or not method:
+            continue
+        joined.setdefault(nodeid, set()).add(method)
+    return {nodeid: sorted(methods) for nodeid, methods in joined.items()}
+
+
+_METHOD_TOKEN = re.compile(r"\bMethod::(\w+)")
+_HANDLER_PATH = re.compile(r"\b(medulla_[a-z0-9_]+|super)::[a-z0-9_]+")
+
+
+def method_crate_table(
+    root: Path, metadata: dict | None = None
+) -> dict[str, list[str]]:
+    """method -> the crate that serves it, when two scans agree.
+
+    The dispatch router's match arms (the arm body between ``=>`` and the
+    next arm names the handler module) give one candidate per method, and a
+    reference scan of every package's sources (a package that mentions
+    ``Method::X`` can serve X) confirms it. A method the router does not
+    resolve, or resolves to a crate the reference scan does not list, is
+    unattributed (absent from the table), and the affected selector treats an
+    unattributed method as served by every crate. That is the
+    never-under-select direction: a wrong or missing attribution over-selects,
+    it never drops a test a change can reach.
+    """
+
+    if metadata is None:
+        metadata = cargo_metadata(root)
+    router_dir = (
+        root / "crates" / "medulla-server-router" / "src" / "dispatch" / "router"
+    )
+    arms: dict[str, str | None] = {}
+    if router_dir.is_dir():
+        for source in sorted(router_dir.glob("*.rs")):
+            _scan_router_arms(source, arms)
+
+    references: dict[str, set[str]] = {}
+    for _, directory in _package_dirs(metadata):
+        src = directory / "src"
+        if not src.is_dir():
+            continue
+        for source in sorted(src.rglob("*.rs")):
+            try:
+                text = source.read_text(errors="replace")
+            except OSError:
+                continue
+            for match in _METHOD_TOKEN.finditer(text):
+                references.setdefault(match.group(1), set()).add(directory.name)
+
+    table: dict[str, list[str]] = {}
+    for method, arm in arms.items():
+        if arm is not None and arm in references.get(method, set()):
+            table[method] = [arm]
+    return table
+
+
+def _scan_router_arms(source: Path, out: dict[str, str | None]) -> None:
+    """Record one candidate handler crate per ``Method::`` arm of one file."""
+
+    lines = source.read_text(errors="replace").splitlines()
+    for i, line in enumerate(lines):
+        for match in _METHOD_TOKEN.finditer(line):
+            name = match.group(1)
+            if name in out:
+                continue
+            out[name] = _arm_handler(lines, i)
+
+
+def _arm_handler(lines: list[str], start: int, window: int = 80) -> str | None:
+    """The first handler crate path in the arm body that begins at ``start``."""
+
+    body = start
+    arrow = lines[start].find("=>")
+    if arrow == -1:
+        for j in range(start + 1, min(start + window, len(lines))):
+            arrow = lines[j].find("=>")
+            if arrow != -1:
+                body = j
+                break
+    limit = min(body + window, len(lines))
+    for j in range(body, limit):
+        match = _HANDLER_PATH.search(lines[j])
+        if match:
+            crate = match.group(1)
+            if crate == "super":
+                return "medulla-server-router"
+            return crate.replace("_", "-")
+        if j > body and _METHOD_TOKEN.search(lines[j]):
+            return None  # the next arm began: this body names no handler crate
+    return None
+
+
+# --------------------------------------------------------------------------
+# cargo metadata (read-only; never a build)
+# --------------------------------------------------------------------------
+
+
+def cargo_metadata(root: Path) -> dict:
+    """The workspace metadata as one dict (``cargo metadata --no-deps``)."""
+
+    result = subprocess.run(
+        ["cargo", "metadata", "--no-deps", "--format-version", "1"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+# --------------------------------------------------------------------------
+# the runners (the only functions that shell out to cargo / pytest)
+# --------------------------------------------------------------------------
+
+
+def _run(command: list[str], root: Path, env: dict | None = None) -> int:
+    print("+ " + " ".join(command), flush=True)
+    environ = dict(os.environ)
+    if env:
+        environ.update(env)
+    return subprocess.run(command, cwd=root, env=environ).returncode
+
+
+def _size_workers(root: Path, override: int | None) -> int:
+    if override:
+        return override
+    ram = machine_memory_gib()
+    if ram <= 0:
+        return 1
+    return xdist_workers(ram, machine_cpus())
+
+
+def _pytest_command(
+    args: list[str],
+    workers: int | None,
+    junit_path: Path | None,
+    extra: list[str],
+) -> list[str]:
+    command = [sys.executable, "-m", "pytest", *args]
+    if workers and workers > 1:
+        command += ["-n", str(workers)]
+    command += ["--durations=100"]
+    if junit_path is not None:
+        command += ["--junitxml", str(junit_path)]
+    command += extra
+    return command
+
+
+def _utcnow() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _safe(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]", "_", text)
+
+
+def _recorded_durations(entry: dict) -> dict[str, float]:
+    durations: dict[str, float] = {}
+    for record in entry.get("pytest", {}).get("tests", []):
+        nodeid = record.get("nodeid")
+        seconds = record.get("duration_s")
+        if nodeid and seconds is not None:
+            durations[nodeid] = seconds
+    return durations
+
+
+def run_full(
+    root: Path,
+    packages: list[str],
+    shard: str | None,
+    workers: int | None,
+    pytest_extra: list[str],
+    skip_nextest: bool,
+    skip_pytest: bool,
+) -> int:
+    """Run both suites, record everything, archive the nextest build."""
+
+    tree_sha = git_tree_sha(root)
+    store = load_store(root)
+    previous = latest_entry(store)
+    entry = store.setdefault(
+        tree_sha,
+        {"schema": STORE_SCHEMA, "tree_sha": tree_sha, "updated": _utcnow()},
+    )
+    entry["dirty"] = tree_sha.endswith("-dirty")
+    validate_dir = root / STORE_DIR
+    validate_dir.mkdir(parents=True, exist_ok=True)
+    capture_dir = validate_dir / f"capture-{_safe(tree_sha)}"
+    capture_dir.mkdir(parents=True, exist_ok=True)
+    exit_code = 0
+
+    if not skip_nextest:
+        exit_code |= _run_nextest_full(root, tree_sha, entry, packages, capture_dir)
+    if not skip_pytest:
+        exit_code |= _run_pytest_full(
+            root,
+            tree_sha,
+            entry,
+            shard,
+            workers,
+            capture_dir,
+            pytest_extra,
+            previous,
+        )
+
+    entry["updated"] = _utcnow()
+    store[tree_sha] = entry
+    save_store(root, store)
+    if exit_code == 0:
+        print(f"full run recorded for {tree_sha}")
+    else:
+        print(
+            f"full run recorded for {tree_sha} with failures; "
+            f"rerun only them: {TARGETED_COMMAND}"
+        )
+    return exit_code
+
+
+def _run_nextest_full(
+    root: Path,
+    tree_sha: str,
+    entry: dict,
+    packages: list[str],
+    capture_dir: Path,
+) -> int:
+    archive = root / archive_path_for_sha(tree_sha)
+    scope: list[str] = []
+    for package in packages:
+        scope += ["-p", package]
+    if not archive_is_reusable(root, tree_sha):
+        # Archive the test build once per tree SHA (R083.5): later reruns and
+        # shards reuse it instead of rebuilding.
+        code = _run(
+            ["cargo", "nextest", "archive", "--archive-file", str(archive), *scope],
+            root,
+        )
+        if code != 0:
+            entry["nextest"] = {"status": "failed", "archive": None}
+            return code
+    code = _run(
+        ["cargo", "nextest", "run", "--archive-file", str(archive), *scope], root
+    )
+    junit = capture_dir / "nextest-junit.xml"
+    produced = root / "junit.xml"
+    if produced.is_file():
+        shutil.move(str(produced), str(junit))
+    records = parse_junit(junit.read_text()) if junit.is_file() else []
+    entry["nextest"] = {
+        "status": "failed" if code != 0 else "passed",
+        "archive": archive_path_for_sha(tree_sha) if archive.is_file() else None,
+        "packages": packages,
+        "tests": records,
+        "junit": str(junit),
+    }
+    return code
+
+
+def _run_pytest_full(
+    root: Path,
+    tree_sha: str,
+    entry: dict,
+    shard: str | None,
+    workers: int | None,
+    capture_dir: Path,
+    pytest_extra: list[str],
+    previous: tuple[str, dict] | None,
+) -> int:
+    env: dict[str, str] = {}
+    methods_dir = capture_dir / "methods"
+    fixtures_dir = capture_dir / "fixtures"
+    methods_dir.mkdir(parents=True, exist_ok=True)
+    fixtures_dir.mkdir(parents=True, exist_ok=True)
+    env["MEDULLA_METHOD_LOG_DIR"] = str(methods_dir)
+    env["MEDULLA_FIXTURE_COST_DIR"] = str(fixtures_dir)
+    if shard is not None:
+        index_text, _, total_text = shard.partition("/")
+        durations = _recorded_durations(previous[1]) if previous else {}
+        durations_file = capture_dir / f"shard-{_safe(shard)}-durations.json"
+        durations_file.write_text(json.dumps(durations, sort_keys=True))
+        env["MEDULLA_TEST_SHARD"] = shard
+        env["MEDULLA_SHARD_DURATIONS"] = str(durations_file)
+    worker_count = _size_workers(root, workers)
+    junit_path = capture_dir / "pytest-junit.xml"
+    command = _pytest_command(["tests/"], worker_count, junit_path, pytest_extra)
+    started = time.monotonic()
+    code = _run(command, root, env=env)
+    wall = time.monotonic() - started
+    records = parse_junit(junit_path.read_text()) if junit_path.is_file() else []
+    entry["pytest"] = {
+        "status": "failed" if code != 0 else "passed",
+        "tests": records,
+        "workers": worker_count,
+        "wall_s": round(wall, 1),
+        "shard": shard,
+        "junit": str(junit_path),
+    }
+    _record_capture(root, tree_sha, entry, capture_dir)
+    return code
+
+
+def _record_capture(root: Path, tree_sha: str, entry: dict, capture_dir: Path) -> None:
+    """Fold the per-worker capture files into the store's method map."""
+
+    lines: list[str] = []
+    for path in sorted((capture_dir / "methods").glob("methods-*.jsonl")):
+        lines.extend(path.read_text().splitlines())
+    tests = join_method_log(lines)
+    method_crates = method_crate_table(root) if tests else {}
+    entry["method_map"] = {
+        "tree_sha": tree_sha,
+        "captured": bool(tests),
+        "tests": tests,
+        "method_crates": method_crates,
+    }
+    costs: dict[str, dict] = {}
+    for path in sorted((capture_dir / "fixtures").glob("fixtures-*.json")):
+        try:
+            per_worker = json.loads(path.read_text())
+        except (json.JSONDecodeError, OSError):
+            continue
+        for fixture, cost in per_worker.items():
+            slot = costs.setdefault(fixture, {"seconds": 0.0, "count": 0})
+            slot["seconds"] += cost.get("seconds", 0.0)
+            slot["count"] += cost.get("count", 0)
+    if costs:
+        entry["pytest"]["fixture_costs"] = costs
+    if entry["pytest"]["tests"]:
+        entry["pytest"]["durations"] = [
+            [record.get("duration_s"), record.get("nodeid")]
+            for record in entry["pytest"]["tests"]
+            if record.get("duration_s") is not None
+        ]
+
+
+def run_targeted(root: Path, workers: int | None, pytest_extra: list[str]) -> int:
+    """Rerun only the recorded failures; green only when all pass."""
+
+    store = load_store(root)
+    last = latest_entry(store)
+    if last is None:
+        print("VALIDATE_NO_RESULTS: no run recorded yet", file=sys.stderr)
+        return 2
+    sha, entry = last
+    plan = plan_targeted(entry)
+    print(f"targeted: rerunning the failures recorded for {sha}")
+    print(f"  nextest: {len(plan['nextest_names'])} test(s)")
+    print(f"  pytest:  {len(plan['pytest_nodeids'])} node id(s)")
+    exit_code = 0
+    if plan["nextest_names"]:
+        exit_code |= _rerun_nextest(root, entry, plan["nextest_names"])
+    if plan["pytest_nodeids"]:
+        exit_code |= _rerun_pytest(root, plan["pytest_nodeids"], workers, pytest_extra)
+    if exit_code == 0:
+        print("targeted: every rerun test passed")
+    else:
+        print(
+            "targeted: failures remain; the recorded results were updated",
+            file=sys.stderr,
+        )
+    print(f"the one full run: {FULL_COMMAND}")
+    return exit_code
+
+
+def _rerun_nextest(root: Path, entry: dict, names: list[str]) -> int:
+    archive = entry.get("nextest", {}).get("archive")
+    scope: list[str] = []
+    for package in entry.get("nextest", {}).get("packages", []):
+        scope += ["-p", package]
+    command = ["cargo", "nextest", "run"]
+    if archive and (root / archive).is_file():
+        command += ["--archive-file", str(root / archive)]
+    command += [*scope, "--no-tests=error", "--filterset", nextest_filter_expr(names)]
+    return _run(command, root)
+
+
+def _rerun_pytest(
+    root: Path, nodeids: list[str], workers: int | None, pytest_extra: list[str]
+) -> int:
+    worker_count = _size_workers(root, workers)
+    command = _pytest_command(nodeids, worker_count, None, pytest_extra)
+    return _run(command, root)
+
+
+def run_affected(
+    root: Path,
+    base_ref: str | None,
+    packages: list[str],
+    workers: int | None,
+    pytest_extra: list[str],
+) -> int:
+    """Run only what the change can reach; full when anything is unmappable."""
+
+    tree_sha = git_tree_sha(root)
+    store = load_store(root)
+    map_entry = None
+    map_updated = ""
+    for entry in store.values():
+        recorded = entry.get("method_map") if isinstance(entry, dict) else None
+        if isinstance(recorded, dict) and recorded.get("captured"):
+            if str(entry.get("updated", "")) > map_updated:
+                map_entry = recorded
+                map_updated = str(entry.get("updated", ""))
+    base = base_ref or _gate_base_ref(root)
+    if base is None:
+        print("affected: no base ref found; selecting full", file=sys.stderr)
+        return run_full(root, packages, None, workers, pytest_extra, False, False)
+    changed = _changed_files(root, base)
+    if not changed:
+        print("affected: no changes against the base; nothing selected")
+        print(f"the one full run: {FULL_COMMAND}")
+        return 0
+    metadata = cargo_metadata(root)
+    plan = plan_affected(changed, metadata, map_entry, tree_sha)
+    if plan["mode"] == "full":
+        print("affected: unmappable change(s); selecting full:")
+        for reason in plan["reasons"]:
+            print(f"  {reason}")
+        return run_full(root, packages, None, workers, pytest_extra, False, False)
+    print(
+        f"affected: {len(plan['packages'])} package(s), "
+        f"{len(plan['pytest_args'])} pytest argument(s)"
+    )
+    exit_code = 0
+    if plan["packages"]:
+        exit_code |= _run_nextest_scope(root, tree_sha, plan["packages"], packages)
+    if plan["pytest_args"]:
+        exit_code |= _run_pytest_scope(root, plan["pytest_args"], workers, pytest_extra)
+    print(f"the one full run: {FULL_COMMAND}")
+    return exit_code
+
+
+def _run_nextest_scope(
+    root: Path, tree_sha: str, selected: list[str], scope_override: list[str]
+) -> int:
+    scope: list[str] = []
+    for package in scope_override or selected:
+        scope += ["-p", package]
+    command = ["cargo", "nextest", "run"]
+    if archive_is_reusable(root, tree_sha):
+        command += ["--archive-file", str(root / archive_path_for_sha(tree_sha))]
+    command += [*scope, "--no-tests=error"]
+    return _run(command, root)
+
+
+def _run_pytest_scope(
+    root: Path, args: list[str], workers: int | None, pytest_extra: list[str]
+) -> int:
+    worker_count = _size_workers(root, workers)
+    command = _pytest_command(args, worker_count, None, pytest_extra)
+    return _run(command, root)
+
+
+def _gate_base_ref(root: Path) -> str | None:
+    script = root / "scripts" / "gate_base_ref.sh"
+    if not script.is_file():
+        return None
+    result = subprocess.run(
+        ["bash", str(script)], cwd=root, capture_output=True, text=True
+    )
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
+
+
+def _changed_files(root: Path, base: str) -> list[str]:
+    tracked = subprocess.run(
+        ["git", "diff", "--name-only", base],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    untracked = subprocess.run(
+        ["git", "ls-files", "--others", "--exclude-standard"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    return sorted(set(tracked) | set(untracked))
+
+
+# --------------------------------------------------------------------------
+# CLI
+# --------------------------------------------------------------------------
+
+
+def _parse_shard(value: str | None) -> str | None:
+    if value is None:
+        return None
+    match = re.fullmatch(r"(\d+)/(\d+)", value)
+    if not match:
+        raise argparse.ArgumentTypeError(f"--shard wants i/n, got {value!r}")
+    index, total = int(match.group(1)), int(match.group(2))
+    if shard_refuses(index, total):
+        raise argparse.ArgumentTypeError(f"SHARD_OUT_OF_RANGE: {value}")
+    return value
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="scripts/validate.py",
+        description="The one entry point of the validation cycle (R083).",
+    )
+    sub = parser.add_subparsers(dest="mode", required=True)
+
+    def common(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("--root", default=".", help="repository root (default: cwd)")
+        sp.add_argument(
+            "--workers", type=int, default=None, help="xdist worker count override"
+        )
+        sp.add_argument(
+            "--packages",
+            nargs="*",
+            default=[],
+            help="restrict the nextest scope to these packages (per-package hosts)",
+        )
+        sp.add_argument(
+            "--pytest-arg",
+            action="append",
+            default=[],
+            dest="pytest_extra",
+            help="an argument appended to every pytest invocation (repeatable)",
+        )
+
+    full = sub.add_parser("full", help="run everything, record it, archive nextest")
+    common(full)
+    full.add_argument(
+        "--shard", type=_parse_shard, default=None, help="i/n pytest shard"
+    )
+    full.add_argument("--nextest-only", action="store_true")
+    full.add_argument("--pytest-only", action="store_true")
+
+    affected = sub.add_parser("affected", help="run only what the change can reach")
+    common(affected)
+    affected.add_argument(
+        "--base-ref", default=None, help="the base ref to diff against"
+    )
+
+    targeted = sub.add_parser("targeted", help="rerun only the last recorded failures")
+    common(targeted)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    root = Path(args.root).resolve()
+    if args.mode == "full":
+        if args.nextest_only and args.pytest_only:
+            print(
+                "full: --nextest-only and --pytest-only exclude each other",
+                file=sys.stderr,
+            )
+            return 2
+        return run_full(
+            root,
+            args.packages,
+            args.shard,
+            args.workers,
+            args.pytest_extra,
+            args.nextest_only,
+            args.pytest_only,
+        )
+    if args.mode == "affected":
+        return run_affected(
+            root, args.base_ref, args.packages, args.workers, args.pytest_extra
+        )
+    if args.mode == "targeted":
+        return run_targeted(root, args.workers, args.pytest_extra)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
