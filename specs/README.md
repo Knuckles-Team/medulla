@@ -153,3 +153,6 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 - [`MEDULLA-ANN-INDEX-QUALITY`](ann-index-quality/spec.md) — vector index hot-path pooled scratch and corruption-triggered derived-index rebuild.
 
 - [`MEDULLA-STATISTICAL-GEOMETRY`](statistical-geometry/spec.md) — statistical geometry: training-free co-occurrence coordinates, zero-drift insertion, cross-model alignment, geometry-ontology consistency and a falsification ledger.
+- [MEDULLA-ROBOTICS-MODALITIES — Robotics data modalities](robotics-modalities/spec.md)
+
+- [MEDULLA-QUANTUM-WISDOM — Quantum wisdom layer](quantum-wisdom/spec.md)
