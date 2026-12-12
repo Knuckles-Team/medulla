@@ -110,6 +110,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T111 [US6] MEDULLA-IDENTITY-R761.1.2 A served Submit records its verified agent as the originator
 - [ ] T112 [US6] MEDULLA-IDENTITY-R761.1.3 A schedule records its owner's verified agent as the originator of its fired jobs (next train, after T111, before T110)
 - [ ] T113 [US6] MEDULLA-IDENTITY-R761.1.4 An originator whose current hold cannot be evaluated never runs (next train, after T110)
+- [ ] T109 [US6] MEDULLA-IDENTITY-R760.6 A create is stamped with its writer's owner and tenant, and a forged stamp is refused (current train)
 - [ ] T103 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (next train, after T102)
 - [ ] T106 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (next train, last, after T105)
 - [ ] T099 [US6] MEDULLA-IDENTITY-R760.1 Only the engine core and the anonymous local owner are System

@@ -306,6 +306,7 @@ async fn store_committed_child(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 3,
                 principal: Some(actor),
+                tenant: None,
             },
             &txn.graph,
             &child_id,
@@ -325,6 +326,7 @@ async fn store_committed_child(
                 medulla_server_mutation::mutation_batch::CommitOrigin {
                     request_id: 4,
                     principal: Some(actor),
+                    tenant: None,
                 },
                 &txn.graph,
                 &child_id,

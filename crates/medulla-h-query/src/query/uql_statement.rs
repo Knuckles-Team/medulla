@@ -383,7 +383,17 @@ fn served_plan_scope(
         || ctx.graph_name.to_owned(),
         |carrier| carrier.tenant_scope().to_owned(),
     );
+    // The graph is attached before the reach resolves, so the plan scope carries the same
+    // tenant-tree reach a list and a point read use.
+    if let Some(authority) = ctx.read_authority {
+        authority.attach_source(ctx.core);
+    }
+    let reach = ctx
+        .read_authority
+        .map(medulla_server_api_knob_config::carrier::GraphReadAuthority::tenant_reach_scopes)
+        .unwrap_or_default();
     medulla_table_scope::plan_scope::PlanScope::new(tenant, clearance_labels, carrier.is_some())
+        .map(|scope| scope.with_reach(reach))
         .map_err(|error| error.to_string())
 }
 

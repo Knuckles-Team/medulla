@@ -1513,6 +1513,9 @@ pub mod wired_catalog_tests {
         // (MEDULLA-INCREMENTAL-VIEWS-R009.2 refuses it) and keeps the refresh path of R014.2;
         // a bare projection over one table is maintained in the commit and is never stale.
         owner
+            // `ORDER BY` is outside the incremental forms (MEDULLA-INCREMENTAL-VIEWS-R009.2), so
+            // this is the recompute view whose rows stay stored until a refresh; an incremental
+            // view is maintained on each commit and is never stale.
             .execute("CREATE MATERIALIZED VIEW parts_mv AS SELECT id, sku FROM parts ORDER BY id")
             .await
             .expect("create the matview");

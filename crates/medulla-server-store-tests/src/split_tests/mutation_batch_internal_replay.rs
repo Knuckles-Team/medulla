@@ -76,6 +76,7 @@ async fn internal_replay_rejects_a_conflicting_terminal_result_after_kernel_admi
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 1,
                 principal: Some("internal-caller"),
+                tenant: None,
             },
             "internal-result-graph",
             "internal-result-key",
@@ -95,6 +96,7 @@ async fn internal_replay_rejects_a_conflicting_terminal_result_after_kernel_admi
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 2,
                 principal: Some("internal-caller"),
+                tenant: None,
             },
             "internal-result-graph",
             "internal-result-key",
@@ -482,6 +484,7 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
         medulla_server_mutation::mutation_batch::CommitOrigin {
             request_id: 900,
             principal: Some("promotion-binding-seeder"),
+            tenant: None,
         },
         "program-graph",
         "program-binding-seed",
@@ -597,6 +600,7 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 1,
                 principal: Some("program-worker"),
+                tenant: None,
             },
             "program-graph",
             "program-promotion-one",
@@ -617,6 +621,7 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 2,
                 principal: Some("program-worker"),
+                tenant: None,
             },
             "program-graph",
             "program-promotion-one",
@@ -723,6 +728,7 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 3,
                 principal: Some("program-worker"),
+                tenant: None,
             },
             "program-graph",
             "program-promotion-two",
@@ -785,6 +791,7 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 31,
                 principal: Some("program-worker"),
+                tenant: None,
             },
             "program-graph",
             "program-promotion-missing-binding",
@@ -828,6 +835,7 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
         medulla_server_mutation::mutation_batch::CommitOrigin {
             request_id: 901,
             principal: Some("promotion-binding-seeder"),
+            tenant: None,
         },
         "program-graph",
         "program-binding-wrong-type",
@@ -880,6 +888,7 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 32,
                 principal: Some("program-worker"),
+                tenant: None,
             },
             "program-graph",
             "program-promotion-wrong-binding",
@@ -919,6 +928,7 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 4,
                 principal: Some("program-worker"),
+                tenant: None,
             },
             "program-graph",
             "program-promotion-one", // The SAME operation the key was committed with above -- the real
@@ -968,6 +978,7 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 5,
                 principal: Some("program-worker"),
+                tenant: None,
             },
             "program-graph",
             "program-promotion-three",

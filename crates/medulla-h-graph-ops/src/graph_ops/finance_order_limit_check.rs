@@ -143,7 +143,7 @@ pub fn read_policy(
             ))
         })?;
     let tenant_id = props
-        .get("tenant")
+        .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
         .and_then(|v| v.as_str())
         .unwrap_or_default()
         .to_owned();

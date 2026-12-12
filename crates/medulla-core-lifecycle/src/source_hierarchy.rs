@@ -244,7 +244,7 @@ pub fn plan_containers(
             node_id: id.clone(),
             properties: json!({
                 "type": CONTAINER_CLASS,
-                "tenant": tenant,
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant,
                 "source": container.source,
                 "container_id": container.container_id,
                 "parent_id": container.parent_id,

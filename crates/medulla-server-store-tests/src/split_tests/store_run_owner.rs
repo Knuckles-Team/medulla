@@ -825,6 +825,7 @@ fn session_summary(
     )
 }
 
+#[cfg(feature = "server")]
 fn assert_session_measurements(
     shard: &Shard,
     owner: &str,

@@ -136,9 +136,16 @@ pub struct AccessibleGraphs {
     pub graphs: Vec<String>,
 }
 
+const TENANT_GRAPH_PREFIX: &str = "tenant__";
+
 /// The graph a tenant owns.
 pub fn tenant_graph(tenant: &TenantId) -> String {
-    format!("tenant__{}", tenant.as_str())
+    format!("{TENANT_GRAPH_PREFIX}{}", tenant.as_str())
+}
+
+/// The tenant a graph named by [`tenant_graph`] belongs to; `None` for any other graph name.
+pub fn graph_tenant(graph: &str) -> Option<&str> {
+    graph.strip_prefix(TENANT_GRAPH_PREFIX)
 }
 
 /// Parent links and which tenants share their graph with descendants.

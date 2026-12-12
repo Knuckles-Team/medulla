@@ -115,7 +115,7 @@ impl RetrievalFeedback {
     pub fn node_properties(&self) -> serde_json::Value {
         serde_json::json!({
             "type": RETRIEVAL_FEEDBACK_LABEL,
-            "tenant": self.tenant,
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY: self.tenant,
             "principal": self.principal,
             "document_ref": self.document_ref,
             "kind": self.kind.as_str(),
@@ -133,7 +133,10 @@ impl RetrievalFeedback {
             return None;
         }
         Some(Self {
-            tenant: props.get("tenant")?.as_str()?.to_string(),
+            tenant: props
+                .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)?
+                .as_str()?
+                .to_string(),
             principal: props.get("principal")?.as_str()?.to_string(),
             document_ref: props.get("document_ref")?.as_str()?.to_string(),
             kind: serde_json::from_value(props.get("kind")?.clone()).ok()?,

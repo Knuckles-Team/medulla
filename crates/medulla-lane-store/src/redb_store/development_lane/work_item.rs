@@ -54,7 +54,11 @@ pub fn work_item_identity_decision(
     if medulla_store::redb_store::property_string(props, "node_type") != "WorkItem" {
         return Err(LaneDecision::NotFound);
     }
-    if medulla_store::redb_store::property_string(props, "tenant") != tenant {
+    if medulla_store::redb_store::property_string(
+        props,
+        medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+    ) != tenant
+    {
         return Err(LaneDecision::WrongTenant);
     }
     if medulla_store::redb_store::property_string(props, "kind")

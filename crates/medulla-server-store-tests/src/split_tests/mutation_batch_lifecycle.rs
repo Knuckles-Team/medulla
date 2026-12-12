@@ -44,6 +44,7 @@ async fn assert_stable_lifecycle_replay(
                 medulla_server_mutation::mutation_batch::CommitOrigin {
                     request_id: 101,
                     principal,
+                    tenant: None,
                 },
                 idempotency_key,
                 graph,
@@ -81,6 +82,7 @@ async fn assert_stable_lifecycle_replay(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 202,
                 principal,
+                tenant: None,
             },
             idempotency_key,
             graph,
@@ -109,6 +111,7 @@ async fn assert_stable_lifecycle_replay(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 303,
                 principal,
+                tenant: None,
             },
             idempotency_key,
             graph,
@@ -130,6 +133,7 @@ async fn assert_stable_lifecycle_replay(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 304,
                 principal,
+                tenant: None,
             },
             idempotency_key,
             graph,
@@ -203,6 +207,7 @@ async fn delete_lifecycle_replay_keeps_one_stable_receipt() {
                 medulla_server_mutation::mutation_batch::CommitOrigin {
                     request_id: 1,
                     principal: Some("principal:lifecycle-test"),
+                    tenant: None,
                 },
                 "setup-create",
                 graph,
@@ -267,6 +272,7 @@ async fn delete_purges_receipts_of_a_prior_incarnation() {
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 1,
                 principal,
+                tenant: None,
             },
             "reused-create-key",
             graph,
@@ -288,6 +294,7 @@ async fn delete_purges_receipts_of_a_prior_incarnation() {
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 2,
                 principal,
+                tenant: None,
             },
             "delete-key",
             graph,
@@ -327,6 +334,7 @@ async fn delete_purges_receipts_of_a_prior_incarnation() {
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 3,
                 principal,
+                tenant: None,
             },
             "reused-create-key",
             graph,
@@ -382,6 +390,7 @@ async fn delete_purges_receipts_of_a_prior_incarnation() {
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 4,
                 principal,
+                tenant: None,
             },
             "reused-create-key",
             graph,
@@ -434,6 +443,7 @@ async fn lifecycle_receipt_is_not_replayed_across_tenants() {
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 1,
                 principal,
+                tenant: None,
             },
             "same-key",
             graph,
@@ -503,6 +513,7 @@ async fn lifecycle_replay_compares_identity_not_recompiled_bytes() {
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 1,
                 principal,
+                tenant: None,
             },
             "identity-key",
             graph,
@@ -630,6 +641,7 @@ async fn branch_graph_lifecycle_commit_carries_the_owning_tenant() {
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 7,
                 principal: Some("principal:lifecycle-test"),
+                tenant: None,
             },
             "branch-create-key",
             graph,

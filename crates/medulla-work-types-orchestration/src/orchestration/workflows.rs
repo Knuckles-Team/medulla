@@ -219,7 +219,7 @@ impl WorkflowRegistrationEntry {
             "content_digest": self.identity.content_digest,
             "owner_scope": self.owner_scope,
             "lifecycle": self.lifecycle.as_str(),
-            "tenant": tenant_id,
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant_id,
             "skills": self.skills,
         })
     }

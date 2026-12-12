@@ -33,7 +33,7 @@ pub fn admit_owner(
         .filter(|actor| !actor.is_empty())
         .ok_or("ACCESS_DENIED: run admission requires verified caller attribution")?;
     Ok(Some(
-        serde_json::json!({"graph": graph, "tenant": request.context.tenant_id,
+        serde_json::json!({"graph": graph, medulla_types::tenant_identity::NODE_TENANT_PROPERTY: request.context.tenant_id,
         "run_id": run_id, "work_item_id": work_item_id, "principal": actor}),
     ))
 }
@@ -48,9 +48,9 @@ pub fn binding_matches(
 ) -> bool {
     row.get("run_owner_binding")
         == Some(&serde_json::json!({
-            "graph": graph, "tenant": tenant, "run_id": run_id, "work_item_id": id, "principal": actor
+            "graph": graph, medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant, "run_id": run_id, "work_item_id": id, "principal": actor
         }))
-        && property_string(row, "tenant") == tenant
+        && property_string(row, medulla_types::tenant_identity::NODE_TENANT_PROPERTY) == tenant
         && !actor.is_empty()
 }
 

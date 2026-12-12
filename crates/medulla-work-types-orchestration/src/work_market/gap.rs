@@ -311,7 +311,10 @@ impl GapView {
     /// its revision).
     pub fn to_row(&self, tenant: &str, row: &mut Map<String, Value>) -> Result<(), String> {
         row.insert("node_type".into(), GAP_NODE_TYPE.into());
-        row.insert("tenant".into(), tenant.into());
+        row.insert(
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
+            tenant.into(),
+        );
         row.insert("gap_id".into(), self.gap_id.clone().into());
         row.insert(
             "gap".into(),

@@ -214,7 +214,7 @@ pub fn sample_node(
         sample_node_id(&sample.sample_id),
         serde_json::json!({
             "type": "OntologySample",
-            "tenant": tenant,
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant,
             "sample_id": sample.sample_id,
             "request": request,
             "atom_ids": sample.units.iter().map(|unit| unit.atom_id.clone()).collect::<Vec<_>>(),

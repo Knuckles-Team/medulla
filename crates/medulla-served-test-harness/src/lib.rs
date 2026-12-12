@@ -58,6 +58,37 @@ pub fn register_tenant_reader(
     reader
 }
 
+/// The ordinary writer of one tenant: a non-System identity holding the read and write grants
+/// of `graph` and no admin capability, so a write it makes is judged by every row rule.
+pub fn register_tenant_writer(
+    state: &mut medulla_server_api::state::ServerState,
+    graph: &str,
+    tenant: &str,
+) -> String {
+    use medulla_identity_core_types::acl::{
+        AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+    };
+    let writer = format!("writer-{tenant}");
+    let role = format!("graph-writer-{tenant}");
+    let isolation = &mut state.isolation;
+    isolation.add_role(Role::new(&role));
+    for action in [RbacAction::Read, RbacAction::Write] {
+        isolation.add_grant(Grant {
+            role: role.clone(),
+            resource: ResourceSelector::Graph(graph.to_string()),
+            action,
+            effect: GrantEffect::Allow,
+        });
+    }
+    isolation.register_agent(AgentIdentity {
+        agent_id: writer.clone(),
+        role: AgentRole::Agent,
+        teams: Vec::new(),
+        roles: vec![role],
+    });
+    writer
+}
+
 /// The refusal tap of the served-test harness (MEDULLA-OBSERVE-R001.3).
 ///
 /// A handler that returns an error text without a declared code collapses to `INTERNAL` on the

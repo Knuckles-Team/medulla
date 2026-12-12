@@ -52,7 +52,7 @@ fn event_node_properties(
         // msgpack has no 128-bit integer; the decimal string is exact.
         "occurred_at_unix_nanos": envelope.occurred_at_unix_nanos.to_string(),
         "message": envelope.message,
-        "tenant": tenant_id,
+        medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant_id,
         TENANT_SCOPE_KEY: tenant_scope,
         DIGEST_KEY: digest,
     });

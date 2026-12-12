@@ -134,7 +134,10 @@ impl ScheduleRun {
             _ => serde_json::Map::new(),
         };
         fields.insert("type".into(), SCHEDULE_RUN_NODE_TYPE.into());
-        fields.insert("tenant".into(), tenant.into());
+        fields.insert(
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
+            tenant.into(),
+        );
         fields.insert("schedule".into(), name.into());
         fields
     }

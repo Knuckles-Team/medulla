@@ -134,7 +134,7 @@ fn batch_operations(
                 "factorRank": record.rank,
                 "irKernelVersion": factor::KERNEL_REVISION,
                 "icKernelVersion": factor::KERNEL_REVISION,
-                "tenant": tenant_id,
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant_id,
                 TENANT_SCOPE_KEY: tenant_scope,
             },
         }));

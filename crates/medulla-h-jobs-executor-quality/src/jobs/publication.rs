@@ -159,6 +159,7 @@ pub async fn publish_staged_result(
         origin: medulla_server_mutation::mutation_batch::CommitOrigin {
             request_id: 0,
             principal: Some(&job.policy.actor),
+            tenant: None,
         },
         target_graph: &target_graph,
         batch_id: &batch_id,

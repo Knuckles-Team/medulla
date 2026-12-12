@@ -35,11 +35,11 @@ WHERE obligationStatus IN ('open', 'overdue') AND instanceDueDate < $as_of_date 
 |> ORDER BY instanceDueDate";
 
 /// `digest.changed_since`: the business nodes recorded by transaction time in `[from, to)`.
-const CHANGED_SINCE_TEXT: &str = "MATCH () WHERE label IN ('ApprovalRequest', 'GateDecision', \
+const CHANGED_SINCE_TEXT: &str = "MATCH () WHERE type IN ('ApprovalRequest', 'GateDecision', \
 'ObligationInstance', 'TaxReturn', 'Order', 'OrderLine', 'Payment', 'Refund', 'Payout', 'Fee', \
 'PurchaseOrder', 'PurchaseOrderLine', 'GoodsReceipt', 'StockLevel', 'DeployRecord', 'Incident') \
 AND tx_from >= $from AND tx_from < $to \
-|> ORDER BY label, tx_from";
+|> ORDER BY type, tx_from";
 
 fn digest_query(name: &str, text: &str, params: &[(&str, StoredParamType)]) -> StoredQuery {
     StoredQuery {

@@ -2,3 +2,4 @@
 
 pub mod edit_status;
 pub mod identity_metadata;
+pub mod node_stamp;

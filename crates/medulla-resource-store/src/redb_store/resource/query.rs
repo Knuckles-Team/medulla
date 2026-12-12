@@ -151,7 +151,8 @@ pub fn resource_record_work_item_live(
     };
     let lease_until = (property_f64(props, "lease_expires_at") * 1000.0).max(0.0) as u64;
     property_string(props, "node_type") == "WorkItem"
-        && property_string(props, "tenant") == record.tenant_ref
+        && property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+            == record.tenant_ref
         && property_u64(props, "attempt") == record.attempt
         && property_u64(props, "lease_epoch") == record.lease_epoch
         && property_u64(props, "fencing_token") == record.fencing_token
@@ -249,7 +250,8 @@ pub fn current_work_item_query_matches(
     };
     let live_until = (property_f64(props, "lease_expires_at") * 1000.0).max(0.0) as u64;
     property_string(props, "node_type") == "WorkItem"
-        && property_string(props, "tenant") == request.tenant_ref
+        && property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+            == request.tenant_ref
         && current_attempt == attempt
         && current_epoch == lease_epoch
         && current_token == fencing_token

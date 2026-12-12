@@ -34,6 +34,10 @@ pub struct PlanScope {
     pub clearance_labels: Vec<String>,
     /// Whether the tenant and labels came from verified authority.
     pub verified: bool,
+    /// The canonical scopes of the other tenants the reader may read, resolved once from the
+    /// stored tenant tree.
+    #[serde(default)]
+    pub tenant_reach: Vec<String>,
 }
 
 /// Validation failures for a plan scope model.
@@ -82,9 +86,16 @@ impl PlanScope {
             tenant: tenant.into(),
             clearance_labels,
             verified,
+            tenant_reach: Vec::new(),
         };
         scope.validate()?;
         Ok(scope)
+    }
+
+    /// The scope with the tenants its reader may read besides its own.
+    pub fn with_reach(mut self, tenant_reach: Vec<String>) -> Self {
+        self.tenant_reach = tenant_reach;
+        self
     }
 
     /// Validate the fields that are required before a scope can constrain a plan.
@@ -200,6 +211,7 @@ pub fn inject_scope_with_rule(
         clearance_labels: scope.clearance_labels.clone(),
         verified: scope.verified,
         leaves: rule.leaves(),
+        tenant_reach: scope.tenant_reach.clone(),
     });
     debug_assert!(!predicates.is_empty(), "the closed set is never empty");
     Ok(())
@@ -316,6 +328,7 @@ mod plan_injection_tests {
             clearance_labels: vec!["secret".into()],
             verified: false,
             leaves: vec![PlanScopeLeaf::Vector],
+            tenant_reach: Vec::new(),
         });
 
         inject_scope(&mut plan, &caller_scope).expect("a valid scope injects");

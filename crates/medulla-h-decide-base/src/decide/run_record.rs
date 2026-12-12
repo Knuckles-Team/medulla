@@ -213,7 +213,9 @@ fn link_batch(
         "step_count": program.steps.len(),
         "_owner": principal,
     }))?;
-    let edge = encode(serde_json::json!({"relationship": COMPILED_FROM, "tenant": tenant}))?;
+    let edge = encode(
+        serde_json::json!({"relationship": COMPILED_FROM, medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant}),
+    )?;
     let mut methods = vec![
         Method::AddNode {
             node_id: node_id.to_string(),
@@ -248,7 +250,7 @@ fn link_batch(
             source_id: phrasing_id.clone(),
             target_id: node_id.to_string(),
             properties_msgpack: encode(
-                serde_json::json!({"relationship": PHRASING_OF, "tenant": tenant}),
+                serde_json::json!({"relationship": PHRASING_OF, medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant}),
             )?,
         });
         methods.push(Method::AddEmbedding {

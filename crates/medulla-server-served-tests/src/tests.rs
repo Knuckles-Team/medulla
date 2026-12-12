@@ -3465,7 +3465,7 @@ async fn test_discover_verdict_ratio_counts_only_the_callers_graph() {
                 request(
                     id,
                     graph,
-                    Some(graph),
+                    None,
                     Method::Discover {
                         keywords: vec!["known".into()],
                         query_embedding: vec![1.0, 1.0, 2.0],
@@ -4246,6 +4246,7 @@ async fn begin_txn_iso(
     }
 }
 
+#[cfg(any(feature = "redb", feature = "security"))]
 fn node_props(v: serde_json::Value) -> Vec<u8> {
     rmp_serde::to_vec_named(&v).unwrap()
 }
@@ -4812,6 +4813,7 @@ async fn standalone_cas_still_works() {
 // ── Transaction isolation levels (CONCEPT:MEDULLA-KG.txn.serializable-zero-cost — M6b) ────────────
 
 /// Commit `txn` and return the Bool payload (true=committed, false=conflict).
+#[cfg(feature = "redb")]
 async fn commit_bool(state: &Arc<RwLock<ServerState>>, id: u64, graph: &str, txn: &str) -> bool {
     let r = dispatch_on_heap(
         state,
@@ -4836,6 +4838,7 @@ async fn commit_bool(state: &Arc<RwLock<ServerState>>, id: u64, graph: &str, txn
 }
 
 /// Stage an AddNode into `txn` (used by the phantom scenarios).
+#[cfg(feature = "redb")]
 async fn stage_add(
     state: &Arc<RwLock<ServerState>>,
     id: u64,
@@ -5390,6 +5393,7 @@ ex:bob   a ex:Person ; ex:name "Bob"@en .
 }
 
 /// The SPARQL result an OK response carries.
+#[cfg(any(feature = "sparql", feature = "obda"))]
 fn sparql_result(r: Response) -> medulla_protocol_types_result_contract::support_01::SparqlResult {
     assert_ok(&r);
     match r.result {
