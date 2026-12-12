@@ -423,8 +423,9 @@ def pytest_collection_modifyitems(config, items):
     `MEDULLA_SHARD_DURATIONS` naming a recorded-durations file), the selection
     keeps only the shard's tests: the deterministic plan of
     `scripts/validate.py::shard_plan` (longest-processing-time over recorded
-    durations, stable contiguous split without them). Every test lands in
-    exactly one shard across `n` hosts, and the plan is stable across runs.
+    durations; without them, a stable round-robin split of the collected node
+    ids). Every test lands in exactly one shard across `n` hosts, and the
+    plan is stable across runs.
     """
 
     for item in items:

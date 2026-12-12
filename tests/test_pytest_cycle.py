@@ -41,8 +41,10 @@ def test_the_shard_plan_is_deterministic_and_balances_recorded_durations():
         loads = [sum(DURATIONS[nodeid] for nodeid in shard) for shard in plans]
         assert max(loads) - min(loads) <= max(DURATIONS.values())
 
-    # Without recorded durations the plan degrades to a stable contiguous
-    # split of the collected node ids.
+    # Without recorded durations the plan degrades to a stable split of the
+    # collected node ids (every collected test still lands in exactly one
+    # shard: a partial seed costs the unrecorded tests zero, never drops
+    # them).
     nodes = [f"tests/t.py::test_{i}" for i in range(7)]
     assert validate.shard_plan({}, 1, 3, fallback_nodes=nodes) == validate.shard_plan(
         {}, 1, 3, fallback_nodes=list(reversed(nodes))
