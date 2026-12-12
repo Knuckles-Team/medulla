@@ -8,10 +8,10 @@
 //! no longer matches the generator fails here; the table is regenerated only
 //! by the generator, and the drift gate re-derives it from the Rust.
 //!
-//! These tests need cargo. The cargo host guard blocks cargo on the generator
-//! lane's host, so they are written here and run on R710 (listed in the lane
-//! REPORT); they are NOT a silent skip — the Python bound tests
-//! (`tests/formal/test_statechart_export.py`) bind the generator itself.
+//! These tests need cargo. This host's cargo guard blocks cargo, so they are
+//! written here and run wherever cargo is available; they are NOT a silent
+//! skip — the Python bound tests (`tests/formal/test_statechart_export.py`)
+//! bind the generator itself.
 
 use medulla_statechart::{Context, EventInput, NoOpReason, StatechartDef};
 use medulla_store::belief_statechart::belief_statechart_def;
@@ -24,7 +24,10 @@ use medulla_store::loop_statechart::{
 
 /// The committed generator manifest — the same bytes the drift gate checks.
 fn manifest() -> serde_json::Value {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../formal/models/manifest.json");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../formal/models/manifest.json"
+    );
     let text = std::fs::read_to_string(path).expect("read formal/models/manifest.json");
     serde_json::from_str(&text).expect("parse formal/models/manifest.json")
 }
@@ -101,7 +104,10 @@ fn assert_cell_matches(def: &StatechartDef, cell: &serde_json::Value) {
                 cell["outcome"]["target"].as_str().expect("fired target"),
                 "'{state}': fired target mismatch"
             );
-            assert_eq!(outcome.no_op_reason, None, "'{state}': a fired cell carries no reason");
+            assert_eq!(
+                outcome.no_op_reason, None,
+                "'{state}': a fired cell carries no reason"
+            );
         }
         "noop" => {
             assert!(!outcome.fired, "'{state}': expected a no-op");
@@ -112,7 +118,11 @@ fn assert_cell_matches(def: &StatechartDef, cell: &serde_json::Value) {
                 "allGuardsFalse" => NoOpReason::AllGuardsFalse,
                 other => panic!("unknown no-op reason '{other}'"),
             };
-            assert_eq!(outcome.no_op_reason, Some(expected), "'{state}': no-op reason mismatch");
+            assert_eq!(
+                outcome.no_op_reason,
+                Some(expected),
+                "'{state}': no-op reason mismatch"
+            );
         }
         other => panic!("unknown outcome kind '{other}'"),
     }
@@ -135,14 +145,26 @@ fn the_committed_shape_counts_equal_the_declared_charts() {
         let entry = manifest_entry(&manifest, name);
         assert_eq!(def.name, name, "chart name drift for '{name}'");
         let counts = &entry["counts"];
-        assert_eq!(counts["states"], serde_json::json!(def.states.len()), "{name}");
-        assert_eq!(counts["events"], serde_json::json!(def.alphabet.len()), "{name}");
+        assert_eq!(
+            counts["states"],
+            serde_json::json!(def.states.len()),
+            "{name}"
+        );
+        assert_eq!(
+            counts["events"],
+            serde_json::json!(def.alphabet.len()),
+            "{name}"
+        );
         assert_eq!(
             counts["transitions"],
             serde_json::json!(def.transitions.len()),
             "{name}"
         );
-        assert_eq!(counts["finals"], serde_json::json!(def.finals.len()), "{name}");
+        assert_eq!(
+            counts["finals"],
+            serde_json::json!(def.finals.len()),
+            "{name}"
+        );
     }
 }
 
@@ -174,12 +196,18 @@ fn the_manifest_points_at_the_declared_chart_functions() {
 fn every_committed_cell_equals_the_engine_on_every_machine() {
     let manifest = manifest();
     let machines = declared_machines();
-    assert!(!machines.is_empty(), "the declared machine universe is empty");
+    assert!(
+        !machines.is_empty(),
+        "the declared machine universe is empty"
+    );
     for (name, def) in machines {
         let cells = manifest_entry(&manifest, name)["relation"]
             .as_array()
             .expect("relation array");
-        assert!(!cells.is_empty(), "'{name}': the committed relation is empty");
+        assert!(
+            !cells.is_empty(),
+            "'{name}': the committed relation is empty"
+        );
         for cell in cells {
             assert_cell_matches(&def, cell);
         }

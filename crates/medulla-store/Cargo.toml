@@ -74,8 +74,9 @@ traces = ["dep:medulla-tsdb", "medulla-tsdb/traces", "query", "redb", "server", 
 # MEDULLA-FORMAL-VERIFICATION-R001.8: the Rust-side binding test of the
 # statechart-to-Lean generator. One integration-test target per package
 # (MEDULLA-CONTRACT-R074); the chart modules are behind `statechart`, so the
-# target requires it. Needs cargo: run on R710 (cargo host guard blocks it on
-# the generator lane's host; the Python bound tests cover the generator here).
+# target requires it. Needs cargo: this host's cargo guard blocks cargo, so
+# these tests run wherever cargo is available; the Python bound tests
+# (tests/formal/test_statechart_export.py) bind the generator here.
 [[test]]
 name = "formal_model_binding"
 path = "tests/formal_model_binding.rs"

@@ -25,7 +25,7 @@ What is bound here:
 The Rust-side binding tests (real `transition.rs` output against these
 tables) live in `crates/medulla-store/tests/formal_model_binding.rs` and
 `crates/medulla-h-jobs/tests/formal_model_binding.rs`; they need cargo and
-are run on R710 (listed in the lane REPORT).
+are run wherever cargo is available.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ MANIFEST_PATH = ROOT / "formal" / "models" / "manifest.json"
 
 # The declared universe: the eleven StatechartDef-returning declarations in
 # non-test Rust code (INSTANCE_MACHINE and the MachineDef family are a
-# different engine family and are disclosed in the lane REPORT).
+# different engine family and are deliberately outside this universe).
 EXPECTED_MACHINES = frozenset(
     {
         "agent_instance",
