@@ -1845,6 +1845,18 @@ fn core_specs() -> &'static [CoreSpec] {
                 "../../../medulla-core/ontology/downtime_work-v1.ttl"
             )),
         },
+        // The jesus-christ-ethiopian-bible skill-graph domain: the 88-book Ethiopian
+        // Orthodox canon and the historical-evidence archive for Jesus of Nazareth,
+        // ten classes extending :Document, :Event, :Place and :Concept.
+        CoreSpec {
+            module: "jesus_christ_ethiopian_bible",
+            version: 1,
+            optional: false,
+            shapes: None,
+            ontology: Some(include_str!(
+                "../../../medulla-core/ontology/jesus_christ_ethiopian_bible-v1.ttl"
+            )),
+        },
         // MEDULLA-TYPED-PACKS-R820: identity merging is an optional module. The default catalog
         // never attaches it; a tenant imports its text through `GraphSchema` `ImportOntology`.
         CoreSpec {
@@ -1949,8 +1961,10 @@ mod tests {
         // 74 (counted entries of `core_specs`): +3 for bpmn, content and connector_seed
         // (MEDULLA-TYPED-PACKS-R105.10.4) made 70; the machine vocabulary and its shapes
         // (MEDULLA-MACHINE-R001.1) and the two later core modules since make 74; the
-        // geospatial vocabulary and its shapes (MEDULLA-GEOSPATIAL-R001/R002) make 76.
-        assert_eq!(sources.core.len(), 76);
+        // geospatial vocabulary and its shapes (MEDULLA-GEOSPATIAL-R001/R002) make 76;
+        // the jesus-christ-ethiopian-bible vocabulary (MEDULLA-TYPED-PACKS-R071.2) makes
+        // 77.
+        assert_eq!(sources.core.len(), 77);
         assert!(sources.dynamic.is_empty());
         assert!(sources.core.keys().all(|id| id.starts_with("core:")));
     }

@@ -1,0 +1,81 @@
+@prefix : <https://knuckles-team.github.io/ontology/core#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+<https://knuckles-team.github.io/ontology/jesus_christ_ethiopian_bible> a owl:Ontology ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/jesus_christ_ethiopian_bible/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Jesus Christ & the Ethiopian Bible Domain Extension"@en ;
+    rdfs:comment """Domain extension for the 88-book Ethiopian Orthodox canon and the
+historical-evidence archive for Jesus of Nazareth: canon structure and text provenance,
+the chronology of Jesus's life, prophecy connections, genealogies, biblical places,
+christological titles, interfaith references, ancient witnesses and scripture
+translations. Backs the jesus-christ-ethiopian-bible-docs skill-graph; every class
+extends a core foundation class through rdfs:subClassOf."""@en .
+
+:EthiopianCanonBook a owl:Class ;
+    rdfs:label "Ethiopian Canon Book"@en ;
+    rdfs:comment """One book of the 88-book canon of the Ethiopian Orthodox Tewahido
+Church, in canonical position, with its category (protocanonical, Ethiopian addition,
+New Testament, apostolic father)."""@en ;
+    rdfs:subClassOf :Document .
+
+:CanonTextProvenance a owl:Class ;
+    rdfs:label "Canon Text Provenance"@en ;
+    rdfs:comment """The translation and edition history of a canon book's text: which
+translation a graph ships, its licence status, and the reason a text without a
+verifiable public-domain translation is excluded."""@en ;
+    rdfs:subClassOf :Concept .
+
+:ChronologicalEvent a owl:Class ;
+    rdfs:label "Chronological Event"@en ;
+    rdfs:comment """A dated or dateable event in the life of Jesus, as ordered in the
+chronological catalogue of the research dossier."""@en ;
+    rdfs:subClassOf :Event .
+
+:ProphecyConnection a owl:Class ;
+    rdfs:label "Prophecy Connection"@en ;
+    rdfs:comment """A proposed link between an Old Testament prophecy and its alleged
+fulfillment in the gospels, held with the critical assessment of what the connection
+does and does not establish."""@en ;
+    rdfs:subClassOf :Concept .
+
+:GenealogicalLineage a owl:Class ;
+    rdfs:label "Genealogical Lineage"@en ;
+    rdfs:comment """A traced ancestral line — the Matthean and Lukan genealogies of
+Jesus and the divergences between them."""@en ;
+    rdfs:subClassOf :Concept .
+
+:BiblicalPlace a owl:Class ;
+    rdfs:label "Biblical Place"@en ;
+    rdfs:comment """A location attested in the biblical narrative, with its narrative
+significance and its attestation record."""@en ;
+    rdfs:subClassOf :Place .
+
+:ChristologicalTitle a owl:Class ;
+    rdfs:label "Christological Title"@en ;
+    rdfs:comment """A title applied to Jesus in the New Testament — Son of Man, Son of
+God, Lord, Christ, Savior — with its attestation counts and example references."""@en ;
+    rdfs:subClassOf :Concept .
+
+:InterfaithReference a owl:Class ;
+    rdfs:label "Interfaith Reference"@en ;
+    rdfs:comment """A reference to Jesus, John the Baptist, Mary or the gospel in a
+tradition outside Christianity — in this corpus the Qur'an — as held verse by verse."""@en ;
+    rdfs:subClassOf :Concept .
+
+:AncientWitnessTestimony a owl:Class ;
+    rdfs:label "Ancient Witness Testimony"@en ;
+    rdfs:comment """A non-Christian or early Christian testimony about Jesus — Josephus,
+Tacitus, Suetonius, Mara bar Serapion, the Talmud, the Church Fathers — as held in the
+corpus, with the references that cite each."""@en ;
+    rdfs:subClassOf :Document .
+
+:ScriptureTranslation a owl:Class ;
+    rdfs:label "Scripture Translation"@en ;
+    rdfs:comment """A public-domain English translation of scripture used by the graph:
+World English Bible, King James Version (1769) Apocrypha, R. H. Charles (1913, 1917),
+Roberts-Donaldson (Ante-Nicene Fathers)."""@en ;
+    rdfs:subClassOf :Document .
