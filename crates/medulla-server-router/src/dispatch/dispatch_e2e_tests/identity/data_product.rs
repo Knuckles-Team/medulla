@@ -122,6 +122,32 @@ async fn grants_of(state: &Arc<RwLock<ServerState>>, node_id: &str) -> serde_jso
         .unwrap_or(serde_json::Value::Null)
 }
 
+/// The stored owner a node names, read as the engine's own System identity, for the same
+/// reason [`grants_of`] reads as the engine: a regular principal reads only what row-level
+/// security lets it see.
+async fn owner_id_of(state: &Arc<RwLock<ServerState>>, node_id: &str) -> serde_json::Value {
+    let response = send_method(
+        state,
+        context("engine-root", &["*"]),
+        Method::GetNodeProperties {
+            node_id: node_id.to_string(),
+        },
+    )
+    .await;
+    assert!(response.error.is_none(), "{:?}", response.error);
+    let properties = match response.result {
+        Some(ResultPayload::Raw(bytes)) => {
+            medulla_types::msgpack::decode_property_object(&bytes).expect("node properties")
+        }
+        Some(ResultPayload::Json(serde_json::Value::Object(object))) => object,
+        other => panic!("expected node properties, got {other:?}"),
+    };
+    properties
+        .get("_owner_id")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null)
+}
+
 async fn register(state: &Arc<RwLock<ServerState>>, id: &str, dataset: &str) {
     let (product, contract) = product(id, dataset);
     let registered = send_method(
@@ -404,6 +430,72 @@ async fn steward_approves_a_node_they_do_not_own() {
     assert!(other(STEWARD, "ds-d").await.error.is_some());
     assert!(share(STEWARD, "ds-e").await.error.is_some());
     assert_eq!(grants_of(&state, "ds-e").await, serde_json::Value::Null);
+}
+
+// spec: MEDULLA-IDENTITY-R760.4
+// The owner ruling (2026-12-06): an Owner-role assignment confers asset-owner rights — the
+// assignment stamps the named asset's stored `_owner_id` with the assignee — while the
+// assignment write stays guarded to the asset's owner or a `kg:admin` principal, and a
+// steward-role assignment confers no ownership.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_owner_role_assignment_stamps_the_assets_stored_owner_id() {
+    let state = durable_state().await;
+    add_node(
+        &state,
+        "ds-owned",
+        serde_json::json!({"type": "Dataset", "_owner_id": OTHER}),
+    )
+    .await;
+    add_node(
+        &state,
+        "ds-stewarded",
+        serde_json::json!({"type": "Dataset", "_owner_id": OTHER}),
+    )
+    .await;
+    let assign = |who: &str, role: StewardRole, asset: &str, principal: &str| {
+        send_method(
+            &state,
+            context(who, MEMBER),
+            Method::Stewardship {
+                op: Box::new(StewardshipOp::Assign {
+                    assignment: StewardshipAssignment {
+                        scope: StewardshipScope::Asset(asset.to_string()),
+                        role,
+                        principal: principal.to_string(),
+                    },
+                }),
+            },
+        )
+    };
+    // A principal that owns neither asset cannot assign an owner role over one: the write
+    // chokepoint guards the assignment to the asset's stored owner.
+    let refused = assign(CONSUMER, StewardRole::Owner, "ds-owned", CONSUMER).await;
+    assert!(
+        refused
+            .refusal_text()
+            .is_some_and(|text| text.contains("confers authority")),
+        "{:?}",
+        refused.error
+    );
+    assert_eq!(
+        owner_id_of(&state, "ds-owned").await,
+        serde_json::json!(OTHER)
+    );
+    // The asset's owner assigns the owner role: the asset's stored `_owner_id` now names
+    // the assignee.
+    let assigned = assign(OTHER, StewardRole::Owner, "ds-owned", STEWARD).await;
+    assert!(assigned.error.is_none(), "{:?}", assigned.error);
+    assert_eq!(
+        owner_id_of(&state, "ds-owned").await,
+        serde_json::json!(STEWARD)
+    );
+    // A steward-role assignment confers no ownership: the stored owner stays.
+    let stewarded = assign(OTHER, StewardRole::Steward, "ds-stewarded", STEWARD).await;
+    assert!(stewarded.error.is_none(), "{:?}", stewarded.error);
+    assert_eq!(
+        owner_id_of(&state, "ds-stewarded").await,
+        serde_json::json!(OTHER)
+    );
 }
 
 // spec: MEDULLA-TYPED-PACKS-R805.3
