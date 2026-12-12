@@ -1,0 +1,1825 @@
+{
+  "row": "MEDULLA-IDENTITY-R764",
+  "formal": {
+    "eid/tenant_non_interference": "Formal.Isolation.eid_tenant_non_interference",
+    "eid/policy_evaluation_is_total": "Formal.Policy.eid_policy_evaluation_is_total",
+    "eid/single_dispatch_chokepoint": "Formal.Dispatch.eid_single_dispatch_chokepoint"
+  },
+  "toolchain": "leanprover/lean4:v4.37.0-rc2",
+  "generator_sha256": "b2f9067524c42bb2c6f1962a1b1aa653d818e807fce8ec1fb8b3d5bbb8131576",
+  "sources": {
+    "ledger": [
+      {
+        "path": "crates/medulla-capabilities/src/domains/cluster.rs",
+        "sha256": "e3b75b3970f424fc9145bab934acef383d3d1cf5716b0d956d6d3c567d0dae4b"
+      },
+      {
+        "path": "crates/medulla-capabilities/src/domains/compute.rs",
+        "sha256": "8596ac549c8017820aedd430f7db1ab604f4e5fe1e31575ad489ff2e5630bf05"
+      },
+      {
+        "path": "crates/medulla-capabilities/src/domains/coordination.rs",
+        "sha256": "308edf453954d152b41320ea236663f16db25d220e2a6606f74345f01c54c192"
+      },
+      {
+        "path": "crates/medulla-capabilities/src/domains/finance.rs",
+        "sha256": "a8ec8d835a2de1ce715a2522b624d9a79b40e7493115bca8bb353fa5ce822413"
+      },
+      {
+        "path": "crates/medulla-capabilities/src/domains/graph.rs",
+        "sha256": "c086a694287c4474b839c25a5f10e4883df7b0e80a7b3add24130b2872a36d99"
+      },
+      {
+        "path": "crates/medulla-capabilities/src/domains/ingestion.rs",
+        "sha256": "94d16a8657e95b8afcec1fdb53afc9fafec509c6fbc5480b7c8784d702fe4f8e"
+      },
+      {
+        "path": "crates/medulla-capabilities/src/domains/messaging.rs",
+        "sha256": "7b061911c17d7587f3464106b39bd4d9dad5ccd236e68ce1a503daffa6361273"
+      },
+      {
+        "path": "crates/medulla-capabilities/src/domains/mod.rs",
+        "sha256": "efe88d7c1733deadd9411db2d3b09c16dca6347d7effa1126e8ec863c4dc440e"
+      },
+      {
+        "path": "crates/medulla-capabilities/src/domains/query.rs",
+        "sha256": "036278ec589af27ffd915385b06256ede73dfe464bde608ed87b53e965f41856"
+      },
+      {
+        "path": "crates/medulla-capabilities/src/domains/reasoning.rs",
+        "sha256": "6a79961e9c30b16fa52f668389859bec567d294a2ae356437b139e53067f91fe"
+      },
+      {
+        "path": "crates/medulla-capabilities/src/domains/security.rs",
+        "sha256": "24bb1217e3a09a703bc4e07256328034e61b9344ee172b294b2acc18bfc84345"
+      },
+      {
+        "path": "crates/medulla-capabilities/src/domains/storage.rs",
+        "sha256": "ccbdde8ab2f35d125be66e21dcffc93f0cd2e284d1f6b3a223d5fe51752070f6"
+      },
+      {
+        "path": "crates/medulla-capabilities/src/domains/transactions.rs",
+        "sha256": "054becb3e708ea694bdfe6d19a0b4c5bf87e6bf1ff9af1c790ed5792cd66b4ef"
+      }
+    ],
+    "dispatch": [
+      {
+        "path": "crates/medulla-h-graph/src/graph_ops/memory.rs",
+        "sha256": "c5fb6c243e65fba06c73378dc568eba6f61d0cf3539b85ef231cf57a10eb1881"
+      },
+      {
+        "path": "crates/medulla-h-ingest-transcript/src/source_ingestion.rs",
+        "sha256": "b361b80b64fb7fad1e394d3f23ff40d576e8269714619c316b5f13d8998025df"
+      },
+      {
+        "path": "crates/medulla-h-jobs/src/delegation/validation.rs",
+        "sha256": "4ea5ff0182258d6997e88e07b72eb264ef71c27c7cc7717b988f3bf36f99c9a5"
+      },
+      {
+        "path": "crates/medulla-h-jobs/src/work_item/lease_kind_policy.rs",
+        "sha256": "b2a71bfdbaf6a8b5b2dcefc97484d15226913b11db4afabb61bfc12157c5d153"
+      },
+      {
+        "path": "crates/medulla-server-api/src/handlers.rs",
+        "sha256": "df82ac74b536fe666e6525b6b1c401afebe6d53cbfa2e02e031e812157fd70f2"
+      },
+      {
+        "path": "crates/medulla-server-api-knob-config/src/authority_context.rs",
+        "sha256": "f7adcc36ed2def5065b877dc4bc049a3957ecb6bff83beb17bdb2b7e1f313f72"
+      },
+      {
+        "path": "crates/medulla-server-auth/src/access/read_classification.rs",
+        "sha256": "b42e809e5f8b26fa02997df784f4284c9ef3e22452e5f83207c26a0fb791a4b4"
+      },
+      {
+        "path": "crates/medulla-server-auth/src/auth.rs",
+        "sha256": "c2b207c4c5cba5f856410f7015de1c44de14a114c8f96da1244f7d2249ced837"
+      },
+      {
+        "path": "crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs",
+        "sha256": "10ebd3bee41c1ae497e074fac0997c4a2b56b09066615d965e2a6c837b3496e3"
+      },
+      {
+        "path": "crates/medulla-server-lake/src/graphql_sub.rs",
+        "sha256": "6afe0df7e52346ed0d7822cad51b0586ecad81df986644e03623f26c378a76f6"
+      },
+      {
+        "path": "crates/medulla-server-router/src/dispatch/request_boundary.rs",
+        "sha256": "40a4460243c2a1eaf01309d0f837fa37f4c5c6f66c11a1532e61bf07bbf52714"
+      },
+      {
+        "path": "crates/medulla-server-router/src/dispatch/router/control_plane.rs",
+        "sha256": "b2b918a6a082af4ece4d4dbd5fdc8b5a50a0ac2066f079512d7750e767b16fd7"
+      },
+      {
+        "path": "crates/medulla-server-router/src/dispatch/router/data_plane.rs",
+        "sha256": "b89dd811543e73c219b331bec9d1010ea60c6eb02f1246d3cdff56d1ff2fc7ca"
+      },
+      {
+        "path": "crates/medulla-server-router/src/dispatch/router/data_product.rs",
+        "sha256": "ad743ea997e10a7100b4007f86b64d7e11e58e6a9cc53fac731f94917be2f7fd"
+      },
+      {
+        "path": "crates/medulla-server-router/src/dispatch/router/decision_plane.rs",
+        "sha256": "9dc7404aab22f0cbdc169669ac87b4c5b826b9f917d2737428c3a54b9a45c726"
+      },
+      {
+        "path": "crates/medulla-server-router/src/dispatch/router/graph_lifecycle.rs",
+        "sha256": "5574dadf05996e96bc78ad587b71605d6e9421c1c81799e354ee550bb6b91bb8"
+      },
+      {
+        "path": "crates/medulla-server-router/src/dispatch/router/identity_access.rs",
+        "sha256": "c12f4984c6703c74d237cb17b990051dc0449460ea5f58419aa73344e29a5e0a"
+      },
+      {
+        "path": "crates/medulla-server-router/src/dispatch/router.rs",
+        "sha256": "3d1738e9357526f59b7fcb804bfc6c75129b5b740200280f057820d88ac6b759"
+      },
+      {
+        "path": "crates/medulla-server-router/src/dispatch/seam.rs",
+        "sha256": "eb978909b9b93128a68f71eda7bab98ed1e65a5f6b9f76d5109ae24b5456d9fb"
+      },
+      {
+        "path": "crates/medulla-server-router/src/dispatch.rs",
+        "sha256": "a4599760b9405ae12c769db3b36cf1c29436e2222bdd83a7dfa88338c809e8a0"
+      },
+      {
+        "path": "crates/medulla-server-router/src/lib.rs",
+        "sha256": "c481eba78556a20c07223c692f7e121124ca003419b36935f5b762be367bde1b"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/bookmark.rs",
+        "sha256": "990a407a5e31749e8ea694b35bc0a9d1485a277f014c10cc26c12b2375a1d5af"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/branch_merge.rs",
+        "sha256": "ed8737a435807ac0177c9bdfe61a8343f27f06b50d7c020cf04a674ab90d2a2d"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/branch_write.rs",
+        "sha256": "8b0f82b603ca1649da7dd1488ada83e299f50ca2e72e5fb5d822ead172f24a6e"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/catalog_emit.rs",
+        "sha256": "41154e6ab5f7c31989e142d4ffafb1f43263bb7e34181cea907b47086be0e0b0"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/channels.rs",
+        "sha256": "12bbf1ae56268b2f5dd0c4787d190201862214e1ae0fed17e62f0bd3541afa8b"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/data_plane_arms.rs",
+        "sha256": "ce0f374010a53770c539aa2ee5ff29ff745275e7b9748541d02c719f7544147d"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/git_refs_list.rs",
+        "sha256": "2054ff37ed8500c6f7a8cfa4f41d74917744069cccf55a0f64daf2c534d9e47d"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/incident.rs",
+        "sha256": "075498e9967f00b01f0cc66e894ea94b0aaabd1507c77d4f3c4afe027f40210f"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/knowledge_bundle.rs",
+        "sha256": "d4cf63ed5c690b6d627ef00e46f236122214b0e56d31d0e8a872e370b630c55b"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/lifecycle.rs",
+        "sha256": "a60a63e427417f43006f33769c869a08111435a8f354b026311c046eded3de35"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/list_path_grants.rs",
+        "sha256": "dad4b0f31ebddef0f862fce8dc2d6b4c1bd5e14c4844cff5484e0e9052136eb8"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/memory_events.rs",
+        "sha256": "d3a75bc951d682c7dfad4c71f8f9fe7f07b517bb490e2011f761cfe9c8332a35"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/quality.rs",
+        "sha256": "fec5df4ed46102db57ba907f1a30255fba60587395af4195535c7f4a744e32b7"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/read_blame.rs",
+        "sha256": "d20d132fabb64e50fe6b0d290fb6e6b17db349fb36aeb20d9793455e9efb30f5"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/record_reads.rs",
+        "sha256": "795b4959210694960f0e683778fb940f394a6c36d6d0fb99d935954687746e55"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/schema_drift.rs",
+        "sha256": "69da10b394d301084f85d85cc7555fe78510e69b294943cc44905922401f3ac1"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/service_control.rs",
+        "sha256": "3dc80d4ccb7d10e144a4dd5752e41426ed8b81bf6a0a6b83097ed87703448dc9"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/source_bisect.rs",
+        "sha256": "47ee29854f0f36627d2711c52e102d4040b916cd8830beca31f7d8b765d1f5cf"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router/submit_symbol_edit.rs",
+        "sha256": "d00fe61ce2a3893153a83279056fbb7e24e8bc31c0b6e7e8886a70565f05c5d8"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch/router.rs",
+        "sha256": "e92420f52e73b111a0dabe131f1acd83db2beb9a7dd757a33d544887a276bbc6"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/dispatch.rs",
+        "sha256": "dba40d73afcf919f8f2c2797de37823c8ec5cd412742fe0797134e258c695944"
+      },
+      {
+        "path": "crates/medulla-server-router-arms/src/lib.rs",
+        "sha256": "490a00f0b27a4ae83a467813b2290c6bfb43a15b2a24598902703e6fc9ee4d6b"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/incident.rs",
+        "sha256": "6d4c1eea6c57c42d78b163dcb73a611151fa4cfcaa94c01e65b2f78d8128d556"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/quality.rs",
+        "sha256": "5efbcdabfbfdbc52cf5af992e9d4271d312167ce26b6de1a60a30b03752b63b2"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/authorization.rs",
+        "sha256": "8373fd7eb95919ff6f17663a4f9af11791af12f44d3c04d95e36ac0786882540"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/consensus.rs",
+        "sha256": "80546d052d9531478489816ed69dd03ac4ac5e17fa7a19c299d6da8d9c5f6e34"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/delegated_actor.rs",
+        "sha256": "d19e48a834874ce3c70f6cfc474b670a94700cd35a53e159440f0846ba676621"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/method_errors.rs",
+        "sha256": "8153fff2d8799a8c366b4435d1f7b5a3215431ffb85c41ec6cef118ef567cf75"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/saga.rs",
+        "sha256": "a117b180078ebee1cf64c25dcca01edc69e2c0335f1290c0f553cb8252c2a730"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary.rs",
+        "sha256": "095720bbb51f70d07c0bd07c541c637f3af31769a8c3367453543ee4241aa7a5"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/bookmark_binding.rs",
+        "sha256": "f599f1fd0e17b96ba562c7bcc6006bf933ef0d190158546c5be96efbb8ab52f0"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/changeset_index.rs",
+        "sha256": "8dc3780006582b189443ab81c2b4f3d2a9870caad856960fcba9467a4ba39e5e"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/git_export_pack.rs",
+        "sha256": "95d4a6294b0e384c6c0071d674029bf89dc38cafc1349f33e580a444679f7862"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/graph_source.rs",
+        "sha256": "269afddae04e9adcb56f52b2c7e5dc450c05028501005176ffd52e7766698f00"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/import_git_history.rs",
+        "sha256": "bfafb5fdd8fb849dc088dc1899412d29d4ca38ec089d05f8007bcba0299257d3"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/memory_change/holder.rs",
+        "sha256": "bfed4e22b8ecbb753816e62c11970f572dc9c0c9c366e0ae0445e29f80aaab6a"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/memory_change.rs",
+        "sha256": "2141d82aab220b520ab952be34b39767fed26da7f3c6f950fd0ccc96ac59e24a"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/read_path_history.rs",
+        "sha256": "2dd8ea4d75f9b6a760d41bf83d3fb74d7af57ecfd89a4387e3b7c044ea71854b"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/read_tree.rs",
+        "sha256": "f6265d6542acd7f4a950a6c65d02d5abf4f636b6f3e22f88ca7101a100d3ac90"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/resource_cost.rs",
+        "sha256": "0bade355bc07d71ae393919995d056c89acda5a41ae98fe377483bf48bc5a4e8"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/revert_changeset.rs",
+        "sha256": "dcfadd2e6771dc08a5b7b4c334b920dd270d6f773fd7e72b579314a234a12475"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc/connector_runs.rs",
+        "sha256": "17d18cd2a18cede95e5d7b47df377604fbccc6a147ef1d07164ec21b2c6d32d9"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc/delivery.rs",
+        "sha256": "437cc228e6cda258367cdd83412eebc2df185e71c7d00f6f7ed037e12df58d04"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc/deploy.rs",
+        "sha256": "fe2a5e216e756318a4a34ad69b8c6de209bfb817d049f54d89c93ad5a6d79122"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc/goals.rs",
+        "sha256": "317f63bc9313abbba0711b74351aa0716c705eee5b1da3d00bf175ed42e98861"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc/source_connections.rs",
+        "sha256": "4c1bbbfb0f7c5016c888e579f65eeb14e190747af85d52541e3949a72a0d0d38"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs",
+        "sha256": "f41bb0ae2ce08cd6124566df797e1f1ed55590465ac4ff5bfe7b37e08d57fd1c"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/set_path_grant.rs",
+        "sha256": "b79aa8c6ffcc0ba943c0f1ac7773c02282146d62063d31016d4dc985cdd963fe"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/share.rs",
+        "sha256": "0e728178d0c669f4bafeac31f26d68608368bab514ae5ec1e6208c144d4b3601"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/source_ingest.rs",
+        "sha256": "cce803f58851fae7a93baaed20bdab3e01fe0247fc3690b3f3e7628ece3b1311"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/submit_changeset.rs",
+        "sha256": "4e6f3dc11558f1cfc4368c4273e05b2f9aaf7f8b25aebda38d730296086da831"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/telemetry.rs",
+        "sha256": "289b4214b5aeafbafaf0c7cf393595847ec59f4704a00aa86e4c7883c63438a3"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router.rs",
+        "sha256": "3d7033423e65716f09a4c9cb83ce7e290fcf7196850c9c8550d19e25052dabab"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/telemetry/classes.rs",
+        "sha256": "b103dadbd5c1a52285a06b197f23fccb810a3d6d3f147f1cc6268f9168e61c87"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/telemetry/collect.rs",
+        "sha256": "ea1617687f02019050bf125705c372fbe1ac6d121827521efcee73a663d58b98"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/telemetry/declarations.rs",
+        "sha256": "a3b38aac4f1b76c7b41f440699e1336478096806469de586394af7839c8ebcea"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/telemetry/materialize.rs",
+        "sha256": "cfc8937cba2ce1c67404f85be2c7ebcf9cfe72b55c16504f6e381e31ae5a3fee"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/telemetry.rs",
+        "sha256": "a2c97fd122d6dfcf90431499f4c8fc99e3dd2e629abb41990fd9a0328d95a01a"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch.rs",
+        "sha256": "c81518c224229ff10b2aee145aa25a6738102b06364a26aa84e4f5d76aada5d9"
+      },
+      {
+        "path": "crates/medulla-server-router-arms-request-boundary/src/lib.rs",
+        "sha256": "c1d8ec4b4d0d0d73de1d38b2548e2572941508ed5551829b692c3d45e9223983"
+      },
+      {
+        "path": "crates/medulla-wire/src/bolt_wire/mod.rs",
+        "sha256": "5f09da745ea1e83ac97e52b25c611ff8a39cb0a1977d9e2d10ff5cfbc6fe7c12"
+      },
+      {
+        "path": "crates/medulla-wire-core/src/wire/mod.rs",
+        "sha256": "e55e6da235fdb812b1361268d91f2057b0755eab26a6dff9acc4cdd526d167f3"
+      }
+    ],
+    "tenancy": {
+      "path": "crates/medulla-identity-core-types-relations/src/tenancy.rs",
+      "sha256": "9be9b4d2211800f629003d9d3b4113456cbc205a12c314fa91f81f79d8bd449d"
+    }
+  },
+  "models": {
+    "formal/models/identity_isolation.lean": "1e7bdb23fc12fdbf14c1f749c5d18be01fb5fceb779ef28122e5b1b9eaa7d15f",
+    "formal/models/identity_policy.lean": "a68df2c9a7f5345cb13c6e5d9a6791133b61a0df2c8c864f27ac47d453ea7735",
+    "formal/models/identity_dispatch.lean": "ab19c69874696855cb7c6c9118b7a248f9911b9ef562a16ad81449d794207613",
+    "formal/Identity.lean": "7c7a12e43e78d7d5f5a72a273d7364fcbaa519c4b723465ea4cab4c9d1cf01e9",
+    "formal/models/identity_cases.lean": "354bc0d6161e21053994591f46b89cc6e1e8894591b4ab55fb255ba894d83367"
+  },
+  "ledger": {
+    "methods": 765,
+    "actions": 216,
+    "cell_methods": [
+      "AuditVerify",
+      "ClaimNext",
+      "CreateGraph",
+      "GoalControl",
+      "Introspect",
+      "NodeBody",
+      "Reshard",
+      "SyntheticSharedWrite"
+    ]
+  },
+  "policy_cells": [
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "*"
+      ],
+      "method": "ClaimNext",
+      "action": "node:write",
+      "mutates": true,
+      "verdict": true,
+      "reason": "globalScope",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "node:write"
+      ],
+      "method": "ClaimNext",
+      "action": "node:write",
+      "mutates": true,
+      "verdict": true,
+      "reason": "exactScope",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "node:read"
+      ],
+      "method": "ClaimNext",
+      "action": "node:write",
+      "mutates": true,
+      "verdict": false,
+      "reason": "writeNotHeld",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "graph:*"
+      ],
+      "method": "ClaimNext",
+      "action": "node:write",
+      "mutates": true,
+      "verdict": false,
+      "reason": "writeNotHeld",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "memory:*"
+      ],
+      "method": "ClaimNext",
+      "action": "node:write",
+      "mutates": true,
+      "verdict": false,
+      "reason": "writeNotHeld",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "kg:admin"
+      ],
+      "method": "ClaimNext",
+      "action": "node:write",
+      "mutates": true,
+      "verdict": true,
+      "reason": "adminAggregate",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "kg:write"
+      ],
+      "method": "ClaimNext",
+      "action": "node:write",
+      "mutates": true,
+      "verdict": true,
+      "reason": "writeAggregate",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "kg:read"
+      ],
+      "method": "ClaimNext",
+      "action": "node:write",
+      "mutates": true,
+      "verdict": false,
+      "reason": "writeNotHeld",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:alpha",
+      "scopes": [],
+      "method": "ClaimNext",
+      "action": "node:write",
+      "mutates": true,
+      "verdict": false,
+      "reason": "writeNotHeld",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "*"
+      ],
+      "method": "NodeBody",
+      "action": "node:read",
+      "mutates": false,
+      "verdict": true,
+      "reason": "globalScope",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "node:write"
+      ],
+      "method": "NodeBody",
+      "action": "node:read",
+      "mutates": false,
+      "verdict": false,
+      "reason": "readNotHeld",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "node:read"
+      ],
+      "method": "NodeBody",
+      "action": "node:read",
+      "mutates": false,
+      "verdict": true,
+      "reason": "exactScope",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "graph:*"
+      ],
+      "method": "NodeBody",
+      "action": "node:read",
+      "mutates": false,
+      "verdict": false,
+      "reason": "readNotHeld",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "memory:*"
+      ],
+      "method": "NodeBody",
+      "action": "node:read",
+      "mutates": false,
+      "verdict": false,
+      "reason": "readNotHeld",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "kg:admin"
+      ],
+      "method": "NodeBody",
+      "action": "node:read",
+      "mutates": false,
+      "verdict": true,
+      "reason": "adminAggregate",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "kg:write"
+      ],
+      "method": "NodeBody",
+      "action": "node:read",
+      "mutates": false,
+      "verdict": true,
+      "reason": "readAggregate",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "kg:read"
+      ],
+      "method": "NodeBody",
+      "action": "node:read",
+      "mutates": false,
+      "verdict": true,
+      "reason": "readAggregate",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:beta",
+      "scopes": [],
+      "method": "NodeBody",
+      "action": "node:read",
+      "mutates": false,
+      "verdict": false,
+      "reason": "readNotHeld",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "*"
+      ],
+      "method": "CreateGraph",
+      "action": "graph:admin",
+      "mutates": true,
+      "verdict": true,
+      "reason": "globalScope",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "node:write"
+      ],
+      "method": "CreateGraph",
+      "action": "graph:admin",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "node:read"
+      ],
+      "method": "CreateGraph",
+      "action": "graph:admin",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "graph:*"
+      ],
+      "method": "CreateGraph",
+      "action": "graph:admin",
+      "mutates": true,
+      "verdict": true,
+      "reason": "wildcardDomain",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "memory:*"
+      ],
+      "method": "CreateGraph",
+      "action": "graph:admin",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "kg:admin"
+      ],
+      "method": "CreateGraph",
+      "action": "graph:admin",
+      "mutates": true,
+      "verdict": true,
+      "reason": "adminAggregate",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "kg:write"
+      ],
+      "method": "CreateGraph",
+      "action": "graph:admin",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "kg:read"
+      ],
+      "method": "CreateGraph",
+      "action": "graph:admin",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:alpha",
+      "scopes": [],
+      "method": "CreateGraph",
+      "action": "graph:admin",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "*"
+      ],
+      "method": "Reshard",
+      "action": "admin:cluster",
+      "mutates": true,
+      "verdict": true,
+      "reason": "globalScope",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "node:write"
+      ],
+      "method": "Reshard",
+      "action": "admin:cluster",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "node:read"
+      ],
+      "method": "Reshard",
+      "action": "admin:cluster",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "graph:*"
+      ],
+      "method": "Reshard",
+      "action": "admin:cluster",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "memory:*"
+      ],
+      "method": "Reshard",
+      "action": "admin:cluster",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "kg:admin"
+      ],
+      "method": "Reshard",
+      "action": "admin:cluster",
+      "mutates": true,
+      "verdict": true,
+      "reason": "adminAggregate",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "kg:write"
+      ],
+      "method": "Reshard",
+      "action": "admin:cluster",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "kg:read"
+      ],
+      "method": "Reshard",
+      "action": "admin:cluster",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:beta",
+      "scopes": [],
+      "method": "Reshard",
+      "action": "admin:cluster",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "*"
+      ],
+      "method": "AuditVerify",
+      "action": "security:audit",
+      "mutates": false,
+      "verdict": true,
+      "reason": "globalScope",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "node:write"
+      ],
+      "method": "AuditVerify",
+      "action": "security:audit",
+      "mutates": false,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "node:read"
+      ],
+      "method": "AuditVerify",
+      "action": "security:audit",
+      "mutates": false,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "graph:*"
+      ],
+      "method": "AuditVerify",
+      "action": "security:audit",
+      "mutates": false,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "memory:*"
+      ],
+      "method": "AuditVerify",
+      "action": "security:audit",
+      "mutates": false,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "kg:admin"
+      ],
+      "method": "AuditVerify",
+      "action": "security:audit",
+      "mutates": false,
+      "verdict": true,
+      "reason": "adminAggregate",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "kg:write"
+      ],
+      "method": "AuditVerify",
+      "action": "security:audit",
+      "mutates": false,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "kg:read"
+      ],
+      "method": "AuditVerify",
+      "action": "security:audit",
+      "mutates": false,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:alpha",
+      "scopes": [],
+      "method": "AuditVerify",
+      "action": "security:audit",
+      "mutates": false,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "*"
+      ],
+      "method": "Introspect",
+      "action": "observe:read",
+      "mutates": false,
+      "verdict": true,
+      "reason": "globalScope",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "node:write"
+      ],
+      "method": "Introspect",
+      "action": "observe:read",
+      "mutates": false,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "node:read"
+      ],
+      "method": "Introspect",
+      "action": "observe:read",
+      "mutates": false,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "graph:*"
+      ],
+      "method": "Introspect",
+      "action": "observe:read",
+      "mutates": false,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "memory:*"
+      ],
+      "method": "Introspect",
+      "action": "observe:read",
+      "mutates": false,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "kg:admin"
+      ],
+      "method": "Introspect",
+      "action": "observe:read",
+      "mutates": false,
+      "verdict": true,
+      "reason": "adminAggregate",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "kg:write"
+      ],
+      "method": "Introspect",
+      "action": "observe:read",
+      "mutates": false,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "kg:read"
+      ],
+      "method": "Introspect",
+      "action": "observe:read",
+      "mutates": false,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:beta",
+      "scopes": [],
+      "method": "Introspect",
+      "action": "observe:read",
+      "mutates": false,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "*"
+      ],
+      "method": "GoalControl",
+      "action": "runs:control",
+      "mutates": true,
+      "verdict": true,
+      "reason": "globalScope",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "node:write"
+      ],
+      "method": "GoalControl",
+      "action": "runs:control",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "node:read"
+      ],
+      "method": "GoalControl",
+      "action": "runs:control",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "graph:*"
+      ],
+      "method": "GoalControl",
+      "action": "runs:control",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "memory:*"
+      ],
+      "method": "GoalControl",
+      "action": "runs:control",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "kg:admin"
+      ],
+      "method": "GoalControl",
+      "action": "runs:control",
+      "mutates": true,
+      "verdict": true,
+      "reason": "adminAggregate",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "kg:write"
+      ],
+      "method": "GoalControl",
+      "action": "runs:control",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "kg:read"
+      ],
+      "method": "GoalControl",
+      "action": "runs:control",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:alpha",
+      "scopes": [],
+      "method": "GoalControl",
+      "action": "runs:control",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "ledger"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "*"
+      ],
+      "method": "SyntheticSharedWrite",
+      "action": "ns:shared:write",
+      "mutates": true,
+      "verdict": true,
+      "reason": "globalScope",
+      "source": "synthetic"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "node:write"
+      ],
+      "method": "SyntheticSharedWrite",
+      "action": "ns:shared:write",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "synthetic"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "node:read"
+      ],
+      "method": "SyntheticSharedWrite",
+      "action": "ns:shared:write",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "synthetic"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "graph:*"
+      ],
+      "method": "SyntheticSharedWrite",
+      "action": "ns:shared:write",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "synthetic"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "memory:*"
+      ],
+      "method": "SyntheticSharedWrite",
+      "action": "ns:shared:write",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "synthetic"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "kg:admin"
+      ],
+      "method": "SyntheticSharedWrite",
+      "action": "ns:shared:write",
+      "mutates": true,
+      "verdict": true,
+      "reason": "adminAggregate",
+      "source": "synthetic"
+    },
+    {
+      "principal": "agent:cell-writer",
+      "tenant": "tenant:beta",
+      "scopes": [
+        "kg:write"
+      ],
+      "method": "SyntheticSharedWrite",
+      "action": "ns:shared:write",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "synthetic"
+    },
+    {
+      "principal": "agent:cell-reader",
+      "tenant": "tenant:alpha",
+      "scopes": [
+        "kg:read"
+      ],
+      "method": "SyntheticSharedWrite",
+      "action": "ns:shared:write",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "synthetic"
+    },
+    {
+      "principal": "service:formal-check",
+      "tenant": "tenant:beta",
+      "scopes": [],
+      "method": "SyntheticSharedWrite",
+      "action": "ns:shared:write",
+      "mutates": true,
+      "verdict": false,
+      "reason": "adminOnlyAction",
+      "source": "synthetic"
+    }
+  ],
+  "isolation_cells": [
+    {
+      "name": "private-read",
+      "links": [],
+      "shared": [],
+      "reader": "acme",
+      "held": [],
+      "store": [
+        {
+          "id": "own",
+          "graph": "tenant__acme",
+          "marking": null
+        },
+        {
+          "id": "commons",
+          "graph": "__commons__",
+          "marking": null
+        },
+        {
+          "id": "foreign",
+          "graph": "tenant__other",
+          "marking": null
+        }
+      ],
+      "expected_visible": [
+        "own",
+        "commons"
+      ]
+    },
+    {
+      "name": "shared-ancestor-read",
+      "links": [
+        [
+          "acme",
+          "root"
+        ]
+      ],
+      "shared": [
+        "root"
+      ],
+      "reader": "acme",
+      "held": [],
+      "store": [
+        {
+          "id": "own",
+          "graph": "tenant__acme",
+          "marking": null
+        },
+        {
+          "id": "ancestor",
+          "graph": "tenant__root",
+          "marking": null
+        },
+        {
+          "id": "commons",
+          "graph": "__commons__",
+          "marking": null
+        },
+        {
+          "id": "foreign",
+          "graph": "tenant__other",
+          "marking": null
+        }
+      ],
+      "expected_visible": [
+        "own",
+        "ancestor",
+        "commons"
+      ]
+    },
+    {
+      "name": "unshared-ancestor-read",
+      "links": [
+        [
+          "acme",
+          "root"
+        ]
+      ],
+      "shared": [],
+      "reader": "acme",
+      "held": [],
+      "store": [
+        {
+          "id": "own",
+          "graph": "tenant__acme",
+          "marking": null
+        },
+        {
+          "id": "ancestor",
+          "graph": "tenant__root",
+          "marking": null
+        },
+        {
+          "id": "commons",
+          "graph": "__commons__",
+          "marking": null
+        },
+        {
+          "id": "foreign",
+          "graph": "tenant__other",
+          "marking": null
+        }
+      ],
+      "expected_visible": [
+        "own",
+        "commons"
+      ]
+    },
+    {
+      "name": "multi-level-share",
+      "links": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "c"
+        ]
+      ],
+      "shared": [
+        "b"
+      ],
+      "reader": "a",
+      "held": [],
+      "store": [
+        {
+          "id": "own",
+          "graph": "tenant__a",
+          "marking": null
+        },
+        {
+          "id": "mid",
+          "graph": "tenant__b",
+          "marking": null
+        },
+        {
+          "id": "far",
+          "graph": "tenant__c",
+          "marking": null
+        },
+        {
+          "id": "commons",
+          "graph": "__commons__",
+          "marking": null
+        },
+        {
+          "id": "foreign",
+          "graph": "tenant__other",
+          "marking": null
+        }
+      ],
+      "expected_visible": [
+        "own",
+        "mid",
+        "commons"
+      ]
+    },
+    {
+      "name": "marking-filter",
+      "links": [],
+      "shared": [],
+      "reader": "acme",
+      "held": [
+        "secret"
+      ],
+      "store": [
+        {
+          "id": "plain",
+          "graph": "tenant__acme",
+          "marking": null
+        },
+        {
+          "id": "held",
+          "graph": "tenant__acme",
+          "marking": "secret"
+        },
+        {
+          "id": "unheld",
+          "graph": "tenant__acme",
+          "marking": "other"
+        },
+        {
+          "id": "commons",
+          "graph": "__commons__",
+          "marking": null
+        }
+      ],
+      "expected_visible": [
+        "plain",
+        "held",
+        "commons"
+      ]
+    }
+  ],
+  "write_cells": [
+    {
+      "name": "write-lands-own-graph",
+      "writer": "acme",
+      "node": {
+        "id": "n",
+        "graph": "tenant__acme",
+        "marking": null
+      },
+      "expected_appended": true
+    },
+    {
+      "name": "write-refuses-foreign-graph",
+      "writer": "acme",
+      "node": {
+        "id": "n",
+        "graph": "tenant__other",
+        "marking": null
+      },
+      "expected_appended": false
+    }
+  ],
+  "tenancy_interface": {
+    "tenant_graph_prefix": "tenant__",
+    "commons_graph": "__commons__"
+  },
+  "tenancy_refusals": [
+    {
+      "case": "self-parent",
+      "code": "TENANT_PARENT_CYCLE"
+    },
+    {
+      "case": "cycle-link",
+      "code": "TENANT_PARENT_CYCLE"
+    },
+    {
+      "case": "invalid-identifier",
+      "code": "INVALID_IDENTIFIER"
+    }
+  ],
+  "dispatch_facts": {
+    "gateLinks": [
+      {
+        "fn": "dispatch_inner",
+        "defs": 1,
+        "calls": 1
+      },
+      {
+        "fn": "dispatch_preamble_checks",
+        "defs": 1,
+        "calls": 1
+      },
+      {
+        "fn": "check_scope_and_admin_authority",
+        "defs": 1,
+        "calls": 1
+      },
+      {
+        "fn": "ledger_allows",
+        "defs": 1,
+        "calls": 1
+      }
+    ],
+    "serveLinks": [
+      {
+        "fn": "dispatch_admitted_request",
+        "defs": 1,
+        "calls": 1
+      },
+      {
+        "fn": "dispatch_request_method",
+        "defs": 1,
+        "calls": 1
+      },
+      {
+        "fn": "dispatch_request_method_inner",
+        "defs": 1,
+        "calls": 1
+      },
+      {
+        "fn": "method_handler_registry",
+        "defs": 1,
+        "calls": 1
+      }
+    ],
+    "entryCallers": [
+      "dispatch_with_context"
+    ],
+    "registrations": [
+      "service_control",
+      "source_ingest",
+      "telemetry",
+      "incident",
+      "quality",
+      "sdlc",
+      "resource_cost",
+      "graph_lifecycle",
+      "agent_library",
+      "decision_plane",
+      "cluster_admin",
+      "graph_translated",
+      "channels",
+      "identity_access",
+      "compute_media",
+      "transactions",
+      "stores",
+      "sql_source",
+      "streaming",
+      "governed_stream_write",
+      "change_envelope",
+      "method_scoped_graph",
+      "sparql_http_update"
+    ],
+    "registrationsOutsideRegistry": []
+  },
+  "method_gate_audit": [
+    {
+      "path": "crates/medulla-h-ingest-transcript/src/source_ingestion.rs",
+      "caller": "status",
+      "in_dispatch_universe": false,
+      "inside_chokepoint": false
+    },
+    {
+      "path": "crates/medulla-h-ingest-transcript/src/source_ingestion.rs",
+      "caller": "authorize_ingestion",
+      "in_dispatch_universe": false,
+      "inside_chokepoint": false
+    },
+    {
+      "path": "crates/medulla-h-jobs/src/delegation/validation.rs",
+      "caller": "validate_request_binding",
+      "in_dispatch_universe": false,
+      "inside_chokepoint": false
+    },
+    {
+      "path": "crates/medulla-h-jobs/src/work_item/lease_kind_policy.rs",
+      "caller": "require_pending_work_authority",
+      "in_dispatch_universe": false,
+      "inside_chokepoint": false
+    },
+    {
+      "path": "crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs",
+      "caller": "build_sparql_update_plan",
+      "in_dispatch_universe": false,
+      "inside_chokepoint": true
+    },
+    {
+      "path": "crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs",
+      "caller": "coordinated_dataset_add_triples",
+      "in_dispatch_universe": false,
+      "inside_chokepoint": true
+    },
+    {
+      "path": "crates/medulla-server-lake/src/graphql_sub.rs",
+      "caller": "handle_conn",
+      "in_dispatch_universe": false,
+      "inside_chokepoint": false
+    },
+    {
+      "path": "crates/medulla-server-router/src/dispatch/router.rs",
+      "caller": "dispatch_request_method_inner",
+      "in_dispatch_universe": true,
+      "inside_chokepoint": true
+    },
+    {
+      "path": "crates/medulla-server-router-arms/src/dispatch/router/branch_write.rs",
+      "caller": "check_mutation",
+      "in_dispatch_universe": true,
+      "inside_chokepoint": true
+    },
+    {
+      "path": "crates/medulla-server-router-arms/src/dispatch/router/list_path_grants.rs",
+      "caller": "may_read",
+      "in_dispatch_universe": true,
+      "inside_chokepoint": true
+    },
+    {
+      "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/authorization.rs",
+      "caller": "ledger_allows",
+      "in_dispatch_universe": true,
+      "inside_chokepoint": true
+    },
+    {
+      "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/authorization.rs",
+      "caller": "ledger_allows",
+      "in_dispatch_universe": true,
+      "inside_chokepoint": true
+    },
+    {
+      "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/authorization.rs",
+      "caller": "check_batch_inner_scopes",
+      "in_dispatch_universe": true,
+      "inside_chokepoint": true
+    },
+    {
+      "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/delegated_actor.rs",
+      "caller": "resolve_delegated_actor",
+      "in_dispatch_universe": true,
+      "inside_chokepoint": true
+    },
+    {
+      "path": "crates/medulla-wire/src/bolt_wire/mod.rs",
+      "caller": "authenticate_session",
+      "in_dispatch_universe": false,
+      "inside_chokepoint": false
+    },
+    {
+      "path": "crates/medulla-wire/src/bolt_wire/mod.rs",
+      "caller": "authenticate_session",
+      "in_dispatch_universe": false,
+      "inside_chokepoint": false
+    },
+    {
+      "path": "crates/medulla-wire/src/bolt_wire/mod.rs",
+      "caller": "authorize_cypher",
+      "in_dispatch_universe": false,
+      "inside_chokepoint": false
+    },
+    {
+      "path": "crates/medulla-wire-core/src/wire/mod.rs",
+      "caller": "authenticate_request",
+      "in_dispatch_universe": false,
+      "inside_chokepoint": false
+    }
+  ],
+  "planes": {
+    "registered": [
+      "service_control",
+      "source_ingest",
+      "telemetry",
+      "incident",
+      "quality",
+      "sdlc",
+      "resource_cost",
+      "graph_lifecycle",
+      "agent_library",
+      "decision_plane",
+      "cluster_admin",
+      "graph_translated",
+      "channels",
+      "identity_access",
+      "compute_media",
+      "transactions",
+      "stores",
+      "sql_source",
+      "streaming",
+      "governed_stream_write",
+      "change_envelope",
+      "method_scoped_graph",
+      "sparql_http_update"
+    ],
+    "cfg_gated": [
+      "sql_source",
+      "sparql_http_update"
+    ]
+  },
+  "parallel_surfaces": [
+    {
+      "path": "crates/medulla-server-lake/src/graphql_sub.rs",
+      "detail": "the GraphQL subscription surface evaluates allows_method outside dispatch_inner: a parallel serving surface. The model universe is the protocol dispatch path; the parallel surface still evaluates through the same total policy evaluator."
+    },
+    {
+      "path": "crates/medulla-wire/src/bolt_wire/mod.rs",
+      "detail": "the Bolt wire statements evaluate allows_method before dispatch_inner: an earlier gate on the wire surface. The request still reaches dispatch_inner, where the policy filter runs; it is not a bypass."
+    },
+    {
+      "path": "crates/medulla-wire-core/src/wire/mod.rs",
+      "detail": "wire-core evaluates allows_method before dispatch_inner: an earlier gate on the wire surface. The request still reaches dispatch_inner, where the policy filter runs; it is not a bypass."
+    },
+    {
+      "path": "crates/medulla-h-ingest-transcript/src/source_ingestion.rs",
+      "detail": "the HTTP ingest seam evaluates allows_method in its own handlers; it is not on the protocol dispatch path."
+    },
+    {
+      "path": "crates/medulla-h-jobs/src/delegation/validation.rs",
+      "detail": "the jobs admission seam evaluates allows_method in its own handlers; it is not on the protocol dispatch path."
+    },
+    {
+      "path": "crates/medulla-h-jobs/src/work_item/lease_kind_policy.rs",
+      "detail": "the jobs work-item seam evaluates allows_method in its own handlers; it is not on the protocol dispatch path."
+    }
+  ],
+  "write_cells_note": "model-only: the write rule is prose in tenancy.rs (accessible_graphs doc), not a function; no engine counterpart exists."
+}
