@@ -1323,7 +1323,7 @@ Entries for rows whose named test is not yet in the tree.
 
 Entries for rows whose named test is not yet in the tree.
 
-- `MEDULLA-DECISION-ENGINE-R134.102`: L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/delegation_tests.rs::window_matrix_admits_or_refuses`.
+- `MEDULLA-DECISION-ENGINE-R134.102`: L3 `crates/medulla-h-decide-execution-answer-tests/src/decide/stat_tests/delegation_tests.rs::window_matrix_admits_or_refuses`.
 - `MEDULLA-DECISION-ENGINE-R134.104`: planned L1 `crates/medulla-decision-outcome-types/src/decision/answer_ranking/tests.rs::ranking_record_round_trips_and_rejects_a_missing_tie_rule`.
 - `MEDULLA-DECISION-ENGINE-R134.105`: planned L1 `crates/medulla-decision-outcome-types/src/decision/answer_ranking/tests.rs::four_candidates_yield_order_retention_and_revisions`.
 - `MEDULLA-DECISION-ENGINE-R134.106`: L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/answer_ranking_tests.rs::served_ranking_round_trips_through_readback`.
