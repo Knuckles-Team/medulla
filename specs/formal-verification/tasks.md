@@ -22,7 +22,7 @@ Tasks follow the implementation order, producer first: the pin and the registry 
 ## Phase 4 — repair loop and statechart generator
 
 - [ ] T007 [US3] MEDULLA-FORMAL-VERIFICATION-R001.7 add the repair loop (planned, `crates/medulla-prover/src/proof_repair.rs`) through the `ProverBackend` port, metered by the MEDULLA-LEAN-JUSTIFICATION-R004 budget family: bounded attempts, one recorded outcome per attempt, `FORMAL_REPAIR_EXHAUSTED` on exhaustion. Bound test: `tests/formal/test_proof_repair.py::test_repair_terminates_with_outcomes` (planned).
-- [ ] T008 [US1] MEDULLA-FORMAL-VERIFICATION-R001.8 add the statechart generator (planned, `scripts/export_statecharts.py`) over the definition-time-checked machines of `crates/medulla-statechart`: the emitted model equals the transition function on sampled pairs and carries the three invariants. Bound test: `tests/formal/test_statechart_export.py::test_generated_models_carry_the_invariants` (planned).
+- [x] T008 [US1] MEDULLA-FORMAL-VERIFICATION-R001.8 add the statechart generator (`scripts/export_statecharts.py`) over the definition-time-checked machines declared under `crates/*/src`: the emitted model equals the transition function on every sampled pair and carries the three invariants. Bound test: `tests/formal/test_statechart_export.py::test_exported_models_carry_the_three_invariants` (+ companion tests in the same file; Rust-side binding `crates/medulla-store/tests/formal_model_binding.rs` and `crates/medulla-h-jobs/tests/formal_model_binding.rs`, cargo, run on R710).
 
 ## Phase 5 — capability-family models
 
