@@ -157,3 +157,4 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 
 - [MEDULLA-QUANTUM-WISDOM — Quantum wisdom layer](quantum-wisdom/spec.md)
 - [MEDULLA-VIDEO — Repo onboarding video](repo-onboarding-video/spec.md)
+- [MEDULLA-FORMAL-VERIFICATION — Formal verification of engine models](formal-verification/spec.md)

@@ -243,3 +243,5 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T229 MEDULLA-CONTRACT-R078.2 The migration lands with every build surface green
 - [ ] T230 MEDULLA-CONTRACT-R078 The tracked Rust toolchain is one reviewed standard channel every build surface reads (rollup)
 - [ ] T205 MEDULLA-CONTRACT-R076.2 The current-only architecture gate fails on any process-environment mutation in crates, tests or benches.
+- [ ] T224 [US1] MEDULLA-CONTRACT-R081.1 model the subsystem in the planned model file, prove `pc/wire_round_trip` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_wire_round_trip.py::test_round_trip_is_the_identity` (planned).
+- [ ] T225 [US1] MEDULLA-CONTRACT-R081.2 model the subsystem in the planned model file, prove `pc/schema_evolution_compatibility` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_schema_evolution.py::test_compatible_pairs_survive_evolution` (planned).
