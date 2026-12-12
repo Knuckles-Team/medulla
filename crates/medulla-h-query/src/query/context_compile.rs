@@ -344,15 +344,14 @@ struct CompileCall<'a> {
     tenant: &'a str,
     principal: &'a str,
     policy_digest: &'a str,
-    access_servers: BTreeMap<String, String>,
-    federation_allow: Vec<String>,
+    access: ForeignAccessCheckPort,
     curve: Option<&'a RerankCurve>,
 }
 
 fn run_compile(
     core: &GraphCore,
     request: &ContextBundleRequest,
-    call: CompileCall<'_>,
+    mut call: CompileCall<'_>,
 ) -> Result<Compiled, Refusal> {
     let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let bytes_per_token = knobs.context_facts_bytes_per_token;
@@ -395,13 +394,7 @@ fn run_compile(
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
-    let filtered = filter_hits(
-        hits,
-        call.principal,
-        &mut ForeignAccessCheckPort::new(call.access_servers, call.federation_allow),
-        &mut cache,
-        now_ms,
-    );
+    let filtered = filter_hits(hits, call.principal, &mut call.access, &mut cache, now_ms);
     let mut pre_excluded = Vec::new();
     let mut unchecked_dropped = Vec::new();
     let mut gone: BTreeSet<String> = BTreeSet::new();
@@ -718,8 +711,10 @@ pub(crate) async fn handle_context_compile(
     #[cfg(feature = "result-cache")]
     let started = std::time::Instant::now();
 
-    let access_servers = access_check_servers(ctx).await;
-    let federation_allow = ctx.state.read().await.federation_allow.clone();
+    let access = ForeignAccessCheckPort::new(
+        access_check_servers(ctx).await,
+        ctx.state.read().await.federation_allow.clone(),
+    );
     let core = Arc::clone(ctx.core);
     let principal = ctx.caller.to_string();
     let worker_tenant = tenant.clone();
@@ -732,8 +727,7 @@ pub(crate) async fn handle_context_compile(
                 tenant: &worker_tenant,
                 principal: &principal,
                 policy_digest: &policy,
-                access_servers,
-                federation_allow,
+                access,
                 curve: curve.as_ref(),
             },
         )

@@ -24,7 +24,7 @@ jobs:
     env:
       CARGO_BUILD_JOBS: '2'
       CARGO_INCREMENTAL: '0'
-      RUSTUP_TOOLCHAIN: '1.96.0'
+      RUSTUP_TOOLCHAIN: '1.100.1'
       MEDULLA_WHEEL_TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,7 +35,7 @@ jobs:
           python-version-file: '.python-version'
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
-          toolchain: '1.96.0'
+          toolchain: '1.100.1'
       - name: Install the exact packaging probe tool
         run: python -m pip install 'maturin==1.15.0'
       - name: Configure path remaps

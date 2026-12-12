@@ -213,19 +213,19 @@ fn already_admitted(props: &Map<String, Value>, principal: &str) -> bool {
 }
 
 fn resolves(principal_id: &str, caller: &MetadataCaller<'_>) -> bool {
-    if caller
+    // Bound, not early-returned (the 1.100 `needless_bool` extension reads the
+    // early-return-plus-cfg-tail pair as bool literals); the `||` keeps the
+    // short-circuit order identical under the security feature.
+    let writer = caller
         .principal
-        .is_some_and(|principal| is_writer(principal_id, principal))
-    {
-        return true;
-    }
+        .is_some_and(|principal| is_writer(principal_id, principal));
     #[cfg(feature = "security")]
     {
-        crate::identity_view::any_manages(principal_id)
+        writer || crate::identity_view::any_manages(principal_id)
     }
     #[cfg(not(feature = "security"))]
     {
-        false
+        writer
     }
 }
 

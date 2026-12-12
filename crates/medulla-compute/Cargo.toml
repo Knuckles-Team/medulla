@@ -77,7 +77,7 @@ contract = ["medulla-graph-core/contract", "medulla-compute-assemble/contract"]
 ast = ["dep:tree-sitter", "dep:tree-sitter-python", "dep:tree-sitter-rust", "dep:tree-sitter-typescript", "dep:tree-sitter-javascript", "dep:tree-sitter-go", "dep:tree-sitter-java", "dep:tree-sitter-c", "dep:tree-sitter-cpp", "dep:tree-sitter-c-sharp", "dep:tree-sitter-sequel", "medulla-compute-assemble/ast"]
 # CONCEPT:KG-2.106 — the extended-language tier. Feature-gated because each grammar
 # adds compile time + binary size; the `ast` core stays lean and `full` opts in.
-ast-extended = ["ast", "dep:tree-sitter-ruby", "dep:tree-sitter-php", "dep:tree-sitter-bash", "dep:tree-sitter-scala", "dep:tree-sitter-lua", "dep:tree-sitter-kotlin-ng", "dep:tree-sitter-objc", "dep:tree-sitter-zig", "dep:tree-sitter-groovy", "dep:tree-sitter-swift", "dep:tree-sitter-verilog", "dep:tree-sitter-julia", "dep:tree-sitter-elixir", "dep:tree-sitter-powershell", "dep:tree-sitter-fortran", "dep:tree-sitter-pascal", "dep:tree-sitter-html", "dep:tree-sitter-css", "dep:tree-sitter-json", "dep:tree-sitter-hcl", "dep:tree-sitter-dm", "medulla-compute-assemble/ast-extended"]
+ast-extended = ["ast", "dep:tree-sitter-ruby", "dep:tree-sitter-php", "dep:tree-sitter-bash", "dep:tree-sitter-scala", "dep:tree-sitter-lua", "dep:tree-sitter-kotlin-ng", "dep:tree-sitter-objc", "dep:tree-sitter-zig", "dep:tree-sitter-groovy", "dep:tree-sitter-swift", "dep:tree-sitter-verilog", "dep:tree-sitter-julia", "dep:tree-sitter-elixir", "dep:tree-sitter-powershell", "dep:tree-sitter-fortran", "dep:tree-sitter-pascal", "dep:tree-sitter-html", "dep:tree-sitter-css", "dep:tree-sitter-json", "dep:tree-sitter-hcl", "dep:tree-sitter-dm", "dep:tree-sitter-lean4", "medulla-compute-assemble/ast-extended"]
 
 [dependencies]
 medulla-types-contract = { path = "../medulla-types-contract" }
@@ -202,6 +202,13 @@ tree-sitter-json = { version = "=0.24.8", optional = true }
 tree-sitter-hcl = { version = "=1.1.0", optional = true }
 # DreamMaker. ABI 15. Newest release (0.25.4) is what's pinned, MIT.
 tree-sitter-dm = { version = "=0.25.4", optional = true }
+# Lean 4 (MEDULLA-REPO-INGEST-R012) — the formalization-corpus dialect. Exact pin,
+# verified 2026-12-08 by static inspection of the published crate the same way every
+# pin above was: 0.3.0 (MIT) declares LANGUAGE_VERSION 15 in src/parser.c — inside
+# tree-sitter 0.25's core range 13..=15 — ships the generated parser.c so its build.rs
+# compiles it with cc (no tree-sitter CLI at build time), and declares tree-sitter
+# "0.25" as this workspace pins it.
+tree-sitter-lean4 = { version = "=0.3.0", optional = true }
 
 # Criterion harness for the AST parse-throughput baseline bench (CONCEPT:MEDULLA-012).
 # DEV-only — never linked into the engine binary.

@@ -167,7 +167,7 @@ mod tests {
         for state in STATES {
             let name = format!(
                 "{}{}",
-                &state.stored()[..1].to_uppercase(),
+                state.stored()[..1].to_uppercase(),
                 &state.stored()[1..]
             );
             assert!(

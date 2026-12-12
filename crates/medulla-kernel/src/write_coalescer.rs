@@ -123,10 +123,10 @@ pub fn global_stats() -> (u64, u64, u64) {
 }
 
 pub(crate) fn queue_admitted(bytes: u64) {
-    let _ = QUEUED_OPS.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+    let _ = QUEUED_OPS.try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
         Some(value.saturating_add(1))
     });
-    let _ = QUEUED_BYTES.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+    let _ = QUEUED_BYTES.try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
         Some(value.saturating_add(bytes))
     });
     let (depth, queued_bytes, operations) = global_stats();
@@ -136,10 +136,10 @@ pub(crate) fn queue_admitted(bytes: u64) {
 pub(crate) fn queue_released(bytes: u64) {
     // Saturating updates keep a worker shutdown or a future cancellation path
     // from turning a telemetry counter into a huge wrapped value.
-    let _ = QUEUED_OPS.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+    let _ = QUEUED_OPS.try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
         Some(value.saturating_sub(1))
     });
-    let _ = QUEUED_BYTES.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+    let _ = QUEUED_BYTES.try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
         Some(value.saturating_sub(bytes))
     });
     let (depth, queued_bytes, operations) = global_stats();
@@ -148,7 +148,7 @@ pub(crate) fn queue_released(bytes: u64) {
 
 pub(crate) fn operations_applied(ops: usize) {
     let ops = ops as u64;
-    let _ = OPERATIONS_TOTAL.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+    let _ = OPERATIONS_TOTAL.try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
         Some(value.saturating_add(ops))
     });
     let (depth, queued_bytes, operations) = global_stats();

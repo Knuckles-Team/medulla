@@ -112,3 +112,41 @@ def test_nightly_builds_the_linux_x86_64_wheel_twice_and_compares() -> None:
     runs = "\n".join(step.get("run", "") for step in job["steps"])
     assert "compare_wheel_reproducibility.py dist-primary dist-reproduction" in runs
     assert "SOURCE_DATE_EPOCH" in runs
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R053.14.1")
+def test_nightly_wheel_leg_mounts_the_warmed_registry_into_the_container() -> None:
+    doc = yaml.safe_load(
+        (RELEASE.parent / "nightly-wheel-reproducibility.yml").read_text("utf-8")
+    )
+    assert doc["env"]["MEDULLA_WHEEL_REGISTRY_MOUNT"] == "1"
+    (job,) = doc["jobs"].values()
+    warm = [
+        step
+        for step in job["steps"]
+        if step.get("uses") == "./.github/actions/cargo-registry-cache"
+    ]
+    assert len(warm) == 1
+
+    action = yaml.safe_load(
+        (ROOT / ".github" / "actions" / "release-maturin" / "action.yml").read_text(
+            "utf-8"
+        )
+    )
+    steps = action["runs"]["steps"]
+    (select,) = [step for step in steps if step.get("id") == "registry-mount"]
+    script = select["run"]
+    assert "MEDULLA_WHEEL_REGISTRY_MOUNT" in script
+    assert (
+        "--volume ${HOME}/.cargo/registry/index:/root/.cargo/registry/index" in script
+    )
+    assert (
+        "--volume ${HOME}/.cargo/registry/cache:/root/.cargo/registry/cache" in script
+    )
+    build = next(
+        step
+        for step in steps
+        if str(step.get("uses", "")).startswith("PyO3/maturin-action")
+    )
+    docker_options = build["with"]["docker-options"]
+    assert "steps.registry-mount.outputs.args" in docker_options

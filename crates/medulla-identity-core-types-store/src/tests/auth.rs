@@ -475,6 +475,7 @@ pub(super) fn mfa_enroll() -> IdentityOp {
         request: MfaEnrollRequest {
             tenant: MFA_TENANT.to_string(),
             session: Secret::default(),
+            hash_variant: None,
         },
     })
 }

@@ -67,7 +67,7 @@ Run Go commands from `clients/go` and npm commands from `clients/js`. The comple
 
 ## Phase 0: Research
 
-Five unknowns were resolved in [research.md](research.md): whether a release can be checked without trusting the build host (build twice, compare digests), whether every durable artifact is identified by a content digest (artifacts yes, graph facts no, by design), where the Go and JavaScript method-body vectors come from (generated at test time, not committed), what the method codec's size budget should be (14,000,000 bytes after `wasm-opt`), and whether the four unmaintained date-time crates can leave the dependency graph (yes, replaced by `jiff`, gated by third-party releases).
+Five unknowns were resolved in [research.md](research.md): whether a release can be checked without trusting the build host (build twice, compare digests), whether every durable artifact is identified by a content digest (artifacts yes, graph facts no, by design), where the Go and JavaScript method-body vectors come from (generated at test time, not committed), what the method codec's size budget should be (17,500,000 bytes after `wasm-opt`, re-baselined 2026-12-08 from the first artifact to pass the fixed wasm32 gate), and whether the four unmaintained date-time crates can leave the dependency graph (yes, replaced by `jiff`, gated by third-party releases).
 
 ## Phase 1: Design
 
@@ -224,6 +224,8 @@ No follow-on above asserts a passed test or changes a subsystem's acceptance in 
 - **State.** `scripts/cargo_lock_duplicates.toml` is the one tracked list and only shrinks; the machines of the split crates keep their edge tables (no lifecycle is added).
 - **Environment.** The embedded database library, its version and its checksums are pinned in `scripts/duckdb-pin.toml`; the deploy profile is a Cargo profile; nothing varies by host.
 - **CI fetch (R066.5).** One composite action, `.github/actions/duckdb-prebuilt`, fetches the pinned library for `ci.yml` jobs that enable the DuckDB feature (`gates-crates`, `gates-storage`, `gates-pyo3`, `quality-advisory`) through one anchored step; its cache key hashes `scripts/duckdb-pin.toml`. Release jobs fetch inside `scripts/build_release_server.sh`. `tests/test_ci_duckdb_prebuilt.py` parses the workflows and holds the rule.
+- **Upstream build root (R066.6).** The pin declares the upstream checkout root of the prebuilt library; the wheel build-path normalizer rewrites it like the build's own roots, so the privacy audit stays exact.
+- **Release closure (R069.5).** The unified set serves development builds only. The two release actions (`folded-wheel`, `server-binary`) first run `scripts/release_dependency_closure.py`, which empties the generated crate and its lock entry the way `cargo hakari disable` does, so a cold release compile builds only what the shipped crates declare. The lock is otherwise unchanged and `--locked` still holds; the script refuses a tree it cannot reduce exactly. Evidence and the measured regression are in [research.md](research.md), "Decision: release builds leave the unified set".
 
 ### Duplicate census (R065.3)
 

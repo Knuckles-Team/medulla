@@ -5,7 +5,7 @@ Provider: medulla MEDULLA-CQ-ORCH-R704.9
 Provider: medulla MEDULLA-ORCH-VOCAB-R014.9
 Consumer: camunda-mcp CONN-CAMUNDA-MCP-CONNECTOR-CONTENT-R003
 
-The `camunda-mcp` connector hands over BPMN 2.0; the `aris-mcp` connector hands over EPC through its process source spec (`CONN-ARIS-MCP`).
+The `camunda-mcp` connector supplies BPMN 2.0. The `aris-mcp` connector supplies EPC under the `CONN-ARIS-MCP` process source spec.
 
 ## Wire shape
 

@@ -2185,12 +2185,11 @@ impl WireSession {
     }
 
     /// `SET <parameter> {TO | =} <value>` for the session parameters a dump or restore client
-    /// sends before it reads anything (MEDULLA-DURABLE-KERNEL-R035.2): `DATESTYLE`,
-    /// `INTERVALSTYLE`, `extra_float_digits`, `synchronize_seqscans`, `statement_timeout`,
-    /// `lock_timeout`, `idle_in_transaction_session_timeout`, `row_security` and
-    /// `client_encoding`. The engine has one fixed rendering of each (ISO dates, one float
-    /// format, no timeouts, no row-security bypass), so the statement is accepted and changes
-    /// nothing; any other parameter keeps the classifier's refusal.
+    /// sends before it reads anything (MEDULLA-DURABLE-KERNEL-R035.2) — the full set is the
+    /// `ACCEPTED` list below, which the PG 16 dump/restore statement corpus pins. The engine
+    /// has one fixed rendering of each (ISO dates, one float format, no timeouts, no
+    /// row-security bypass, no per-session storage options), so the statement is accepted and
+    /// changes nothing; any other parameter keeps the classifier's refusal.
     fn try_set_session_parameter(sql: &str) -> Option<WireResult<WireOutcome>> {
         const ACCEPTED: &[&str] = &[
             "datestyle",
@@ -2202,6 +2201,21 @@ impl WireSession {
             "idle_in_transaction_session_timeout",
             "row_security",
             "client_encoding",
+            // MEDULLA-DURABLE-KERNEL-R035.2: the remaining session GUCs a PG 16
+            // client sets on connect and at archive replay — every one of them a
+            // statement the 16.15 dump/restore binaries carry, verified against
+            // their statement corpus. The engine has no counterpart behaviour for
+            // any of them, so — like the list above — it accepts the assignment
+            // and answers the command tag; refusing one breaks a real session's
+            // setup and with it every dump.
+            "standard_conforming_strings",
+            "check_function_bodies",
+            "xmloption",
+            "client_min_messages",
+            "escape_string_warning",
+            "quote_all_identifiers",
+            "default_table_access_method",
+            "default_tablespace",
         ];
         let trimmed = sql.trim().trim_end_matches(';').trim();
         let lower = trimmed.to_ascii_lowercase();
@@ -6192,5 +6206,43 @@ mod property_graph_dispatch_tests {
             property_graph_txn_rejection(&classify_kind("SELECT 1"), true),
             None
         );
+    }
+}
+
+#[cfg(test)]
+mod session_parameter_tests {
+    use super::*;
+
+    /// MEDULLA-DURABLE-KERNEL-R035.2: the session GUCs the PG 16 dump/restore
+    /// corpus pins are accepted in both SET and RESET form, and the list stays
+    /// closed — a parameter outside it is not answered as a session command.
+    #[test]
+    fn dump_session_gucs_are_accepted_and_the_list_stays_closed() {
+        for name in [
+            "standard_conforming_strings",
+            "check_function_bodies",
+            "xmloption",
+            "client_min_messages",
+            "escape_string_warning",
+            "quote_all_identifiers",
+            "default_table_access_method",
+            "default_tablespace",
+            "client_encoding",
+            "row_security",
+        ] {
+            let set = format!("SET {name} = on");
+            assert!(
+                WireSession::try_set_session_parameter(&set).is_some(),
+                "{set} must be accepted"
+            );
+            let reset = format!("RESET {name}");
+            assert!(
+                WireSession::try_set_session_parameter(&reset).is_some(),
+                "{reset} must be accepted"
+            );
+        }
+        // An allowlist, not a catch-all: an unlisted parameter keeps falling
+        // through to the classifier's refusal.
+        assert!(WireSession::try_set_session_parameter("SET server_version = '16'").is_none());
     }
 }

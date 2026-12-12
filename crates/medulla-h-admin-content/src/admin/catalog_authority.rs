@@ -185,19 +185,23 @@ macro_rules! catalog_read_handler {
 
 catalog_read_handler!(
     /// Read a binding under the verified request's tenant and server scope.
-    serve_binding_status, RequestBinding
+    serve_binding_status,
+    RequestBinding
 );
 catalog_read_handler!(
     /// Read EG's owner principal for a request-scoped importer with a binding.
-    serve_request_owner_principal, RequestOwner
+    serve_request_owner_principal,
+    RequestOwner
 );
 catalog_read_handler!(
     /// Read EG's owner principal for the verified child attester.
-    serve_owner_principal, AttesterOwner
+    serve_owner_principal,
+    AttesterOwner
 );
 catalog_read_handler!(
     /// Read the scoped catalog status for the verified child attester.
-    serve_status, AttesterStatus
+    serve_status,
+    AttesterStatus
 );
 
 /// Read the tenant-wide reconciliation receipt. The caller needs the

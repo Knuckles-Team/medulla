@@ -149,6 +149,8 @@ fn parse_agg(s: &str) -> Result<Agg, String> {
 
 /// Pull the configured series store, or an ERROR response if the engine booted
 /// without one (only happens if a future build path leaves it `None`).
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn store_of(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -166,6 +168,8 @@ async fn store_of(
 /// Handle the `Ts*` methods. Returns `Err(method)` for any non-ts method so the
 /// dispatch chain falls through (routing convention) — though dispatch only ever
 /// routes Ts* methods here.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -222,6 +226,8 @@ struct PreparedAppend {
     committed_at_ms: u64,
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn prepare_append(
     context: &TsRequestContext<'_>,
     points_msgpack: &[u8],
@@ -675,6 +681,8 @@ async fn handle_list_series(context: &TsRequestContext<'_>) -> Response {
     }
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle_with_nonce(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,

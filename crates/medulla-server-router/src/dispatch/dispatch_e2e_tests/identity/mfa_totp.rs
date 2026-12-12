@@ -25,6 +25,7 @@ fn enroll() -> IdentityOp {
         request: MfaEnrollRequest {
             tenant: tenant(),
             session: Secret::new(SESSION),
+            hash_variant: None,
         },
     })
 }
@@ -63,6 +64,7 @@ fn code_for(uri: &str) -> String {
     secrets::totp_code_for_test(
         &key,
         medulla_kernel::kernel::dispatch_support::authoritative_now_ms() / 1_000,
+        secrets::TotpVariant::Sha1,
     )
 }
 

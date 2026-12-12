@@ -2274,9 +2274,16 @@ fn catalog_lists_constraints_and_indexes() {
         ]
     );
 
+    // pg_roles answers the one role every owner column names.
+    let roles = catalog_rows(
+        &store,
+        &view,
+        "SELECT oid, rolname FROM pg_catalog.pg_roles",
+    );
+    assert_eq!(roles, vec!["10|postgres"]);
+
     // The shaped-empty relations answer with no rows; an absent relation keeps 42P01.
     for relation in [
-        "pg_roles",
         "pg_extension",
         "pg_collation",
         "pg_description",

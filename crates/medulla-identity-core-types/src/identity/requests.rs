@@ -283,6 +283,11 @@ pub struct ApiKeyUse {
 pub struct MfaEnrollRequest {
     pub tenant: String,
     pub session: Secret,
+    /// The RFC 6238 hash of the new secret (MEDULLA-IDENTITY-R707.1): a name
+    /// from `TOTP_HASH_VARIANTS`, or absent for the `sha1` default. A name
+    /// outside the set refuses `IDENTITY_INVALID` and stores nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash_variant: Option<String>,
 }
 
 /// `mfa confirm`, `mfa verify`, `mfa disable`: a TOTP code checked against the secret the engine

@@ -390,12 +390,22 @@ pub struct ApiKeyRecord {
     pub revoked_at_ms: Option<u64>,
 }
 
+/// The RFC 6238 hash variants an enrolment may name and verification
+/// honours (MEDULLA-IDENTITY-R707.1). The first is the RFC 6238 default.
+pub const TOTP_HASH_VARIANTS: [&str; 3] = ["sha1", "sha256", "sha512"];
+
 /// A TOTP factor. The shared secret is sealed by the engine's data key at
 /// the request boundary; the store never holds it in the clear.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TotpRecord {
     pub sealed_secret: String,
+    /// The RFC 6238 hash the sealed secret verifies with: a name from
+    /// [`TOTP_HASH_VARIANTS`] (MEDULLA-IDENTITY-R707.1). `None` is the
+    /// SHA-1 default of a record written before the row, so a stored
+    /// variant the boundary does not know verifies as a wrong code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash_variant: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirmed_at_ms: Option<u64>,
     /// Highest accepted RFC 6238 time step (replay guard).

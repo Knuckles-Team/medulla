@@ -8,6 +8,7 @@
 //! promotion gate runs inside that call: a blocked promotion leaves the prior generation live.
 
 use super::*;
+use medulla_ann_codes::semantic_ann_codes::RefusalCause;
 use medulla_index_types::embedding::EmbeddingSpaceRef;
 use medulla_index_types::semantic_index::{
     SemanticActivationTarget, SemanticActivePointer, SemanticGenerationCheckpointDraft,
@@ -52,8 +53,10 @@ impl SemanticIndexService {
         // copies are acknowledged and skipped round by round until the S6 lease is reached; each
         // round acknowledges at least one lease, so the walk ends when the queue is empty.
         for _ in 0..S6_CLAIM_ROUNDS {
-            let mut budget = OutboxClaimBudget::new(S6_CLAIM_LIMIT, S6_LEASE_MS, now_ms)
-                .map_err(SemanticCodeError::Refused)?;
+            let mut budget =
+                OutboxClaimBudget::new(S6_CLAIM_LIMIT, S6_LEASE_MS, now_ms).map_err(|error| {
+                    SemanticCodeError::refusal(RefusalCause::ContractRejected, error)
+                })?;
             let claimed = self
                 .store
                 .claim_stage_class(ENGINE_S6_WORKER, class, &mut budget)?;
@@ -94,7 +97,8 @@ impl SemanticIndexService {
         space: &EmbeddingSpaceRef,
         now_ms: u64,
     ) -> Result<(), SemanticCodeError> {
-        let refuse = |message: &str| SemanticCodeError::Refused(message.to_string());
+        let refuse =
+            |message: &str| SemanticCodeError::refusal(RefusalCause::TransitionRefused, message);
         let SemanticStagePredecessor::Activation {
             lexical_checkpoint_digest,
             ann_checkpoint_digest,
@@ -119,12 +123,14 @@ impl SemanticIndexService {
         {
             return Err(refuse("S6 predecessor is not the current lexical/ANN head"));
         }
-        let mut store =
-            SemanticStore::new_in_space(space.clone()).map_err(SemanticCodeError::Refused)?;
+        let mut store = SemanticStore::new_in_space(space.clone())
+            .map_err(|error| SemanticCodeError::refusal(RefusalCause::ContractRejected, error))?;
         for vector in inputs.vectors {
             store
                 .add_embedding(vector.source_entity_id, vector.values)
-                .map_err(|error| SemanticCodeError::Refused(format!("{error:?}")))?;
+                .map_err(|error| {
+                    SemanticCodeError::refusal(RefusalCause::ContractRejected, format!("{error:?}"))
+                })?;
         }
         let image = store.export_generation()?;
         let target = SemanticActivationTarget::create(binding).map_err(semantic_contract_error)?;

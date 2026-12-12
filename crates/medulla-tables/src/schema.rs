@@ -2112,7 +2112,7 @@ pub fn uuid_bytes(s: &str) -> Result<Vec<u8>, String> {
     let canonical = normalize_uuid(s)?;
     let compact: String = canonical.chars().filter(|c| *c != '-').collect();
     let mut bytes = Vec::with_capacity(16);
-    for pair in compact.as_bytes().chunks_exact(2) {
+    for pair in compact.as_bytes().as_chunks::<2>().0 {
         let hi = (pair[0] as char)
             .to_digit(16)
             .ok_or_else(|| format!("invalid UUID literal `{s}`"))?;

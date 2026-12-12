@@ -126,7 +126,7 @@ fn work_item_props() -> serde_json::Map<String, serde_json::Value> {
         "metadata": {
             "repository_work_item": {
                 "contract_version": "1",
-                "immutable_input_digest": format!("{}", "1".repeat(64)),
+                "immutable_input_digest": "1".repeat(64),
                 "tenant_id": resource_b64_urlsafe("tenant-a"),
                 "repository_id": resource_b64_urlsafe("repo"),
                 "owner_id": resource_b64_urlsafe("worker-a"),

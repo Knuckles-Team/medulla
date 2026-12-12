@@ -64,8 +64,9 @@ pub fn composite_cell_key(
 /// column, PLUS one per multi-column PK/UNIQUE table-level constraint
 /// (CONCEPT:MEDULLA-KG.query.table-schema-constraints/NE-001), each paired with the label its violation message
 /// uses. Groups are checked independently — a composite key is the JOIN of its
-/// columns' individual coerced-value keys.
-fn unique_check_groups(table: &str, schema: &TableSchema) -> Vec<(Vec<usize>, String)> {
+/// columns' individual coerced-value keys. `pub` so the table store's key directory
+/// (MEDULLA-ENGINE-PARITY-R011.4) enforces exactly these groups.
+pub fn unique_check_groups(table: &str, schema: &TableSchema) -> Vec<(Vec<usize>, String)> {
     let mut groups: Vec<(Vec<usize>, String)> = schema
         .columns()
         .iter()
@@ -95,8 +96,13 @@ fn unique_check_groups(table: &str, schema: &TableSchema) -> Vec<(Vec<usize>, St
 
 /// The structural key for ONE uniqueness group on ONE row, or `None` when any
 /// participating cell is NULL — which exempts the row from THAT group, mirroring
-/// single-column UNIQUE's NULL exemption and Postgres's multi-column semantics.
-fn composite_unique_key(schema: &TableSchema, idxs: &[usize], cells: &[Cell]) -> Option<String> {
+/// single-column UNIQUE's NULL exemption and Postgres's multi-column semantics. `pub` so
+/// the table store's key directory (MEDULLA-ENGINE-PARITY-R011.4) keys its entries by it.
+pub fn composite_unique_key(
+    schema: &TableSchema,
+    idxs: &[usize],
+    cells: &[Cell],
+) -> Option<String> {
     let mut parts: Vec<String> = Vec::with_capacity(idxs.len());
     for &ci in idxs {
         parts.push(unique_cell_key(&cells[ci], schema.columns()[ci].ty)?);
@@ -105,6 +111,11 @@ fn composite_unique_key(schema: &TableSchema, idxs: &[usize], cells: &[Cell]) ->
     // lets a tenant value containing that delimiter collide with a different
     // composite key.
     Some(serde_json::to_string(&parts).expect("Vec<String> is serializable"))
+}
+
+/// The refusal every uniqueness check returns for a duplicate key in `label`.
+pub fn unique_violation(label: &str) -> String {
+    format!("UNIQUE_VIOLATION: duplicate key value violates unique constraint on {label}")
 }
 
 /// Check ONE decoded row against every uniqueness group, recording the keys it
@@ -120,18 +131,18 @@ fn check_row_uniqueness(
             continue;
         };
         if !seen[slot].insert(key) {
-            return Err(format!(
-                "UNIQUE_VIOLATION: duplicate key value violates unique constraint on {label}"
-            ));
+            return Err(unique_violation(label));
         }
     }
     Ok(())
 }
 
 /// Enforce PK/UNIQUE uniqueness over the table's CURRENT state (reads staged writes
-/// through `wtx`). Called AFTER an insert/update stages its writes, so a duplicate
-/// returns `Err` and the whole transaction rolls back. NULLs are exempt (SQL allows
-/// multiple NULLs in a UNIQUE column; a PK column is NOT NULL and so never NULL here).
+/// through `wtx`) by reading every row. Used when DDL adds a key to existing rows;
+/// row writes check only the keys they wrote (the table store's key directory). A
+/// duplicate returns `Err` and the whole transaction rolls back. NULLs are exempt (SQL
+/// allows multiple NULLs in a UNIQUE column; a PK column is NOT NULL and so never NULL
+/// here).
 pub fn validate_uniqueness_in(
     wtx: &SqlWrite<'_>,
     table: &str,

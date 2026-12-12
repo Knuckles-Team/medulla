@@ -1233,7 +1233,7 @@ mod tests {
         });
         assert_eq!(receipt.backend_id, "stored_centroid");
         assert_eq!(receipt.centroid_generation, 7);
-        assert_eq!(receipt.space_tuple, format!("model|2|1"));
+        assert_eq!(receipt.space_tuple, "model|2|1");
         assert_eq!(receipt.fusion_policy.weight_micros, 500_000);
         assert_eq!(receipt.source_vector_generation, 3);
         // One assignment per fused candidate and kept topic, topic id ascending.

@@ -690,8 +690,8 @@ impl NumericColumn {
         let bucket_hi = self.min + (bidx as f64 + 1.0) * w;
         let frac_above_in_bucket = ((bucket_hi - n) / w).clamp(0.0, 1.0);
         let mut above = frac_above_in_bucket * self.buckets[bidx] as f64;
-        for b in (bidx + 1)..self.buckets.len() {
-            above += self.buckets[b] as f64;
+        for &bucket in &self.buckets[(bidx + 1)..] {
+            above += bucket as f64;
         }
         (above / self.total as f64).clamp(0.0, 1.0)
     }

@@ -456,5 +456,9 @@ closed_error_codes! {
         SourceRegistrationNotFound => "SOURCE_REGISTRATION_NOT_FOUND",
         /// The request's source body digest does not match the current member.
         SourceContractMismatch => "SOURCE_CONTRACT_MISMATCH",
+        /// The connector's importer binding names no principal the engine resolves; it
+        /// imports and projects nothing until an administrator rebinds it
+        /// (MEDULLA-TYPED-PACKS-R074.2).
+        ConnectorPackImporterUnresolved => "CONNECTOR_PACK_IMPORTER_UNRESOLVED",
     }
 }

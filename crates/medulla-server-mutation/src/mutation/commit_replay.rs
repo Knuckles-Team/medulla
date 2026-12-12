@@ -150,6 +150,8 @@ async fn commit_staged_replay_found(
     replay_commit_result(ctx, persistence, fname, prep, committed).await
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn staged_replay_descriptor(
     ctx: &MutationCtx<'_>,
     persistence: &Arc<dyn PersistenceBackend>,
@@ -182,6 +184,8 @@ async fn staged_replay_descriptor(
     Ok((descriptor, source_version))
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn read_replay_source_version(
     ctx: &MutationCtx<'_>,
     persistence: &Arc<dyn PersistenceBackend>,

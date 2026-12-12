@@ -881,23 +881,18 @@ mod tests {
         ("TsDeleteSeries", "self-routes via dispatch.rs's tsdb block to timeseries.rs, like TsAppend above; one series.redb WTX via SeriesStore::delete_scoped -- no medulla_transaction idempotency batch, because deletion is content-idempotent (re-deleting an already-gone series is a safe no-op), unlike TsAppend"),
         ("TsDefineSeries", "native MutationBatch in series.redb, like TsAppend: the derived points plus the definition/checkpoint in the series metadata in one WTX (EH-524)"),
         ("TsDefineStateSpace", "native MutationBatch in series.redb, like TsDefineSeries: the filtered points plus the model/checkpoint in the series metadata in one WTX (R002.9)"),
+        // Not gated on `jobs`: the policy surface names these eight unconditionally
+        // (only AnalyticsJob's entry is `jobs`-gated in medulla-capabilities), and
+        // the partition test below must hold in a default-feature build too.
         #[cfg(feature = "jobs")]
         ("AnalyticsJob", "native MutationBatch in jobs.redb; asynchronous claim writeback uses a staged graph MutationBatch"),
-        #[cfg(feature = "jobs")]
         ("TaskQueueEnqueue", "MEDULLA-DURABLE-KERNEL-R072: native MutationBatch in jobs.redb, exactly like AnalyticsJob: one job of family task.<queue> plus its idempotency claim"),
-        #[cfg(feature = "jobs")]
         ("StartSourceDrain", "MEDULLA-INGEST-WORKER-R605.2: native MutationBatch in jobs.redb, exactly like IngestEnqueue (page 0 of the drain is one ingest task); the source_drain node is a separate ordinary graph BatchUpdate"),
-        #[cfg(feature = "jobs")]
         ("IngestEnqueue", "MEDULLA-INGEST-WORKER-R001.4.1: native MutationBatch in jobs.redb, exactly like TaskQueueEnqueue: one job of family task.<ingest queue> plus its idempotency claim"),
-        #[cfg(feature = "jobs")]
         ("SetSchedulerConfig", "MEDULLA-DURABLE-KERNEL-R076.2: native MutationBatch in jobs.redb, exactly like AnalyticsJob: one settings row written as a maintenance batch"),
-        #[cfg(feature = "jobs")]
         ("TaskQueueClaim", "MEDULLA-DURABLE-KERNEL-R072: native MutationBatch in jobs.redb, exactly like AnalyticsJob's worker claim: one fenced lease transition"),
-        #[cfg(feature = "jobs")]
         ("TaskQueueRenew", "MEDULLA-DURABLE-KERNEL-R072.1: native MutationBatch in jobs.redb, exactly like AnalyticsJob's lease renewal: one fenced lease-expiry transition"),
-        #[cfg(feature = "jobs")]
         ("DeadLetterRedrive", "MEDULLA-REPO-INGEST-R002.651.3: native MutationBatch in jobs.redb, exactly like TaskQueueAck: each parked task is replaced by a fresh queued job and its dead-letter row deleted in one fenced transition"),
-        #[cfg(feature = "jobs")]
         ("TaskQueueAck", "MEDULLA-DURABLE-KERNEL-R072: native MutationBatch in jobs.redb, exactly like AnalyticsJob's fenced worker transitions: one terminal or release transition"),
         // `Statechart` self-routes in dispatch.rs BEFORE dispatch_graph_op (see the
         // `Method::Statechart` arm there and `handlers::statechart` module docs) --

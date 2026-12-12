@@ -704,11 +704,16 @@ mod served_tests {
         let statement = medulla_uql::parse_statement(text, &params).expect("parse explain");
         let mut binding = medulla_plan_uql::uql::serve::binding_plan(&statement);
         // MEDULLA-FEDERATED-QUERY-R078.3: the pin covers the plan the served
-        // path executes — the caller scope injected after binding (the test
-        // request signs scopes ["*"] on the "__commons__" graph).
-        let scope =
-            medulla_table_scope::plan_scope::PlanScope::new("__commons__", vec!["*".into()], true)
-                .expect("test scope");
+        // path executes — the caller scope injected after binding. The served
+        // scope's tenant is the carrier's verified tenant scope — the opaque
+        // carrier-tenant form of the "tenant-shared" tenant the fixture signs
+        // — not the graph name; the labels are the verified scopes ["*"].
+        let scope = medulla_table_scope::plan_scope::PlanScope::new(
+            medulla_types::tenant_identity::tenant_scope_of("tenant-shared"),
+            vec!["*".into()],
+            true,
+        )
+        .expect("test scope");
         medulla_table_scope::plan_scope::inject_scope(&mut binding, &scope).expect("scope injects");
         assert_eq!(
             query_digest,
@@ -753,11 +758,16 @@ mod served_tests {
         let statement = medulla_uql::parse_statement(text, &params).expect("parse query");
         let mut binding = medulla_plan_uql::uql::serve::binding_plan(&statement);
         // MEDULLA-FEDERATED-QUERY-R078.3: the pin covers the plan the served
-        // path executes — the caller scope injected after binding (the test
-        // request signs scopes ["*"] on the "__commons__" graph).
-        let scope =
-            medulla_table_scope::plan_scope::PlanScope::new("__commons__", vec!["*".into()], true)
-                .expect("test scope");
+        // path executes — the caller scope injected after binding. The served
+        // scope's tenant is the carrier's verified tenant scope — the opaque
+        // carrier-tenant form of the "tenant-shared" tenant the fixture signs
+        // — not the graph name; the labels are the verified scopes ["*"].
+        let scope = medulla_table_scope::plan_scope::PlanScope::new(
+            medulla_types::tenant_identity::tenant_scope_of("tenant-shared"),
+            vec!["*".into()],
+            true,
+        )
+        .expect("test scope");
         medulla_table_scope::plan_scope::inject_scope(&mut binding, &scope).expect("scope injects");
         assert_eq!(
             query_digest,

@@ -35,6 +35,13 @@ runs:
     # reuses the dependency crates the engine wheel already compiled. The
     # reproduction pass starts clean so it cannot reuse primary compiled objects;
     # the primary pass starts from the per-platform warm cache restored below.
+    # MEDULLA-CONTRACT-R069.5: a release artifact compiles only the dependencies and
+    # features its own crates declare, not the workspace-hack union; this runs before
+    # every compile step of the pass so both passes build the identical reduced tree.
+    - name: Build from the declared dependency closure, not the unified set
+      shell: bash
+      run: python scripts/release_dependency_closure.py
+
     - name: Select the release target directory
       id: build-environment
       shell: bash

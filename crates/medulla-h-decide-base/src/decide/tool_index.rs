@@ -269,7 +269,7 @@ fn build(
         digest.update(tool.entry.tool_id.as_bytes());
         digest.update([0u8]);
         digest.update(definition.as_bytes());
-        digest.update([b'\n']);
+        digest.update(*b"\n");
     }
     let catalog_digest = digest
         .finalize()

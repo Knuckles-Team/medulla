@@ -88,6 +88,9 @@ impl CudaBackend {
         })
     }
 
+    // SAFETY: the only unsafe here is a cudarc kernel launch whose argument list matches the
+    // NVRTC-compiled kernel signature.
+    #[allow(unsafe_code)]
     fn try_join(
         &self,
         left: &[(u32, u32)],

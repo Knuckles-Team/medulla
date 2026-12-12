@@ -214,6 +214,11 @@ impl IdentityStore {
         self.users.contains_key(principal_id)
     }
 
+    /// Every principal id this store owns, in key order (MEDULLA-TYPED-PACKS-R074.2).
+    pub fn principal_ids(&self) -> impl Iterator<Item = &str> {
+        self.users.keys().map(String::as_str)
+    }
+
     /// The principal a normalized username names and its stored password
     /// hash, for the boundary's verify. A known principal with no password
     /// still answers its id, so the verdict names it (and is `bad`).
@@ -251,6 +256,15 @@ impl IdentityStore {
         self.totp
             .get(principal_id)
             .map(|record| record.sealed_secret.as_str())
+    }
+
+    /// The RFC 6238 hash variant the principal's TOTP record names, or
+    /// `None` when the record names none and the SHA-1 default applies
+    /// (MEDULLA-IDENTITY-R707.1).
+    pub fn totp_hash_variant_of(&self, principal_id: &str) -> Option<&str> {
+        self.totp
+            .get(principal_id)
+            .and_then(|record| record.hash_variant.as_deref())
     }
 
     /// The principal a live session hash belongs to. A session minted under

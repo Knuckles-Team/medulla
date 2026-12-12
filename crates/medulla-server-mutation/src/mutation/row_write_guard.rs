@@ -53,7 +53,7 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
         #[allow(clippy::needless_borrows_for_generic_args)]
         let sees = ctx
             .isolation
-            .writer_sees_row(caller, &node_id, &stored, shape, &assignments);
+            .writer_sees_row(caller, &node_id, &stored, shape, assignments);
         if !sees || !tenant_admits_write(ctx, &stored) {
             // MEDULLA-IDENTITY-R760.3: the maintenance principal's writes outside its own
             // rows are refused ACCESS_DENIED, not as hidden nodes: housekeeping never

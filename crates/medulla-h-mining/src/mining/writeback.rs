@@ -403,14 +403,13 @@ pub(super) fn materialize_classification_claims(
     ids: &[String],
     provenance: String,
 ) {
-    for i in 0..out.labels.len() {
+    // The `Classification` constructors push `labels` and `proba` in lockstep — one
+    // row per input row (classify.rs `finish` and `knn_predict`) — so iterating
+    // `proba` bounds this loop identically to `labels.len()`.
+    for (i, row) in out.proba.iter().enumerate() {
         let src = ids.get(i).cloned().unwrap_or_else(|| i.to_string());
         let node_id = classification_node_id(&src);
-        let confidence = out.proba[i]
-            .iter()
-            .cloned()
-            .fold(0.0_f64, f64::max)
-            .clamp(0.0, 1.0);
+        let confidence = row.iter().cloned().fold(0.0_f64, f64::max).clamp(0.0, 1.0);
         materialize_claim(core, &node_id, "classification", confidence, &provenance);
     }
 }

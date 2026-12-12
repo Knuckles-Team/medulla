@@ -58,6 +58,7 @@ async fn attest(
 
     require_catalog_attester(verified, &request.context.tenant_id, true)?;
     validate_connector(&request.connector)?;
+    let bootstrap = state.read().await.connector_pack_importers.clone();
     let authorization_scope_digest =
         verified.tenant_local_catalog_partition_digest(&request.server_name)?;
     // The import that consumes this binding checks it under the same tenant
@@ -71,7 +72,7 @@ async fn attest(
         medulla_h_admin_content::observed_registration!(request),
     )
     .await?;
-    super::authorize_importer(&store, verified, &request.connector)?;
+    super::authorize_importer(&store, verified, &request.connector, bootstrap.as_deref())?;
     let component_id = pack_component_id(
         request.connector.as_str(),
         PackEntryKind::McpServer,

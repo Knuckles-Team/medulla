@@ -286,8 +286,8 @@ mod tests {
         // immediate predecessor only.
         assert_eq!(dag.len(), 5);
         assert_eq!(dag.nodes[0].inputs, Vec::<NodeId>::new());
-        for i in 1..dag.len() {
-            assert_eq!(dag.nodes[i].inputs, vec![i - 1]);
+        for (i, node) in dag.nodes.iter().enumerate().skip(1) {
+            assert_eq!(node.inputs, vec![i - 1]);
         }
         // Fresh nodes carry no schema/pushdown annotations.
         for node in &dag.nodes {

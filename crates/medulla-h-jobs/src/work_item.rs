@@ -39,6 +39,8 @@ pub struct HandleContext<'a> {
 ///
 /// Submission and resource-reservation methods intentionally return `Err` and
 /// remain with their distinct admission/authority routes.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(ctx: HandleContext<'_>, method: Method) -> Result<Response, Method> {
     let method = match method {
         // Enumerated, not `medulla_store::work_item_kernel_writes!()`: this is the dispatch

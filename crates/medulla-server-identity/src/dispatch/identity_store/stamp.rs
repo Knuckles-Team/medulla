@@ -400,12 +400,17 @@ fn derive_token(op: &mut TokenOp, stamp: &mut IdentityStamp, env: &StampEnv<'_>)
 }
 
 /// The matched RFC 6238 step of `code` for the principal of `session_hash`.
+/// The stored record names the hash variant; a record the boundary does not
+/// know matches no code, so it answers like a wrong code
+/// (MEDULLA-IDENTITY-R707.1).
 fn totp_step_for(env: &StampEnv<'_>, session_hash: &str, code: &str) -> Option<(u64, String)> {
     let principal = env.store.session_principal(session_hash, env.now_ms)?;
     let sealed = env.store.sealed_totp_of(principal)?;
+    let variant =
+        secrets::TotpVariant::from_stored_name(env.store.totp_hash_variant_of(principal))?;
     let secret = secrets::unseal(sealed, env.service_secret).ok()?;
     let secret = secrets::base32_decode(std::str::from_utf8(&secret).ok()?)?;
-    let step = secrets::totp_step(&secret, code, env.now_ms / 1_000)?;
+    let step = secrets::totp_step(&secret, code, env.now_ms / 1_000, variant)?;
     Some((step, sealed.to_string()))
 }
 

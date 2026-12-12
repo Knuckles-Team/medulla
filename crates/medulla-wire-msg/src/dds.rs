@@ -148,7 +148,7 @@ const DDS_TEST_DOMAIN_SLOTS: u32 = 128;
 fn next_isolated_dds_identity(prefix: &str) -> (u32, String) {
     static NEXT_SLOT: AtomicU32 = AtomicU32::new(0);
     let slot = NEXT_SLOT
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
             Some((current + 1) % DDS_TEST_DOMAIN_SLOTS)
         })
         .unwrap_or(0);

@@ -148,3 +148,63 @@ fn confirm_and_verify_need_an_enrolment() {
         Err(IdentityRefusal::MfaEnrollmentRequired)
     );
 }
+
+/// The enrolment op of [`mfa_enroll`] naming `variant` as its hash variant.
+fn mfa_enroll_variant(variant: &str) -> IdentityOp {
+    let mut op = mfa_enroll();
+    let IdentityOp::Mfa(MfaOp::Enroll { request }) = &mut op else {
+        unreachable!("mfa_enroll is an Enroll op")
+    };
+    request.hash_variant = Some(variant.to_string());
+    op
+}
+
+// spec: MEDULLA-IDENTITY-R707.1
+#[test]
+fn an_enrolment_selects_its_hash_variant_and_an_unknown_one_stores_nothing() {
+    let mut store = store_in(AuthMode::Local);
+    let alice = with_password(&mut store, "alice");
+    open_session(&mut store, "alice", &alice, "enrol");
+
+    // An enrolment naming SHA-256 stores the variant on the unconfirmed record.
+    apply_kept(
+        &mut store,
+        &mfa_enroll_variant("sha256"),
+        &stamped("enrol", None),
+        NOW,
+    )
+    .unwrap();
+    assert_eq!(store.totp_hash_variant_of(&alice), Some("sha256"));
+
+    // An enrolment naming none stores no variant: the RFC 6238 default SHA-1
+    // applies at verification. A second enrolment while unconfirmed replaces.
+    apply_kept(&mut store, &mfa_enroll(), &stamped("enrol", None), NOW).unwrap();
+    assert_eq!(store.totp_hash_variant_of(&alice), None);
+
+    // An unknown variant refuses IDENTITY_INVALID and stores nothing.
+    assert_eq!(
+        apply_kept(
+            &mut store,
+            &mfa_enroll_variant("sha384"),
+            &stamped("enrol", None),
+            NOW
+        ),
+        Err(IdentityRefusal::InvalidRequest),
+        "the refusal names no variant"
+    );
+    assert_eq!(
+        store.totp_hash_variant_of(&alice),
+        None,
+        "the refusal stored nothing"
+    );
+
+    // The known set is closed at the RFC 6238 variants.
+    apply_kept(
+        &mut store,
+        &mfa_enroll_variant("sha512"),
+        &stamped("enrol", None),
+        NOW,
+    )
+    .unwrap();
+    assert_eq!(store.totp_hash_variant_of(&alice), Some("sha512"));
+}

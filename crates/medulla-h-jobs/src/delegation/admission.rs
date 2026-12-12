@@ -50,6 +50,8 @@ impl BoundDelegation {
 /// placement is active.  Replays therefore come from the native WorkItem
 /// idempotency record rather than a delegation-specific replay ledger.
 #[cfg(feature = "redb")]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(ctx: HandleContext<'_>, method: Method) -> Result<Response, Method> {
     let Method::KgDelegate { request } = method else {
         return Err(method);

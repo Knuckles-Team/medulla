@@ -78,21 +78,72 @@ pub const SEALED_RETENTION_SCOPES: &[&str] = &["record:retire"];
 /// named by the delivery record's mandate.
 pub const DELIVERY_RECOVERY_SCOPES: &[&str] = &["node:write", "lane:read"];
 
-/// Capture the authority record of one actor for `originator` in `tenant`, with
-/// exactly the row's scope set. The stored set is the sorted, de-duplicated row
-/// set; a record the originator cannot hold is refused ([`crate::JobAuthority::capture`]).
+/// The authority record of one actor for `originator` in `tenant`, naming exactly the
+/// row's `needed` scope set, sorted and de-duplicated (MEDULLA-PLACEMENT-R790.1.1).
+///
+/// The record makes no hold claim: at enqueue a background actor holds no verified context of
+/// its originator, so there is nothing to compare the needed set with. The hold is decided
+/// when the job runs, by the runner's re-check of what the originator holds then
+/// ([`crate::JobAuthority::recheck`], MEDULLA-IDENTITY-R761.1). An empty originator or tenant
+/// is still refused.
 pub fn actor_authority(
     originator: &str,
     tenant: &str,
-    scopes: &[&str],
+    needed: &[&str],
 ) -> Result<crate::JobAuthority, crate::JobAuthorityRefusal> {
-    let held: Vec<String> = scopes.iter().map(|scope| (*scope).to_string()).collect();
-    crate::JobAuthority::capture(originator, tenant, &held, &held, Vec::new())
+    if originator.is_empty() || tenant.is_empty() {
+        return Err(crate::JobAuthorityRefusal::NoOriginator);
+    }
+    let mut scopes: Vec<String> = needed.iter().map(|scope| (*scope).to_string()).collect();
+    scopes.sort();
+    scopes.dedup();
+    Ok(crate::JobAuthority {
+        originator: originator.to_string(),
+        tenant: tenant.to_string(),
+        scopes,
+        delegation: Vec::new(),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-PLACEMENT-R790.1.1
+    #[test]
+    fn an_actor_record_runs_only_while_its_originator_holds_every_needed_scope() {
+        use crate::JobAuthorityVerdict;
+        let record = actor_authority("agent:owner", "tenant-a", DELIVERY_RECOVERY_SCOPES).unwrap();
+        assert_eq!(record.scopes, ["lane:read", "node:write"]);
+        let held = |scopes: &[&str]| -> Vec<String> {
+            scopes.iter().map(|scope| (*scope).to_string()).collect()
+        };
+        // The record is only the needed set: what the originator holds is decided at run time.
+        assert_eq!(
+            record.recheck(true, &held(&["lane:read", "node:write"])),
+            JobAuthorityVerdict::Mint
+        );
+        assert_eq!(
+            record.recheck(true, &held(&["node:write"])),
+            JobAuthorityVerdict::Narrowed
+        );
+        assert_eq!(
+            record.recheck(true, &held(&[])),
+            JobAuthorityVerdict::Revoked
+        );
+        assert_eq!(
+            record.recheck(false, &held(&["lane:read", "node:write"])),
+            JobAuthorityVerdict::Revoked
+        );
+        assert_eq!(
+            actor_authority("", "tenant-a", DELIVERY_RECOVERY_SCOPES),
+            Err(crate::JobAuthorityRefusal::NoOriginator)
+        );
+        assert_eq!(
+            actor_authority("agent:owner", "", DELIVERY_RECOVERY_SCOPES),
+            Err(crate::JobAuthorityRefusal::NoOriginator)
+        );
+    }
 
     // spec: MEDULLA-PLACEMENT-R790.3
     #[test]

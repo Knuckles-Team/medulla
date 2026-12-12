@@ -2158,7 +2158,12 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "OUTBOX_SCOPE_MISMATCH",
         ],
     ),
-    ("AgentLibrary", &["STALE_AGENT_LIBRARY_REVISION"]),
+    // MEDULLA-TYPED-PACKS-R011.1 / R011.2: a listing outside its bounds and kind `suggestion`
+    // refuse PARAMETER_INVALID.
+    (
+        "AgentLibrary",
+        &["PARAMETER_INVALID", "STALE_AGENT_LIBRARY_REVISION"],
+    ),
     // MEDULLA-DURABLE-KERNEL-R094.7 / R094.7.1: concept ids and lineage edges.
     (
         "ConceptLineage",

@@ -4459,13 +4459,14 @@ async fn graph_table_read_by_a_non_owner_follows_the_graph_grant() {
         simple_ids(administrator.simple_query(&read).await.expect("owner read")),
         vec!["Ada".to_string()]
     );
-    // A reader with no grant at all is refused.
+    // A reader with no grant at all is refused. `error_chain` lower-cases the
+    // whole chain, so the code is matched in its lower-cased form.
     let none = reader
         .simple_query(&read)
         .await
         .expect_err("a reader without a grant is refused");
     assert!(
-        error_chain(&none).contains("ACCESS_DENIED"),
+        error_chain(&none).contains("access_denied"),
         "{}",
         error_chain(&none)
     );
@@ -4489,7 +4490,7 @@ async fn graph_table_read_by_a_non_owner_follows_the_graph_grant() {
         .await
         .expect_err("a base-relation grant without the graph grant is refused");
     assert!(
-        error_chain(&table_only).contains("ACCESS_DENIED"),
+        error_chain(&table_only).contains("access_denied"),
         "{}",
         error_chain(&table_only)
     );

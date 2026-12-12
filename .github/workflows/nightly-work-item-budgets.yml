@@ -11,6 +11,11 @@ on:
   schedule:
     - cron: "0 4 * * *"
   workflow_dispatch:
+    inputs:
+      measure-rustc-memory:
+        description: Record each rustc process's peak resident memory (MEDULLA-CONTRACT-R074.10)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,7 +26,8 @@ env:
 
 jobs:
   work-item-budgets:
-    if: github.ref == 'refs/heads/main'
+    # A dispatch may run a branch, so a sizing or budget fix is proven before it lands.
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     timeout-minutes: 180
     # A full medulla build exhausts a hosted runner (shutdown signal mid-compile); use the warm build runners.
     runs-on:
@@ -46,6 +52,15 @@ jobs:
       # The warm runner's own CPU share, not the 2 jobs sized for a hosted runner.
       - uses: ./.github/actions/cgroup-build-jobs
 
+      # MEDULLA-CONTRACT-R074.10: the measurement run records every rustc's peak memory
+      # at two jobs, so the run that measures the figure cannot itself be killed by it.
+      - name: Record rustc peak memory
+        if: ${{ inputs.measure-rustc-memory }}
+        run: |
+          echo "RUSTC_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc_peak_rss.py" >> "$GITHUB_ENV"
+          echo "RUSTC_PEAK_RSS_LOG=$RUNNER_TEMP/rustc-peak-rss.tsv" >> "$GITHUB_ENV"
+          echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
+
       # One empty graph size keeps the graph-size groups short; the three work-item groups run in full.
       - name: Run the work-item budget groups
         env:
@@ -59,4 +74,18 @@ jobs:
         with:
           name: work-item-budgets
           path: benches/receipts/
+          if-no-files-found: warn
+
+      - name: Summarize rustc peak memory
+        if: ${{ always() && inputs.measure-rustc-memory }}
+        run: |
+          python3 scripts/rustc_peak_rss.py summarize "$RUNNER_TEMP/rustc-peak-rss.tsv" || true
+          echo "container memory.peak: $(cat /sys/fs/cgroup/memory.peak 2>/dev/null || echo unavailable)"
+
+      - name: Upload rustc peak memory
+        if: ${{ always() && inputs.measure-rustc-memory }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rustc-peak-rss
+          path: ${{ runner.temp }}/rustc-peak-rss.tsv
           if-no-files-found: warn

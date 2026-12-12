@@ -18,9 +18,23 @@ impl IsolationLayer {
         }
         let agent_id = identity.agent_id.clone();
         self.agents.insert(agent_id.clone(), identity);
+        // MEDULLA-IDENTITY-R760.3: the maintenance principal's boot registration waits for the
+        // first-run bootstrap (registering it earlier would consume the bootstrap); the bootstrap
+        // that closes first-run setup registers it in the same durable write.
+        let maintenance = super::maintenance::MAINTENANCE_AGENT;
+        let added_maintenance = !self.agents.contains_key(maintenance);
+        if added_maintenance {
+            self.agents.insert(
+                maintenance.to_string(),
+                super::maintenance::maintenance_identity(),
+            );
+        }
         self.identity_bootstrap = crate::rbac_persist::IdentityBootstrapState::Consumed;
         if let Err(error) = self.persist_state() {
             self.agents.remove(&agent_id);
+            if added_maintenance {
+                self.agents.remove(maintenance);
+            }
             self.identity_bootstrap = crate::rbac_persist::IdentityBootstrapState::Pending;
             return Err(error);
         }

@@ -188,6 +188,8 @@ pub async fn run_s6_worker(
 /// Record the binding's graph text property, when it has one, in the registry the graph commit
 /// chokepoint reads to decide which commits wake a semantic index, and in the owner table the
 /// registry is rebuilt from at startup.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn register_graph_source(
     req_id: u64,
     state: &Arc<RwLock<ServerState>>,
@@ -221,6 +223,8 @@ async fn register_graph_source(
 
 /// The graph snapshot a source operation over a graph-sourced binding reads. Every other
 /// operation, and every SQL-sourced binding, reads none.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn graph_source_for(
     req_id: u64,
     service: &Arc<SemanticIndexService>,
@@ -311,6 +315,8 @@ fn authorize(
     Ok(authority)
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn open_service(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -404,6 +410,8 @@ pub(super) fn decode_cursor(cursor: Option<String>) -> Result<Option<Vec<u8>>, S
     }
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn current_binding(
     req_id: u64,
     service: &Arc<SemanticIndexService>,
@@ -425,6 +433,8 @@ pub(super) fn consumer_ack() -> bool {
 }
 
 /// Run one synchronous owner operation off the async worker.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn blocking<T, F>(req_id: u64, work: F) -> Result<T, Response>
 where
     T: Send + 'static,
@@ -471,13 +481,14 @@ where
 #[cfg(test)]
 mod error_contract_tests {
     use super::{decode_cursor, semantic_failure_response};
-    use medulla_ann_codes::semantic_ann_codes::{SemanticCodeError, SourceRefusal};
+    use medulla_ann_codes::semantic_ann_codes::{RefusalCause, SemanticCodeError, SourceRefusal};
 
+    // spec: MEDULLA-MEDIA-VOCAB-R001.102.2.1
     #[test]
     fn worker_errors_use_declared_codes_without_backend_text() {
         for (error, expected) in [
             (
-                SemanticCodeError::Refused("private lease".into()),
+                SemanticCodeError::refusal(RefusalCause::LeaseAbsent, "private lease"),
                 "CONFLICT",
             ),
             (
@@ -499,6 +510,10 @@ mod error_contract_tests {
             ),
         ] {
             let response = semantic_failure_response(23, error);
+            // The whole served response, every field and not only the detail, carries no
+            // backend text: the error's own Display keeps it for the log only.
+            let served = format!("{response:?}");
+            assert!(!served.contains("private"), "{served}");
             assert_eq!(response.error.as_deref(), Some(expected));
             assert!(!response
                 .error_detail

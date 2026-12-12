@@ -110,7 +110,7 @@ fn map_generation(refs: &[LiveRef]) -> u64 {
         hasher.update(live.ref_name.as_bytes());
         hasher.update([0]);
         hasher.update(live.revision.as_bytes());
-        hasher.update([b'\n']);
+        hasher.update(*b"\n");
     }
     let digest = hasher.finalize();
     u64::from_be_bytes(digest[..8].try_into().unwrap_or([0; 8]))

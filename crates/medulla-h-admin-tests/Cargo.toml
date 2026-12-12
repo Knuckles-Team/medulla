@@ -45,6 +45,7 @@ tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sy
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", optional = true }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-source-types-machine = { path = "../medulla-source-types-machine" }

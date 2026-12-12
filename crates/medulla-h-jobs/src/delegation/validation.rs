@@ -63,6 +63,8 @@ pub(crate) fn retained_agent(
 // Same as `submit_native` above: `ctx` is read only by the `raft` block, so it
 // is unused -- not dead -- in a build without it.
 #[cfg_attr(not(feature = "raft"), allow(unused_variables))]
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(crate) async fn placement_authority(
     ctx: &HandleContext<'_>,
 ) -> Result<(u64, Option<u64>, bool), Response> {

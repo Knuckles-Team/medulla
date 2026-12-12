@@ -166,9 +166,18 @@ where
     ResultPayload::of::<M>(record)
 }
 
+/// The durable `JobPolicy` fields the declared wire record does not carry: the
+/// originator's authority record (MEDULLA-PLACEMENT-R790.1: captured at enqueue and
+/// stored with the job, read only by the runner's re-check, MEDULLA-IDENTITY-R761.1)
+/// and the housekeeping marker (MEDULLA-PLACEMENT-R790.2). Both are engine-internal:
+/// a job reader never sees the originator's scope set or delegation chain.
+const ENGINE_INTERNAL_POLICY_FIELDS: [&str; 2] = ["authority", "housekeeping"];
+
 /// Project a durable job onto its declared wire record, strictly, split from its
 /// executor payload. Executor payloads are durable implementation detail: even
 /// governed, pseudonymized inputs are only ever handed to the claiming worker.
+/// The policy's engine-internal fields ([`ENGINE_INTERNAL_POLICY_FIELDS`]) are
+/// dropped the same way; every other durable field must match the declared record.
 pub(super) fn job_record(
     job: &medulla_jobs::AnalyticsJob,
 ) -> Result<
@@ -181,6 +190,14 @@ pub(super) fn job_record(
     let mut value = serde_json::to_value(job).map_err(|error| error.to_string())?;
     if let Some(object) = value.as_object_mut() {
         object.remove("input_payload");
+        if let Some(policy) = object
+            .get_mut("policy")
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            for field in ENGINE_INTERNAL_POLICY_FIELDS {
+                policy.remove(field);
+            }
+        }
     }
     let record = serde_json::from_value(value)
         .map_err(|error| format!("job record does not match its declared projection: {error}"))?;
@@ -211,4 +228,110 @@ pub(crate) fn knowledge_stream_result(
         .ok_or_else(|| "analytics result is missing".to_string())?;
     result.validate()?;
     Ok((job, result))
+}
+
+#[cfg(test)]
+mod job_record_tests {
+    use super::job_record;
+    use medulla_jobs::model::{
+        AlgoVersion, AnalyticsJob, InputSnapshotHandle, JobAuthority, JobPolicy, JobState,
+        RetryPolicy,
+    };
+
+    fn job(policy: JobPolicy) -> AnalyticsJob {
+        AnalyticsJob {
+            job_id: "job-record-projection".to_string(),
+            input_snapshot: InputSnapshotHandle::new("eg:graph:job-record", 1),
+            policy,
+            algo: AlgoVersion {
+                family: "mining.association".to_string(),
+                algorithm: "fpgrowth".to_string(),
+                params_digest: "params".to_string(),
+                code_version: "test".to_string(),
+                env_version: "test".to_string(),
+            },
+            input_payload: Some(b"executor-only".to_vec()),
+            retry: RetryPolicy::default(),
+            state: JobState::Submitted { checkpoint: None },
+            lease_epoch: 0,
+            last_worker_ref: String::new(),
+            routing: Vec::new(),
+            output: None,
+            created_at_ms: 0,
+            updated_at_ms: 0,
+        }
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.1
+    #[test]
+    fn a_job_with_an_authority_record_projects_onto_the_declared_record_without_it() {
+        let authority = JobAuthority {
+            originator: "principal:originator".to_string(),
+            tenant: "tenant-a".to_string(),
+            scopes: vec!["jobs:submit".to_string()],
+            delegation: vec!["engine:runner".to_string()],
+        };
+        for (authority, housekeeping) in [(Some(authority), false), (None, true)] {
+            let durable = job(JobPolicy {
+                tenant: "tenant-a".to_string(),
+                actor: "principal:originator".to_string(),
+                authority,
+                housekeeping,
+                ..JobPolicy::default()
+            });
+            let (record, payload) = job_record(&durable).expect("the record projects");
+            assert_eq!(record.job_id, durable.job_id);
+            assert_eq!(record.policy.tenant, "tenant-a");
+            assert_eq!(payload, durable.input_payload);
+            let wire = serde_json::to_value(&record).unwrap();
+            let policy = wire["policy"].as_object().unwrap();
+            assert!(!policy.contains_key("authority"), "{wire}");
+            assert!(!policy.contains_key("housekeeping"), "{wire}");
+            assert!(!wire.to_string().contains("jobs:submit"), "{wire}");
+        }
+    }
+
+    /// The served job status — the record a job reader gets — never carries the
+    /// authority record or the housekeeping marker, even when the durable policy
+    /// holds both.
+    // spec: MEDULLA-PLACEMENT-R790.1
+    #[test]
+    fn the_served_job_status_never_carries_the_authority_or_the_housekeeping_marker() {
+        use medulla_protocol_types::protocol::ResultPayload;
+        use medulla_protocol_types::result_contract::coordination::JobStatus;
+        let durable = job(JobPolicy {
+            tenant: "tenant-a".to_string(),
+            actor: "principal:originator".to_string(),
+            authority: Some(JobAuthority {
+                originator: "principal:originator".to_string(),
+                tenant: "tenant-a".to_string(),
+                scopes: vec!["jobs:submit".to_string()],
+                delegation: vec!["engine:runner".to_string()],
+            }),
+            housekeeping: true,
+            ..JobPolicy::default()
+        });
+        let response = super::job_response::<JobStatus>(7, &durable);
+        assert!(response.error.is_none(), "{response:?}");
+        let wire: serde_json::Value = match response.result {
+            Some(ResultPayload::Json(value)) => value,
+            Some(ResultPayload::Raw(bytes)) => {
+                rmp_serde::from_slice(&bytes).expect("the record decodes")
+            }
+            other => panic!("the status answers one typed record: {other:?}"),
+        };
+        let policy = wire["policy"]
+            .as_object()
+            .expect("the record carries its policy");
+        assert_eq!(policy["tenant"], "tenant-a");
+        assert!(!policy.contains_key("authority"), "{wire}");
+        assert!(!policy.contains_key("housekeeping"), "{wire}");
+        let text = wire.to_string();
+        for internal in ["jobs:submit", "engine:runner"] {
+            assert!(
+                !text.contains(internal),
+                "{internal} reached a reader: {wire}"
+            );
+        }
+    }
 }

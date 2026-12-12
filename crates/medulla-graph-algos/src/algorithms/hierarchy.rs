@@ -291,10 +291,14 @@ pub fn cluster_hierarchy(
                     vec![None; base_node_count],
                 )
             } else {
-                (
-                    raw.levels[level_idx].communities.clone(),
-                    raw.levels[level_idx].parent.clone(),
-                )
+                // Off the synthetic branch `level_count == raw.levels.len()`, so this
+                // lookup never misses; the synthetic branch iterates `level_count`
+                // without touching `raw.levels` (empty there).
+                let level_data = raw
+                    .levels
+                    .get(level_idx)
+                    .expect("level_count tracks raw.levels.len()");
+                (level_data.communities.clone(), level_data.parent.clone())
             };
 
         let (level_result, membership) = build_cluster_level((

@@ -29,7 +29,9 @@ use medulla_mutation_types::mutation_scope::{
 };
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_storage::{OwnedStoreHandle, ScopedRead, SemanticIndexOwner, StorageKernel};
-use medulla_transaction::{AdmittedMutation, AdmittedOwnerWrite, MutationKernel};
+use medulla_transaction::{
+    AdmittedMutation, AdmittedOwnerWrite, MutationKernel, OutboxClaimBudget, OutboxClaimOutcome,
+};
 
 use super::door::ServingDoor;
 use super::reconciliation::SemanticSourceReconciliationCheckpoint;
@@ -50,6 +52,9 @@ pub const SEMANTIC_RECONCILIATION_CHECKPOINT_MAGIC: &[u8] =
 /// The largest source cursor a reconciliation continuation may carry.
 pub const SEMANTIC_RECONCILIATION_MAX_CURSOR_BYTES: usize =
     super::reconciliation::SEMANTIC_RECONCILIATION_MAX_CURSOR_BYTES;
+
+/// The `part` key of a generation's digest row (`rows::DIGEST_PART`).
+pub const DIGEST_PART: &str = super::rows::DIGEST_PART;
 
 /// The serving door of one store, as the white-box tests reach it.
 #[derive(Clone, Copy)]
@@ -96,6 +101,20 @@ impl<'a> DoorAccess<'a> {
     {
         self.0
             .commit_metadata_fenced(build, mutation_digest, now_ms, lease, apply)
+    }
+
+    /// Subscribe one consumer to one outbox topic (`ServingDoor::outbox_subscribe`).
+    pub fn outbox_subscribe(self, consumer: &str, topic: &str) -> Result<(), String> {
+        self.0.outbox_subscribe(consumer, topic)
+    }
+
+    /// Claim pending outbox events for one consumer (`ServingDoor::outbox_claim`).
+    pub fn outbox_claim(
+        self,
+        consumer: &str,
+        budget: &mut OutboxClaimBudget,
+    ) -> Result<OutboxClaimOutcome, String> {
+        self.0.outbox_claim(consumer, budget)
     }
 }
 
@@ -244,6 +263,11 @@ impl<'t> BoundCodeRows<'t> {
         value: &[u8],
     ) -> Result<(), SemanticCodeError> {
         self.0.insert(key, value)
+    }
+
+    /// Write one image part of the bound generation (`BoundCodeRows::put_part`).
+    pub fn put_part(&mut self, part: &str, bytes: &[u8]) -> Result<(), SemanticCodeError> {
+        self.0.put_part(part, bytes)
     }
 }
 
