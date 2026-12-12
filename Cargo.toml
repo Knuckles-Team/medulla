@@ -2713,6 +2713,22 @@ codegen-units = 1
 strip = true
 panic = "unwind"
 
+# Validation-build profile (MEDULLA-CONTRACT-R082): the validation runs build
+# the certified kernels with this profile instead of release — dev semantics
+# for speed (opt-level 1, no LTO, 256 codegen units, incremental, no debug
+# info) with debug-assertions and overflow-checks off, so the compiled
+# behaviour matches the release artifacts. scripts/_kernel_build.py reaches
+# it through `--profile validate`; the release/wheel path keeps
+# [profile.release] unchanged.
+[profile.validate]
+opt-level = 1
+lto = false
+codegen-units = 256
+incremental = true
+debug = 0
+debug-assertions = false
+overflow-checks = false
+
 # Test-suite acceleration (D-PERF-1): no [profile.test]/[profile.dev] tuning
 # existed before this, so `cargo test`/`cargo nextest run` paid full debug-info
 # codegen for every one of the 65 workspace crates x 25 integration binaries —
