@@ -643,6 +643,7 @@ none
 - 2026-11-20: MEDULLA-TYPED-PACKS-R104.3 resolved and R104.2 trimmed to the pure planner. Seed parts are `SeedPart` pack entries, not a separate index list, so seed state is the head's member rows and the seed projects in the one pack projection commit.
 - 2026-11-20: MEDULLA-TYPED-PACKS-R097.2.7.3 resolved. The revisions come from the pinned vocabulary; coverage is recomputed at activation and stored on the schema source, as R097.2.3 does for crosswalks.
 - 2026-11-20: MEDULLA-TYPED-PACKS-R108.14 resolved. A saved query is the R708 stored query, catalogued as `cat:SavedQueryAsset` by the emitter; template parameters have one authority on that node.
+- 2026-12-13: MEDULLA-TYPED-PACKS-R001.100 resolved. An array `items` node's required status follows the array field's own: the nested walk propagates the field's required status to the `{path}/[]` node instead of hardcoding `true`, so adding an optional array field with its items stays `AdditiveOptional` rather than `Breaking` (the row's served evidence adds `labels: {type: array, items: {type: string}}`).
 
 ## Cross-repo seams
 
