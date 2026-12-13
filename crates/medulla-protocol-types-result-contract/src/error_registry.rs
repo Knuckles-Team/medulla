@@ -55,6 +55,7 @@ pub fn declared_error_code(code: &str) -> bool {
             .iter()
             .any(|item| item.code() == code),
         medulla_agent_types::agent_component::facts::PROMPT_REFUSALS.contains(&code),
+        medulla_agent_types::agent_component::PROMPT_SERVED_REFUSALS.contains(&code),
         medulla_types::numeric_kernel::KernelCode::ALL
             .iter()
             .any(|item| item.as_str() == code),
@@ -148,6 +149,15 @@ mod tests {
         // spec: MEDULLA-DECISION-ENGINE-R801.8
         for code in medulla_decision_types::decision::usage::REFUSALS {
             assert!(declared_error_code(code.as_str()), "{}", code.as_str());
+        }
+    }
+
+    #[test]
+    fn served_prompt_family_refusals_reach_the_wire_with_their_code() {
+        // spec: MEDULLA-TYPED-PACKS-R001.8, MEDULLA-TYPED-PACKS-R002.10,
+        // MEDULLA-TYPED-PACKS-R002.13, MEDULLA-TYPED-PACKS-R094.6
+        for code in medulla_agent_types::agent_component::PROMPT_SERVED_REFUSALS {
+            assert!(declared_error_code(code), "{code}");
         }
     }
 }

@@ -730,6 +730,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SKILL_PATCH_OVERLAP",
             "SKILL_SOURCE_STALE",
             "SKILL_SPAN_UNKNOWN",
+            // MEDULLA-TYPED-PACKS-R094.3: a stale blueprint base is the agent
+            // library's own code; the import has no stale-base code of its own.
+            "STALE_AGENT_LIBRARY_REVISION",
             "WITHDRAWN_NOT_ALLOWED",
         ],
     ),
@@ -3115,6 +3118,13 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
                 .iter()
                 .copied(),
         );
+        // MEDULLA-TYPED-PACKS-R001.8 / R002.9 / R002.13 / R094.6: the render,
+        // receipt and proposal refusals the payload table does not hold.
+        codes.extend(
+            medulla_agent_types::agent_component::PROMPT_SERVED_REFUSALS
+                .iter()
+                .copied(),
+        );
     }
     if id == "Solve" {
         codes.extend(typed_codes(SolveErrorCode::ALL, SolveErrorCode::as_str));
@@ -3367,6 +3377,33 @@ mod tests {
         ));
         for other in ["CreateGraph", "GetNodes", "GuardrailEntailment"] {
             assert!(!method_allows_error(other, "RESERVED_COMPONENT_ID"));
+        }
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R094.3, MEDULLA-TYPED-PACKS-R001.8,
+    // MEDULLA-TYPED-PACKS-R002.10, MEDULLA-TYPED-PACKS-R002.13,
+    // MEDULLA-TYPED-PACKS-R094.6
+    #[test]
+    fn prompt_family_refusals_are_declared_for_component_ops() {
+        for code in [
+            "STALE_AGENT_LIBRARY_REVISION",
+            "PROMPT_VARIABLE_MISSING",
+            "PROMPT_VARIABLE_UNKNOWN",
+            "PROMPT_PIN_UNRESOLVED",
+            "PROMPT_RECEIPT_INVALID",
+            "PROPOSAL_SELF_APPROVED",
+        ] {
+            assert!(method_allows_error("AgentComponent", code), "{code}");
+        }
+        for other in ["CreateGraph", "GetNodes"] {
+            assert!(
+                !method_allows_error(other, "PROMPT_RECEIPT_INVALID"),
+                "{other}"
+            );
+            assert!(
+                !method_allows_error(other, "PROPOSAL_SELF_APPROVED"),
+                "{other}"
+            );
         }
     }
 
