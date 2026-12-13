@@ -1533,16 +1533,34 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SOURCE_CONFLICT",
         ],
     ),
-    // MEDULLA-SCM-R009: the revert refusals, all before the chain changes.
+    // MEDULLA-SCM-R009.1: the revert refusals, all before the chain changes, plus
+    // the accept path's own refusals — MEDULLA-SCM-R009.1: "Write grants, blob
+    // checks and the re-index are the ones of `SubmitChangeset`". The three codes
+    // that stay out are structurally unreachable on a revert: MERGE_BLOB_UNREADABLE
+    // (a revert never merges) and AGENT_RUN_TRACE_MISSING / RUN_TRACE_UNKNOWN (the
+    // planned submission always carries `run_trace_id: None`).
     (
         "RevertChangeset",
         &[
+            "BLOB_DIGEST_MISMATCH",
+            "BLOB_NOT_FOUND",
+            "BLOB_TOO_LARGE",
             "BRANCH_DELETED",
             "BRANCH_TENANT_DENIED",
             "BRANCH_UNKNOWN",
+            "CHANGESET_EMPTY",
             "CHANGESET_INVALID",
+            "CHANGESET_NODE_CONFLICT",
+            "CHANGESET_PARENT_NOT_ON_BRANCH",
+            "CHANGESET_REQUIREMENT_MISSING",
+            "LIFECYCLE_ENDPOINT_UNKNOWN",
+            "PATH_READ_DENIED",
+            "PATH_WRITE_DENIED",
+            "PROPOSAL_DIRECT_WRITE_REFUSED",
+            "REQUIREMENT_EDIT_CONFLICT",
             "REVERT_HAS_DEPENDENTS",
             "REVISION_NOT_ON_CHAIN",
+            "SOURCE_CONFLICT",
         ],
     ),
     // MEDULLA-SCM-R002: the changeset refusals, all before the chain changes.
@@ -3449,6 +3467,48 @@ mod tests {
             assert!(
                 !method_allows_error(other, "SKILL_STEP_ID_MISSING"),
                 "{other}"
+            );
+        }
+    }
+
+    // spec: MEDULLA-SCM-R009.1
+    #[test]
+    fn revert_refusals_are_declared_for_their_served_method() {
+        for code in [
+            "BLOB_DIGEST_MISMATCH",
+            "BLOB_NOT_FOUND",
+            "BLOB_TOO_LARGE",
+            "CHANGESET_EMPTY",
+            "CHANGESET_NODE_CONFLICT",
+            "CHANGESET_PARENT_NOT_ON_BRANCH",
+            "CHANGESET_REQUIREMENT_MISSING",
+            "LIFECYCLE_ENDPOINT_UNKNOWN",
+            "PATH_READ_DENIED",
+            "PATH_WRITE_DENIED",
+            "PROPOSAL_DIRECT_WRITE_REFUSED",
+            "REQUIREMENT_EDIT_CONFLICT",
+            "REVERT_HAS_DEPENDENTS",
+            "REVISION_NOT_ON_CHAIN",
+            "SOURCE_CONFLICT",
+        ] {
+            assert!(method_allows_error("RevertChangeset", code), "{code}");
+        }
+        for other in ["CreateGraph", "SubmitChangeset"] {
+            assert!(
+                !method_allows_error(other, "REVERT_HAS_DEPENDENTS"),
+                "{other}"
+            );
+            assert!(
+                !method_allows_error(other, "REVISION_NOT_ON_CHAIN"),
+                "{other}"
+            );
+        }
+        // The codes a revert structurally cannot answer with stay undeclared:
+        // it never merges, and its planned submission carries no run trace.
+        for unreachable in ["MERGE_BLOB_UNREADABLE", "RUN_TRACE_UNKNOWN"] {
+            assert!(
+                !method_allows_error("RevertChangeset", unreachable),
+                "{unreachable}"
             );
         }
     }

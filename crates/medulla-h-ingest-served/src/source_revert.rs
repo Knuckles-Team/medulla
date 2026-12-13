@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 
 use medulla_source_types::source_changeset::{
     revert_subject, Changeset, PathOp, SubmitChangesetRequest, SubmittedBlobRef, SubmittedPath,
+    Trailers,
 };
 
 /// The most changesets one revert window holds. A longer window refuses `INVALID_ARGUMENT`.
@@ -125,13 +126,20 @@ pub fn plan_revert(
         .collect::<Result<Vec<_>, _>>()?;
     let head = window.last().map(|head| head.id.clone());
     let summary = first.message.lines().next().unwrap_or_default();
+    // The revert delivers the inverse of a changeset that cited the requirements
+    // it changed (MEDULLA-SDLC-R012.3), so it carries the same citations and the
+    // one accept path validates it. Fixes and withdrawals belong to the changeset
+    // reverted, not to its inverse; a chore target cites nothing and leaves the
+    // revert uncarried (the accept path then refuses it, honestly).
+    let mut trailers = Trailers::default();
+    trailers.spec_ids = first.trailers.spec_ids.clone();
     Ok(RevertPlan::Submit(Box::new(SubmitChangesetRequest {
         repo: first.repo.clone(),
         branch: String::new(),
         base_head: head,
         message: format!("{subject}\n\nThis reverts changeset {target}: {summary}"),
         paths,
-        trailers: None,
+        trailers: (!trailers.spec_ids.is_empty()).then_some(trailers),
         run_trace_id: None,
     })))
 }
@@ -139,7 +147,7 @@ pub fn plan_revert(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_source_types::source_changeset::{ChangedPath, Trailers};
+    use medulla_source_types::source_changeset::{require_requirement_ids, ChangedPath, Trailers};
 
     fn changeset(
         id: &str,
@@ -213,6 +221,44 @@ mod tests {
         // It extends the head the window ends at, and names what it reverts.
         assert_eq!(request.base_head.as_deref(), Some("c2"));
         assert_eq!(request.message.lines().next(), Some("Revert changeset c1"));
+    }
+
+    // spec: MEDULLA-SCM-R009.1
+    #[test]
+    fn the_revert_carries_the_citations_of_the_changeset_it_inverts() {
+        let mut cited = changeset(
+            "c1",
+            "change things\n\nSpec: MEDULLA-SCM-R002, MEDULLA-SCM-R009.1",
+            &[("a.rs", PathOp::Add, None, Some("blob-a"))],
+        );
+        cited.trailers = Trailers::parse(&cited.message);
+        let RevertPlan::Submit(request) = plan_revert(&[cited], "c1", &sizes).unwrap() else {
+            panic!("a fresh revert submits");
+        };
+        let carried = request.trailers.as_ref().expect("the citations ride along");
+        assert_eq!(
+            carried.spec_ids,
+            ["MEDULLA-SCM-R002", "MEDULLA-SCM-R009.1"],
+            "the revert cites what the changeset it inverts cited"
+        );
+        assert!(
+            carried.fixes.is_empty() && carried.withdraw.is_empty(),
+            "fixes and withdrawals belong to the changeset reverted"
+        );
+        // The one accept path's own citation check passes on the carried citations.
+        require_requirement_ids(&request.message, request.trailers.as_ref()).unwrap();
+        // A chore target cites nothing: the revert stays uncarried rather than
+        // inventing a citation, and the accept path refuses it as its own rule says.
+        let chore = changeset(
+            "c1",
+            "chore: tidy",
+            &[("a.rs", PathOp::Add, None, Some("blob-a"))],
+        );
+        let RevertPlan::Submit(uncharged) = plan_revert(&[chore], "c1", &sizes).unwrap() else {
+            panic!("a fresh revert submits");
+        };
+        assert!(uncharged.trailers.is_none());
+        assert!(require_requirement_ids(&uncharged.message, None).is_err());
     }
 
     // spec: MEDULLA-SCM-R009.1

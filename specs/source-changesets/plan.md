@@ -157,6 +157,10 @@ commit message trailers. MEDULLA-SDLC reads the typed fields, never the message 
 
 ### Amendments
 
+#### 2026-12-13: the revert carries the citations of the changeset it inverts
+
+- `MEDULLA-SCM-R009.1` implemented its planned submission with `trailers: None` and a message whose first line is the row-pinned `Revert changeset <id>`. The one accept path it reuses validates every changeset against MEDULLA-SDLC-R012.3 (a changeset cites the requirements it delivers, or is a `chore`), so the engine's own revert was refused `CHANGESET_REQUIREMENT_MISSING` — a code `error_routing.rs` did not declare for `RevertChangeset`, so the served test met the mask `INTERNAL: method response code is not declared for this operation`. Two changes fix the root cause inside the row: `plan_revert` now carries the target's `Spec:` citations as the revert's structured trailers (fixes and withdrawals belong to the changeset reverted; a chore target cites nothing and stays uncarried), and the declaration set names the refusals the row already governs — the accept path's own ("Write grants, blob checks and the re-index are the ones of `SubmitChangeset`") plus `PATH_READ_DENIED`, which the row names and the table missed. The three codes that stay out are structurally unreachable on a revert (a revert never merges; its planned submission carries no run trace). Bounded proof: `crates/medulla-h-ingest-served/src/source_revert.rs::tests::the_revert_carries_the_citations_of_the_changeset_it_inverts` and `crates/medulla-capabilities/src/error_routing.rs::tests::revert_refusals_are_declared_for_their_served_method`.
+
 #### 2026-12-05: gates, embeddings and releases inside the engine
 
 - New rows `MEDULLA-SCM-R006.1`, `R006.2`, `R015` with `.1` to `.9`, and `R016` with `.1` to `.3`. They extend this spec rather than open a new one, because the changeset log, the verdict record (R008), bisect and revert (R009) and the git bridge (R014) already live here. Decisions and the order of work are in research.md.
