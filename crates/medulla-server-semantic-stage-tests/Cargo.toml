@@ -13,6 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-h-retrieve = { path = "../medulla-h-retrieve" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-kernel = { path = "../medulla-kernel" }
