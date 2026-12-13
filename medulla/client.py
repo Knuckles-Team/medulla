@@ -4728,8 +4728,10 @@ class WorkItemClient:
         ``tenant`` must equal the verified request tenant; the engine refuses
         any other with ``ACCESS_DENIED``. The view carries ``work_item_id``,
         ``kind``, ``status``, ``input_ref``, ``metadata``, ``version`` (the row
-        revision) and ``updated_at_ms``; lease owner, epoch and fencing token
-        are never returned.
+        revision), ``updated_at_ms``, ``effect_phase`` and ``effect_receipt``
+        (MEDULLA-DURABLE-KERNEL-R820.1), plus ``workflow`` when the item was
+        submitted for one (MEDULLA-TYPED-PACKS-R108.6); lease owner, epoch and
+        fencing token are never returned.
         """
         value = (
             await _gen.coordination.send_get_work_item(
@@ -5101,7 +5103,7 @@ _WORK_ITEM_OUTCOME_FIELDS = frozenset(
         "terminal_event",
     }
 )
-_WORK_ITEM_VIEW_FIELDS = frozenset(
+_WORK_ITEM_VIEW_REQUIRED_FIELDS = frozenset(
     {
         "work_item_id",
         "kind",
@@ -5111,14 +5113,24 @@ _WORK_ITEM_VIEW_FIELDS = frozenset(
         "version",
         "updated_at_ms",
         "effect_phase",
+        "effect_receipt",
     }
 )
+# `workflow` is the one view field the engine serializes only when present
+# (`skip_serializing_if` on the Rust `WorkItemView`), so its absence is the
+# answer for an item of no workflow, never a contract breach.
+_WORK_ITEM_VIEW_OPTIONAL_FIELDS = frozenset({"workflow"})
 
 
 def _work_item_view(value: Any) -> dict[str, Any]:
     """Validate one engine WorkItem view: exactly the caller-view fields, so a
     lease field can never reach a caller even from a misbehaving engine."""
-    if not isinstance(value, dict) or set(value) != _WORK_ITEM_VIEW_FIELDS:
+    if not isinstance(value, dict):
+        raise RuntimeError("WorkItem view does not match the typed contract")
+    keys = set(value)
+    if not _WORK_ITEM_VIEW_REQUIRED_FIELDS <= keys or keys - (
+        _WORK_ITEM_VIEW_REQUIRED_FIELDS | _WORK_ITEM_VIEW_OPTIONAL_FIELDS
+    ):
         raise RuntimeError("WorkItem view does not match the typed contract")
     return value
 
