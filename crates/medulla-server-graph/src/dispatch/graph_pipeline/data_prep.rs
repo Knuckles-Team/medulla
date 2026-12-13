@@ -7,7 +7,7 @@
 //! A changed declaration commits as one ChangeEnvelope; an equal digest and
 //! every refusal write nothing.
 
-use super::repository_index::commit_context;
+use super::repository_index::commit_labelled_write_set;
 use super::*;
 use medulla_h_ingest_served::data_prep_declaration as prep;
 use medulla_ingestion_types::data_prep_declaration::{
@@ -96,17 +96,14 @@ async fn handle_declare(ctx: GraphOpRouting<'_>, request: DataPrepDeclareRequest
         Ok(fence) => fence,
         Err(response) => return *response,
     };
-    let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
-    let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
-        &commit_ctx,
+    let committed = commit_labelled_write_set(
+        ctx,
         write_set,
         &prep::LABELS,
-    ) {
-        Ok(envelope) => envelope,
-        Err(error) => return Response::err(req_id, error),
-    };
-    let committed =
-        crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await;
+        placement_epoch,
+        fencing_token,
+    )
+    .await;
     match committed.refusal_text() {
         Some(refusal) => Response::err(committed.id, refusal),
         None => declare_ok(committed.id, content_digest, written, 0),

@@ -10,7 +10,7 @@
 //! authority, exactly like `EnrichDocument`. A refusal writes nothing.
 
 #[cfg(all(feature = "query", feature = "modality-serving"))]
-use super::repository_index::commit_context;
+use super::repository_index::commit_labelled_write_set;
 use super::*;
 
 /// Serve one `SemanticEnrich` op.
@@ -46,7 +46,7 @@ mod imp {
     };
 
     use super::super::*;
-    use super::commit_context;
+    use super::commit_labelled_write_set;
 
     fn visible(ctx: &GraphOpRouting<'_>, node_id: &str) -> bool {
         ctx.read_authority
@@ -488,17 +488,14 @@ mod imp {
             Ok(fence) => fence,
             Err(response) => return *response,
         };
-        let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
-        let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
-            &commit_ctx,
+        let committed = commit_labelled_write_set(
+            ctx,
             write_set,
             &lower::LABELS,
-        ) {
-            Ok(envelope) => envelope,
-            Err(error) => return Response::err(ctx.req_id, error),
-        };
-        let committed =
-            crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await;
+            placement_epoch,
+            fencing_token,
+        )
+        .await;
         match committed.refusal_text() {
             Some(refusal) => Response::err(committed.id, refusal),
             None => respond(committed.id, receipt),

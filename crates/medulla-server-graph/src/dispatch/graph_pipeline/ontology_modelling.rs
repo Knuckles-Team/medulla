@@ -6,11 +6,9 @@
 //! change-envelope authority the document enrichment uses; an equal request lowers to an equal
 //! envelope and replays. `ExplainFact` only reads, through the row-visibility check of the caller.
 
-use super::repository_index::commit_context;
+use super::repository_index::commit_labelled_write_set;
 use super::*;
-use medulla_h_ingest_repository::repository_index::{
-    build_labelled_envelope, EnvelopeLabels, IndexWriteSet,
-};
+use medulla_h_ingest_repository::repository_index::{EnvelopeLabels, IndexWriteSet};
 use medulla_ingestion_types::competency_check::CompetencyCheckRequest;
 use medulla_ingestion_types::extracted_fact::StagingTarget;
 use medulla_ingestion_types::ontology_proposal::{OntologyProposal, ProposalRevision};
@@ -56,14 +54,8 @@ async fn commit(
     let write_set =
         IndexWriteSet::from_methods("ontology-modelling:", domain, methods).map_err(fail)?;
     let (placement_epoch, fencing_token) = source_ingestion_route_fence(&ctx).await?;
-    let envelope = build_labelled_envelope(
-        &commit_context(&ctx, placement_epoch, fencing_token),
-        write_set,
-        &LABELS,
-    )
-    .map_err(|error| Box::new(Response::err(ctx.req_id, error)))?;
     let committed =
-        crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await;
+        commit_labelled_write_set(ctx, write_set, &LABELS, placement_epoch, fencing_token).await;
     match committed.refusal_text() {
         Some(refusal) => Err(Box::new(Response::err(committed.id, refusal))),
         None => Ok(()),
