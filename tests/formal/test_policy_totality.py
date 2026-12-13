@@ -146,6 +146,26 @@ def test_policy_cells_recompute_deterministically(built: ex.BuildResult) -> None
     assert committed == recomputed
     assert manifest["ledger"]["methods"] == len(built.ledger)
     assert manifest["ledger"]["actions"] == len({row.action for row in built.ledger})
+    # The checked-in ledger is the canonical inventory; an ordinary
+    # feature-selected build serves its projection (the crate's
+    # canonical-ledger note). The manifest must make that projection
+    # checkable: the name and action lists match the counts, the gated map
+    # covers exactly the feature-gated rows, and every ledger-sourced cell
+    # names an ungated row, so it serves under every feature profile.
+    ledger = manifest["ledger"]
+    assert ledger["names"] == [row.name for row in built.ledger]
+    assert ledger["action_names"] == sorted({row.action for row in built.ledger})
+    gated_rows = {row.name for row in built.ledger if row.gated_feature}
+    gated_names = {name for names in ledger["gated"].values() for name in names}
+    assert gated_names == gated_rows
+    assert gated_names <= set(ledger["names"])
+    assert ledger["gated_actions"] == sorted(
+        {row.action for row in built.ledger if row.gated_feature}
+    )
+    cell_methods = {
+        cell.method for cell in built.policy_cells if cell.source == "ledger"
+    }
+    assert cell_methods.isdisjoint(gated_rows)
 
 
 def test_hand_checked_cells_of_the_declared_cascade() -> None:

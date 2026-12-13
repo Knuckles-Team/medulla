@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -272,9 +273,30 @@ class LedgerRow:
     stability: str
     note: str
     source: str
+    gated_feature: str
 
 
-def _ledger_row(tuple_node: Node, path: Path, root: Path) -> LedgerRow:
+#: The row gating shape the extractor accepts: a plain ``#[cfg(feature = "...")]``
+#: on the row. Anything else refuses -- an unknown gate is not guessed.
+_GATE_RE = re.compile(r'^#\s*\[\s*cfg\s*\(\s*feature\s*=\s*"([^"]+)"\s*\)\s*\]$')
+
+
+def _gate_feature(attribute: Node | None, name: str) -> str:
+    """The feature a ledger row is gated behind ("" when the row is ungated)."""
+    if attribute is None:
+        return ""
+    text = _text(attribute)
+    match = _GATE_RE.match(text)
+    if match is None:
+        raise RefusalError(
+            REFUSAL, name, f"ledger row gating is not a plain feature cfg: {text}"
+        )
+    return match.group(1)
+
+
+def _ledger_row(
+    tuple_node: Node, path: Path, root: Path, gated_attribute: Node | None = None
+) -> LedgerRow:
     children = [
         child for child in tuple_node.children if child.type not in (",", "(", ")")
     ]
@@ -366,6 +388,7 @@ def _ledger_row(tuple_node: Node, path: Path, root: Path) -> LedgerRow:
         stability=stability,
         note=_literal_text(note_node),
         source=rel(path, root),
+        gated_feature=_gate_feature(gated_attribute, name),
     )
 
 
@@ -388,9 +411,14 @@ def extract_ledger(root: Path) -> list[LedgerRow]:
             )
             if array is None:
                 continue
+            gated_attribute: Node | None = None
             for element in array.children:
+                if element.type == "attribute_item":
+                    gated_attribute = element
+                    continue
                 if element.type == "tuple_expression":
-                    rows.append(_ledger_row(element, path, root))
+                    rows.append(_ledger_row(element, path, root, gated_attribute))
+                    gated_attribute = None
     if not rows:
         raise ExportError("empty ledger universe: no ROWS declaration found")
     seen: set[str] = set()
@@ -861,6 +889,13 @@ def policy_cells(ledger: list[LedgerRow]) -> list[PolicyCell]:
         if action_row is None:
             raise RefusalError(
                 REFUSAL, action, "curated policy action is not in the ledger"
+            )
+        if action_row.gated_feature:
+            raise RefusalError(
+                REFUSAL,
+                action,
+                "the curated action's ledger row is feature-gated "
+                f"({action_row.gated_feature}); an ordinary build would not serve it",
             )
         for scopes in dict(POLICY_SCENARIOS).values():
             verdict, reason = decide_policy(scopes, action, action_row.mutates)
@@ -1427,6 +1462,19 @@ def manifest_text(result: BuildResult, root: Path) -> str:
         "ledger": {
             "methods": len(result.ledger),
             "actions": len(actions),
+            "names": [row.name for row in result.ledger],
+            "action_names": actions,
+            "gated": {
+                feature: [
+                    row.name for row in result.ledger if row.gated_feature == feature
+                ]
+                for feature in sorted(
+                    {row.gated_feature for row in result.ledger if row.gated_feature}
+                )
+            },
+            "gated_actions": sorted(
+                {row.action for row in result.ledger if row.gated_feature}
+            ),
             "cell_methods": sorted({cell.method for cell in result.policy_cells}),
         },
         "policy_cells": [

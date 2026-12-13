@@ -18,7 +18,7 @@
 //! skip — the Python bound tests (`tests/formal/test_policy_totality.py`)
 //! bind the generator, the cells and the drift gate here.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_capabilities::method_policy_entries;
 use medulla_identity_core_types::acl::RequestContextClaims;
@@ -191,48 +191,110 @@ fn typed_reasons_bind_to_the_real_rust_predicates() {
     }
 }
 
-/// The ledger inventory: the real `method_policy_entries()` iterator reproduces
-/// the manifest's counts, and every ledger-sourced cell's action and mutates
-/// bit equals the real entry for its method.
+/// The ledger inventory, bound as a feature-selected build can honestly
+/// bind it. The checked-in ledger is the canonical inventory (the crate's
+/// `canonical-ledger` note: ordinary feature-selected builds retain their
+/// smaller runtime registry), so the binding is: every runtime name and
+/// action is canonical; no runtime duplicate; nothing canonical is missing
+/// unless its row (or action) is feature-gated in the manifest. Every
+/// ledger-sourced cell's action and mutates bit equals the real entry for
+/// its method — the curated cells name ungated rows, so they serve under
+/// every feature profile.
 #[test]
 fn ledger_inventory_matches_the_manifest() {
     let manifest = manifest();
     let entries: Vec<(&str, medulla_capabilities::MethodPolicy)> = method_policy_entries()
         .map(|(name, policy, _)| (name, policy))
         .collect();
+
+    let canonical_names: BTreeSet<&str> = manifest["ledger"]["names"]
+        .as_array()
+        .expect("ledger names")
+        .iter()
+        .map(|name| name.as_str().expect("ledger name"))
+        .collect();
     assert_eq!(
-        entries.len(),
+        canonical_names.len(),
         manifest["ledger"]["methods"]
             .as_u64()
             .expect("ledger methods") as usize,
-        "the real ledger row count drifted from the committed manifest"
+        "the manifest's ledger name list disagrees with its method count"
     );
-    let actions: BTreeSet<&str> = entries
+
+    let canonical_actions: BTreeSet<&str> = manifest["ledger"]["action_names"]
+        .as_array()
+        .expect("ledger action names")
         .iter()
-        .map(|(_, policy)| policy.authz_action)
+        .map(|action| action.as_str().expect("ledger action"))
         .collect();
     assert_eq!(
-        actions.len(),
+        canonical_actions.len(),
         manifest["ledger"]["actions"]
             .as_u64()
             .expect("ledger actions") as usize,
-        "the real ledger action count drifted from the committed manifest"
+        "the manifest's ledger action list disagrees with its action count"
     );
-    let by_method: BTreeSet<&str> = entries.iter().map(|(name, _)| *name).collect();
+
+    let mut gated_names: BTreeSet<&str> = BTreeSet::new();
+    if let Some(gates) = manifest["ledger"]["gated"].as_object() {
+        for gated in gates.values() {
+            for name in gated.as_array().expect("gated row names") {
+                gated_names.insert(name.as_str().expect("gated name"));
+            }
+        }
+    }
+    let gated_actions: BTreeSet<&str> = manifest["ledger"]["gated_actions"]
+        .as_array()
+        .expect("gated actions")
+        .iter()
+        .map(|action| action.as_str().expect("gated action"))
+        .collect();
+
+    let runtime_names: BTreeSet<&str> = entries.iter().map(|(name, _)| *name).collect();
+    assert_eq!(
+        runtime_names.len(),
+        entries.len(),
+        "the real ledger declared one method twice"
+    );
+    for name in runtime_names.difference(&canonical_names) {
+        panic!("the runtime ledger serves a method the canonical ledger does not declare: {name}");
+    }
+    for name in canonical_names.difference(&runtime_names) {
+        assert!(
+            gated_names.contains(name),
+            "a canonical ledger method is missing from the runtime ledger without a feature gate: {name}"
+        );
+    }
+
+    let runtime_actions: BTreeSet<&str> = entries
+        .iter()
+        .map(|(_, policy)| policy.authz_action)
+        .collect();
+    for action in runtime_actions.difference(&canonical_actions) {
+        panic!(
+            "the runtime ledger serves an authz action the canonical ledger does not declare: {action}"
+        );
+    }
+    for action in canonical_actions.difference(&runtime_actions) {
+        assert!(
+            gated_actions.contains(action),
+            "a canonical ledger action is missing from the runtime ledger without a gated row: {action}"
+        );
+    }
+
+    let by_method: BTreeMap<&str, &medulla_capabilities::MethodPolicy> = entries
+        .iter()
+        .map(|(name, policy)| (*name, policy))
+        .collect();
     let cells = manifest["policy_cells"].as_array().expect("policy cells");
     for cell in cells {
         if cell["source"].as_str() != Some("ledger") {
             continue;
         }
         let method = cell["method"].as_str().expect("cell method");
-        assert!(
-            by_method.contains(method),
-            "ledger cell names a method the real registry does not declare: {method}"
-        );
-        let (_, policy) = entries
-            .iter()
-            .find(|(name, _)| *name == method)
-            .expect("ledger cell method is in the registry");
+        let policy = *by_method.get(method).unwrap_or_else(|| {
+            panic!("ledger cell names a method the runtime ledger does not serve: {method}")
+        });
         assert_eq!(
             policy.authz_action,
             cell["action"].as_str().expect("cell action"),
