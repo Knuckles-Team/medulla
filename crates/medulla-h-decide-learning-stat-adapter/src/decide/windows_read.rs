@@ -14,8 +14,18 @@ use {medulla_h_decide_base::decide::topology_read, medulla_h_decide_base::decide
 
 /// The node label of a stored window.
 const WINDOW_LABEL: &str = "RunObservationWindow";
-/// The engine-stamped keys the window record does not carry.
-const ENGINE_KEYS: [&str; 4] = ["node_type", "tx_from", "error_rate", "run_trace_ref"];
+/// The engine-stamped keys the window record does not carry: the node label, the write
+/// time, the derived rate, the run link, and the writer's owner and tenant that the write
+/// chokepoint stamps on every created node (MEDULLA-IDENTITY-R760.6).
+const ENGINE_KEYS: [&str; 7] = [
+    "node_type",
+    "tx_from",
+    "error_rate",
+    "run_trace_ref",
+    medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+    medulla_graph_core::rls::RLS_OWNER_KEY,
+    medulla_graph_core::rls::RLS_OWNER_ID_KEY,
+];
 
 /// The windows of `run_id` in `graph`: the highest `window_revision` of each
 /// `window_id`, newest first by `end_ms`. A graph the caller may not read
@@ -128,6 +138,8 @@ mod tests {
         props["run_trace_ref"] = run.into();
         props["error_rate"] = serde_json::json!({"state": "unknown", "value": "x"});
         props["tx_from"] = 1.into();
+        props["tenant"] = "acme".into();
+        props["_owner_id"] = "agent-1".into();
         (
             format!("{}@{}", window.window_id, window.window_revision),
             rmp_serde::to_vec_named(&props).unwrap(),
