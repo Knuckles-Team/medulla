@@ -107,7 +107,7 @@ impl RefusalOrigin {
     pub const ASSEMBLE: Self = Self::Surface(RefusalSurface::Assemble);
 }
 
-pub use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
+use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
 
 use medulla_types_contract::refusal_code::RefusalCode;
 

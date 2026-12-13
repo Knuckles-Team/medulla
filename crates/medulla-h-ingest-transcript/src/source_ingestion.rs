@@ -9,6 +9,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+// MEDULLA-CONTRACT-R077.3: the trait is needed only where the connector-pack
+// resolver compiles — `resolve_mappings` and its receipt types, all under
+// `all(redb, blob)` — and `connector_pack` itself sits behind the `redb`
+// feature of medulla-persistence-catalog-ledgers. An ungated import here
+// failed every feature-less build of this crate (E0432), which in turn broke
+// the scoped `cargo test -p medulla-h-ingest --lib` proofs in tests/sdlc.
+#[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;

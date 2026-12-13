@@ -220,12 +220,16 @@ def test_revision_grant_and_delete_history_and_usage_are_served(served):
 def test_dashboard_save_conflict_share_lineage_search_and_soft_delete(served):
     # spec: MEDULLA-TYPED-PACKS-R109.6
     graph, owner, member, stranger = served
+    # The panels' sources are graph nodes: a save links only the sources the
+    # graph holds as nodes (R109.6). A bare name is a node id, not a turtle
+    # IRI — the source nodes are written as nodes, each carrying its label.
     for source in ("orders", "refunds"):
-        owner.rdf.add_triples(
-            turtle=(
-                f"<{source}> <http://www.w3.org/2004/02/skos/core#prefLabel> "
-                f'"{source}" .\n'
-            )
+        owner.nodes.add(
+            source,
+            {
+                "type": "Column",
+                "http://www.w3.org/2004/02/skos/core#prefLabel": source,
+            },
         )
     first = _save(owner, graph, 0, "orders", "refunds")
     with pytest.raises(Exception, match="DASHBOARD_REVISION_CONFLICT"):

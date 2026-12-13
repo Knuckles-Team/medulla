@@ -22,9 +22,11 @@ use medulla_types_contract::contract::BoundedVec;
 /// its write marker, the transaction-time stamp (stamped by the engine on the
 /// direct AddNode path, by the generated client on the ChangeEnvelope path),
 /// the window-close transaction stamp the bitemporal kernel adds when the
-/// record stops being current, and the owner-id stamp the gateway applies to
-/// every native write. A record decoded from the object ignores exactly
-/// these.
+/// record stops being current, the owner-id stamp the gateway applies to
+/// every native write, and the tenant stamp the write chokepoint applies to
+/// every created node (MEDULLA-IDENTITY-R760.6; the
+/// specs/orchestration-vocabulary plan's 2026-12-13 amendment). A record
+/// decoded from the object ignores exactly these.
 const ENGINE_OWNED_IMPROVEMENT_KEYS: &[&str] = &[
     "_harness_lesson",
     "_adopted_harness",
@@ -33,6 +35,7 @@ const ENGINE_OWNED_IMPROVEMENT_KEYS: &[&str] = &[
     "tx_from",
     "tx_to",
     "_owner_id",
+    "tenant",
     // The write chokepoint places every node a verified writer creates in its
     // tenant with this one engine-owned property (MEDULLA-IDENTITY-R727.1) before
     // a record decoder runs; a record type that refuses unknown fields strips it.
@@ -611,4 +614,48 @@ pub fn retrieve_lessons<'a>(
             .then_with(|| a.node_id().cmp(&b.node_id()))
     });
     Ok(ranked)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lesson_props() -> serde_json::Map<String, serde_json::Value> {
+        let mut props = serde_json::Map::new();
+        props.insert("_harness_lesson".into(), serde_json::json!(true));
+        props.insert("task_class".into(), serde_json::json!("triage"));
+        props.insert("deficiency".into(), serde_json::json!("missed-tool"));
+        props.insert("situation".into(), serde_json::json!("run:1"));
+        props.insert(
+            "changed_component_kind".into(),
+            serde_json::json!("tool_guidance"),
+        );
+        props.insert(
+            "what_changed".into(),
+            serde_json::json!("prefer the graph tool"),
+        );
+        props.insert("confidence".into(), serde_json::json!(0.8));
+        props.insert("evidence_run_ids".into(), serde_json::json!(["trace:1"]));
+        props
+    }
+
+    // spec: MEDULLA-ORCH-VOCAB-R802.5
+    #[test]
+    fn an_improvement_record_ignores_the_writer_stamps() {
+        let mut props = lesson_props();
+        // The write chokepoint stamps every created node with the writer's
+        // tenant and owner (MEDULLA-IDENTITY-R760.6), so a record compiled
+        // from a client draft carries them; the decoder ignores exactly them.
+        props.insert("tenant".into(), serde_json::json!("tenant:test"));
+        props.insert("_owner_id".into(), serde_json::json!("principal:abc"));
+        let lesson = decode_lesson_write(&props).expect("the writer stamps are engine-owned");
+        assert_eq!(lesson.task_class, "triage");
+        // Ignoring the engine stamps does not loosen the record's shape: a
+        // field the vocabulary does not own still refuses.
+        props.insert("widget".into(), serde_json::json!(1));
+        assert_eq!(
+            decode_lesson_write(&props),
+            Err(ImprovementLibraryRefusal::RecordMalformed)
+        );
+    }
 }

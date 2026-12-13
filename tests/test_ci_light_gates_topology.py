@@ -42,6 +42,7 @@ REQUIRED_BLOCKING_JOBS = [
     "tts-piper-inference",
     "language-clients",
     "quality-advisory",
+    "lock-freshness",
 ]
 # Gates the aggregate requires only on the full matrix (nightly, `v*` tag,
 # manual dispatch): a pull request and a push to main need only `ci`.

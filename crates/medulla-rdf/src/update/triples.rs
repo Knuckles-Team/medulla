@@ -1,8 +1,7 @@
 use medulla_graph_core::graph::GraphCore;
 
-use crate::mapping::{
-    cell_lexical, literal_to_cell, RDF_MULTI_VALUE_KEY, TBOX_SCHEMA_PREDICATES, TBOX_TYPE_OBJECTS,
-};
+use crate::mapping::{cell_lexical, literal_to_cell, TBOX_SCHEMA_PREDICATES, TBOX_TYPE_OBJECTS};
+use medulla_types::msgpack::RDF_MULTI_VALUE_KEY;
 
 use super::terms::{obj_from_term, ObjTerm};
 

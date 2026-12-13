@@ -4,8 +4,8 @@ name: Dev pre-release
 # artifacts, never a rebuild. This workflow fires on the CI workflow's
 # completed run and only for a push to main that concluded success; it
 # downloads that run's `dev-dists-*` artifacts (built by the ci.yml
-# release-train legs, R084.1), requires every wheel to carry one and the same
-# PEP 440 dev version and the sdist to match it, re-checks the wheel
+# release-train legs, MEDULLA-CONTRACT-R084.1), requires every wheel to carry one
+# and the same PEP 440 dev version and the sdist to match it, re-checks the wheel
 # completeness at the publish boundary, and uploads wheels and sdist through
 # trusted publishing: the index verifies the workflow's OIDC identity, the
 # job holds `id-token: write` and no stored token exists, and a version the

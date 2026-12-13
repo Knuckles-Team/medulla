@@ -9,7 +9,7 @@
 //! "committed" variant or field at all, so naming a candidate as chosen is
 //! never itself the write.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 
 fn connector_write_back_request(schema: &ComponentDependency) -> DecideRequest {
     let mut asked = request(

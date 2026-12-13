@@ -12,7 +12,7 @@
 //!
 //! **The one formerly lossy edge:** a node property map is key-unique, so a
 //! subject with two different literals for the SAME predicate needs an auxiliary
-//! representation. Extras are now retained under [`RDF_MULTI_VALUE_KEY`] in the
+//! representation. Extras are now retained under [`medulla_types::msgpack::RDF_MULTI_VALUE_KEY`] in the
 //! same authoritative node blob as the query-fast first value. Consequently the
 //! full RDF dataset participates in the graph's MutationBatch transaction and has
 //! one commit authority.
@@ -38,7 +38,7 @@ pub const NAMED_GRAPH_MARKER: &str = "NamedGraph";
 /// for second-and-later literal values. The first value stays at its ordinary
 /// predicate key for property-graph query compatibility. It is defined beside the property
 /// codec so retrieval reads it without the RDF mapping.
-pub use medulla_types::msgpack::RDF_MULTI_VALUE_KEY;
+use medulla_types::msgpack::RDF_MULTI_VALUE_KEY;
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 

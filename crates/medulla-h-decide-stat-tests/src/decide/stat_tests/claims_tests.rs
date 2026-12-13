@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use super::*;
 use medulla_h_decide_commit::decide::claims::handle_claims;
+use medulla_types::proof::{ProofReceipt, ProofVerdict};
 use medulla_work_types::participant::ParticipantId;
 use {
     medulla_decision_statistical_types::claims::ClaimGetResult,
@@ -15,8 +16,6 @@ use {
     medulla_decision_statistical_types::claims::ClaimState,
     medulla_decision_statistical_types::claims::EvidenceChannel,
     medulla_decision_statistical_types::claims::ObserverRef,
-    medulla_decision_statistical_types::claims::ProofReceipt,
-    medulla_decision_statistical_types::claims::ProofVerdict,
     medulla_decision_statistical_types::claims::ResearchArtifact,
     medulla_decision_statistical_types::claims::Stance,
 };

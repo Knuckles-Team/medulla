@@ -15,7 +15,7 @@ async fn route_native_resource_ops(
     let multi_raft = ctx.multi_raft;
     #[cfg(feature = "redb")]
     let graph_incarnation_id = ctx.graph_incarnation_id;
-    if medulla_server_api::batch_compile::is_resource_reservation_query_method(&method) {
+    if medulla_server_api_knob_config::batch_compile::canonical::is_resource_reservation_query_method(&method) {
         return Ok(dispatch_op_resource_reservation_query(
             req_id,
             graph_name,
@@ -29,7 +29,7 @@ async fn route_native_resource_ops(
         )
         .await);
     }
-    if medulla_server_api::batch_compile::is_capacity_method(&method) {
+    if medulla_server_api_knob_config::batch_compile::canonical::is_capacity_method(&method) {
         return Ok(dispatch_op_capacity_ops(
             NativeOpCtx {
                 req_id,
@@ -262,8 +262,9 @@ pub async fn route_native_store_ops(
     if matches!(
         &method,
         Method::SubmitWorkItem { .. } | Method::SubmitWorkItems { .. }
-    ) || medulla_server_api::batch_compile::is_resource_reservation_method(&method)
-    {
+    ) || medulla_server_api_knob_config::batch_compile::canonical::is_resource_reservation_method(
+        &method,
+    ) {
         return Ok(dispatch_op_workitem_submission_or_resources(
             medulla_h_jobs::work_item::HandleContext {
                 req_id,
@@ -865,18 +866,15 @@ async fn route_source_ingestion_request(
     // projection alone: a durable scope write the projection missed would
     // otherwise make the kernel refuse this batch as STALE_VERSION
     // (MEDULLA-DURABLE-KERNEL-R031.2).
-    let graph_version = match ctx.persistence.as_ref() {
-        Some(persistence) => match medulla_server_api::batch_compile::authoritative_graph_version(
-            persistence,
-            &medulla_kernel::persist::sanitize(ctx.graph_name),
-            ctx.core,
-        )
-        .await
-        {
-            Ok(version) => version,
-            Err(error) => return Response::err(ctx.req_id, error),
-        },
-        None => ctx.core.version(),
+    let graph_version = match super::repository_index::stamped_graph_version(
+        ctx.persistence.as_ref(),
+        ctx.graph_name,
+        ctx.core,
+    )
+    .await
+    {
+        Ok(version) => version,
+        Err(error) => return Response::err(ctx.req_id, error),
     };
     // A transcripts batch also becomes engine memory once its thread is committed
     // (MEDULLA-DECISION-ENGINE-R617.3). The projection is read before the request moves; an

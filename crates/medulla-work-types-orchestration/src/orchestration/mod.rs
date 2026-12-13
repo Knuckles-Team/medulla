@@ -364,4 +364,41 @@ mod tests {
             Err(HarnessComponentRefusal::KindUnknown)
         );
     }
+
+    // spec: MEDULLA-ORCH-VOCAB-R801.1
+    #[test]
+    fn a_component_write_ignores_the_writer_stamps_and_still_refuses_a_foreign_field() {
+        let content_ref = "blob:v1";
+        let mut props = serde_json::Map::new();
+        props.insert("_harness_component".into(), serde_json::json!(true));
+        props.insert("component_id".into(), serde_json::json!("comp:prompt"));
+        props.insert("kind".into(), serde_json::json!("system_prompt"));
+        props.insert("content_ref".into(), serde_json::json!(content_ref));
+        props.insert(
+            "content_digest".into(),
+            serde_json::json!(HarnessComponentVersion::content_digest(content_ref)),
+        );
+        props.insert("valid_from".into(), serde_json::json!(10));
+        props.insert("confidence".into(), serde_json::json!(0.8));
+        props.insert(
+            "evidence_run_id".into(),
+            serde_json::json!("run:comp:prompt:10"),
+        );
+        props.insert("applied_to_id".into(), serde_json::json!("agent:gateway"));
+        // The write chokepoint stamps the writer's tenant and owner on every
+        // created node (MEDULLA-IDENTITY-R760.6), so a record compiled from a
+        // client draft carries them; the decoder ignores exactly them.
+        props.insert("tenant".into(), serde_json::json!("tenant:test"));
+        props.insert("_owner_id".into(), serde_json::json!("principal:abc"));
+        let record = decode_component_write(&props).expect("the writer stamps are engine-owned");
+        assert_eq!(record.component_id, "comp:prompt");
+        assert_eq!(record.applied_to_id.as_deref(), Some("agent:gateway"));
+        // Ignoring the engine stamps does not loosen the record's shape: a
+        // field the vocabulary does not own still refuses.
+        props.insert("supersedes_id".into(), serde_json::json!("harness-component:x"));
+        assert_eq!(
+            decode_component_write(&props),
+            Err(HarnessComponentRefusal::RecordMalformed)
+        );
+    }
 }

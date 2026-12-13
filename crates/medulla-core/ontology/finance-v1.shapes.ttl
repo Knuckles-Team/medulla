@@ -225,9 +225,15 @@
             sh:path :costBasisMethod ] ;
     sh:targetClass :Position .
 
-:ActivityShape a sh:NodeShape ;
-    sh:description "An activity names exactly one position, one closed-vocabulary activity kind, one signed quantity and one trade date." ;
-    sh:name "Activity Shape" ;
+# An :Activity has two closed contracts. The first branch is the R004.2.2 position
+# ledger record. The second branch is the R005.3.2 return-engine record: it keeps the
+# shared identity and provenance fields, but each of its four kinds requires the one
+# measurement that the performance reader consumes. Keeping the branches separate lets
+# a performance deposit require activityAmount without admitting a ledger-shaped
+# deposit that carries activityQuantity instead.
+:LedgerActivityShape a sh:NodeShape ;
+    sh:description "A position ledger event names one position, one ledger activity kind, one signed quantity and one trade date." ;
+    sh:name "Ledger Activity Shape" ;
     sh:property [ sh:maxCount 1 ;
             sh:message "Activity must name exactly one position (activityPosition)." ;
             sh:minCount 1 ;
@@ -263,7 +269,85 @@
         [ sh:datatype xsd:string ;
             sh:maxCount 1 ;
             sh:message "Activity has at most one activitySession." ;
+            sh:path :activitySession ] .
+
+:PerformanceActivityShape a sh:NodeShape ;
+    sh:description "A return-engine record names its position, account, trade time, source and session, plus the measurement for exactly one of its four kinds." ;
+    sh:name "Performance Activity Shape" ;
+    sh:property [ sh:maxCount 1 ;
+            sh:message "Performance activity must name exactly one position (activityPosition)." ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:IRI ;
+            sh:path :activityPosition ],
+        [ sh:maxCount 1 ;
+            sh:message "Performance activity must name exactly one account (activityAccount)." ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:IRI ;
+            sh:path :activityAccount ],
+        [ sh:datatype xsd:dateTime ;
+            sh:maxCount 1 ;
+            sh:message "Performance activity must have exactly one activityTradeDate." ;
+            sh:minCount 1 ;
+            sh:path :activityTradeDate ],
+        [ sh:datatype xsd:string ;
+            sh:maxCount 1 ;
+            sh:message "Performance activity must have exactly one recordSource." ;
+            sh:minCount 1 ;
+            sh:path :recordSource ],
+        [ sh:datatype xsd:string ;
+            sh:maxCount 1 ;
+            sh:message "Performance activity must have exactly one activitySession." ;
+            sh:minCount 1 ;
             sh:path :activitySession ] ;
+    sh:or (
+        [ sh:property [ sh:hasValue "valuation" ;
+                    sh:maxCount 1 ;
+                    sh:message "Performance activity kind is valuation." ;
+                    sh:minCount 1 ;
+                    sh:path :activityKind ],
+          [ sh:datatype xsd:decimal ;
+                sh:maxCount 1 ;
+                sh:message "A valuation activity must have exactly one activityMarketValue." ;
+                sh:minCount 1 ;
+                sh:path :activityMarketValue ],
+          [ sh:datatype xsd:string ;
+                sh:maxCount 1 ;
+                sh:message "A valuation activity must have exactly one activityCurrency." ;
+                sh:minCount 1 ;
+                sh:path :activityCurrency ] ]
+        [ sh:property [ sh:in ( "deposit" "withdrawal" ) ;
+                    sh:maxCount 1 ;
+                    sh:message "Performance activity kind is deposit or withdrawal." ;
+                    sh:minCount 1 ;
+                    sh:path :activityKind ],
+          [ sh:datatype xsd:decimal ;
+                sh:maxCount 1 ;
+                sh:message "A deposit or withdrawal activity must have exactly one positive activityAmount." ;
+                sh:minCount 1 ;
+                sh:minExclusive "0"^^xsd:decimal ;
+                sh:path :activityAmount ],
+          [ sh:datatype xsd:string ;
+                sh:maxCount 1 ;
+                sh:message "A deposit or withdrawal activity must have exactly one activityCurrency." ;
+                sh:minCount 1 ;
+                sh:path :activityCurrency ] ]
+        [ sh:property [ sh:hasValue "benchmark_level" ;
+                    sh:maxCount 1 ;
+                    sh:message "Performance activity kind is benchmark_level." ;
+                    sh:minCount 1 ;
+                    sh:path :activityKind ],
+          [ sh:datatype xsd:decimal ;
+                sh:maxCount 1 ;
+                sh:message "A benchmark-level activity must have exactly one activityPrice." ;
+                sh:minCount 1 ;
+                sh:path :activityPrice ] ]
+    ) .
+
+:ActivityShape a sh:NodeShape ;
+    sh:description "An activity is either a position ledger event or one of the four return-engine performance record kinds." ;
+    sh:name "Activity Shape" ;
+    sh:or ( :LedgerActivityShape :PerformanceActivityShape ) ;
+    sh:message "Activity is a position ledger record or a return-engine performance record." ;
     sh:targetClass :Activity .
 
 :LotShape a sh:NodeShape ;

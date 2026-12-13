@@ -3,7 +3,7 @@
 //! evaluator's grant (EH-395) lets it evaluate, never read; below `min_support` a row
 //! carries no numbers.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 use serde_json::{json, Value};
 use {
     medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_executed,

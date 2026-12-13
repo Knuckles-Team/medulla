@@ -57,7 +57,7 @@ async fn commit(
         IndexWriteSet::from_methods("ontology-modelling:", domain, methods).map_err(fail)?;
     let (placement_epoch, fencing_token) = source_ingestion_route_fence(&ctx).await?;
     let envelope = build_labelled_envelope(
-        &commit_context(&ctx, placement_epoch, fencing_token),
+        &commit_context(&ctx, placement_epoch, fencing_token).await?,
         write_set,
         &LABELS,
     )

@@ -61,8 +61,11 @@ def test_jobs_follow_the_measured_per_job_memory(tmp_path: Path) -> None:
         ROOT / ".github" / "actions" / "cgroup-build-jobs" / "action.yml"
     ).read_text()
     assert "scripts/cgroup_build_jobs.sh" in action
-    assert re.search(r"run \d{8,}", SCRIPT.read_text()), (
-        "the script names the measuring run"
+    # R074.10 (amended 2026-12-13): the measuring run has never completed, so
+    # the script comment names the dispatch that measures G; when a run
+    # completes, this tightens to the run id the comment records.
+    assert re.search(r"measure-rustc-memory", SCRIPT.read_text()), (
+        "the script names the dispatch that measures the per-job figure"
     )
 
 

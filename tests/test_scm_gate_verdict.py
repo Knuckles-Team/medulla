@@ -1,6 +1,7 @@
 """MEDULLA-SCM-R008: the served ``RecordGateVerdict`` method.
 
-A changeset lands on the default branch, a pass and a fail verdict are recorded for two
+A changeset lands on a branch (a changeset chain is a branch commit chain; the
+trunk ``main`` is not a branch row), a pass and a fail verdict are recorded for two
 gates and read back as sealed ``GateVerdict`` nodes with their ``judges`` edge. An
 identical
 replay succeeds; a different verdict for the same gate refuses ``GATE_VERDICT_SEALED``;
@@ -17,7 +18,7 @@ import uuid
 
 import msgpack
 import pytest
-from conftest import TEST_AGENT_ID, request_context
+from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
 
 from medulla.client import MedullaClient
 
@@ -58,6 +59,13 @@ async def _scenario(graph: str) -> None:
                 }
             },
         )
+        # The changeset chain is the branch commit chain (MEDULLA-BRANCH-MERGE-
+        # R002); the trunk ``main`` is not a branch row and refuses writes.
+        branch = f"feature/scm-{uuid.uuid4().hex[:8]}"
+        await client._send(
+            "CreateBranch",
+            {"tenant": TEST_TENANT, "graph": graph, "name": branch},
+        )
         data = f"gate {uuid.uuid4().hex[:8]}".encode()
         digest = await client.blob.store(data)
         receipt = await client._send(
@@ -65,7 +73,7 @@ async def _scenario(graph: str) -> None:
             {
                 "request": {
                     "repo": graph,
-                    "branch": "main",
+                    "branch": branch,
                     "base_head": None,
                     "message": "gate\n\nSpec: MEDULLA-SCM-R008",
                     "paths": [
@@ -89,7 +97,7 @@ async def _scenario(graph: str) -> None:
             {
                 "request": {
                     "repo": graph,
-                    "branch": "main",
+                    "branch": branch,
                     "rev": receipt["branch_head"],
                     "prefix": "",
                     "depth": 0,
@@ -105,7 +113,7 @@ async def _scenario(graph: str) -> None:
                     "RecordGateVerdict",
                     {
                         "changeset": changeset,
-                        "branch": "main",
+                        "branch": branch,
                         "gate_id": gate,
                         "input_digest": digest_in,
                         "verdict": verdict,

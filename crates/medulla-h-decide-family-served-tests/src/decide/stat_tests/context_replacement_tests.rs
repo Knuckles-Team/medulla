@@ -3,10 +3,10 @@
 //! tolerance the answer is `replace`; beyond it, or on any incomplete or
 //! mismatched evidence, the raw context is retained.
 
+use super::*;
 use medulla_decision_types::decision::context_replacement::{
     PairedContextEvaluation, QueryVerdict,
 };
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobName,

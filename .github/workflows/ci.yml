@@ -794,7 +794,7 @@ jobs:
           for _ in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:7070 && break; sleep 1; done
           rc=0
           # The run must execute exactly the one live test: a filter that matches nothing fails.
-          cargo test --locked -p medulla-server-blob --features live-object-store --lib -- blob::s3::tests::a_chunk_round_trips_through_a_live_object_store --exact 2>&1 | tee "$RUNNER_TEMP/live-round-trip.log" || rc=1
+          python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-server-blob --features live-object-store --lib -- blob::s3::tests::a_chunk_round_trips_through_a_live_object_store --exact 2>&1 | tee "$RUNNER_TEMP/live-round-trip.log" || rc=1
           grep -q 'test result: ok. 1 passed' "$RUNNER_TEMP/live-round-trip.log" || rc=1
           docker logs object-store | tail -n 50
           docker rm -f object-store >/dev/null
@@ -938,7 +938,11 @@ jobs:
       # Also cache individual compiler outputs without bypassing Cargo. Install
       # before setting the wrapper: a missing global wrapper broke CI previously.
       - name: Build the full-featured engine binary once
-        run: cargo build --locked --features full --bin medulla-server
+        # `object-store` rides on top of `full` for the suite binary: the
+        # object-storage and PITR served tests open an engine whose
+        # MEDULLA_STORAGE_BACKEND spec names the object-store backend, and an
+        # engine without the feature refuses that setting at startup.
+        run: cargo build --locked --features full,object-store --bin medulla-server
       - name: Package exact-revision server binary
         run: bash scripts/python_suite_artifact.sh pack server
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

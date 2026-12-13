@@ -13,6 +13,7 @@ and the Rust test suites, not here.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from functools import cache, lru_cache
@@ -122,6 +123,54 @@ def require(condition: bool, message: str) -> None:
 
 def read(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
+
+
+# A `git archive` source extract carries every tracked file but no repository,
+# so `git grep` and `git ls-files` exit 128 there. Every ban below scans the
+# same roots either way: through git when the checkout has one, and through
+# the filesystem — build artifacts pruned — when it does not.
+_SCAN_PRUNE = frozenset(
+    {
+        ".git",
+        ".mypy_cache",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".venv",
+        "__pycache__",
+        "node_modules",
+        "target",
+        "venv",
+    }
+)
+
+
+def _in_git_worktree() -> bool:
+    """True when git resolves this checkout; a source extract cannot."""
+    return (
+        subprocess.run(
+            ["git", "rev-parse", "--git-dir"], cwd=ROOT, capture_output=True
+        ).returncode
+        == 0
+    )
+
+
+def _walk_roots(roots: tuple[str, ...], suffix: str | None = None):
+    """ROOT-relative file paths under *roots*, build artifacts pruned.
+
+    The filesystem stand-in for `git grep -- <roots>` and
+    `git ls-files -- <roots>/**/*.rs` on a tree without a repository. Both
+    modes judge the same files: every tracked path exists on disk, and the
+    pruned names are build artifacts git would never list.
+    """
+    for root in roots:
+        base = ROOT / root
+        if not base.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = sorted(name for name in dirnames if name not in _SCAN_PRUNE)
+            for name in filenames:
+                if suffix is None or name.endswith(suffix):
+                    yield (Path(dirpath) / name).relative_to(ROOT)
 
 
 @cache
@@ -313,14 +362,32 @@ def policy_row(capabilities: str, method: str):
 def require_no_retired_graph_topology() -> None:
     """Reject the deleted multi-authority graph topology across tracked text."""
 
-    command = ["git", "grep", "-n", "-F", "--no-color"]
-    for needle in RETIRED_TOPOLOGY:
-        command.extend(("-e", needle))
-    command.append("--")
-    command.extend(root for root in RETIRED_TOPOLOGY_ROOTS if (ROOT / root).exists())
-    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
-    require(result.returncode in {0, 1}, f"retired-topology scan failed: {result}")
-    require(not result.stdout, f"retired graph topology returned:\n{result.stdout}")
+    if _in_git_worktree():
+        command = ["git", "grep", "-n", "-F", "--no-color"]
+        for needle in RETIRED_TOPOLOGY:
+            command.extend(("-e", needle))
+        command.append("--")
+        command.extend(
+            root for root in RETIRED_TOPOLOGY_ROOTS if (ROOT / root).exists()
+        )
+        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+        require(result.returncode in {0, 1}, f"retired-topology scan failed: {result}")
+        hits = result.stdout
+    else:
+        hits = ""
+        for relative in _walk_roots(RETIRED_TOPOLOGY_ROOTS):
+            content = (ROOT / relative).read_bytes()
+            if b"\0" in content:
+                # git grep reports a binary match without its lines; a NUL in
+                # the file marks the same binary here.
+                continue
+            text = content.decode("utf-8", errors="replace")
+            hits += "".join(
+                f"{relative}:{number}: {line}\n"
+                for number, line in enumerate(text.splitlines(), 1)
+                if any(needle in line for needle in RETIRED_TOPOLOGY)
+            )
+    require(not hits, f"retired graph topology returned:\n{hits}")
 
 
 ENVIRONMENT_MUTATION = re.compile(
@@ -355,20 +422,23 @@ def check_test_environment_hygiene() -> None:
     lacks.
     """
 
-    listing = subprocess.run(
-        [
-            "git",
-            "ls-files",
-            "-z",
-            "--",
-            *(f"{scope}/**/*.rs" for scope in ENVIRONMENT_SCOPES),
-        ],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-    )
-    require(listing.returncode == 0, f"cannot list Rust files: {listing.stderr}")
-    files = [name for name in listing.stdout.split("\0") if name]
+    if _in_git_worktree():
+        listing = subprocess.run(
+            [
+                "git",
+                "ls-files",
+                "-z",
+                "--",
+                *(f"{scope}/**/*.rs" for scope in ENVIRONMENT_SCOPES),
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        require(listing.returncode == 0, f"cannot list Rust files: {listing.stderr}")
+        files = [name for name in listing.stdout.split("\0") if name]
+    else:
+        files = [str(relative) for relative in _walk_roots(ENVIRONMENT_SCOPES, ".rs")]
     require(bool(files), "environment-mutation scan found no Rust files to judge")
     offenders: list[str] = []
     for name in files:

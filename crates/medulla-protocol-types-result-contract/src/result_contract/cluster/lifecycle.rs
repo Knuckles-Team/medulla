@@ -86,9 +86,7 @@ pub struct GraphLifecycleHealth {
     pub all_resident_materializations_valid: bool,
 }
 
-pub use medulla_types_contract::readiness_report::{
-    Blocker, GraphReadiness, ReadinessReport, MAX_HEALTH_BLOCKERS,
-};
+use medulla_types_contract::readiness_report::ReadinessReport;
 
 /// `Health`: liveness plus the served-operation set clients negotiate against.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

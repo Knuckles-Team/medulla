@@ -5,8 +5,8 @@
 //! attack refuses with `NO_CATALOG_ENTRY_SELECTED`, and another tenant's
 //! catalog is never read.
 
+use super::*;
 use medulla_decision_types::decision::record::ResolutionKind;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 
 const OTHER: &str = "tenant-other";
 

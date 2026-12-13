@@ -2,7 +2,7 @@
 //! (MEDULLA-DECISION-ENGINE-R134.110.1).
 //!
 //! `Decide` with
-//! [`QuestionKind::ToolRelevance`](super::statistical::QuestionKind::ToolRelevance)
+//! [`QuestionKind::ToolRelevance`](medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind::ToolRelevance)
 //! ranks the tools a role may see against the task text (and, when the caller
 //! supplies one, a Q32 fixed-point embedding of it) and selects a covering
 //! subset inside a token budget. Every score is a Q32 integer, so the answer

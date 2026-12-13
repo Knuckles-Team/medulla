@@ -123,7 +123,7 @@ fn catalog_classes_roll_up_to_eg_core_and_align_to_w3c() {
             &[format!("{BFO}0000031"), format!("{PROV}Attribution")],
         ),
         (
-            format!("{CAT}ChangeRequest"),
+            format!("{CAT}CatalogChangeRequest"),
             &[format!("{BFO}0000031"), format!("{PROV}Activity")],
         ),
         (
@@ -436,7 +436,7 @@ fn report_and_template_need_an_owner_and_the_template_a_stored_query() {
 fn article_needs_author_version_status_and_an_owner_or_flag() {
     let xsd = "http://www.w3.org/2001/XMLSchema#nonNegativeInteger";
     let article = format!(
-        "<urn:art:1> a cat:Article ; cat:hasOwner <urn:g:x> ; cat:author \"ada\" ; \
+        "<urn:art:1> a cat:ArticleAsset ; cat:hasOwner <urn:g:x> ; cat:author \"ada\" ; \
          cat:articleVersion \"1\"^^<{xsd}> ; cat:articleStatus \"draft\" ; \
          cat:aboutAsset <urn:a:orders> ; cat:inBusinessDomain <urn:dom:sales> ."
     );
@@ -534,11 +534,11 @@ fn six_families_validate_and_share_one_parent_asset_class() {
     }
     // An owner is named, or the asset carries owner_missing; neither refuses.
     assert!(conforms(
-        "<urn:a:p> a cat:Product ; cat:flag \"owner_missing\" ."
+        "<urn:a:p> a cat:ProductAsset ; cat:flag \"owner_missing\" ."
     ));
-    assert!(!conforms("<urn:a:p> a cat:Product ."));
+    assert!(!conforms("<urn:a:p> a cat:ProductAsset ."));
     assert!(!conforms(
-        "<urn:a:p> a cat:Product ; cat:hasOwner <urn:g:a>, <urn:g:b> ."
+        "<urn:a:p> a cat:ProductAsset ; cat:hasOwner <urn:g:a>, <urn:g:b> ."
     ));
 }
 

@@ -16,9 +16,8 @@ use super::package::{
 };
 use super::{ReaderLimits, READER_ENCRYPTED};
 use crate::fragment::Fragment;
-use crate::fragment::{
-    visual_unit_id, BlockKind, ReadDocument, Reader, ReaderError, VisualKind, VisualUnit,
-};
+use crate::fragment::{BlockKind, ReadDocument, Reader, ReaderError};
+use medulla_source_types_machine::source_document::{visual_unit_id, VisualKind, VisualUnit};
 
 const CONTAINER: &str = "META-INF/container.xml";
 const ENCRYPTION: &str = "META-INF/encryption.xml";

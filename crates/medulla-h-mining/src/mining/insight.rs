@@ -6,7 +6,7 @@ use super::{
     writeback::*,
 };
 use medulla_graph_algos::community;
-use medulla_graph_algos::graph_algos::AdjacencyGraph;
+use medulla_graph_community::graph::AdjacencyGraph;
 use medulla_mining::{
     mining::ontology_gap, mining::retrieval_quality, mining::risk_propagation, mining::root_cause,
 };

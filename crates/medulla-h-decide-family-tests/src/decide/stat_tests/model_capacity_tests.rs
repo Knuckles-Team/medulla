@@ -2,8 +2,8 @@
 //! caller's recorded observations to the admission controllers and answers the
 //! limits they leave; it never exceeds the declared ceiling.
 
+use super::*;
 use medulla_decision_types::decision::record::AbstainReason;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 
 fn observations(rows: &[(u64, u64, &str)]) -> String {
     let rows: Vec<serde_json::Value> = rows

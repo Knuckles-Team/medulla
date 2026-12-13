@@ -37,7 +37,7 @@ use medulla_exec_incremental::exec::where_clause;
 use medulla_exec_incremental::exec::AsOfPin;
 pub(crate) use medulla_exec_incremental::exec::PlanCtx;
 use medulla_exec_incremental::exec::Reranker;
-pub use medulla_exec_incremental::exec::TextEmbedder;
+use medulla_exec_incremental::exec::TextEmbedder;
 use medulla_exec_incremental::exec::{topic, vector_rank};
 #[cfg(feature = "timeseries")]
 use medulla_exec_incremental::exec::{tsdb_scan_op, CommittedSeries};

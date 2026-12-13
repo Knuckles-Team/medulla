@@ -3,13 +3,13 @@
 //! replay answers the stored row and every incomplete join refuses with its
 //! code and writes nothing. Another tenant never sees the record.
 
+use super::*;
 use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite,
 };
 use medulla_decision_types::decision::statistical::feedback::{
     FeedbackEvent, FeedbackOutcome, FEEDBACK_SCHEMA_VERSION,
 };
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::attest,
     medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_executed,

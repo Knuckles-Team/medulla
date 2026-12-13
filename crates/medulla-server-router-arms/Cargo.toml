@@ -41,6 +41,7 @@ medulla-h-ingest-source = { path = "../medulla-h-ingest-source" }
 medulla-ingestion-types = { path = "../medulla-ingestion-types" }
 medulla-h-jobs = { path = "../medulla-h-jobs" }
 medulla-h-query-read = { path = "../medulla-h-query-read" }
+medulla-h-query-read-explain-handlers = { path = "../medulla-h-query-read-explain-handlers" }
 medulla-h-txn = { path = "../medulla-h-txn" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-kernel = { path = "../medulla-kernel" }

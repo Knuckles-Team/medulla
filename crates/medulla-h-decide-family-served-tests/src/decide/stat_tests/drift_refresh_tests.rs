@@ -11,12 +11,12 @@ use {
     medulla_decision_policy_types::decision::statistical::retrieval_drift::RegionRef,
 };
 
+use super::*;
 use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite,
 };
 use medulla_h_decide_base::decide::drift_registry::install;
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_mutation_types::{capacity_lease::CapacityCell, capacity_lease::CapacityResourceClass};
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;

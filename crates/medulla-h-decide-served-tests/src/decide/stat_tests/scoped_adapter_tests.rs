@@ -3,6 +3,7 @@
 //! to a `Discover` or `SemanticSearch` query vector, and a rollback serves the
 //! base query again.
 
+use super::*;
 use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite, PointerMovement, PointerRef,
 };
@@ -10,7 +11,6 @@ use medulla_decision_run_types::decision::statistical::retrieval_adapter::{
     AdapterFitted, AdapterScope,
 };
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_server_ops::api::admin::served_adapter::{adapted_query, resolve_served, salt};
 use {
     medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::activate,

@@ -4,9 +4,9 @@
 //! refusal is typed and names what is missing, and every step cites the
 //! triples and outcome counts it rests on.
 
+use super::*;
 use medulla_decision_policy_types::decision::capability_designation::SchemaProjection;
 use medulla_decision_stats::decision::usage_guidance::ToolRate;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use std::collections::BTreeMap;
 use {
     medulla_decision_program_types::decision::usage_guidance::UsageGuidance,

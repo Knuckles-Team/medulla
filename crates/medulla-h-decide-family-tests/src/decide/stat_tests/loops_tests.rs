@@ -2,9 +2,9 @@
 //! epoch fence, the gap market, the ledger and ratchet, refusals that change
 //! no state, and a read through a second principal, all through the handler.
 
+use super::*;
 use medulla_h_decide_commit::decide::loops::handle_loops;
 use medulla_h_decide_commit::decide::loops::served::LoopStore;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_statechart::loops::LoopKnobs;
 use medulla_statechart::{Context, EventInput};
 use medulla_store::loop_statechart::loop_record_statechart_def;

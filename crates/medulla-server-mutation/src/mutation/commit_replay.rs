@@ -145,7 +145,16 @@ async fn commit_staged_replay_found(
         Err(response) => return Some(*response),
     };
     let committed = persistence
-        .commit_mutation_batch_state(fname, &batch, Vec::new(), None, created_at_ms, plan.audited)
+        .commit_mutation_batch_state(
+            fname,
+            &batch,
+            Vec::new(),
+            None,
+            created_at_ms,
+            plan.audited,
+            // A replay-repair probe commits no fresh rows: no origin.
+            None,
+        )
         .await;
     replay_commit_result(ctx, persistence, fname, prep, committed).await
 }

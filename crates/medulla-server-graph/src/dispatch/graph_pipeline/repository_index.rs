@@ -426,22 +426,53 @@ async fn already_committed(
         .map_err(|error| Box::new(Response::err(ctx.req_id, error)))
 }
 
+/// The graph version a write stamps as its expectation: the authoritative
+/// scope version the kernel compares it against, never the serving projection
+/// alone (MEDULLA-DURABLE-KERNEL-R031.2.1). The read first accounts a durable
+/// commit the projection missed, so the stamp and the projection agree. A build
+/// without durable persistence has no other authority than the projection.
+pub async fn stamped_graph_version(
+    persistence: Option<
+        &std::sync::Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
+    >,
+    graph_name: &str,
+    core: &medulla_graph_core::graph::GraphCore,
+) -> Result<u64, String> {
+    match persistence {
+        Some(persistence) => {
+            medulla_server_api::batch_compile::authoritative_graph_version(
+                persistence,
+                &medulla_kernel::persist::sanitize(graph_name),
+                core,
+            )
+            .await
+        }
+        None => Ok(core.version()),
+    }
+}
+
 /// The verified coordinates an engine-lowered envelope commits under, shared
-/// by the repository-index and document-enrichment routes.
-pub fn commit_context<'a>(
+/// by the repository-index and document-enrichment routes. Its graph version
+/// is the authoritative stamp of [`stamped_graph_version`].
+pub async fn commit_context<'a>(
     ctx: &GraphOpRouting<'a>,
     placement_epoch: u64,
     fencing_token: Option<u64>,
-) -> medulla_h_ingest_repository::repository_index::IndexCommitContext<'a> {
-    medulla_h_ingest_repository::repository_index::IndexCommitContext {
-        request_id: ctx.req_id,
-        graph_name: ctx.graph_name,
-        tenant_scope: ctx.tenant_scope,
-        verified: ctx.verified_context,
-        graph_version: ctx.core.version(),
-        placement_epoch,
-        fencing_token,
-    }
+) -> Result<medulla_h_ingest_repository::repository_index::IndexCommitContext<'a>, Response> {
+    let graph_version = stamped_graph_version(ctx.persistence.as_ref(), ctx.graph_name, ctx.core)
+        .await
+        .map_err(|error| Response::err(ctx.req_id, error))?;
+    Ok(
+        medulla_h_ingest_repository::repository_index::IndexCommitContext {
+            request_id: ctx.req_id,
+            graph_name: ctx.graph_name,
+            tenant_scope: ctx.tenant_scope,
+            verified: ctx.verified_context,
+            graph_version,
+            placement_epoch,
+            fencing_token,
+        },
+    )
 }
 
 /// Parse, project and durably commit one scoped `IndexRepository` batch.
@@ -512,7 +543,10 @@ pub async fn route_repository_index(
     // graph write lock: a commit landing between the read and the apply (the
     // previous batch's follow-on enrichment) must not refuse this batch.
     let held = crate::dispatch::change_envelope::lock_graph_for_lowering(ctx.graph_name).await;
-    let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
+    let commit_ctx = match commit_context(&ctx, placement_epoch, fencing_token).await {
+        Ok(commit_ctx) => commit_ctx,
+        Err(response) => return response,
+    };
     let envelope = match medulla_h_ingest_repository::repository_index::build_envelope_with_outbox(
         &commit_ctx,
         write_set,
@@ -650,6 +684,57 @@ mod tests {
             Some("12")
         );
         assert!(!result.nodes[1].properties.contains_key("content_ref"));
+    }
+
+    /// A persistence stub whose mutation scope reports one fixed durable version.
+    struct DurableVersion(u64);
+
+    #[async_trait::async_trait]
+    impl medulla_server_api::api::persistence::PersistenceBackend for DurableVersion {
+        async fn read_mutation_graph_version(
+            &self,
+            _graph_fname: &str,
+        ) -> Result<Option<u64>, String> {
+            Ok(Some(self.0))
+        }
+
+        fn shutdown(&self) {}
+    }
+
+    /// A fresh graph's durable scope advanced to 3 while the serving projection
+    /// stayed at 2, and the first scoped `IndexRepository` stamped 2 from the
+    /// projection: `STALE_VERSION: mutation scope expected version 2 but
+    /// authoritative version is 3`. The stamp every engine-lowered envelope
+    /// takes is now the authoritative version, accounted into the projection
+    /// first, so the kernel check agrees with it.
+    // spec: MEDULLA-DURABLE-KERNEL-R031.2.1
+    #[tokio::test]
+    async fn the_lowered_envelope_stamp_accounts_a_durable_write_the_projection_missed() {
+        use medulla_server_api::api::persistence::PersistenceBackend;
+        let core = medulla_graph_core::graph::GraphCore::new();
+        core.mark_dirty();
+        core.mark_dirty();
+        assert_eq!(core.version(), 2);
+        let ahead: std::sync::Arc<dyn PersistenceBackend> = std::sync::Arc::new(DurableVersion(3));
+        let stamped = super::stamped_graph_version(Some(&ahead), "g", &core)
+            .await
+            .expect("a durable version ahead of the projection is the stamp");
+        assert_eq!(stamped, 3, "the stamp is the authoritative version");
+        assert_eq!(core.version(), 3, "the serving projection now equals it");
+
+        let behind: std::sync::Arc<dyn PersistenceBackend> = std::sync::Arc::new(DurableVersion(1));
+        let error = super::stamped_graph_version(Some(&behind), "g", &core)
+            .await
+            .expect_err("a projection ahead of its authority is refused");
+        assert!(
+            error.contains("does not match the serving projection"),
+            "{error}"
+        );
+
+        let unpersisted = super::stamped_graph_version(None, "g", &core)
+            .await
+            .expect("without persistence the projection is the authority");
+        assert_eq!(unpersisted, 3);
     }
 
     /// A caller cannot claim the repository-snapshot class on the public

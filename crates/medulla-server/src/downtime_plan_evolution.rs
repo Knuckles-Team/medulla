@@ -109,7 +109,10 @@ impl DowntimeBody for PlanEvolutionBody {
         });
         let receipts = evolve(&tenant_registries, &policy(), &input.job.job_id);
         let output = serde_json::json!({ "receipts": receipts });
-        let result = medulla_h_jobs::jobs::downtime_output_result(input.job, &output)?;
+        let result =
+            medulla_h_jobs_executor_quality::jobs::downtime_complete::downtime_output_result(
+                input.job, &output,
+            )?;
         Ok(DowntimeStep::Done {
             result: Box::new(result),
             working_bytes: 0,
@@ -364,7 +367,10 @@ impl DowntimeBody for PlannerEvolutionBody {
                     &tenant,
                 ))?;
         let output = serde_json::json!({ "receipts": receipts, "promotion": promotion });
-        let result = medulla_h_jobs::jobs::downtime_output_result(input.job, &output)?;
+        let result =
+            medulla_h_jobs_executor_quality::jobs::downtime_complete::downtime_output_result(
+                input.job, &output,
+            )?;
         Ok(DowntimeStep::Done {
             result: Box::new(result),
             working_bytes: 0,

@@ -1,7 +1,8 @@
 //! Private implementation module for the analytics job handler.
 
 #[cfg(all(feature = "jobs", feature = "knowledge-batch"))]
-use super::prelude_jobs::*;
+use medulla_jobs::TypedJobResult;
+
 use super::*;
 
 #[cfg(feature = "knowledge-batch")]

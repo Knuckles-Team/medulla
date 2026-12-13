@@ -10,6 +10,12 @@
 //! to its catalog column node in ONE `MutationBatch`. The job result lists, per column,
 //! the method, the sampled row count and `profiled_at`.
 
+use medulla_jobs::model::Checkpoint;
+use medulla_jobs::store::JobStore;
+use medulla_jobs::{ResultColumn, TypedJobResult};
+use medulla_protocol_types::protocol::Method;
+use medulla_server_api::state::ServerState;
+
 use std::collections::HashMap;
 
 use {
@@ -25,8 +31,6 @@ use {
 
 use super::data_plane_write::{commit_job_methods, edge_method, node_method};
 use super::dataset_profile::SensitiveScan;
-use super::prelude_jobs::*;
-use super::prelude_server::*;
 use super::prelude_std::*;
 use super::*;
 use crate::quality_rule::tenant_node_id;
@@ -665,13 +669,13 @@ async fn resolve_sql_source(
     })
 }
 
-/// The sampled row count of a profile: the reservoir size, or every row for a pushed
-/// aggregate.
+/// The sampled row count of a profile: every row the profile read and counted. A
+/// pushed aggregate counts the whole table; a bounded sample counts every row its read
+/// returned, NULLs included. The reservoir holds the non-null values the statistics are
+/// drawn from, not the row count: a table inside the sampling cap was fully read, so
+/// its `sampled_rows` is every row of it (MEDULLA-UNIFIED-DATA-PLANE-R761.5, R761.6).
 fn sampled_rows(profile: &ColumnProfile) -> u64 {
-    match profile.method {
-        ProfileMethod::Pushdown => profile.rows,
-        ProfileMethod::Sample { size } => size,
-    }
+    profile.rows
 }
 
 /// The graph id of the catalog column node of `dataset.column`.

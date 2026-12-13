@@ -1,9 +1,14 @@
 //! Private implementation module for the analytics job handler.
 
 #[cfg(all(feature = "jobs", feature = "raft"))]
+#[cfg(feature = "program-optimization")]
+use medulla_program::ProgramRevisionIdentity;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_server_api::state::ServerState;
+
 use super::core::job_result_payload;
 use super::*;
-use medulla_h_jobs_executor_quality::jobs::prelude_server::*;
 #[cfg(all(feature = "raft", feature = "program-optimization"))]
 use medulla_h_jobs_executor_quality::jobs::publication::staged_program_promotion;
 #[cfg(feature = "raft")]

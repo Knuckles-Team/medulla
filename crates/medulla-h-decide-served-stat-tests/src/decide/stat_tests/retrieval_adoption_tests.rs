@@ -3,11 +3,11 @@
 //! through `decision_source_trust`; a strategy is adopted only when its paired
 //! run beats the champion by `retrieval.adopt_margin`.
 
+use super::*;
 use medulla_decision_run_types::decision::statistical::retrieval::ReturnedEvidence;
 use medulla_decision_statistical_types::decision::codes::ADOPTION_NOT_PROVEN;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_stats::decision::promotion::{subject_gate, PromotionGate};
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types_contract::contract::BoundedVec;
 use serde_json::json;
 use {

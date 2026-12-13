@@ -201,7 +201,7 @@ pub(super) fn guard_article_versions(
     triples: &[oxrdf::Triple],
     core: &medulla_graph_core::graph::GraphCore,
 ) -> Result<(), String> {
-    let article = format!("{CAT}Article");
+    let article = format!("{CAT}ArticleAsset");
     let version_key = format!("{CAT}articleVersion");
     let status_key = format!("{CAT}articleStatus");
     let rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -515,7 +515,7 @@ mod tests {
         assert_eq!(error.code(), "FIELD_MARKED");
 
         let mut ownerless = parse(&format!(
-            "{head}<urn:medulla:asset:product:1> a cat:Product .\n"
+            "{head}<urn:medulla:asset:product:1> a cat:ProductAsset .\n"
         ));
         let before = ownerless.len();
         guard_catalog_write(&mut ownerless, None)

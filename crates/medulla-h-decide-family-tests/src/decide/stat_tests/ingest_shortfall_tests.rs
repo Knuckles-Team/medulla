@@ -4,7 +4,7 @@
 //! non-authoritative, receipted, not the last source copy and without active
 //! work. A foreign tenant is refused.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 
 fn json(name: &str, value: serde_json::Value) -> TypedParam {
     TypedParam {

@@ -13,7 +13,7 @@
 
 use medulla_types_contract::refusal_code::RefusalCode;
 
-pub use medulla_decision_statistical_types::decision::codes::EVAL_SET_NOT_INDEPENDENT;
+use medulla_decision_statistical_types::decision::codes::EVAL_SET_NOT_INDEPENDENT;
 
 /// The corpus has no test-split example, so there is nothing held out to
 /// evaluate a program revision against.

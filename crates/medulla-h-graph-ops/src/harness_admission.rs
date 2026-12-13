@@ -986,8 +986,20 @@ fn stamp_step_actor(props: &Props, principal: &str) -> Option<Props> {
     Some(out)
 }
 
-/// Engine-owned keys stripped before a run-trace vocabulary record decodes.
-const ENGINE_KEYS: [&str; 4] = ["node_type", "tx_from", "error_rate", "run_trace_ref"];
+/// Engine-owned keys stripped before a run-trace vocabulary record decodes:
+/// the admission-layer stamps plus the writer's stamps the write chokepoint
+/// adds to every node it creates (MEDULLA-IDENTITY-R760.6 — the tenant and the
+/// RLS owner). The records decode strictly, so the decoder ignores exactly
+/// what the engine stamped and keeps refusing every other unknown field.
+const ENGINE_KEYS: [&str; 7] = [
+    "node_type",
+    "tx_from",
+    "error_rate",
+    "run_trace_ref",
+    "tenant",
+    "_owner",
+    "_owner_id",
+];
 
 fn decode_record<T: for<'de> serde::Deserialize<'de>>(props: &Props) -> Result<T, String> {
     let mut record = props.clone();

@@ -11,7 +11,8 @@
 
 use criterion::{criterion_group, criterion_main, Criterion};
 use medulla_graph_algos::graph_algos::spectral::{checked_mincut, spectral_partition};
-use medulla_graph_algos::graph_algos::{analogy_matches, AdjacencyGraph, LabeledGraph};
+use medulla_graph_algos::graph_algos::{analogy_matches, LabeledGraph};
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::hint::black_box;
 
 /// Clusters of the spectral fixture and nodes in each: 100 x 1,000 = 100,000 nodes.
