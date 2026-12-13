@@ -37,6 +37,10 @@ BUCKET = "medulla-test"
 ENDPOINT_VARIABLE = "MEDULLA_TEST_OBJECT_ENDPOINT"
 BUCKET_VARIABLE = "MEDULLA_TEST_OBJECT_BUCKET"
 ROOT_VARIABLE = "MEDULLA_TEST_OBJECT_ROOT"
+# The one test auth secret: the engine env carries it (strict_server_env) and
+# the client connects with it (SyncMedullaClient has no environment fallback
+# for a `no_engine` test, where the session fixture never exports it).
+AUTH_SECRET = "test-medulla-secret"
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
@@ -323,7 +327,7 @@ def spawn_object_store_engine(
     log_path = runtime_dir / "engine.log"
     env = strict_server_env(
         str(runtime_dir / "security"),
-        auth_secret="test-medulla-secret",
+        auth_secret=AUTH_SECRET,
         persist_dir=str(persist_dir),
     )
     env.setdefault("MEDULLA_ENCRYPTION_KEY", "test-medulla-encryption-key")
@@ -366,7 +370,9 @@ def spawn_object_store_engine(
             process, socket_path, name="object-store engine", log_path=log_path
         )
         client = SyncMedullaClient.connect(
-            socket_path=socket_path, verified_context=request_context()
+            socket_path=socket_path,
+            auth_secret=AUTH_SECRET,
+            verified_context=request_context(),
         )
         yield client
     finally:
