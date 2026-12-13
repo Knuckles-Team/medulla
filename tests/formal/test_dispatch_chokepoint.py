@@ -15,12 +15,15 @@ What is bound here:
   one definition and one call site, the inner dispatch has exactly one
   caller (the chokepoint entry), the one registry holds every plane
   registration, and no registration exists outside it;
-* every `allows_method` call site in the dispatch universe sits inside the
-  chokepoint, and every site outside it is disclosed as a parallel surface;
+* every `allows_method` call site anywhere in the tree sits inside the
+  chokepoint — the one decision is the factored typed gate
+  `gate_served_method` that every serving surface outside dispatch asks —
+  and the manifest carries no allowlist;
 * the drift gate: regenerating from the current Rust reproduces the
   committed models byte-identically, and tampering is detected;
-* refusal behaviour: a planted bypass registration and a planted
-  method-gate call site outside the chokepoint are refused with
+* refusal behaviour: a planted bypass registration, a planted
+  method-gate call site outside the chokepoint (inside or outside the
+  dispatch universe), and an empty audit are refused with
   `FORMAL_CHECK_FAILED`.
 
 The Rust-side binding tests (real router source re-checked against these
@@ -100,11 +103,11 @@ def test_no_method_bypasses_the_filter(built: ex.BuildResult) -> None:
     assert facts["registrationsOutsideRegistry"] == []
     assert facts["registrations"], "the registry must not be empty"
 
-    # Every method-gate call site in the dispatch universe sits inside the
-    # chokepoint.
+    # Every method-gate call site anywhere in the tree sits inside the
+    # chokepoint; the one decision is the factored typed gate.
+    assert built.dispatch.method_gate_sites, "the audit must not be empty"
     for site in built.dispatch.method_gate_sites:
-        if site.in_dispatch_universe:
-            assert site.inside_chokepoint, site
+        assert site.inside_chokepoint, site
 
     # A planted bypass registration is refused.
     planted = ex.DispatchFactsData(
@@ -121,24 +124,42 @@ def test_no_method_bypasses_the_filter(built: ex.BuildResult) -> None:
     assert refusal.value.code == ex.REFUSAL
     assert "bypass_plane" in str(refusal.value)
 
-    # A planted method-gate call site outside the chokepoint is refused.
-    planted_site = ex.MethodGateSite(
-        path="crates/planted/src/lib.rs",
-        caller="planted_handler",
-        in_dispatch_universe=True,
-        inside_chokepoint=False,
-    )
-    planted_facts = ex.DispatchFactsData(
+    # A planted method-gate call site outside the chokepoint is refused —
+    # the refusal is tree-wide, inside or outside the dispatch universe.
+    for universe in (True, False):
+        planted_site = ex.MethodGateSite(
+            path="crates/planted/src/lib.rs",
+            caller="planted_handler",
+            in_dispatch_universe=universe,
+            inside_chokepoint=False,
+        )
+        planted_facts = ex.DispatchFactsData(
+            gate_links=built.dispatch.gate_links,
+            serve_links=built.dispatch.serve_links,
+            entry_callers=built.dispatch.entry_callers,
+            registrations=["service_control"],
+            registrations_outside=[],
+            method_gate_sites=[planted_site],
+            cfg_gated_planes=[],
+        )
+        with pytest.raises(ex.RefusalError) as refusal:
+            ex._validate_dispatch(planted_facts)
+        assert refusal.value.code == ex.REFUSAL
+        assert "planted_handler" in str(refusal.value)
+
+    # An empty audit is refused too: the gate must not go quietly blind.
+    empty_facts = ex.DispatchFactsData(
         gate_links=built.dispatch.gate_links,
         serve_links=built.dispatch.serve_links,
         entry_callers=built.dispatch.entry_callers,
         registrations=["service_control"],
         registrations_outside=[],
-        method_gate_sites=[planted_site],
+        method_gate_sites=[],
         cfg_gated_planes=[],
     )
-    with pytest.raises(ex.RefusalError):
-        ex._validate_dispatch(planted_facts)
+    with pytest.raises(ex.RefusalError) as refusal:
+        ex._validate_dispatch(empty_facts)
+    assert refusal.value.code == ex.REFUSAL
 
 
 def test_dispatch_facts_recompute_deterministically(built: ex.BuildResult) -> None:
@@ -171,15 +192,23 @@ def test_dispatch_facts_recompute_deterministically(built: ex.BuildResult) -> No
     ]
 
 
-def test_every_outside_site_is_a_disclosed_parallel_surface(
+def test_no_allowlist_exists_and_every_site_is_inside(
     built: ex.BuildResult,
 ) -> None:
-    """The audit's completeness: every `allows_method` call site outside the
-    chokepoint is disclosed as a parallel surface, with its reason."""
-    disclosed = {surface["path"] for surface in read_manifest()["parallel_surfaces"]}
-    for site in built.dispatch.method_gate_sites:
-        if not site.inside_chokepoint:
-            assert site.path in disclosed, site
+    """The audit's totality: the manifest carries no allowlist, and every
+    `allows_method` call site anywhere in the tree sits inside the
+    chokepoint — the one decision is the factored typed gate
+    `gate_served_method`, which every serving surface outside dispatch
+    asks."""
+    manifest = read_manifest()
+    assert "parallel_surfaces" not in manifest
+    sites = built.dispatch.method_gate_sites
+    assert sites, "the audit must not be empty"
+    for site in sites:
+        assert site.inside_chokepoint, site
+    decision = [site for site in sites if site.caller == ex.DECISION_FN]
+    assert decision, "the factored typed gate is not audited"
+    assert all(site.inside_chokepoint for site in decision)
 
 
 def test_hand_checked_chain_facts() -> None:

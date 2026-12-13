@@ -6,7 +6,7 @@
     "eid/single_dispatch_chokepoint": "Formal.Dispatch.eid_single_dispatch_chokepoint"
   },
   "toolchain": "leanprover/lean4:v4.37.0-rc2",
-  "generator_sha256": "ac97c347824138176274b381edd33f34e8b94b53366e88196328e98b24429df1",
+  "generator_sha256": "87531e15de109d2f29e65f9f49294e77d39ac5e8d3490f9f8f4ef3b066a30a50",
   "sources": {
     "ledger": [
       {
@@ -68,24 +68,12 @@
         "sha256": "c5fb6c243e65fba06c73378dc568eba6f61d0cf3539b85ef231cf57a10eb1881"
       },
       {
-        "path": "crates/medulla-h-ingest-transcript/src/source_ingestion.rs",
-        "sha256": "b361b80b64fb7fad1e394d3f23ff40d576e8269714619c316b5f13d8998025df"
-      },
-      {
-        "path": "crates/medulla-h-jobs/src/delegation/validation.rs",
-        "sha256": "4ea5ff0182258d6997e88e07b72eb264ef71c27c7cc7717b988f3bf36f99c9a5"
-      },
-      {
-        "path": "crates/medulla-h-jobs/src/work_item/lease_kind_policy.rs",
-        "sha256": "b2a71bfdbaf6a8b5b2dcefc97484d15226913b11db4afabb61bfc12157c5d153"
-      },
-      {
         "path": "crates/medulla-server-api/src/handlers.rs",
         "sha256": "df82ac74b536fe666e6525b6b1c401afebe6d53cbfa2e02e031e812157fd70f2"
       },
       {
         "path": "crates/medulla-server-api-knob-config/src/authority_context.rs",
-        "sha256": "f7adcc36ed2def5065b877dc4bc049a3957ecb6bff83beb17bdb2b7e1f313f72"
+        "sha256": "f73cee90a51d2820835a5279f2c237b340b9e06800437a65e0262cd9c2332b68"
       },
       {
         "path": "crates/medulla-server-auth/src/access/read_classification.rs",
@@ -101,7 +89,7 @@
       },
       {
         "path": "crates/medulla-server-lake/src/graphql_sub.rs",
-        "sha256": "6afe0df7e52346ed0d7822cad51b0586ecad81df986644e03623f26c378a76f6"
+        "sha256": "02b1c84fcca5ccabb7cd3ef3f67ba93e1da875be44da680aead3c9c35dd870df"
       },
       {
         "path": "crates/medulla-server-router/src/dispatch/request_boundary.rs",
@@ -386,14 +374,6 @@
       {
         "path": "crates/medulla-server-router-arms-request-boundary/src/lib.rs",
         "sha256": "c1d8ec4b4d0d0d73de1d38b2548e2572941508ed5551829b692c3d45e9223983"
-      },
-      {
-        "path": "crates/medulla-wire/src/bolt_wire/mod.rs",
-        "sha256": "5f09da745ea1e83ac97e52b25c611ff8a39cb0a1977d9e2d10ff5cfbc6fe7c12"
-      },
-      {
-        "path": "crates/medulla-wire-core/src/wire/mod.rs",
-        "sha256": "e55e6da235fdb812b1361268d91f2057b0755eab26a6dff9acc4cdd526d167f3"
       }
     ],
     "tenancy": {
@@ -404,7 +384,7 @@
   "models": {
     "formal/models/identity_isolation.lean": "1e7bdb23fc12fdbf14c1f749c5d18be01fb5fceb779ef28122e5b1b9eaa7d15f",
     "formal/models/identity_policy.lean": "a68df2c9a7f5345cb13c6e5d9a6791133b61a0df2c8c864f27ac47d453ea7735",
-    "formal/models/identity_dispatch.lean": "ab19c69874696855cb7c6c9118b7a248f9911b9ef562a16ad81449d794207613",
+    "formal/models/identity_dispatch.lean": "2633b2e1457d698cb0be1d510d1b03af4d90be5c032191de6f8fbea0289c7489",
     "formal/Identity.lean": "7c7a12e43e78d7d5f5a72a273d7364fcbaa519c4b723465ea4cab4c9d1cf01e9",
     "formal/models/identity_cases.lean": "354bc0d6161e21053994591f46b89cc6e1e8894591b4ab55fb255ba894d83367"
   },
@@ -2673,28 +2653,10 @@
   },
   "method_gate_audit": [
     {
-      "path": "crates/medulla-h-ingest-transcript/src/source_ingestion.rs",
-      "caller": "status",
+      "path": "crates/medulla-server-api-knob-config/src/authority_context.rs",
+      "caller": "gate_served_method",
       "in_dispatch_universe": false,
-      "inside_chokepoint": false
-    },
-    {
-      "path": "crates/medulla-h-ingest-transcript/src/source_ingestion.rs",
-      "caller": "authorize_ingestion",
-      "in_dispatch_universe": false,
-      "inside_chokepoint": false
-    },
-    {
-      "path": "crates/medulla-h-jobs/src/delegation/validation.rs",
-      "caller": "validate_request_binding",
-      "in_dispatch_universe": false,
-      "inside_chokepoint": false
-    },
-    {
-      "path": "crates/medulla-h-jobs/src/work_item/lease_kind_policy.rs",
-      "caller": "require_pending_work_authority",
-      "in_dispatch_universe": false,
-      "inside_chokepoint": false
+      "inside_chokepoint": true
     },
     {
       "path": "crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs",
@@ -2707,12 +2669,6 @@
       "caller": "coordinated_dataset_add_triples",
       "in_dispatch_universe": false,
       "inside_chokepoint": true
-    },
-    {
-      "path": "crates/medulla-server-lake/src/graphql_sub.rs",
-      "caller": "handle_conn",
-      "in_dispatch_universe": false,
-      "inside_chokepoint": false
     },
     {
       "path": "crates/medulla-server-router/src/dispatch/router.rs",
@@ -2755,30 +2711,6 @@
       "caller": "resolve_delegated_actor",
       "in_dispatch_universe": true,
       "inside_chokepoint": true
-    },
-    {
-      "path": "crates/medulla-wire/src/bolt_wire/mod.rs",
-      "caller": "authenticate_session",
-      "in_dispatch_universe": false,
-      "inside_chokepoint": false
-    },
-    {
-      "path": "crates/medulla-wire/src/bolt_wire/mod.rs",
-      "caller": "authenticate_session",
-      "in_dispatch_universe": false,
-      "inside_chokepoint": false
-    },
-    {
-      "path": "crates/medulla-wire/src/bolt_wire/mod.rs",
-      "caller": "authorize_cypher",
-      "in_dispatch_universe": false,
-      "inside_chokepoint": false
-    },
-    {
-      "path": "crates/medulla-wire-core/src/wire/mod.rs",
-      "caller": "authenticate_request",
-      "in_dispatch_universe": false,
-      "inside_chokepoint": false
     }
   ],
   "planes": {
@@ -2812,31 +2744,5 @@
       "sparql_http_update"
     ]
   },
-  "parallel_surfaces": [
-    {
-      "path": "crates/medulla-server-lake/src/graphql_sub.rs",
-      "detail": "the GraphQL subscription surface evaluates allows_method outside dispatch_inner: a parallel serving surface. The model universe is the protocol dispatch path; the parallel surface still evaluates through the same total policy evaluator."
-    },
-    {
-      "path": "crates/medulla-wire/src/bolt_wire/mod.rs",
-      "detail": "the Bolt wire statements evaluate allows_method before dispatch_inner: an earlier gate on the wire surface. The request still reaches dispatch_inner, where the policy filter runs; it is not a bypass."
-    },
-    {
-      "path": "crates/medulla-wire-core/src/wire/mod.rs",
-      "detail": "wire-core evaluates allows_method before dispatch_inner: an earlier gate on the wire surface. The request still reaches dispatch_inner, where the policy filter runs; it is not a bypass."
-    },
-    {
-      "path": "crates/medulla-h-ingest-transcript/src/source_ingestion.rs",
-      "detail": "the HTTP ingest seam evaluates allows_method in its own handlers; it is not on the protocol dispatch path."
-    },
-    {
-      "path": "crates/medulla-h-jobs/src/delegation/validation.rs",
-      "detail": "the jobs admission seam evaluates allows_method in its own handlers; it is not on the protocol dispatch path."
-    },
-    {
-      "path": "crates/medulla-h-jobs/src/work_item/lease_kind_policy.rs",
-      "detail": "the jobs work-item seam evaluates allows_method in its own handlers; it is not on the protocol dispatch path."
-    }
-  ],
   "write_cells_note": "model-only: the write rule is prose in tenancy.rs (accessible_graphs doc), not a function; no engine counterpart exists."
 }

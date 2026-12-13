@@ -9,8 +9,10 @@ Statically parses (tree-sitter-rust; no cargo, no execution of Rust):
 * the dispatch structure of the router crates -- the chain links with their
   definition and call-site counts, the callers of the inner dispatch, the
   plane registrations of the one registry, and any registration found outside
-  it; every ``allows_method`` call site in the dispatch universe must sit
-  inside the chokepoint, and the tree-wide audit classifies every site;
+  it; every ``allows_method`` call site anywhere in the tree must sit inside
+  the chokepoint -- the one decision is the factored typed gate
+  ``gate_served_method`` -- and the generator refuses any site outside it;
+  there is no allowlist;
 * the tenancy interface constants (``TENANT_GRAPH_PREFIX``, ``COMMONS_GRAPH``)
   in ``crates/medulla-identity-core-types-relations/src/tenancy.rs``.
 
@@ -66,10 +68,11 @@ LEDGER_GLOB = "crates/medulla-capabilities/src/domains/*.rs"
 TENANCY_PATH = "crates/medulla-identity-core-types-relations/src/tenancy.rs"
 ALL_CRATE_GLOB = "crates/*/src/**/*.rs"
 
-# The model universe: the protocol dispatch path. The facts (chain links, the
-# one registry, the entry) are extracted from these crates; every method-gate
-# call site found in them must sit inside the chokepoint. Method-gate call
-# sites anywhere else in the tree are disclosed by the audit, not claimed.
+# The facts universe: the protocol dispatch path. The facts (chain links, the
+# one registry, the entry) are extracted from these crates. The method-gate
+# audit spans every production crate: every ``allows_method`` call site
+# anywhere in the tree must sit inside the chokepoint, and the generator
+# refuses any site outside it. There is no allowlist.
 ROUTER_PREFIXES = (
     "crates/medulla-server-router/",
     "crates/medulla-server-router-arms/",
@@ -92,6 +95,11 @@ SERVE_CHAIN = [
     "method_handler_registry",
 ]
 METHOD_GATE = "allows_method"
+# The one method-gate decision (MEDULLA-IDENTITY-R764.3): the chokepoint's
+# typed gate in the crate that owns the verified context. Every serving
+# surface whose path does not reach the dispatch decides through it, and the
+# audit classifies the gate's own call site as inside the chokepoint.
+DECISION_FN = "gate_served_method"
 REGISTRY_FN = "method_handler_registry"
 REGISTRY_CONSTRUCTOR = "HandlerRegistry::new()"
 PLANE_CONSTRUCTOR = "PlaneHandler::new("
@@ -480,9 +488,9 @@ def extract_dispatch(root: Path) -> DispatchFactsData:
 
     The facts universe is the protocol dispatch path (the router crates); the
     call graph spans every production crate, because the plane handlers the
-    one registry dispatches live outside it. Every method-gate call site found
-    in the facts universe must sit inside the chokepoint; the tree-wide audit
-    classifies every site and is disclosed in the manifest.
+    one registry dispatches live outside it. Every method-gate call site
+    anywhere in the tree must sit inside the chokepoint; the audit
+    classifies every site, and any site outside the chokepoint is refused.
     """
     files = _production_files(root)
     if not files:
@@ -601,8 +609,9 @@ def _inside_chokepoint(
     call_sites: dict[str, list[str]],
     seen: frozenset[str],
 ) -> bool:
-    """Whether a function is the chokepoint or is only called from it."""
-    if fn in GATE_CHAIN or fn in SERVE_CHAIN or fn == ENTRY_FN:
+    """Whether a function is the chokepoint, its factored decision, or is
+    only called from them."""
+    if fn in GATE_CHAIN or fn in SERVE_CHAIN or fn in (ENTRY_FN, DECISION_FN):
         return True
     if fn in seen:
         return False
@@ -642,13 +651,22 @@ def _validate_dispatch(
         )
     if not facts.registrations:
         raise RefusalError(REFUSAL, REGISTRY_FN, "the registry is empty")
+    if not facts.method_gate_sites:
+        raise RefusalError(
+            REFUSAL,
+            METHOD_GATE,
+            "found ZERO method-gate call sites: either the scan paths "
+            "drifted or the method gate was deleted; the audit must not "
+            "go quietly blind",
+        )
     for site in facts.method_gate_sites:
-        if site.in_dispatch_universe and not site.inside_chokepoint:
+        if not site.inside_chokepoint:
             raise RefusalError(
                 REFUSAL,
                 f"{site.path}::{site.caller}",
-                f"a {METHOD_GATE} call site in the dispatch universe sits "
-                "outside the chokepoint",
+                f"a {METHOD_GATE} call site sits outside the chokepoint; "
+                f"the one method-gate decision is {DECISION_FN}, and no "
+                "call site is disclosed or allowed",
             )
 
 
@@ -1547,46 +1565,6 @@ def manifest_text(result: BuildResult, root: Path) -> str:
             "registered": result.dispatch.registrations,
             "cfg_gated": result.dispatch.cfg_gated_planes,
         },
-        "parallel_surfaces": [
-            {
-                "path": "crates/medulla-server-lake/src/graphql_sub.rs",
-                "detail": "the GraphQL subscription surface evaluates "
-                "allows_method outside dispatch_inner: a parallel serving "
-                "surface. The model universe is the protocol dispatch path; "
-                "the parallel surface still evaluates through the same total "
-                "policy evaluator.",
-            },
-            {
-                "path": "crates/medulla-wire/src/bolt_wire/mod.rs",
-                "detail": "the Bolt wire statements evaluate allows_method "
-                "before dispatch_inner: an earlier gate on the wire surface. "
-                "The request still reaches dispatch_inner, where the policy "
-                "filter runs; it is not a bypass.",
-            },
-            {
-                "path": "crates/medulla-wire-core/src/wire/mod.rs",
-                "detail": "wire-core evaluates allows_method before "
-                "dispatch_inner: an earlier gate on the wire surface. The "
-                "request still reaches dispatch_inner, where the policy "
-                "filter runs; it is not a bypass.",
-            },
-            {
-                "path": "crates/medulla-h-ingest-transcript/src/source_ingestion.rs",
-                "detail": "the HTTP ingest seam evaluates allows_method in "
-                "its own handlers; it is not on the protocol dispatch path.",
-            },
-            {
-                "path": "crates/medulla-h-jobs/src/delegation/validation.rs",
-                "detail": "the jobs admission seam evaluates "
-                "allows_method in its own handlers; it is not on the protocol "
-                "dispatch path.",
-            },
-            {
-                "path": "crates/medulla-h-jobs/src/work_item/lease_kind_policy.rs",
-                "detail": "the jobs work-item seam evaluates allows_method in "
-                "its own handlers; it is not on the protocol dispatch path.",
-            },
-        ],
         "write_cells_note": "model-only: the write rule is prose in tenancy.rs "
         "(accessible_graphs doc), not a function; no engine counterpart exists.",
     }

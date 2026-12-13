@@ -20,14 +20,15 @@ row's claim conditional on those facts:
   `check_scope_and_admin_authority` (the policy filter), `ledger_allows`.
 * `ledger_allows` calls the method gate `allows_method` in two mutually
   exclusive branches (identity-op any-scope, general action). The generator
-  finds every `allows_method` call site in the dispatch universe (the router
-  crates) — the ledger gate's two branches, the batch inner-scope gate, the
-  ICV retarget check, the delegation resolution, the branch-write mutation
-  check and the path-grant read check — and refuses any site that does not
-  sit inside the chokepoint; the tree-wide audit discloses every site found
-  elsewhere (parallel surfaces, earlier wire gates, HTTP seams). The policy
-  filter itself (`check_scope_and_admin_authority`) has exactly one call
-  site, so the filter runs exactly once per dispatch.
+  finds every `allows_method` call site in the whole tree and refuses any
+  site that does not sit inside the chokepoint — the dispatch universe's
+  own checks (the ledger gate's two branches, the batch inner-scope gate,
+  the ICV retarget check, the delegation resolution, the branch-write
+  mutation check, the path-grant read check) and the factored typed gate
+  `gate_served_method`, the one method-gate decision every serving surface
+  whose path does not reach `dispatch_inner` asks. There is no allowlist.
+  The policy filter itself (`check_scope_and_admin_authority`) has exactly
+  one call site, so the filter runs exactly once per dispatch.
 * The serve path `dispatch_admitted_request → dispatch_request_method →
   dispatch_request_method_inner → method_handler_registry` is linear too:
   every registered plane handler is walked by the one registry dispatch.
