@@ -865,18 +865,15 @@ async fn route_source_ingestion_request(
     // projection alone: a durable scope write the projection missed would
     // otherwise make the kernel refuse this batch as STALE_VERSION
     // (MEDULLA-DURABLE-KERNEL-R031.2).
-    let graph_version = match ctx.persistence.as_ref() {
-        Some(persistence) => match medulla_server_api::batch_compile::authoritative_graph_version(
-            persistence,
-            &medulla_kernel::persist::sanitize(ctx.graph_name),
-            ctx.core,
-        )
-        .await
-        {
-            Ok(version) => version,
-            Err(error) => return Response::err(ctx.req_id, error),
-        },
-        None => ctx.core.version(),
+    let graph_version = match super::repository_index::stamped_graph_version(
+        ctx.persistence.as_ref(),
+        ctx.graph_name,
+        ctx.core,
+    )
+    .await
+    {
+        Ok(version) => version,
+        Err(error) => return Response::err(ctx.req_id, error),
     };
     // A transcripts batch also becomes engine memory once its thread is committed
     // (MEDULLA-DECISION-ENGINE-R617.3). The projection is read before the request moves; an
