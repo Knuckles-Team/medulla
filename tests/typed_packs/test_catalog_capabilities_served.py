@@ -104,10 +104,21 @@ def test_one_search_ranks_all_families_with_usage_and_endorsement_boost(catalog_
     # An asset that matches nothing is not a hit.
     assert _ranked(admin, "zzz-no-such-asset") == []
 
-    # A deprecation (cat:flag) lowers the rank of the asset it is set on.
+    # A deprecation lowers the rank of the asset it is set on. R802.7: the
+    # trust flag rides the served steward path — a raw `cat:flag` write of a
+    # trust value is outside the asset flag set (R106.2).
     baseline = dict(_ranked(admin, "orders"))
     skill = "urn:medulla:asset:skill:orders"
-    admin.rdf.add_triples(turtle=f'{PREFIX}<{skill}> cat:flag "deprecated" .\n')
+    support.stewardship(
+        admin,
+        admin._graph_name,
+        {
+            "op": "set_trust_flag",
+            "asset": skill,
+            "flag": "deprecation",
+            "reason": "suite deprecation",
+        },
+    )
     after_deprecate = dict(_ranked(admin, "orders"))
     key = next(k for k in after_deprecate if k.strip("<>") == skill)
     base_key = next(k for k in baseline if k.strip("<>") == skill)
