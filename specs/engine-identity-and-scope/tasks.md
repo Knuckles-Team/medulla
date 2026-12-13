@@ -121,6 +121,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T103 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (after T102)
 - [ ] T106 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (after T105)
 - [ ] T129 [US6] MEDULLA-IDENTITY-R763 A tenant principal reads and submits only its own tenant's WorkItems on the control graph
+- [ ] T129a [US6] MEDULLA-IDENTITY-R763.1 A SubmitWorkItem command context names the request graph, or the submit refuses INVALID_ARGUMENT
 - [ ] T098 MEDULLA-IDENTITY-R023.16 Tenant observer event log
 - [ ] T109 [US7] MEDULLA-IDENTITY-R737 A person ingests telemetry spans of its own sessions, attributed to the verified principal
 - [ ] T110 [US7] MEDULLA-IDENTITY-R738 A person's telemetry event omits the principal pseudonym and the engine derives it
