@@ -1018,9 +1018,8 @@ async fn query_columns(
             .registry_for(&owner, &state.isolation)
     };
     let result = tokio::task::spawn_blocking(move || {
-        use medulla_federation::{
-            federation_opt::ColumnPredicate, federation_opt::Comparison,
-            federation_opt::FederationSession,
+        use medulla_federation_engine::federation_opt::{
+            session::FederationSession, ColumnPredicate, Comparison,
         };
         use medulla_query_types::wire::ForeignColumnComparison as WireComparison;
 
