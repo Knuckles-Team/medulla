@@ -73,6 +73,16 @@ pub mod importing;
 mod control_work_items;
 pub use control_work_items::{admits_tenant_control_work_item, CONTROL_GRAPH};
 
+/// The one served-method admission chain (MEDULLA-IDENTITY-R764.3): the
+/// chokepoint's generic authorization chain, defined once, run by the
+/// protocol path's preamble and by every serving surface whose path does not
+/// reach dispatch.
+pub mod served_admission;
+pub use served_admission::{
+    admit_served_method, check_scope_and_admin_authority, stamp_bus_identity, DispatchAuthority,
+    ServedAdmissionRefusal, ServedMethodAdmission,
+};
+
 /// Whether a wire `Method::Sql` statement mutates state (CONCEPT:MEDULLA-KG.query.mirrors-pgwire). Reuses the
 /// SAME `medulla_sql::sql::classify` the pgwire shim routes on, so a graph-node DML
 /// (INSERT/UPDATE/DELETE on `nodes`), a user-table DDL/DML (CREATE/ALTER/DROP TABLE,

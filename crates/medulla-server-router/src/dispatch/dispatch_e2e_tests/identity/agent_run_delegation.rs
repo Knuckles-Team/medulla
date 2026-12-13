@@ -8,7 +8,7 @@ use medulla_result_types::epistemic_operations::{
     RequestContext, RequestContextAuthenticationMethod, RequestContextSchemaVersion,
 };
 use medulla_server_identity::dispatch::identity_store::resolution_context::record_tenant;
-use medulla_server_router_arms_request_boundary::dispatch::request_boundary::authorization::{
+use medulla_server_router_arms_request_boundary::dispatch::request_boundary::{
     check_agent_run_delegation, DispatchAuthority,
 };
 use medulla_work_types_orchestration::native_control::{
