@@ -31,7 +31,7 @@
     {
       "id": "camunda.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'camunda-mcp'; LET s1 = FOREIGN SCAN 'archimate-mcp'; LET s2 = FOREIGN SCAN 'servicenow-api'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'camunda-mcp'; LET s1 = FOREIGN SCAN 'archimate-mcp'; LET s2 = FOREIGN SCAN 'servicenow-api'; JOIN s0, s1, s2 |> LIMIT 100000",
       "question": "Which running Camunda process definitions have an open ServiceNow incident raised against their service?",
       "sources": [
         "camunda-mcp",

@@ -36,7 +36,7 @@
     {
       "id": "gitlab_api.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'gitlab_api'; LET s1 = FOREIGN SCAN 'github'; LET s2 = FOREIGN SCAN 'repository-manager'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'gitlab_api'; LET s1 = FOREIGN SCAN 'github'; LET s2 = FOREIGN SCAN 'repository-manager'; JOIN s0, s1, s2 |> LIMIT 100000",
       "question": "Which repositories exist in GitLab and GitHub with diverging default-branch heads?",
       "sources": [
         "gitlab_api",

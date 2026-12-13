@@ -33,7 +33,7 @@
     {
       "id": "erpnext.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'erpnext'; LET s1 = FOREIGN SCAN 'twenty'; LET s2 = FOREIGN SCAN 'firefly-iii'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'erpnext'; LET s1 = FOREIGN SCAN 'twenty'; LET s2 = FOREIGN SCAN 'firefly-iii'; JOIN s0, s1, s2 |> LIMIT 100000",
       "question": "Which ERPNext suppliers with late orders are also marked as active accounts in the Twenty CRM or paid in Firefly III?",
       "sources": [
         "erpnext",

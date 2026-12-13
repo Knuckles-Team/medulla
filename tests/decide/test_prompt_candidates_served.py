@@ -15,7 +15,6 @@ value."""
 from __future__ import annotations
 
 import json
-import os
 import sys
 import uuid
 from pathlib import Path
@@ -26,12 +25,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "typed_packs"))
 import pytest
 from _commons_generation import connect
 from _sparql_solutions import solution_values
-from conftest import TEST_TENANT, request_context
+from conftest import TEST_TENANT
 from ontology_pack_support import attach_pack, import_entries, ontology_entry
-from test_connector_pack_planted import IMPORTER, _bind, _import
+from test_connector_pack_planted import (
+    IMPORTER,
+    _bind,
+    _import,
+    pack_admin_client,
+)
 
 from medulla import ConnectorPackEntryContent
-from medulla.client import MedullaClient
 from medulla.generated.connector_pack import (
     PackAnnotations,
     PackEntryKind,
@@ -45,10 +48,9 @@ LEGACY_SECRET = "legacy-body-text-that-must-not-be-echoed"  # sanitizer:ignore f
 
 
 async def _import_prompt(connector: str, body: dict[str, Any]) -> Any:
-    client = await MedullaClient.connect(
-        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-        verified_context=request_context(),
-    )
+    # MEDULLA-TYPED-PACKS-R074.1/R074.2: the import runs as the provisioned
+    # pack-admin importer the binding names.
+    client = await pack_admin_client()
     try:
         await _bind(client, connector, IMPORTER)
         pack = edited(base_spec(0, connector), "prompt", body=canonical_json(body))

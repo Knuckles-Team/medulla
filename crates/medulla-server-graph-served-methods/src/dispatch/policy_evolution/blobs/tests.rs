@@ -76,7 +76,7 @@ fn frozen_log_q_replays_bit_exact_from_the_engine_blob_cas() {
         .as_chunks::<4>()
         .0
         .iter()
-        .map(|word| u32::from_le_bytes(**word))
+        .map(|word| u32::from_le_bytes(*word))
         .collect();
     assert_eq!(replayed, log_q.map(f32::to_bits));
 

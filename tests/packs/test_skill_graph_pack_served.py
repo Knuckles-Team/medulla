@@ -37,6 +37,7 @@ from test_connector_pack_planted import (
     _check,
     _import,
     _pack_op,
+    pack_admin_client,
 )
 
 from medulla import ConnectorPackEntryContent
@@ -341,11 +342,17 @@ async def test_graph_files_import_and_limit_refuses() -> None:
             added(spec, *files),
             ("PACK_TOO_LARGE",),
         )
-        await _bind(client, connector, PLANTED_IMPORTER)
+        # MEDULLA-TYPED-PACKS-R074.1/R074.2: bind and import run as the
+        # provisioned pack-admin importer the binding names.
+        packs = await pack_admin_client()
         try:
-            outcome = await _import(client, oversized.pack, expected_head=None)
-        except (RuntimeError, ValueError) as error:
-            outcome = error
+            await _bind(packs, connector, PLANTED_IMPORTER)
+            try:
+                outcome = await _import(packs, oversized.pack, expected_head=None)
+            except (RuntimeError, ValueError) as error:
+                outcome = error
+        finally:
+            await packs.close()
         _check(oversized, outcome)
         with pytest.raises(EngineResponseError, match=ABSENT):
             await _evidence(client, connector)

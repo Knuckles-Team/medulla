@@ -246,7 +246,7 @@ async fn check_resource_and_capacity_scope(
     req: &Request,
     verified_context: &VerifiedRequestContext,
     authority: DispatchAuthority,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     if !authority.state_machine_authorized && !authority.identity_bootstrap {
         if matches!(
             &req.method,
@@ -257,14 +257,13 @@ async fn check_resource_and_capacity_scope(
                 || verified_context.allows_action("kg:admin");
             if !capability_authorized {
                 medulla_kernel::metrics::process().access_denied();
-                return Err(Response::err(
+                return Err(Box::new(Response::err(
                     req.id,
                     "ACCESS_DENIED: WorkItem claim capability requires work:claim-capability",
-                ));
+                )));
             }
         }
-        check_resource_and_capacity_controller_scope(req, verified_context)
-            .map_err(|response| *response)?;
+        check_resource_and_capacity_controller_scope(req, verified_context)?;
     }
     Ok(())
 }
@@ -431,13 +430,13 @@ pub async fn check_scope_and_admin_authority(
     authority: DispatchAuthority,
     action: &'static str,
     mutates: bool,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     check_resource_and_capacity_scope(req, verified_context, authority).await?;
     // The tenant in a resource body is a correlation, not an authority claim.
     // Bind ordinary callers to the verified request tenant before the native
     // backend sees the request.  Only an explicitly privileged aggregate reader
     // (for reconciliation) or `kg:admin` may inspect another tenant's rows.
-    check_cross_tenant_scope(req, verified_context, authority).map_err(|response| *response)?;
+    check_cross_tenant_scope(req, verified_context, authority)?;
     // A share is authorized by its owner or a `kg:admin` holder inside the share
     // transition, so it is exempt from the admin scope that gates the rest of
     // `RbacAdmin` (MEDULLA-IDENTITY-R023.13.3).
@@ -454,12 +453,12 @@ pub async fn check_scope_and_admin_authority(
             action,
             "SCOPE_DENIED",
         );
-        return Err(Response::err(
+        return Err(Box::new(Response::err(
             req.id,
             format!("ACCESS_DENIED: verified request context lacks required scope '{action}'"),
-        ));
+        )));
     }
-    check_batch_inner_scopes(req, verified_context, authority).map_err(|response| *response)?;
+    check_batch_inner_scopes(req, verified_context, authority)?;
     if !authority.state_machine_authorized
         && is_admin_authz_action(action)
         && !authority.identity_bootstrap
@@ -469,7 +468,7 @@ pub async fn check_scope_and_admin_authority(
         let result = require_admin_capability(&s.isolation, req.agent_id.as_deref(), action);
         drop(s);
         if let Err(msg) = result {
-            return Err(Response::err(req.id, msg));
+            return Err(Box::new(Response::err(req.id, msg)));
         }
     }
     Ok(())
@@ -520,7 +519,7 @@ pub async fn check_agent_run_delegation(
     req: &Request,
     verified_context: &VerifiedRequestContext,
     authority: DispatchAuthority,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     if authority.state_machine_authorized || authority.identity_bootstrap {
         return Ok(());
     }
@@ -550,10 +549,10 @@ pub async fn check_agent_run_delegation(
     }
     for (tenant, delegation_id) in named {
         if agent_run_lapsed(state, &tenant, &delegation_id).await {
-            return Err(Response::err(
+            return Err(Box::new(Response::err(
                 req.id,
                 "DELEGATION_INVALID: the agent-run delegation is not active",
-            ));
+            )));
         }
     }
     Ok(())

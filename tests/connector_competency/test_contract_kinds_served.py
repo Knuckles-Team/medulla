@@ -40,10 +40,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _sparql_solutions import solution_values
 from audit import stored_nodes
-from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
+from conftest import TEST_TENANT, request_context
 from fixture_source import FixtureSource
 from test_connector_pack_client import _catalog
-from test_connector_pack_planted import _context
+from test_connector_pack_planted import IMPORTER, _context, pack_admin_client
 
 from medulla import (
     ConnectorPackArchiveBuilder,
@@ -162,6 +162,27 @@ async def _journey(
     )
     assert registered == SOURCE_ID
 
+    # MEDULLA-TYPED-PACKS-R074.1/R074.2: bind, upload, the import and the
+    # source approval run as the provisioned pack-admin importer the binding
+    # names; the foreign-read steps below stay on the caller's client.
+    importer = await pack_admin_client()
+    bind_key = f"r067:{connector}:bind"
+    await importer._send(
+        "ConnectorPack",
+        {
+            "op": {
+                "op": "bind",
+                "request": {
+                    "context": _context(bind_key),
+                    "connector": connector,
+                    "importer": IMPORTER,
+                },
+            }
+        },
+        None,
+        idempotency_key=bind_key,
+    )
+
     # Served ConnectorPack.Import of the pack carrying the one access contract.
     server_entry = ConnectorPackEntryContent(
         kind=PackEntryKind.MCP_SERVER,
@@ -193,7 +214,7 @@ async def _journey(
     archive = ConnectorPackArchiveBuilder.build(
         server_entry, [tool_entry, contract_entry]
     )
-    packs = ConnectorPackClient(client)
+    packs = ConnectorPackClient(importer)
     blob = await packs.upload_archive(
         archive, operation_key=f"r067:{connector}:archive"
     )
@@ -205,7 +226,7 @@ async def _journey(
         catalog=_catalog(),
     )
     key = connector_pack_import_key(connector, index.pack_digest, None)
-    imported = await client._send(
+    imported = await importer._send(
         "ConnectorPack",
         {
             "op": {
@@ -314,7 +335,7 @@ async def _journey(
     assert HELD_REFUSAL in str(held), str(held)
 
     # Served ConnectorPackOp::ApproveSource admits the held mapping.
-    approved = await client._send(
+    approved = await importer._send(
         "ConnectorPack",
         {
             "op": {
@@ -334,6 +355,7 @@ async def _journey(
     )
     assert approved["registration"]["approval"] == "approved", approved
     assert approved["registration"]["source_kind"] == kind, approved
+    await importer.close()
 
     # The host opens the bounded read with the admitted receipt.
     open_request["approval"] = approved
@@ -438,25 +460,6 @@ def _run_journey(
             verified_context=request_context(),
         )
         try:
-            importer = (
-                "principal:sha256:" + hashlib.sha256(TEST_AGENT_ID.encode()).hexdigest()
-            )
-            bind_key = f"r067:{connector}:bind"
-            await client._send(
-                "ConnectorPack",
-                {
-                    "op": {
-                        "op": "bind",
-                        "request": {
-                            "context": _context(bind_key),
-                            "connector": connector,
-                            "importer": importer,
-                        },
-                    }
-                },
-                None,
-                idempotency_key=bind_key,
-            )
             answers.append(await _journey(kind, connector, fixture, client, text))
         finally:
             await client.close()

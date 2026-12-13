@@ -37,7 +37,7 @@
       "id": "repository-manager.q2",
       "kind": "cross",
       "question": "Which local worktrees track a branch whose pull request has already been merged on GitHub or GitLab?",
-      "uql": "LET s0 = FOREIGN SCAN 'repository-manager'; LET s1 = FOREIGN SCAN 'github-agent'; LET s2 = FOREIGN SCAN 'gitlab_api'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'repository-manager'; LET s1 = FOREIGN SCAN 'github-agent'; LET s2 = FOREIGN SCAN 'gitlab_api'; JOIN s0, s1, s2 |> LIMIT 100000",
       "sources": [
         "repository-manager",
         "github-agent",

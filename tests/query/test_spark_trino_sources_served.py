@@ -24,9 +24,9 @@ _TESTS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_TESTS))
 sys.path.insert(0, str(_TESTS / "connector_competency"))
 
-from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
+from conftest import TEST_TENANT, request_context
 from test_connector_pack_client import _catalog
-from test_connector_pack_planted import _context
+from test_connector_pack_planted import IMPORTER, _context, pack_admin_client
 from test_contract_kinds_served import (
     OPERATION,
     SOURCE_ID,
@@ -60,115 +60,124 @@ LIMITS = {
 
 
 async def _approved_receipt(client: MedullaClient) -> dict[str, Any]:
-    """Bind, import one access-contract pack and approve its source."""
-    importer = "principal:sha256:" + hashlib.sha256(TEST_AGENT_ID.encode()).hexdigest()
-    bind_key = f"r053701:{CONNECTOR}:bind"
-    await client._send(
-        "ConnectorPack",
-        {
-            "op": {
-                "op": "bind",
-                "request": {
-                    "context": _context(bind_key),
-                    "connector": CONNECTOR,
-                    "importer": importer,
-                },
-            }
-        },
-        None,
-        idempotency_key=bind_key,
-    )
-    assert (
-        await client.query.register_foreign_source(SOURCE_ID, _spec(CONNECTOR, KIND))
-        == SOURCE_ID
-    )
-    contract_bytes = _contract_ttl(CONNECTOR, KIND).encode()
-    resource_uri = f"contract://{CONNECTOR}"
-    entries = [
-        ConnectorPackEntryContent(
-            kind=PackEntryKind.TOOL,
-            uri=f"tool://{CONNECTOR}/{OPERATION}",
-            name=OPERATION,
+    """Bind, import one access-contract pack and approve its source.
+
+    MEDULLA-TYPED-PACKS-R074.1/R074.2: bind, upload, import and source
+    approval run as the provisioned pack-admin importer the binding names;
+    the foreign-source registration stays on the caller's client."""
+    packs = await pack_admin_client()
+    try:
+        bind_key = f"r053701:{CONNECTOR}:bind"
+        await packs._send(
+            "ConnectorPack",
+            {
+                "op": {
+                    "op": "bind",
+                    "request": {
+                        "context": _context(bind_key),
+                        "connector": CONNECTOR,
+                        "importer": IMPORTER,
+                    },
+                }
+            },
+            None,
+            idempotency_key=bind_key,
+        )
+        assert (
+            await client.query.register_foreign_source(
+                SOURCE_ID, _spec(CONNECTOR, KIND)
+            )
+            == SOURCE_ID
+        )
+        contract_bytes = _contract_ttl(CONNECTOR, KIND).encode()
+        resource_uri = f"contract://{CONNECTOR}"
+        entries = [
+            ConnectorPackEntryContent(
+                kind=PackEntryKind.TOOL,
+                uri=f"tool://{CONNECTOR}/{OPERATION}",
+                name=OPERATION,
+                media_type="application/json",
+                body=b"{}",
+                input_schema=b'{"type":"object"}',
+                output_schema=b'{"type":"object"}',
+                annotations=PackAnnotations(contract_version="1.0.0"),
+            ),
+            ConnectorPackEntryContent(
+                kind=PackEntryKind.RESOURCE,
+                uri=resource_uri,
+                name="source-contract",
+                media_type="text/turtle",
+                body=contract_bytes,
+                input_schema=b'{"type":"object"}',
+                output_schema=b'{"type":"object"}',
+                annotations=PackAnnotations(contract_version="1.0.0"),
+            ),
+        ]
+        server_entry = ConnectorPackEntryContent(
+            kind=PackEntryKind.MCP_SERVER,
+            uri=f"mcp-server://{CONNECTOR}",
+            name=CONNECTOR,
             media_type="application/json",
-            body=b"{}",
-            input_schema=b'{"type":"object"}',
-            output_schema=b'{"type":"object"}',
+            body=json.dumps({"name": CONNECTOR}).encode(),
             annotations=PackAnnotations(contract_version="1.0.0"),
-        ),
-        ConnectorPackEntryContent(
-            kind=PackEntryKind.RESOURCE,
-            uri=resource_uri,
-            name="source-contract",
-            media_type="text/turtle",
-            body=contract_bytes,
-            input_schema=b'{"type":"object"}',
-            output_schema=b'{"type":"object"}',
-            annotations=PackAnnotations(contract_version="1.0.0"),
-        ),
-    ]
-    server_entry = ConnectorPackEntryContent(
-        kind=PackEntryKind.MCP_SERVER,
-        uri=f"mcp-server://{CONNECTOR}",
-        name=CONNECTOR,
-        media_type="application/json",
-        body=json.dumps({"name": CONNECTOR}).encode(),
-        annotations=PackAnnotations(contract_version="1.0.0"),
-    )
-    archive = ConnectorPackArchiveBuilder.build(server_entry, entries)
-    blob = await ConnectorPackClient(client).upload_archive(
-        archive, operation_key=f"r053701:{CONNECTOR}:archive"
-    )
-    index = archive.index(
-        connector=CONNECTOR,
-        blob_digest=blob,
-        server_package_version="1.0.0",
-        producer=PackProducer(name="r053701-submission", version="1"),
-        catalog=_catalog(),
-    )
-    key = connector_pack_import_key(CONNECTOR, index.pack_digest, None)
-    imported = await client._send(
-        "ConnectorPack",
-        {
-            "op": {
-                "op": "import",
-                "request": {
-                    "context": _context(key),
-                    "index": index.model_dump(mode="json"),
-                    "expected_head": None,
-                    "allow_mass_withdrawal": False,
-                },
-            }
-        },
-        None,
-        idempotency_key=key,
-    )
-    assert imported["result"] == "imported", imported
-    receipt = imported["receipt"]
-    head = {
-        "binding_revision": receipt["binding_revision"],
-        "pack_digest": receipt["pack_digest"],
-    }
-    approve_key = f"r053701:{CONNECTOR}:approve"
-    approved = await client._send(
-        "ConnectorPack",
-        {
-            "op": {
-                "op": "approve_source",
-                "request": {
-                    "context": _context(approve_key),
-                    "connector": CONNECTOR,
-                    "contract_iri": _contract_iri(CONNECTOR),
-                    "resource_uri": resource_uri,
-                    "expected_head": head,
-                    "contract_digest": hashlib.sha256(contract_bytes).hexdigest(),
-                },
-            }
-        },
-        None,
-        idempotency_key=approve_key,
-    )
-    assert approved["registration"]["approval"] == "approved", approved
-    return approved
+        )
+        archive = ConnectorPackArchiveBuilder.build(server_entry, entries)
+        blob = await ConnectorPackClient(packs).upload_archive(
+            archive, operation_key=f"r053701:{CONNECTOR}:archive"
+        )
+        index = archive.index(
+            connector=CONNECTOR,
+            blob_digest=blob,
+            server_package_version="1.0.0",
+            producer=PackProducer(name="r053701-submission", version="1"),
+            catalog=_catalog(),
+        )
+        key = connector_pack_import_key(CONNECTOR, index.pack_digest, None)
+        imported = await packs._send(
+            "ConnectorPack",
+            {
+                "op": {
+                    "op": "import",
+                    "request": {
+                        "context": _context(key),
+                        "index": index.model_dump(mode="json"),
+                        "expected_head": None,
+                        "allow_mass_withdrawal": False,
+                    },
+                }
+            },
+            None,
+            idempotency_key=key,
+        )
+        assert imported["result"] == "imported", imported
+        receipt = imported["receipt"]
+        head = {
+            "binding_revision": receipt["binding_revision"],
+            "pack_digest": receipt["pack_digest"],
+        }
+        approve_key = f"r053701:{CONNECTOR}:approve"
+        approved = await packs._send(
+            "ConnectorPack",
+            {
+                "op": {
+                    "op": "approve_source",
+                    "request": {
+                        "context": _context(approve_key),
+                        "connector": CONNECTOR,
+                        "contract_iri": _contract_iri(CONNECTOR),
+                        "resource_uri": resource_uri,
+                        "expected_head": head,
+                        "contract_digest": hashlib.sha256(contract_bytes).hexdigest(),
+                    },
+                }
+            },
+            None,
+            idempotency_key=approve_key,
+        )
+        assert approved["registration"]["approval"] == "approved", approved
+        return approved
+    finally:
+        await packs.close()
 
 
 def _submission(approved: dict[str, Any], **override: Any) -> dict[str, Any]:

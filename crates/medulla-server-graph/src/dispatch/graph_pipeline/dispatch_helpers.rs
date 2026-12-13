@@ -786,7 +786,7 @@ pub async fn resolve_routed_raft(
     req_id: u64,
     graph_name: &str,
     multi_raft: Option<&std::sync::Arc<medulla_raft::raft::multi::MultiRaft>>,
-) -> Result<Option<medulla_raft::raft::multi::RoutedRaftHandle>, Response> {
+) -> Result<Option<medulla_raft::raft::multi::RoutedRaftHandle>, Box<Response>> {
     let Some(multi) = multi_raft else {
         return Ok(None);
     };
@@ -794,14 +794,14 @@ pub async fn resolve_routed_raft(
         Some(routed) => Ok(Some(routed)),
         None => {
             let route = multi.route_graph(graph_name).await;
-            Err(Response::stale_route(
+            Err(Box::new(Response::stale_route(
                 req_id,
                 graph_name,
                 route.group,
                 route.epoch,
                 None,
                 "authoritative placement group is not running on this node",
-            ))
+            )))
         }
     }
 }

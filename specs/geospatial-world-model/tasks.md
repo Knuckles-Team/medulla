@@ -9,3 +9,4 @@ Producer first: the vocabulary (R001) lands before the shapes (R002).
 - [ ] T003 [US1] MEDULLA-GEOSPATIAL-R001 Land the bound vocabulary tests from [test-spec.md](test-spec.md) and run the core-closed ontology gate checks.
 - [ ] T004 [US2] MEDULLA-GEOSPATIAL-R002 Declare the ABox shapes (`geospatial-v1.shapes.ttl`): fix, track, prediction, coverage volume, asset mark, geospatial event and the estimate-kind flag.
 - [ ] T005 [US2] MEDULLA-GEOSPATIAL-R002 Land the bound shapes tests from [test-spec.md](test-spec.md).
+- [ ] T006 [US1] MEDULLA-GEOSPATIAL-R006.1 model the subsystem in the planned model file, prove `geo/predicates_match_reference_semantics` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_geospatial_predicates.py::test_predicates_match_reference_semantics` (planned).

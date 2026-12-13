@@ -9,11 +9,12 @@
 use super::*;
 use medulla_source_types_machine::source_transcript::TranscriptReadRequest;
 
-/// Route the two stored-evidence reads; hand any other method back.
+/// Route the two stored-evidence reads; hand any other method back (boxed —
+/// clippy::result_large_err under the 1.100.1 pin; the relay unwraps it).
 pub async fn route_source_reads(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     match method {
         Method::TranscriptRead {
             connector,
@@ -36,7 +37,7 @@ pub async fn route_source_reads(
             stream,
             batch_id,
         } => Ok(handle_quarantine_read(ctx, &connector, &stream, &batch_id)),
-        other => Err(other),
+        other => Err(Box::new(other)),
     }
 }
 

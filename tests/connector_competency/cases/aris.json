@@ -33,7 +33,7 @@
     {
       "id": "aris.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'aris-mcp'; LET s1 = FOREIGN SCAN 'camunda-mcp'; LET s2 = FOREIGN SCAN 'archimate-mcp'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'aris-mcp'; LET s1 = FOREIGN SCAN 'camunda-mcp'; LET s2 = FOREIGN SCAN 'archimate-mcp'; JOIN s0, s1, s2 |> LIMIT 100000",
       "question": "Which ARIS-modelled processes have a deployed Camunda definition, and which do not?",
       "sources": [
         "aris-mcp",

@@ -24,5 +24,10 @@ pub(crate) mod page_index_evaluator;
 pub(crate) mod predicate_visitor;
 pub(crate) mod rewrite_not;
 pub(crate) mod row_group_metrics_evaluator;
+// The strict evaluator has no library caller in this vendored tree (its
+// upstream scan-planning caller is not vendored here); it exists for its own
+// unit tests. Declared test-only so the dead library subtree cannot trip the
+// toolchain's dead_code lint.
+#[cfg(test)]
 pub(crate) mod strict_metrics_evaluator;
 pub(crate) mod strict_projection;

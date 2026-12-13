@@ -40,6 +40,36 @@ pub(crate) struct StrictMetricsEvaluator<'a> {
     data_file: &'a DataFile,
 }
 
+/// The metric questions a predicate is judged by, read off the evaluator's
+/// `DataFile`.
+pub trait MetricsAccess {
+    fn nan_count(&self, field_id: i32) -> Option<&u64>;
+
+    fn null_count(&self, field_id: i32) -> Option<&u64>;
+
+    fn value_count(&self, field_id: i32) -> Option<&u64>;
+
+    fn lower_bound(&self, field_id: i32) -> Option<&Datum>;
+
+    fn upper_bound(&self, field_id: i32) -> Option<&Datum>;
+
+    fn contains_nans_only(&self, field_id: i32) -> bool;
+
+    fn contains_nulls_only(&self, field_id: i32) -> bool;
+
+    fn may_contain_null(&self, field_id: i32) -> bool;
+
+    fn may_contain_nan(&self, field_id: i32) -> bool;
+
+    fn visit_inequality(
+        &mut self,
+        reference: &BoundReference,
+        datum: &Datum,
+        cmp_fn: fn(&Datum, &Datum) -> bool,
+        use_lower_bound: bool,
+    ) -> crate::Result<bool>;
+}
+
 impl<'a> StrictMetricsEvaluator<'a> {
     #[allow(dead_code)]
     fn new(data_file: &'a DataFile) -> Self {
@@ -59,7 +89,9 @@ impl<'a> StrictMetricsEvaluator<'a> {
         let mut evaluator = Self::new(data_file);
         visit(&mut evaluator, filter)
     }
+}
 
+impl MetricsAccess for StrictMetricsEvaluator<'_> {
     fn nan_count(&self, field_id: i32) -> Option<&u64> {
         self.data_file.nan_value_counts.get(&field_id)
     }

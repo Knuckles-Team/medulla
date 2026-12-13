@@ -35,7 +35,7 @@
       "id": "openbao.q2",
       "kind": "cross",
       "question": "Which services running in container-manager read a secret path that has no recent rotation?",
-      "uql": "LET s0 = FOREIGN SCAN 'openbao-mcp'; LET s1 = FOREIGN SCAN 'keycloak-agent'; LET s2 = FOREIGN SCAN 'container-manager-mcp'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'openbao-mcp'; LET s1 = FOREIGN SCAN 'keycloak-agent'; LET s2 = FOREIGN SCAN 'container-manager-mcp'; JOIN s0, s1, s2 |> LIMIT 100000",
       "sources": [
         "openbao-mcp",
         "keycloak-agent",

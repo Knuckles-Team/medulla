@@ -4,20 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import os
 import uuid
 from typing import Any
 
-from conftest import TEST_TENANT, request_context
+from conftest import TEST_TENANT
 from test_connector_pack_client import _catalog
-from test_connector_pack_planted import IMPORTER, _bind, _context
+from test_connector_pack_planted import IMPORTER, _bind, _context, pack_admin_client
 
 from medulla import (
     ConnectorPackArchiveBuilder,
     ConnectorPackClient,
     ConnectorPackEntryContent,
 )
-from medulla.client import MedullaClient
 from medulla.connector_pack import connector_pack_import_key
 from medulla.generated.connector_pack import (
     PackAnnotations,
@@ -41,10 +39,10 @@ def test_stable_content_returns_body() -> None:
             b"---\nname: body\ndescription: stable content fixture\n---\n\n"
             b"body from the signed pack\n"
         )
-        client = await MedullaClient.connect(
-            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-            verified_context=request_context(),
-        )
+        # MEDULLA-TYPED-PACKS-R074.1/R074.2: the import runs as the provisioned
+        # pack-admin importer the binding names; the body read goes through the
+        # same client (a pack-read op the importer holds).
+        client = await pack_admin_client()
         try:
             await _bind(client, connector, IMPORTER)
             archive = ConnectorPackArchiveBuilder.build(

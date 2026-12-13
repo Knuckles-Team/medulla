@@ -42,7 +42,7 @@ pub struct DispatchPipelineCtx<'a> {
 pub async fn route_gateway_and_stateless_domains(
     ctx: &DispatchPipelineCtx<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let req_id = ctx.req_id;
     let graph_name = ctx.graph_name;
     let caller = ctx.caller;
@@ -122,7 +122,7 @@ pub async fn route_gateway_and_stateless_domains(
         Ok(r) => return Ok(r),
         Err(m) => m,
     };
-    Err(method)
+    Err(Box::new(method))
 }
 
 /// Stage 2: the graph-scoped compute domains — data science, mining,
@@ -135,7 +135,7 @@ pub async fn route_gateway_and_stateless_domains(
 pub async fn route_graph_scoped_domains(
     ctx: &DispatchPipelineCtx<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let req_id = ctx.req_id;
     let graph_name = ctx.graph_name;
     let read_authority = &ctx.read_authority;
@@ -210,7 +210,7 @@ pub async fn route_graph_scoped_domains(
         Ok(r) => return Ok(r),
         Err(m) => m,
     };
-    Err(method)
+    Err(Box::new(method))
 }
 
 /// Stage 3: the runtime-conditional query and native-RDF gateways.
@@ -222,7 +222,7 @@ pub async fn route_graph_scoped_domains(
 pub async fn route_query_and_rdf_surfaces(
     ctx: &DispatchPipelineCtx<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let state = ctx.state;
     let req_id = ctx.req_id;
     let graph_name = ctx.graph_name;
@@ -287,7 +287,7 @@ pub async fn route_query_and_rdf_surfaces(
     .await
     {
         Ok(resp) => return Ok(resp),
-        Err(m) => m,
+        Err(m) => *m,
     };
     // Native RDF/SPARQL surface (CONCEPT:MEDULLA-KG.ontology.kg-native-rdf-sparql/218, features `rdf`/`sparql`):
     // AddTriples (durable — the shell below records it like any write),
@@ -330,9 +330,9 @@ pub async fn route_query_and_rdf_surfaces(
     .await
     {
         Ok(resp) => return Ok(resp),
-        Err(m) => m,
+        Err(m) => *m,
     };
-    Err(method)
+    Err(Box::new(method))
 }
 
 /// Stage 4: the process-global domains — sandboxed UDFs, query federation
@@ -345,7 +345,7 @@ pub async fn route_query_and_rdf_surfaces(
 pub async fn route_process_global_domains(
     ctx: &DispatchPipelineCtx<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let state = ctx.state;
     let req_id = ctx.req_id;
     let caller = ctx.caller;
@@ -411,17 +411,17 @@ pub async fn route_process_global_domains(
         Ok(r) => return Ok(r),
         Err(m) => m,
     };
-    Err(method)
+    Err(Box::new(method))
 }
 
 /// The gateway/compute half of the routing pipeline.
 pub async fn route_pipeline_compute(
     ctx: &DispatchPipelineCtx<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let method = match route_gateway_and_stateless_domains(ctx, method).await {
         Ok(response) => return Ok(response),
-        Err(method) => method,
+        Err(method) => *method,
     };
     route_graph_scoped_domains(ctx, method).await
 }
@@ -430,10 +430,10 @@ pub async fn route_pipeline_compute(
 pub async fn route_pipeline_surfaces(
     ctx: &DispatchPipelineCtx<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let method = match route_query_and_rdf_surfaces(ctx, method).await {
         Ok(response) => return Ok(response),
-        Err(method) => method,
+        Err(method) => *method,
     };
     route_process_global_domains(ctx, method).await
 }
@@ -447,11 +447,11 @@ pub async fn route_pipeline_surfaces(
 pub async fn run_dispatch_pipeline(ctx: DispatchPipelineCtx<'_>, method: Method) -> Response {
     let method = match route_pipeline_compute(&ctx, method).await {
         Ok(response) => return response,
-        Err(method) => method,
+        Err(method) => *method,
     };
     let method = match route_pipeline_surfaces(&ctx, method).await {
         Ok(response) => return response,
-        Err(method) => method,
+        Err(method) => *method,
     };
     // Terminal handler: graph-targeted ops (borrow the core; cross-graph ops
     // re-enter the registry via `state`). Owns the catch-all, returns a Response.

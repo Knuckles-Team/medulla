@@ -33,7 +33,7 @@
     {
       "id": "ansible-tower.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'ansible-tower-mcp'; LET s1 = FOREIGN SCAN 'servicenow-api'; LET s2 = FOREIGN SCAN 'systems-manager'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'ansible-tower-mcp'; LET s1 = FOREIGN SCAN 'servicenow-api'; LET s2 = FOREIGN SCAN 'systems-manager'; JOIN s0, s1, s2 |> LIMIT 100000",
       "question": "Which hosts that failed their last Tower run also have an open ServiceNow change or incident?",
       "sources": [
         "ansible-tower-mcp",

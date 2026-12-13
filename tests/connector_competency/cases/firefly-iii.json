@@ -36,7 +36,7 @@
     {
       "id": "firefly-iii.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'firefly-iii'; LET s1 = FOREIGN SCAN 'erpnext'; LET s2 = FOREIGN SCAN 'emerald-exchange'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'firefly-iii'; LET s1 = FOREIGN SCAN 'erpnext'; LET s2 = FOREIGN SCAN 'emerald-exchange'; JOIN s0, s1, s2 |> LIMIT 100000",
       "question": "Which Firefly III expenses match an ERPNext purchase invoice by amount and date?",
       "sources": [
         "firefly-iii",

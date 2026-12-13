@@ -486,7 +486,7 @@ mod imp {
     ) -> Response {
         let (placement_epoch, fencing_token) = match source_ingestion_route_fence(&ctx).await {
             Ok(fence) => fence,
-            Err(response) => return response,
+            Err(response) => return *response,
         };
         let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
         let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(

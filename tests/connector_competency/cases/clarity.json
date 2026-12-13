@@ -11,7 +11,7 @@
     {
       "id": "clarity.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'clarity-api'; LET s1 = FOREIGN SCAN 'github-agent'; LET s2 = FOREIGN SCAN 'plane-agent'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'clarity-api'; LET s1 = FOREIGN SCAN 'github-agent'; LET s2 = FOREIGN SCAN 'plane-agent'; JOIN s0, s1, s2 |> LIMIT 100000",
       "question": "Which pages with a spike in rage clicks were changed by a pull request merged in the previous week?",
       "sources": [
         "clarity-api",
