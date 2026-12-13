@@ -23,6 +23,9 @@ from xml.sax.saxutils import escape
 
 import pytest
 from conftest import (
+    TEST_AGENT_ID,
+    TEST_SIGNER_KEY,
+    bootstrap_context,
     find_server_binary,
     request_context,
     spawn_server,
@@ -398,6 +401,24 @@ def spawn_object_store_engine(
         wait_for_server(
             process, socket_path, name="object-store engine", log_path=log_path
         )
+        # A served engine refuses its first write with "ACCESS_DENIED: a
+        # provisioned identity/RBAC policy is required" until the system
+        # identity exists; the session fixture bootstraps it the same way
+        # right after its own wait_for_server, and these `no_engine` tests
+        # never run that fixture, so the launcher does it per engine.
+        bootstrap = SyncMedullaClient.connect(
+            socket_path=socket_path,
+            auth_secret=AUTH_SECRET,
+            verified_context=bootstrap_context(),
+        )
+        try:
+            bootstrap.consensus.bootstrap_system_identity(
+                agent_id=TEST_AGENT_ID,
+                signer_id=TEST_AGENT_ID,
+                signer_key=TEST_SIGNER_KEY,
+            )
+        finally:
+            bootstrap.close()
         client = SyncMedullaClient.connect(
             socket_path=socket_path,
             auth_secret=AUTH_SECRET,
