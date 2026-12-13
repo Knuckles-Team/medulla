@@ -175,7 +175,8 @@ def test_asset_carries_digest_version_revision_and_class_counts(catalog_graph):
     graph = admin._client._graph_name
     version = _triple(TOOL, f"{CONNECTOR_PACK}packVersion", "rec-7", literal=True)
     admin.rdf.add_triples(turtle=_batch(with_digest=True) + version)
-    raw = admin._send("GetNodeProperties", {"node_id": TOOL}, graph)
+    # An RDF-loaded node's id is its term: `<iri>`, not the bare IRI.
+    raw = admin._send("GetNodeProperties", {"node_id": f"<{TOOL}>"}, graph)
     node = (
         msgpack.unpackb(raw, raw=False) if isinstance(raw, (bytes, bytearray)) else raw
     )
