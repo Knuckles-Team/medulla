@@ -1,0 +1,119 @@
+# medulla reasoning differential-oracle fixtures, format v1.
+# GENERATED FILE - regenerate with:
+#   python3 scripts/reasoning_oracle.py generate --write
+# Both oracle sides consume these lines; the bound tests regenerate
+# and byte-compare. Do not edit by hand.
+
+FIXTURE gen_00 100000
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a0>
+RULE gen0_0: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.5
+RULE gen0_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 1
+RULE gen0_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 1
+RULE gen0_3: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.5
+
+FIXTURE gen_01 100000
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p0>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a0>
+RULE gen1_0: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.75
+RULE gen1_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+RULE gen1_2: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.25
+RULE gen1_3: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.75
+
+FIXTURE gen_02 100000
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a1>
+RULE gen2_0: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 1
+RULE gen2_1: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.75
+RULE gen2_2: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 1
+
+FIXTURE gen_03 100000
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+RULE gen3_0: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 1
+RULE gen3_1: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+RULE gen3_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 1
+
+FIXTURE gen_04 100000
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+RULE gen4_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 1
+RULE gen4_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.25
+RULE gen4_2: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 1
+RULE gen4_3: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.75
+
+FIXTURE gen_05 100000
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+RULE gen5_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.5
+RULE gen5_1: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 1
+
+FIXTURE hand_transitive 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+RULE anc: p(?x,?y),p(?y,?z) -> anc(?x,?z) @ 1
+
+FIXTURE hand_max_merge 100000
+FACT t|1|<http://ex.org/ind/a0>
+RULE m1: t(?x) -> u(?x) @ 0.5
+RULE m2: t(?x) -> u(?x) @ 0.75
+
+FIXTURE hand_filter 100000
+FACT age|1|<http://ex.org/ind/a0>,25
+FACT age|1|<http://ex.org/ind/a1>,17
+RULE adult: age(?p,?a),swrlb:greaterThanOrEqual(?a,18) -> Adult(?p) @ 1
+RULE twentyfive: age(?p,?a),swrlb:equal(?a,25) -> young(?p) @ 1
+
+FIXTURE hand_producer 100000
+FACT score|1|<http://ex.org/ind/a0>,7
+RULE next: score(?p,?n),swrlb:add(?m,?n,1) -> next(?p,?m) @ 1
+
+FIXTURE hand_string_ops 100000
+FACT <http://ex.org/prop/name>|1|<http://ex.org/ind/a0>,alice
+RULE greet: name(?p,"alice"),swrlb:startsWith(?p,"al") -> hi(?p) @ 1
+RULE lenn: name(?p,"alice"),swrlb:stringLength(?n,"alice") -> nlen(?p,?n) @ 1
+
+FIXTURE hand_bare_vs_iri 100000
+FACT <http://ex.org/prop/parent>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+RULE bare: parent(?x,?y) -> kin(?x,?y) @ 1
+
+FIXTURE hand_multi_head 100000
+FACT t|1|<http://ex.org/ind/a0>
+RULE two: t(?x) -> u(?x),v(?x) @ 0.5
+
+FIXTURE owl_rl_full 100000
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a2>
+SUBCLASS 0.75|<http://ex.org/class/C0>,<http://ex.org/class/C1>|<http://ex.org/class/C2>
+SUBPROP 1|<http://ex.org/prop/p0>|<http://ex.org/prop/p1>|oracle-subprop
+DOMAIN <http://ex.org/prop/p2>|<http://ex.org/class/C0>
+RANGE <http://ex.org/prop/p2>|<http://ex.org/class/C1>
+SYMMETRIC <http://ex.org/prop/p3>
+INVERSE <http://ex.org/prop/p4>|<http://ex.org/prop/p5>
+CHAIN 1|<http://ex.org/prop/p6>|<http://ex.org/prop/p6>|<http://ex.org/prop/p6>|oracle-transitive
