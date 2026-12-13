@@ -1191,7 +1191,19 @@ pub fn apply_declare_embedding_space(
     let space = space.clone();
     let source_version = core.version();
     let digest = space.digest.clone();
-    core.semantic_store.write().declare_space(space)?;
+    // A refusal of the validator keeps its own code, and an uncoded one (a different space
+    // already declared, a stored row of another width) is `EMBEDDING_SPACE_INVALID`
+    // (MEDULLA-FEDERATED-QUERY-R039.1.7).
+    core.semantic_store
+        .write()
+        .declare_space(space)
+        .map_err(|refusal| {
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                "EMBEDDING_SPACE_INVALID",
+                "",
+                &refusal,
+            )
+        })?;
     core.maintain_indexes_at(
         &medulla_graph_core::index::ChangeSet::new(),
         source_version.saturating_add(1),

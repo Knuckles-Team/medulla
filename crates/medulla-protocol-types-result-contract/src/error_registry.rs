@@ -58,6 +58,7 @@ pub fn declared_error_code(code: &str) -> bool {
         medulla_types::numeric_kernel::KernelCode::ALL
             .iter()
             .any(|item| item.as_str() == code),
+        medulla_ingestion_types::ingest_rules::IngestRefusal::CODES.contains(&code),
         medulla_types::process_import::REFUSALS.contains(&code),
         medulla_types::process_import::COMPILE_REFUSALS.contains(&code),
         medulla_types::process_import::EXPORT_REFUSALS.contains(&code),
