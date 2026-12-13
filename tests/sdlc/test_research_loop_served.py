@@ -103,10 +103,13 @@ async def test_uncited_entry_is_refused(start_medulla_server) -> None:
             },
             GRAPH,
         )
+        stored = _body(
+            await client._send("GetNodeProperties", {"node_id": source}, GRAPH)
+        )
         citation = {
             "kind": "research_citation",
             "record_id": source,
-            "digest": _content_digest(properties),
+            "digest": _content_digest(stored),
         }
         # No research_citation evidence at all.
         with pytest.raises(Exception, match="RESEARCH_ENTRY_UNCITED"):

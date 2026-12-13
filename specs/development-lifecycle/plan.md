@@ -368,6 +368,10 @@ Obsolete paths: no hand-run status file is truth, and no spec file is written ou
 - `MEDULLA-SDLC-R001.2.1` makes `producedBy` a derived edge, because the changeset record field `run_trace_id` is its only source. The ninth rule `produced.run_trace` derives it in the R001.3 batch. The edge set stays closed at 14.
 - `MEDULLA-SDLC-R001.3` now writes the changeset node `commit:<changeset.id>` in the same batch as its derived edges. The repository index already writes nodes under that id, so both routes share one id builder and one type constant, moved into `medulla-source-types`. Properties merge, so a re-index is idempotent. A differing `changeset_id` or `seq` refuses with `CHANGESET_NODE_CONFLICT`.
 
+### 2026-12-13: proposal evidence cites the stored readback, not the sent properties
+
+- `MEDULLA-SDLC-R017.3` evidence resolution digests the STORED node blob. The router's `resolve_evidence` reads the cited node through `GetNodeProperties` and digests what `observe` sees there, which carries the writer stamps the write chokepoint adds (`tenant`, `_owner_id`; MEDULLA-IDENTITY-R727.1). The digest is therefore over the stored properties, key-sorted at every depth (pinned by `MEDULLA-REPO-INGEST-R002.100`). A cite built from the properties the writer merely sent never matches: it lacks the stamps. The served journey fixtures of R017.3-R017.8, R016.2 and the landing fixture's `cited_fact` had this defect and refused every cited proposal with `PROPOSAL_EVIDENCE_DIGEST_MISMATCH`; each cited site now reads the node back (`GetNodeProperties`) and digests the readback, the same pattern the verdict cite of R017.7 already used. No engine change: the engine was spec-correct.
+
 ## Cross-repo seams
 
 - `ARBORA-OPS-R853` and `ARBORA-OPS-R896.1` to `R896.4` serve the lifecycle, artifact, mode and run operations. Contract: `contracts/spec-artifact-graph.md`.
