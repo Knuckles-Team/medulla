@@ -196,12 +196,18 @@ async fn write(
     target: &ClassificationTarget<'_>,
     method: Method,
 ) -> Result<Response, String> {
+    // The promotion commits more than one write per served call; each gets the caller's
+    // context under its own derived attempt so the ledger's one-nonce rule refuses no
+    // follow-up write of the same call (MEDULLA-TYPED-PACKS-R822).
+    let attempt = target.verified.with_derived_attempt(
+        &medulla_server_graph::dispatch::graph_client::write_purpose(&method),
+    );
     let response = dispatch_graph_op(
         state,
         target.graph,
         target.req_id,
         target.caller,
-        target.verified,
+        &attempt,
         method,
     )
     .await;
