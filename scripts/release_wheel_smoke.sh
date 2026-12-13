@@ -30,9 +30,14 @@ assert not any(
 PY
 python -c "import medulla.numeric as n; values=[1.,2.,3.,4.]; assert n.sum(values)==10.0 and n.mean(values)==2.5, (n.sum(values), n.mean(values)); print('numeric kernel OK:', n.__file__, '| sum=', n.sum(values), 'mean=', n.mean(values), 'std=', n.std(values))"
 python -c "import medulla.engine as e; print('engine kernel OK:', e.__file__, '| __engine__=', getattr(e, '__engine__', None))"
-# (3) The packaged server runs and reports the wheel's own version.
+# (3) The packaged server runs and reports the wheel's own version. The server binary
+#     prints the Cargo (semver) spelling of the version and the package metadata the
+#     PEP 440 spelling: a dev stamp reads `3.4.0-dev17` and `3.4.0.dev17` — one version,
+#     two spellings (MEDULLA-CONTRACT-R084.5); a plain release has one spelling and the
+#     two tuple members coincide.
 python - <<'PY'
 import importlib.metadata as metadata
+import re
 import subprocess
 
 from medulla.server_binary import resolve_server_binary
@@ -42,7 +47,8 @@ version = metadata.version("medulla")
 out = subprocess.run(
     [binary, "--version"], capture_output=True, text=True, check=True
 ).stdout.strip()
-assert out == f"medulla-server {version}", (out, version)
+semver = re.sub(r"\.dev(\d+)$", r"-dev\1", version)
+assert out in (f"medulla-server {version}", f"medulla-server {semver}"), (out, version)
 print("packaged server OK:", binary, "|", out)
 PY
 # (4) The package reports its own version (MEDULLA-CONTRACT-R070.2), and that is the

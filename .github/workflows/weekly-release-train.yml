@@ -1,0 +1,47 @@
+name: Weekly release train
+
+# MEDULLA-CONTRACT-R084.4: the weekly cut adopts the shared train, by
+# reference. This caller adds only the dispatch and the permissions — the
+# train owns the cut semantics: the batch limit (a release never batches more
+# than one week of main), the green-tip refusal, the kind, the version and
+# the notes. `manage-version: false` hands the whole record to the promotion:
+# the publish-command dispatches stable-release.yml with the selected SHA and
+# the planned version, and that workflow (R084.3) promotes the validated SHA,
+# proves the rebuild, publishes through trusted publishing and records the
+# bump and the tag itself — the train never bumps, pushes or tags medulla on
+# this path. The train refuses a red or moved tip, a stale window and a
+# version the index already serves; medulla adds nothing to those verdicts.
+
+on:
+  schedule:
+    # Weekly, Monday 05:23 UTC: a cut at most a week after the previous one,
+    # inside the train's eight-day batch limit, off the nightly hours.
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  # The train's publish job declares both: contents: write for the record it
+  # would otherwise manage (handed to the promotion here) and actions: write
+  # for the dispatch of stable-release.yml.
+  contents: write
+  actions: write
+
+concurrency:
+  group: weekly-release-train
+  cancel-in-progress: false
+
+jobs:
+  weekly-train:
+    name: the shared train cuts medulla
+    if: github.repository == 'Knuckles-Team/medulla'
+    uses: Knuckles-Team/pipelines/.github/workflows/release_train.yml@main
+    with:
+      # The lane hands the whole record to the promotion: no bump, no tag by
+      # the train — stable-release.yml stamps, commits, pushes, waits for the
+      # bump commit's CI and tags, refusing a moved main and every ruleset
+      # refusal with its reason.
+      manage-version: false
+      publish: true
+      publish-command: >-
+        gh workflow run stable-release.yml --repo "$GITHUB_REPOSITORY" --ref main
+        -f sha="$TRAIN_SHA" -f version="$TRAIN_VERSION"
