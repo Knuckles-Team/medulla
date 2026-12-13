@@ -88,7 +88,7 @@ fn rows_digest(state: &BTreeMap<String, Value>) -> String {
         hasher.update(key.as_bytes());
         hasher.update([0]);
         hasher.update(row.to_string().as_bytes());
-        hasher.update([b'\n']);
+        hasher.update(*b"\n");
     }
     hex::encode(hasher.finalize())
 }
