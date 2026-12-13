@@ -394,6 +394,26 @@ theorem eid_single_dispatch_chokepoint_committed (entity : String)
     dispatch_facts_gate_is_linear dispatch_facts_serve_is_linear
     dispatch_facts_entry_is_chokepoint dispatch_facts_registry_is_closed
 
+/-- One committed served-admission fact: the one served-method
+    admission chain is defined exactly once, every typed
+    method-gate decision call site sits inside the chain, and
+    the admission token is minted only by the chain. -/
+structure ServedAdmissionFacts where
+  fn : String
+  defs : Nat
+  decisionCallers : List String
+  tokenMintSites : Nat
+
+def servedAdmissionFacts : ServedAdmissionFacts :=
+  { fn := "admit_served_method", defs := 1,
+    decisionCallers := ["admit_served_method"], tokenMintSites := 1 }
+
+theorem served_admission_chain_is_one :
+    servedAdmissionFacts.defs = 1 ∧
+    servedAdmissionFacts.decisionCallers = ["admit_served_method"] ∧
+    servedAdmissionFacts.tokenMintSites = 1 := by
+  decide
+
 end Cases
 
 end Formal

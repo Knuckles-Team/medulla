@@ -6,7 +6,7 @@
     "eid/single_dispatch_chokepoint": "Formal.Dispatch.eid_single_dispatch_chokepoint"
   },
   "toolchain": "leanprover/lean4:v4.37.0-rc2",
-  "generator_sha256": "87531e15de109d2f29e65f9f49294e77d39ac5e8d3490f9f8f4ef3b066a30a50",
+  "generator_sha256": "4f796b8ca1c3c2e517a49bbb1c623efdd60f4654fa870c89edd0d72187878c93",
   "sources": {
     "ledger": [
       {
@@ -80,6 +80,10 @@
         "sha256": "b42e809e5f8b26fa02997df784f4284c9ef3e22452e5f83207c26a0fb791a4b4"
       },
       {
+        "path": "crates/medulla-server-auth/src/access/served_admission.rs",
+        "sha256": "9d940076eb9a873f5721fdcaf89d63a7c17000b18a9d9f2c6ee06d201caafee6"
+      },
+      {
         "path": "crates/medulla-server-auth/src/auth.rs",
         "sha256": "c2b207c4c5cba5f856410f7015de1c44de14a114c8f96da1244f7d2249ced837"
       },
@@ -89,7 +93,7 @@
       },
       {
         "path": "crates/medulla-server-lake/src/graphql_sub.rs",
-        "sha256": "02b1c84fcca5ccabb7cd3ef3f67ba93e1da875be44da680aead3c9c35dd870df"
+        "sha256": "511903d080bc9c4cc235a17cb4afdd89616d0cb6eddd78347036c9f55e25dd07"
       },
       {
         "path": "crates/medulla-server-router/src/dispatch/request_boundary.rs",
@@ -233,7 +237,7 @@
       },
       {
         "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/authorization.rs",
-        "sha256": "79bd2374b2c101d2bbac5fe69044678f32612a66ae002daf7f7450e53016b8d5"
+        "sha256": "fcb27d70e21df42d7aa1a7280e57fe144ba78f71b85fc9e34e18aad6d0642682"
       },
       {
         "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/consensus.rs",
@@ -253,7 +257,7 @@
       },
       {
         "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary.rs",
-        "sha256": "e6125f6122b2ad5e8ee91689f82dbc79202d7720f7dedfc41d10726c66240915"
+        "sha256": "6dfa99773042abf1dc6db758566387e283127b835c6b0cb1dd28e100c0377389"
       },
       {
         "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/bookmark_binding.rs",
@@ -386,7 +390,7 @@
     "formal/models/identity_policy.lean": "a68df2c9a7f5345cb13c6e5d9a6791133b61a0df2c8c864f27ac47d453ea7735",
     "formal/models/identity_dispatch.lean": "2633b2e1457d698cb0be1d510d1b03af4d90be5c032191de6f8fbea0289c7489",
     "formal/Identity.lean": "7c7a12e43e78d7d5f5a72a273d7364fcbaa519c4b723465ea4cab4c9d1cf01e9",
-    "formal/models/identity_cases.lean": "354bc0d6161e21053994591f46b89cc6e1e8894591b4ab55fb255ba894d83367"
+    "formal/models/identity_cases.lean": "c8e8e906033d46206bcaa7d6151e46de643bfa65621e2530050a3b29881406cf"
   },
   "ledger": {
     "methods": 765,
@@ -2649,12 +2653,56 @@
       "method_scoped_graph",
       "sparql_http_update"
     ],
-    "registrationsOutsideRegistry": []
+    "registrationsOutsideRegistry": [],
+    "servedAdmission": {
+      "fn": "admit_served_method",
+      "defs": 1,
+      "decisionCallers": [
+        "admit_served_method"
+      ],
+      "decisionAudit": [
+        {
+          "path": "crates/medulla-server-auth/src/access/served_admission.rs",
+          "caller": "admit_served_method",
+          "in_dispatch_universe": false,
+          "inside_chokepoint": true
+        }
+      ],
+      "tokenMintSites": 1,
+      "surfaceCallers": [
+        "authenticate_request",
+        "authenticate_session",
+        "authorize_cypher",
+        "authorize_ingestion",
+        "handle_conn",
+        "require_pending_work_authority",
+        "status",
+        "validate_request_binding"
+      ]
+    }
   },
   "method_gate_audit": [
     {
       "path": "crates/medulla-server-api-knob-config/src/authority_context.rs",
       "caller": "gate_served_method",
+      "in_dispatch_universe": false,
+      "inside_chokepoint": true
+    },
+    {
+      "path": "crates/medulla-server-auth/src/access/served_admission.rs",
+      "caller": "ledger_allows",
+      "in_dispatch_universe": false,
+      "inside_chokepoint": true
+    },
+    {
+      "path": "crates/medulla-server-auth/src/access/served_admission.rs",
+      "caller": "ledger_allows",
+      "in_dispatch_universe": false,
+      "inside_chokepoint": true
+    },
+    {
+      "path": "crates/medulla-server-auth/src/access/served_admission.rs",
+      "caller": "check_batch_inner_scopes",
       "in_dispatch_universe": false,
       "inside_chokepoint": true
     },
@@ -2685,24 +2733,6 @@
     {
       "path": "crates/medulla-server-router-arms/src/dispatch/router/list_path_grants.rs",
       "caller": "may_read",
-      "in_dispatch_universe": true,
-      "inside_chokepoint": true
-    },
-    {
-      "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/authorization.rs",
-      "caller": "ledger_allows",
-      "in_dispatch_universe": true,
-      "inside_chokepoint": true
-    },
-    {
-      "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/authorization.rs",
-      "caller": "ledger_allows",
-      "in_dispatch_universe": true,
-      "inside_chokepoint": true
-    },
-    {
-      "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/authorization.rs",
-      "caller": "check_batch_inner_scopes",
       "in_dispatch_universe": true,
       "inside_chokepoint": true
     },
