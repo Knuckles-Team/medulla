@@ -579,7 +579,7 @@ async fn txn_handle(
     };
     txn.try_handle(state, req_id, XSHARD_HARNESS_TEST_AGENT, &context, method)
         .await
-        .map_err(|method| Box::new(method))
+        .map_err(Box::new)
 }
 
 /// Register `shardA`/`shardB` in the registry + wire `state.multi_raft` so the

@@ -202,7 +202,7 @@ pub async fn preflight_commit_owner(
     };
     medulla_h_txn::txn::preflight_open_txn_authority(state, req_id, verified_context, txn_id)
         .await
-        .map_err(|error| Box::new(error))
+        .map_err(Box::new)
 }
 
 /// Derive and clear identity secrets while preserving the request error id.
