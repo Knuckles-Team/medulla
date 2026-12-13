@@ -6,7 +6,11 @@
 #
 # The per-job figure is the measured peak resident memory of the heaviest rustc unit of the
 # nightly release build, link included, plus a margin; the measurement and its run are
-# recorded in the row. The memory limit is the cgroup memory.max, or host memory when that
+# recorded in the row. Amended 2026-12-13 (R074.10): the landed figure has never been
+# measured — the `measure-rustc-memory` dispatch of
+# .github/workflows/nightly-decide-budgets.yml and
+# .github/workflows/nightly-work-item-budgets.yml is what measures it; when that run
+# completes, the run that measured the figure is recorded here. The memory limit is the cgroup memory.max, or host memory when that
 # is unbounded. MEDULLA_CGROUP_ROOT and MEDULLA_MEMINFO name the files to read (the test
 # points them at fixtures).
 set -eu
