@@ -10,15 +10,21 @@ import pytest
 
 pytestmark = pytest.mark.no_engine
 ROOT = Path(__file__).resolve().parents[1]
+# The solve DTOs moved with the MEDULLA-CONTRACT-R067.2 split of
+# medulla-decision-types (584439eb3e): the solver type crate that holds
+# them is medulla-decision-policy-types, and solve_scalar stayed in
+# medulla-query-types.
 CANONICAL = (
-    "crates/medulla-decision-types/src/solve/",
+    "crates/medulla-decision-policy-types/src/solve/",
     "crates/medulla-query-types/src/solve_scalar.rs",
 )
 DECLARATION = re.compile(
     r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:struct|enum|type)\s+(\w+)", re.M
 )
 # Reviewed homonyms: SQL ACL relations, pipeline model configuration,
-# assembly model-profile fixtures, epistemic/RDF proofs, and mining selectors.
+# assembly model-profile fixtures, epistemic/RDF proofs, mining selectors,
+# and the materialized-view scalar evaluator (a private SQL-value enum,
+# unrelated to the solver's Scalar newtype).
 # Each exact file may define its homonym once; a second is still a violation.
 HOMONYMS = {
     ("Relation", "crates/medulla-server-auth/src/sql_catalog_acl/relations.rs"),
@@ -26,6 +32,7 @@ HOMONYMS = {
     ("ModelSpec", "crates/medulla-compute/src/assemble/tests/fixture.rs"),
     ("ProofNode", "crates/medulla-epistemic/src/model.rs"),
     ("ProofNode", "crates/medulla-reasoner/src/owl.rs"),
+    ("Scalar", "crates/medulla-table-catalog/src/matview_incremental.rs"),
     *(
         ("Algorithm", f"crates/medulla-mining/src/mining/{name}.rs")
         for name in (
