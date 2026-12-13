@@ -843,6 +843,37 @@ def spawn_one_engine(shared_dir, extra_env: dict[str, str] | None = None):
         stop_server(process, name="engine solo", log_path=log_path)
 
 
+@contextlib.contextmanager
+def second_tenant_engine(shared_dir, tenant: str):
+    """One engine deployed under `tenant`, with its identity store provisioned.
+
+    A fresh deployment holds no identities, and every data-path check refuses
+    an unprovisioned policy (`require_provisioned_policy`: "a provisioned
+    identity/RBAC policy is required"), so a test that deploys its own engine
+    runs the same first-admin step the session engine runs at startup: it
+    registers the suite's System identity under the deployment's own tenant.
+    Callers then speak to it with that tenant's claims (the deployment-binding
+    boundary refuses any other tenant on this engine).
+    """
+    with spawn_one_engine(shared_dir, {"MEDULLA_TENANT": tenant}) as engine:
+        bootstrap = SyncMedullaClient.connect(
+            socket_path=engine.socket_path,
+            auth_secret="test-medulla-secret",
+            verified_context=tenant_request_context(
+                tenant, roles=[], scopes=["security:bootstrap"]
+            ),
+        )
+        try:
+            bootstrap.consensus.bootstrap_system_identity(
+                agent_id=TEST_AGENT_ID,
+                signer_id=TEST_AGENT_ID,
+                signer_key=TEST_SIGNER_KEY,
+            )
+        finally:
+            bootstrap.close()
+        yield engine
+
+
 @pytest.fixture
 def small_frame_engine(tmp_path):
     """One engine whose request frame cap is 1 MiB (`MEDULLA_MAX_REQUEST_BYTES`)."""

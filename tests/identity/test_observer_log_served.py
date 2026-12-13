@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 
 import pytest
-from conftest import request_context, spawn_one_engine, tenant_request_context
+from conftest import request_context, second_tenant_engine, tenant_request_context
 
 from medulla.client import MedullaClient
 
@@ -74,8 +74,8 @@ def test_append_and_list_keep_the_tenant_and_need_their_scopes(clean_graph, tmp_
     # runs — so the second tenant is its own deployment under its own
     # MEDULLA_TENANT. Its log is its own: the writer's events never cross, and
     # it appends and lists under its own verified tenant.
-    with spawn_one_engine(
-        tmp_path / "observer-other", {"MEDULLA_TENANT": OTHER_TENANT}
+    with second_tenant_engine(
+        tmp_path / "observer-other", OTHER_TENANT
     ) as other_engine:
 
         async def other_scenario() -> None:

@@ -11,7 +11,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from conftest import spawn_one_engine, tenant_request_context
+from conftest import second_tenant_engine, tenant_request_context
 
 from medulla.client import EngineResponseError, SyncMedullaClient
 
@@ -106,9 +106,7 @@ def test_hidden_dataset_refuses_like_an_absent_one(clean_graph, tmp_path) -> Non
     # dataset is its own deployment under its own MEDULLA_TENANT. The
     # observations live in that deployment's snapshot only, which is exactly
     # the visibility the caller's snapshot must not have.
-    with spawn_one_engine(
-        tmp_path / "history-other", {"MEDULLA_TENANT": OTHER_TENANT}
-    ) as other_engine:
+    with second_tenant_engine(tmp_path / "history-other", OTHER_TENANT) as other_engine:
         other = SyncMedullaClient.connect(
             socket_path=other_engine.socket_path,
             verified_context=tenant_request_context(OTHER_TENANT, scopes=["*"]),
