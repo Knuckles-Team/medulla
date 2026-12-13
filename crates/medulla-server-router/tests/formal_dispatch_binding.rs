@@ -275,10 +275,19 @@ fn the_registry_holds_every_plane_and_nothing_else_constructs_handlers() {
     let root = workspace_root();
     let sources = production_sources(&root);
     let registry_path = "crates/medulla-server-router/src/dispatch/router.rs";
-    let (registry_text, _) = sources
+    // `production_sources` yields `(relative, text)` pairs: the path first,
+    // the file text second. Bind the text, not the path — a diagnostic run on
+    // the build host proved the old `(registry_text, _)` binding held the
+    // 51-byte relative path instead of the registry source, so the needle
+    // could never match.
+    let (_, registry_text) = sources
         .iter()
         .find(|(path, _)| path.as_str() == registry_path)
         .expect("the registry source exists");
+    assert!(
+        registry_text.len() > registry_path.len(),
+        "the registry source must be the file text, longer than its own path"
+    );
 
     for plane in registrations {
         let needle = format!("PlaneHandler::new(\"{}\"", plane.as_str().expect("plane"));
