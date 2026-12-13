@@ -49,8 +49,11 @@ RULE_ID = "DOCUMENT_NORMALIZATION_FAILED"
 QUARANTINE_LABEL = "SourceQuarantine"
 
 
-def _document(record_id: str, number: int, text: str) -> dict[str, Any]:
-    base = _batch(_connector(), 2, None, "unused")["records"][0]
+def _document(connector: str, record_id: str, number: int, text: str) -> dict[str, Any]:
+    # The base record comes from a batch of THIS connector: the typed decoder refuses
+    # a record whose provenance connector differs from the batch's (the record and
+    # the batch must name one source system).
+    base = _batch(connector, 2, None, "unused")["records"][0]
     return {
         **base,
         "record_id": record_id,
@@ -67,7 +70,7 @@ def _documents_batch(
 ) -> dict[str, Any]:
     batch = _batch(connector, page, previous, "unused")
     batch["records"] = [
-        _document(record_id, number, text)
+        _document(connector, record_id, number, text)
         for number, (record_id, text) in enumerate(documents, start=1)
     ]
     return batch

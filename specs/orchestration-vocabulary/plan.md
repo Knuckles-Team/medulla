@@ -166,6 +166,21 @@ Resolved rows:
 - `MEDULLA-ORCH-VOCAB-R014.6`: `:dmnTable` and `:dmnDecision` are declared as the importer writes them; hit policy, aggregation and requires-decision cycle are shapes; entry counts are refused at `parse_dmn` (`RuleEntriesMismatch`).
 - `MEDULLA-ORCH-VOCAB-R801.7`: versions and adoptions are written with no supersession; `PointerRef::Champion` (MEDULLA-DECISION-ENGINE-R805.3) makes one current; the pointer history is the provenance; R801.1, R801.5 and R801.6 follow the cutover.
 
+#### 2026-12-13: the served R012 tests read properties through the node-read surface
+
+Decision, no row outcome changes. The UQL dialect has no node variable and no
+property-returning projection: `MATCH ( [ : name ] )` takes no binding, and a row
+carries id and score only (`UqlRow`). The served tests of R012.5, R012.6 and
+R012.7.2 (`tests/orchestration/test_spec_folder_served.py`,
+`test_policy_activation_served.py`) listed with a Cypher-shaped
+`MATCH (n:Label) RETURN n`, which the parser refuses, and read node properties
+off rows the wire never carries. The listing stays `Method::Uql` (R012.6's
+mandate) as `MATCH (:Label)`; each listed node's properties are read through
+the documented `GetNodeProperties` read surface, which R012.5's "listing is a
+UQL query, no new method" already excludes from production code. No production
+code changes and no assertion weakens: the same properties are asserted on the
+same nodes.
+
 ## Complexity Tracking
 
 none

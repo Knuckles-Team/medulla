@@ -52,6 +52,14 @@ fn windows_of(
         for key in ENGINE_KEYS {
             props.remove(key);
         }
+        // The write chokepoint stamps the tenant (and, under `security`, the
+        // owner) on every node a verified writer creates
+        // (MEDULLA-IDENTITY-R727.1). A record type that refuses unknown
+        // fields reads back its own row only with the writer's stamps
+        // stripped, as every other typed record reader does.
+        medulla_server_api_knob_config::mutation_batch::node_stamp::remove_writer_stamps(
+            &mut props,
+        );
         let window: RunObservationWindow = serde_json::from_value(serde_json::Value::Object(props))
             .map_err(|error| format!("observation window '{node_id}' is malformed: {error}"))?;
         match newest.get(&window.window_id) {

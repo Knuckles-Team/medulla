@@ -1420,6 +1420,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-MEDIA-VOCAB-R650.3: the media derivation feature refusals.
             "MEDIA_DERIVATION_EMPTY",
             "MEDIA_DERIVATION_KIND_INVALID",
+            // MEDULLA-INGEST-WORKER-R606.4: a record whose provenance.connector
+            // is not the batch's refuses the whole batch before any mapping.
+            "MATERIALIZE_NO_PROVENANCE",
             // MEDULLA-INGEST-WORKER-R002.9: the instance profile refusals.
             "PROFILE_DANGLING_CLASS",
             "PROFILE_TOO_LARGE",
@@ -1457,6 +1460,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // that must exist and a threshold inside 0 to 1; both refuse here.
             "QUALITY_RULE_UNKNOWN",
             "QUALITY_THRESHOLD_INVALID",
+            // MEDULLA-MEDIA-VOCAB-R001.100.2: the media tag feature refusals.
+            "TAG_MEDIA_REVISION_STALE",
+            "TAG_PROVENANCE_MISSING",
             "WRITE_CONFLICT",
         ],
     ),

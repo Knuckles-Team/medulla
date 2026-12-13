@@ -721,9 +721,11 @@ fn validate_record(
     if record.stream != batch.provider_checkpoint.stream {
         return Err("every source record stream must match the provider checkpoint".into());
     }
-    if record.provenance.connector != batch.connector {
-        return Err("source record provenance connector must match the batch connector".into());
-    }
+    // A record whose provenance connector differs from the batch's is NOT refused
+    // here: MEDULLA-INGEST-WORKER-R606.4 puts that refusal in `prepare`
+    // (`require_provenance` answers MATERIALIZE_NO_PROVENANCE before any mapping is
+    // resolved). Refusing it at decode would hide the spec's code behind a wire
+    // decode error.
     validate_required_text(&record.record_id, "source record id")?;
     validate_mapping_reference(&record.mapping_reference)?;
     validate_text(record.updated_at.as_deref(), "source updated_at")?;
