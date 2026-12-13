@@ -1522,7 +1522,7 @@ theorem inv_frame {c c' : Cluster} (hi : Inv c)
 bump, the self-vote and the stand-down touch nothing the invariant reads
 except the vote ledger's term bound and the won-election majority, where the
 bumped term makes the old term's slots untouched. -/
-theorem inv_startElection (n : Node) (hi : Inv c) : Inv (startElection c n) := by
+theorem inv_startElection {c : Cluster} (n : Node) (hi : Inv c) : Inv (startElection c n) := by
   have hvotes : ∀ t' v, (startElection c n).votes t' v =
       (if t' = (c.nodes n).term + 1 ∧ v = n then some n else c.votes t' v) := fun _ _ => rfl
   have hns : (startElection c n).nodes n =
@@ -1626,7 +1626,7 @@ majorities: a same-term majority is preserved slot-wise (the overwritten slot
 was `none` or already the candidate's, so a different winner's majority is
 untouched and the candidate's own majority only gains), and every other term's
 majority is untouched. -/
-theorem inv_grantVote (v n : Node) (t : Nat) (hi : Inv c)
+theorem inv_grantVote {c c' : Cluster} (v n : Node) (t : Nat) (hi : Inv c)
     (h : grantVote c v n t = some c') : Inv c' := by
   dsimp only [grantVote] at h
   -- guard 1: the term is not stale at the voter
@@ -1830,7 +1830,7 @@ new leader comes from a won election at the same term, and the counting
 lemma forbids two same-term majorities for different candidates when the
 current configuration is pinned inside both. Everything else the invariant
 reads is untouched by the update. -/
-theorem inv_becomeLeader (n : Node) (t : Nat) (hi : Inv c)
+theorem inv_becomeLeader {c c' : Cluster} (n : Node) (t : Nat) (hi : Inv c)
     (h : becomeLeader c n t = some c') : Inv c' := by
   dsimp only [becomeLeader] at h
   -- guard 1: the candidate's term is t
@@ -2244,7 +2244,7 @@ the leader's log: the leader guard keeps the belief, the index guard pins the
 appended position to the next slot, and the membership journal admits the
 command. The invariant is the append update's business (above); the guards
 only decide whether the update happens at all. -/
-theorem inv_appendLeader (n : Node) (cmd : Cmd) (idx : Nat) (hi : Inv c)
+theorem inv_appendLeader {c c' : Cluster} (n : Node) (cmd : Cmd) (idx : Nat) (hi : Inv c)
     (h : appendLeader c n cmd idx = some c') : Inv c' := by
   dsimp only [appendLeader] at h
   -- guard 1: the appender is the leader for its own term
@@ -2298,7 +2298,7 @@ and under the sender's log end (the F1 guard makes the acknowledged prefix fit
 in the sender's log), the log stays contiguous and in agreement with the
 committed prefix (the F1 guard again), the leader beliefs are kept or stood
 down, and everything else is untouched. -/
-theorem inv_replicate (s t : Node) (hi : Inv c)
+theorem inv_replicate {c c' : Cluster} (s t : Node) (hi : Inv c)
     (h : replicate c s t = some c') : Inv c' := by
   dsimp only [replicate] at h
   -- guard 1: the sender is the leader for its own term
@@ -2568,7 +2568,7 @@ committed prefix (the apply indices stay under the old high-water, so the fresh
 range never enters them), and the configuration only loses gated targets —
 every removed target had stood down, so no leader belief is orphaned and
 election safety is untouched. -/
-theorem inv_ackCommit (n : Node) (idx : Nat) (hi : Inv c)
+theorem inv_ackCommit {c c' : Cluster} (n : Node) (idx : Nat) (hi : Inv c)
     (h : ackCommit c n idx = some c') : Inv c' := by
   dsimp only [ackCommit] at h
   -- guard 1: the acker is the leader for its own term
@@ -2928,7 +2928,7 @@ fold of the committed prefix through the apply index, because the fold of
 prefix below the old commit index, and the committed prefix is the
 acknowledged prefix), and apply never passes commit because the new apply
 index is the commit index. -/
-theorem inv_applyCommitted (n : Node) (hi : Inv c)
+theorem inv_applyCommitted {c c' : Cluster} (n : Node) (hi : Inv c)
     (h : applyCommitted c n = some c') : Inv c' := by
   dsimp only [applyCommitted] at h
   -- guard: apply never runs past the commit index
@@ -3132,7 +3132,7 @@ theorem inv_applyCommitted (n : Node) (hi : Inv c)
 the journal: the configuration, the ledger, the won-election ledger, the
 node states, the acknowledged prefix, and the high-water are untouched, so
 every invariant component is carried over unchanged. -/
-theorem inv_shrinkBegin (v : Node) (hi : Inv c)
+theorem inv_shrinkBegin {c c' : Cluster} (v : Node) (hi : Inv c)
     (h : shrinkBegin c v = some c') : Inv c' := by
   dsimp only [shrinkBegin] at h
   -- guard 1: no journal may be in flight
@@ -3156,7 +3156,7 @@ table only moves the journal's phase: the configuration, the ledger, the
 won-election ledger, the node states, the acknowledged prefix, and the
 high-water are untouched, so every invariant component is carried over
 unchanged. -/
-theorem inv_shrinkAdvance (ev : ShrinkEvent) (hi : Inv c)
+theorem inv_shrinkAdvance {c c' : Cluster} (ev : ShrinkEvent) (hi : Inv c)
     (h : shrinkAdvance c ev = some c') : Inv c' := by
   dsimp only [shrinkAdvance] at h
   generalize hJ : c.journal = jo at h

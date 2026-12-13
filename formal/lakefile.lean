@@ -16,4 +16,10 @@ package formal where
   leanOptions := #[⟨`autoImplicit, false⟩]
 
 @[default_target]
-lean_lib models
+lean_lib models where
+  globs :=
+    #[.one `models,
+      .one `models.durable_kernel_consensus,
+      .one `models.durable_kernel_commit,
+      .one `models.durable_kernel_writes,
+      .one `models.durable_kernel_trace]
