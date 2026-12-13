@@ -127,9 +127,10 @@ def test_catalog_batch_is_validated_by_the_guard_and_found_by_query(catalog_grap
         admin.rdf.add_triples(turtle=_batch(with_digest=False))
     assert _tool_ids(admin) == set()
 
-    # The conforming batch is stored and found by served UQL.
+    # The conforming batch is stored and found by served UQL. An RDF-loaded
+    # node's id is its term: `<iri>`, not the bare IRI (R106.5).
     admin.rdf.add_triples(turtle=_batch(with_digest=True))
-    assert _tool_ids(admin) == {TOOL}
+    assert _tool_ids(admin) == {f"<{TOOL}>"}
 
 
 # proves R106.4: Refusal
@@ -180,8 +181,13 @@ def test_asset_carries_digest_version_revision_and_class_counts(catalog_graph):
     node = (
         msgpack.unpackb(raw, raw=False) if isinstance(raw, (bytes, bytearray)) else raw
     )
-    assert node[f"{CONNECTOR_PACK}digest"] == DIGEST
-    assert node[f"{CONNECTOR_PACK}packVersion"] == "rec-7"
+    # An RDF literal is stored as a typed cell: {value, datatype} (R106.5).
+    xsd_string = "http://www.w3.org/2001/XMLSchema#string"
+    assert node[f"{CONNECTOR_PACK}digest"] == {"value": DIGEST, "datatype": xsd_string}
+    assert node[f"{CONNECTOR_PACK}packVersion"] == {
+        "value": "rec-7",
+        "datatype": xsd_string,
+    }
     page = admin._send(
         "GraphSchemaClasses", {"kind": "class", "cursor": None, "limit": 1000}, graph
     )
