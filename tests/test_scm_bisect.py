@@ -1,6 +1,7 @@
 """MEDULLA-SCM-R009: the served ``BisectStep`` method.
 
-Five changesets land on the default branch; the first passes the gate and the
+Five changesets land on a branch (a changeset chain is a branch commit chain;
+the trunk ``main`` is not a branch row); the first passes the gate and the
 last fails it. ``BisectStep`` names the midpoint, the verdicts are recorded as
 the harness would, and the search ends on the first failing changeset. A chain
 with no passing verdict refuses ``BISECT_VERDICT_COVERAGE``.
@@ -15,7 +16,7 @@ import uuid
 
 import msgpack
 import pytest
-from conftest import TEST_AGENT_ID, request_context
+from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
 
 from medulla.client import MedullaClient
 
@@ -57,6 +58,13 @@ async def _scenario(graph: str) -> None:
                 }
             },
         )
+        # The changeset chain is the branch commit chain (MEDULLA-BRANCH-MERGE-
+        # R002); the trunk ``main`` is not a branch row and refuses writes.
+        branch = f"feature/scm-{uuid.uuid4().hex[:8]}"
+        await client._send(
+            "CreateBranch",
+            {"tenant": TEST_TENANT, "graph": graph, "name": branch},
+        )
         links: list[dict] = []
         head = None
         for n in range(5):
@@ -67,7 +75,7 @@ async def _scenario(graph: str) -> None:
                 {
                     "request": {
                         "repo": graph,
-                        "branch": "main",
+                        "branch": branch,
                         "base_head": head,
                         "message": f"change {n}\n\nSpec: MEDULLA-SCM-R009",
                         "paths": [
@@ -95,7 +103,7 @@ async def _scenario(graph: str) -> None:
                     {
                         "request": {
                             "repo": graph,
-                            "branch": "main",
+                            "branch": branch,
                             "gate_id": "test",
                             "bad": bad,
                             "good": good,
@@ -111,7 +119,7 @@ async def _scenario(graph: str) -> None:
                 {
                     "request": {
                         "repo": graph,
-                        "branch": "main",
+                        "branch": branch,
                         "rev": links[index]["commit"],
                         "prefix": "",
                         "depth": 0,
@@ -122,7 +130,7 @@ async def _scenario(graph: str) -> None:
                 "RecordGateVerdict",
                 {
                     "changeset": links[index]["changeset"],
-                    "branch": "main",
+                    "branch": branch,
                     "gate_id": "test",
                     "input_digest": _listing_digest(tree["entries"]),
                     "verdict": verdict,
