@@ -644,6 +644,7 @@ none
 - 2026-11-20: MEDULLA-TYPED-PACKS-R097.2.7.3 resolved. The revisions come from the pinned vocabulary; coverage is recomputed at activation and stored on the schema source, as R097.2.3 does for crosswalks.
 - 2026-11-20: MEDULLA-TYPED-PACKS-R108.14 resolved. A saved query is the R708 stored query, catalogued as `cat:SavedQueryAsset` by the emitter; template parameters have one authority on that node.
 - 2026-12-13: MEDULLA-TYPED-PACKS-R001.100 resolved. An array `items` node's required status follows the array field's own: the nested walk propagates the field's required status to the `{path}/[]` node instead of hardcoding `true`, so adding an optional array field with its items stays `AdditiveOptional` rather than `Breaking` (the row's served evidence adds `labels: {type: array, items: {type: string}}`).
+- 2026-12-13: MEDULLA-TYPED-PACKS-R106.4 extended. `CATALOG_SHAPE_CODES` gains `cat:LineageEdgeShape` → `VALUE_CONSTRAINT_VIOLATED`: the shape's `cat:hop` closed set (`sh:in`) and its `xsd:string` datatype are value constraints, and the code is already declared for `AddTriples` (R650.4's routing). The row's served evidence `test_lineage_walks_source_operation_workflow_dashboard_agent_and_model` refuses a hop outside the closed set.
 
 ## Cross-repo seams
 

@@ -576,6 +576,10 @@ pub const CATALOG_SHAPE_CODES: &[(&str, &str)] = &[
         "https://knuckles-team.github.io/ontology/catalog#LineageEdgePairShape",
         "LINEAGE_EDGE_UNPAIRED",
     ),
+    (
+        "https://knuckles-team.github.io/ontology/catalog#LineageEdgeShape",
+        "VALUE_CONSTRAINT_VIOLATED",
+    ),
 ];
 
 /// The code a catalog shape refuses with, when it has one.
