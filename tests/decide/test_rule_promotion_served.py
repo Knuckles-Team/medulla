@@ -49,6 +49,10 @@ def _publish_invariant(client: Any, iri: str, forbidden: str) -> None:
 
 def _logged_abstention(client: Any, suffix: str) -> str:
     pin = publish(client, f"promotion-schema-{suffix}", "feature_schema", schema_body())
+    # The pinned schema reads its two feature columns from the request: the
+    # text column's `query` and the coverage column's `needs` (the fixture
+    # schema's contract). The question itself stays head-less, so the ladder
+    # abstains and the abstention is what the promotion reads.
     asked = dc.decide_request(
         TEST_TENANT,
         ("au.retrieval-plan", "retrieval_plan", "ordinary"),
@@ -59,6 +63,10 @@ def _logged_abstention(client: Any, suffix: str) -> str:
             ]
         ),
         pin,
+        params=[
+            dc.param("needs", "iri_list", [TASK_CLASS]),
+            dc.param("query", "text", "retrieval plan for a task"),
+        ],
     )
     record = client._send("Decide", {"request": asked})["records"][0]
     assert record["outcome"]["outcome"] == "abstained", record["outcome"]
