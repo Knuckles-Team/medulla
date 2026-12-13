@@ -91,11 +91,16 @@ async def _documents(client: MedullaClient, connector: str, count: int) -> list[
 
 
 async def _sample(
-    client: MedullaClient, documents: list[str], **extra: Any
+    client: MedullaClient,
+    documents: list[str],
+    *,
+    idempotency_key: str | None = None,
+    **extra: Any,
 ) -> dict[str, Any]:
     answer = await client._send(
         "OntologySample",
         {"request": {"scope": {"document_ids": documents}, **extra}},
+        idempotency_key=idempotency_key,
     )
     assert isinstance(answer, dict)
     return answer
@@ -273,8 +278,15 @@ async def test_verdicts_replay_and_revision_chain_reads() -> None:
     client, graph = await _ingest_client(connector)
     try:
         documents = await _documents(client, connector, 1)
-        sample = await _sample(client, documents)
-        assert await _sample(client, documents) == sample  # an equal request replays
+        # An equal request replays (MEDULLA-INGEST-WORKER-R002.16): the
+        # content-derived batch id is bound to the idempotency key of the
+        # first commit, so the replay presents the same key — the client's
+        # default key is per RPC message, as every other replay test uses.
+        replay_key = f"ontology-sample-replay:{uuid.uuid4().hex}"
+        sample = await _sample(client, documents, idempotency_key=replay_key)
+        assert (
+            await _sample(client, documents, idempotency_key=replay_key) == sample
+        )  # an equal request replays
         suffix = uuid.uuid4().hex[:8]
         base_id = f"p-base-{suffix}"
         await _propose(
