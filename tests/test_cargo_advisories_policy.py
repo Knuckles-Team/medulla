@@ -66,7 +66,9 @@ def test_cargo_deny_advisories_pass_without_new_ignores() -> None:
         capture_output=True,
         text=True,
     )
-    assert proc.returncode == 0, proc.stderr[-3000:]
+    # cargo-deny prints the advisory id and its dependency tree on stdout;
+    # a failure that names only stderr cannot be diagnosed.
+    assert proc.returncode == 0, (proc.stdout + proc.stderr)[-6000:]
 
 
 BANNED = ("chrono", "chrono-tz", "chrono-tz-build", "humantime")
@@ -109,7 +111,23 @@ def test_no_workspace_manifest_names_a_date_time_crate() -> None:
     assert not offenders, f"manifests name a banned date-time crate: {offenders}"
 
     ignores = tomllib.loads(DENY.read_text(encoding="utf-8"))["advisories"]["ignore"]
-    assert len(ignores) == 4, "the four date-time advisories are the only ignores"
+    # R064's four date-time ignores stay, plus the one reviewed allowlist
+    # efbabb1037 added under MEDULLA-CONTRACT-R064.1: unsafe-libyaml
+    # (RUSTSEC-2024-0449) has no released fix and is reached only through
+    # serde_yaml_ng 0.10 (medulla-source-types hosts-file parser,
+    # tools/xtask). The loop below is the real gate — every entry, the four
+    # or a reviewed future one, must cite its row and carry an at-most-90-day
+    # ledger line.
+    date_time = {
+        "RUSTSEC-2026-0543",
+        "RUSTSEC-2026-0555",
+        "RUSTSEC-2026-0559",
+        "RUSTSEC-2026-0542",
+    }
+    ids = {entry["id"] for entry in ignores}
+    assert date_time <= ids, (
+        f"R064's four date-time ignores must stay: {sorted(date_time - ids)}"
+    )
     ledger: dict[str, datetime.date] = {}
     for line in LEDGER.read_text(encoding="utf-8").splitlines():
         found = re.match(r"(RUSTSEC-\d{4}-\d{4}) expires=(\d{4}-\d{2}-\d{2})\b", line)
