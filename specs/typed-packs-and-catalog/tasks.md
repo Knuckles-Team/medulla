@@ -378,3 +378,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T374 MEDULLA-TYPED-PACKS-R650.8 Interface marker on the class rows of GraphSchemaClasses
 - [ ] T375 MEDULLA-TYPED-PACKS-R814.1 ConnectorPack catalog reconciliation receipt read
 - [ ] T376 MEDULLA-TYPED-PACKS-R105.1.1 An unparseable pack ontology refuses with ONTOLOGY_INVALID
+- [ ] T377 MEDULLA-TYPED-PACKS-R822 Every engine-issued commit of one served call carries its own attempt identity
