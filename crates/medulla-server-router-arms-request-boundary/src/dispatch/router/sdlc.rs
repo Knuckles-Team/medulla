@@ -428,7 +428,14 @@ async fn record_gate_verdict(
             let filed = file_defect_write(state, &target, filing).await?;
             operations.extend(defect_operations(&filed, &target)?);
         }
-        commit(state, &target, operations).await?;
+        // A replayed verdict writes nothing: the sealed row is create-only
+        // (MEDULLA-DURABLE-KERNEL-R057), and this batch's fresh recorded_at_ms would
+        // make the written row differ from the stored one, so the sealed-write guard
+        // (EH-558) would refuse the replay it is meant to allow. The receipt carries
+        // the original seal. Same pattern as landing_policy_put and put_observation.
+        if !write.replayed {
+            commit(state, &target, operations).await?;
+        }
         Ok(GateVerdictReceipt {
             node_id: write.node_id,
             seal: write.seal,
