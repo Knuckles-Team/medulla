@@ -91,7 +91,9 @@ def served():
     """A graph with the `pii` marking registered and one asset, plus a steward."""
 
     graph = f"medulla-r652-{uuid.uuid4().hex}"
-    admin = _connect(None, roles=[STEWARD])
+    # The client must carry a default graph: CreateGraph's envelope requires a
+    # string graph field, and this fixture creates the graph it binds to.
+    admin = _connect(graph, roles=[STEWARD])
     created = False
     try:
         admin.tenants.create(graph, graph_type="Global")

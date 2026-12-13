@@ -67,7 +67,9 @@ def _node(client: Any, graph: str, node_id: str) -> dict[str, Any]:
 @pytest.fixture
 def served():
     graph = f"medulla-r109-{uuid.uuid4().hex}"
-    admin = _connect(None, "test-system")
+    # The client must carry a default graph: CreateGraph's envelope requires a
+    # string graph field, and this fixture creates the graph it binds to.
+    admin = _connect(graph, "test-system")
     created = False
     try:
         admin.tenants.create(graph, graph_type="Global")

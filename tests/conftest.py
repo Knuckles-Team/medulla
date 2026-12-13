@@ -48,6 +48,13 @@ TEST_SIGNER_ALLOWED_ROLES = [
     "lease-writer",
     # Per-test roles of served tests that register a second principal.
     "suite:*",
+    # The typed_packs served fixtures (glossary R801, stewardship R802,
+    # dashboard R109, classification R652) register each test agent under
+    # `graph-access:<graph>` for the graph the fixture creates. The graph
+    # name is per-test random, so the allowance is the namespace, enumerated
+    # here explicitly: NE-065 scoping working as designed, not a wildcard
+    # over every role.
+    "graph-access:*",
     # Row authority of the restricted source reads (R003.17.1): the action name.
     "source:quarantine:read",
     "source:transcript:read",
