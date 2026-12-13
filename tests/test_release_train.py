@@ -9,6 +9,18 @@ The suite binds to the committed spec rows in
   synthetic wheel fixtures, so the proof logic is proven fail-closed: a
   content-drifted or container-drifted rebuild, a stable wheel whose delta
   leaves the version-bearing members, and a missing dev spelling all refuse.
+* ``test_the_main_ci_builds_the_dev_distributions`` (R084.1) reads the two
+  ci.yml train legs: the pr-scope code gate as the only trigger, the
+  deterministic dev version over the repo's own bumpversion config, the
+  ephemeral overlay stamp, and the 14-day ``dev-dists-*`` uploads.
+* ``test_the_prerelease_publisher_publishes_only_the_green_run_artifacts``
+  (R084.2) reads the publisher: a successful main push only, the run's own
+  artifacts, one PEP 440 dev version across wheels and sdist, no rebuild,
+  trusted publishing with skip-existing and no stored token.
+* ``test_the_smoke_accepts_both_spellings_of_one_version`` (R084.5) runs the
+  smoke script's embedded step-(3) comparison against stubs: the dev stamp's
+  two spellings of one version pass, a plain release is unchanged, and any
+  other server version fails.
 
 The wheel fixtures are in-memory zips shaped like the published wheel -- the
 compiled extensions, the packaged server, the dist-info metadata, RECORD and
@@ -19,6 +31,8 @@ the archives: no git, no network, no bump tool.
 from __future__ import annotations
 
 import io
+import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
@@ -35,9 +49,11 @@ from scripts.release_train_equivalence import (
 
 pytestmark = pytest.mark.no_engine
 
-WORKFLOW = (
-    Path(__file__).resolve().parents[1] / ".github" / "workflows" / "stable-release.yml"
-)
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / ".github" / "workflows" / "stable-release.yml"
+CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+PRE_RELEASE = ROOT / ".github" / "workflows" / "pre-release.yml"
+SMOKE = ROOT / "scripts" / "release_wheel_smoke.sh"
 
 #: The pinned PyPA publisher commit this lane verified against the PyPA
 #: releases; a promote publishes only through trusted publishing.
@@ -353,3 +369,188 @@ def test_the_equivalence_cli_dispatches_both_verdicts(tmp_path: Path) -> None:
     dev = _write(tmp_path, "dev.whl", _wheel_bytes(_DEV))
     stable = _write(tmp_path, "stable.whl", _stable_wheel_bytes())
     assert equivalence_main(["version-delta", str(dev), str(stable)]) == 0
+
+
+# ---------------------------------------------------------------------------
+# The train's build legs (R084.1), the publisher (R084.2) and the smoke
+# comparison (R084.5).
+# ---------------------------------------------------------------------------
+
+CI = yaml.safe_load(CI_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+
+
+def _ci_runs(job: dict) -> str:
+    return "\n".join(step.get("run", "") for step in job["steps"])
+
+
+# spec: MEDULLA-CONTRACT-R084.1
+@pytest.mark.spec("MEDULLA-CONTRACT-R084.1")
+def test_the_main_ci_builds_the_dev_distributions() -> None:
+    dists = CI["release-train-dists"]
+    sdist = CI["release-train-sdist"]
+    for job in (dists, sdist):
+        # The pr-scope code gate is the trigger: a push to main whose diff
+        # touches code, and nothing else — no PR, no schedule, no tag.
+        assert "pr-scope" in job["needs"]
+        gate = job["if"]
+        assert "github.event_name == 'push'" in gate
+        assert "github.ref == 'refs/heads/main'" in gate
+        assert "needs.pr-scope.outputs.code == 'true'" in gate
+        runs = _ci_runs(job)
+        # The deterministic dev version: the pipelines train script's `dev`
+        # over the repo's own bumpversion.cfg current version, the kind of
+        # the range and the commit count since the last v* tag.
+        assert "release_train_version.py dev" in runs
+        assert "--current-version" in runs
+        assert "--kind" in runs
+        assert "--count" in runs
+        assert ".config/bumpversion.cfg" in runs
+        # The ephemeral stamp: the train script's overlay over the repo
+        # config, commit and tag off, the tracked tree never touched.
+        assert "release_train_version.py overlay" in runs
+        assert "--no-commit --no-tag" in runs
+    # The wheel matrix: every published platform, macos best-effort.
+    platforms = {
+        leg["name"]: bool(leg.get("optional", False))
+        for leg in dists["strategy"]["matrix"]["include"]
+    }
+    assert platforms == {
+        "linux-x86_64": False,
+        "linux-aarch64": False,
+        "windows-x86_64": False,
+        "macos-aarch64": True,
+    }
+    dists_dump = yaml.safe_dump(dists["steps"])
+    assert "fetch-depth: 0" in dists_dump
+    assert "Knuckles-Team/pipelines" in dists_dump
+    assert "./.github/actions/folded-wheel" in dists_dump
+    assert "scripts/release_wheel_smoke.sh" in _ci_runs(dists)
+    uploads = [
+        step
+        for step in dists["steps"]
+        if str(step.get("uses", "")).startswith("actions/upload-artifact@")
+    ]
+    assert len(uploads) == 1
+    assert uploads[0]["with"]["name"] == "dev-dists-${{ matrix.name }}"
+    assert uploads[0]["with"]["if-no-files-found"] == "error"
+    assert uploads[0]["with"]["retention-days"] == 14
+    # The source leg: the sdist built twice byte-identical, complete against
+    # the source inventory, uploaded beside the wheels.
+    sdist_runs = _ci_runs(sdist)
+    assert "maturin sdist" in sdist_runs
+    assert "cmp dist-sdist/*.tar.gz dist-sdist-reproduction/*.tar.gz" in sdist_runs
+    assert "sdist-completeness" in sdist_runs
+    sdist_uploads = [
+        step
+        for step in sdist["steps"]
+        if str(step.get("uses", "")).startswith("actions/upload-artifact@")
+    ]
+    assert len(sdist_uploads) == 1
+    assert sdist_uploads[0]["with"]["name"] == "dev-dists-source"
+    assert sdist_uploads[0]["with"]["retention-days"] == 14
+
+
+# spec: MEDULLA-CONTRACT-R084.2
+@pytest.mark.spec("MEDULLA-CONTRACT-R084.2")
+def test_the_prerelease_publisher_publishes_only_the_green_run_artifacts() -> None:
+    doc = yaml.safe_load(PRE_RELEASE.read_text(encoding="utf-8"))
+    triggers = doc[True] if True in doc else doc["on"]
+    assert triggers["workflow_run"]["workflows"] == ["CI"]
+    assert triggers["workflow_run"]["types"] == ["completed"]
+    job = doc["jobs"]["publish-dev"]
+    # Only a successful push to main: red, cancelled, scheduled, docs-only
+    # and tag runs never reach the publisher.
+    condition = job["if"]
+    assert "workflow_run.event == 'push'" in condition
+    assert "workflow_run.head_branch == 'main'" in condition
+    assert "workflow_run.conclusion == 'success'" in condition
+    # Trusted publishing: the job holds the OIDC token, no stored token
+    # exists anywhere in the workflow.
+    assert job["permissions"]["id-token"] == "write"
+    text = PRE_RELEASE.read_text(encoding="utf-8")
+    assert "secrets.PYPI_API_TOKEN" not in text
+    assert PUBLISHER_PIN in text
+    steps = job["steps"]
+    downloads = [
+        step
+        for step in steps
+        if str(step.get("uses", "")).startswith("actions/download-artifact@")
+    ]
+    assert len(downloads) == 1
+    assert downloads[0]["with"]["pattern"] == "dev-dists-*"
+    assert downloads[0]["with"]["merge-multiple"] is True
+    assert downloads[0]["with"]["run-id"] == "${{ github.event.workflow_run.id }}"
+    # The publisher rebuilds nothing: no build action and no build tool.
+    dump = yaml.safe_dump(steps)
+    assert "folded-wheel" not in dump
+    assert "maturin" not in dump
+    # The version gate: one PEP 440 dev version across the wheels, the sdist
+    # matching it, and the completeness check at the publish boundary.
+    runs = _runs(job)
+    assert r"[0-9]+\.[0-9]+\.[0-9]+\.dev[0-9]+" in runs
+    assert "wheel-completeness" in runs
+    # The pinned publisher, skip-existing.
+    publishers = [
+        step
+        for step in steps
+        if str(step.get("uses", "")).startswith("pypa/gh-action-pypi-publish@")
+    ]
+    assert len(publishers) == 1
+    assert publishers[0]["uses"] == f"pypa/gh-action-pypi-publish@{PUBLISHER_PIN}"
+    assert publishers[0]["with"]["skip-existing"] == "true"
+    assert publishers[0]["with"]["packages-dir"] == "dist"
+
+
+# spec: MEDULLA-CONTRACT-R084.5
+@pytest.mark.spec("MEDULLA-CONTRACT-R084.5")
+def test_the_smoke_accepts_both_spellings_of_one_version(tmp_path: Path) -> None:
+    script = SMOKE.read_text(encoding="utf-8")
+    chunks = script.split("<<'PY'\n")[1:]
+    block = next(chunk for chunk in chunks if "resolve_server_binary" in chunk)
+    block = block.split("\nPY\n")[0]
+    # The comparison accepts both spellings of the wheel's own version.
+    assert 're.sub(r"\\.dev(\\d+)$", r"-dev\\1", version)' in block
+    assert (
+        'assert out in (f"medulla-server {version}", f"medulla-server {semver}")'
+        in block
+    )
+
+    def run_step_three(metadata_version: str, server_output: str) -> int:
+        # The embedded step runs against stubs: the metadata lookup and the
+        # server binary are the only inputs the comparison has.
+        server = tmp_path / "medulla-server"
+        server.write_text(f"#!/bin/sh\necho '{server_output}'\n", encoding="utf-8")
+        server.chmod(0o755)
+        runner = tmp_path / "runner.py"
+        runner.write_text(
+            "import sys\n"
+            "import types\n"
+            "\n"
+            "medulla = types.ModuleType('medulla')\n"
+            "server_binary = types.ModuleType('medulla.server_binary')\n"
+            f"server_binary.resolve_server_binary = lambda: {str(server)!r}\n"
+            "medulla.server_binary = server_binary\n"
+            "sys.modules['medulla'] = medulla\n"
+            "sys.modules['medulla.server_binary'] = server_binary\n"
+            "import importlib\n"
+            "metadata_stub = types.ModuleType('importlib.metadata')\n"
+            f"metadata_stub.version = lambda name: {metadata_version!r}\n"
+            "sys.modules['importlib.metadata'] = metadata_stub\n"
+            "importlib.metadata = metadata_stub\n"
+            f"exec({block!r})\n",
+            encoding="utf-8",
+        )
+        return subprocess.run(
+            [sys.executable, str(runner)], capture_output=True, text=True, check=False
+        ).returncode
+
+    # A dev stamp: the metadata the PEP 440 spelling, the server the Cargo
+    # spelling — one version, two spellings, the comparison passes.
+    assert run_step_three("3.4.0.dev17", "medulla-server 3.4.0-dev17") == 0
+    # The metadata spelling itself also passes (the first tuple member).
+    assert run_step_three("3.4.0.dev17", "medulla-server 3.4.0.dev17") == 0
+    # A plain release: one spelling, the check is unchanged (R053.10).
+    assert run_step_three("3.3.5", "medulla-server 3.3.5") == 0
+    # A server reporting any other version fails.
+    assert run_step_three("3.3.5", "medulla-server 9.9.9") != 0
+    assert run_step_three("3.4.0.dev17", "medulla-server 3.4.0") != 0
