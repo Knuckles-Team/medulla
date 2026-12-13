@@ -11,8 +11,11 @@
 //! (in the file that declares the chokepoint entry), the one registry holds
 //! every plane registration and no plane is constructed anywhere else, the
 //! handler registry is constructed in the one registry only, every audited
-//! `allows_method` site exists in the named source file, and the committed
-//! Lean facts carry the same chains, entry and registrations.
+//! `allows_method` site exists in the named source file and sits inside the
+//! chokepoint (the manifest carries no allowlist), the committed Lean facts
+//! carry the same chains, entry and registrations, and the typed gate
+//! refuses each former parallel surface's decision with the model's typed
+//! deny reason.
 //!
 //! The call-graph shape itself (which function encloses which call site) is
 //! the generator's tree-sitter extraction, bound by the Python tests
@@ -23,6 +26,10 @@
 //! written here and run wherever cargo is available; they are NOT a silent
 //! skip.
 
+use medulla_identity_core_types::acl::RequestContextClaims;
+use medulla_server_api_knob_config::authority_context::{
+    MethodGateRefusal, VerifiedRequestContext,
+};
 use std::path::{Path, PathBuf};
 
 /// The committed generator manifest — the same bytes the drift gate checks.
@@ -339,25 +346,31 @@ fn the_handler_registry_is_constructed_in_the_registry_only() {
     );
 }
 
-/// Every audited `allows_method` site exists in the named source file, and
-/// every site outside the chokepoint is a disclosed parallel surface.
+/// Every audited `allows_method` site exists in the named source file and
+/// sits inside the chokepoint: the manifest carries no allowlist — the
+/// generator refuses any site outside the chokepoint instead.
 #[test]
 fn audited_method_gate_sites_exist_in_the_real_sources() {
     let manifest = manifest();
+    assert!(
+        manifest.get("parallel_surfaces").is_none(),
+        "the manifest carries an allowlist; the generator refuses any \
+         method-gate call site outside the chokepoint instead"
+    );
     let root = workspace_root();
-    let disclosed: Vec<String> = manifest["parallel_surfaces"]
-        .as_array()
-        .expect("parallel surfaces")
-        .iter()
-        .map(|surface| surface["path"].as_str().expect("surface path").to_owned())
-        .collect();
     let audit = manifest["method_gate_audit"]
         .as_array()
         .expect("method gate audit");
-    assert!(!audit.is_empty());
+    assert!(!audit.is_empty(), "the audit must not be empty");
+    let mut decision_sites = 0;
     for site in audit {
         let path = site["path"].as_str().expect("site path");
         let caller = site["caller"].as_str().expect("site caller");
+        assert!(
+            site["inside_chokepoint"].as_bool().expect("inside flag"),
+            "a site outside the chokepoint is refused by the generator, \
+             not disclosed: {path}::{caller}"
+        );
         let text = std::fs::read_to_string(root.join(path))
             .unwrap_or_else(|err| panic!("read {path}: {err}"));
         assert!(
@@ -368,12 +381,116 @@ fn audited_method_gate_sites_exist_in_the_real_sources() {
             text.contains(caller),
             "audited caller {caller} is not named in {path}"
         );
-        if !site["inside_chokepoint"].as_bool().expect("inside flag") {
-            assert!(
-                disclosed.contains(&path.to_owned()),
-                "a site outside the chokepoint is not a disclosed parallel surface: {path}::{caller}"
-            );
+        if caller == "gate_served_method" {
+            decision_sites += 1;
         }
+    }
+    assert_eq!(
+        decision_sites, 1,
+        "the factored typed gate must be the one audited decision site"
+    );
+}
+
+/// The ledger's canonical action of a declared method — the action the
+/// served surfaces decide with, read from the ledger rather than copied.
+fn ledger_action(method_name: &str) -> &'static str {
+    medulla_capabilities::method_policy_entries()
+        .find(|(name, _, _)| *name == method_name)
+        .map(|(_, policy, _)| policy.authz_action)
+        .unwrap_or_else(|| panic!("the ledger does not declare {method_name}"))
+}
+
+/// A verified context holding `scopes`, the shape the bound surfaces carry.
+fn context_with(scopes: &[&str]) -> VerifiedRequestContext {
+    VerifiedRequestContext::from_verified_claims(
+        RequestContextClaims {
+            principal: "agent:binding".to_string(),
+            tenant: "tenant-shared".to_string(),
+            agent_id: "agent:binding".to_string(),
+            scopes: scopes.iter().map(|scope| (*scope).to_string()).collect(),
+            ..Default::default()
+        },
+        "formal-dispatch-binding".to_string(),
+    )
+}
+
+/// The typed gate refuses each former parallel surface's decision with the
+/// model's typed deny reason (MEDULLA-IDENTITY-R764.3): every surface whose
+/// serving path does not reach `dispatch_inner` — the GraphQL subscription
+/// surface, the HTTP ingest read and write, the jobs delegation admission,
+/// the pending-call work-item authority and the two wire surfaces — decides
+/// through the chokepoint's gate, and a caller holding none of the
+/// surface's scope is refused there with the reason the policy model names.
+/// A caller holding the needed aggregate is admitted, and the gate's
+/// verdict is exactly `allows_method`'s.
+#[test]
+fn the_gate_refuses_each_former_surface_with_a_typed_reason() {
+    let bare = context_with(&[]);
+    let reader = context_with(&["kg:read"]);
+    let writer = context_with(&["kg:write"]);
+
+    // The GraphQL subscription surface: the ledger's canonical action with
+    // read semantics.
+    let graphql = ledger_action("GraphQl");
+    assert_eq!(
+        bare.gate_served_method(graphql, false),
+        Err(MethodGateRefusal::ReadNotHeld)
+    );
+    assert!(reader.gate_served_method(graphql, false).is_ok());
+
+    // The HTTP ingest seam: the status read and the prepare write.
+    assert_eq!(
+        bare.gate_served_method("source:ingest", false),
+        Err(MethodGateRefusal::ReadNotHeld)
+    );
+    assert!(reader.gate_served_method("source:ingest", false).is_ok());
+    assert_eq!(
+        bare.gate_served_method("source:ingest", true),
+        Err(MethodGateRefusal::WriteNotHeld)
+    );
+    assert!(writer.gate_served_method("source:ingest", true).is_ok());
+
+    // The jobs delegation admission.
+    assert_eq!(
+        bare.gate_served_method("work:delegate", true),
+        Err(MethodGateRefusal::WriteNotHeld)
+    );
+    assert!(writer.gate_served_method("work:delegate", true).is_ok());
+
+    // The pending-call work-item authority.
+    assert_eq!(
+        bare.gate_served_method("work:write", true),
+        Err(MethodGateRefusal::WriteNotHeld)
+    );
+    assert!(writer.gate_served_method("work:write", true).is_ok());
+
+    // The Bolt session probe and statement gate, and the SQL carrier's
+    // signed-request gate: the ledger's Cypher action, read and write.
+    let cypher = ledger_action("CypherQuery");
+    assert_eq!(
+        bare.gate_served_method(cypher, false),
+        Err(MethodGateRefusal::ReadNotHeld)
+    );
+    assert!(reader.gate_served_method(cypher, false).is_ok());
+    assert_eq!(
+        bare.gate_served_method(cypher, true),
+        Err(MethodGateRefusal::WriteNotHeld)
+    );
+    assert!(writer.gate_served_method(cypher, true).is_ok());
+
+    // The gate's verdict is exactly the method gate's verdict.
+    for (context, action, mutates) in [
+        (&bare, graphql, false),
+        (&bare, "source:ingest", true),
+        (&reader, graphql, false),
+        (&writer, "work:delegate", true),
+        (&writer, cypher, true),
+    ] {
+        assert_eq!(
+            context.gate_served_method(action, mutates).is_ok(),
+            context.allows_method(action, mutates),
+            "the gate and the method gate disagree on {action} (mutates={mutates})"
+        );
     }
 }
 
