@@ -938,7 +938,11 @@ jobs:
       # Also cache individual compiler outputs without bypassing Cargo. Install
       # before setting the wrapper: a missing global wrapper broke CI previously.
       - name: Build the full-featured engine binary once
-        run: cargo build --locked --features full --bin medulla-server
+        # `object-store` rides on top of `full` for the suite binary: the
+        # object-storage and PITR served tests open an engine whose
+        # MEDULLA_STORAGE_BACKEND spec names the object-store backend, and an
+        # engine without the feature refuses that setting at startup.
+        run: cargo build --locked --features full,object-store --bin medulla-server
       - name: Package exact-revision server binary
         run: bash scripts/python_suite_artifact.sh pack server
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
