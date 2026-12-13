@@ -554,7 +554,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-PLACEMENT-R004.4: a submit whose required capability no host
     // declares refuses by name, and placement facts that do not compose
     // refuse with their own code.
-    ("AnalyticsJob", &["NO_CAPABLE_HOST", "PLACEMENT_FACTS_INVALID"]),
+    (
+        "AnalyticsJob",
+        &["NO_CAPABLE_HOST", "PLACEMENT_FACTS_INVALID"],
+    ),
     // MEDULLA-DECISION-ENGINE-R652.3: a stale write and a malformed op.
     ("Claims", &["PARAMETER_INVALID", "REVISION_CONFLICT"]),
     ("BeliefRevise", &["PARAMETER_INVALID", "REVISION_CONFLICT"]),
@@ -3085,7 +3088,9 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
                 .iter()
                 .map(|code| code.as_str()),
         );
-        codes.insert(medulla_decision_types::decision::program::EVAL_SET_NOT_INDEPENDENT.as_str());
+        codes.insert(
+            medulla_decision_statistical_types::decision::codes::EVAL_SET_NOT_INDEPENDENT.as_str(),
+        );
     }
     if matches!(
         id,
