@@ -13,7 +13,7 @@ import pytest
 from conftest import TEST_TENANT, request_context
 from pydantic import ValidationError
 from test_connector_pack_client import _catalog
-from test_connector_pack_planted import IMPORTER, _bind, _context
+from test_connector_pack_planted import IMPORTER, _bind, _context, pack_admin_client
 
 from medulla import (
     ConnectorPackArchiveBuilder,
@@ -73,10 +73,9 @@ def test_model_profile_round_trip() -> None:
 
     async def exercise() -> None:
         connector = "model-harness-facts"
-        client = await MedullaClient.connect(
-            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-            verified_context=request_context(),
-        )
+        # MEDULLA-TYPED-PACKS-R074.1/R074.2: bind and import run as the
+        # provisioned pack-admin importer the binding names.
+        client = await pack_admin_client()
         try:
             await _bind(client, connector, IMPORTER)
             server = ConnectorPackEntryContent(

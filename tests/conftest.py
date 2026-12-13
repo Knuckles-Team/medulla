@@ -55,6 +55,10 @@ TEST_SIGNER_ALLOWED_ROLES = [
     # here explicitly: NE-065 scoping working as designed, not a wildcard
     # over every role.
     "graph-access:*",
+    # MEDULLA-TYPED-PACKS-R074.1: the pack import caller and its projection
+    # commit as a registered identity holding `pack-admin`; the served tests
+    # register that importer through this signer, so the signer may grant it.
+    "pack-admin",
     # Row authority of the restricted source reads (R003.17.1): the action name.
     "source:quarantine:read",
     "source:transcript:read",
@@ -143,6 +147,56 @@ def register_commons_agents(
             )
     finally:
         system.close()
+
+
+#: The connector-pack importer identity the served tests import as
+#: (MEDULLA-TYPED-PACKS-R074.1/R074.2).
+PACK_ADMIN_AGENT = "service:pack-admin"
+#: The ``suite:``-namespaced role carrying the RBAC Admin grant the bind op's
+#: ``admin:connector-pack`` capability needs. The namespace is already an
+#: allowed signer allowance, so no new signer entry is required.
+PACK_ADMIN_CAP_ROLE = "suite:pack-admin-cap"
+_provisioned_pack_admins: set[str] = set()
+
+
+def provision_pack_admin_agent(
+    socket_path: str | None = None, auth_secret: str | None = None
+) -> str:
+    """Provision the connector-pack importer identity the served tests speak as.
+
+    ``ConnectorPack.Import`` refuses a caller that is not a registered identity
+    holding ``pack-admin`` (MEDULLA-TYPED-PACKS-R074.1), and the binding and
+    the import record name that verified agent id (MEDULLA-TYPED-PACKS-R074.2).
+    The bind op additionally needs the ``admin:connector-pack`` admin
+    capability, which a non-System identity holds through an RBAC Admin grant.
+    This helper registers ``PACK_ADMIN_AGENT`` with the ``pack-admin`` role and
+    a role carrying that Admin grant, so served connector-pack tests bind and
+    import as a provisioned pack administrator. Idempotent per engine: the
+    session engine lives for one pytest worker, and the set is per process.
+    """
+    socket_path = socket_path or os.environ["GRAPH_SERVICE_SOCKET"]
+    if socket_path in _provisioned_pack_admins:
+        return PACK_ADMIN_AGENT
+    system = SyncMedullaClient.connect(
+        socket_path=socket_path,
+        auth_secret=auth_secret,
+        verified_context=request_context(),
+    )
+    try:
+        system.rbac.add_role(PACK_ADMIN_CAP_ROLE)
+        system.rbac.add_grant(PACK_ADMIN_CAP_ROLE, "All", "Admin", "Allow")
+        system.consensus.register_identity(
+            PACK_ADMIN_AGENT,
+            "Agent",
+            [],
+            ["pack-admin", PACK_ADMIN_CAP_ROLE],
+            signer_id=TEST_AGENT_ID,
+            signer_key=TEST_SIGNER_KEY,
+        )
+    finally:
+        system.close()
+    _provisioned_pack_admins.add(socket_path)
+    return PACK_ADMIN_AGENT
 
 
 def strict_server_env(
