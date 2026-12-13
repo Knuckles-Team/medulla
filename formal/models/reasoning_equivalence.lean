@@ -1133,4 +1133,628 @@ theorem bindTuple_witness (atom : Atom) (f : GFact) (bs σ : Binding)
     · intro v hv
       exact bindArgs_outside atom.args f.args bs bs' hbs v hv
 
+/-! ## Chunk 3: instantiation transfer restricted to the terms' variables -/
+
+/-- **Variable-restricted instantiation transfer.** If `bs` and `σ` agree
+on every value `σ` assigns to the variables OCCURRING IN THE TERMS, then
+instantiation transfers. (The unrestricted `instantiateArgs_agree` only
+needs agreement at the positions the induction actually reads.) -/
+theorem instantiateArgs_agree_vars (ts : List Term) (bs σ : Binding)
+    (hagree : ∀ v w, (∃ t ∈ ts, t = Term.var v) →
+      lookupB bs v = some w → lookupB σ v = some w) :
+    ∀ xs, instantiateArgs ts bs = some xs → instantiateArgs ts σ = some xs := by
+  induction ts with
+  | nil =>
+    intro xs h
+    have h0 : instantiateArgs ([] : List Term) bs = some ([] : List String) := rfl
+    have hsome : some ([] : List String) = some xs := by rw [← h0]; exact h
+    have hnil : xs = [] := by simpa using hsome
+    subst hnil
+    rfl
+  | cons t rest ih =>
+    intro xs h
+    cases t with
+    | konst c =>
+      simp only [instantiateArgs] at h
+      cases hrs : instantiateArgs rest bs with
+      | none =>
+        simp only [hrs] at h
+        cases h
+      | some rs =>
+        have hrsσ : instantiateArgs rest σ = some rs :=
+          ih (fun v w hv hw =>
+            match hv with
+            | ⟨t', hpos, htv⟩ =>
+              hagree v w ⟨t', List.mem_cons.mpr (Or.inr hpos), htv⟩ hw)
+          rs hrs
+        have hxs : xs = c :: rs := by simpa [hrs] using h.symm
+        simp only [instantiateArgs, hrsσ, hxs]
+        rfl
+    | var v =>
+      cases hlv : lookupB bs v with
+      | none =>
+        have hnone : instantiateArgs (Term.var v :: rest) bs = none := by
+          simp only [instantiateArgs, hlv]
+        rw [hnone] at h
+        cases h
+      | some val =>
+        have hbsv : instantiateArgs (Term.var v :: rest) bs =
+            Option.map (fun x => val :: x) (instantiateArgs rest bs) := by
+          simp only [instantiateArgs, hlv]
+        rw [hbsv] at h
+        have hlvσ : lookupB σ v = some val :=
+          hagree v val ⟨Term.var v, List.mem_cons.mpr (Or.inl rfl), rfl⟩ hlv
+        cases hrs : instantiateArgs rest bs with
+        | none =>
+          simp only [hrs] at h
+          cases h
+        | some rs =>
+          simp only [hrs] at h
+          have hxs : xs = val :: rs := by
+            have hred : Option.map (fun x => val :: x) (some rs) = some (val :: rs) := rfl
+            rw [hred] at h
+            have hxy : val :: rs = xs := by simpa using h
+            exact hxy.symm
+          have hrsσ : instantiateArgs rest σ = some rs :=
+            ih (fun v' w' hv' hw' =>
+              match hv' with
+              | ⟨t', hpos, htv⟩ =>
+                hagree v' w' ⟨t', List.mem_cons.mpr (Or.inr hpos), htv⟩ hw')
+            rs hrs
+          have hstep1 : instantiateArgs (Term.var v :: rest) σ =
+              Option.map (fun x => val :: x) (instantiateArgs rest σ) := by
+            simp only [instantiateArgs, hlvσ]
+          rw [hstep1, hrsσ]
+          rw [hxs]
+          rfl
+
+/-! ## Chunk 4: the body join enumerates every stored consequence -/
+
+/-- **The body join finds every stored consequence (the witness
+combination).** Under pure-Horn scoping, if every body atom is witnessed
+by a stored fact whose arguments are exactly the atom's instance under
+`σ`, and the incoming binding is σ-consistent on the body variables,
+then `solveBody` enumerates a solution whose binding agrees with `σ` on
+the body variables and preserves the incoming binding outside them.
+Induction on the body: each step picks the witnessed fact, `bindTuple`
+binds it (`bindTuple_witness`), and the induction hypothesis continues
+the walk — the composed binding agrees with `σ` on every body variable
+(first-binding agreement, later-binding preservation). -/
+theorem solveBody_witness :
+    ∀ (body : List Atom) (base : List GFact) (σ : Binding),
+      (∀ b ∈ body, swrlBuiltinName b.pred = none) →
+      (∀ b ∈ body, ∃ f ∈ base, predMatches b.pred f.pred = true ∧
+        ∃ args, instantiateHead b σ = some args ∧ f.args = args) →
+      ∀ (bs : Binding) (conf : Rat),
+        (∀ v, (∃ b ∈ body, ∃ t ∈ b.args, t = Term.var v) →
+          lookupB bs v = none ∨ lookupB bs v = lookupB σ v) →
+        ∃ sol ∈ solveBody body base bs conf,
+          (∀ v, (∃ b ∈ body, ∃ t ∈ b.args, t = Term.var v) →
+            lookupB sol.binding v = lookupB σ v) ∧
+          (∀ v, (∀ b ∈ body, ∀ t ∈ b.args, t ≠ Term.var v) →
+            lookupB sol.binding v = lookupB bs v) := by
+  intro body
+  induction body with
+  | nil =>
+    intro base σ _hpure _hwit bs conf _hcons
+    refine ⟨⟨bs, conf⟩, ?_, ?_, ?_⟩
+    · simp only [solveBody]
+      exact List.mem_singleton.mpr rfl
+    · intro v hv
+      cases hv with
+      | intro b hb =>
+        cases hb with
+        | intro hpos _ =>
+          cases hpos
+    · intro v _hv
+      rfl
+  | cons a rest ih =>
+    intro base σ hpure hwit bs conf hcons
+    have hpureRest : ∀ b ∈ rest, swrlBuiltinName b.pred = none :=
+      fun b hb => hpure b (List.mem_cons.mpr (Or.inr hb))
+    have hwitRest : ∀ b ∈ rest, ∃ f ∈ base,
+        predMatches b.pred f.pred = true ∧
+          ∃ args, instantiateHead b σ = some args ∧ f.args = args :=
+      fun b hb => hwit b (List.mem_cons.mpr (Or.inr hb))
+    cases hwit a (List.mem_cons.mpr (Or.inl rfl)) with
+    | intro f hf =>
+      cases hf with
+      | intro hfm hpmw =>
+        cases hpmw with
+        | intro hpm hex =>
+          cases hex with
+          | intro args hinstw =>
+            cases hinstw with
+              | intro hia hfargs =>
+                have hconsA : ∀ v, (∃ t ∈ a.args, t = Term.var v) →
+                    lookupB bs v = none ∨ lookupB bs v = lookupB σ v := by
+                  intro v hv
+                  cases hv with
+                  | intro t ht =>
+                    cases ht with
+                    | intro hpt htv =>
+                      exact hcons v ⟨a, List.mem_cons.mpr (Or.inl rfl), t, hpt, htv⟩
+                cases bindTuple_witness a f bs σ (by rw [hfargs]; exact hia) hconsA with
+                | intro bs₁ hbt =>
+                  have hconsRest₁ : ∀ v, (∃ b ∈ rest, ∃ t ∈ b.args, t = Term.var v) →
+                      lookupB bs₁ v = none ∨ lookupB bs₁ v = lookupB σ v := by
+                    intro v hv
+                    by_cases hva : ∃ t ∈ a.args, t = Term.var v
+                    · right
+                      exact hbt.2.1 v hva
+                    · have hpres : lookupB bs₁ v = lookupB bs v :=
+                        hbt.2.2 v (fun t ht htv => hva ⟨t, ht, htv⟩)
+                      have hbsc : lookupB bs v = none ∨ lookupB bs v = lookupB σ v := by
+                        cases hv with
+                        | intro b hb =>
+                          cases hb with
+                          | intro hbin hext =>
+                            cases hext with
+                            | intro t ht =>
+                              cases ht with
+                              | intro hpt htv =>
+                                exact hcons v
+                                  ⟨b, List.mem_cons.mpr (Or.inr hbin), t, hpt, htv⟩
+                      cases hbsc with
+                      | inl hnone =>
+                        left
+                        rw [hpres]
+                        exact hnone
+                      | inr heq =>
+                        right
+                        rw [hpres]
+                        exact heq
+                  cases ih base σ hpureRest hwitRest bs₁ (conf * f.conf) hconsRest₁ with
+                  | intro sol hsol =>
+                    cases hsol with
+                    | intro hmem1 hcl =>
+                      refine ⟨sol, ?_, ?_, ?_⟩
+                      · simp only [solveBody, solveBodyFacts,
+                          hpure a (List.mem_cons.mpr (Or.inl rfl))]
+                        apply List.mem_flatMap.mpr
+                        refine ⟨f, List.mem_filter.mpr ⟨hfm, hpm⟩, ?_⟩
+                        rw [hbt.1]
+                        exact hmem1
+                      · intro v hv
+                        by_cases hvr : v ∈ bodyVars rest
+                        · have hvrest : ∃ b ∈ rest, ∃ t ∈ b.args, t = Term.var v :=
+                            bodyVars_mem.mp hvr
+                          exact hcl.1 v hvrest
+                        · have hva : ∃ t ∈ a.args, t = Term.var v := by
+                            cases hv with
+                            | intro b hb =>
+                              cases hb with
+                              | intro hbin hext =>
+                                cases hext with
+                                | intro t ht =>
+                                  cases ht with
+                                  | intro hpt htv =>
+                                    cases List.mem_cons.mp hbin with
+                                    | inl hbeq =>
+                                      subst hbeq
+                                      exact ⟨t, hpt, htv⟩
+                                    | inr hmem =>
+                                      exfalso
+                                      exact hvr (bodyVars_mem.mpr ⟨b, hmem, t, hpt, htv⟩)
+                          have hnotrest : ∀ b ∈ rest, ∀ t ∈ b.args, t ≠ Term.var v :=
+                            fun b hb t ht htv => hvr (bodyVars_mem.mpr ⟨b, hb, t, ht, htv⟩)
+                          have h1 : lookupB sol.binding v = lookupB bs₁ v :=
+                            hcl.2 v hnotrest
+                          have h2 : lookupB bs₁ v = lookupB σ v := hbt.2.1 v hva
+                          exact h1.trans h2
+                      · intro v hv
+                        have hrest : ∀ b ∈ rest, ∀ t ∈ b.args, t ≠ Term.var v :=
+                          fun b hb t ht htv => hv b (List.mem_cons.mpr (Or.inr hb)) t ht htv
+                        have h1 : lookupB sol.binding v = lookupB bs₁ v :=
+                          hcl.2 v hrest
+                        have ha : ∀ t ∈ a.args, t ≠ Term.var v :=
+                          fun t ht htv =>
+                            hv a (List.mem_cons.mpr (Or.inl rfl)) t ht htv
+                        have h2 : lookupB bs₁ v = lookupB bs v := hbt.2.2 v ha
+                        exact h1.trans h2
+
+/-! ## Chunk 5: under the IRI scoping, predicate identification is the identity -/
+
+/-- **IRI scoping collapses `predMatches`.** An IRI rule predicate
+(`p.startsWith "<"`) never matches through the local-name branch (that
+branch is guarded by `!p.startsWith "<"`), so `predMatches p q` with `p`
+an IRI forces `p == q`. -/
+theorem predMatches_iri {p q : String} (hir : p.startsWith "<" = true)
+    (h : predMatches p q = true) : p = q := by
+  have hz : predMatches p q = (p == q) := by
+    dsimp only [predMatches]
+    have hneg : (!p.startsWith "<" && localName q == p) = false := by
+      rw [hir]
+      cases (localName q == p) <;> rfl
+    rw [hneg]
+    cases (p == q) <;> rfl
+  rw [hz] at h
+  exact string_eq_of_beq h
+
+/-! ## Chunk 6: the no-change contract reads as stored-ness -/
+
+/-- **The `addFact` no-change contract, stored-ness reading.** When
+`add_fact` reports no change, the fact's key is already in the state: a
+new membership always reports `true`, and an existing membership that
+stays under the raise gate returns the state verbatim. -/
+theorem addFact_false_stored {st : FactState} {pred : String}
+    {args : List String} {conf : Rat} {origin : Bool}
+    (h : addFact st pred args conf origin = (st, false)) :
+    stateHolds st ⟨pred, args⟩ := by
+  cases hf : findFact st pred args with
+  | none =>
+    have hz : addFact st pred args conf origin =
+        (addFactNew st pred args conf origin, true) := by
+      simp [addFact, hf]
+    rw [hz] at h
+    have := congrArg Prod.snd h
+    cases this
+  | some old =>
+    simp only [addFact, hf, addFactRaised] at h
+    split at h
+    · -- a raised confidence reports `true`
+      have := congrArg Prod.snd h
+      cases this
+    · -- the merge stayed under the gate: the found fact IS the key
+      have hspec := findFact_spec hf
+      refine ⟨old, hspec.1, ?_⟩
+      have h1 : factKey old = (⟨old.pred, old.args⟩ : GAtom) := rfl
+      rw [h1, hspec.2.1, hspec.2.2]
+
+/-- The solution fold reports no change ⇒ every solution's step reports
+no change and the state is returned verbatim (induction on the solution
+list; the changed flag never resets). -/
+theorem applySolutions_foldl_false :
+    ∀ (sols : List Solution) (st : FactState) (rule : Rule) (ch0 : Bool)
+      (st2 : FactState),
+      sols.foldl
+          (fun (acc : FactState × Bool) sol =>
+            let (stAcc, chAcc) := acc
+            let (s2, c2) := applySolutionStep stAcc sol rule
+            (s2, chAcc ∨ c2))
+          (st, ch0) = (st2, false) →
+      st2 = st ∧ ch0 = false ∧
+        ∀ sol ∈ sols, applySolutionStep st sol rule = (st, false) := by
+  intro sols
+  induction sols with
+  | nil =>
+    intro st rule ch0 st2 h
+    have hz : ([] : List Solution).foldl
+        (fun (acc : FactState × Bool) sol =>
+          let (stAcc, chAcc) := acc
+          let (s2, c2) := applySolutionStep stAcc sol rule
+          (s2, chAcc ∨ c2))
+        (st, ch0) = (st, ch0) := by rfl
+    rw [hz] at h
+    refine ⟨(congrArg Prod.fst h).symm, congrArg Prod.snd h, ?_⟩
+    intro sol hsol
+    cases hsol
+  | cons sol rest ih =>
+    intro st rule ch0 st2 h
+    have hcons : (sol :: rest).foldl
+        (fun (acc : FactState × Bool) s =>
+          let (stAcc, chAcc) := acc
+          let (s2, c2) := applySolutionStep stAcc s rule
+          (s2, chAcc ∨ c2))
+        (st, ch0) =
+        rest.foldl
+          (fun (acc : FactState × Bool) s =>
+            let (stAcc, chAcc) := acc
+            let (s2, c2) := applySolutionStep stAcc s rule
+            (s2, chAcc ∨ c2))
+          ((applySolutionStep st sol rule).1,
+           (ch0 ∨ (applySolutionStep st sol rule).2 : Bool)) := by rfl
+    rw [hcons] at h
+    have href := ih (applySolutionStep st sol rule).1 rule
+      (ch0 ∨ (applySolutionStep st sol rule).2) st2 h
+    have hor := bool_or_false_right href.2.1
+    have hst : (applySolutionStep st sol rule).1 = st :=
+      applySolutionStep_false_state hor.2
+    have hstepfull : applySolutionStep st sol rule = (st, false) := by
+      have heta : applySolutionStep st sol rule =
+          ((applySolutionStep st sol rule).1,
+           (applySolutionStep st sol rule).2) := rfl
+      rw [heta, hst, hor.2]
+    refine ⟨href.1.trans hst, hor.1, ?_⟩
+    intro s hs
+    cases List.mem_cons.mp hs with
+    | inl hseq =>
+      rw [hseq]
+      exact hstepfull
+    | inr hmem =>
+      have hrest := href.2.2 s hmem
+      rw [hst] at hrest
+      exact hrest
+
+/-- One rule application reports no change ⇒ every body solution's step
+reports no change on the unchanged state. -/
+theorem applyRule_false_perSolution (st : FactState) (rule : Rule)
+    (h : applyRule st rule = (st, false)) :
+    ∀ sol ∈ solveBody rule.body st.facts [] 1,
+      applySolutionStep st sol rule = (st, false) := by
+  have hrule : applyRule st rule =
+      (solveBody rule.body st.facts [] 1).foldl
+        (fun (acc : FactState × Bool) sol =>
+          let (stAcc, chAcc) := acc
+          let (s2, c2) := applySolutionStep stAcc sol rule
+          (s2, chAcc ∨ c2))
+        (st, false) := rfl
+  rw [hrule] at h
+  exact (applySolutions_foldl_false (solveBody rule.body st.facts [] 1) st rule
+    false st h).2.2
+
+/-- The head fold reports no change ⇒ every head atom's application
+reports no change (induction on the head list). -/
+theorem applyHeads_foldl_false :
+    ∀ (heads : List Atom) (st : FactState) (σ : Binding) (conf : Rat)
+      (ch0 : Bool) (st2 : FactState),
+      heads.foldl
+          (fun (acc : FactState × Bool) h =>
+            let (stAcc, chAcc) := acc
+            let (s2, c2) := applyHead stAcc h σ conf
+            (s2, chAcc ∨ c2))
+          (st, ch0) = (st2, false) →
+      st2 = st ∧ ch0 = false ∧
+        ∀ h ∈ heads, applyHead st h σ conf = (st, false) := by
+  intro heads
+  induction heads with
+  | nil =>
+    intro st σ conf ch0 st2 h
+    have hz : ([] : List Atom).foldl
+        (fun (acc : FactState × Bool) h =>
+          let (stAcc, chAcc) := acc
+          let (s2, c2) := applyHead stAcc h σ conf
+          (s2, chAcc ∨ c2))
+        (st, ch0) = (st, ch0) := by rfl
+    rw [hz] at h
+    refine ⟨(congrArg Prod.fst h).symm, congrArg Prod.snd h, ?_⟩
+    intro h' hh
+    cases hh
+  | cons h rest ih =>
+    intro st σ conf ch0 st2 hf
+    have hcons : (h :: rest).foldl
+        (fun (acc : FactState × Bool) hh =>
+          let (stAcc, chAcc) := acc
+          let (s2, c2) := applyHead stAcc hh σ conf
+          (s2, chAcc ∨ c2))
+        (st, ch0) =
+        rest.foldl
+          (fun (acc : FactState × Bool) hh =>
+            let (stAcc, chAcc) := acc
+            let (s2, c2) := applyHead stAcc hh σ conf
+            (s2, chAcc ∨ c2))
+          ((applyHead st h σ conf).1,
+           (ch0 ∨ (applyHead st h σ conf).2 : Bool)) := by rfl
+    rw [hcons] at hf
+    have href := ih (applyHead st h σ conf).1 σ conf
+      (ch0 ∨ (applyHead st h σ conf).2) st2 hf
+    have hor := bool_or_false_right href.2.1
+    have hst : (applyHead st h σ conf).1 = st :=
+      applyHead_false_state hor.2
+    have hheadfull : applyHead st h σ conf = (st, false) := by
+      have heta : applyHead st h σ conf =
+          ((applyHead st h σ conf).1, (applyHead st h σ conf).2) := rfl
+      rw [heta, hst, hor.2]
+    refine ⟨href.1.trans hst, hor.1, ?_⟩
+    intro h' hh
+    cases List.mem_cons.mp hh with
+    | inl hseq =>
+      rw [hseq]
+      exact hheadfull
+    | inr hmem =>
+      have hrest := href.2.2 h' hmem
+      rw [hst] at hrest
+      exact hrest
+
+/-- **An instantiable head that reports no change was ALREADY stored.** -/
+theorem applyHead_false_stored {st : FactState} {h : Atom} {σ : Binding}
+    {conf : Rat} {args : List String}
+    (hinst : instantiateHead h σ = some args)
+    (hch : applyHead st h σ conf = (st, false)) :
+    stateHolds st ⟨h.pred, args⟩ := by
+  have hz : applyHead st h σ conf = addFact st h.pred args conf true := by
+    simp [applyHead, hinst]
+  rw [hz] at hch
+  exact addFact_false_stored hch
+
+/-! ## Chunk 7: the completed run's final state is closed -/
+
+/-- **The fixpoint state is semantically closed.** If every rule applied
+to the state reports no change (the fixpoint contract, R757.5), then
+every rule instance whose body atoms' `σ`-instances are STORED has its
+head `σ`-instance stored: the body join enumerates the witness
+combination of the stored instances (`solveBody_witness`), the solution's
+step would store the head instance, and the no-change contract says the
+state did not move — so the instance was already there. Range
+restriction carries the head variables through the body agreement. -/
+theorem fixpointState_closed (S : FactState) (rules : Program)
+    (hwf : ∀ r ∈ rules, rangeRestricted r)
+    (hfix : ∀ r ∈ rules, applyRule S r = (S, false))
+    (hpure : pureHorn rules) :
+    ∀ r ∈ rules, ∀ σ : Binding,
+      (∀ b ∈ r.body, ∃ args, instantiateHead b σ = some args ∧
+        stateHolds S ⟨b.pred, args⟩) →
+      ∀ h ∈ r.head, ∀ args, instantiateHead h σ = some args →
+        stateHolds S ⟨h.pred, args⟩ := by
+  intro r hr σ hbody h hmem args hinst
+  have hpureBody : ∀ b ∈ r.body, swrlBuiltinName b.pred = none :=
+    fun b hb => hpure r hr b hb
+  have hwit : ∀ b ∈ r.body, ∃ f ∈ S.facts,
+      predMatches b.pred f.pred = true ∧
+        ∃ args', instantiateHead b σ = some args' ∧ f.args = args' := by
+    intro b hb
+    cases hbody b hb with
+    | intro args hrest =>
+      cases hrest with
+      | intro hia hsh =>
+        dsimp only [stateHolds] at hsh
+        cases hsh with
+        | intro f hf =>
+          cases hf with
+          | intro hfm hkey =>
+            refine ⟨f, hfm, ?_, args, hia, ?_⟩
+            · have hp : f.pred = b.pred :=
+                congrArg (fun g => g.pred) hkey
+              rw [hp]
+              exact predMatches_self b.pred
+            · exact congrArg (fun g => g.args) hkey
+  cases solveBody_witness r.body S.facts σ hpureBody hwit [] 1
+      (fun v _ => Or.inl rfl) with
+  | intro sol hsol =>
+    cases hsol with
+    | intro hmemsol hcl =>
+      have hstep : applySolutionStep S sol r = (S, false) :=
+        applyRule_false_perSolution S r (hfix r hr) sol hmemsol
+      have hinstSol : instantiateHead h sol.binding = some args := by
+        have hrest : ∀ v w, (∃ t ∈ h.args, t = Term.var v) →
+            lookupB σ v = some w → lookupB sol.binding v = some w := by
+          intro v w hv hw
+          have hvb : ∃ b ∈ r.body, ∃ t ∈ b.args, t = Term.var v := by
+            cases hv with
+            | intro t ht =>
+              cases ht with
+              | intro hpt htv =>
+                exact bodyVars_mem.mp (hwf r hr h hmem t hpt v htv)
+          have heq : lookupB sol.binding v = lookupB σ v := hcl.1 v hvb
+          rw [heq]
+          exact hw
+        exact instantiateArgs_agree_vars h.args σ sol.binding hrest args hinst
+      have hheads : r.head.foldl
+          (fun (acc : FactState × Bool) hh =>
+            let (stAcc, chAcc) := acc
+            let (s2, c2) := applyHead stAcc hh sol.binding
+              (clampConf (r.conf * sol.conf))
+            (s2, chAcc ∨ c2))
+          (S, false) = (S, false) := by
+        have h1 : applySolutionStep S sol r =
+            r.head.foldl
+              (fun (acc : FactState × Bool) hh =>
+                let (stAcc, chAcc) := acc
+                let (s2, c2) := applyHead stAcc hh sol.binding
+                  (clampConf (r.conf * sol.conf))
+                (s2, chAcc ∨ c2))
+              (S, false) := rfl
+        rw [← h1]
+        exact hstep
+      have hperHead := applyHeads_foldl_false r.head S sol.binding
+        (clampConf (r.conf * sol.conf)) false S hheads
+      exact applyHead_false_stored hinstSol (hperHead.2.2 h hmem)
+
+/-! ## Chunk 8: the equivalence theorem -/
+
+/-- **R757.7 — the interactive reasoning path matches the reference
+semantics.** For a range-restricted, pure-Horn program whose rule
+predicates are IRIs, over the asserted premises: when the bounded run
+COMPLETES, an atom with an IRI predicate is a logical consequence of
+the premises and the program (the reference semantics) IF AND ONLY IF
+the run's final state stores it (the engine's answer).
+
+Direction 2 (semantics ⊆ engine) is the content of this file: every
+consequence with an IRI predicate is stored, proved by induction on the
+consequence relation through the evaluator's own enumeration
+(`solveBody_witness`) and the fixpoint contract (R757.5). Direction 1
+(engine ⊆ semantics) is `rules_are_sound` (R757.3): every stored fact is
+a consequence. The IRI scoping is mathematically necessary (module
+docs): the consequence relation's `rename` constructor derives
+BARE-predicate atoms the engine's fact list never states. -/
+theorem reasoning_matches_reference_semantics (base : List GFact)
+    (rules : Program) (maxSteps : Nat)
+    (hwf : ∀ r ∈ rules, rangeRestricted r)
+    (hpure : pureHorn rules)
+    (hiris : predsAreIRIs rules)
+    (hcomp : (runBounded base rules maxSteps).complete = true) :
+    ∀ a, a.pred.startsWith "<" = true →
+      (Derives base rules a ↔
+        stateHolds (resultState (runBounded base rules maxSteps)) a) := by
+  have hclosed : ∀ r ∈ rules, ∀ σ : Binding,
+      (∀ b ∈ r.body, ∃ args, instantiateHead b σ = some args ∧
+        stateHolds (resultState (runBounded base rules maxSteps)) ⟨b.pred, args⟩) →
+      ∀ h ∈ r.head, ∀ args, instantiateHead h σ = some args →
+        stateHolds (resultState (runBounded base rules maxSteps)) ⟨h.pred, args⟩ :=
+    fixpointState_closed (resultState (runBounded base rules maxSteps)) rules hwf
+      (runBounded_complete_is_fixpoint base rules maxSteps hcomp) hpure
+  intro a hir
+  constructor
+  · -- semantics ⊆ engine: induction on the consequence relation
+    intro hD
+    refine Derives.rec
+      (motive_1 := fun a _ => a.pred.startsWith "<" = true →
+        stateHolds (resultState (runBounded base rules maxSteps)) a)
+      (motive_2 := fun b σB _h => swrlBuiltinName b.pred = none →
+        b.pred.startsWith "<" = true →
+        ∀ args', instantiateHead b σB = some args' →
+          stateHolds (resultState (runBounded base rules maxSteps)) ⟨b.pred, args'⟩)
+      ?premise ?rule ?rename ?fact ?builtin hD hir
+    · -- premise: the seed stores every asserted atom, and the run never
+      -- drops a stored key (runGo_facts_superset)
+      intro a₁ hmem _hir'
+      have hmap : ∃ f ∈ base, factKey f = a₁ := List.mem_map.mp hmem
+      cases hmap with
+      | intro f hf =>
+        cases hf with
+        | intro hfm hfeq =>
+          have hseed : stateHolds (seedState base) (factKey f) :=
+            seedState_stateHolds_of_mem hfm
+          have hsur := runGo_facts_superset maxSteps maxSteps (seedState base)
+            0 0 rules f hseed
+          cases hsur with
+          | intro g hgm =>
+            cases hgm with
+            | intro hmemg hkeyg =>
+              refine ⟨g, hmemg, hkeyg.trans hfeq⟩
+    · -- rule: the completed run's state is closed under every rule
+      -- (fixpointState_closed, via the fixpoint contract R757.5); the
+      -- body instances are stored by the induction hypothesis
+      intro a₁ r σ hwf' hr hbody h hmem hpred hinst ih
+      have hbodyS : ∀ b ∈ r.body, ∃ args,
+          instantiateHead b σ = some args ∧
+            stateHolds (resultState (runBounded base rules maxSteps))
+              ⟨b.pred, args⟩ := by
+        intro b hb
+        cases hbody b hb with
+        | fact _hnb args' hinst' _hD =>
+          refine ⟨args', hinst', ?_⟩
+          exact ih b hb (hpure r hr b hb)
+            (hiris r hr b (List.mem_append.mpr (Or.inr hb))) args' hinst'
+        | builtin n hbn _hfires =>
+          exfalso
+          have hc : (none : Option String) = some n :=
+            (hpure r hr b hb).symm.trans hbn
+          cases hc
+      have hres : stateHolds (resultState (runBounded base rules maxSteps))
+          (⟨h.pred, a₁.args⟩ : GAtom) :=
+        hclosed r hr σ hbodyS h hmem a₁.args hinst
+      rw [hpred] at hres
+      exact fun _ => hres
+    · -- rename: under IRI scoping `predMatches` is the identity
+      -- (predMatches_iri), so the renamed atom IS the derived atom
+      intro a₁ q hD' hpm ih hir'
+      have hpq : a₁.pred = q := predMatches_iri hir' hpm
+      subst hpq
+      exact ih hir'
+    · -- fact: the induction hypothesis already stores the body instance,
+      -- and two instantiation results of the same atom coincide
+      intro b' σ' hnb args hinst hD' ih _hnb' hir' args' hinst'
+      have hhold : stateHolds (resultState (runBounded base rules maxSteps))
+          ⟨b'.pred, args⟩ := ih hir'
+      have harg : args = args' :=
+        Option.some.inj (hinst.symm.trans hinst')
+      rw [← harg]
+      exact hhold
+    · -- builtin: pure-Horn programs have no built-ins to fire
+      intro b' σ' n hbn _hfires hnb'
+      have hc : (some n : Option String) = none := hbn.symm.trans hnb'
+      cases hc
+  · -- engine ⊆ semantics: `rules_are_sound` (R757.3)
+    intro hS
+    dsimp only [stateHolds] at hS
+    cases hS with
+    | intro f hf =>
+      cases hf with
+      | intro hfm hkey =>
+        have hD := rules_are_sound base rules maxSteps hwf
+          (pureHorn_filterScoped hpure) f hfm
+        rw [← hkey]
+        exact hD
+
 end ReasonerModel
