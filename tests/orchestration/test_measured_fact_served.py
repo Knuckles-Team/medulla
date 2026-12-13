@@ -9,8 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sys
 import uuid
+from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "decide"))
 
 import pytest
 from _decision_resident_fixture import publish, schema_body
