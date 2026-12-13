@@ -305,7 +305,7 @@ pub const FAMILY_TABLES: &[(QuestionKind, &[RefusalCode])] = &[
 pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
     use medulla_catalog_source_types::asset_usage;
     use medulla_source_types_machine::meeting_transcript;
-    use medulla_types::{archimate_exchange, code_explanation, design_read, participant};
+    use medulla_types::{archimate_exchange, code_explanation, design_read, participant_refusals};
     use medulla_types_contract::{bookmark_query, media_tag, paper_ingest, transition_refused};
     use {
         medulla_decision_statistical_types::belief_revision,
@@ -393,7 +393,7 @@ pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
         ("claims", codes(claims::REFUSALS)),
         ("context_facts", context_facts::REFUSALS.to_vec()),
         ("meeting_transcript", codes(meeting_transcript::REFUSALS)),
-        ("participant", participant::REFUSALS.to_vec()),
+        ("participant_refusals", participant_refusals::REFUSALS.to_vec()),
         // MEDULLA-MEDIA-VOCAB-R001.100.2: the media tag ingest refusals.
         ("media_tag", media_tag::REFUSALS.to_vec()),
         // MEDULLA-MEDIA-VOCAB-R001.102.4: the bookmark search and relations refusals.
