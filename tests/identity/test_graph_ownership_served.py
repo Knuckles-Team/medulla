@@ -92,7 +92,10 @@ def _fixture(socket_path: str) -> str:
     """P1 creates graph `own-<8 hex>`, P2 writes 20 nodes and P3 writes 1; each
     principal then holds its prior role set. Returns the graph name."""
     graph = f"own-{uuid.uuid4().hex[:8]}"
-    access = f"{graph}-access"
+    # The typed_packs namespace form: the signer's allowance enumerates
+    # "graph-access:*", so a per-test random graph role stays grantable
+    # without widening the registry (NE-065 scoping).
+    access = f"graph-access:{graph}"
     system = _system(socket_path)
     try:
         system.rbac.add_role("commons-access")
