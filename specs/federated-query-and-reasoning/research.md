@@ -723,3 +723,58 @@ The plan-scope tests read the scope as the verified carrier tenant (`tenant_scop
   - ~0.45 s parse and prepare: `parse_ontology` ~0.09 s, `parse_dl_ontology` ~0.17 s, `Prepared::build` ~0.09 s, `needs_tableau` ~0.08 s, `tbox_index` ~0.02 s.
 - Why the bound is missed: the bench makes one cold call. The build-once cores and the instance-owned decision cache on this branch remove the repeated-call rebuilds — the engine tests prove a second call builds nothing again and a warm piece search answers in ~0.23 s — but the served cross-shard path (`reason_distributed_weighted` → `classify_hybrid_with_instances`) does not use the core/delta split: even a warm call re-gathers the whole core, re-expands the closure and re-classifies EL/RL twice, so it measures ~3.1–3.2 s against the 1 s bound.
 - Remaining work to meet the bound: split the distributed-weighted path so the core portion of the union is the build-once core — its terminology classification, parsed DL ontology, partition and module index shared by `Arc`, keyed by the core content digest — and each call processes only the caller's delta. No bound change, no raised budget, no weakened test.
+
+## Standing reasoner answer equivalence (MEDULLA-FEDERATED-QUERY-R757)
+
+The owner direction of 2026-12-13 adds one standing eval: on every release, the engine's
+interactive reasoning path is compared with the proved reference semantics over a frozen query set,
+and a mismatch fails the release through the ecosystem's CI eval gate. The reference semantics are
+the R006 proof contract, machine-checked through the prover backend of the lean-justification family;
+the interactive path is the reasoner's own answer path. The eval-best-practices guide behind this
+work asks for deterministic baselines and the same cases run before and after every change; the
+frozen vector file is that baseline for the reasoner.
+
+Sources:
+- https://developers.openai.com/api/docs/guides/evaluation-best-practices
+- https://developers.openai.com/api/docs/guides/agent-evals
+
+## Grounding
+
+- Entry point: the qualification suite of this repository for R757; the kernel lives in the new `crates/medulla-prover/src/equivalence.rs`.
+- Existing code: the reasoner answer path in `crates/medulla-reasoner/src/owl/`; the R006 proof contract; the anchored receipt of MEDULLA-LEAN-JUSTIFICATION-R007 and the evidence path of MEDULLA-DECISION-ENGINE-R652.10.
+- Existing rows: R006 (the proof contract), MEDULLA-LEAN-JUSTIFICATION-R001/R003/R004/R007 (the backend, the receipts, the budget, the seam).
+- Cross-repo consumer (named in prose): the pipelines CI eval gate reads the archived receipt; medulla adds no served method.
+
+## Assumptions
+
+- A-1: the release qualification archives the receipt with the release artifacts; the gate reads the archive. Status: open.
+- A-2: the frozen query set grows with the reasoner's features; a changed file names a new digest in every receipt. Status: open.
+
+## Gap sweep
+
+- crud: R757.1 (one committed vector file; no second store)
+- consumers: the pipelines CI eval gate (prose reference only)
+- config: R757.1 names `eval.equivalence.max_queries` with default, bounds and unit
+- docs: n/a: the seam is the archived receipt
+- observability: the receipt names the vector-file digest, the verdict and the checker pin
+- security-privacy: n/a: the fixture graph holds no tenant data
+- performance: R757.2 meters through the engine's one budget family
+- deploy: n/a: engine code only
+- non-goals: n/a: the gate owns the thresholds; this family owns the comparison
+
+## Contradictions
+
+- same-repo: none found for R757; the comparison reuses the R006 contract and the anchored receipt instead of a second proof shape.
+- cross-repo-index: none found; the gate consumes the receipt and never re-checks a proof.
+- constitution: none found; the reference stays machine-checked through the one backend.
+- ecosystem-boundaries: none found; the comparison is the engine's, the gate is pipelines'.
+
+## Alternatives
+
+- Comparing against a golden answer file instead of the proved contract. Rejected: a golden file drifts from the semantics; the R006 contract with a machine-checked receipt is the reference.
+- Running the comparison inside the harness repository. Rejected: the reference semantics and the reasoner live here; the harness applies and never decides.
+
+## Review
+
+- Author: the eval-specs lane
+- Reviewer: pending

@@ -567,3 +567,7 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T557 MEDULLA-FEDERATED-QUERY-R756.8 Evidence: the worker reports claimed, completed and refused counts and lag
 - [ ] T558 MEDULLA-FEDERATED-QUERY-R756.9 Hot-path proof: written bookmarks, code explanations and designs become searchable with no stage calls
 - [ ] T559 MEDULLA-FEDERATED-QUERY-R756.10 Decision: built-in semantic bindings are declared where the served write path registers them
+- [ ] T565 [US1] MEDULLA-FEDERATED-QUERY-R757.1 commit the frozen query-set vector file and its digest; resolve one machine-checked reference receipt per query.
+- [ ] T566 [US1] MEDULLA-FEDERATED-QUERY-R757.2 build equivalence_run: per-query comparison, mismatch naming, the run receipt through the evidence path; add EVAL_QUERY_SET_EMPTY.
+- [ ] T567 [US1] MEDULLA-FEDERATED-QUERY-R757.3 wire the release qualification job to the run and archive its receipt with the release artifacts.
+- [ ] T568 [US1] MEDULLA-FEDERATED-QUERY-R757.4 write the hot-path journey: the agreeing run, the recorded receipt and the flipped-reference failure.
