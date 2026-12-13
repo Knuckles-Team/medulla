@@ -3,13 +3,13 @@
 //! template proposal is bound only as a CLAIM premise with its producer --
 //! never as the engine's choice.
 
+use super::*;
 use medulla_decision_types::{
     decision::statistical::nl::NlChoiceSource, decision::statistical::nl::NlSlot,
     decision::statistical::nl::NlSlotType, decision::statistical::nl::NlTarget,
     decision::statistical::nl::NlTemplateBody,
     decision::statistical::nl::NL_TEMPLATE_SCHEMA_VERSION,
 };
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 
 fn template(utterance: &str) -> NlTemplateBody {
     NlTemplateBody {

@@ -1,6 +1,8 @@
 //! Private implementation module for the analytics job handler.
 
-use super::prelude_jobs::*;
+use medulla_jobs::{ReproducibilityManifest, ResultColumn, TypedJobResult};
+use medulla_work_types::jobs::JobResult;
+
 use super::prelude_std::*;
 
 pub fn typed_result_from_wire(result: JobResult) -> TypedJobResult {

@@ -13,8 +13,8 @@ use {
     medulla_decision_statistical_types::decision::defect_triage::TriageDefectRequest,
 };
 
+use super::*;
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 
 const GRAPH: &str = "defect-graph";
 const FRAME: &str = "at run (src/a.rs:15:3)";

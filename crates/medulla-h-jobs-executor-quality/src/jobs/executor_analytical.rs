@@ -7,8 +7,11 @@
 //! publication path as every analytics result. The query is the job's input: it is read only
 //! here and never logged.
 
+use medulla_jobs::model::Checkpoint;
+use medulla_jobs::store::JobStore;
+use medulla_jobs::{ResultColumn, TypedJobResult};
+
 use super::executor_quality::ActorRows;
-use super::prelude_jobs::*;
 use super::*;
 use medulla_server_api::state::ServerState;
 use medulla_work_types::jobs::AnalyticalQuery;

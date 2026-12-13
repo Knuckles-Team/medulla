@@ -23,12 +23,12 @@
 //! A build without the `security` feature has no identity plane to read; the record is the
 //! authority there, as it is everywhere a principal has no backing record.
 
-use super::prelude_jobs::AnalyticsJob;
 use super::prelude_std::{Arc, RwLock};
 #[cfg(feature = "security")]
 use medulla_identity_core_types::identity::IdentityActor;
 #[cfg(feature = "security")]
 use medulla_identity_core_types_store::store::IdentityStore;
+use medulla_jobs::model::AnalyticsJob;
 use medulla_jobs::JobAuthority;
 use medulla_jobs::JobAuthorityVerdict;
 use medulla_server_api::state::ServerState;

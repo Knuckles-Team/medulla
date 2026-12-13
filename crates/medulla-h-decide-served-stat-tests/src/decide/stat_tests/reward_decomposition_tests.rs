@@ -2,8 +2,8 @@
 //! R751.755): a trajectory reward splits over its steps and hierarchy, the
 //! rewards sum exactly, and the record names the trajectory and its depth.
 
+use super::*;
 use medulla_decision_types::decision::record::ResolutionKind;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_statistical_types::decision::reward::HtnNode,
     medulla_decision_statistical_types::decision::reward::RewardDecompositionRequest,

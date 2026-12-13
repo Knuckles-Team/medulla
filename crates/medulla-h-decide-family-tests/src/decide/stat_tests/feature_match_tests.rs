@@ -4,11 +4,11 @@
 //! carries it through the machine and refuses what the machine refuses, and
 //! another tenant sees none of it.
 
+use super::*;
 use medulla_decision_types::decision::record::ResolutionKind;
 use medulla_h_decide::decide::feature_ledger::handle_feature_ledger;
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::decide_as_other_tenant;
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_statistical_types::decision::feature_match::match_option_id,
     medulla_decision_statistical_types::decision::feature_match::plan_option_id,

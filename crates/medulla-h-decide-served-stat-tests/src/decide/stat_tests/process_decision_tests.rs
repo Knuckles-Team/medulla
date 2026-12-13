@@ -2,11 +2,11 @@
 //! DMN decision table is evaluated and an exclusive branch of a sealed plan selects
 //! its arm through that table, over the graph the question names.
 
+use super::*;
 use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::kernel_request;
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_h_decide_execution_answer_tests::decide::stat_tests::task_plan_tests::request_with,
     medulla_h_decide_execution_answer_tests::decide::stat_tests::task_plan_tests::step,

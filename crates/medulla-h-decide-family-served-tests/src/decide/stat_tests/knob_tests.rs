@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 use {
     medulla_decision_statistical_types::decision::knobs::check_revision,
     medulla_decision_statistical_types::decision::knobs::KnobName,

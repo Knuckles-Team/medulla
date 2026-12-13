@@ -2,7 +2,7 @@
 //! only the paradigms the task's capability tags make legal, records the legal
 //! and illegal verdicts as premises, and abstains when none is legal.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 use {
     medulla_decision_policy_types::decision::statistical::reasoning_paradigm::COST_KEY,
     medulla_decision_policy_types::decision::statistical::reasoning_paradigm::EXPECTED_VALUE_KEY,

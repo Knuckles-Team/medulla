@@ -15,7 +15,7 @@ use {
     medulla_decision_types::decision::record::ResolutionKind,
 };
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 
 const GRAPH: &str = "placement-plan";
 const GIB: u64 = 1 << 30;

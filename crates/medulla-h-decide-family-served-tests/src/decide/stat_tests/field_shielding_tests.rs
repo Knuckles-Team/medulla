@@ -3,7 +3,7 @@
 //! and abstains with a registered code naming the path when a read is shielded
 //! or undeclared, a required input is missing or a path is too deep.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 use {
     medulla_decision_statistical_types::decision::field_shielding::DeclaredInput,
     medulla_decision_statistical_types::decision::field_shielding::FieldPath,
