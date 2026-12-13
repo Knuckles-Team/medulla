@@ -81,9 +81,16 @@ def _policy(
 
 
 def _digest(policy: dict) -> str:
-    # The server digests the policy record in field order, compactly.
+    # The server digests the policy record in field order, compactly
+    # (serde_json::to_vec). `space.modalities` is skip_serializing_if empty
+    # (MEDULLA-FEDERATED-QUERY-R039.2.7): the canonical record omits it.
+    canonical = dict(policy)
+    space = dict(policy["space"])
+    if not space["modalities"]:
+        del space["modalities"]
+    canonical["space"] = space
     return hashlib.sha256(
-        json.dumps(policy, separators=(",", ":")).encode()
+        json.dumps(canonical, separators=(",", ":")).encode()
     ).hexdigest()
 
 
