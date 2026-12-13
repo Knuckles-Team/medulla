@@ -1,9 +1,9 @@
 //! Feature construction shared by the pipeline train, evaluate, and predict paths.
 
-use medulla_graph_algos::graph_algos::AdjacencyGraph;
 use medulla_graph_algos::graphlearn::embeddings::{
     fastrp, l2_normalize_rows, node2vec, to_f64_rows, FastRpConfig, Node2VecConfig,
 };
+use medulla_graph_community::graph::AdjacencyGraph;
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types_result_contract::support_01::GraphSource;
 use medulla_query_types::wire::FeatureStep;

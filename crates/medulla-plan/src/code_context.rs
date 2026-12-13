@@ -9,7 +9,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use medulla_graph_algos::{graph_algos::betweenness_centrality, graph_algos::AdjacencyGraph};
+use medulla_graph_algos::graph_algos::betweenness_centrality;
+use medulla_graph_community::graph::AdjacencyGraph;
 use serde::{Deserialize, Serialize};
 
 use medulla_types_contract::code_context::{

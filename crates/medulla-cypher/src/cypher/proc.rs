@@ -8,7 +8,7 @@
 //! second implementation. The core `gds.*` catalogue
 //! (pageRank/betweenness/degree/louvain/wcc/scc/dijkstra/nodeSimilarity) lives in
 //! the sibling [`super::gds`] module (CONCEPT:MEDULLA-KG.query.gds-call-procedures): it projects the current
-//! graph into `medulla_graph_algos::graph_algos::AdjacencyGraph`, parses a GDS config map,
+//! graph into `medulla_graph_community::graph::AdjacencyGraph`, parses a GDS config map,
 //! and streams `nodeId`/`score`/`communityId`/… rows. This module keeps
 //! `personalized_pagerank` on the earlier live-view kernel plus a handful of
 //! APOC/`db.` metadata + list utilities.
@@ -63,7 +63,7 @@ fn build_registry() -> HashMap<String, Box<dyn CypherProcedure>> {
     // ── GDS graph-data-science kernels ────────────────────────────────────────
     // The core `gds.*` catalogue (pageRank/betweenness/degree/louvain/wcc/scc/
     // dijkstra/nodeSimilarity) is served by the MEDULLA-298 procedures, which project
-    // the current graph into `medulla_graph_algos::graph_algos::AdjacencyGraph`, parse a GDS
+    // the current graph into `medulla_graph_community::graph::AdjacencyGraph`, parse a GDS
     // config map, and stream `nodeId`/`score`/`communityId`/… rows (CONCEPT:MEDULLA-KG.query.gds-call-procedures).
     for p in super::gds::gds_procedures() {
         add(p);
@@ -177,7 +177,8 @@ fn single_value_row(v: Value) -> Vec<ProcRow> {
 
 // ── GDS procedures ──────────────────────────────────────────────────────────────
 // The core catalogue moved to the MEDULLA-298 `gds` module (config-driven, projected
-// onto `graph_algos::AdjacencyGraph`). Personalized PageRank remains here on the
+// onto `medulla_graph_community::graph::AdjacencyGraph`). Personalized PageRank remains
+// here on the
 // earlier live-view kernel (CONCEPT:MEDULLA-KG.query.medulla-2).
 
 struct PersonalizedPageRank;
