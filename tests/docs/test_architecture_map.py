@@ -70,7 +70,7 @@ def test_module_inventory_matches_workspace_manifests() -> None:
             if name.startswith("medulla-")
         }
 
-    assert deps("medulla-types") == set()
+    assert deps("medulla-types") == {"medulla-types-contract"}
     assert "medulla-types" in deps("medulla-modality")
     assert "medulla-types" in deps("medulla-capabilities")
     assert "medulla-types" in deps("medulla-storage")

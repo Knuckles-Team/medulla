@@ -1,0 +1,140 @@
+name: Dev pre-release
+
+# MEDULLA-CONTRACT-R084.2: a dev pre-release publishes out of the green run's
+# artifacts, never a rebuild. This workflow fires on the CI workflow's
+# completed run and only for a push to main that concluded success; it
+# downloads that run's `dev-dists-*` artifacts (built by the ci.yml
+# release-train legs, R084.1), requires every wheel to carry one and the same
+# PEP 440 dev version and the sdist to match it, re-checks the wheel
+# completeness at the publish boundary, and uploads wheels and sdist through
+# trusted publishing: the index verifies the workflow's OIDC identity, the
+# job holds `id-token: write` and no stored token exists, and a version the
+# index already serves is skipped. A red, partial, cancelled, scheduled or
+# docs-only run publishes nothing — the job-level condition refuses the
+# first four, and a run whose train legs never ran holds no `dev-dists-*`
+# artifact, which the gate below turns into a recorded skip. The publisher
+# rebuilds nothing: a second build is a second verdict, and the dev stream
+# exists so consumers never wait for a tag. Consumers opt in explicitly (an
+# exact pin or `pip install --pre`); nothing resolves to a dev release by
+# accident, which is why the wheel set must carry exactly one PEP 440 dev
+# version — a plain version here would be a leaked stable cut.
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+concurrency:
+  group: dev-pre-release
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  publish-dev:
+    name: publish the green run's dev distributions
+    if: >-
+      github.repository == 'Knuckles-Team/medulla'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Require the train's dev artifacts
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          names="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/artifacts?per_page=100" --jq '.artifacts[].name')"
+          echo "Artifacts of CI run ${RUN_ID}:"
+          printf '%s\n' "${names:-<none>}"
+          if ! printf '%s\n' "${names:-}" | grep -q '^dev-dists-'; then
+            echo "has-dists=false" >> "$GITHUB_OUTPUT"
+            echo "No dev-dists-* artifacts: a docs-only, non-train or pre-train run publishes nothing."
+            exit 0
+          fi
+          echo "has-dists=true" >> "$GITHUB_OUTPUT"
+
+      - name: Download the run's dev distributions
+        if: steps.gate.outputs.has-dists == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dev-dists-*
+          merge-multiple: true
+          path: dist
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Require one PEP 440 dev version across the wheels and the sdist
+        if: steps.gate.outputs.has-dists == 'true'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          dist = pathlib.Path("dist")
+          wheels = sorted(dist.glob("medulla-*.whl"))
+          sdists = sorted(dist.glob("medulla-*.tar.gz"))
+          if not wheels:
+              sys.exit("::error::REFUSING: the run's artifacts hold no wheel")
+          if not sdists:
+              sys.exit("::error::REFUSING: the run's artifacts hold no sdist")
+          if len(sdists) > 1:
+              sys.exit(f"::error::REFUSING: expected one sdist, got {len(sdists)}")
+          # A wheel filename's version field never contains a dash, so the
+          # second field is the version; every wheel must carry the same one.
+          versions = {name.split("-")[1] for name in (w.name for w in wheels)}
+          if len(versions) != 1:
+              sys.exit(f"::error::REFUSING: the wheels disagree on the version: {sorted(versions)}")
+          (version,) = versions
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+\.dev[0-9]+", version):
+              sys.exit(
+                  f"::error::REFUSING: {version} is not a PEP 440 dev release; "
+                  "a plain version here would be a leaked stable cut, and only "
+                  "an exact pin or --pre may ever resolve a dev release"
+              )
+          # The sdist carries the same version; the two spellings of the dev
+          # suffix (semver `-devN` in the manifests, PEP 440 `.devN` in the
+          # wheel) name one version (MEDULLA-CONTRACT-R084.5).
+          sdist_version = sdists[0].name[: -len(".tar.gz")].split("-", 1)[1]
+          normalized = re.sub(r"-dev([0-9]+)$", r".dev\1", sdist_version)
+          if normalized != version:
+              sys.exit(
+                  f"::error::REFUSING: the sdist carries {sdist_version}, "
+                  f"the wheels carry {version}"
+              )
+          print(
+              f"dev distribution set complete at {version}: "
+              f"{len(wheels)} wheels + 1 sdist"
+          )
+          PY
+
+      - name: Checkout the published commit
+        if: steps.gate.outputs.has-dists == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Require a complete wheel at the publish boundary
+        if: steps.gate.outputs.has-dists == 'true'
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/xtask-target
+        run: cargo --locked xtask wheel-completeness --require-engine-kernel dist/*.whl
+
+      - name: Publish the dev distributions (trusted publishing)
+        if: steps.gate.outputs.has-dists == 'true'
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist
+          skip-existing: 'true'
