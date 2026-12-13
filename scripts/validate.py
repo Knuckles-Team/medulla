@@ -62,6 +62,16 @@ FULL_COMMAND = "scripts/validate.py full"
 TARGETED_COMMAND = "scripts/validate.py targeted"
 STORE_SCHEMA = 1
 
+#: The kernel lets one argv element carry at most MAX_ARG_STRLEN (128 KiB on
+#: Linux) and the lane runner takes every ``--step`` as one element, so the
+#: shard seed (the recorded durations, thousands of tests deep on a mature
+#: store) cannot always ride the pytest step inline: above the inline limit it
+#: is split into chunks, each its own step, appended into the host's durations
+#: file before the pytest step reads it.
+SEED_INLINE_LIMIT = 100_000
+SEED_CHUNK_BYTES = 100_000
+SEED_ARG_LIMIT = 128 * 1024
+
 #: Exact paths that can never be mapped to a selection: they select full.
 UNMAPPABLE_EXACT = frozenset({"Cargo.lock", "rust-toolchain.toml"})
 
@@ -708,6 +718,45 @@ def load_durations_seed(path: Path) -> dict[str, float]:
     return seed
 
 
+def _seed_step(capture: str, chunk: str, first: bool) -> str:
+    """One argv-safe step appending a seed chunk into the host's durations file."""
+
+    head = f"mkdir -p {capture} && " if first else ""
+    redirect = ">" if first else ">>"
+    return (
+        f"{head}printf '%s' {shlex.quote(chunk)} "
+        f"{redirect} {capture}/shard-durations.json"
+    )
+
+
+def _seed_steps(capture: str, payload: str) -> list[str]:
+    """The seed payload split into steps, each one argv element wide.
+
+    A mature store's durations overflow one argv element (the kernel's
+    MAX_ARG_STRLEN, 128 KiB), so the payload rides the shard steps as
+    chunks appended in order: the first chunk creates the capture
+    directory and truncates the file, the rest append. Each chunk shrinks
+    until its whole step fits an argv element with margin, so a payload
+    full of shell-quoting-expanding characters still lands.
+    """
+
+    steps: list[str] = []
+    offset = 0
+    part = 0
+    while offset < len(payload):
+        size = SEED_CHUNK_BYTES
+        while True:
+            chunk = payload[offset : offset + size]
+            step = _seed_step(capture, chunk, part == 0)
+            if len(step.encode()) <= SEED_ARG_LIMIT - 2048 or size == 1:
+                break
+            size //= 2
+        steps.append(f"seed-{part}={step}")
+        offset += len(chunk)
+        part += 1
+    return steps
+
+
 def shard_step_plan(
     tree_sha: str,
     index: int,
@@ -734,7 +783,9 @@ def shard_step_plan(
     tree SHA (the archive lives in the lane directory, which survives the run
     tree being replaced) and runs only this shard's partition from it. The
     pytest step runs only this shard's tests (``MEDULLA_TEST_SHARD``) with
-    the recorded durations as its plan seed. Every result lands under the
+    the recorded durations as its plan seed -- inline while the payload
+    fits one argv element, chunked into ``seed-N`` steps before it when a
+    mature store's durations do not. Every result lands under the
     shard's capture directory inside ``.validate/`` so the run's return patch
     carries it home; the merge turns them into one verdict.
     """
@@ -775,9 +826,16 @@ def shard_step_plan(
         segments = [f"mkdir -p {capture}"]
         if seed is not None:
             payload = json.dumps(seed, sort_keys=True)
-            segments.append(
-                f"printf '%s' {shlex.quote(payload)} > {capture}/shard-durations.json"
-            )
+            if len(payload.encode()) <= SEED_INLINE_LIMIT:
+                segments.append(
+                    f"printf '%s' {shlex.quote(payload)} "
+                    f"> {capture}/shard-durations.json"
+                )
+            else:
+                # The payload is too deep to ride the pytest step: each
+                # chunk is its own step, appended in order before the
+                # pytest step reads the durations file (R083.4).
+                steps.extend(_seed_steps(capture, payload))
         if pytest_prep:
             segments.append(" && ".join(pytest_prep))
         command = [

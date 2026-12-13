@@ -1,19 +1,21 @@
 """MEDULLA-CONTRACT-R083.4: the sharded full run splits honestly and merges.
 
 ``full --shards n`` spreads one tree over the lane runner's hosts. These
-bound tests prove the three pieces that make the split safe: the shard plan
+bound tests prove the pieces that make the split safe: the shard plan
 covers every collected test even when the recorded durations name only the
 slowest ones (a partial seed never drops a test); the generated per-shard
 step list gives each host its own nextest partition of the tree's one archive
-and its own pytest shard, with the gate steps on the first shard only; and
-the merge reads the returned shard results into one verdict that is green
-only when every step and every test passed, refuses overlapping shards, and
-keeps the worktree byte-identical to the tree the verdict is keyed by.
+and its own pytest shard, with the gate steps on the first shard only, and a
+deep seed rides the steps in argv-safe chunks; and the merge reads the
+returned shard results into one verdict that is green only when every step
+and every test passed, refuses overlapping shards, and keeps the worktree
+byte-identical to the tree the verdict is keyed by.
 """
 
 from __future__ import annotations
 
 import json
+import shlex
 import subprocess
 
 import pytest
@@ -247,6 +249,60 @@ def test_the_shard_step_plan_gives_each_host_its_partition_and_shard():
         skip_pytest=True,
     )
     assert all(label != "pytest" for label, _ in _split(only_nextest))
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R083.4")
+def test_a_deep_seed_rides_the_shard_steps_in_argv_safe_chunks():
+    # A mature store's durations (thousands of tests) overflow one argv
+    # element -- the kernel's MAX_ARG_STRLEN, 128 KiB -- so the plan must
+    # not try to ride the payload inline on the pytest step: each chunk is
+    # its own step, appended in order before the pytest step reads the
+    # durations file.
+    seed = {f"tests/test_deep.py::test_{i:05d}": 1.25 + i / 1000 for i in range(6000)}
+    steps = validate.shard_step_plan(
+        "abc123",
+        1,
+        1,
+        gate=[],
+        setup=[],
+        pytest_prep=[],
+        pytest_bin="python3",
+        pytest_path="tests/",
+        pytest_extra=[],
+        workers=None,
+        packages=[],
+        archive_flags=[],
+        test_threads=4,
+        seed=seed,
+        skip_nextest=True,
+        skip_pytest=False,
+    )
+    pairs = _split(steps)
+    seed_pairs = [
+        (label, command) for label, command in pairs if label.startswith("seed-")
+    ]
+    assert seed_pairs, "a deep seed must be chunked, not stuffed inline"
+    # Every step is one argv element: under the kernel's per-argument limit.
+    for step in steps:
+        assert len(step.encode()) < validate.SEED_ARG_LIMIT
+    # The chunks reassemble, in step order, into exactly the seed payload.
+    chunks = []
+    for index, (_, command) in enumerate(seed_pairs):
+        words = shlex.split(command)
+        chunks.append(words[words.index("%s") + 1])
+        # The first chunk creates the capture directory and truncates the
+        # file; the rest append.
+        assert ("&&" in words) == (index == 0)
+        assert (">>" in words) == (index != 0)
+    assert "".join(chunks) == json.dumps(seed, sort_keys=True)
+    # The pytest step still reads the durations file the chunks assembled,
+    # and no longer carries the payload itself.
+    pytest_step = next(command for label, command in pairs if label == "pytest")
+    assert "printf '%s'" not in pytest_step
+    assert (
+        "MEDULLA_SHARD_DURATIONS=.validate/capture-abc123/shard-1-of-1/"
+        "shard-durations.json" in pytest_step
+    )
 
 
 def _split(steps: list[str]) -> list[tuple[str, str]]:
