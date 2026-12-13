@@ -719,6 +719,32 @@ def _canonical_method_body(method: str, params: dict[str, Any] | None = None) ->
     return _NATIVE_METHOD_BODIES.get(method, _engine_method_body)(method, params)
 
 
+#: Per-method memo of whether the engine's ``Method`` variant is a struct one.
+_METHOD_PARAMS_SHAPE: dict[str, bool] = {}
+
+
+def _method_sends_params(method: str) -> bool:
+    """Whether ``method``'s engine ``Method`` variant carries ``params``.
+
+    The enum is internally tagged (``tag = "method", content = "params"``),
+    so a STRUCT variant's frame must carry the ``params`` field even when the
+    caller passed nothing: an empty object decodes to the variant's defaults,
+    while a frame without the field fails to decode ("missing field
+    ``params``"). A UNIT variant is the inverse — it refuses any ``params``
+    content ("invalid type: map, expected unit variant") — so its frame must
+    omit the field. The generated wire mirror answers which is which: every
+    struct variant has a ``Method<Variant>Params`` model and no unit variant
+    has one.
+    """
+    known = _METHOD_PARAMS_SHAPE.get(method)
+    if known is None:
+        from .generated import models as mirror
+
+        known = getattr(mirror, f"Method{method}Params", None) is not None
+        _METHOD_PARAMS_SHAPE[method] = known
+    return known
+
+
 def _canonicalize_method_value(value: Any, *, method: str, field: str = "") -> Any:
     """Mirror serde's binary representation for v2 method-body signatures."""
     if isinstance(value, bytes | bytearray):
@@ -3807,8 +3833,12 @@ _SUBMIT_WORK_ITEM_REQUEST_FIELDS = frozenset(
         "max_tenant_in_flight",
     }
 )
-# Optional admission fields the Rust request omits when absent.
-_SUBMIT_WORK_ITEM_OPTIONAL_FIELDS = frozenset({"run_id", "conversation", "child_input"})
+# Optional admission fields the Rust request omits when absent. `workflow`
+# carries the registered workflow identity the row records at submit
+# (MEDULLA-TYPED-PACKS-R108.6).
+_SUBMIT_WORK_ITEM_OPTIONAL_FIELDS = frozenset(
+    {"run_id", "conversation", "child_input", "workflow"}
+)
 _SUBMIT_WORK_ITEM_STRING_FIELDS = (
     "idempotency_key",
     "kind",
@@ -19680,7 +19710,11 @@ class MedullaClient:
                 request["auth_token"] = self._anonymous_correlation(
                     idempotency_key or f"sandbox-{uuid.uuid4().hex}", self._sandbox
                 )
-            if params:
+            if _method_sends_params(method):
+                # A struct variant always carries params, empty when the
+                # caller passed nothing: the tagged enum requires the field.
+                request["params"] = params if params is not None else {}
+            elif params:
                 request["params"] = params
             _stamp_trace_id(request)
             return request
@@ -19692,7 +19726,11 @@ class MedullaClient:
         }
         verified_context = self._effective_verified_context()
         request["agent_id"] = str(verified_context["agent_id"])
-        if params:
+        if _method_sends_params(method):
+            # A struct variant always carries params, empty when the caller
+            # passed nothing: the tagged enum requires the field.
+            request["params"] = params if params is not None else {}
+        elif params:
             request["params"] = params
         request["auth_token"] = self._compute_verified_token(request, idempotency_key)
         _stamp_trace_id(request)

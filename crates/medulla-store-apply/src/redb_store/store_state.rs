@@ -110,6 +110,7 @@ pub(crate) fn stage_rows_in(
                 audited,
                 crashpoint,
                 write_count,
+                origin_method,
             },
         crossmodal,
     } = input;
@@ -145,6 +146,7 @@ pub(crate) fn stage_rows_in(
         audited,
         crossmodal_present: crossmodal.is_some(),
         crashpoint,
+        origin_method,
     })?;
 
     apply_crossmodal_rows_phase(write, graph_fname, crossmodal, crypto)?;
@@ -810,6 +812,7 @@ pub(crate) fn apply_row_delta_state(
     crypto: DurableCrypto<'_>,
     #[cfg(feature = "security")] staged_audit_tail: &mut AuditTailCache,
     audited: bool,
+    origin_method: Option<&'static str>,
 ) -> Result<(), String> {
     // Non-`security` builds have no audit rows, so the audit-only inputs are
     // intentionally unused while the shared call shape remains feature-stable.
@@ -817,7 +820,7 @@ pub(crate) fn apply_row_delta_state(
     let _ = (batch, audited);
     let mut tables = GraphRowTables::open(write.graph(graph_fname)?)?;
     for method in delta.operations() {
-        apply_method_rows(graph_fname, method, &mut tables, crypto)?;
+        apply_method_rows_with_origin(graph_fname, method, &mut tables, crypto, origin_method)?;
     }
     if let Some((_, retain, append)) = delta.ledger_patch() {
         let suffix_keys: Vec<u64> = tables

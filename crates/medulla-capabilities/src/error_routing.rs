@@ -140,6 +140,9 @@ const METHOD_PREFIXES: &[(&str, &[&str])] = &[
             "SEED_",
             "SOURCE_APPROVAL_",
             "SOURCE_BINDING_",
+            // MEDULLA-TYPED-PACKS-R002.1: import staging refuses a body whose
+            // bytes do not match their verified SHA-256 address with its code.
+            "BODY_DIGEST_MISMATCH",
         ],
     ),
     (
@@ -296,6 +299,15 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SPARQL_DATASET_LIMIT_EXCEEDED",
             // MEDULLA-FEDERATED-QUERY-R746.2: the dataset graphs kept committing; retry.
             "SPARQL_DATASET_SNAPSHOT_UNSTABLE",
+            // MEDULLA-UNIFIED-DATA-PLANE-R764.4: a `cat:relevance` search text over
+            // the knob or blank ends the query with its own code, even with no
+            // solution to evaluate.
+            "CATALOG_QUERY_TOO_LONG",
+            "CATALOG_QUERY_EMPTY",
+            // MEDULLA-TYPED-PACKS-R041.1: a served read that meets a stored
+            // connector-pack row which no longer decodes refuses with its typed
+            // code, never an unclassified INTERNAL.
+            "PACK_RECORD_UNDECODABLE",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R740.1: the graph write of one RDF body refuses by media type,
@@ -544,7 +556,18 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-PLACEMENT-R004.4: a submit whose required capability no host
     // declares refuses by name, and placement facts that do not compose
     // refuse with their own code.
-    ("AnalyticsJob", &["NO_CAPABLE_HOST", "PLACEMENT_FACTS_INVALID"]),
+    (
+        "AnalyticsJob",
+        &["NO_CAPABLE_HOST", "PLACEMENT_FACTS_INVALID"],
+    ),
+    // MEDULLA-UNIFIED-DATA-PLANE-R761.4: a profile submit outside the caller's
+    // tenant or row-security scope, or on a source with neither aggregate
+    // support nor sampling, refuses at submit with its own code, before a job
+    // exists.
+    (
+        "AnalyticsJob",
+        &["PROFILE_FORBIDDEN", "PROFILE_UNSUPPORTED"],
+    ),
     // MEDULLA-DECISION-ENGINE-R652.3: a stale write and a malformed op.
     ("Claims", &["PARAMETER_INVALID", "REVISION_CONFLICT"]),
     ("BeliefRevise", &["PARAMETER_INVALID", "REVISION_CONFLICT"]),
@@ -1408,6 +1431,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "TRANSCRIPT_INVALID",
             "TRANSCRIPT_MISSING_EVENT_TIME",
             "TRANSCRIPT_UNKNOWN_FORMAT",
+            // MEDULLA-UNIFIED-DATA-PLANE-R762.8: a QualityScore record names a rule
+            // that must exist and a threshold inside 0 to 1; both refuse here.
+            "QUALITY_RULE_UNKNOWN",
+            "QUALITY_THRESHOLD_INVALID",
             "WRITE_CONFLICT",
         ],
     ),
@@ -3360,6 +3387,40 @@ mod tests {
         for other in ["CreateGraph", "GetNodes", "GuardrailEntailment"] {
             assert!(!method_allows_error(other, "COMPONENT_WITHDRAWN"));
         }
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R761.4, MEDULLA-UNIFIED-DATA-PLANE-R762.8, MEDULLA-UNIFIED-DATA-PLANE-R764.4
+    #[test]
+    fn profile_quality_and_catalog_refusals_are_declared_for_their_served_methods() {
+        // R761.4: the profile submit refusals ride the served AnalyticsJob submit.
+        #[cfg(feature = "jobs")]
+        for code in ["PROFILE_FORBIDDEN", "PROFILE_UNSUPPORTED"] {
+            assert!(method_allows_error("AnalyticsJob", code));
+        }
+        // R762.8: an outside QualityScore record refuses on the SourceIngest route.
+        for code in ["QUALITY_RULE_UNKNOWN", "QUALITY_THRESHOLD_INVALID"] {
+            assert!(method_allows_error("SourceIngest", code));
+            assert!(!method_allows_error("Sparql", code));
+        }
+        // R764.4: the catalog search text refusals end a served SPARQL query.
+        for code in ["CATALOG_QUERY_TOO_LONG", "CATALOG_QUERY_EMPTY"] {
+            assert!(method_allows_error("Sparql", code));
+            assert!(!method_allows_error("SourceIngest", code));
+        }
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R041.1, MEDULLA-TYPED-PACKS-R002.1
+    #[test]
+    fn undecodable_row_and_body_digest_refusals_are_declared_for_their_served_methods() {
+        // R041.1: every served connector-pack row read refuses with its typed
+        // code, never an unclassified INTERNAL — the served SPARQL catalog
+        // reads included.
+        assert!(method_allows_error("Sparql", "PACK_RECORD_UNDECODABLE"));
+        assert!(!method_allows_error("CreateGraph", "PACK_RECORD_UNDECODABLE"));
+        // R002.1: import staging refuses a body whose bytes do not match their
+        // verified SHA-256 address with its code.
+        assert!(method_allows_error("ConnectorPack", "BODY_DIGEST_MISMATCH"));
+        assert!(!method_allows_error("CreateGraph", "BODY_DIGEST_MISMATCH"));
     }
 
     // spec: MEDULLA-TYPED-PACKS-R041
