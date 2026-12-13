@@ -232,7 +232,15 @@ pub fn load_feedback(
             let props = medulla_types::msgpack::decode_property_object(&blob).ok()?;
             RetrievalFeedback::from_node_properties(&props)
         })
-        .filter(|event| event.tenant == tenant && wanted.contains(event.document_ref.as_str()))
+        // The stored event names the writer's verified tenant; the reader holds the
+        // carrier's opaque tenant scope (MEDULLA-FEDERATED-QUERY-R705.3). The two
+        // spellings of one tenant compare equal through `same_tenant`
+        // (MEDULLA-FEDERATED-QUERY-R078.3) — a raw string equality dropped every
+        // event and no boost ever applied.
+        .filter(|event| {
+            medulla_types::tenant_identity::same_tenant(&event.tenant, tenant)
+                && wanted.contains(event.document_ref.as_str())
+        })
         .collect();
     events.sort_by_key(|event| std::cmp::Reverse(event.at));
     let mut kept: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
@@ -349,5 +357,31 @@ mod tests {
         assert!(load_feedback(&core, "other", &candidates, 100, &knobs, &[])
             .iter()
             .all(|b| b.document_ref != "a"));
+    }
+
+    // The served read holds the carrier's opaque tenant scope while the stored event
+    // names the writer's verified tenant; the two spellings of one tenant must still
+    // match, and another tenant's scope must not (MEDULLA-FEDERATED-QUERY-R705.3,
+    // R078.3).
+    // spec: MEDULLA-FEDERATED-QUERY-R705.3
+    #[test]
+    fn load_feedback_matches_raw_and_scope_spellings_of_one_tenant() {
+        let core = GraphCore::new();
+        stored(&core, "a", FeedbackKind::Upvote, 0.2, 100);
+        let knobs = FeedbackKnobs {
+            events_per_doc: 10,
+            implicit_outcomes: 16,
+            cited_weight: 0.05,
+            ignored_weight: -0.02,
+        };
+        let candidates = vec!["a".to_string()];
+        let scope = medulla_types::tenant_identity::tenant_scope_of("t1");
+        assert_ne!(scope, "t1");
+        let boosts = load_feedback(&core, &scope, &candidates, 100, &knobs, &[]);
+        assert_eq!(boosts.len(), 1);
+        assert_eq!(boosts[0].document_ref, "a");
+        assert!((boosts[0].value - 0.2).abs() < 1e-9);
+        let foreign = medulla_types::tenant_identity::tenant_scope_of("t2");
+        assert!(load_feedback(&core, &foreign, &candidates, 100, &knobs, &[]).is_empty());
     }
 }

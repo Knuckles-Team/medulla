@@ -90,9 +90,7 @@ def test_plan_and_refusal_through_served_decide(clean_graph):
     plan = record["answer"]["value"]
     assert plan["total_call_ceiling"] == 10
     assert [c["candidate_id"] for c in plan["candidates"]] == list(TOOLS)
-    budgets = {
-        budget["stage_id"]: budget["max_calls"] for budget in plan["stage_budgets"]
-    }
+    budgets = {budget["stage"]: budget["max_calls"] for budget in plan["stage_budgets"]}
     # No model call in discovery; synthesis takes importance >= 0.5, extraction
     # takes importance >= 0.8 under the default thresholds.
     assert budgets == {"discovery": 0, "synthesis": 1, "extraction": 1}
