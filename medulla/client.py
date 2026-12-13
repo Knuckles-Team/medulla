@@ -19692,7 +19692,11 @@ class MedullaClient:
                 request["auth_token"] = self._anonymous_correlation(
                     idempotency_key or f"sandbox-{uuid.uuid4().hex}", self._sandbox
                 )
-            if params:
+            # An empty params dict is a real answer for an all-default request
+            # (ObserverList reads with no filter): it rides the wire, because the
+            # typed Request frame names `params` and the canonical body is signed
+            # over the request the server decodes.
+            if params is not None:
                 request["params"] = params
             _stamp_trace_id(request)
             return request
@@ -19704,7 +19708,9 @@ class MedullaClient:
         }
         verified_context = self._effective_verified_context()
         request["agent_id"] = str(verified_context["agent_id"])
-        if params:
+        # The empty-params rule of the anonymous branch: `params` rides the wire
+        # whenever the caller supplied it, empty or not.
+        if params is not None:
             request["params"] = params
         request["auth_token"] = self._compute_verified_token(request, idempotency_key)
         _stamp_trace_id(request)
