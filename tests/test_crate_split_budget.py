@@ -2992,7 +2992,11 @@ def test_graph_core_tests_split_is_within_budget() -> None:
     the sibling test crate medulla-graph-core-tests. The origin exposes the private
     state they read only under its `test-support` feature, so production visibility
     is unchanged. With the schema-sources and durable-tier cuts, every resulting
-    crate is within 14,500 lines."""
+    crate was within 14,500 lines. The origin has since grown past that split-time
+    snapshot — the index-policy injection of the environment-hygiene merge added
+    `graph/index_policy.rs` — and stays under the governing 15,000-line cap of
+    MEDULLA-CONTRACT-R077.1 (the same cap `cargo xtask crate-size-budget`
+    enforces), which this cut now states."""
     new = REPO / "crates" / "medulla-graph-core-tests"
     origin = REPO / "crates" / "medulla-graph-core"
     _assert_split(
@@ -3002,7 +3006,7 @@ def test_graph_core_tests_split_is_within_budget() -> None:
             "medulla-graph-schema-sources",
             "medulla-graph-durable-tier",
         ],
-        budget=14_500,
+        budget=15_000,
     )
     manifest = tomllib.loads((new / "Cargo.toml").read_text())
     assert manifest["package"]["publish"] is False
