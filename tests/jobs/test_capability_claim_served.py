@@ -4,7 +4,7 @@ import os
 import uuid
 
 import pytest
-from conftest import register_commons_agents, request_context
+from conftest import request_context
 
 from medulla.client import EngineResponseError, SyncMedullaClient
 
@@ -38,8 +38,13 @@ HOST_CAPABILITIES = "https://knuckles-team.github.io/ontology/placement#capabili
 
 
 def _declare_host(host_iri, capabilities):
-    """Write one ``placement:Host`` node to the commons graph (served write path)."""
-    register_commons_agents(request_context()["agent_id"])
+    """Write one ``placement:Host`` node to the commons graph (served write path).
+
+    The caller is the suite's System identity, which holds every graph access
+    already: registering it through ``register_commons_agents`` would upsert
+    ``service:test-suite`` as a plain ``Agent`` and demote the shared session
+    engine's System identity for the rest of the session, so it must not.
+    """
     commons = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(),
