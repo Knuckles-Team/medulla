@@ -3,7 +3,7 @@
   "rollup": "MEDULLA-CQ-CONN-R013",
   "vocabulary_module": "infrastructure-v1.ttl",
   "terms": [
-    ":ContainerImage"
+    "ContainerImage"
   ],
   "questions": [
     {
