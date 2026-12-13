@@ -100,6 +100,13 @@ METHOD_GATE = "allows_method"
 # surface whose path does not reach the dispatch decides through it, and the
 # audit classifies the gate's own call site as inside the chokepoint.
 DECISION_FN = "gate_served_method"
+# The one served-method admission chain (MEDULLA-IDENTITY-R764.3): defined
+# once in the server-auth access module, run by the protocol path's preamble
+# and by every serving surface through ``admit_served_method``. The audit
+# requires the typed gate's every production call site to sit inside the
+# chain, and the chain to be the one minter of the admission token.
+SERVED_ADMISSION_FN = "admit_served_method"
+ADMISSION_TOKEN = "ServedMethodAdmission"
 REGISTRY_FN = "method_handler_registry"
 REGISTRY_CONSTRUCTOR = "HandlerRegistry::new()"
 PLANE_CONSTRUCTOR = "PlaneHandler::new("
@@ -460,6 +467,26 @@ class MethodGateSite:
 
 
 @dataclass(frozen=True)
+class ServedAdmissionFacts:
+    """The one served-method admission chain's facts (MEDULLA-IDENTITY-R764.3).
+
+    ``decision_callers`` names the functions whose bodies call the typed
+    method gate: the audit requires exactly the chain, so no surface decides
+    the method gate itself. ``surface_callers`` is the descriptive set of
+    functions admitting through the chain. ``token_mint_sites`` counts the
+    production constructions of the admission token: the chain mints it and
+    nothing else does.
+    """
+
+    fn: str
+    defs: int
+    decision_callers: list[str]
+    decision_audit: list[MethodGateSite]
+    token_mint_sites: int
+    surface_callers: list[str]
+
+
+@dataclass(frozen=True)
 class DispatchFactsData:
     gate_links: list[ChainLink]
     serve_links: list[ChainLink]
@@ -468,6 +495,7 @@ class DispatchFactsData:
     registrations_outside: list[str]
     method_gate_sites: list[MethodGateSite]
     cfg_gated_planes: list[str]
+    served_admission: ServedAdmissionFacts
 
 
 def _production_files(root: Path) -> list[Path]:
@@ -501,6 +529,8 @@ def extract_dispatch(root: Path) -> DispatchFactsData:
     planes: list[tuple[str, str, bool]] = []
     registry_constructions: list[tuple[str, str]] = []
     gate_sites: list[tuple[str, str, bool]] = []
+    decision_sites: list[tuple[str, str, bool]] = []
+    token_mint_sites: list[tuple[str, str]] = []
 
     for path in files:
         in_scope = _in_dispatch_crate(path, root)
@@ -512,6 +542,14 @@ def extract_dispatch(root: Path) -> DispatchFactsData:
                 continue
             if node.type == "struct_expression":
                 type_name = node.child_by_field_name("name")
+                if (
+                    type_name is not None
+                    and _text(type_name) == ADMISSION_TOKEN
+                    and not _in_cfg_test(node)
+                ):
+                    token_mint_sites.append(
+                        (rel(path, root), _enclosing_function(node) or "<toplevel>")
+                    )
                 if (
                     type_name is not None
                     and _text(type_name) == "HandlerRegistry"
@@ -563,6 +601,8 @@ def extract_dispatch(root: Path) -> DispatchFactsData:
             call_sites.setdefault(name, []).append(enclosing)
             if name == METHOD_GATE:
                 gate_sites.append((rel(path, root), enclosing, in_scope))
+            if name == DECISION_FN:
+                decision_sites.append((rel(path, root), enclosing, in_scope))
 
     gate_links = [
         ChainLink(fn, defs.get(fn, 0), len(call_sites.get(fn, []))) for fn in GATE_CHAIN
@@ -599,6 +639,22 @@ def extract_dispatch(root: Path) -> DispatchFactsData:
         registrations_outside=registrations_outside,
         method_gate_sites=sites,
         cfg_gated_planes=[plane for plane, _, gated in planes if gated],
+        served_admission=ServedAdmissionFacts(
+            fn=SERVED_ADMISSION_FN,
+            defs=defs.get(SERVED_ADMISSION_FN, 0),
+            decision_callers=sorted({enclosing for _, enclosing, _ in decision_sites}),
+            decision_audit=[
+                MethodGateSite(
+                    path,
+                    enclosing,
+                    in_scope,
+                    enclosing == SERVED_ADMISSION_FN,
+                )
+                for path, enclosing, in_scope in decision_sites
+            ],
+            token_mint_sites=len(token_mint_sites),
+            surface_callers=sorted(set(call_sites.get(SERVED_ADMISSION_FN, []))),
+        ),
     )
     _validate_dispatch(facts)
     return facts
@@ -668,6 +724,47 @@ def _validate_dispatch(
                 f"the one method-gate decision is {DECISION_FN}, and no "
                 "call site is disclosed or allowed",
             )
+    served = facts.served_admission
+    if served.defs != 1:
+        raise RefusalError(
+            REFUSAL,
+            served.fn,
+            f"the served-admission chain has {served.defs} definitions, "
+            "expected 1: the one chain is defined once and every surface "
+            "admits through it",
+        )
+    if not served.decision_callers:
+        raise RefusalError(
+            REFUSAL,
+            served.fn,
+            f"the chain never calls the typed gate {DECISION_FN}: either the "
+            "scan paths drifted or the method gate was deleted; the audit "
+            "must not go quietly blind",
+        )
+    if served.decision_callers != [SERVED_ADMISSION_FN]:
+        raise RefusalError(
+            REFUSAL,
+            served.decision_audit[0].path + "::" + served.decision_audit[0].caller,
+            f"a {DECISION_FN} call site sits outside the one admission "
+            "chain; a surface never decides the method gate itself — every "
+            f"surface admits through {SERVED_ADMISSION_FN} "
+            "and no second admission path exists",
+        )
+    if served.token_mint_sites != 1:
+        raise RefusalError(
+            REFUSAL,
+            ADMISSION_TOKEN,
+            f"the admission token is constructed at {served.token_mint_sites} "
+            "sites, expected 1: the chain mints it and nothing else does",
+        )
+    if not served.surface_callers:
+        raise RefusalError(
+            REFUSAL,
+            served.fn,
+            "no serving surface admits through the chain; every surface "
+            "whose path does not reach dispatch must admit through "
+            + SERVED_ADMISSION_FN,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1405,6 +1502,48 @@ def emit_cases(result: BuildResult) -> str:
         "    dispatch_facts_entry_is_chokepoint dispatch_facts_registry_is_closed"
     )
     lines.append("")
+
+    # The served-admission facts (MEDULLA-IDENTITY-R764.3): the one chain is
+    # defined exactly once, every typed method-gate decision call site sits
+    # inside the chain, and the admission token is minted only by the chain.
+    served = result.dispatch.served_admission
+    lines.append("/-- One committed served-admission fact: the one served-method")
+    lines.append("    admission chain is defined exactly once, every typed")
+    lines.append("    method-gate decision call site sits inside the chain, and")
+    lines.append("    the admission token is minted only by the chain. -/")
+    lines.append("structure ServedAdmissionFacts where")
+    lines.append("  fn : String")
+    lines.append("  defs : Nat")
+    lines.append("  decisionCallers : List String")
+    lines.append("  tokenMintSites : Nat")
+    lines.append("")
+    lines.append("def servedAdmissionFacts : ServedAdmissionFacts :=")
+    lines.append(
+        "  { fn := "
+        + _lean_string(served.fn)
+        + ", defs := "
+        + str(served.defs)
+        + ",\n    decisionCallers := "
+        + _lean_string_list(served.decision_callers)
+        + ", tokenMintSites := "
+        + str(served.token_mint_sites)
+        + " }"
+    )
+    lines.append("")
+    lines.append("theorem served_admission_chain_is_one :")
+    lines.append("    servedAdmissionFacts.defs = " + str(served.defs) + " ∧")
+    lines.append(
+        "    servedAdmissionFacts.decisionCallers = "
+        + _lean_string_list(served.decision_callers)
+        + " ∧"
+    )
+    lines.append(
+        "    servedAdmissionFacts.tokenMintSites = "
+        + str(served.token_mint_sites)
+        + " := by"
+    )
+    lines.append("  decide")
+    lines.append("")
     lines.append("end Cases")
     lines.append("")
     lines.append("end Formal")
@@ -1551,6 +1690,22 @@ def manifest_text(result: BuildResult, root: Path) -> str:
             "entryCallers": result.dispatch.entry_callers,
             "registrations": result.dispatch.registrations,
             "registrationsOutsideRegistry": result.dispatch.registrations_outside,
+            "servedAdmission": {
+                "fn": result.dispatch.served_admission.fn,
+                "defs": result.dispatch.served_admission.defs,
+                "decisionCallers": result.dispatch.served_admission.decision_callers,
+                "decisionAudit": [
+                    {
+                        "path": site.path,
+                        "caller": site.caller,
+                        "in_dispatch_universe": site.in_dispatch_universe,
+                        "inside_chokepoint": site.inside_chokepoint,
+                    }
+                    for site in result.dispatch.served_admission.decision_audit
+                ],
+                "tokenMintSites": result.dispatch.served_admission.token_mint_sites,
+                "surfaceCallers": result.dispatch.served_admission.surface_callers,
+            },
         },
         "method_gate_audit": [
             {

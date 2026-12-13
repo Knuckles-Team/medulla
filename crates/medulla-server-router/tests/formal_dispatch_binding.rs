@@ -400,6 +400,131 @@ fn audited_method_gate_sites_exist_in_the_real_sources() {
     );
 }
 
+/// The one served-method admission chain (MEDULLA-IDENTITY-R764.3): the
+/// chain is defined exactly once in the server-auth access module, every
+/// typed method-gate decision call site in the production universe sits
+/// inside the chain, the admission token is minted only by the chain, and
+/// every serving surface admits through the chain. A surface never decides
+/// the method gate itself and no second admission path exists.
+#[test]
+fn the_one_chain_is_the_sole_admission_path() {
+    let manifest = manifest();
+    let served = &manifest["dispatch_facts"]["servedAdmission"];
+    assert_eq!(served["fn"].as_str(), Some("admit_served_method"));
+    assert_eq!(served["defs"].as_u64(), Some(1));
+    assert_eq!(served["tokenMintSites"].as_u64(), Some(1));
+    let callers = served["decisionCallers"]
+        .as_array()
+        .expect("decision callers");
+    assert_eq!(
+        callers.len(),
+        1,
+        "the typed gate's call sites must all sit inside the one chain"
+    );
+    assert_eq!(callers[0].as_str(), Some("admit_served_method"));
+
+    let root = workspace_root();
+    let sources = production_sources(&root);
+    let chain_path = "crates/medulla-server-auth/src/access/served_admission.rs";
+    let (_, chain_text) = sources
+        .iter()
+        .find(|(path, _)| path.as_str() == chain_path)
+        .expect("the chain source exists");
+
+    // The chain is defined exactly once across the whole production universe.
+    let defs: usize = sources
+        .iter()
+        .map(|(_, text)| count_word_prefix(text, "fn admit_served_method"))
+        .sum();
+    assert_eq!(
+        defs, 1,
+        "admit_served_method must be defined exactly once: every surface \
+         admits through the one chain"
+    );
+
+    // The chain mints the admission token exactly once, and the token is
+    // constructed nowhere else: the fields are private and only the chain
+    // mints, so no code path reaches an effect without the chain having
+    // decided the method first.
+    let mints: usize = sources
+        .iter()
+        .map(|(_, text)| count_occurrences(text, "ServedMethodAdmission { action"))
+        .sum();
+    assert_eq!(
+        mints, 1,
+        "the admission token must be minted only by the chain"
+    );
+
+    // Every production file that calls the typed gate is either the crate
+    // that owns the gate (its definition and its cfg(test) unit tests) or
+    // the chain itself: no surface decides the method gate itself.
+    let gate_owner = "crates/medulla-server-api-knob-config/src/authority_context.rs";
+    for (path, text) in &sources {
+        if !text.contains("gate_served_method(") {
+            continue;
+        }
+        assert!(
+            path.as_str() == chain_path || path.as_str() == gate_owner,
+            "a typed method-gate call site sits outside the one admission \
+             chain: {path}"
+        );
+    }
+    // In the chain file the gate call is the chain's own, inside its body.
+    assert_eq!(
+        count_occurrences(chain_text, "gate_served_method("),
+        1,
+        "the chain must call the typed gate exactly once"
+    );
+    let chain_at = chain_text
+        .find("fn admit_served_method")
+        .expect("the chain is declared in its file");
+    let gate_at = chain_text
+        .find("gate_served_method(")
+        .expect("the chain calls the typed gate");
+    assert!(
+        gate_at > chain_at,
+        "the typed gate call must sit inside the chain's body"
+    );
+
+    // Every audited decision site exists in the named source file, and every
+    // surface caller the manifest names appears in the production sources.
+    let audit = served["decisionAudit"].as_array().expect("decision audit");
+    assert!(!audit.is_empty(), "the decision audit must not be empty");
+    for site in audit {
+        let path = site["path"].as_str().expect("site path");
+        let caller = site["caller"].as_str().expect("site caller");
+        assert!(
+            site["inside_chokepoint"].as_bool().expect("inside flag"),
+            "a decision site outside the chain is refused by the generator, \
+             not disclosed: {path}::{caller}"
+        );
+        let text = std::fs::read_to_string(root.join(path))
+            .unwrap_or_else(|err| panic!("read {path}: {err}"));
+        assert!(
+            text.contains("gate_served_method"),
+            "audited decision site {path}::{caller} does not call the typed gate"
+        );
+        assert!(
+            text.contains(caller),
+            "audited caller {caller} is not named in {path}"
+        );
+    }
+    let surfaces = served["surfaceCallers"]
+        .as_array()
+        .expect("surface callers");
+    assert!(
+        !surfaces.is_empty(),
+        "no serving surface admits through the chain"
+    );
+    for caller in surfaces {
+        let name = caller.as_str().expect("surface caller");
+        assert!(
+            sources.iter().any(|(_, text)| text.contains(name)),
+            "surface caller {name} is not named in the production sources"
+        );
+    }
+}
+
 /// The ledger's canonical action of a declared method — the action the
 /// served surfaces decide with, read from the ledger rather than copied.
 fn ledger_action(method_name: &str) -> &'static str {
@@ -534,6 +659,44 @@ fn lean_cases_carry_the_same_facts() {
     }
     assert!(cases.contains("entryCallers := [\"dispatch_with_context\"]"));
     assert!(cases.contains("registrationsOutsideRegistry := [] }"));
+
+    // The served-admission facts ride the committed cases too: the one chain
+    // is defined once, the typed gate's every call site sits inside it, and
+    // the admission token is minted only by the chain.
+    assert!(cases.contains("def servedAdmissionFacts : ServedAdmissionFacts :="));
+    assert!(cases.contains("theorem served_admission_chain_is_one :"));
+    let served = &manifest["dispatch_facts"]["servedAdmission"];
+    let chain_fn = served["fn"].as_str().expect("chain fn");
+    let chain_defs = served["defs"].as_u64().expect("chain defs");
+    let token_mints = served["tokenMintSites"].as_u64().expect("token mints");
+    let callers = served["decisionCallers"]
+        .as_array()
+        .expect("decision callers");
+    assert!(
+        !callers.is_empty(),
+        "the chain's decision callers must be bound"
+    );
+    let caller_lit = callers
+        .iter()
+        .map(|caller| format!("\"{}\"", caller.as_str().expect("caller")))
+        .collect::<Vec<String>>()
+        .join(", ");
+    assert!(
+        cases.contains(&format!("{{ fn := \"{chain_fn}\", defs := {chain_defs},")),
+        "the Lean cases do not carry the chain definition fact"
+    );
+    assert!(
+        cases.contains(&format!(
+            "decisionCallers := [{caller_lit}], tokenMintSites := {token_mints} }}"
+        )),
+        "the Lean cases do not carry the chain decision and token facts"
+    );
+    assert!(
+        cases.contains(&format!(
+            "servedAdmissionFacts.decisionCallers = [{caller_lit}] ∧"
+        )),
+        "the Lean chain theorem does not bind the decision callers"
+    );
     let registrations = manifest["dispatch_facts"]["registrations"]
         .as_array()
         .expect("registrations");
