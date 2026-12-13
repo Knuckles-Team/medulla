@@ -13,6 +13,10 @@ for the ranking-signal design this corpus reproduces.
 
 from __future__ import annotations
 
+import time
+
+from conftest import server_timeout
+
 from medulla.testing.synthetic.graph_corpus import (
     MEMORY_CLASS_IRI,
     QUERY_TEXT,
@@ -104,7 +108,19 @@ def test_fused_pipeline_honors_owl_and_bitemporal_asof(clean_graph):
             {"AsOf": {"ts": ts, "axis": "Valid"}},
             {"Limit": {"k": 5}},
         ]
-        return [row["id"] for row in gc.query.unified(plan)]
+        # The plan holds a live Reason leg, which an interactive query never
+        # runs (MEDULLA-FEDERATED-QUERY-R731 refuses it with the resubmit
+        # hint): submit as an analytical job and read its published rows back.
+        job = gc.query.unified(plan, latency_class="analytical")
+        assert job["job_id"], job
+        deadline = time.monotonic() + server_timeout()
+        while True:
+            published = gc.jobs.status(job["job_id"])
+            if published.get("output") is not None:
+                break
+            assert time.monotonic() < deadline, f"job {job['job_id']} did not publish"
+            time.sleep(0.25)
+        return [row["id"] for row in published["output"]["rows"]]
 
     now = fused(corpus.now_ts)
     assert now[0] == corpus.target_id, now
