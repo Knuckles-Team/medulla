@@ -342,3 +342,4 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T350 [US1] MEDULLA-DURABLE-KERNEL-R881.6 model the subsystem in the planned model file, prove `dk/cross_shard_atomic_commit` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_cross_shard_commit.py::test_commit_is_all_or_none` (planned).
 - [ ] T351 [US1] MEDULLA-DURABLE-KERNEL-R881.7 model the subsystem in the planned model file, prove `dk/version_checked_writers_are_serializable` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_version_checked_serializability.py::test_commits_are_serializable` (planned).
 - [ ] T352 [US2] MEDULLA-DURABLE-KERNEL-R031.4 Background committers hold the graph lane across a scope-advancing commit and account it
+- [ ] T353 [US2] MEDULLA-DURABLE-KERNEL-R031.5 An idle background sweep admits no batch
