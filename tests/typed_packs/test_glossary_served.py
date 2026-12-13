@@ -63,7 +63,7 @@ def _approve(client: Any, graph: str, iri: str) -> str:
     assert submitted["status"] == "in_review"
     reviewer = support.connect(agent_id=REVIEWER)
     try:
-        request_id = support.approved_request(client, reviewer, graph, iri)
+        request_id = support.approved_request(reviewer, graph, iri)
     finally:
         reviewer.close()
     approved = _op(
@@ -91,16 +91,25 @@ def served():
         client.tenants.create(graph, graph_type="Global")
         created = True
         support.register_agents(graph, REVIEWER)
-        client._send(
-            "AddNode",
-            {
-                "node_id": ASSET,
-                "properties_msgpack": msgpack.packb(
-                    {"type": "Column"}, use_bin_type=True
-                ),
-            },
-            graph,
-        )
+        # The asset the description proposals target is created by the registered
+        # assigner, not System: a non-System create is owner-stamped
+        # (MEDULLA-IDENTITY-R760.6), so every caller of the graph reads the row —
+        # a System-created row is ownerless and the point-read gate hides it from
+        # agents.
+        asset_writer = support.assigner(graph)
+        try:
+            asset_writer._send(
+                "AddNode",
+                {
+                    "node_id": ASSET,
+                    "properties_msgpack": msgpack.packb(
+                        {"type": "Column"}, use_bin_type=True
+                    ),
+                },
+                graph,
+            )
+        finally:
+            asset_writer.close()
         yield graph, client
     finally:
         try:
@@ -180,7 +189,7 @@ def test_glossary_refusals(served) -> None:
     _op(client, graph, {"op": "transition", "iri": other, "event": "submit"})
     reviewer = support.connect(agent_id=REVIEWER)
     try:
-        request_id = support.approved_request(client, reviewer, graph, other)
+        request_id = support.approved_request(reviewer, graph, other)
     finally:
         reviewer.close()
     with pytest.raises(Exception, match="GLOSSARY_LABEL_TAKEN"):
@@ -200,7 +209,7 @@ def test_glossary_refusals(served) -> None:
 def _approve_in_review(client: Any, graph: str, iri: str) -> None:
     reviewer = support.connect(agent_id=REVIEWER)
     try:
-        request_id = support.approved_request(client, reviewer, graph, iri)
+        request_id = support.approved_request(reviewer, graph, iri)
     finally:
         reviewer.close()
     _op(
@@ -273,11 +282,20 @@ def test_proposed_description_needs_review(served) -> None:
     # Nobody governs the asset yet, so there is nobody to review.
     with pytest.raises(Exception, match="STEWARD_ROLE_MISSING"):
         _op(client, graph, {"op": "propose_description", "proposal": proposal})
-    support.assign_stewards(
-        client, graph, ASSET, support.principal(), support.principal(REVIEWER)
-    )
-
-    proposed = _op(client, graph, {"op": "propose_description", "proposal": proposal})
+    # The assigner assigns and proposes: the proposal row and its change request
+    # are owner-stamped (MEDULLA-IDENTITY-R760.6), so the reviewer reads them
+    # back — a System-written row is ownerless and the point-read gate hides it
+    # from agents.
+    assigner = support.assigner(graph)
+    try:
+        support.assign_stewards(
+            assigner, graph, ASSET, support.principal(), support.principal(REVIEWER)
+        )
+        proposed = _op(
+            assigner, graph, {"op": "propose_description", "proposal": proposal}
+        )
+    finally:
+        assigner.close()
     proposal_id = proposed["iri"]
     stored = _props(client, graph, proposal_id)
     assert stored["state"] == "proposed" and stored["lineage_refs"] == [

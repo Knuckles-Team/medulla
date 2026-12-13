@@ -68,31 +68,39 @@ def test_change_request_flow(served) -> None:
     graph, client = served
     me = request_context()["principal"]
     other = support.principal(REVIEWER)
-    for who in (me, other):
-        assigned = _op(
-            client,
+    # The assigner — a registered non-System agent — assigns and opens: its
+    # owner-stamped rows are readable by the reviewer that reads the request
+    # back (MEDULLA-IDENTITY-R760.6), and its admin capability satisfies the
+    # R760.4 write guard that judges the assignment writes.
+    assigner = support.assigner(graph)
+    try:
+        for who in (me, other):
+            assigned = support.stewardship(
+                assigner,
+                graph,
+                {
+                    "op": "assign",
+                    "assignment": {
+                        "scope": {"kind": "asset", "id": ASSET},
+                        "role": "steward",
+                        "principal": who,
+                    },
+                },
+            )
+        assert assigned["stewards"] == sorted([me, other])
+
+        opened = support.stewardship(
+            assigner,
             graph,
             {
-                "op": "assign",
-                "assignment": {
-                    "scope": {"kind": "asset", "id": ASSET},
-                    "role": "steward",
-                    "principal": who,
-                },
+                "op": "open_change_request",
+                "target": ASSET,
+                "proposed_digest": DIGEST,
+                "scopes": {"asset": ASSET},
             },
         )
-    assert assigned["stewards"] == sorted([me, other])
-
-    opened = _op(
-        client,
-        graph,
-        {
-            "op": "open_change_request",
-            "target": ASSET,
-            "proposed_digest": DIGEST,
-            "scopes": {"asset": ASSET},
-        },
-    )
+    finally:
+        assigner.close()
     assert opened["change_request"]["state"] == "open"
     assert opened["change_request"]["reviewers"] == sorted([me, other])
     request_id = opened["id"]
@@ -126,11 +134,23 @@ def test_stewardship_refusals(served) -> None:
     unchanged."""
     graph, client = served
     me = request_context()["principal"]
-    support.assign_stewards(client, graph, ASSET, me, support.principal(REVIEWER))
-    request_id = support.open_request(client, graph, ASSET)
+    assigner = support.assigner(graph)
     stranger = support.connect(agent_id=STRANGER)
     reviewer = support.connect(agent_id=REVIEWER)
     try:
+        # The assigner stewards the asset together with System, the reviewer and
+        # itself, then opens the request. It is refused as a stranger reviewing a
+        # request it does not steward, as the opener approving its own request,
+        # and as a reviewer after the target moved.
+        support.assign_stewards(
+            assigner,
+            graph,
+            ASSET,
+            me,
+            support.principal(REVIEWER),
+            support.principal(support.ASSIGNER),
+        )
+        request_id = support.open_request(assigner, graph, ASSET)
         with pytest.raises(Exception, match="STEWARD_ROLE_MISSING"):
             support.stewardship(
                 stranger,
@@ -138,13 +158,13 @@ def test_stewardship_refusals(served) -> None:
                 {"op": "review", "request_id": request_id, "approve": True},
             )
         with pytest.raises(Exception, match="SELF_APPROVAL_DENIED"):
-            _op(
-                client,
+            support.stewardship(
+                assigner,
                 graph,
                 {"op": "review", "request_id": request_id, "approve": True},
             )
         # The target moves after the request was opened: the review is stale.
-        client._send(
+        assigner._send(
             "AddNode",
             {
                 "node_id": ASSET,
@@ -164,6 +184,7 @@ def test_stewardship_refusals(served) -> None:
     finally:
         stranger.close()
         reviewer.close()
+        assigner.close()
     stored = _decode(client._send("GetNodeProperties", {"node_id": request_id}, graph))
     assert stored["state"] == "open"
 
@@ -175,7 +196,7 @@ def test_request_evidence_reads_back(served) -> None:
     graph, client = served
     reviewer = support.connect(agent_id=REVIEWER)
     try:
-        request_id = support.approved_request(client, reviewer, graph, ASSET)
+        request_id = support.approved_request(reviewer, graph, ASSET)
     finally:
         reviewer.close()
     _op(client, graph, {"op": "apply", "request_id": request_id})
@@ -198,7 +219,7 @@ def test_change_request_journey_is_tenant_scoped(served) -> None:
     graph, client = served
     reviewer = support.connect(agent_id=REVIEWER)
     try:
-        request_id = support.approved_request(client, reviewer, graph, ASSET)
+        request_id = support.approved_request(reviewer, graph, ASSET)
     finally:
         reviewer.close()
     _op(client, graph, {"op": "apply", "request_id": request_id})
