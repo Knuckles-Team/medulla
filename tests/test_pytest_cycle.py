@@ -2,14 +2,17 @@
 
 The bound tests check that the shard plan over recorded durations is
 deterministic, partitions every test into exactly one shard and balances the
-shard loads; that an out-of-range shard is refused before any test runs; and
-that the xdist worker count never exceeds what the machine memory allows --
-the same shape as the job-count rule of ``scripts/cargo_jobs.sh``.
+shard loads; that an out-of-range shard is refused before any test runs; that
+the session engine fixture records its own startup cost (pytest 9 resolves
+session-scoped fixtures where a directory conftest's hook does not reach);
+and that the xdist worker count never exceeds what the machine memory allows
+-- the same shape as the job-count rule of ``scripts/cargo_jobs.sh``.
 """
 
 from __future__ import annotations
 
 import argparse
+import time
 
 import pytest
 import validate
@@ -76,6 +79,39 @@ def test_an_out_of_range_shard_is_refused_before_any_test_runs():
     with pytest.raises((argparse.ArgumentTypeError, SystemExit)):
         parser.parse_args(["full", "--shard", "4/3"])
     assert parser.parse_args(["full", "--shard", "2/3"]).shard == "2/3"
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R083.4")
+def test_the_session_engine_fixture_times_its_startup(monkeypatch):
+    # pytest 9 resolves session-scoped fixtures at the Session node, whose
+    # hook relay does not carry the tests/conftest.py fixture-cost wrapper,
+    # so the generic hook never sees the session engine's setup: the fixture
+    # times itself, and the capture records the cost under its fixture name
+    # (R083.4). The no-engine selection path runs here; the started-engine
+    # path records through the same helper on the lane hosts.
+    import types
+
+    import conftest
+
+    monkeypatch.setattr(conftest, "_FIXTURE_COSTS", {})
+    monkeypatch.setattr(conftest, "selection_needs_engine", lambda items: False)
+    request = types.SimpleNamespace(session=types.SimpleNamespace(items=()))
+    runner = conftest.start_medulla_server.__wrapped__
+    generator = runner(request=request, tmp_path_factory=None)
+    assert next(generator) is None
+    record = conftest._FIXTURE_COSTS["start_medulla_server"]
+    assert record["count"] == 1
+    assert record["seconds"] >= 0.0
+
+    # The helper accumulates per worker process: a second startup adds to
+    # the same record instead of replacing it.
+    conftest._record_session_engine_cost(time.monotonic() - 1.5)
+    assert conftest._FIXTURE_COSTS["start_medulla_server"]["count"] == 2
+    assert conftest._FIXTURE_COSTS["start_medulla_server"]["seconds"] >= 1.5
+
+    # With the capture off (no MEDULLA_FIXTURE_COST_DIR), the helper is inert.
+    monkeypatch.setattr(conftest, "_FIXTURE_COSTS", None)
+    conftest._record_session_engine_cost(0.0)  # must not raise
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R083.4")

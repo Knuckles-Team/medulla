@@ -487,7 +487,13 @@ def pytest_runtest_protocol(item):
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_fixture_setup(fixturedef, request):
-    """Time every fixture setup; the session engine's cost lands here."""
+    """Time every fixture setup this relay sees.
+
+    pytest 9 resolves session-scoped fixtures at the Session node, whose
+    hook relay does not carry a directory conftest's wrapper, so this hook
+    sees the function-scoped setups only: the session engine fixture times
+    itself (``_record_session_engine_cost``).
+    """
 
     if _FIXTURE_COSTS is None:
         yield
@@ -497,6 +503,27 @@ def pytest_fixture_setup(fixturedef, request):
     elapsed = time.monotonic() - started
     record = _FIXTURE_COSTS.setdefault(fixturedef.argname, {"seconds": 0.0, "count": 0})
     record["seconds"] += elapsed
+    record["count"] += 1
+
+
+def _record_session_engine_cost(started: float) -> None:
+    """The session engine's startup cost, recorded where it is paid.
+
+    pytest 9 resolves session-scoped fixtures at the Session node, whose
+    hook relay does not carry a directory conftest's ``pytest_fixture_setup``
+    wrapper, so the generic fixture-cost hook never sees this fixture: the
+    fixture times itself instead (MEDULLA-CONTRACT-R083.4). The cost covers
+    everything from the fixture's start to its first yield — the binary
+    resolution, the spawn, the wait for the accepting socket, and the
+    bootstrap identity.
+    """
+
+    if _FIXTURE_COSTS is None:
+        return
+    record = _FIXTURE_COSTS.setdefault(
+        "start_medulla_server", {"seconds": 0.0, "count": 0}
+    )
+    record["seconds"] += time.monotonic() - started
     record["count"] += 1
 
 
@@ -566,10 +593,12 @@ def _install_method_recorder():
 
 @pytest.fixture(scope="session")
 def start_medulla_server(request, tmp_path_factory):
+    started = time.monotonic()
     # When no selected test needs the shared engine (see
     # `selection_needs_engine`: exact_artifact / no_engine only), never
     # start (or implicitly Cargo-build) the shared engine.
     if not selection_needs_engine(getattr(request.session, "items", ())):
+        _record_session_engine_cost(started)
         yield None
         return
     rust_dir = os.path.join(os.path.dirname(__file__), "..")
@@ -679,6 +708,7 @@ def start_medulla_server(request, tmp_path_factory):
     finally:
         bootstrap.close()
 
+    _record_session_engine_cost(started)
     yield process
 
     stop_server(process, name="session engine", log_path=log_path)
