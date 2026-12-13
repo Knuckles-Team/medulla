@@ -166,22 +166,23 @@ async def completed_read(
     archive = ConnectorPackArchiveBuilder.build(
         server_entry, [tool_entry, contract_entry]
     )
-    blob = await ConnectorPackClient(client).upload_archive(
-        archive, operation_key=f"host-read:{connector}:archive"
-    )
-    index = archive.index(
-        connector=connector,
-        blob_digest=blob,
-        server_package_version="1.0.0",
-        producer=PackProducer(name="host-read", version="1"),
-        catalog=_catalog(),
-    )
-    key = connector_pack_import_key(connector, index.pack_digest, None)
-    # MEDULLA-TYPED-PACKS-R074.1/R074.2: the import and the source approval run
-    # as the provisioned pack-admin importer (the verified agent the binding
-    # names); the foreign-read steps below stay on the caller's client.
+    # MEDULLA-TYPED-PACKS-R074.1/R074.2: the blob store scopes a manifest to
+    # the uploading actor and the import reads it under the importer's owner
+    # scope, so the archive uploads through the provisioned pack-admin importer
+    # that imports it; the foreign-read steps below stay on the caller's client.
     packs = await pack_admin_client()
     try:
+        blob = await ConnectorPackClient(packs).upload_archive(
+            archive, operation_key=f"host-read:{connector}:archive"
+        )
+        index = archive.index(
+            connector=connector,
+            blob_digest=blob,
+            server_package_version="1.0.0",
+            producer=PackProducer(name="host-read", version="1"),
+            catalog=_catalog(),
+        )
+        key = connector_pack_import_key(connector, index.pack_digest, None)
         imported = await packs._send(
             "ConnectorPack",
             {
