@@ -812,9 +812,9 @@ type SnapshotShare = ();
 /// `planning.rs` opens one for a `UnifiedQuery`.
 #[cfg(all(feature = "obda", feature = "federation-sql"))]
 fn request_share(allow: &[String]) -> SnapshotShare {
-    let session = medulla_federation::federation_opt::FederationSession::from_env();
+    let session = medulla_federation_engine::federation_opt::FederationSession::from_env();
     let knobs = medulla_server_api_knob_config::knob_config::knobs();
-    session.set_snapshot_bound(medulla_federation::federation_opt::SnapshotBound {
+    session.set_snapshot_bound(medulla_federation_engine::federation_opt::SnapshotBound {
         replica_lag_bound_ms: knobs.federation_replica_lag_bound_ms,
         statement_timeout_ms: knobs.federation_statement_timeout_ms,
     });

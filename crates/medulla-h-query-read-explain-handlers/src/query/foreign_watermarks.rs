@@ -52,7 +52,7 @@ impl ForeignWatermarks {
         ops: &[medulla_query_types::wire::Op],
         web_ttl_ms: &dyn Fn(&str) -> Option<u64>,
         declared_cache_s: &dyn Fn(&str) -> Option<u64>,
-    ) -> Option<HashMap<String, medulla_federation::federation_opt::SourceWatermark>> {
+    ) -> Option<HashMap<String, medulla_federation_engine::federation_opt::SourceWatermark>> {
         let mut sources = BTreeSet::new();
         if !ops.iter().all(|op| collect_foreign(op, &mut sources)) || sources.is_empty() {
             return None;
@@ -66,7 +66,7 @@ impl ForeignWatermarks {
                 if let Some(ttl) = web_ttl_ms(&name) {
                     return Some((
                         name,
-                        medulla_federation::federation_opt::SourceWatermark {
+                        medulla_federation_engine::federation_opt::SourceWatermark {
                             watermark: "web".into(),
                             valid_through_ms: u64::MAX,
                             entry_ttl_ms: Some(ttl),
@@ -87,7 +87,7 @@ impl ForeignWatermarks {
                     .min(declared_ms);
                 Some((
                     name,
-                    medulla_federation::federation_opt::SourceWatermark {
+                    medulla_federation_engine::federation_opt::SourceWatermark {
                         watermark,
                         valid_through_ms: now_ms.saturating_add(remaining),
                         entry_ttl_ms: None,
