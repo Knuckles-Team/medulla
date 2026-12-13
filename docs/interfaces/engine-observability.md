@@ -23,6 +23,7 @@ value; a principal appears only as an opaque keyed reference. The call writes no
 | `build` | `build` | The running binary: version, git SHA, build id, profile, features |
 | `events` | sequence number | One accepted state-machine transition |
 | `indexes` | index name | One semantic index the engine maintains and whether it is bound |
+| `knobs` | knob name | One registered knob with its resolved value, default, bounds, unit and class |
 
 ## Profile
 
