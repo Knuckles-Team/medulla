@@ -1554,6 +1554,109 @@ async fn fault_injection_no_committed_log_entry_lost_on_restart() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
+// MEDULLA-FORMAL-VERIFICATION-R001.4: trace RECORDING for the consensus
+// subsystem. The kernel already emits the events — the R013 trace ring
+// (trace_capture.rs) captures openraft + medulla_raft::raft at DEBUG+ for
+// every cluster test — so this test adds NO new protocol instrumentation:
+// it drives the kernel's own multi-node contract (election, replicated
+// writes, commit, leader kill, re-election) and exports the ring, so the
+// recorded trace replays through the compiled consensus model
+// (formal/models/durable_kernel_consensus.lean + _trace.lean).
+// ─────────────────────────────────────────────────────────────────────────
+
+/// Record the consensus trace: drive election → replicated commit → leader
+/// kill → re-election, then export the R013 ring to
+/// `$MEDULLA_TRACE_EXPORT_DIR/consensus_ring.txt` (the lane-run step that
+/// records the trace sets the variable and returns the file). Every event
+/// in the ring is an event the kernel's existing trace facility emitted;
+/// the replay through the model's step relation is the validation.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn recorded_consensus_trace_exports_the_r013_ring() {
+    // Opens a durable store, so the ambient encryption env must hold still
+    // for this whole body. READ guard: it excludes only a key MUTATOR, never
+    // another opener. See `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let tmp = std::env::temp_dir().join(format!("medulla-trace-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let dirs: Vec<String> = (1..=3)
+        .map(|i| {
+            let d = tmp.join(format!("node{i}"));
+            std::fs::create_dir_all(&d).unwrap();
+            d.to_string_lossy().to_string()
+        })
+        .collect();
+    let ports = free_ports(3);
+
+    // ── Start three nodes (cluster_cfg installs the trace capture) ──────
+    let mut states = Vec::new();
+    let mut nodes: BTreeMap<NodeId, StartedNode> = BTreeMap::new();
+    for i in 1..=3u64 {
+        let state = make_state(&dirs[(i - 1) as usize]).await;
+        let started = node::start(cluster_cfg(i, &ports), state.clone())
+            .await
+            .expect("start raft node");
+        states.push(state);
+        nodes.insert(i, started);
+    }
+
+    // ── 1. Election: a leader forms ─────────────────────────────────────
+    let leader_id = wait_for_leader(&nodes, Duration::from_secs(15))
+        .await
+        .expect("a leader must be elected");
+
+    // ── 2. Replicated writes: the leader commits, followers replicate ───
+    let graph = "__commons__";
+    for seq in 1..=3u64 {
+        write_via_node(&nodes, leader_id, graph, seq)
+            .await
+            .unwrap_or_else(|e| panic!("write {seq} via leader failed: {e}"));
+    }
+    let follower_id = (1..=3u64).find(|&i| i != leader_id).unwrap();
+    let follower_state = states[(follower_id - 1) as usize].clone();
+    wait_until(Duration::from_secs(10), || {
+        let st = follower_state.clone();
+        async move { node_count(&st, graph).await as u64 == 3 }
+    })
+    .await
+    .expect("all writes must replicate to the follower");
+
+    // ── 3. Fault injection: kill the leader; survivors re-elect ─────────
+    kill_node(&mut nodes, leader_id).await;
+    let new_leader = wait_for_leader_excluding(&nodes, leader_id, Duration::from_secs(20))
+        .await
+        .expect("a new leader must be elected after the old one is killed");
+
+    // The cluster is live after the failover: a write through the NEW
+    // leader commits (a committed entry survives the election).
+    write_via_node(&nodes, new_leader, graph, 4)
+        .await
+        .expect("the new leader must accept writes");
+    assert_eq!(
+        node_count(&states[(new_leader - 1) as usize], graph).await,
+        4,
+        "every committed write must survive the failover"
+    );
+
+    // ── 4. Export the R013 trace ring ──────────────────────────────────
+    let export_dir = std::env::var("MEDULLA_TRACE_EXPORT_DIR")
+        .expect("MEDULLA_TRACE_EXPORT_DIR must name the trace-recording export dir");
+    std::fs::create_dir_all(&export_dir).unwrap();
+    let dump = medulla_raft_xshard::harness::trace_capture::render_dump();
+    assert!(
+        dump.contains("[seq"),
+        "the R013 ring must have captured the run's events"
+    );
+    std::fs::write(
+        std::path::Path::new(&export_dir).join("consensus_ring.txt"),
+        &dump,
+    )
+    .unwrap();
+
+    stop_cluster(nodes).await;
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+// ─────────────────────────────────────────────────────────────────────────
 // KG-2.205: multi-group isolation — composite-key log rows for different groups
 // do not collide, and groups commit independently.
 // ─────────────────────────────────────────────────────────────────────────
