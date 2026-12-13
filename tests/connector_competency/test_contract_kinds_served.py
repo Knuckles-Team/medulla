@@ -39,7 +39,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _sparql_solutions import solution_values
-from audit import stored_nodes
+from audit import registration_nodes, stored_nodes
 from conftest import TEST_TENANT, request_context
 from fixture_source import FixtureSource
 from test_connector_pack_client import _catalog
@@ -443,7 +443,8 @@ def _run_journey(
     )
     fixture = FixtureSource(kind, recordings, operations=[OPERATION]).start()
     # The graph holds no row of the source before the journey; the served
-    # query must leave the count unchanged (zero stored source rows).
+    # query must store no row of it after (the journey's own registration
+    # metadata excepted, MEDULLA-CQ-CONN-R067.9).
     if native_id is not None:
         clean_graph.nodes.add(native_id, {"type": "Note"})
     before = stored_nodes(clean_graph)
@@ -470,7 +471,11 @@ def _run_journey(
         fixture.close()
 
     after = stored_nodes(clean_graph)
-    assert after == before, "the store holds no row of the source after the query"
+    assert set(before) <= set(after), "the query removed no stored node"
+    # The journey's own RegisterForeignSource writes its MetadataContract
+    # node (MEDULLA-UNIFIED-DATA-PLANE-R038.2.1): registration metadata,
+    # not a row of the source (MEDULLA-CQ-CONN-R067.9).
+    registration_nodes(clean_graph, sorted(set(after) - set(before)))
     return answers[0]
 
 
