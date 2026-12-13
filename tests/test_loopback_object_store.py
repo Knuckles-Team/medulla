@@ -74,3 +74,40 @@ def test_conditional_puts_and_listing(
     assert status == 200
     assert body != b"two" and len(body) == 3
     assert headers["ETag"] == current_etag
+
+
+# proves the S3 LIST grouping the served restore's archive scope enumeration
+# relies on: MEDULLA-ENGINE-PARITY-R016.2 lists the scope directories under
+# {root}/archive/{tenant}/ with list_with_delimiter; a flat LIST answers no
+# CommonPrefixes, the scope enumeration stays empty and the archive bounds
+# stay at the epoch, so every point-in-time target refuses.
+@pytest.mark.spec("MEDULLA-OBJECT-STORAGE-BACKEND-R002.3")
+def test_list_delimiter_groups_common_prefixes(
+    loopback_object_store: LoopbackObjectStore,  # noqa: F811
+) -> None:
+    store = loopback_object_store
+    assert _request(store, "PUT", "root/graph-a/0-100.seg", b"seg")[0] == 200
+    assert _request(store, "PUT", "root/graph-a/manifest.mp", b"m")[0] == 200
+    assert _request(store, "PUT", "root/graph-b/0-200.seg", b"seg")[0] == 200
+    assert _request(store, "PUT", "root/loose.txt", b"l")[0] == 200
+
+    listing = (
+        urllib.request.urlopen(
+            f"{store.url}/{store.bucket}?list-type=2&prefix=root/&delimiter=/"
+        )
+        .read()
+        .decode()
+    )
+    assert "<CommonPrefixes><Prefix>root/graph-a/</Prefix></CommonPrefixes>" in listing
+    assert "<CommonPrefixes><Prefix>root/graph-b/</Prefix></CommonPrefixes>" in listing
+    assert "<Key>root/loose.txt</Key>" in listing
+    assert "0-100.seg" not in listing  # a grouped key is not listed as a key
+
+    # Without a delimiter every match stays a key and no group exists.
+    flat = (
+        urllib.request.urlopen(f"{store.url}/{store.bucket}?list-type=2&prefix=root/")
+        .read()
+        .decode()
+    )
+    assert "CommonPrefixes" not in flat
+    assert "<Key>root/graph-a/manifest.mp</Key>" in flat

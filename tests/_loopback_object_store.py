@@ -149,7 +149,12 @@ class LoopbackObjectStore:
                 bucket, key = self._key()
                 query = parse_qs(urlsplit(self.path).query)
                 if not key and query.get("list-type"):
-                    return self._list(bucket, query.get("prefix", [""])[0], head)
+                    return self._list(
+                        bucket,
+                        query.get("prefix", [""])[0],
+                        query.get("delimiter", [""])[0],
+                        head,
+                    )
                 with store._lock:
                     body = store._objects.get(key)
                     etag = store._etags.get(key, "")
@@ -170,26 +175,50 @@ class LoopbackObjectStore:
                 }
                 self._reply(200, body, headers, head=head)
 
-            def _list(self, bucket: str, prefix: str, head: bool) -> None:
+            def _list(
+                self, bucket: str, prefix: str, delimiter: str, head: bool
+            ) -> None:
                 with store._lock:
                     entries = [
                         (key, len(store._objects[key]), store._etags[key])
                         for key in sorted(store._objects)
                         if key.startswith(prefix)
                     ]
-                contents = "".join(
-                    f"<Contents><Key>{escape(key)}</Key>"
-                    f"<LastModified>2026-01-01T00:00:00.000Z</LastModified>"
-                    f"<ETag>{escape(etag)}</ETag><Size>{size}</Size>"
-                    f"<StorageClass>STANDARD</StorageClass></Contents>"
-                    for key, size, etag in entries
+                # S3 grouping: a key whose path after the prefix still carries
+                # the delimiter folds into one CommonPrefixes entry per group
+                # and is not listed as a key. Without a delimiter every match
+                # stays a key. The archive scope enumeration of the served
+                # restore (MEDULLA-ENGINE-PARITY-R016.2) lists the scope
+                # directories under `{root}/archive/{tenant}/` with
+                # `list_with_delimiter`, so the grouping is load-bearing.
+                contents: list[str] = []
+                common_prefixes: list[str] = []
+                for key, size, etag in entries:
+                    rest = key[len(prefix) :]
+                    if delimiter and delimiter in rest:
+                        grouped = (
+                            prefix + rest[: rest.index(delimiter) + len(delimiter)]
+                        )
+                        if grouped not in common_prefixes:
+                            common_prefixes.append(grouped)
+                        continue
+                    contents.append(
+                        f"<Contents><Key>{escape(key)}</Key>"
+                        f"<LastModified>2026-01-01T00:00:00.000Z</LastModified>"
+                        f"<ETag>{escape(etag)}</ETag><Size>{size}</Size>"
+                        f"<StorageClass>STANDARD</StorageClass></Contents>"
+                    )
+                prefixes = "".join(
+                    f"<CommonPrefixes><Prefix>{escape(p)}</Prefix></CommonPrefixes>"
+                    for p in common_prefixes
                 )
                 body = (
                     '<?xml version="1.0" encoding="UTF-8"?>'
                     "<ListBucketResult>"
                     f"<Name>{escape(bucket)}</Name><Prefix>{escape(prefix)}</Prefix>"
-                    f"<KeyCount>{len(entries)}</KeyCount><MaxKeys>1000</MaxKeys>"
-                    f"<IsTruncated>false</IsTruncated>{contents}</ListBucketResult>"
+                    f"<KeyCount>{len(contents)}</KeyCount><MaxKeys>1000</MaxKeys>"
+                    f"<IsTruncated>false</IsTruncated>{''.join(contents)}{prefixes}"
+                    "</ListBucketResult>"
                 ).encode()
                 self._reply(200, body, {"Content-Type": "application/xml"}, head=head)
 
