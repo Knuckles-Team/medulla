@@ -174,7 +174,7 @@ async fn drift_mode_names_adapter_and_shard_generations() {
     for n in WINDOW..2 * WINDOW {
         write(&state, n, &format!("unseen-{n} vocabulary")).await;
     }
-    let tenant = medulla_server_api_knob_config::carrier::tenant_scope_of(common::TEST_TENANT);
+    let tenant = medulla_types::tenant_identity::tenant_scope_of(common::TEST_TENANT);
     let thresholds = DriftThresholds::from_policy(&DecisionPolicy::engine_default());
     let registry = medulla_h_decide_base::decide::drift_registry::registry();
     for _ in 0..2 {

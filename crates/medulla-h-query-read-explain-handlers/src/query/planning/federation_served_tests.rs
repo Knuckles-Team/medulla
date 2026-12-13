@@ -76,7 +76,7 @@ fn a_served_scan_of_a_key_only_source_is_refused_by_the_optimizer() {
     )
     .unwrap_err();
     assert!(
-        err.starts_with(medulla_federation::federation_opt::REQUIRES_KEYS),
+        err.starts_with(medulla_federation_engine::federation_opt::REQUIRES_KEYS),
         "the served path must plan with source capabilities: {err}"
     );
 }

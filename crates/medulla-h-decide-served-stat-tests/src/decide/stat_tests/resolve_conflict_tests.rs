@@ -4,8 +4,8 @@
 //! tie-break knob on, and abstains under each registered code otherwise. The
 //! `ConflictDecider` seam returns the same sealed record.
 
+use super::*;
 use medulla_decision_types::decision::record::AbstainReason;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_server_api::api::conflict_decider::ConflictDecider;
 use medulla_types_contract::contract::BoundedVec;
 use {

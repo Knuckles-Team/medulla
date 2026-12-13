@@ -111,6 +111,7 @@ fn authoritative_snapshot_and_row_delta_paths_refuse_orphaning_lane_work_item() 
                 committed_at_ms: TEST_NOW,
                 audited: true,
                 write_count: None,
+                origin_method: None,
             },
             DurableCrypto::none(),
             #[cfg(feature = "security")]
@@ -153,6 +154,7 @@ fn authoritative_snapshot_and_row_delta_paths_refuse_orphaning_lane_work_item() 
                 committed_at_ms: TEST_NOW,
                 audited: true,
                 write_count: None,
+                origin_method: None,
             },
             DurableCrypto::none(),
             #[cfg(feature = "security")]
@@ -187,6 +189,7 @@ fn authoritative_snapshot_and_row_delta_paths_refuse_orphaning_lane_work_item() 
                 committed_at_ms: TEST_NOW,
                 audited: true,
                 write_count: None,
+                origin_method: None,
             },
             DurableCrypto::none(),
             #[cfg(feature = "security")]

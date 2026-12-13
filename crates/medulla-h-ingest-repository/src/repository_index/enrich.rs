@@ -917,14 +917,31 @@ mod worker {
                     .into(),
             );
         }
-        let graph_version = state
-            .read()
+        // spec: MEDULLA-DURABLE-KERNEL-R031.4 (R031.2): stamp the envelope from
+        // the authoritative scope version. A background committer's maintenance
+        // commit can leave the serving projection behind, and an envelope stamped
+        // from the lagging projection is refused `STALE_VERSION` at the kernel —
+        // every retry stamps the same stale value. The authoritative read raises
+        // the projection to the durable version before anything stamps from it; a
+        // build without durable persistence stamps the projection.
+        let (core, persistence) = {
+            let guard = state.read().await;
+            let entry = guard
+                .registry
+                .get(graph)
+                .ok_or("CONFLICT: repository enrichment graph was retired")?;
+            (std::sync::Arc::clone(&entry.core), guard.persistence.clone())
+        };
+        let graph_version = match persistence {
+            Some(persistence) => medulla_server_api::batch_compile::authoritative_graph_version(
+                &persistence,
+                &medulla_kernel::persist::sanitize(graph),
+                &core,
+            )
             .await
-            .registry
-            .get(graph)
-            .ok_or("CONFLICT: repository enrichment graph was retired")?
-            .core
-            .version();
+            .map_err(|error| format!("REPOSITORY_ENRICH_STAMP_FAILED: {error}"))?,
+            None => core.version(),
+        };
         let ctx = crate::repository_index::IndexCommitContext {
             request_id: 0,
             graph_name: graph,

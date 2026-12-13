@@ -3,6 +3,10 @@
 //!
 //! Collected by `medulla_decision_types::decision::code_registry::module_tables` and the
 //! uniqueness test, so no code here repeats a shared or foreign code.
+//!
+//! The module is named `participant_refusals`, not `participant`: the participant
+//! record of `crates/medulla-work-types/src/participant.rs` holds that name, and a
+//! module name appears in one crate only (MEDULLA-SDLC-R021.5).
 
 use medulla_types_contract::refusal_code::RefusalCode;
 

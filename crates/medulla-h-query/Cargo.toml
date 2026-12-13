@@ -49,6 +49,7 @@ medulla-rdf = { path = "../medulla-rdf", optional = true }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-server-api = { path = "../medulla-server-api" }
+medulla-store = { path = "../medulla-store", features = ["redb"] }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 medulla-decision-stats = { path = "../medulla-decision-stats", optional = true }
 medulla-decision-stats-records = { path = "../medulla-decision-stats-records", optional = true }

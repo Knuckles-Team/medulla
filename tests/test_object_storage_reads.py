@@ -8,7 +8,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from _loopback_object_store import loopback_object_store, spawn_object_store_engine
+from _loopback_object_store import LoopbackObjectStore, spawn_object_store_engine
 
 pytestmark = pytest.mark.no_engine
 
@@ -23,7 +23,7 @@ def _write_nodes(client, count: int) -> None:
 
 @pytest.mark.spec("MEDULLA-OBJECT-STORAGE-BACKEND-R002.1")
 def test_cold_open_from_root(tmp_path: Path) -> None:
-    with loopback_object_store() as store:
+    with LoopbackObjectStore() as store:
         with spawn_object_store_engine(
             tmp_path / "a", tmp_path / "a" / "persist", store, ROOT
         ) as engine_a:
@@ -40,7 +40,7 @@ def test_cold_open_from_root(tmp_path: Path) -> None:
 
 @pytest.mark.spec("MEDULLA-OBJECT-STORAGE-BACKEND-R002.1")
 def test_corrupt_segment_refuses_open(tmp_path: Path) -> None:
-    with loopback_object_store() as store:
+    with LoopbackObjectStore() as store:
         with spawn_object_store_engine(
             tmp_path / "a", tmp_path / "a" / "persist", store, ROOT
         ) as engine_a:

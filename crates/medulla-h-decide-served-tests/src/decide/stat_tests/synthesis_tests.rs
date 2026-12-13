@@ -2,9 +2,9 @@
 //! for every expected analyst, resolves each citation against the records the
 //! caller's graph view shows, and abstains with no recommendation on any failure.
 
+use super::*;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_types::decision::record::AbstainReason;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::analyst_synthesis::AnalystAccount,

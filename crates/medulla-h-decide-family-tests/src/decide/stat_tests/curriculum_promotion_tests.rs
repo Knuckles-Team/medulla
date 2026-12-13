@@ -3,8 +3,8 @@
 //! `DecisionLog` `Evaluate`, and `Decide` promotes only a cleared full window
 //! and never counts another tenant's outcomes.
 
+use super::*;
 use medulla_decision_types::decision::record::ResolutionKind;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_policy_types::decision::curriculum::CurriculumRequest,
     medulla_decision_policy_types::decision::curriculum::CurriculumStage,

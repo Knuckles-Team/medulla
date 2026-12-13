@@ -15,7 +15,7 @@ async fn route_native_resource_ops(
     let multi_raft = ctx.multi_raft;
     #[cfg(feature = "redb")]
     let graph_incarnation_id = ctx.graph_incarnation_id;
-    if medulla_server_api::batch_compile::is_resource_reservation_query_method(&method) {
+    if medulla_server_api_knob_config::batch_compile::canonical::is_resource_reservation_query_method(&method) {
         return Ok(dispatch_op_resource_reservation_query(
             req_id,
             graph_name,
@@ -29,7 +29,7 @@ async fn route_native_resource_ops(
         )
         .await);
     }
-    if medulla_server_api::batch_compile::is_capacity_method(&method) {
+    if medulla_server_api_knob_config::batch_compile::canonical::is_capacity_method(&method) {
         return Ok(dispatch_op_capacity_ops(
             NativeOpCtx {
                 req_id,
@@ -262,8 +262,9 @@ pub async fn route_native_store_ops(
     if matches!(
         &method,
         Method::SubmitWorkItem { .. } | Method::SubmitWorkItems { .. }
-    ) || medulla_server_api::batch_compile::is_resource_reservation_method(&method)
-    {
+    ) || medulla_server_api_knob_config::batch_compile::canonical::is_resource_reservation_method(
+        &method,
+    ) {
         return Ok(dispatch_op_workitem_submission_or_resources(
             medulla_h_jobs::work_item::HandleContext {
                 req_id,
@@ -999,11 +1000,31 @@ async fn remember_thread_of(
     ctx: &GraphOpRouting<'_>,
     conversation: &medulla_work_types::memory::ConversationRecord,
 ) -> Result<(), String> {
-    let Some((isolation, graph_type, owner)) = ctx.gateway_authz_ctx.as_ref() else {
-        return Err(
-            "ACCESS_DENIED: a transcript thread needs a resolved graph authority".to_string(),
-        );
+    // A transcript batch rides `SourceIngest`, which is not gateway-routed, so
+    // the dispatch capture deliberately skipped the authz context for this
+    // request (the isolation-layer clone is not free across the ~330
+    // non-routed methods). The memory surface re-derives its own authz
+    // decision from the graph facts, so a thread whose batch already committed
+    // resolves them here under the registry read lock instead of being refused
+    // after the fact (MEDULLA-DECISION-ENGINE-R617.3).
+    let authority: (
+        medulla_isolation::isolation::IsolationLayer,
+        medulla_protocol_types_result_contract::support_04::GraphType,
+        Option<String>,
+    ) = match ctx.gateway_authz_ctx.as_ref() {
+        Some((isolation, graph_type, owner)) => {
+            (isolation.clone(), *graph_type, owner.clone())
+        }
+        None => {
+            let s = timed_read(ctx.state).await;
+            let entry = s
+                .registry
+                .get(ctx.graph_name)
+                .ok_or_else(|| format!("unknown graph '{}'", ctx.graph_name))?;
+            (s.isolation.clone(), entry.graph_type, entry.owner.clone())
+        }
     };
+    let (isolation, graph_type, owner) = authority;
     let principal = ctx.verified_context.principal_persistence_id();
     let mutation_ctx = medulla_server_mutation::mutation::MutationCtx {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
@@ -1015,10 +1036,10 @@ async fn remember_thread_of(
         idempotency_key: ctx.verified_context.idempotency_key(),
         tenant_scope: ctx.tenant_scope,
         graph_name: ctx.graph_name,
-        graph_type: *graph_type,
+        graph_type,
         owner: owner.as_deref(),
         importing: None,
-        isolation,
+        isolation: &isolation,
         core: ctx.core,
         persistence: ctx.persistence.as_ref(),
         #[cfg(feature = "streaming")]

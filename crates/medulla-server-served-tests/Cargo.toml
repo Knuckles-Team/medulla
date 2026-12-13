@@ -33,6 +33,7 @@ medulla-h-admin-schema = { path = "../medulla-h-admin-schema" }
 medulla-observe = { path = "../medulla-observe", features = ["chaos"] }
 medulla-version = { path = "../medulla-version" }
 medulla-h-query-read = { path = "../medulla-h-query-read" }
+medulla-h-query-read-explain-handlers = { path = "../medulla-h-query-read-explain-handlers" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-persistence = { path = "../medulla-persistence" }

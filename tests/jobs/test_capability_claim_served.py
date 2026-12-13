@@ -4,7 +4,7 @@ import os
 import uuid
 
 import pytest
-from conftest import register_commons_agents, request_context
+from conftest import request_context
 
 from medulla.client import EngineResponseError, SyncMedullaClient
 
@@ -38,12 +38,17 @@ HOST_CAPABILITIES = "https://knuckles-team.github.io/ontology/placement#capabili
 
 
 def _declare_host(host_iri, capabilities):
-    """Write one ``placement:Host`` node to the commons graph (served write path)."""
-    register_commons_agents(request_context()["agent_id"])
+    """Write one ``placement:Host`` node to the commons graph (served write path).
+
+    The caller is the suite's System identity, which holds every graph access
+    already: registering it through ``register_commons_agents`` would upsert
+    ``service:test-suite`` as a plain ``Agent`` and demote the shared session
+    engine's System identity for the rest of the session, so it must not.
+    """
     commons = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(),
-        graph="__commons__",
+        graph_name="__commons__",
     )
     try:
         commons.nodes.add(
@@ -68,11 +73,11 @@ def test_backtest_job_lands_on_declared_host(clean_graph):
     job = _submit_backtest(clean_graph)
     # `beta` declares nothing: its worker claims nothing.
     beta_worker = f"worker-beta-{suffix}"
-    clean_graph.jobs.worker_register(beta_worker, beta)
+    clean_graph.jobs.worker_register(beta_worker, beta, lanes_supported=["general"])
     assert clean_graph.jobs.worker_claim(beta_worker, []) is None
     # `alpha` declares `backtest`: its worker claims the job.
     alpha_worker = f"worker-alpha-{suffix}"
-    clean_graph.jobs.worker_register(alpha_worker, alpha)
+    clean_graph.jobs.worker_register(alpha_worker, alpha, lanes_supported=["general"])
     claim = clean_graph.jobs.worker_claim(alpha_worker, [])
     assert claim is not None
     assert claim["job"]["job_id"] == job["job_id"]
@@ -85,7 +90,7 @@ def test_routing_record_names_candidates_and_generation(clean_graph):
     _declare_host(alpha, ["backtest"])
     job = _submit_backtest(clean_graph)
     worker = f"worker-alpha-{suffix}"
-    clean_graph.jobs.worker_register(worker, alpha)
+    clean_graph.jobs.worker_register(worker, alpha, lanes_supported=["general"])
     claim = clean_graph.jobs.worker_claim(worker, [])
     assert claim is not None
     status = clean_graph.jobs.status(job["job_id"])

@@ -3,9 +3,9 @@
 //! or a thin majority, refuses each malformed request under its registered
 //! code, and keeps every input position in the result.
 
+use super::*;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_types::decision::record::AbstainReason;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::council::CouncilPolicy,

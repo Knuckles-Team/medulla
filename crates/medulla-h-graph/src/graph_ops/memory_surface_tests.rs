@@ -185,6 +185,58 @@ fn memory_methods_are_served_and_classified() {
     assert!(recall(&core, "tenant-a", NOW, &empty, None).is_err());
 }
 
+// spec: MEDULLA-DECISION-ENGINE-R651.4, MEDULLA-FEDERATED-QUERY-R078.3
+/// Verifies the production tenant shape: the verified tenant is the carrier's opaque
+/// scope while a record carries the caller's raw spelling of it — one tenant is one
+/// identity. The raw spelling admits and reads back under the opaque scope, the
+/// opaque spelling admits and reads back under the raw scope, and a foreign tenant
+/// still answers exactly like a record that does not exist.
+#[test]
+fn raw_and_opaque_spellings_name_one_tenant() {
+    let core = GraphCore::new();
+    let scope = medulla_types::tenant_identity::tenant_scope_of("tenant-a");
+    assert_ne!(scope, "tenant-a");
+
+    // The production admission shape: a raw-spelled record under the opaque scope.
+    let raw = remember(record("tenant-a", "m:1", MemoryTier::Semantic, "x"), vec![]);
+    store(&core, &scope, &raw);
+    assert_eq!(
+        recall(&core, &scope, NOW, &recall_request(vec![], &["x"], 100), None)
+            .unwrap()
+            .hits
+            .len(),
+        1
+    );
+    // A repeat of the same record under the same verified scope is a replay.
+    assert!(matches!(
+        admit(&core, &scope, &raw, &Default::default()).unwrap(),
+        Admitted::Same(_)
+    ));
+
+    // The mirror shape: an opaque-spelled record under the raw scope.
+    let opaque = remember(record(&scope, "m:2", MemoryTier::Semantic, "y"), vec![]);
+    store(&core, "tenant-a", &opaque);
+    assert_eq!(
+        recall(&core, "tenant-a", NOW, &recall_request(vec![], &["y"], 100), None)
+            .unwrap()
+            .hits
+            .len(),
+        1
+    );
+
+    // A foreign tenant still answers byte for byte like a record that does not
+    // exist, and writes nothing.
+    let before = core.node_count();
+    let foreign = remember(record("tenant-z", "m:3", MemoryTier::Semantic, "z"), vec![]);
+    assert_eq!(
+        admit(&core, &scope, &foreign, &Default::default())
+            .err()
+            .unwrap(),
+        absent_record("m:3")
+    );
+    assert_eq!(core.node_count(), before);
+}
+
 // spec: MEDULLA-DECISION-ENGINE-R651.1, MEDULLA-DECISION-ENGINE-R651.2,
 // MEDULLA-DECISION-ENGINE-R651.2.1, MEDULLA-DECISION-ENGINE-R651.3
 #[test]

@@ -1,7 +1,13 @@
 //! Private implementation module for the analytics job handler.
 
-use super::prelude_jobs::*;
-use super::prelude_server::*;
+use medulla_jobs::model::Checkpoint;
+use medulla_jobs::store::JobStore;
+#[cfg(feature = "program-optimization")]
+use medulla_modality::OpaqueRef;
+#[cfg(feature = "program-optimization")]
+use medulla_program::{NativeCompiler, OptimizationRequest, ProgramRevisionIdentity};
+use medulla_server_api::state::ServerState;
+
 use super::prelude_std::*;
 use super::*;
 

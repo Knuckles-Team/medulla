@@ -7,9 +7,9 @@
 //! naming the trigger kind, and a proposal records the playbook id and
 //! revision (MEDULLA-DECISION-ENGINE-R704.4, R704.5).
 
+use super::*;
 use medulla_agent_types::agent_ontology::CAPABILITY_ROOT;
 use medulla_decision_policy_types::decision::playbook::PARAM_EXECUTE;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,

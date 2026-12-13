@@ -2,8 +2,8 @@
 //! R146.4, R146.5): three clocks disagree, the first present basis is chosen
 //! and a widened fallback window is named when the first pass found too few rows.
 
+use super::*;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_program_types::decision::temporal_query::TemporalContext,

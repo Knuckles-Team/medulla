@@ -26,7 +26,7 @@ pub use node2vec::{node2vec, Node2VecConfig};
 use std::fmt::Display;
 use std::hash::Hash;
 
-use crate::graph_algos::AdjacencyGraph;
+use medulla_graph_community::graph::AdjacencyGraph;
 use medulla_semantic_index::semantic::{
     check_embedding_dimension, EmbeddingDimensionError, SemanticStore,
 };

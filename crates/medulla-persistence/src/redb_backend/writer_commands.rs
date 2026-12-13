@@ -379,6 +379,7 @@ macro_rules! writer_command_arms {
                 committed_at_ms,
                 write_count,
                 audited,
+                origin_method,
                 pre_bound,
             } = *payload;
             // Preserve command ordering and make the batch its own indivisible
@@ -413,6 +414,7 @@ macro_rules! writer_command_arms {
                         committed_at_ms,
                         write_count: write_count.as_ref(),
                         audited,
+                        origin_method,
                     },
                     crypto,
                     #[cfg(feature = "security")]

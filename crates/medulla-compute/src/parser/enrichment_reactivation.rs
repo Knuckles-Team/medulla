@@ -12,7 +12,7 @@ use {
     medulla_compute_assemble::parser::enrichment_snapshot::EnrichmentBudgetCheckpoint,
 };
 
-pub use medulla_compute_assemble::parser::TOP_UP_ACTION;
+use medulla_compute_assemble::parser::TOP_UP_ACTION;
 
 /// Caller-proposed revision fields. The serving boundary must bind these to a
 /// verified caller, retained policy authority, and a durable prior revision.

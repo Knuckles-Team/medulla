@@ -56,7 +56,7 @@ fn caller_has_authority(
     graph_owner: Option<&str>,
     proposal: &medulla_compute::parser::enrichment_reactivation::BudgetRevisionProposal,
 ) -> bool {
-    use medulla_compute::parser::enrichment_reactivation::TOP_UP_ACTION;
+    use medulla_compute_assemble::parser::TOP_UP_ACTION;
     verified.allows_action(TOP_UP_ACTION)
         && medulla_server_auth::access::principal_may_access(
             isolation,
@@ -87,7 +87,7 @@ pub fn bind_top_up_identity(
     replacement: &medulla_work_types_orchestration::native_control::EnrichmentBudgetCheckpoint,
 ) -> Result<medulla_store::redb_store::enrichment_budget::RepositoryEnrichmentPolicyRevision, String>
 {
-    use medulla_compute::parser::enrichment_reactivation::TOP_UP_ACTION;
+    use medulla_compute_assemble::parser::TOP_UP_ACTION;
     if !caller_has_authority(verified, isolation, graph_type, graph_owner, proposal)
         || proposal.next_policy_sequence
             != proposal
@@ -140,7 +140,7 @@ mod tests {
     #[test]
     fn top_up_identity_requires_exact_verified_scope_subject_and_key() {
         use medulla_compute::parser::enrichment_reactivation::BudgetRevisionProposal;
-        use medulla_compute::parser::enrichment_reactivation::TOP_UP_ACTION;
+        use medulla_compute_assemble::parser::TOP_UP_ACTION;
         use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
         let verified = VerifiedRequestContext::verified_for_test_with_scopes(
             "operator",

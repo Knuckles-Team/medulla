@@ -5,7 +5,8 @@
 //! worker stages it and completes the publication. The result is the job's own record; it
 //! writes nothing to a graph.
 
-use super::prelude_jobs::*;
+use medulla_jobs::{ResultColumn, TypedJobResult};
+
 use super::*;
 
 /// The one row a downtime job publishes: its output as JSON text.

@@ -83,14 +83,15 @@ fn rejects_duplicate_source_identity() {
 }
 
 #[test]
-fn rejects_cross_connector_provenance_and_cross_stream_cursor() {
+fn decodes_cross_connector_provenance_for_prepare_and_refuses_cross_stream_cursor() {
     let mut connector = request();
     let mut record = connector.records.as_slice()[0].clone();
     record.provenance.connector = ResourceId::new("other").unwrap();
     connector.records = BoundedVec::new(vec![record]).unwrap();
-    assert!(SourceIngestionRequest::new(connector)
-        .unwrap_err()
-        .contains("provenance connector"));
+    // A record that names another connector decodes: MEDULLA-INGEST-WORKER-R606.4
+    // puts the refusal in `prepare` (MATERIALIZE_NO_PROVENANCE), not in the wire
+    // decode.
+    SourceIngestionRequest::new(connector).unwrap();
 
     let mut stream = request();
     stream.provider_checkpoint.stream = ResourceId::new("other-stream").unwrap();

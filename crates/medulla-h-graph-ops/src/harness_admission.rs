@@ -1006,6 +1006,11 @@ fn decode_record<T: for<'de> serde::Deserialize<'de>>(props: &Props) -> Result<T
     for key in ENGINE_KEYS {
         record.remove(key);
     }
+    // The write chokepoint places every node a verified writer creates in its
+    // tenant (and stamps its owner) before a record decoder runs
+    // (MEDULLA-IDENTITY-R727.1); the record types refuse unknown fields, so
+    // the writer's stamps come off with the engine's own helper first.
+    medulla_server_api_knob_config::mutation_batch::node_stamp::remove_writer_stamps(&mut record);
     serde_json::from_value(serde_json::Value::Object(record)).map_err(|err| err.to_string())
 }
 

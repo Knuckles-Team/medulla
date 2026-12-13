@@ -47,6 +47,11 @@ def _contract_iri(connector: str) -> str:
     return f"urn:{connector}-contract#access"
 
 
+# MEDULLA-TYPED-PACKS-R101.2: a declaration's ontology_class and field
+# predicates are IRIs of the composed schema.
+CORE_IDENTIFIER = "https://knuckles-team.github.io/ontology/core#identifier"
+
+
 def _contract_ttl(connector: str, kind: str, source_id: str) -> str:
     return (
         f"@prefix ac: <{ACCESS_PREFIX}> .\n"
@@ -163,8 +168,33 @@ async def completed_read(
         output_schema=b'{"type":"object"}',
         annotations=PackAnnotations(contract_version="1.0.0"),
     )
+    # MEDULLA-CQ-CONN-R067.9: the cross case's SourceIngest resolves its
+    # mapping_reference through the pack's connector://resources declaration
+    # (MEDULLA-TYPED-PACKS-R101.10); the link mapping keys the record id the
+    # way the contract's key field does.
+    declaration_entry = ConnectorPackEntryContent(
+        kind=PackEntryKind.RESOURCE,
+        uri="connector://resources",
+        name="connector-resources",
+        media_type="application/json",
+        body=json.dumps(
+            {
+                "connector": connector,
+                "schema_mappings": {
+                    "link": {
+                        "fields": {"id": CORE_IDENTIFIER},
+                        "key_fields": [KEY_FIELD],
+                        "ontology_class": CLASS_IRI,
+                    }
+                },
+                "sources": [],
+            }
+        ).encode(),
+        output_schema=b'{"type":"object"}',
+        annotations=PackAnnotations(contract_version="1.0.0"),
+    )
     archive = ConnectorPackArchiveBuilder.build(
-        server_entry, [tool_entry, contract_entry]
+        server_entry, [tool_entry, contract_entry, declaration_entry]
     )
     # MEDULLA-TYPED-PACKS-R074.1/R074.2: the blob store scopes a manifest to
     # the uploading actor and the import reads it under the importer's owner

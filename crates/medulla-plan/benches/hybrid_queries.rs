@@ -932,7 +932,7 @@ fn run_crossmodal_receipt() {
         samples_ms,
     };
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../benches/receipts");
-    let release = env!("CARGO_PKG_VERSION");
+    let release = medulla_version::VERSION;
     latency_receipt::write_cross_modal_receipt(&root, release, &case).expect("write receipt");
     let targets = root.join("targets.json");
     let recorded: serde_json::Map<String, serde_json::Value> = std::fs::read_to_string(&targets)

@@ -566,7 +566,7 @@ async fn a_product_version_change_opens_a_change_request_for_the_dataset_steward
         &state,
         context(OWNER, &["*"]),
         Method::GetNodesByLabel {
-            label: "cat:ChangeRequest".to_string(),
+            label: "cat:CatalogChangeRequest".to_string(),
             after: None,
             limit: 10,
         },

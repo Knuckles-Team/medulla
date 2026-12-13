@@ -16,7 +16,9 @@ use medulla_catalog_types::connector_pack::{
     PackHeadRef, PackImportReceipt, PackImportResult, PackProducer, PackSection,
     CONNECTOR_PACK_SCHEMA_VERSION,
 };
-use medulla_h_decide::decide::capability_feed::{shared_capability_index, sweep, Reembedder};
+use medulla_h_decide::decide::capability_feed::sweep;
+use medulla_h_decide_base::decide::stat_designation::shared_capability_index;
+use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_api::state::ServerState;

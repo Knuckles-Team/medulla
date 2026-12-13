@@ -217,19 +217,19 @@ pub fn is_harness_component_write(props: &serde_json::Map<String, serde_json::Va
 
 /// The engine-owned keys of a harness-component node's property object: the
 /// write marker, the transaction-time stamp (the engine stamps it on the
-/// direct AddNode path; the generated client stamps it on the ChangeEnvelope
-/// path), the transaction-end stamp the bitemporal kernel
-/// carries, the owner-id stamp the gateway applies to every native write, and
-/// the tenant stamp the write chokepoint applies to every created node
-/// (MEDULLA-IDENTITY-R760.6; the specs/orchestration-vocabulary plan's
-/// 2026-12-13 amendment). A record decoded from the object ignores exactly
-/// these; a forged tenant is refused at the commit guard, not here.
+/// direct AddNode path; the generated client stamps it on the
+/// ChangeEnvelope path), the transaction-end stamp the bitemporal kernel
+/// carries, and the owner-id stamp the gateway applies to every native write. A record
+/// decoded from the object ignores exactly these.
 const ENGINE_OWNED_HARNESS_KEYS: &[&str] = &[
     "_harness_component",
     "tx_from",
     "tx_to",
     "_owner_id",
-    "tenant",
+    // The write chokepoint places every node a verified writer creates in its
+    // tenant with this one engine-owned property (MEDULLA-IDENTITY-R727.1) before
+    // a record decoder runs; a record type that refuses unknown fields strips it.
+    medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
 ];
 
 /// Decode a harness-component version write from its stored property object

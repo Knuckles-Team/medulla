@@ -38,7 +38,7 @@ mod served {
         MemoryRecord {
             memory_id: ResourceId::new(id).unwrap(),
             // A memory record carries the tenant scope the engine keys it under.
-            tenant: TenantId::new(medulla_server_api_knob_config::carrier::tenant_scope_of(
+            tenant: TenantId::new(medulla_types::tenant_identity::tenant_scope_of(
                 TENANT,
             ))
             .unwrap(),

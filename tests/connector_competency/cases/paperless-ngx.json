@@ -1,7 +1,7 @@
 {
   "connector": "paperless-ngx",
   "rollup": "MEDULLA-CQ-CONN-R046",
-  "vocabulary_module": "personal-v1.ttl",
+  "vocabulary_module": ["personal-v1.ttl", "commercial-v1.ttl", "finance-v1.ttl"],
   "terms": [
     "Correspondent",
     "PurchaseInvoice",

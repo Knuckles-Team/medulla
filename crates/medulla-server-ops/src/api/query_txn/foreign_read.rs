@@ -715,11 +715,26 @@ impl ForeignReadSessions {
     }
 }
 
+/// The text a mapped cell contributes to an answer row's text channels: the
+/// scalar's lexical form (MEDULLA-FEDERATED-QUERY-R722.5). Containers carry no
+/// text cell, and a null cell contributes none, so both are left out.
+fn scalar_cell_text(value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::String(text) => Some(text.clone()),
+        serde_json::Value::Number(number) => Some(number.to_string()),
+        serde_json::Value::Bool(flag) => Some(flag.to_string()),
+        serde_json::Value::Null
+        | serde_json::Value::Array(_)
+        | serde_json::Value::Object(_) => None,
+    }
+}
+
 /// The source callback is installed only after `ForeignSourceCatalog` has
 /// revalidated the durable approval and current owner registration.
-/// `fetch_columns` exposes only bounded connector/contract/mapping/fetch-time
-/// metadata through the existing `ForeignRows` projection; the legacy RowSet
-/// path remains id/score-only until the served R722.5 result contract is wired.
+/// `fetch_columns` exposes the bounded connector/contract/mapping/fetch-time
+/// metadata plus the mapped cells through the existing `ForeignRows`
+/// projection; the RowSet path attaches the same cells as text channels
+/// beside the provenance (MEDULLA-FEDERATED-QUERY-R722.5).
 struct PageBackedSource {
     record: Weak<Mutex<SessionRecord>>,
 }
@@ -742,6 +757,9 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
         }
         // Every answer row carries its provenance as text channels so the served answer
         // can show where it came from (MEDULLA-FEDERATED-QUERY-R722.5). Nothing is stored.
+        // The host-chunked mapping-approved scalar cells ride the same channels, so the
+        // served answer exposes the connector's own recorded fields beside them; a cell
+        // whose name a provenance name reserves is refused, the column path's own rule.
         let fetch_time_ms = now_ms().to_string();
         let connector = record.approval.connector.as_str().to_string();
         let contract_iri = record.approval.registration.contract_iri.clone();
@@ -749,16 +767,24 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
         for row in &record.rows {
             let provenance = serde_json::to_string(&row.provenance)
                 .map_err(|error| format!("FOREIGN_READ_PROVENANCE: {error}"))?;
-            texts.insert(
-                row.id.clone(),
-                std::collections::BTreeMap::from([
-                    ("connector".to_string(), connector.clone()),
-                    ("contract_iri".to_string(), contract_iri.clone()),
-                    ("mapping_iri".to_string(), contract_iri.clone()),
-                    ("fetch_time_ms".to_string(), fetch_time_ms.clone()),
-                    ("provenance".to_string(), provenance),
-                ]),
-            );
+            let mut channels = std::collections::BTreeMap::from([
+                ("connector".to_string(), connector.clone()),
+                ("contract_iri".to_string(), contract_iri.clone()),
+                ("mapping_iri".to_string(), contract_iri.clone()),
+                ("fetch_time_ms".to_string(), fetch_time_ms.clone()),
+                ("provenance".to_string(), provenance),
+            ]);
+            for (name, value) in &row.columns {
+                let Some(text) = scalar_cell_text(value) else {
+                    continue;
+                };
+                if channels.insert(name.clone(), text).is_some() {
+                    return Err(format!(
+                        "FOREIGN_READ_COLUMN_COLLISION: mapped cell '{name}' is reserved for answer provenance"
+                    ));
+                }
+            }
+            texts.insert(row.id.clone(), channels);
         }
         Ok(medulla_exec_incremental::rowset::RowSet::from_rows(
             record.rows.iter().map(|row| (row.id.clone(), row.score)),

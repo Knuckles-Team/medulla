@@ -61,7 +61,7 @@ class Case:
     columns: tuple[str, ...]
     min_rows: int
     recordings: tuple[str, ...]
-    vocabulary_module: str
+    vocabulary_modules: tuple[str, ...]
     terms: tuple[str, ...]
 
 
@@ -89,7 +89,12 @@ def _check_keys(doc: object, keys: tuple[str, ...], path: Path, what: str) -> di
 def _check_file(doc: dict, path: Path) -> None:
     _require(ROLLUP.match(str(doc["rollup"])) is not None, path, "unknown rollup")
     _require(doc["connector"] == path.stem, path, "connector differs from file name")
-    _require(_text(doc["vocabulary_module"]), path, "vocabulary_module is empty")
+    module = doc["vocabulary_module"]
+    _require(
+        _text(module) or (_strings(module) and bool(module)),
+        path,
+        "vocabulary_module is empty",
+    )
     _require(_strings(doc["terms"]) and bool(doc["terms"]), path, "terms must be IRIs")
     _require(isinstance(doc["questions"], list), path, "questions is not a list")
 
@@ -166,7 +171,11 @@ def _build(doc: dict, q: dict) -> Case:
         columns=tuple(q["columns"]),
         min_rows=q["min_rows"],
         recordings=tuple(q["recordings"]),
-        vocabulary_module=doc["vocabulary_module"],
+        vocabulary_modules=tuple(
+            doc["vocabulary_module"]
+            if isinstance(doc["vocabulary_module"], list)
+            else [doc["vocabulary_module"]]
+        ),
         terms=tuple(doc["terms"]),
     )
 

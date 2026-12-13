@@ -245,10 +245,15 @@ def test_jobs_submit_status_round_trip_to_success(gapfill_client):
     # Both cancel and resume are explicit invalid-transition ERRORS on an
     # already-terminal job (an already-finished job's result is never
     # retroactively discarded/re-run) — proving the client surfaces the crate's
-    # real guard, not silently swallowing it.
+    # real guard, not silently swallowing it. Since MEDULLA-CQ-ORCH-R811.3
+    # routed every job writer through AnalyticsJob::transition (R811.1), the
+    # resume guard IS the machine's typed refusal of Claim from a terminal
+    # state — the old store-guard text "resume requires ..." is unreachable
+    # by design (resume_batch's refusal is TRANSITION_REFUSED, per its own
+    # contract comment and R811.3's "resume_batch fires Claim (J02)").
     with pytest.raises(RuntimeError, match="terminal state"):
         client.jobs.cancel(job_id)
-    with pytest.raises(RuntimeError, match="resume requires"):
+    with pytest.raises(RuntimeError, match=r"TRANSITION_REFUSED.*terminal_state"):
         client.jobs.resume(job_id)
 
 

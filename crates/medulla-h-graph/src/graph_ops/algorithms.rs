@@ -17,7 +17,7 @@ use medulla_result_types::compute_result::algorithms::{
 };
 
 /// EH-314: wire (`medulla_protocol_types_result_contract::support_01::CommunityQualityFunction`) → kernel
-/// (`medulla_graph_algos::graph_algos::QualityFunction`) — the same split
+/// (`medulla_graph_community::leiden::QualityFunction`) — the same split
 /// `mining/insight.rs::to_community_algo` already uses for `MineCommunity`'s
 /// `CommunityAlgorithm`, kept as an exhaustive `match` (not a `From` impl)
 /// so a future third quality function fails to compile here rather than

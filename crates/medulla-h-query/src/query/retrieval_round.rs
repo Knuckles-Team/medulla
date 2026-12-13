@@ -17,8 +17,8 @@ use medulla_result_types::retrieval_round::{ArbitrationAbstention, RoundRequest,
 use medulla_result_types::retrieval_verdict::RETRIEVAL_BUDGET_EXCEEDED;
 use medulla_types::retrieval_round::DocumentState;
 use {
-    medulla_h_query_read::query::planning::run_unified_off_lock_with,
-    medulla_h_query_read::query::planning::UnifiedRead,
+    medulla_h_query_read_explain_handlers::query::planning::run_unified_off_lock_with,
+    medulla_h_query_read_explain_handlers::query::planning::UnifiedRead,
 };
 
 /// The registered knobs one round reads.

@@ -41,7 +41,7 @@ pub mod code_explanation;
 pub mod design_read;
 pub mod ingest_lanes;
 pub mod ingest_materialize;
-pub mod participant;
+pub mod participant_refusals;
 // MEDULLA-FEDERATED-QUERY-R039.2.7 — chunk-encoding receipt and the served encoded-document types.
 pub mod retrieval;
 // MEDULLA-FEDERATED-QUERY-R081.101.1 — the reusable compressed document state.

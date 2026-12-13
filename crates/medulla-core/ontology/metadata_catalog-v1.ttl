@@ -238,7 +238,7 @@ cat:StewardshipAssignment a owl:Class ;
     rdfs:comment "A role-qualified attribution: principal cat:principal holds role cat:role for the asset cat:assignedTo. A prov:Attribution."@en ;
     rdfs:subClassOf bfo:0000031, prov:Attribution .
 
-cat:ChangeRequest a owl:Class ;
+cat:CatalogChangeRequest a owl:Class ;
     rdfs:label "Change Request"@en ;
     rdfs:comment "A proposed change to a governed asset, moving open to approved or rejected and then applied. It records the target, the proposed digest, the reviewers, each verdict and the before and after digests."@en ;
     rdfs:subClassOf bfo:0000031, prov:Activity .
@@ -251,18 +251,18 @@ cat:Certification a owl:Class ;
 cat:target a owl:ObjectProperty ;
     rdfs:label "target"@en ;
     rdfs:comment "The asset a change request proposes to change."@en ;
-    rdfs:domain cat:ChangeRequest .
+    rdfs:domain cat:CatalogChangeRequest .
 
 cat:proposedDigest a owl:DatatypeProperty ;
     rdfs:label "proposedDigest"@en ;
     rdfs:comment "The sha256 digest of the proposed asset content."@en ;
-    rdfs:domain cat:ChangeRequest ;
+    rdfs:domain cat:CatalogChangeRequest ;
     rdfs:range xsd:string .
 
 cat:state a owl:DatatypeProperty ;
     rdfs:label "state"@en ;
     rdfs:comment "The change request state: open, approved, rejected or applied."@en ;
-    rdfs:domain cat:ChangeRequest ;
+    rdfs:domain cat:CatalogChangeRequest ;
     rdfs:range xsd:string .
 
 cat:certifiedAsset a owl:ObjectProperty ;
@@ -498,7 +498,7 @@ cat:BusinessDomain a owl:Class ;
     rdfs:comment "A business domain that groups assets and owners."@en ;
     rdfs:subClassOf cat:Asset .
 
-cat:Product a owl:Class ;
+cat:ProductAsset a owl:Class ;
     rdfs:label "Product Asset"@en ;
     rdfs:comment "A business product catalogued as an asset."@en ;
     rdfs:subClassOf cat:Asset .
@@ -616,7 +616,7 @@ cat:lastChangedMs a owl:DatatypeProperty ;
     rdfs:domain cat:Asset ;
     rdfs:range xsd:nonNegativeInteger .
 
-cat:Article a owl:Class ;
+cat:ArticleAsset a owl:Class ;
     rdfs:label "Article"@en ;
     rdfs:comment "A curated, versioned article or guide catalogued as an asset (MEDULLA-TYPED-PACKS-R108.13). It has an author, a version and a status on the review lifecycle of a glossary term, attaches to the assets it explains (cat:aboutAsset) and to the business domains it belongs to (cat:inBusinessDomain), and is found by its text and by the asset it describes."@en ;
     rdfs:subClassOf cat:Asset .
@@ -624,37 +624,37 @@ cat:Article a owl:Class ;
 cat:author a owl:DatatypeProperty ;
     rdfs:label "author"@en ;
     rdfs:comment "The principal that wrote an article."@en ;
-    rdfs:domain cat:Article ;
+    rdfs:domain cat:ArticleAsset ;
     rdfs:range xsd:string .
 
 cat:articleVersion a owl:DatatypeProperty ;
     rdfs:label "article version"@en ;
     rdfs:comment "The version of an article; it only increases."@en ;
-    rdfs:domain cat:Article ;
+    rdfs:domain cat:ArticleAsset ;
     rdfs:range xsd:nonNegativeInteger .
 
 cat:articleStatus a owl:DatatypeProperty ;
     rdfs:label "article status"@en ;
     rdfs:comment "Where the article is on the review lifecycle: draft, in_review, approved or deprecated (MEDULLA-TYPED-PACKS-R801.1)."@en ;
-    rdfs:domain cat:Article ;
+    rdfs:domain cat:ArticleAsset ;
     rdfs:range xsd:string .
 
 cat:describedBest a owl:DatatypeProperty ;
     rdfs:label "described best"@en ;
     rdfs:comment "The ranking text of the assets an article describes (a JSON list of their names, descriptions, flags and defining term labels), written by the engine when the article or one of those assets is written and never by the writer. Search scores the article by the best of these for the query text, so the SQL and SPARQL ranking functions read one stored value (MEDULLA-TYPED-PACKS-R108.16)."@en ;
-    rdfs:domain cat:Article ;
+    rdfs:domain cat:ArticleAsset ;
     rdfs:range xsd:string .
 
 cat:aboutAsset a owl:ObjectProperty ;
     rdfs:label "about asset"@en ;
     rdfs:comment "An asset an article explains."@en ;
-    rdfs:domain cat:Article ;
+    rdfs:domain cat:ArticleAsset ;
     rdfs:range cat:Asset .
 
 cat:inBusinessDomain a owl:ObjectProperty ;
     rdfs:label "in business domain"@en ;
     rdfs:comment "A business domain an article belongs to."@en ;
-    rdfs:domain cat:Article ;
+    rdfs:domain cat:ArticleAsset ;
     rdfs:range cat:BusinessDomain .
 
 cat:Annotation a owl:Class ;
@@ -764,7 +764,7 @@ cat:hasFreshness a owl:ObjectProperty ;
     rdfs:comment "The freshness record of a graph asset."@en ;
     rdfs:domain cat:KnowledgeGraph .
 
-cat:Metric a owl:Class ;
+cat:MetricAsset a owl:Class ;
     rdfs:label "Metric"@en ;
     rdfs:comment "A business metric or KPI catalogued as an asset (MEDULLA-TYPED-PACKS-R108.11): its name, business domain, unit and a formula written as UQL expression text. The formula references glossary terms as {term:<prefLabel>} and ontology properties as {prop:<IRI>}; the engine evaluates it at query time through UQL over virtual sources."@en ;
     rdfs:subClassOf cat:Asset .
@@ -772,23 +772,23 @@ cat:Metric a owl:Class ;
 cat:metricName a owl:DatatypeProperty ;
     rdfs:label "metric name"@en ;
     rdfs:comment "The non-blank name of a metric."@en ;
-    rdfs:domain cat:Metric ;
+    rdfs:domain cat:MetricAsset ;
     rdfs:range xsd:string .
 
 cat:metricDomain a owl:ObjectProperty ;
     rdfs:label "metric domain"@en ;
     rdfs:comment "The business domain a metric belongs to."@en ;
-    rdfs:domain cat:Metric ;
+    rdfs:domain cat:MetricAsset ;
     rdfs:range cat:BusinessDomain .
 
 cat:metricFormula a owl:DatatypeProperty ;
     rdfs:label "metric formula"@en ;
     rdfs:comment "UQL expression text of at most 4096 bytes; references are {term:<prefLabel>} and {prop:<IRI>}."@en ;
-    rdfs:domain cat:Metric ;
+    rdfs:domain cat:MetricAsset ;
     rdfs:range xsd:string .
 
 cat:metricUnit a owl:DatatypeProperty ;
     rdfs:label "metric unit"@en ;
     rdfs:comment "The non-blank unit a metric is measured in."@en ;
-    rdfs:domain cat:Metric ;
+    rdfs:domain cat:MetricAsset ;
     rdfs:range xsd:string .

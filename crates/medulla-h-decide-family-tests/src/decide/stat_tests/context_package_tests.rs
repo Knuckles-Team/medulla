@@ -3,12 +3,12 @@
 //! evidence package through the exact package kernel, verifies the certificate
 //! independently and seals it as a verified optimum.
 
+use super::*;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_types::decision::context_package::{
     ContextPackageBudget, ContextPackageCandidate, ContextPackageRequest, RemainingBudget,
 };
 use medulla_decision_types::decision::record::ResolutionKind;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types::evidence_class::EvidenceClass;
 
 const SOURCES: &str = "pkg-sources";

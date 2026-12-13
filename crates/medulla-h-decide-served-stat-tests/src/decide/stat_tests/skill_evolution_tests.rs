@@ -5,7 +5,7 @@
 //! scored by their overlap. The answer is advisory and writes nothing, and one
 //! tenant never sees another tenant's skills.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_policy_types::decision::skill_evolution::RolloutSet,

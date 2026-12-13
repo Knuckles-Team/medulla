@@ -222,7 +222,7 @@ fn hidden_metadata(view: &GraphView, caller: &ReadCaller) -> BTreeSet<String> {
     // (MEDULLA-IDENTITY-R023.10), so the reader is compared in that domain.
     let reader =
         crate::mutation_batch::identity_metadata::principal_persistence_id(&caller.principal.id);
-    let reader_tenant = crate::carrier::tenant_scope_of(&caller.principal.tenant);
+    let reader_tenant = medulla_types::tenant_identity::tenant_scope_of(&caller.principal.tenant);
     let mut hidden = BTreeSet::new();
     for label in METADATA_LABELS {
         for (id, map) in nodes_with(view, label.as_bytes()) {
@@ -510,7 +510,7 @@ mod tests {
     fn foreign_tenant_nodes_are_hidden_from_a_reader_of_another_tenant() {
         let core = GraphCore::new();
         put(&core, "mine", serde_json::json!({"tenant": "acme"}));
-        let scope = crate::carrier::tenant_scope_of("acme");
+        let scope = medulla_types::tenant_identity::tenant_scope_of("acme");
         put(&core, "mine-scoped", serde_json::json!({"tenant": scope}));
         put(&core, "theirs", serde_json::json!({"tenant": "other"}));
         put(&core, "unstamped", serde_json::json!({"node_type": "Doc"}));

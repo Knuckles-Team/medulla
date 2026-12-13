@@ -361,6 +361,11 @@ Obsolete paths: no hand-run status file is truth, and no spec file is written ou
 
 ### Amendments
 
+### 2026-12-13: the R021 slice plan was overtaken by the crate split; the guard test tracks the split
+
+- `MEDULLA-CONTRACT-R077.3` split every crate over the size cap along real module seams and landed on main. The R021.3 to R021.6 destination lists are superseded by the crates that hold the modules today; `tests/test_types_slices.py` (the guard `MEDULLA-SDLC-R021.2` names) now holds the post-split map: `acl` lives in `medulla-identity-core-types` (R021.4's destination was split further); the harness/session metrics family lives in `medulla-mutation-types-harness-metrics`; the statistical and policy families live in `medulla-decision-statistical-types` and `medulla-decision-policy-types`; the source/attached-catalog family lives in `medulla-catalog-source-types`; `meeting_transcript` lives in `medulla-source-types-machine`. The finance and ingestion slices grew past their R021.6 lists (`finance_order`, `finance_receipt`, `competency_check`, `ontology_sample`) and sit over the `medulla-types-contract` surface the split created. The stay-set test stays `xfail(strict=True)`: `medulla-types` still holds the 50 modules of its reason list, and five of the planned stay-set modules left it with the contract surface.
+- `MEDULLA-DECISION-ENGINE-R010.100.4`'s refusal table moved from `crates/medulla-types/src/participant.rs` to `crates/medulla-types/src/participant_refusals.rs`: the participant record of `crates/medulla-work-types/src/participant.rs` (R617.7) holds the name `participant`, and a module name appears in one crate only (R021.5's rule, the `geo_task_machine` precedent). The single-owner guard found the collision; the table module is the smaller rename (two importers).
+
 ### 2026-11-20: build-lane clarifications
 
 - `MEDULLA-SDLC-R012.7` adds no edge kind. The lifecycle edge set stays closed at the 14 of `LifecycleEdgeKind::ALL`. A requirement reaches its verdicts through `citesRequirement` and `judges`, its releases through `contains`, and its deployments through `deploys`. A stored `gatedBy` link would copy a derivable fact. The row now owns the `judges` write in `gate_verdict::record` and one competency fixture. `derive_spec_status` stays a replay of the changeset chain.

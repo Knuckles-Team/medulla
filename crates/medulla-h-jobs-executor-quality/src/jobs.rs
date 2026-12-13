@@ -82,8 +82,6 @@ pub mod helpers;
 pub mod job_authority;
 #[cfg(feature = "knowledge-batch")]
 pub mod native_validation;
-pub mod prelude_jobs;
-pub mod prelude_server;
 pub mod prelude_std;
 pub mod publication;
 pub mod sensitive_claims;

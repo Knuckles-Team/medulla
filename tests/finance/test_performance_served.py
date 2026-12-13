@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from conftest import TEST_TENANT, tenant_request_context
 
-from medulla.client import SyncMedullaClient
+from medulla.client import EngineResponseError, SyncMedullaClient
 
 SCHEMA_VERSION = "finance-v1"
 NS = "http://example.org/m#"
@@ -61,8 +61,28 @@ def _activity(
 
 
 def _seed(graph: Any) -> None:
-    _put(graph, "Account", "acct", {"accountBindingState": '"verified"'})
-    _put(graph, "Account", "loose", {"accountBindingState": '"pending"'})
+    _put(
+        graph,
+        "Account",
+        "acct",
+        {
+            "accountId": '"acct"',
+            "baseCurrency": '"USD"',
+            "accountKind": '"taxable"',
+            "accountBindingState": '"verified"',
+        },
+    )
+    _put(
+        graph,
+        "Account",
+        "loose",
+        {
+            "accountId": '"loose"',
+            "baseCurrency": '"USD"',
+            "accountKind": '"taxable"',
+            "accountBindingState": '"pending"',
+        },
+    )
     usd = {"activityCurrency": '"USD"'}
     _activity(
         graph,
@@ -154,9 +174,11 @@ def test_twr_mwr_xirr_over_ranges_with_benchmark(clean_graph) -> None:
 
 # spec: MEDULLA-FINANCE-PRIMITIVES-R005.3.4
 def test_another_tenants_records_never_enter_the_card(clean_graph) -> None:
-    """Valuations and benchmark levels another verified tenant recorded for the same
-    account and benchmark names change neither figure, and a level recorded after
-    `known_at` is invisible to the benchmark."""
+    """A second verified tenant never writes into the served graph: the single-tenant
+    deployment door refuses its context before dispatch (AUTH_TENANT_MISMATCH), so the
+    valuations and benchmark levels it records for the same account and benchmark names
+    change neither figure (R005.3.4; cross-tenant access refuses, R004.3.2.x). A level
+    recorded after `known_at` is invisible to the benchmark."""
     _seed(clean_graph)
     before = _ask(clean_graph, "twr", "1M", "SPX")
     other = "tenant:performance-other"
@@ -166,26 +188,28 @@ def test_another_tenants_records_never_enter_the_card(clean_graph) -> None:
     )
     try:
         usd = {"activityCurrency": '"USD"'}
-        _activity(
-            stranger,
-            "x-v1",
-            "valuation",
-            "account-value",
-            "2026-03-01T00:00:00Z",
-            tenant=other,
-            activityMarketValue=_dec("9999"),
-            **usd,
-        )
-        _activity(
-            stranger,
-            "x-b1",
-            "benchmark_level",
-            "SPX",
-            "2026-03-01T00:00:00Z",
-            account="account-benchmark",
-            tenant=other,
-            activityPrice=_dec("9999"),
-        )
+        with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH"):
+            _activity(
+                stranger,
+                "x-v1",
+                "valuation",
+                "account-value",
+                "2026-03-01T00:00:00Z",
+                tenant=other,
+                activityMarketValue=_dec("9999"),
+                **usd,
+            )
+        with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH"):
+            _activity(
+                stranger,
+                "x-b1",
+                "benchmark_level",
+                "SPX",
+                "2026-03-01T00:00:00Z",
+                account="account-benchmark",
+                tenant=other,
+                activityPrice=_dec("9999"),
+            )
     finally:
         stranger.close()
     after = _ask(clean_graph, "twr", "1M", "SPX")

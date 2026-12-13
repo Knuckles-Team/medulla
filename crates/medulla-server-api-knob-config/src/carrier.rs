@@ -309,7 +309,7 @@ impl CarrierAuthority {
 /// The opaque carrier tenant scope of `tenant`: the scope itself when `tenant`
 /// already is one (the replicated apply context carries only the scope), else
 /// its one-way digest.
-pub use medulla_types::tenant_identity::tenant_scope_of;
+use medulla_types::tenant_identity::tenant_scope_of;
 
 /// The one owner scope every blob holder of a memory snapshot is registered
 /// under (MEDULLA-DURABLE-KERNEL-R085.4). It is the document owner's scope: the

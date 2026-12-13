@@ -9,13 +9,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from typing import Any
 
 import pytest
-from conftest import TEST_TENANT, tenant_request_context
-
-from medulla.client import SyncMedullaClient
+from conftest import TEST_TENANT
 
 _EXCLUDED = {"node_type", "tenant", "run_revision"}
 
@@ -119,18 +116,15 @@ def test_replay_is_idempotent_and_changed_content_refuses(clean_graph) -> None:
             _batch(client, trace_id, manifest_revision=2)
         )
 
-    # A second tenant sees the same run trace id as absent.
-    socket_path = os.environ["GRAPH_SERVICE_SOCKET"]
-    other = SyncMedullaClient.connect(
-        socket_path=socket_path,
-        verified_context=tenant_request_context("tenant-session-other"),
-    )
-    try:
-        foreign = _batch(client, trace_id, tenant_id="tenant-session-other")
-        with pytest.raises(Exception, match="SESSION_TRACE_UNKNOWN"):
-            other.graph.index_harness_session_batch(foreign)
-    finally:
-        other.close()
+    # A second tenant sees the same run trace id as absent
+    # (MEDULLA-ORCH-VOCAB-R009.101.1: the batch's `tenant_id` must equal the
+    # verified tenant, and any other value reads as absent). The deployment is
+    # single-tenant — an envelope claiming another tenant is refused at the
+    # identity-binding boundary — so the batch's `tenant_id` field is the
+    # reachable expression of the second tenant.
+    foreign = _batch(client, trace_id, tenant_id="tenant-session-other")
+    with pytest.raises(Exception, match="SESSION_TRACE_UNKNOWN"):
+        client.graph.index_harness_session_batch(foreign)
 
 
 def _search(client: Any, **params: Any) -> dict[str, Any]:

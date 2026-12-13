@@ -6,7 +6,7 @@
 //!
 //!   1. **Projects** the current graph view (nodes + edges, with an optional
 //!      `relationshipWeightProperty`) into an
-//!      [`medulla_graph_algos::graph_algos::AdjacencyGraph`] — the same generic,
+//!      [`medulla_graph_community::graph::AdjacencyGraph`] — the same generic,
 //!      unit-tested value the kernels operate on;
 //!   2. **Parses** the GDS-style config map (`dampingFactor`, `maxIterations`,
 //!      `relationshipWeightProperty`, `topK`, `similarityCutoff`,
@@ -31,8 +31,6 @@ use medulla_graph_core::graph::GraphView;
 use petgraph::visit::{EdgeRef, IntoEdgeReferences};
 use serde_json::Value;
 
-use medulla_graph_algos::graph_algos::leiden;
-use medulla_graph_algos::graph_algos::louvain;
 use medulla_graph_algos::{
     graph_algos::a_star, graph_algos::all_pairs_similarity, graph_algos::article_rank,
     graph_algos::betweenness_centrality, graph_algos::closeness_centrality,
@@ -41,14 +39,19 @@ use medulla_graph_algos::{
     graph_algos::k_core, graph_algos::knn_similarity, graph_algos::knn_similarity_approx,
     graph_algos::label_propagation, graph_algos::local_clustering_coefficient,
     graph_algos::pagerank, graph_algos::random_walk, graph_algos::steiner_tree,
-    graph_algos::strongly_connected_components, graph_algos::triangle_count,
-    graph_algos::weakly_connected_components, graph_algos::yen_k_shortest_paths,
-    graph_algos::AdjacencyGraph, graph_algos::ArticleRankConfig, graph_algos::ClosenessConfig,
-    graph_algos::DegreeKind, graph_algos::Direction, graph_algos::EigenvectorConfig,
-    graph_algos::KnnSimilarityApproxConfig, graph_algos::LabelPropagationConfig,
-    graph_algos::LeidenConfig, graph_algos::LouvainConfig, graph_algos::Metric,
-    graph_algos::PageRankConfig, graph_algos::QualityFunction, graph_algos::RandomWalkConfig,
+    graph_algos::triangle_count, graph_algos::yen_k_shortest_paths, graph_algos::ArticleRankConfig,
+    graph_algos::ClosenessConfig, graph_algos::DegreeKind, graph_algos::Direction,
+    graph_algos::EigenvectorConfig, graph_algos::KnnSimilarityApproxConfig,
+    graph_algos::LabelPropagationConfig, graph_algos::Metric, graph_algos::PageRankConfig,
+    graph_algos::RandomWalkConfig,
 };
+use medulla_graph_community::components::{
+    strongly_connected_components, weakly_connected_components,
+};
+use medulla_graph_community::graph::AdjacencyGraph;
+use medulla_graph_community::leiden::leiden;
+use medulla_graph_community::leiden::{LeidenConfig, QualityFunction};
+use medulla_graph_community::louvain::{louvain, LouvainConfig};
 
 use super::number_value;
 use super::proc::{CypherProcedure, ProcRow, YieldValue};

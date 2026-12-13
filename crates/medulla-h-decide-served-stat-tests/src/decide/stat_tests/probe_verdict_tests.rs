@@ -4,7 +4,7 @@
 //! candidates are the scorer results, and the sealed answer is advisory with
 //! three labelled options of which the chosen one scores 1.0.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 use {
     medulla_decision_statistical_types::decision::codes,
     medulla_decision_types::decision::record::AbstainReason,

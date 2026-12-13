@@ -14,11 +14,6 @@ pub mod nl;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod query;
 
-/// The request-scoped SQL cancel registry moved to the partition crate
-/// (MEDULLA-CONTRACT-R077.3); re-exported so `request_cancel` keeps its path.
-#[cfg(feature = "query")]
-pub use medulla_h_query_read_explain_handlers::request_cancel;
-
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).
 #[cfg(test)]
 use medulla_test_ambient_auth as _;

@@ -50,9 +50,9 @@ use {
     medulla_decision_policy_types::decision::capability_designation::PackOrigin,
 };
 
-pub use medulla_h_decide_base::decide::stat_designation::shared_capability_index;
+use medulla_h_decide_base::decide::stat_designation::shared_capability_index;
 use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::ConfiguredEmbedder;
-pub use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder;
+use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder;
 
 /// The component consumer's durable name on every tenant's outbox.
 pub const COMPONENT_CONSUMER: &str = "capability-feed-component-v1";
@@ -126,7 +126,7 @@ async fn active_generation(
             "EMBEDDING_UNAVAILABLE: the capability feed has no active embedding generation: {why}"
         )
     };
-    let scope = medulla_server_api_knob_config::carrier::tenant_scope_of(tenant);
+    let scope = medulla_types::tenant_identity::tenant_scope_of(tenant);
     let space =
         medulla_h_decide_runlog_policy_activation::decide::stat_generation_space::active_space(
             state,
