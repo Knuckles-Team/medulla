@@ -3833,8 +3833,12 @@ _SUBMIT_WORK_ITEM_REQUEST_FIELDS = frozenset(
         "max_tenant_in_flight",
     }
 )
-# Optional admission fields the Rust request omits when absent.
-_SUBMIT_WORK_ITEM_OPTIONAL_FIELDS = frozenset({"run_id", "conversation", "child_input"})
+# Optional admission fields the Rust request omits when absent. `workflow`
+# carries the registered workflow identity the row records at submit
+# (MEDULLA-TYPED-PACKS-R108.6).
+_SUBMIT_WORK_ITEM_OPTIONAL_FIELDS = frozenset(
+    {"run_id", "conversation", "child_input", "workflow"}
+)
 _SUBMIT_WORK_ITEM_STRING_FIELDS = (
     "idempotency_key",
     "kind",
