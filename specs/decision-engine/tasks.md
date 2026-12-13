@@ -1068,3 +1068,10 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1062 [US4] MEDULLA-DECISION-ENGINE-R805.14 A promotion record seals a typed verdict, champion and challenger
 - [ ] T1063 [US6] MEDULLA-DECISION-ENGINE-R824.1 The Python profile mirrors the capacity proposal shapes
 - [ ] T1053 MEDULLA-DECISION-ENGINE-R903 A named run plan is a decision: the `RunPlan` question, its family and the catalog entries.
+- [ ] T1064 [US1] MEDULLA-DECISION-ENGINE-R904.1 build the curation kernel `curate_dataset` (PII filter, digest dedup, contamination check against the held-out split, stratified sampler, seed) with the `:EvalDataset` node and the `DatasetCurate` op; add the EVAL_DATASET_* codes to the module REFUSALS table.
+- [ ] T1065 [US1] MEDULLA-DECISION-ENGINE-R904.2 extend the suite-run submit with `scoring` and `samples_k`; store one sample fact per (case, sample); compute per-task pass@k into the suite report from the stored facts.
+- [ ] T1066 [US1] MEDULLA-DECISION-ENGINE-R904.3 store the `:EvalDisagreement` record and the pair agreement facts; add `DisagreementList` and `DisagreementResolve`; feed a resolution into the R711.4 calibration set.
+- [ ] T1067 [US1] MEDULLA-DECISION-ENGINE-R904.4 link suite runs to the usage-ledger rows of R801 by run id; build the `cost_facts` kernel (cost per successful task, accuracy-cost frontier, over-budget marking, missing-run coverage).
+- [ ] T1068 [US1] MEDULLA-DECISION-ENGINE-R904.5 build the drift check over the pinned reference revision (verdict-flip share and mean-q16 shift); write one alert per measure past the knob and emit one observer event per new alert; add the `DriftStatus` read.
+- [ ] T1069 [US1] MEDULLA-DECISION-ENGINE-R904.6 wire the five `DecisionEvalOp` arms (DatasetCurate, DatasetRead, DisagreementList, DisagreementResolve, DriftStatus), the five result-contract lines, the tenant checks in `serve_eval` and the Python mirrors.
+- [ ] T1070 [US1] MEDULLA-DECISION-ENGINE-R904.7 write the L3/L4 hot-path journey over the five fact families, every refusal code, second-tenant zero reads and the byte-identical replay.

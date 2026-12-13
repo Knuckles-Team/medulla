@@ -1637,3 +1637,66 @@ A run request may name a plan, and the plan it selects (instructions and tool na
 
 - Author: the ecosystem-fixes lane
 - Reviewer: pending
+
+## Agent-eval facts (R904)
+
+The three public guides below direct agent evaluation: curate golden datasets from production logs
+(PII and duplicate filtering, contamination checks, stratified sampling, deterministic baselines),
+score both the final response and the intermediate actions, calibrate model-as-judge graders against
+human labels, and run the same cases before and after every change. This repo already owns the fact
+side of that: R711 (the skill eval suite), R813 (trace-store scores as evaluation examples), R801
+(the usage ledger), R136.103 (judge/outcome divergence). R904 adds the fact families that were
+missing: curated golden datasets, per-task sample facts (pass@k as a read), disagreement records with
+inter-rater agreement, cost-per-successful-task and the accuracy-cost frontier, and drift alerts.
+The harness runs the agent (`MERISTEM-RUN-R021`), served operations expose the facts
+(`ARBORA-OPS-R992`), the CI gate consumes the reports (`PIPE-GATES-R120`); this repo stores facts and
+never runs an agent.
+
+Sources:
+- https://developers.openai.com/api/docs/guides/evaluation-best-practices
+- https://developers.openai.com/api/docs/guides/agent-evals
+- https://developers.openai.com/blog/eval-skills
+
+## Grounding
+
+- Entry point: the `Method::DecisionEval` arm of `crates/medulla-server-router/src/dispatch/router/decision_plane.rs` for `MEDULLA-DECISION-ENGINE-R904`.
+- Caller: `crates/medulla-h-decide/src/decide/jobs.rs` (`handle_decision_eval`) -> `crates/medulla-h-decide-learning/src/decide/stat_jobs.rs` (`serve_eval`).
+- Existing code: `crates/medulla-decision-types/src/decision/jobs.rs:666` (`DecisionEvalOp`), `crates/medulla-decision-stats-records/src/decision/skill_eval.rs` (the R711 kernels and refusal table), `crates/medulla-decision-policy-types/src/skill_eval.rs` (the case types), `crates/medulla-protocol-types/src/result_contract/coordination.rs:240` (the result-contract lines R904.6 follows), `crates/medulla-persistence-records/src/usage_ledger/` (the R801 ledger), the RunTrace vocabulary of MEDULLA-ORCH-VOCAB-R009/R013.
+- Existing rows: R711 (suite), R813 (scores as examples), R801 (ledger), R136.103 (divergence), R810.2 (seeded train split), R817.1 (trace digests and coverage), R902 (the observer event pattern).
+- Cross-repo rows: `MERISTEM-RUN-R021` (the in-run harness supplies trajectories), `ARBORA-OPS-R992` (the served eval operations), `PIPE-GATES-R120` (the CI eval gate reads the reports).
+
+## Assumptions
+
+- A-1: arbora serves the review queue over `DisagreementList` and `DisagreementResolve` (`ARBORA-OPS-R992.2`). Status: open.
+- A-2: meristem's in-run harness records trajectories in the `:RunTrace`/`:ToolCall` vocabulary already declared (MEDULLA-ORCH-VOCAB-R009). Status: open.
+- A-3: the pipelines CI gate applies its own thresholds to the suite reports; medulla stores facts and never gates a merge. Status: open.
+
+## Gap sweep
+
+- crud: MEDULLA-DECISION-ENGINE-R904.1 and R904.3 (dataset and disagreement records are tenant nodes with one writer each)
+- consumers: MEDULLA-DECISION-ENGINE-R904.6 (five `DecisionEval` operations; arbora serves them)
+- config: R904.1 to R904.5 name every knob with default, bounds and unit
+- docs: n/a: the seam is the generated `DecisionEval` client
+- observability: MEDULLA-DECISION-ENGINE-R904.5 (a drift alert emits one observer event on the R902 feed pattern)
+- security-privacy: MEDULLA-DECISION-ENGINE-R904.1 (a PII candidate refuses before storage; stored records carry digests, never prompt text — the R713 posture)
+- performance: MEDULLA-DECISION-ENGINE-R904.7 (the journey is bounded; `eval.dataset.max_window` bounds the scan)
+- deploy: n/a: engine code only
+- non-goals: n/a: running the agent belongs to the harness; this row stores facts
+
+## Contradictions
+
+- same-repo: none found for R904; R711 owns suite scoring and R904 extends it with modes, samples and disagreement facts without redefining the case types.
+- cross-repo-index: none found; the meristem, arbora and pipelines rows reference these facts and never re-store them.
+- constitution: none found; the facts stay in the engine (R-I) and every row names its budgets (R-III).
+- ecosystem-boundaries: none found; datasets, verdicts, disagreement, cost and drift are facts (medulla), the harness is meristem, served operations are arbora, the CI gate is pipelines.
+
+## Alternatives
+
+- Store the datasets as files in the harness repository. Rejected: a dataset is a tenant fact with tenant scoping and revisions; a file drifts from the engine's read path.
+- A second judge family inside meristem. Rejected: grading facts belong to the engine (R711 and R136.103 already hold the judge machinery); the harness applies and never decides (its constitution R-I).
+- Recompute pass@k at read time. Rejected: stored per-sample facts make pass@k a query and keep the report reproducible under the R007 replay discipline.
+
+## Review
+
+- Author: the eval-specs lane
+- Reviewer: pending
