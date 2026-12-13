@@ -48,12 +48,13 @@ from ._harness import BoundEmbeddedTransport, TransportPair
 # (which would need an RBAC grant flow out of scope for this Wave-0 proof).
 OWNER_AGENT_ID = "service:test-suite"
 OTHER_AGENT_ID = "service:parity-unregistered-other"
+TEST_TENANT = "tenant:test"
 
 
 def _context(agent_id: str) -> dict[str, object]:
     return {
         "principal": agent_id,
-        "tenant": "tenant:test",
+        "tenant": TEST_TENANT,
         "audience": "medulla-test",
         "agent_id": agent_id,
         "roles": ["test"],
@@ -76,6 +77,12 @@ def owner_agent_id() -> str:
 @pytest.fixture
 def other_agent_id() -> str:
     return OTHER_AGENT_ID
+
+
+@pytest.fixture
+def parity_tenant() -> str:
+    """The one tenant both transports' verified contexts assert."""
+    return TEST_TENANT
 
 
 @pytest.fixture
@@ -112,17 +119,18 @@ def pair_factory(embedded_persist_dir):
     `persist_dir` is denied outright (confirmed by the Rust lane's
     throwaway `fs4` probe) -- two principals could never even get far enough
     to compare what they see. `crates/medulla-pyengine` (commit `b48ee56c`) closed
-    the actual gap instead: `get_node_properties`/`has_node` now accept a
-    per-call `agent_id` override (`authority::EmbeddedAuthority`), so ONE
-    engine can answer for many principals. This factory now opens exactly
+    the actual gap instead: `add_node`/`get_node_properties`/`has_node` now
+    accept a per-call `agent_id` override (`authority::EmbeddedAuthority`), so
+    ONE engine can answer for many principals. This factory now opens exactly
     ONE `EmbeddedTransport` per `embedded_persist_dir` (cached below,
     keyed on that path -- `embedded_persist_dir` is one-per-test, so in
     practice this cache never holds more than one entry) and hands out a
     `BoundEmbeddedTransport` (`_harness.py`) per agent_id, each threading its
     own identity through as the per-call override. The shared engine itself
-    is constructed with `agent_id=None` (the trusted-caller default) so no
-    single principal is implicitly favored -- every real read goes through
-    an explicit per-call override on the bound wrapper.
+    is constructed with `agent_id=None` (the trusted-caller default) and the
+    fixture's asserted tenant, so no single principal is implicitly favored --
+    every real read and write goes through an explicit per-call override on
+    the bound wrapper.
     """
     socket_clients: list[MedullaClient] = []
     shared_embedded: dict[str, EmbeddedTransport] = {}
@@ -145,6 +153,7 @@ def pair_factory(embedded_persist_dir):
             shared = EmbeddedTransport(
                 persist_dir=embedded_persist_dir,
                 agent_id=None,
+                tenant=TEST_TENANT,
             )
             # Mirror the socket fixture's explicit, one-time System identity
             # bootstrap. Merely asserting OWNER_AGENT_ID must confer no grant.

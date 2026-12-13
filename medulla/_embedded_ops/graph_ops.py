@@ -28,13 +28,12 @@ that haven't landed yet. Fixed below to call ``engine.<method>(...)``
 directly, matching the ACTUAL committed shape rather than the originally
 planned one.
 
-``get_node_properties``/``has_node`` additionally now accept a per-call
-`agent_id` keyword override (same commit, `authority::EmbeddedAuthority`) --
-threaded here from `_send`'s own `agent_id` parameter
-(`medulla/embedded.py`) so `tests/parity/conftest.py`'s
-`pair_factory` can drive two principals through ONE shared `Engine`/
-`persist_dir` (BUG-PE-022). `create_graph`/`add_node`/`node_count` have no
-such parameter on the Rust side, so their closures accept and ignore it.
+``add_node``/``get_node_properties``/``has_node`` accept a per-call `agent_id`
+keyword override, threaded here from `_send`'s own `agent_id` parameter
+(`medulla/embedded.py`) so `tests/parity/conftest.py`'s `pair_factory` can
+drive two principals through ONE shared `Engine`/`persist_dir`
+(BUG-PE-022). `create_graph`/`node_count` have no such parameter on the Rust
+side, so their closures accept and ignore it.
 """
 
 from __future__ import annotations
@@ -61,8 +60,13 @@ def build_dispatch(
         # The wire contract's reply: `CreateGraph => Json<GraphCreated>`.
         return {"created": name}
 
-    def _add_node(graph: str, params: dict[str, Any], _agent_id: str | None) -> str:
-        engine.add_node(graph, params["node_id"], bytes(params["properties_msgpack"]))
+    def _add_node(graph: str, params: dict[str, Any], agent_id: str | None) -> str:
+        engine.add_node(
+            graph,
+            params["node_id"],
+            bytes(params["properties_msgpack"]),
+            agent_id=agent_id,
+        )
         # The wire contract's reply: `AddNode => Text<String>`, "ok".
         return "ok"
 
