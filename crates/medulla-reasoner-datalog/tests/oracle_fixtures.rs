@@ -70,16 +70,34 @@ fn parse_fixtures(text: &str) -> Vec<FixtureSpec> {
         let rest = rest.trim();
         match keyword {
             "FIXTURE" => {
-                let fields = split_fields(rest, "FIXTURE", 2);
-                let max_steps: u64 = fields[1]
-                    .parse()
-                    .unwrap_or_else(|_| panic!("line {}: bad max_steps", lineno + 1));
+                // FIXTURE lines are SPACE-separated: `FIXTURE <name> <max_steps>`
+                // (every other keyword is pipe-separated).
+                let mut words = rest.split_whitespace();
+                let name = words.next().unwrap_or_else(|| {
+                    panic!("line {}: FIXTURE line needs a name", lineno + 1)
+                });
+                let max_steps_text = words.next().unwrap_or_else(|| {
+                    panic!("line {}: FIXTURE line needs max_steps", lineno + 1)
+                });
+                if words.next().is_some() {
+                    panic!("line {}: FIXTURE line has extra fields", lineno + 1);
+                }
+                let max_steps: u64 = max_steps_text.parse().unwrap_or_else(|_| {
+                    panic!("line {}: bad max_steps {:?}", lineno + 1, max_steps_text)
+                });
                 assert!(max_steps > 0, "line {}: max_steps must be positive", lineno + 1);
+                assert!(
+                    !name.is_empty()
+                        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'),
+                    "line {}: bad fixture name {:?}",
+                    lineno + 1,
+                    name
+                );
                 if let Some(fx) = current.take() {
                     fixtures.push(fx);
                 }
                 current = Some(FixtureSpec {
-                    name: fields[0].clone(),
+                    name: name.to_string(),
                     max_steps,
                     facts: Vec::new(),
                     rules: Vec::new(),
@@ -275,6 +293,14 @@ fn engine_answers(fixtures: &[FixtureSpec]) -> String {
         if idx > 0 {
             out.push(',');
         }
+        // The engine runs `rules::reason_facts`, whose fixpoint bound is the
+        // engine default; the fixture must declare exactly that bound.
+        assert_eq!(
+            fx.max_steps,
+            medulla_work_types::scheduler_config::DEFAULT_RULE_MAX_STEPS,
+            "fixture {}: budget must equal the engine's default bound",
+            fx.name
+        );
         let ont = if fx.owl { build_ontology(fx) } else { Ontology::default() };
         let mut rule_set = RuleSet::new();
         for rule in &fx.rules {
