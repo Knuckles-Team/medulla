@@ -1,0 +1,80 @@
+{
+  "row": "MEDULLA-FORMAL-VERIFICATION-R001.3",
+  "formal": "fv/stale_proof_is_not_verified",
+  "toolchain": "leanprover/lean4:v4.37.0-rc2",
+  "toolchain_digest": "dd887f346b2068798cec33dc94cd7c82c7c461a4e01f57dcc353f35f8a565c24",
+  "records": [
+    {
+      "row": "MEDULLA-DURABLE-KERNEL-R881.1",
+      "formal": "dk/election_safety",
+      "model": "formal/models/durable_kernel_consensus.lean",
+      "content_hash": "86135758a3e59317e95120f07f119d53c750caa38e2b833d15653bdfbafcdf58",
+      "toolchain": "leanprover/lean4:v4.37.0-rc2",
+      "toolchain_digest": "dd887f346b2068798cec33dc94cd7c82c7c461a4e01f57dcc353f35f8a565c24",
+      "verdict": "VERIFIED"
+    },
+    {
+      "row": "MEDULLA-DURABLE-KERNEL-R881.2",
+      "formal": "dk/log_matching",
+      "model": "formal/models/durable_kernel_consensus.lean",
+      "content_hash": "86135758a3e59317e95120f07f119d53c750caa38e2b833d15653bdfbafcdf58",
+      "toolchain": "leanprover/lean4:v4.37.0-rc2",
+      "toolchain_digest": "dd887f346b2068798cec33dc94cd7c82c7c461a4e01f57dcc353f35f8a565c24",
+      "verdict": "VERIFIED"
+    },
+    {
+      "row": "MEDULLA-DURABLE-KERNEL-R881.3",
+      "formal": "dk/leader_completeness",
+      "model": "formal/models/durable_kernel_consensus.lean",
+      "content_hash": "86135758a3e59317e95120f07f119d53c750caa38e2b833d15653bdfbafcdf58",
+      "toolchain": "leanprover/lean4:v4.37.0-rc2",
+      "toolchain_digest": "dd887f346b2068798cec33dc94cd7c82c7c461a4e01f57dcc353f35f8a565c24",
+      "verdict": "VERIFIED"
+    },
+    {
+      "row": "MEDULLA-DURABLE-KERNEL-R881.4",
+      "formal": "dk/state_machine_safety",
+      "model": "formal/models/durable_kernel_consensus.lean",
+      "content_hash": "86135758a3e59317e95120f07f119d53c750caa38e2b833d15653bdfbafcdf58",
+      "toolchain": "leanprover/lean4:v4.37.0-rc2",
+      "toolchain_digest": "dd887f346b2068798cec33dc94cd7c82c7c461a4e01f57dcc353f35f8a565c24",
+      "verdict": "VERIFIED"
+    },
+    {
+      "row": "MEDULLA-DURABLE-KERNEL-R881.5",
+      "formal": "dk/membership_change_preserves_safety",
+      "model": "formal/models/durable_kernel_consensus.lean",
+      "content_hash": "86135758a3e59317e95120f07f119d53c750caa38e2b833d15653bdfbafcdf58",
+      "toolchain": "leanprover/lean4:v4.37.0-rc2",
+      "toolchain_digest": "dd887f346b2068798cec33dc94cd7c82c7c461a4e01f57dcc353f35f8a565c24",
+      "verdict": "VERIFIED"
+    },
+    {
+      "row": "MEDULLA-DURABLE-KERNEL-R881.6",
+      "formal": "dk/cross_shard_atomic_commit",
+      "model": "formal/models/durable_kernel_commit.lean",
+      "content_hash": "92b71ba8c129070aaf67ca6f5cc268b65dea441c1cf2cdf1653e675cf76ab443",
+      "toolchain": "leanprover/lean4:v4.37.0-rc2",
+      "toolchain_digest": "dd887f346b2068798cec33dc94cd7c82c7c461a4e01f57dcc353f35f8a565c24",
+      "verdict": "VERIFIED"
+    },
+    {
+      "row": "MEDULLA-DURABLE-KERNEL-R881.7",
+      "formal": "dk/version_checked_writers_are_serializable",
+      "model": "formal/models/durable_kernel_writes.lean",
+      "content_hash": "50bdd5cd6d8da3de25e3cbd62e3127b52960f69de532d136712048c8a1c01a24",
+      "toolchain": "leanprover/lean4:v4.37.0-rc2",
+      "toolchain_digest": "dd887f346b2068798cec33dc94cd7c82c7c461a4e01f57dcc353f35f8a565c24",
+      "verdict": "VERIFIED"
+    },
+    {
+      "row": "MEDULLA-FORMAL-VERIFICATION-R001.4",
+      "formal": "fv/engine_traces_satisfy_the_reference_model",
+      "model": "formal/models/durable_kernel_trace.lean",
+      "content_hash": "07c39a9e79f67f0af4b9eaa3e362661051f58248a73776aef00d2a982e257947",
+      "toolchain": "leanprover/lean4:v4.37.0-rc2",
+      "toolchain_digest": "dd887f346b2068798cec33dc94cd7c82c7c461a4e01f57dcc353f35f8a565c24",
+      "verdict": "VERIFIED"
+    }
+  ]
+}
