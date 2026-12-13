@@ -11,7 +11,7 @@
 
 #![allow(clippy::needless_range_loop)] // dense numeric kernels index several arrays at once
 
-use super::AdjacencyGraph;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::collections::VecDeque;
 
 /// Number of positional anchors.

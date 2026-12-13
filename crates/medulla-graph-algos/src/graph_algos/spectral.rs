@@ -10,7 +10,8 @@
 
 #![allow(clippy::needless_range_loop)] // dense numeric kernels index several arrays at once
 
-use super::{stoer_wagner, AdjacencyGraph, MincutPartition};
+use super::{stoer_wagner, MincutPartition};
+use medulla_graph_community::graph::AdjacencyGraph;
 use medulla_numeric::cluster::{fit_simple, ClusterConfig, Rows};
 use std::hash::Hash;
 
