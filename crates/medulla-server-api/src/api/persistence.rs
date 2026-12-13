@@ -303,6 +303,13 @@ pub trait PersistenceBackend: Send + Sync {
     /// use this flag -- not the compiled operation -- to decide whether to append
     /// a tamper-evident audit-chain entry (e.g. `TouchNodes` is durable but
     /// intentionally unaudited).
+    ///
+    /// `origin_method`: the ORIGIN method of the staged rows, for the same reason --
+    /// the durable row applier judges the same-as guard (MEDULLA-UNIFIED-DATA-PLANE-
+    /// R030.4) against it, because the staged delta re-expresses the commit's graph
+    /// writes as row operations and the compiled receipt names no method. Pass the
+    /// served method's origin (see `medulla_kernel::same_as_guard::approval_origin`)
+    /// or `None` when the commit is not one method's staged delta.
     async fn commit_mutation_batch_state(
         &self,
         _graph_fname: &str,
@@ -311,6 +318,7 @@ pub trait PersistenceBackend: Send + Sync {
         _result_msgpack: Option<&[u8]>,
         _committed_at_ms: u64,
         _audited: bool,
+        _origin_method: Option<&'static str>,
     ) -> Result<MutationBatchCommit, String> {
         Err("persistence backend does not support atomic staged-state commits".to_string())
     }
