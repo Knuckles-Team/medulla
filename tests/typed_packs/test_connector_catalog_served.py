@@ -199,7 +199,15 @@ CORE = "https://knuckles-team.github.io/ontology/core#"
 
 
 def _pack_entry(kind: PackEntryKind, scheme: str, connector: str, name: str):
-    body = json.dumps({"name": name, "description": f"{name} of the orders pack"})
+    # A skill entry's body is SKILL.md front matter (R029): it names the entry
+    # and declares a description; the other families carry their JSON body.
+    if kind is PackEntryKind.SKILL:
+        body = (
+            f"---\nname: {name}\n"
+            f"description: {name} of the orders pack\n---\n# {name}\n"
+        )
+    else:
+        body = json.dumps({"name": name, "description": f"{name} of the orders pack"})
     return ConnectorPackEntryContent(
         kind=kind,
         uri=f"{scheme}://{connector}/{name}",
