@@ -239,11 +239,11 @@ pub fn validate_request_binding(
 ) -> Result<(), String> {
     request.validate()?;
     validate_request_context(&request.context, verified_context, graph_name)?;
-    if verified_context.allows_method("work:delegate", true) {
-        Ok(())
-    } else {
-        Err("kg-delegate requires the authenticated work:delegate scope".to_string())
-    }
+    // This seam's path does not reach `dispatch_inner`, so the decision is
+    // the chokepoint's typed gate (MEDULLA-IDENTITY-R764.3).
+    verified_context
+        .gate_served_method("work:delegate", true)
+        .map_err(|_| "kg-delegate requires the authenticated work:delegate scope".to_string())
 }
 
 #[cfg(feature = "redb")]

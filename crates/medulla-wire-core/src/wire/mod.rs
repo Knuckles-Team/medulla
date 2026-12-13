@@ -1667,7 +1667,14 @@ impl WireSession {
         })?;
 
         let policy = medulla_capabilities::policy(&request.method);
-        if !context.allows_method(policy.authz_action, policy.mutates) {
+        // The SQL-carrier statement path runs through the wire's own pipeline
+        // and does not reach `dispatch_inner`, so the decision is the
+        // chokepoint's typed gate (MEDULLA-IDENTITY-R764.3): the one
+        // method-gate decision.
+        if context
+            .gate_served_method(policy.authz_action, policy.mutates)
+            .is_err()
+        {
             medulla_kernel::metrics::process().access_denied();
             return Err(WireError {
                 code: "42501".to_string(),

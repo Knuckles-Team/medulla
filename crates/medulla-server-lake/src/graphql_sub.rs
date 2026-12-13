@@ -207,8 +207,14 @@ async fn handle_conn(
     // successfully parsed LiveQuery below is provably read-only, so apply the ledger's
     // canonical action using read semantics. Exact/domain wildcard scopes, kg:read,
     // kg:write, and kg:admin follow the same VerifiedRequestContext rules as native reads.
+    // The subscription surface's path does not reach `dispatch_inner`, so the
+    // decision is the chokepoint's typed gate (MEDULLA-IDENTITY-R764.3): the
+    // one method-gate decision, and this surface's only one.
     let method_policy = medulla_capabilities::policy(&request.method);
-    if !verified.allows_method(method_policy.authz_action, false) {
+    if verified
+        .gate_served_method(method_policy.authz_action, false)
+        .is_err()
+    {
         medulla_kernel::metrics::process().access_denied();
         return write_simple(&mut stream, "403 Forbidden", "access denied").await;
     }

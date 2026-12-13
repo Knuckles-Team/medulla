@@ -104,13 +104,15 @@ fn check_resolved_kind(
     policy.require(verified.agent_id(), kind)
 }
 
-/// A pending-call lease also mutates a WorkItem; lease-write alone is insufficient.
+/// A pending-call lease also mutates a WorkItem; lease-write alone is
+/// insufficient. This seam's path does not reach `dispatch_inner`, so the
+/// decision is the chokepoint's typed gate (MEDULLA-IDENTITY-R764.3).
 fn require_pending_work_authority(
     kind: &str,
     verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
 ) -> Result<(), String> {
     if kind == medulla_work_types_orchestration::control_lease::PENDING_CALL_KIND
-        && !verified.allows_method("work:write", true)
+        && verified.gate_served_method("work:write", true).is_err()
     {
         return Err("ACCESS_DENIED: pending-call storage requires work:write authority".into());
     }

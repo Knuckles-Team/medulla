@@ -251,7 +251,12 @@ async fn authenticate_session(
         view: None,
     };
     let action = medulla_capabilities::policy(&probe).authz_action;
-    if !verified.allows_method(action, false) && !verified.allows_method(action, true) {
+    // The Bolt statement path serves Cypher directly and does not reach
+    // `dispatch_inner`, so the session probe decides through the chokepoint's
+    // typed gate (MEDULLA-IDENTITY-R764.3): the one method-gate decision.
+    if verified.gate_served_method(action, false).is_err()
+        && verified.gate_served_method(action, true).is_err()
+    {
         return Err(BoltFailure::client(
             "Neo.ClientError.Security.Forbidden",
             "Cypher scope is required",
@@ -428,7 +433,10 @@ fn authorize_cypher(
         view: None,
     };
     let action = medulla_capabilities::policy(&method).authz_action;
-    if !verified.allows_method(action, is_write) {
+    // The statement path serves Cypher directly and does not reach
+    // `dispatch_inner`, so the decision is the chokepoint's typed gate
+    // (MEDULLA-IDENTITY-R764.3): the one method-gate decision.
+    if verified.gate_served_method(action, is_write).is_err() {
         medulla_kernel::metrics::process().access_denied();
         return Err(BoltFailure::client(
             "Neo.ClientError.Security.Forbidden",

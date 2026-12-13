@@ -197,7 +197,9 @@ pub async fn status(
     persistence: &Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
     request: medulla_source_types_machine::source_ingestion::SourceIngestStatusRequest,
 ) -> Response {
-    if !verified.allows_method("source:ingest", false) {
+    // This surface's path does not reach `dispatch_inner`, so the decision is
+    // the chokepoint's typed gate (MEDULLA-IDENTITY-R764.3).
+    if verified.gate_served_method("source:ingest", false).is_err() {
         return Response::err(
             request_id,
             "ACCESS_DENIED: source ingestion status requires source:ingest",
@@ -743,14 +745,14 @@ pub fn admitted_embedding_set(
     )
 }
 
-/// Refuse a caller that does not hold `source:ingest`.
+/// Refuse a caller that does not hold `source:ingest`. The decision is the
+/// chokepoint's typed gate (MEDULLA-IDENTITY-R764.3): this surface's path
+/// does not reach `dispatch_inner`.
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub fn authorize_ingestion(ctx: &PrepareContext<'_>) -> Result<(), String> {
-    if ctx.verified.allows_method("source:ingest", true) {
-        Ok(())
-    } else {
-        Err("ACCESS_DENIED: source ingestion requires source:ingest".into())
-    }
+    ctx.verified
+        .gate_served_method("source:ingest", true)
+        .map_err(|_| "ACCESS_DENIED: source ingestion requires source:ingest".to_string())
 }
 
 /// Refuse an empty authoritative live set unless the caller holds `source:reconcile-empty`.
