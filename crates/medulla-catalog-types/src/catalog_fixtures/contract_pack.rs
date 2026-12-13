@@ -384,6 +384,7 @@ pub fn every_violation_code() -> Vec<PackViolationCode> {
         PackViolationCode::PackMassWithdrawal,
         PackViolationCode::RetiredEntryReturned,
         PackViolationCode::OntologyOrphan,
+        PackViolationCode::OntologyPackImportsCore,
         PackViolationCode::SkillGraphLayerIriMismatch,
         PackViolationCode::SkillGraphLayerWithoutGraph,
         PackViolationCode::CrosswalkSourceUnknown,

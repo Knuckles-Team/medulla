@@ -555,6 +555,15 @@ impl<'a> IndexValidator<'a> {
     fn validate_ontology(&mut self, entry: &PackEntry, text: &str) {
         if let Err(detail) = validate_ontology_imports(text, &entry.uri, &self.ontology_iris) {
             self.reject(PackViolationCode::OntologyInvalid, Some(&entry.uri), detail);
+        } else if medulla_rdf::pack::imports_parent_catalog(text) {
+            // MEDULLA-TYPED-PACKS-R105: the served import refuses a pack that
+            // names the parent catalog in owl:imports; the builder lifts the
+            // reference into an ontology-import: requirement (annotations.rs).
+            self.reject(
+                PackViolationCode::OntologyPackImportsCore,
+                Some(&entry.uri),
+                "a pack ontology may not owl:imports the parent catalog; a pack class extends a core class by rdfs:subClassOf",
+            );
         } else {
             #[cfg(feature = "rdf")]
             for detail in super::nutrition::nutrient_amount_violations(text) {
