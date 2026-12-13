@@ -4,10 +4,10 @@
 //! the older template without deleting it, and another tenant's proven
 //! templates never enter this tenant's candidates.
 
+use super::*;
 use medulla_decision_run_types::decision::statistical::retrieval::{
     RetrievalPathTemplate, StoredRetrievalOutcome,
 };
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use serde_json::json;
 use {
     medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::attest,

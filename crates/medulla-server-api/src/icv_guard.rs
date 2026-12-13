@@ -26,7 +26,7 @@ use medulla_graph_schema_sources::GraphSchemaSource;
 use medulla_graph_schema_sources::SchemaSourceOrigin;
 use medulla_graph_schema_sources::OPERATOR_SOURCE_ID;
 
-pub use medulla_graph_schema_sources::IcvMode;
+use medulla_graph_schema_sources::IcvMode;
 
 /// The node type of one record of a graph's violation log (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
 pub const ICV_VIOLATION_LABEL: &str = "IcvViolation";

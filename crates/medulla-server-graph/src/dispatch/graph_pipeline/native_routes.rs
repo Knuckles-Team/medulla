@@ -15,7 +15,7 @@ async fn route_native_resource_ops(
     let multi_raft = ctx.multi_raft;
     #[cfg(feature = "redb")]
     let graph_incarnation_id = ctx.graph_incarnation_id;
-    if medulla_server_api::batch_compile::is_resource_reservation_query_method(&method) {
+    if medulla_server_api_knob_config::batch_compile::canonical::is_resource_reservation_query_method(&method) {
         return Ok(dispatch_op_resource_reservation_query(
             req_id,
             graph_name,
@@ -29,7 +29,7 @@ async fn route_native_resource_ops(
         )
         .await);
     }
-    if medulla_server_api::batch_compile::is_capacity_method(&method) {
+    if medulla_server_api_knob_config::batch_compile::canonical::is_capacity_method(&method) {
         return Ok(dispatch_op_capacity_ops(
             NativeOpCtx {
                 req_id,
@@ -262,8 +262,9 @@ pub async fn route_native_store_ops(
     if matches!(
         &method,
         Method::SubmitWorkItem { .. } | Method::SubmitWorkItems { .. }
-    ) || medulla_server_api::batch_compile::is_resource_reservation_method(&method)
-    {
+    ) || medulla_server_api_knob_config::batch_compile::canonical::is_resource_reservation_method(
+        &method,
+    ) {
         return Ok(dispatch_op_workitem_submission_or_resources(
             medulla_h_jobs::work_item::HandleContext {
                 req_id,

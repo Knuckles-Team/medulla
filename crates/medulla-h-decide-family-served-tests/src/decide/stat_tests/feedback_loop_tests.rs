@@ -3,8 +3,8 @@
 //! the bound and the findings, the committed round is the durable continuation
 //! a fresh harness reads back, and a refusal leaves the continuation alone.
 
+use super::*;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_program_types::decision::checker_feedback::Continuation,

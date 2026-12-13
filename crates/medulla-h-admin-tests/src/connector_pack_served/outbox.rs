@@ -1030,7 +1030,7 @@ fn schema_ontology(connector: &str) -> Content {
 /// Assign or withdraw the pack administration role on the registered `agent_id`, as an
 /// operator does.
 async fn set_pack_admin(served: &Served, agent_id: &str, held: bool) {
-    use medulla_h_admin::connector_pack_projection::pack_admin::PACK_ADMIN_ROLE;
+    use medulla_catalog_types::connector_pack::ids::PACK_ADMIN_ROLE;
     let mut state = served.state.write().await;
     let mut identity = state.isolation.get_identity(agent_id).unwrap();
     identity.roles.retain(|role| role != PACK_ADMIN_ROLE);
@@ -1146,10 +1146,7 @@ async fn a_pack_projection_commits_as_an_importer_holding_the_pack_admin_role() 
         for (agent_id, roles) in [
             (
                 "pack-admin-agent",
-                vec![
-                    medulla_h_admin::connector_pack_projection::pack_admin::PACK_ADMIN_ROLE
-                        .to_string(),
-                ],
+                vec![medulla_catalog_types::connector_pack::ids::PACK_ADMIN_ROLE.to_string()],
             ),
             ("pack-other-agent", Vec::new()),
         ] {

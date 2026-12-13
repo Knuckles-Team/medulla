@@ -107,7 +107,7 @@ impl std::fmt::Display for ReadbackRefusal {
     }
 }
 
-pub use medulla_types::node_body::observe;
+use medulla_types::node_body::observe;
 
 /// Compare the write receipt with the caller's reads.
 ///

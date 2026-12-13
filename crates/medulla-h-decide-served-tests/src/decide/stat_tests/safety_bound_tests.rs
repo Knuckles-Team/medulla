@@ -4,9 +4,9 @@
 //! abstention with the bound's typed refusal code and one `safety_bound:<id>`
 //! premise per bound; a decision inside every bound is untouched.
 
+use super::*;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types::evidence_class::EvidenceClass;
 use medulla_types_contract::contract::BoundedVec;
 use {

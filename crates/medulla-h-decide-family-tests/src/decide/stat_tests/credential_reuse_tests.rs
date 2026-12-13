@@ -2,8 +2,8 @@
 //! sits inside the owner's binding, denies one outside it with the reason as the option, and
 //! abstains when no binding accompanies it.
 
+use super::*;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_types::decision::record::AbstainReason,
     medulla_decision_types::decision::record::ResolutionKind,

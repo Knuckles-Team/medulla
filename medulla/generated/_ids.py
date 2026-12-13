@@ -754,5 +754,23 @@ METHOD_IDS = frozenset(
         "StartSourceDrain",
         "SourceDrainStatus",
         "IngestQueueDepth",
+        # The served methods the served-set emitter publishes that the table
+        # missed (MEDULLA-CONTRACT-R001.4.1): every served id is a published
+        # contract id.
+        "CodeContext",
+        "CodeHealthSweep",
+        "Diagnose",
+        "GetSchedulerConfig",
+        "IcvViolations",
+        "MineTopology",
+        "ProcessConformance",
+        "ReadTree",
+        "RetentionCleanupRun",
+        "RetrievalContextSearch",
+        "RevokeCapacity",
+        "SetSchedulerConfig",
+        "StartCapacity",
+        "SynthesizeSearchTask",
+        "WorkerHeartbeat",
     }
 )

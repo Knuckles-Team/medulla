@@ -1,6 +1,7 @@
 //! Skill tiers served through `Decide` kind `Promotion` and the load set
 //! (MEDULLA-DECISION-ENGINE-R714.3 to R714.6).
 
+use super::*;
 use medulla_decision_policy_types::decision::held_out::RevisionSubject;
 use medulla_decision_policy_types::decision::skill_evolution::RolloutSet;
 use medulla_decision_run_types::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
@@ -12,7 +13,6 @@ use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
 use medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use serde_json::json;

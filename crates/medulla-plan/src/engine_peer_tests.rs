@@ -19,7 +19,7 @@ use medulla_query_types::wire::{ForeignSourceSpec, UqlResult};
 use medulla_exec::exec::execute;
 use medulla_exec_incremental::budget::FederationBudget;
 use medulla_exec_incremental::exec::PlanCtx;
-use medulla_federation::federation_opt::{
+use medulla_federation_engine::federation_opt::{
     FederationSession, FetchStrategy, FragmentTrace, BUDGET_EXCEEDED,
 };
 use medulla_query_types::wire::Op;

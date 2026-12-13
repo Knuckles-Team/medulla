@@ -1,8 +1,8 @@
 //! The production search source port of the freshness refresh, over sources registered
 //! through the served `RegisterForeignSource` method (MEDULLA-DECISION-ENGINE-R174.9.3.1).
 
-use medulla_h_decide::decide::stat_freshness::{SearchSourcePort, SEARCH_SOURCE_NAME};
 use medulla_h_decide::decide::stat_test_support::Harness;
+use medulla_h_decide_commit::decide::stat_freshness::{SearchSourcePort, SEARCH_SOURCE_NAME};
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_query_types::wire::ForeignSourceSpec;
 use medulla_server::freshness_search_port::FederationSearchPort;

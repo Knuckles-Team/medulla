@@ -4,7 +4,7 @@
 //! readable mark and refuses an unknown class. The content is read through the
 //! caller's access check: a stranger and a foreign tenant are refused.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,

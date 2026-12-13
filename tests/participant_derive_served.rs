@@ -43,7 +43,7 @@ const BASE_MS: i64 = 1_000_000;
 /// The tenant scope the engine keys memory records, derive payloads and queues on: the opaque
 /// scope of the verified tenant (MEDULLA-DECISION-ENGINE-R154.1).
 fn tenant_scope() -> String {
-    medulla_server_api_knob_config::carrier::tenant_scope_of(common::TEST_TENANT)
+    medulla_types::tenant_identity::tenant_scope_of(common::TEST_TENANT)
 }
 
 fn member(slug: &str) -> ParticipantId {

@@ -6,8 +6,10 @@
 //! when its budget is spent and hands it back at a step boundary while foreground load asks
 //! for the machine.
 
+use medulla_jobs::model::{AlgoVersion, Checkpoint, InputSnapshotHandle, JobPolicy, JobState};
+use medulla_jobs::store::{JobStore, SubmitSpec, TenantJobQuota, WorkerClaim};
+
 use super::*;
-use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 use medulla_jobs::downtime::preempt_requested;
 use medulla_server_api::downtime::{

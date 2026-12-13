@@ -162,7 +162,17 @@ const METHOD_PREFIXES: &[(&str, &[&str])] = &[
         "Decision",
         &["DECISION_", "COMPONENT_", "CORRUPT_DECISION_"],
     ),
-    ("Decide", &["DECISION_", "COMPONENT_", "CORRUPT_DECISION_"]),
+    (
+        "Decide",
+        &[
+            "DECISION_",
+            "COMPONENT_",
+            "CORRUPT_DECISION_",
+            // MEDULLA-REPO-INGEST-R002.1.3: the TaskPlan skill-binding staleness
+            // refusal reaches the caller with its own code.
+            "SKILL_BINDING_STALE",
+        ],
+    ),
     // MEDULLA-DECISION-ENGINE-R652.4: the claim surface's refusal codes.
     ("Claims", &["ARTIFACT_", "CLAIM_", "EVIDENCE_", "PROOF_"]),
     // MEDULLA-DECISION-ENGINE-R653.4: the loop surface's refusal codes.
@@ -757,6 +767,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SKILL_PATCH_OVERLAP",
             "SKILL_SOURCE_STALE",
             "SKILL_SPAN_UNKNOWN",
+            // MEDULLA-TYPED-PACKS-R094.3: a stale blueprint base is the agent
+            // library's own code; the import has no stale-base code of its own.
+            "STALE_AGENT_LIBRARY_REVISION",
             "WITHDRAWN_NOT_ALLOWED",
         ],
     ),
@@ -1426,6 +1439,15 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-TYPED-PACKS-R715: a delivery that breaks an approved contract under
             // the quarantine policy parks and is refused.
             "SCHEMA_DRIFT_QUARANTINED",
+            // MEDULLA-REPO-INGEST-R002.1.4: the skill-plan compile refusals, each
+            // mapped from a `SkillPlanRefusal` by the admission handler.
+            "SKILL_CAPABILITY_UNRESOLVED",
+            "SKILL_CYCLE",
+            "SKILL_DEPENDENCY_UNRESOLVED",
+            "SKILL_SPAN_MISSING",
+            "SKILL_STEP_ID_DUPLICATE",
+            "SKILL_STEP_ID_MISSING",
+            "SKILL_TYPE_UNSUPPORTED",
             "TRANSCRIPT_DUPLICATE_MESSAGE_CONFLICT",
             "TRANSCRIPT_FOREIGN_CONCEPT",
             "TRANSCRIPT_INVALID",
@@ -1542,16 +1564,34 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SOURCE_CONFLICT",
         ],
     ),
-    // MEDULLA-SCM-R009: the revert refusals, all before the chain changes.
+    // MEDULLA-SCM-R009.1: the revert refusals, all before the chain changes, plus
+    // the accept path's own refusals — MEDULLA-SCM-R009.1: "Write grants, blob
+    // checks and the re-index are the ones of `SubmitChangeset`". The three codes
+    // that stay out are structurally unreachable on a revert: MERGE_BLOB_UNREADABLE
+    // (a revert never merges) and AGENT_RUN_TRACE_MISSING / RUN_TRACE_UNKNOWN (the
+    // planned submission always carries `run_trace_id: None`).
     (
         "RevertChangeset",
         &[
+            "BLOB_DIGEST_MISMATCH",
+            "BLOB_NOT_FOUND",
+            "BLOB_TOO_LARGE",
             "BRANCH_DELETED",
             "BRANCH_TENANT_DENIED",
             "BRANCH_UNKNOWN",
+            "CHANGESET_EMPTY",
             "CHANGESET_INVALID",
+            "CHANGESET_NODE_CONFLICT",
+            "CHANGESET_PARENT_NOT_ON_BRANCH",
+            "CHANGESET_REQUIREMENT_MISSING",
+            "LIFECYCLE_ENDPOINT_UNKNOWN",
+            "PATH_READ_DENIED",
+            "PATH_WRITE_DENIED",
+            "PROPOSAL_DIRECT_WRITE_REFUSED",
+            "REQUIREMENT_EDIT_CONFLICT",
             "REVERT_HAS_DEPENDENTS",
             "REVISION_NOT_ON_CHAIN",
+            "SOURCE_CONFLICT",
         ],
     ),
     // MEDULLA-SCM-R002: the changeset refusals, all before the chain changes.
@@ -3072,7 +3112,9 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
                 .iter()
                 .map(|code| code.as_str()),
         );
-        codes.insert(medulla_decision_types::decision::program::EVAL_SET_NOT_INDEPENDENT.as_str());
+        codes.insert(
+            medulla_decision_statistical_types::decision::codes::EVAL_SET_NOT_INDEPENDENT.as_str(),
+        );
     }
     if matches!(
         id,
@@ -3143,6 +3185,13 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
         // MEDULLA-TYPED-PACKS-R001.7: the prompt payload refusals.
         codes.extend(
             medulla_agent_types::agent_component::facts::PROMPT_REFUSALS
+                .iter()
+                .copied(),
+        );
+        // MEDULLA-TYPED-PACKS-R001.8 / R002.9 / R002.13 / R094.6: the render,
+        // receipt and proposal refusals the payload table does not hold.
+        codes.extend(
+            medulla_agent_types::agent_component::PROMPT_SERVED_REFUSALS
                 .iter()
                 .copied(),
         );
@@ -3432,6 +3481,102 @@ mod tests {
         ));
         for other in ["CreateGraph", "GetNodes", "GuardrailEntailment"] {
             assert!(!method_allows_error(other, "RESERVED_COMPONENT_ID"));
+        }
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R094.3, MEDULLA-TYPED-PACKS-R001.8,
+    // MEDULLA-TYPED-PACKS-R002.10, MEDULLA-TYPED-PACKS-R002.13,
+    // MEDULLA-TYPED-PACKS-R094.6
+    #[test]
+    fn prompt_family_refusals_are_declared_for_component_ops() {
+        for code in [
+            "STALE_AGENT_LIBRARY_REVISION",
+            "PROMPT_VARIABLE_MISSING",
+            "PROMPT_VARIABLE_UNKNOWN",
+            "PROMPT_PIN_UNRESOLVED",
+            "PROMPT_RECEIPT_INVALID",
+            "PROPOSAL_SELF_APPROVED",
+        ] {
+            assert!(method_allows_error("AgentComponent", code), "{code}");
+        }
+        for other in ["CreateGraph", "GetNodes"] {
+            assert!(
+                !method_allows_error(other, "PROMPT_RECEIPT_INVALID"),
+                "{other}"
+            );
+            assert!(
+                !method_allows_error(other, "PROPOSAL_SELF_APPROVED"),
+                "{other}"
+            );
+        }
+    }
+
+    // spec: MEDULLA-REPO-INGEST-R002.1.3, MEDULLA-REPO-INGEST-R002.1.4
+    #[test]
+    fn skill_plan_refusals_are_declared_for_their_served_methods() {
+        for code in [
+            "SKILL_STEP_ID_MISSING",
+            "SKILL_STEP_ID_DUPLICATE",
+            "SKILL_DEPENDENCY_UNRESOLVED",
+            "SKILL_CYCLE",
+            "SKILL_CAPABILITY_UNRESOLVED",
+            "SKILL_TYPE_UNSUPPORTED",
+            "SKILL_SPAN_MISSING",
+        ] {
+            assert!(method_allows_error("SourceIngest", code), "{code}");
+        }
+        assert!(method_allows_error("Decide", "SKILL_BINDING_STALE"));
+        for other in ["CreateGraph", "GetNodes"] {
+            assert!(
+                !method_allows_error(other, "SKILL_BINDING_STALE"),
+                "{other}"
+            );
+            assert!(
+                !method_allows_error(other, "SKILL_STEP_ID_MISSING"),
+                "{other}"
+            );
+        }
+    }
+
+    // spec: MEDULLA-SCM-R009.1
+    #[test]
+    fn revert_refusals_are_declared_for_their_served_method() {
+        for code in [
+            "BLOB_DIGEST_MISMATCH",
+            "BLOB_NOT_FOUND",
+            "BLOB_TOO_LARGE",
+            "CHANGESET_EMPTY",
+            "CHANGESET_NODE_CONFLICT",
+            "CHANGESET_PARENT_NOT_ON_BRANCH",
+            "CHANGESET_REQUIREMENT_MISSING",
+            "LIFECYCLE_ENDPOINT_UNKNOWN",
+            "PATH_READ_DENIED",
+            "PATH_WRITE_DENIED",
+            "PROPOSAL_DIRECT_WRITE_REFUSED",
+            "REQUIREMENT_EDIT_CONFLICT",
+            "REVERT_HAS_DEPENDENTS",
+            "REVISION_NOT_ON_CHAIN",
+            "SOURCE_CONFLICT",
+        ] {
+            assert!(method_allows_error("RevertChangeset", code), "{code}");
+        }
+        for other in ["CreateGraph", "SubmitChangeset"] {
+            assert!(
+                !method_allows_error(other, "REVERT_HAS_DEPENDENTS"),
+                "{other}"
+            );
+            assert!(
+                !method_allows_error(other, "REVISION_NOT_ON_CHAIN"),
+                "{other}"
+            );
+        }
+        // The codes a revert structurally cannot answer with stay undeclared:
+        // it never merges, and its planned submission carries no run trace.
+        for unreachable in ["MERGE_BLOB_UNREADABLE", "RUN_TRACE_UNKNOWN"] {
+            assert!(
+                !method_allows_error("RevertChangeset", unreachable),
+                "{unreachable}"
+            );
         }
     }
 

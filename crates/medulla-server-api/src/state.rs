@@ -184,7 +184,7 @@ pub fn txn_limits_from_env() -> (u64, usize, usize) {
     )
 }
 
-pub use medulla_store::redb_store::observer_log::ObserverFeed;
+use medulla_store::redb_store::observer_log::ObserverFeed;
 
 /// Shared server state behind `Arc<RwLock<>>`.
 pub struct ServerState {

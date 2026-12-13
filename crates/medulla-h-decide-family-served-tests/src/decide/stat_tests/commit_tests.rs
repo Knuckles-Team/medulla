@@ -4,8 +4,8 @@
 //! malformed digest by code, and the committed record reads back through the
 //! decision log to an authorized reader only.
 
+use super::*;
 use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_policy_types::decision::evidence_stream::EvidenceStreamKind,
     medulla_decision_policy_types::decision::evidence_stream::EvidenceStreamRef,

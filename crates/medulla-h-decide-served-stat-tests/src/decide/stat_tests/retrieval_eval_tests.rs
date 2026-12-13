@@ -3,8 +3,8 @@
 //! independently pinned labels, seals the receipt, and refuses every input the
 //! kernel refuses without producing a receipt.
 
+use super::*;
 use medulla_decision_run_types::decision::jobs::DecisionJobStatusRequest;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_policy_types::decision::statistical::ranking_eval::AlgorithmRun,
     medulla_decision_policy_types::decision::statistical::ranking_eval::LabelPair,

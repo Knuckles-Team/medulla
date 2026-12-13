@@ -21,7 +21,7 @@
 
 use std::hash::Hash;
 
-use crate::graph_algos::AdjacencyGraph;
+use medulla_graph_community::graph::AdjacencyGraph;
 
 use super::{l2_normalize_rows, SplitMix64};
 

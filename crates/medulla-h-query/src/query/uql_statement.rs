@@ -74,7 +74,9 @@ pub(crate) async fn handle_uql(
     // foreign-read lifecycle accepts only these server-owned values; callers
     // never need to reproduce Rust's named-MessagePack serialization.
     let query_digest =
-        match medulla_h_query_read::query::planning::foreign_uql_query_digest(&text, &params) {
+        match medulla_h_query_read_explain_handlers::query::planning::foreign_uql_query_digest(
+            &text, &params,
+        ) {
             Ok(digest) => digest,
             Err(error) => return Ok(Response::err(req_id, error)),
         };
@@ -735,8 +737,10 @@ mod served_tests {
         medulla_table_scope::plan_scope::inject_scope(&mut binding, &scope).expect("scope injects");
         assert_eq!(
             query_digest,
-            medulla_h_query_read::query::planning::foreign_uql_query_digest(text, &params)
-                .expect("query digest")
+            medulla_h_query_read_explain_handlers::query::planning::foreign_uql_query_digest(
+                text, &params
+            )
+            .expect("query digest")
         );
         assert_eq!(
             plan_digest,
@@ -789,8 +793,10 @@ mod served_tests {
         medulla_table_scope::plan_scope::inject_scope(&mut binding, &scope).expect("scope injects");
         assert_eq!(
             query_digest,
-            medulla_h_query_read::query::planning::foreign_uql_query_digest(text, &params)
-                .expect("query digest")
+            medulla_h_query_read_explain_handlers::query::planning::foreign_uql_query_digest(
+                text, &params
+            )
+            .expect("query digest")
         );
         assert_eq!(
             plan_digest,

@@ -3,7 +3,7 @@
 //! `Decide` (`QuestionKind::InsightSelection`). `Decide` writes nothing; every
 //! refusal stores nothing; another tenant's insights are never read.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_types::evidence_class::EvidenceClass;
 use {

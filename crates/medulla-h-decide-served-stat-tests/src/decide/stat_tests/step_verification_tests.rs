@@ -3,7 +3,7 @@
 //! trace, a failed step selects a recovery, and a compromised candidate is
 //! rejected with `PROBE_COMPROMISED`.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 use {
     medulla_decision_statistical_types::decision::trajectory_verdict::AdmissionRequest,
     medulla_decision_statistical_types::decision::trajectory_verdict::AdmissionVerdict,

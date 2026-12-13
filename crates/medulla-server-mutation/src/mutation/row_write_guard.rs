@@ -6,10 +6,9 @@
 //! rule as a read of the node it changes. A node the caller cannot see answers exactly as an
 //! absent node does, so existence does not leak.
 
+use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_isolation::isolation::row_write::WriteShape;
-use medulla_isolation::isolation::steward_rows::{
-    stewarded_assets, writes_only_approval_fields, ASSIGNMENT_LABEL,
-};
+use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields};
 use medulla_kernel::authority_guard::{refuse_authority_forgery, WriteCaller};
 use medulla_kernel::sealed_guard::{written_nodes, StoredNodeRows};
 use medulla_protocol_types::protocol::Method;

@@ -164,7 +164,7 @@ pub fn state_text_encoder_identity(
 
 #[cfg(feature = "query")]
 type BoundTextEmbedder = Option<(
-    Box<dyn medulla_exec::exec::TextEmbedder>,
+    Box<dyn medulla_exec_incremental::exec::TextEmbedder>,
     TextEncoderIdentity,
 )>;
 
@@ -215,7 +215,7 @@ fn resolve_text_embedder(lookup: &dyn Fn(&str) -> Option<String>) -> BoundTextEm
                 TEXT_ENCODER_REVISION,
             );
             return Some((
-                Box::new(config) as Box<dyn medulla_exec::exec::TextEmbedder>,
+                Box::new(config) as Box<dyn medulla_exec_incremental::exec::TextEmbedder>,
                 identity,
             ));
         }
@@ -223,11 +223,11 @@ fn resolve_text_embedder(lookup: &dyn Fn(&str) -> Option<String>) -> BoundTextEm
     match lookup("MEDULLA_UQL_TEXT_EMBEDDER").as_deref() {
         Some("hash") => {
             let embedder = medulla_exec::exec::HashEmbedder::default();
-            let dimensions = medulla_exec::exec::TextEmbedder::embed(&embedder, "")
+            let dimensions = medulla_exec_incremental::exec::TextEmbedder::embed(&embedder, "")
                 .map(|vector| vector.len())
                 .unwrap_or_default();
             Some((
-                Box::new(embedder) as Box<dyn medulla_exec::exec::TextEmbedder>,
+                Box::new(embedder) as Box<dyn medulla_exec_incremental::exec::TextEmbedder>,
                 TextEncoderIdentity::new(
                     HASH_ENCODER_ID,
                     HASH_ENCODER_ID,

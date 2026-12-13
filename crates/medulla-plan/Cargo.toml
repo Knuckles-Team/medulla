@@ -437,6 +437,7 @@ medulla-decision-run-types = { path = "../medulla-decision-run-types" }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-result-types = { path = "../medulla-result-types", features = ["query"] }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
+medulla-graph-community = { path = "../medulla-graph-community" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-reasoner = { path = "../medulla-reasoner" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
