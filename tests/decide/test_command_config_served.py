@@ -72,7 +72,9 @@ def _write(client: Any, key: str, sequence: int, nodes: list[tuple[str, dict]]) 
         ],
     )
     results = client.changes.apply_batch([envelope])
-    assert [result["status"] for result in results] == ["applied"], results
+    # The batch outcome is tagged `result` (MEDULLA-DURABLE-KERNEL-R875.4), not
+    # a lifecycle `status`: applied / idempotent_skip / conflict.
+    assert [entry["result"] for entry in results] == ["applied"], results
 
 
 def _request(schema: dict[str, Any], graph: str) -> dict[str, Any]:

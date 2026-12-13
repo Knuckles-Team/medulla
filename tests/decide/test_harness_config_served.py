@@ -87,7 +87,9 @@ def _seed_graph(client: Any, key: str, nodes: list[tuple[str, dict[str, Any]]]) 
         ],
     )
     results = client.changes.apply_batch([envelope])
-    assert [result["status"] for result in results] == ["applied"], results
+    # The batch outcome is tagged `result` (MEDULLA-DURABLE-KERNEL-R875.4), not
+    # a lifecycle `status`: applied / idempotent_skip / conflict.
+    assert [entry["result"] for entry in results] == ["applied"], results
 
 
 def _request(schema: dict[str, Any], profile: str, graph: str | None) -> dict[str, Any]:
