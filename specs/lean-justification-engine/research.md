@@ -68,3 +68,64 @@
 - R-5: R002 and R003 listed too few refusals, and the authz cells named no scope. Closed by: MEDULLA-LEAN-JUSTIFICATION-R002
 - R-6: Two matrix cells of R005 named an import lock that the code does not show. Closed by: MEDULLA-LEAN-JUSTIFICATION-R005
 - R-7: The door call has no credential, and R001 said authz was n/a. Closed by: decided D-5
+
+## Eval oracles (R008 to R011)
+
+The owner direction of 2026-12-13 extends this family with eval rows where a formal model is the
+deterministic grader: (a) a verified state machine grades recorded trajectories, so a run fails with
+an illegal transition even when the final answer is right; (b) the model's preconditions become the
+expected-refusal oracle for fuzzed and adversarial tool calls; (c) machine-checkable tasks form the
+ground-truth slice that measures each model-as-judge's agreement and bias; (d) agents producing Lean
+statements and proofs are graded by the kernel — pass@k over samples, no sorry, standard axioms
+only, statement faithfulness against a reference. The three public guides below drove the eval
+design (datasets from production traces, checks on final response AND intermediate actions, judges
+validated against human labels, the same cases before and after a change); the addendum routes the
+proofs and models to this family and the replay harness to the meristem repository.
+
+Sources:
+- https://developers.openai.com/api/docs/guides/evaluation-best-practices
+- https://developers.openai.com/api/docs/guides/agent-evals
+- https://developers.openai.com/blog/eval-skills
+
+## Grounding
+
+- Entry point: the served justification dispatch beside `handle_justify_claim` in `crates/medulla-h-sparql/src/rdf/justification.rs` for R008 to R011.
+- Existing code: `crates/medulla-prover/src/port.rs` (the one backend port, R001), `crates/medulla-prover/src/dispatch.rs` (R002), the receipt seam of R007 and `crates/medulla-types/src/proof.rs` (the anchored `ProofReceipt`).
+- Existing rows: R001 (the backend and the door discipline), R003 (the receipt rides the result), R004 (the budget family), R005 (payload import), R006 (the verdict mapping), R007 (the receipt-to-Proof seam), MEDULLA-ORCH-VOCAB-R009/R013 (the trace vocabulary), MEDULLA-DECISION-ENGINE-R904.2/R904.3 (the sample facts and the disagreement records).
+- Cross-repo consumers (named in prose, never depended on here): the meristem in-run harness replays trajectories through R008; the arbora served eval operations expose the facts; the pipelines CI eval gate reads the run receipts.
+
+## Assumptions
+
+- A-1: the process models R008 replays arrive as R005 proof payloads from the connector workspace; the engine holds no generator. Status: open.
+- A-2: the anchor slice of R010 reuses the R005 payload corpus plus the R006 contract; no new corpus exists. Status: open.
+- A-3: the CI eval gate that consumes the receipts lives in the pipelines repository and owns its own thresholds. Status: open.
+
+## Gap sweep
+
+- crud: R008 to R011 (models ride the R005 import; verdicts and facts ride the R007 receipt and the R904 fact paths)
+- consumers: the meristem harness (trajectory replay), the arbora served operations (the review queue), the pipelines CI gate (the release receipts)
+- config: R010 names `eval.anchor.min_cases` with default, bounds and unit; the budget stays `reasoning.prover_max_steps` (R004)
+- docs: n/a: the seam is the served justification surface and the generated client
+- observability: the run receipts name the vector/model digests (R007 rule 2)
+- security-privacy: R008/R009 read traces and admission decisions under the caller's scopes; stored facts carry digests, never prompt text
+- performance: R004 meters every oracle call through the one StepMeter family
+- deploy: n/a: engine code only; the toolchain stays behind the connector (R001, the Lean toolchain boundary)
+- non-goals: n/a: the harness runs the agent; the gate sets the thresholds; this family supplies the oracles
+
+## Contradictions
+
+- same-repo: none found for R008 to R011; the oracles reuse the R001 backend, the R004 budget and the R007 receipt rules instead of adding a second prover path.
+- cross-repo-index: none found; the meristem and pipelines rows reference these oracles and never re-check a proof themselves.
+- constitution: none found; the engine stays native Rust and the toolchain stays outside it (R-I, the Lean toolchain boundary).
+- ecosystem-boundaries: none found; proofs and oracles stay in this family, the replay harness is meristem's, the CI gate is pipelines'.
+
+## Alternatives
+
+- A heuristic trajectory grader inside the harness. Rejected: an unproven grader is a second judge; the addendum asks for the verified state machine as the oracle, and the model check already rides the R001 backend.
+- Re-running the judge on the anchor slice at read time. Rejected: the agreement and bias facts are stored (R904.3) so calibration is a read and the report is reproducible.
+- Grading agent proofs with a model judge. Rejected: the kernel receipt is the deterministic grader (R007 rules 3 to 5); a judge would reintroduce the bias the slice measures.
+
+## Review
+
+- Author: the eval-specs lane
+- Reviewer: pending

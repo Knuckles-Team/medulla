@@ -26,3 +26,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
 
 - [ ] T010 [US1] MEDULLA-LEAN-JUSTIFICATION-R007 run the repo gates (build, clippy, tests, no-duplicate-authority check: one prover port, one client adapter, one receipt type, one proof shape, one budget counter family, one retraction authority, and the engine spawns no `lean` or `lake` process). Confirm SC-001 through SC-004.
 - [ ] T011 [US1] MEDULLA-LEAN-JUSTIFICATION-R003 open the landing PR with a `Spec:` trailer citing the delivered rows and the bound tests above.
+- [ ] T012 [US1] MEDULLA-LEAN-JUSTIFICATION-R008 build the trajectory oracle: replay a RunTrace through the imported process model, fail at the first illegal transition, record the verdict as a receipt; add EVAL_MODEL_MISSING.
+- [ ] T013 [US1] MEDULLA-LEAN-JUSTIFICATION-R009 build the precondition oracle: compare the model's expected refusal with the engine's actual admission decision per fuzzed case; record mismatch facts.
+- [ ] T014 [US1] MEDULLA-LEAN-JUSTIFICATION-R010 build the calibration anchors: the machine-checkable slice, per-judge agreement and bias measurement, the flag-below-knob path into the decision-engine disagreement records; add EVAL_ANCHOR_SET_TOO_SMALL.
+- [ ] T015 [US1] MEDULLA-LEAN-JUSTIFICATION-R011 build the proof-task grader: receipt-only grading (no sorry, standard axioms), statement-digest faithfulness, sample facts through the decision-engine so pass@k is a read.
