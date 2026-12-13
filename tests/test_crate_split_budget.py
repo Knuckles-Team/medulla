@@ -68,13 +68,15 @@ def test_server_router_split_is_within_budget() -> None:
         "sdlc",
         "channels",
     ]
-    # source_ingest and share moved on, below the arms, into their request boundary.
+    # source_ingest, share and sdlc moved on, below the arms, into their request
+    # boundary: source_ingest and share in the server cut, sdlc in the R077.3
+    # compile-surface cut (efde51b19c), which the arms re-export for its consumers.
     boundary = REPO / "crates" / "medulla-server-router-arms-request-boundary"
     for name in moved:
         assert not (router / "src" / "dispatch" / "router" / f"{name}.rs").exists(), (
             name
         )
-        owner = boundary if name in ("source_ingest", "share") else arms
+        owner = boundary if name in ("source_ingest", "share", "sdlc") else arms
         assert (owner / "src" / "dispatch" / "router" / f"{name}.rs").exists(), name
 
 
