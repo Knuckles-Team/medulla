@@ -21,6 +21,9 @@ The suite binds to the committed spec rows in
   smoke script's embedded step-(3) comparison against stubs: the dev stamp's
   two spellings of one version pass, a plain release is unchanged, and any
   other server version fails.
+* ``test_the_weekly_caller_adopts_the_shared_train`` (R084.4) reads the weekly
+  caller: the train adopted by reference at main, the whole record handed to
+  the promotion, and the dispatch pointing at a workflow that exists.
 
 The wheel fixtures are in-memory zips shaped like the published wheel -- the
 compiled extensions, the packaged server, the dist-info metadata, RECORD and
@@ -554,3 +557,37 @@ def test_the_smoke_accepts_both_spellings_of_one_version(tmp_path: Path) -> None
     # A server reporting any other version fails.
     assert run_step_three("3.3.5", "medulla-server 9.9.9") != 0
     assert run_step_three("3.4.0.dev17", "medulla-server 3.4.0") != 0
+
+
+# spec: MEDULLA-CONTRACT-R084.4
+@pytest.mark.spec("MEDULLA-CONTRACT-R084.4")
+def test_the_weekly_caller_adopts_the_shared_train() -> None:
+    weekly = ROOT / ".github" / "workflows" / "weekly-release-train.yml"
+    doc = yaml.safe_load(weekly.read_text(encoding="utf-8"))
+    triggers = doc[True] if True in doc else doc["on"]
+    # The weekly schedule plus the same manual dispatch an operator uses.
+    assert "schedule" in triggers
+    assert "workflow_dispatch" in triggers
+    # The caller grants exactly what the train's publish job declares.
+    assert doc["permissions"]["contents"] == "write"
+    assert doc["permissions"]["actions"] == "write"
+    job = doc["jobs"]["weekly-train"]
+    # The train is adopted by reference at main — medulla adds only the
+    # dispatch and the permissions, no train logic of its own.
+    assert job["uses"] == (
+        "Knuckles-Team/pipelines/.github/workflows/release_train.yml@main"
+    )
+    inputs = job["with"]
+    # The whole record goes to the promotion: the train never bumps, pushes
+    # or tags medulla on this path.
+    assert inputs["manage-version"] is False
+    assert inputs["publish"] is True
+    command = inputs["publish-command"]
+    # The publish-command dispatches the promote with the selected SHA and
+    # the planned version — the train's own env — at a workflow that exists.
+    assert "stable-release.yml" in command
+    assert "$TRAIN_SHA" in command
+    assert "$TRAIN_VERSION" in command
+    assert (ROOT / ".github" / "workflows" / "stable-release.yml").exists()
+    text = weekly.read_text(encoding="utf-8")
+    assert "secrets.PYPI_API_TOKEN" not in text
