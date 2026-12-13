@@ -179,7 +179,10 @@ async def _proof_journey(tag: str) -> dict[str, Any]:
         refusals: dict[str, str] = {}
         for label, receipt in (
             ("sorry", _receipt("Mathlib.E.f", [], has_sorry=True)),
-            ("invalid", {**_receipt("Mathlib.G.h", []), "artifact_digest": "xyz"}),
+            # The client contract admits exactly 64 characters; the engine
+            # additionally requires lower-case hex, so the invalid digest
+            # stays 64 long and refuses on the character rule.
+            ("invalid", {**_receipt("Mathlib.G.h", []), "artifact_digest": "zz" * 32}),
         ):
             try:
                 await _record_receipt(decision, tag, sorry_id, label, receipt)
