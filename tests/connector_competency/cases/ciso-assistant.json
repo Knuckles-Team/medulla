@@ -33,7 +33,7 @@
     {
       "id": "ciso-assistant.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'ciso-assistant-api'; LET s1 = FOREIGN SCAN 'onetrust-api'; LET s2 = FOREIGN SCAN 'servicenow-api'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'ciso-assistant-api'; LET s1 = FOREIGN SCAN 'onetrust-api'; LET s2 = FOREIGN SCAN 'servicenow-api'; JOIN s0, s1, s2 |> LIMIT 100000",
       "question": "Which CISO Assistant risks map to a ServiceNow CMDB service with an open incident?",
       "sources": [
         "ciso-assistant-api",

@@ -35,7 +35,7 @@
     {
       "id": "kafka.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'kafka'; LET s1 = FOREIGN SCAN 'langfuse'; LET s2 = FOREIGN SCAN 'lgtm'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'kafka'; LET s1 = FOREIGN SCAN 'langfuse'; LET s2 = FOREIGN SCAN 'lgtm'; JOIN s0, s1, s2 |> LIMIT 100000",
       "question": "Which Kafka consumer groups with sustained lag belong to a service that Grafana is alerting on?",
       "sources": [
         "kafka",

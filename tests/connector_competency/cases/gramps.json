@@ -33,7 +33,7 @@
     {
       "id": "gramps.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'gramps'; LET s1 = FOREIGN SCAN 'nextcloud'; JOIN s0, s1",
+      "uql": "LET s0 = FOREIGN SCAN 'gramps'; LET s1 = FOREIGN SCAN 'nextcloud'; JOIN s0, s1 |> LIMIT 100000",
       "question": "Which Gramps people have a photo or document reference that exists as a file in Nextcloud?",
       "sources": [
         "gramps",

@@ -36,7 +36,7 @@
     {
       "id": "archimate.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'archimate-mcp'; LET s1 = FOREIGN SCAN 'leanix-agent'; LET s2 = FOREIGN SCAN 'servicenow-api'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'archimate-mcp'; LET s1 = FOREIGN SCAN 'leanix-agent'; LET s2 = FOREIGN SCAN 'servicenow-api'; JOIN s0, s1, s2 |> LIMIT 100000",
       "question": "Which ArchiMate application components lack a matching LeanIX fact sheet or ServiceNow CI?",
       "sources": [
         "archimate-mcp",

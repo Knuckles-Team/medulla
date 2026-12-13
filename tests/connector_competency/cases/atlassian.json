@@ -32,7 +32,7 @@
     {
       "id": "atlassian.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'atlassian-agent'; LET s1 = FOREIGN SCAN 'github-agent'; LET s2 = FOREIGN SCAN 'plane-agent'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'atlassian-agent'; LET s1 = FOREIGN SCAN 'github-agent'; LET s2 = FOREIGN SCAN 'plane-agent'; JOIN s0, s1, s2 |> LIMIT 100000",
       "question": "Which open Jira issues reference a GitHub pull request that is already merged?",
       "sources": [
         "atlassian-agent",

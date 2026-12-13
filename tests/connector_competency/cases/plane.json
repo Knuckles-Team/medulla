@@ -40,7 +40,7 @@
       "id": "plane.q2",
       "kind": "cross",
       "question": "Which Plane work items link to a GitHub pull request that has merged but are not marked done?",
-      "uql": "LET s0 = FOREIGN SCAN 'plane-agent'; LET s1 = FOREIGN SCAN 'github-agent'; JOIN s0, s1",
+      "uql": "LET s0 = FOREIGN SCAN 'plane-agent'; LET s1 = FOREIGN SCAN 'github-agent'; JOIN s0, s1 |> LIMIT 100000",
       "sources": [
         "plane-agent",
         "github-agent"
