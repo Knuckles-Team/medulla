@@ -48,6 +48,8 @@ use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;
+use medulla_server_auth::access::served_admission::admit_served_method;
+use medulla_server_auth::access::served_admission::ServedMethodAdmission;
 use medulla_server_auth::auth::verify_request;
 use medulla_server_mutation::mutation::MutationCtx;
 use medulla_server_mutation::mutation::MutationPlan;
@@ -229,9 +231,13 @@ async fn authenticate_session(
             "authentication failed",
         ));
     }
-    let (secret, server) = {
+    let (secret, server, isolation) = {
         let state = state.read().await;
-        (state.auth_secret.clone(), state.context.clone())
+        (
+            state.auth_secret.clone(),
+            state.context.clone(),
+            state.isolation.clone(),
+        )
     };
     let verified = verify_request(&server, &secret, &request).map_err(|_| {
         BoltFailure::client(
@@ -252,11 +258,13 @@ async fn authenticate_session(
     };
     let action = medulla_capabilities::policy(&probe).authz_action;
     // The Bolt statement path serves Cypher directly and does not reach
-    // `dispatch_inner`, so the session probe decides through the chokepoint's
-    // typed gate (MEDULLA-IDENTITY-R764.3): the one method-gate decision.
-    if verified.gate_served_method(action, false).is_err()
-        && verified.gate_served_method(action, true).is_err()
-    {
+    // `dispatch_inner`, so the session probe admits through the one chain
+    // (MEDULLA-IDENTITY-R764.3): the same admission every served method runs,
+    // on read and on write — a caller holding neither is refused the session,
+    // and the chain has recorded the refusal exactly as the protocol path does.
+    let read_admission = admit_served_method(&isolation, &verified, action, false);
+    let write_admission = admit_served_method(&isolation, &verified, action, true);
+    if read_admission.is_err() && write_admission.is_err() {
         return Err(BoltFailure::client(
             "Neo.ClientError.Security.Forbidden",
             "Cypher scope is required",
@@ -422,7 +430,7 @@ fn authorize_cypher(
     graph: &str,
     context: &BoltGraphContext,
     is_write: bool,
-) -> Result<(CarrierAuthority, GraphReadAuthority), BoltFailure> {
+) -> Result<(CarrierAuthority, GraphReadAuthority, ServedMethodAdmission), BoltFailure> {
     let method = Method::CypherQuery {
         query: "BOLT CYPHER AUTHORIZATION".to_string(),
         mode: if is_write {
@@ -434,15 +442,17 @@ fn authorize_cypher(
     };
     let action = medulla_capabilities::policy(&method).authz_action;
     // The statement path serves Cypher directly and does not reach
-    // `dispatch_inner`, so the decision is the chokepoint's typed gate
-    // (MEDULLA-IDENTITY-R764.3): the one method-gate decision.
-    if verified.gate_served_method(action, is_write).is_err() {
-        medulla_kernel::metrics::process().access_denied();
-        return Err(BoltFailure::client(
-            "Neo.ClientError.Security.Forbidden",
-            "Cypher scope is not authorized",
-        ));
-    }
+    // `dispatch_inner`, so the statement admits through the one chain
+    // (MEDULLA-IDENTITY-R764.3): the chain's typed refusal is the only
+    // decision, it records the refusal exactly as the protocol path does, and
+    // the admission token the executor holds is minted by the chain alone.
+    let admission =
+        admit_served_method(&context.isolation, verified, action, is_write).map_err(|_| {
+            BoltFailure::client(
+                "Neo.ClientError.Security.Forbidden",
+                "Cypher scope is not authorized",
+            )
+        })?;
     let level = if is_write {
         medulla_isolation::isolation::AccessLevel::Write
     } else {
@@ -475,7 +485,7 @@ fn authorize_cypher(
             "signed row authority is invalid",
         )
     })?;
-    Ok((carrier, read))
+    Ok((carrier, read, admission))
 }
 
 fn query_result_to_pending(
@@ -591,7 +601,7 @@ async fn commit_writes(
     })?;
     let request_id = session.next_request_id()?;
     let (graph, graph_context) = graph_context(session).await?;
-    let (carrier, _) = authorize_cypher(&verified, &graph, &graph_context, true)?;
+    let (carrier, _, _admission) = authorize_cypher(&verified, &graph, &graph_context, true)?;
     let method = receipt_method(&writes);
     let plan = MutationPlan::for_method(&method);
     let principal = verified.principal_persistence_id();
@@ -645,7 +655,7 @@ async fn run_read(
         )
     })?;
     let (graph, context) = graph_context(session).await?;
-    let (_, read_authority) = authorize_cypher(verified, &graph, &context, false)?;
+    let (_, read_authority, _admission) = authorize_cypher(verified, &graph, &context, false)?;
     // perf/row-visibility-index (B-sweep): Bolt autocommit reads (no explicit
     // transaction, no write-set overlay) are exactly the plain-read shape
     // `GraphReadAuthority::cached_filter_view` targets — see its doc. Under a
@@ -684,7 +694,7 @@ async fn run_transaction_statement(
         )
     })?;
     let (graph, context) = graph_context(session).await?;
-    let (_, read_authority) = authorize_cypher(verified, &graph, &context, is_write)?;
+    let (_, read_authority, _admission) = authorize_cypher(verified, &graph, &context, is_write)?;
     let transaction = session.transaction.as_ref().ok_or_else(|| {
         BoltFailure::client(
             "Neo.ClientError.Transaction.InvalidBookmark",
@@ -1183,6 +1193,130 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.code, "Neo.ClientError.Security.Unauthorized");
         assert!(!error.message.contains("tenant-other"));
+    }
+
+    /// A verified context holding no scope at all: the shape a surface's
+    /// refusal test drives the chain with (MEDULLA-IDENTITY-R764.3).
+    fn scopeless_verified() -> VerifiedRequestContext {
+        use medulla_identity_core_types::acl::RequestContextClaims;
+        VerifiedRequestContext::from_verified_claims(
+            RequestContextClaims {
+                principal: "service:bolt-test".to_string(),
+                tenant: "tenant-shared".to_string(),
+                audience: "medulla-test".to_string(),
+                agent_id: "service:bolt-test".to_string(),
+                roles: vec!["test".to_string()],
+                scopes: Vec::new(),
+                policy_version: "policy-test".to_string(),
+                delegation: Vec::new(),
+                node: None,
+                priority: None,
+                delegation_id: None,
+            },
+            "bolt-no-scope".to_string(),
+        )
+    }
+
+    #[tokio::test]
+    async fn the_bolt_probe_refuses_a_caller_holding_neither_cypher_scope() {
+        // spec: MEDULLA-IDENTITY-R764.3
+        // The session probe admits through the one chain: a caller holding
+        // neither the read nor the write Cypher scope is refused the session,
+        // exactly as the protocol path would refuse the same request, and the
+        // chain has recorded the refusal.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        use medulla_identity_core_types::acl::RequestContextClaims;
+        use medulla_server_auth::auth::compute_verified_envelope_token;
+        use medulla_server_auth::auth::VerifiedEnvelopeParams;
+
+        let mut request = medulla_protocol_types::protocol::Request {
+            id: next_conn_id(),
+            graph: "__commons__".to_string(),
+            auth_token: String::new(),
+            agent_id: Some("service:bolt-test".to_string()),
+            method: Method::Health,
+            trace_id: None,
+        };
+        let claims = RequestContextClaims {
+            principal: "service:bolt-test".to_string(),
+            tenant: "tenant-shared".to_string(),
+            audience: "medulla-test".to_string(),
+            agent_id: "service:bolt-test".to_string(),
+            roles: vec!["test".to_string()],
+            scopes: Vec::new(),
+            policy_version: "policy-test".to_string(),
+            delegation: Vec::new(),
+            node: None,
+            priority: None,
+            delegation_id: None,
+        };
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let nonce = format!("bolt-no-scope-{}", next_conn_id());
+        request.auth_token = compute_verified_envelope_token(
+            "test",
+            &request,
+            &VerifiedEnvelopeParams {
+                context: &claims,
+                timestamp,
+                nonce: &nonce,
+                idempotency_key: "bolt-no-scope",
+            },
+        );
+        let error = authenticate_session(&seeded_state(), &auth_map(&request))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "Neo.ClientError.Security.Forbidden");
+        assert_eq!(error.message, "Cypher scope is required");
+    }
+
+    #[test]
+    fn the_bolt_statement_path_refuses_through_the_one_chain() {
+        // spec: MEDULLA-IDENTITY-R764.3
+        // The statement path's refusal is the chain's refusal encoded on the
+        // wire: the same typed reason the protocol path answers with for the
+        // same caller and method.
+        let isolation = IsolationLayer::new();
+        let bare = scopeless_verified();
+        let context = BoltGraphContext {
+            core: Arc::new(medulla_graph_core::graph::GraphCore::new()),
+            materialization_manifest: None,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Commons,
+            owner: None,
+            importing: None,
+            isolation,
+            persistence: None,
+            #[cfg(feature = "streaming")]
+            cdc: None,
+        };
+        let error = match authorize_cypher(&bare, "__commons__", &context, false) {
+            Ok(_) => panic!("a caller holding no Cypher scope must be refused"),
+            Err(error) => error,
+        };
+        assert_eq!(error.code, "Neo.ClientError.Security.Forbidden");
+        assert_eq!(error.message, "Cypher scope is not authorized");
+        let error = match authorize_cypher(&bare, "__commons__", &context, true) {
+            Ok(_) => panic!("a write without the write scope must be refused"),
+            Err(error) => error,
+        };
+        assert_eq!(error.code, "Neo.ClientError.Security.Forbidden");
+        assert_eq!(error.message, "Cypher scope is not authorized");
+
+        // The chain's typed refusal for the same input is the protocol
+        // path's ledger-step text, verbatim.
+        let refusal = medulla_server_auth::access::served_admission::admit_served_method(
+            &context.isolation,
+            &bare,
+            "query:cypher",
+            false,
+        )
+        .unwrap_err();
+        assert_eq!(
+            refusal.message("query:cypher"),
+            "ACCESS_DENIED: verified request context lacks required scope 'query:cypher'"
+        );
     }
 
     /// A test client half of a `tokio::io::duplex` pair, with helpers to complete the

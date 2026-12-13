@@ -1644,11 +1644,20 @@ impl WireSession {
 
     /// Verify and bind a current signed request for an auxiliary SQL carrier.
     /// The first request fixes the connection actor; later requests must carry
-    /// the same verified actor and current graph.
-    pub async fn authenticate_request(&self, request: &Request) -> WireResult<()> {
-        let (secret, server) = {
+    /// the same verified actor and current graph. The returned admission token
+    /// is the one chain's proof (MEDULLA-IDENTITY-R764.3): the caller's
+    /// statement executor holds it across the statement it runs.
+    pub async fn authenticate_request(
+        &self,
+        request: &Request,
+    ) -> WireResult<medulla_server_auth::access::served_admission::ServedMethodAdmission> {
+        let (secret, server, isolation) = {
             let state = self.state.read().await;
-            (state.auth_secret.clone(), state.context.clone())
+            (
+                state.auth_secret.clone(),
+                state.context.clone(),
+                state.isolation.clone(),
+            )
         };
         let context = medulla_server_auth::auth::verify_request(&server, &secret, request)
             .map_err(|message| {
@@ -1668,22 +1677,24 @@ impl WireSession {
 
         let policy = medulla_capabilities::policy(&request.method);
         // The SQL-carrier statement path runs through the wire's own pipeline
-        // and does not reach `dispatch_inner`, so the decision is the
-        // chokepoint's typed gate (MEDULLA-IDENTITY-R764.3): the one
-        // method-gate decision.
-        if context
-            .gate_served_method(policy.authz_action, policy.mutates)
-            .is_err()
-        {
-            medulla_kernel::metrics::process().access_denied();
-            return Err(WireError {
-                code: "42501".to_string(),
-                message: format!(
-                    "verified request context lacks required scope '{}'",
-                    policy.authz_action
-                ),
-            });
-        }
+        // and does not reach `dispatch_inner`, so the request admits through
+        // the one chain (MEDULLA-IDENTITY-R764.3): the chain's typed refusal
+        // is the only decision, the chain records the refusal exactly as the
+        // protocol path does, and the admission token is minted by the chain
+        // alone.
+        let admission = medulla_server_auth::access::served_admission::admit_served_method(
+            &isolation,
+            &context,
+            policy.authz_action,
+            policy.mutates,
+        )
+        .map_err(|_| WireError {
+            code: "42501".to_string(),
+            message: format!(
+                "verified request context lacks required scope '{}'",
+                policy.authz_action
+            ),
+        })?;
         if request.graph != self.current_graph() {
             return Err(WireError {
                 code: "3D000".to_string(),
@@ -1694,7 +1705,7 @@ impl WireSession {
         let verified_actor = context.agent_id();
         self.bind_authority(verified_authority, verified_actor)?;
         *self.attempt_nonce.lock() = context.attempt_nonce();
-        Ok(())
+        Ok(admission)
     }
 
     /// Bind the server-owned carrier for a native SQL connection after its
