@@ -1,7 +1,7 @@
 {
   "connector": "freshrss",
   "rollup": "MEDULLA-CQ-CONN-R022",
-  "vocabulary_module": "content-v1.ttl",
+  "vocabulary_module": ["content-v1.ttl", "media-v1.ttl"],
   "terms": [
     "cv:Feed",
     "cv:Article",

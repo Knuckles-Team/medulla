@@ -33,7 +33,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _sparql_solutions import solution_values
-from audit import stored_nodes
+from audit import registration_nodes, stored_nodes
 from cases import RECORDINGS_DIR, Case, load_cases
 from conftest import request_context, tenant_request_context
 from fixture_source import FixtureSource
@@ -147,7 +147,9 @@ def _links(case: Case) -> list[tuple[tuple[str, str], tuple[str, str]]]:
     return sorted(set(pairs))
 
 
-async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
+async def _write_links(
+    client: MedullaClient, case: Case, run: str, before: list[str]
+) -> tuple[set[str], set[str]]:
     """Ingest the recorded items and approve every link of the case.
 
     MEDULLA-UNIFIED-DATA-PLANE-R030.4: ``ApproveEntityLink`` is the only
@@ -158,6 +160,11 @@ async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
     (``<application>:<entity id>``), so each entity node is written first;
     its ``name`` carries the join key every pair of the link shares, which
     scores the pair a Match.
+
+    Returns ``(registration, artifacts)`` — MEDULLA-CQ-CONN-R067.9's phase
+    measurement: the nodes the registrations added before the ingest phase,
+    and the nodes the ``SourceIngest`` batches add, measured between the
+    batches and the entity writes.
     """
     primary = case.sources[0]
     connector = f"{primary}-{run}"
@@ -189,6 +196,8 @@ async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
             records_by_stream.setdefault(stream, {}).setdefault(
                 record_id, record(stream, record_id)
             )
+    ingest_before = set(await client.nodes.ids())
+    registration = ingest_before - set(before)
     for stream in sorted(records_by_stream):
         batch = {
             "connector": connector,
@@ -211,6 +220,7 @@ async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
             None,
             idempotency_key=f"competency-links:{case.id}:{run}:{stream}",
         )
+    artifacts = set(await client.nodes.ids()) - ingest_before
     join_keys = {
         (source, item["id"]): item["joinKey"]
         for source in case.sources
@@ -230,6 +240,7 @@ async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
                 "right": {"application": right_stream, "entity_id": right_id},
             },
         )
+    return registration, artifacts
 
 
 def _present(row: dict[str, Any]) -> set[str]:
@@ -382,8 +393,11 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
     before = stored_nodes(clean_graph)
     answers: list[dict[str, Any]] = []
     fixtures: list[FixtureSource] = []
+    registration: set[str] = set()
+    artifacts: set[str] = set()
 
     async def exercise() -> None:
+        nonlocal registration, artifacts
         client = await _connect()
         try:
             digests = await _prepare(client, case)
@@ -395,7 +409,7 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
                 executions[source] = execution
                 fixtures.append(fixture)
             if case.kind == "cross":
-                await _write_links(client, case, run)
+                registration, artifacts = await _write_links(client, case, run, before)
             answers.append(
                 await client.query.uql(
                     case.uql, foreign_executions=list(executions.values())
@@ -413,12 +427,25 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
 
     _assert_rows(case, answers[0])
     after = stored_nodes(clean_graph)
+    added = set(after) - set(before)
+    assert set(before) <= set(after), "the journey removed no stored node"
     if case.kind == "single":
-        assert after == before, "the store holds no row of the source after the read"
+        # Only the registration metadata: the served read stores no row of
+        # the source (MEDULLA-CQ-CONN-R067.9).
+        registration_nodes(clean_graph, sorted(added))
     else:
-        added = sorted(set(after) - set(before))
-        linked = {i for pair in _links(case) for _, i in pair}
-        assert all(any(node.endswith(i) for i in linked) for node in added), added
+        registration_nodes(clean_graph, sorted(registration))
+        entities = {
+            f"{stream}:{record_id}"
+            for pair in _links(case)
+            for stream, record_id in pair
+        }
+        expected = registration | artifacts | entities
+        assert added == expected, (
+            case.id,
+            sorted(added - expected),
+            sorted(expected - added),
+        )
 
 
 @pytest.mark.spec("MEDULLA-CQ-CONN-R067.9")
