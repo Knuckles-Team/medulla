@@ -470,7 +470,7 @@ def _is_static_item(item) -> bool:
     )
 
 
-def pytest_collection_modifyitems(items):
+def pytest_collection_modifyitems(config, items):
     """Pull the shared engine in per test, not for the whole session.
 
     The engine fixture used to be session-autouse, so one engine-needing test in
@@ -479,6 +479,14 @@ def pytest_collection_modifyitems(items):
     static `no_engine` test errored at setup with it. Now only the tests that are
     not static request it; a static test that names the fixture itself still gets
     it, exactly as before.
+
+    MEDULLA-CONTRACT-R083.4: with `MEDULLA_TEST_SHARD=i/n` set (and optionally
+    `MEDULLA_SHARD_DURATIONS` naming a recorded-durations file), the selection
+    keeps only the shard's tests: the deterministic plan of
+    `scripts/validate.py::shard_plan` (longest-processing-time over recorded
+    durations; without them, a stable round-robin split of the collected node
+    ids). Every test lands in exactly one shard across `n` hosts, and the
+    plan is stable across runs.
     """
 
     for item in items:
@@ -490,13 +498,168 @@ def pytest_collection_modifyitems(items):
         ):
             names.insert(0, "start_medulla_server")
 
+    shard = os.environ.get("MEDULLA_TEST_SHARD")
+    if not shard:
+        return
+    durations: dict = {}
+    durations_path = os.environ.get("MEDULLA_SHARD_DURATIONS")
+    if durations_path:
+        try:
+            loaded = json.loads(Path(durations_path).read_text())
+            if isinstance(loaded, dict):
+                durations = loaded
+        except (OSError, json.JSONDecodeError):
+            durations = {}
+    import validate
+
+    index_text, _, total_text = shard.partition("/")
+    index, total = int(index_text), int(total_text)
+    nodeids = [item.nodeid for item in items]
+    plan = set(validate.shard_plan(durations, index, total, fallback_nodes=nodeids))
+    kept = [item for item in items if item.nodeid in plan]
+    deselected = [item for item in items if item.nodeid not in plan]
+    items[:] = kept
+    config.hook.pytest_deselected(items=deselected)
+
+
+# ---------------------------------------------------------------------------
+# MEDULLA-CONTRACT-R083.3 / R083.4 capture: the method log, the fixture
+# costs. Both are inert unless `scripts/validate.py full` sets their
+# directories, so a normal suite run pays nothing and changes nothing.
+# ---------------------------------------------------------------------------
+
+_METHOD_LOG_HANDLE = None
+_CURRENT_NODEID: str | None = None
+_FIXTURE_COSTS: dict | None = None
+_SEND_PATCHER = None
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_protocol(item):
+    """Name the test every captured engine method belongs to."""
+
+    global _CURRENT_NODEID
+    _CURRENT_NODEID = item.nodeid
+    try:
+        yield
+    finally:
+        _CURRENT_NODEID = None
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_fixture_setup(fixturedef, request):
+    """Time every fixture setup this relay sees.
+
+    pytest 9 resolves session-scoped fixtures at the Session node, whose
+    hook relay does not carry a directory conftest's wrapper, so this hook
+    sees the function-scoped setups only: the session engine fixture times
+    itself (``_record_session_engine_cost``).
+    """
+
+    if _FIXTURE_COSTS is None:
+        yield
+        return
+    started = time.monotonic()
+    yield
+    elapsed = time.monotonic() - started
+    record = _FIXTURE_COSTS.setdefault(fixturedef.argname, {"seconds": 0.0, "count": 0})
+    record["seconds"] += elapsed
+    record["count"] += 1
+
+
+def _record_session_engine_cost(started: float) -> None:
+    """The session engine's startup cost, recorded where it is paid.
+
+    pytest 9 resolves session-scoped fixtures at the Session node, whose
+    hook relay does not carry a directory conftest's ``pytest_fixture_setup``
+    wrapper, so the generic fixture-cost hook never sees this fixture: the
+    fixture times itself instead (MEDULLA-CONTRACT-R083.4). The cost covers
+    everything from the fixture's start to its first yield — the binary
+    resolution, the spawn, the wait for the accepting socket, and the
+    bootstrap identity.
+    """
+
+    if _FIXTURE_COSTS is None:
+        return
+    record = _FIXTURE_COSTS.setdefault(
+        "start_medulla_server", {"seconds": 0.0, "count": 0}
+    )
+    record["seconds"] += time.monotonic() - started
+    record["count"] += 1
+
+
+def pytest_configure(config):
+    """Install the capture hooks this run asked for (R083.3, R083.4)."""
+
+    global _METHOD_LOG_HANDLE, _FIXTURE_COSTS
+    method_dir = os.environ.get("MEDULLA_METHOD_LOG_DIR")
+    if method_dir:
+        directory = Path(method_dir)
+        directory.mkdir(parents=True, exist_ok=True)
+        _METHOD_LOG_HANDLE = open(
+            directory / f"methods-{os.getpid()}.jsonl", "a", buffering=1
+        )
+        _install_method_recorder()
+    fixture_dir = os.environ.get("MEDULLA_FIXTURE_COST_DIR")
+    if fixture_dir:
+        directory = Path(fixture_dir)
+        directory.mkdir(parents=True, exist_ok=True)
+        _FIXTURE_COSTS = {}
+        config.medulla_fixture_cost_dir = directory
+
+
+def pytest_unconfigure(config):
+    """Write this worker's fixture-cost totals (R083.4)."""
+
+    if _SEND_PATCHER is not None:
+        _SEND_PATCHER.stop()
+    if _FIXTURE_COSTS is None:
+        return
+    directory = getattr(config, "medulla_fixture_cost_dir", None)
+    if directory is not None:
+        Path(directory).mkdir(parents=True, exist_ok=True)
+        (directory / f"fixtures-{os.getpid()}.json").write_text(
+            json.dumps(_FIXTURE_COSTS, indent=1, sort_keys=True)
+        )
+
+
+def _install_method_recorder():
+    """Wrap the client send seam: every served method lands in the log.
+
+    The engine serves no per-method log line, so the capture records each
+    served method where every served call passes: `MedullaClient._send`.
+    The sync client delegates to the async one, so one wrap covers both.
+    """
+
+    from unittest.mock import patch
+
+    from medulla.client import MedullaClient
+
+    original = MedullaClient._send
+
+    async def _recording_send(self, method, *args, **kwargs):
+        if _METHOD_LOG_HANDLE is not None and _CURRENT_NODEID is not None:
+            _METHOD_LOG_HANDLE.write(
+                json.dumps({"nodeid": _CURRENT_NODEID, "method": method}) + "\n"
+            )
+        return await original(self, method, *args, **kwargs)
+
+    # mock.patch.object, not an assignment: mypy refuses a method assignment
+    # on a class, and the recorder is installed once per worker at configure
+    # time and stopped at unconfigure time.
+    global _SEND_PATCHER
+    _SEND_PATCHER = patch.object(MedullaClient, "_send", _recording_send)
+    _SEND_PATCHER.start()
+
 
 @pytest.fixture(scope="session")
 def start_medulla_server(request, tmp_path_factory):
+    started = time.monotonic()
     # When no selected test needs the shared engine (see
     # `selection_needs_engine`: exact_artifact / no_engine only), never
     # start (or implicitly Cargo-build) the shared engine.
     if not selection_needs_engine(getattr(request.session, "items", ())):
+        _record_session_engine_cost(started)
         yield None
         return
     rust_dir = os.path.join(os.path.dirname(__file__), "..")
@@ -606,6 +769,7 @@ def start_medulla_server(request, tmp_path_factory):
     finally:
         bootstrap.close()
 
+    _record_session_engine_cost(started)
     yield process
 
     stop_server(process, name="session engine", log_path=log_path)
