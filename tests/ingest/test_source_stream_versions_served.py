@@ -44,11 +44,22 @@ MARKER_PREFIX = "source-live-set:"
 
 
 def _declaration(connector: str) -> ConnectorPackEntryContent:
+    # The mapping is document-complete (MEDULLA-INGEST-WORKER-R003.8): the class is
+    # `Document`, so every record of it normalizes, and the text is the mapped `text`
+    # member or the blob the mapped `blob` member names through the mapped `media`
+    # reader (MEDULLA-INGEST-WORKER-R700.3). A record without either has no document
+    # text and quarantines its batch (R003.10).
     body = {
         "connector": connector,
         "schema_mappings": {
             "item": {
-                "fields": {"id": "identifier", "name": "label"},
+                "fields": {
+                    "id": "identifier",
+                    "name": "label",
+                    "text": "body",
+                    "blob": "content_ref",
+                    "media": "media_type",
+                },
                 "ontology_class": "Document",
             }
         },
@@ -79,7 +90,11 @@ def _batch(
                 "stream": STREAM,
                 "record_id": "item-1",
                 "mapping_reference": f"connector:{connector}#mappings/item",
-                "payload": {"id": 1, "name": name},
+                "payload": {
+                    "id": 1,
+                    "name": name,
+                    "text": f"The item {name} of page {page}.",
+                },
                 "updated_at": "2026-09-20T00:00:00Z",
                 "provenance": {
                     "connector": connector,
@@ -259,7 +274,11 @@ def _page(
         {
             **batch["records"][0],
             "record_id": f"{partition}:{offset}",
-            "payload": {"id": partition * 1000 + offset, "name": f"message {offset}"},
+            "payload": {
+                "id": partition * 1000 + offset,
+                "name": f"message {offset}",
+                "text": f"Message {offset} of partition {partition}.",
+            },
         }
         for partition, offset in messages
     ]

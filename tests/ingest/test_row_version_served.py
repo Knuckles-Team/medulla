@@ -44,6 +44,9 @@ def _versioned(
             "payload": {
                 "id": index,
                 "name": record_id,
+                # The class is `Document`, so every version carries the mapped
+                # body text too (MEDULLA-INGEST-WORKER-R003.8).
+                "text": f"The record {record_id} at version {version}.",
                 "_row_version": {"table": "orders", "version": version},
             },
         }
