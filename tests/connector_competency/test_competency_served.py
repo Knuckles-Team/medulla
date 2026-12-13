@@ -19,7 +19,6 @@ through the served ``ApproveEntityLink`` — the only writer of the
 from __future__ import annotations
 
 import asyncio
-import copy
 import json
 import os
 import re
@@ -181,30 +180,37 @@ async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
             "provenance": provenance,
         }
 
-    records: list[dict[str, Any]] = []
+    # One batch per stream: the engine binds a batch to the stream its
+    # provider checkpoint names (record.stream == checkpoint.stream), and a
+    # case's links span every source (MEDULLA-UNIFIED-DATA-PLANE-R711).
+    records_by_stream: dict[str, dict[str, dict[str, Any]]] = {}
     for (left_stream, left_id), (right_stream, right_id) in _links(case):
-        records += [record(left_stream, left_id), record(right_stream, right_id)]
-    batch = {
-        "connector": connector,
-        "kind": "records",
-        "mode": "delta",
-        "strict_schema": False,
-        "records": copy.deepcopy(records),
-        "relationships": [],
-        "withdrawals": [],
-        "provider_checkpoint": {
-            "stream": primary,
-            "position": {"page": 1},
-            "watermark": "2026-11-26T00:00:00Z",
-        },
-        "expected_previous_checkpoint": None,
-    }
-    await client._send(
-        "SourceIngest",
-        {"request": batch},
-        None,
-        idempotency_key=f"competency-links:{case.id}:{run}",
-    )
+        for stream, record_id in ((left_stream, left_id), (right_stream, right_id)):
+            records_by_stream.setdefault(stream, {}).setdefault(
+                record_id, record(stream, record_id)
+            )
+    for stream in sorted(records_by_stream):
+        batch = {
+            "connector": connector,
+            "kind": "records",
+            "mode": "delta",
+            "strict_schema": False,
+            "records": list(records_by_stream[stream].values()),
+            "relationships": [],
+            "withdrawals": [],
+            "provider_checkpoint": {
+                "stream": stream,
+                "position": {"page": 1},
+                "watermark": "2026-11-26T00:00:00Z",
+            },
+            "expected_previous_checkpoint": None,
+        }
+        await client._send(
+            "SourceIngest",
+            {"request": batch},
+            None,
+            idempotency_key=f"competency-links:{case.id}:{run}:{stream}",
+        )
     join_keys = {
         (source, item["id"]): item["joinKey"]
         for source in case.sources
@@ -263,14 +269,37 @@ ONTOLOGY_DIR = (
 def _term_iri(module: str, term: str) -> str:
     """The IRI a module declares for ``term`` (its prefix resolved from the file)."""
     text = (ONTOLOGY_DIR / module).read_text()
-    prefixes = dict(re.findall(r"^@prefix (\w*): <([^>]+)> \.", text, re.M))
+    prefixes = dict(re.findall(r"^@prefix (\w*):\s*<([^>]+)>\s*\.", text, re.M))
     declared = re.search(rf"^(\w*):{re.escape(term)}\s+a\s", text, re.M)
     assert declared, f"{module} declares no term {term}"
     return prefixes[declared.group(1)] + term
 
 
-async def _terms_resolve(client: MedullaClient, case: Case) -> None:
+async def _attach_vocabulary(client: MedullaClient, case: Case, run: str) -> None:
+    """Attach the case's vocabulary module so served SPARQL sees its terms.
+
+    MEDULLA-CQ-CONN-R067.9: served SPARQL reads runtime-imported
+    ontologies; the engine core vocabulary stays out of it (MEDULLA-TYPED-
+    PACKS-R103.6). The module document of ``GraphSchemaSources::default()``
+    joins the default graph through served ``GraphSchema``
+    ``ImportOntology``; the run-scoped connector keeps each test's
+    attachment its own.
+    """
+    text = (ONTOLOGY_DIR / case.vocabulary_module).read_text()
+    prefixes = dict(re.findall(r"^@prefix (\w*):\s*<([^>]+)>\s*\.", text, re.M))
+    imported = await client.rdf.import_ontology(
+        f"competency-vocab-{case.connector}-{run}",
+        prefixes.get("") or next(iter(prefixes.values())),
+        "1",
+        text,
+        idempotency_key=f"competency-vocab:{case.id}:{run}",
+    )
+    assert imported["changed"] is True, imported
+
+
+async def _terms_resolve(client: MedullaClient, case: Case, run: str) -> None:
     """Every term resolves in its module; the same local name elsewhere does not."""
+    await _attach_vocabulary(client, case, run)
     for term in case.terms:
         iri = _term_iri(case.vocabulary_module, term)
         found = solution_values(
@@ -372,7 +401,7 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
                     case.uql, foreign_executions=list(executions.values())
                 )
             )
-            await _terms_resolve(client, case)
+            await _terms_resolve(client, case, run)
         finally:
             await client.close()
 
@@ -495,6 +524,17 @@ def test_case_abstains(case: Case, variant: str, clean_graph, tmp_path: Path) ->
                 status, _ = _host_fetch(fixture, case.source_kinds[victim])
                 assert status == 503
                 assert _named_refusal(status) == UNAVAILABLE_REFUSAL
+            # The victim's name starts clean: a registration an earlier test
+            # left in the caller's owner-scoped catalog would resolve and the
+            # engine would fetch the dead endpoint instead of abstaining
+            # (MEDULLA-CQ-CONN-R067.10). Detach is idempotent and reveals
+            # nothing about a name the caller never held.
+            await client._send(
+                "ForeignSourceDetach",
+                {"name": victim},
+                None,
+                idempotency_key=f"competency-detach:{case.id}:{run}:{victim}",
+            )
             try:
                 outcomes.append(
                     await client.query.uql(case.uql, foreign_executions=executions)

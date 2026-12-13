@@ -3,9 +3,9 @@
   "rollup": "MEDULLA-CQ-CONN-R006",
   "vocabulary_module": "sdlc_lifecycle-v1.ttl",
   "terms": [
-    ":blockedBy",
-    ":assignedTo",
-    ":closesTicket"
+    "blockedBy",
+    "assignedTo",
+    "closesTicket"
   ],
   "questions": [
     {
