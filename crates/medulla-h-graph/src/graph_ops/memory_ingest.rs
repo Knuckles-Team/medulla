@@ -17,6 +17,7 @@ use medulla_decision_program_types::decision::knob_families::episodes::GAP;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_mutation::mutation::MutationCtx;
+use medulla_types_contract::contract::Nonce;
 use medulla_work_types::memory::{
     ConversationRecord, EpisodeSpec, MemoryRememberRequest, MemoryTier,
 };
@@ -113,6 +114,55 @@ pub(super) fn thread_requests(
         .collect())
 }
 
+/// One engine-internal durable commit of the thread takes its own replay identity (MEDULLA-
+/// DECISION-ENGINE-R617.3): the kernel's ledger records one operation per idempotency key, so
+/// reusing the request's key would refuse every commit after the first -- against the batch it
+/// follows, or against its siblings. The identity is derived from the caller's (the shape the
+/// embedding commit uses for its own `#embedding` key), so it is distinct from the caller's and
+/// from every other purpose, and deterministic: a replayed batch re-derives the same identities
+/// and replays instead of committing again.
+fn derive_commit_identity(ctx: &MutationCtx<'_>, purpose: &str) -> (String, Option<Nonce>) {
+    let key = format!("{}#{purpose}", ctx.idempotency_key);
+    let nonce = ctx.attempt_nonce.map(|attempt| {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        hasher.update(attempt.as_bytes());
+        hasher.update(purpose.as_bytes());
+        Nonce::from_bytes(hasher.finalize().into())
+    });
+    (key, nonce)
+}
+
+/// The commit context of one derived identity: everything but the replay identity is the
+/// caller's.
+fn commit_ctx<'a>(
+    ctx: &'a MutationCtx<'_>,
+    key: &'a str,
+    nonce: Option<Nonce>,
+) -> MutationCtx<'a> {
+    MutationCtx {
+        anonymous: ctx.anonymous,
+        req_id: ctx.req_id,
+        caller: ctx.caller,
+        principal: ctx.principal,
+        attempt_nonce: nonce,
+        idempotency_key: key,
+        tenant_scope: ctx.tenant_scope,
+        graph_name: ctx.graph_name,
+        graph_type: ctx.graph_type,
+        owner: ctx.owner,
+        importing: ctx.importing,
+        isolation: ctx.isolation,
+        core: ctx.core,
+        persistence: ctx.persistence,
+        #[cfg(feature = "streaming")]
+        cdc: ctx.cdc,
+        materialization_manifest: ctx.materialization_manifest,
+        write_coalescer: ctx.write_coalescer,
+        status_writer: ctx.status_writer,
+    }
+}
+
 /// Write the memory of one committed thread under the caller's tenant. Re-writing the same
 /// thread writes nothing new: a stored record and a sealed episode are found again.
 pub async fn remember_thread(
@@ -138,8 +188,10 @@ pub async fn remember_thread(
     // not a stored participant refuses the whole write (MEDULLA-DECISION-ENGINE-R617.8).
     let members = match &conversation.thread_anchor {
         Some(anchor) => {
+            let (key, nonce) = derive_commit_identity(ctx, "memberships");
+            let derived = commit_ctx(ctx, &key, nonce);
             medulla_h_graph_gateway::graph_ops::participant_surface::commit_memberships(
-                ctx,
+                &derived,
                 anchor,
                 conversation,
             )
@@ -166,11 +218,19 @@ pub async fn remember_thread(
         members,
     };
     for request in requests {
+        // One memory record is its own durable commit, keyed on the record it stores: a
+        // replayed batch re-derives the same key and replays, and two records never share
+        // one identity.
+        let (key, nonce) = derive_commit_identity(
+            ctx,
+            &format!("memory:{}", request.record.memory_id.as_str()),
+        );
+        let derived = commit_ctx(ctx, &key, nonce);
         let method = Method::MemoryRemember {
             request: Box::new(request),
         };
         let response = medulla_h_graph_gateway::graph_ops::memory_surface::handle_remember(
-            ctx,
+            &derived,
             ctx.tenant_scope,
             &method,
             &BTreeSet::new(),
