@@ -1383,14 +1383,21 @@ pub async fn capacity_sweep_tick(state: SharedState) {
         )
         .await
         {
-            Ok(Ok(_)) => {
+            Ok(Ok(answer)) => {
                 // Account the admitted maintenance batch in the serving
                 // projection, exactly like the served AuditAppend (R031.1):
                 // after the commit the serving write version equals the
                 // authoritative scope version. A timed-out commit stays
                 // unaccounted for the next authoritative read to reconcile
-                // (R031.2).
-                core.mark_dirty();
+                // (R031.2). An idle sweep (R031.5) admitted no batch, so there
+                // is nothing to account.
+                let idle = rmp_serde::from_slice::<
+                    medulla_work_types_orchestration::native_control::CapacityReclaimResult,
+                >(&answer)
+                .is_ok_and(|result| result.reclaimed_lease_ids.is_empty());
+                if !idle {
+                    core.mark_dirty();
+                }
             }
             Ok(Err(error)) => {
                 tracing::warn!(%graph, %error, "capacity sweep: commit failed; will retry next tick")
@@ -1769,6 +1776,136 @@ mod sweep_lane_tests {
 
     const GRAPH: &str = "sweep-lane-graph";
 
+    /// Declare one capacity cell and acquire a one-second lease on it at
+    /// `now_ms = 1`, so the lease's deadline is long past for the sweep.
+    async fn seed_expired_lease(backend: &medulla_persistence::redb_backend::RedbBackend) {
+        use medulla_mutation_types::capacity_lease::{
+            CapacityCell, CapacityResourceClass, LeasePriority,
+        };
+        use medulla_work_types_orchestration::native_control::{
+            CapacityAcquireRequest, CapacityCellUpdateRequest, CapacityDemand,
+            NativeControlSchemaVersion,
+        };
+        let fname = medulla_kernel::persist::sanitize(GRAPH);
+        let v1 = NativeControlSchemaVersion::V1;
+        let cell = CapacityCell {
+            cell_id: "sweep-cell".to_string(),
+            parent_id: None,
+            resource_class: CapacityResourceClass::BuildSlot,
+            capacity: 1,
+            reserved_floor: 0,
+            epoch: 1,
+            policy_digest: "d".repeat(64),
+            updated_at_ms: 0,
+            throttle: None,
+        };
+        backend
+            .commit_capacity_lease(
+                &fname,
+                Method::UpdateCapacityCell {
+                    request: CapacityCellUpdateRequest {
+                        schema_version: v1,
+                        cell,
+                        expected_epoch: None,
+                        now_ms: 1,
+                    },
+                },
+            )
+            .await
+            .expect("declare the cell");
+        backend
+            .commit_capacity_lease(
+                &fname,
+                Method::AcquireCapacity {
+                    request: CapacityAcquireRequest {
+                        schema_version: v1,
+                        tenant_ref: "tenant-a".to_string(),
+                        work_item_id: "wi-sweep".to_string(),
+                        owner_digest: "owner".to_string(),
+                        idempotency_key: "sweep-key".to_string(),
+                        priority: LeasePriority::Interactive,
+                        demands: vec![CapacityDemand {
+                            cell_id: "sweep-cell".to_string(),
+                            resource_class: CapacityResourceClass::BuildSlot,
+                            amount: 1,
+                        }],
+                        lease_id: Some("lease-sweep".to_string()),
+                        ttl_ms: 1_000,
+                        now_ms: 1,
+                        cost_budget_micros: None,
+                        token_budget: None,
+                        queue_ttl_ms: Some(5_000),
+                    },
+                },
+            )
+            .await
+            .expect("acquire the lease");
+    }
+
+    /// spec: MEDULLA-DURABLE-KERNEL-R031.5
+    ///
+    /// A sweep tick on a graph with no expired lease admits no maintenance
+    /// batch: the scope's authoritative version and the serving version are
+    /// unchanged by any number of idle ticks.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_idle_sweep_leaves_the_graph_version_unchanged() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let backend = medulla_persistence::redb_backend::RedbBackend::open_with_shards(
+            dir.path().to_string_lossy().into_owned(),
+            64,
+            1,
+        )
+        .expect("open redb backend");
+        let seed = Method::AddNode {
+            node_id: "seed".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({}))
+                .expect("encode properties"),
+        };
+        backend
+            .record_durable(GRAPH, &seed)
+            .await
+            .expect("seed the durable shard");
+        let backend: Arc<dyn PersistenceBackend> = Arc::new(backend);
+        let mut state = crate::seams_install::new_state_for_test(
+            "sweep-idle",
+            ServerState::test_isolation("sweep-idle-agent"),
+        );
+        state
+            .registry
+            .create_graph(
+                GRAPH,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
+                None,
+            )
+            .expect("create the resident graph");
+        state.persistence = Some(Arc::clone(&backend));
+        let shared = Arc::new(tokio::sync::RwLock::new(state));
+        let core = shared
+            .read()
+            .await
+            .registry
+            .get(GRAPH)
+            .expect("the graph is resident")
+            .core
+            .clone();
+        let fname = medulla_kernel::persist::sanitize(GRAPH);
+        let before = medulla_server_api::batch_compile::authoritative_graph_version(
+            &backend, &fname, &core,
+        )
+        .await
+        .expect("the authoritative read");
+        for _ in 0..3 {
+            capacity_sweep_tick(Arc::clone(&shared)).await;
+        }
+        let after = medulla_server_api::batch_compile::authoritative_graph_version(
+            &backend, &fname, &core,
+        )
+        .await
+        .expect("the authoritative read");
+        assert_eq!(after, before, "an idle sweep advanced the scope");
+        assert_eq!(core.version(), after);
+    }
+
     /// spec: MEDULLA-DURABLE-KERNEL-R031.4
     ///
     /// The capacity-lease sweep admits one maintenance batch per resident
@@ -1800,6 +1937,10 @@ mod sweep_lane_tests {
             .record_durable(GRAPH, &seed)
             .await
             .expect("seed the durable shard");
+        // An expired lease gives the sweep something to reclaim: an idle sweep
+        // admits no batch (R031.5), so the lane/accounting proof needs a real
+        // maintenance commit.
+        seed_expired_lease(&backend).await;
         let backend: Arc<dyn PersistenceBackend> = Arc::new(backend);
 
         let mut state = crate::seams_install::new_state_for_test(
