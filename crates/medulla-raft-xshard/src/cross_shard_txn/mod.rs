@@ -198,7 +198,7 @@ use serde::{Deserialize, Serialize};
 // in this submodule rather than as further items in this already-oversized file --
 // see `commit.rs`'s module doc for why.
 pub mod certificate;
-mod commit;
+pub mod commit;
 mod prepare_record;
 use prepare_record::{decode_prepared_slices, encode_prepared_slices};
 
@@ -555,7 +555,7 @@ impl CrossShardCoordinator {
         let (all_yes, prepared_groups) = self.run_prepare_phase(redb, &txn.txn_id, &writing).await;
 
         // ── THE ATOMIC COMMIT POINT: durably record the decision ────────────────
-        let commit = all_yes && prepared_groups.len() == writing.len();
+        let commit = commit::cross_shard_commit_decision(all_yes, &prepared_groups, &writing);
         let commit = if retain_decision {
             match certificate::decide_recoverable(redb, &txn.txn_id, commit, certificate.clone())
                 .await
@@ -927,7 +927,7 @@ impl CrossShardCoordinator {
         // PHASE 1: durable, commit-before-vote prepare of every WRITING participant,
         // issued concurrently — the 2PC prepare phase itself (same invariant).
         let (all_yes, prepared_groups) = self.run_prepare_phase(redb, &txn.txn_id, &writing).await;
-        let commit = all_yes && prepared_groups.len() == writing.len();
+        let commit = commit::cross_shard_commit_decision(all_yes, &prepared_groups, &writing);
 
         // ── THE ATOMIC COMMIT POINT: REPLICATE the decision through Raft ────────
         // NOT the coordinator-private redb. Once this returns Ok the decision is

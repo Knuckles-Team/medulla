@@ -12,7 +12,10 @@
 //! reconnaissance. Keeping them in this sibling submodule keeps `mod.rs`'s own
 //! counts flat-or-improved while this file stays under every threshold.
 //! `CrossShardCoordinator`'s methods here are `pub(super)`: implementation detail
-//! of the parent module, not part of the crate's public surface.
+//! of the parent module, not part of the crate's public surface. The one
+//! deliberate exception is `cross_shard_commit_decision`, the pure atomic
+//! commit decision (MEDULLA-DURABLE-KERNEL-R881.6) bound to the Lean commit
+//! model by `tests/cross_shard_commit_differential.rs`.
 
 use std::collections::BTreeMap;
 
@@ -103,6 +106,23 @@ impl CrossShardCoordinator {
         }
         (all_yes, prepared_groups)
     }
+}
+
+/// The atomic commit decision of the cross-shard protocol
+/// (MEDULLA-DURABLE-KERNEL-R881.6): COMMIT iff every writing participant
+/// voted YES (`all_yes`) AND every writing participant holds its durable
+/// prepare record (`prepared_groups` covers `writing`); anything else is
+/// ABORT. A pure function of the phase-1 outcome — no cluster, no clock, no
+/// IO — and the single decision surface the Lean model
+/// (`formal/models/durable_kernel_commit.lean`, the `xdecide` rule) is bound
+/// to by the differential test
+/// `crates/medulla-raft-xshard/tests/cross_shard_commit_differential.rs`.
+pub fn cross_shard_commit_decision(
+    all_yes: bool,
+    prepared_groups: &[GroupId],
+    writing: &BTreeMap<GroupId, Vec<GraphSlice>>,
+) -> bool {
+    all_yes && prepared_groups.len() == writing.len()
 }
 
 /// Every `AddEdge` method in `slice` needs both endpoints present at commit —
