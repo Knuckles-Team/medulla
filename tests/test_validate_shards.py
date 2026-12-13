@@ -8,8 +8,10 @@ step list gives each host its own nextest partition of the tree's one archive
 and its own pytest shard, with the gate steps on the first shard only, and a
 deep seed rides the steps in argv-safe chunks; and the merge reads the
 returned shard results into one verdict that is green only when every step
-and every test passed, refuses overlapping shards, and keeps the worktree
-byte-identical to the tree the verdict is keyed by.
+and every test passed, refuses overlapping shards, keeps the worktree
+byte-identical to the tree the verdict is keyed by, and fetches a second
+run's captures over the first run's — a verdict is never keyed to the
+wrong run's junit.
 """
 
 from __future__ import annotations
@@ -479,6 +481,113 @@ def test_the_merge_reads_the_shard_results_into_one_verdict(tmp_path):
         for line in lines
         for name in ("Cargo.lock", "sub/lib.rs", "generated.txt")
     )
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R083.4")
+def test_the_merge_fetches_a_second_runs_captures_over_another_runs(
+    tmp_path, monkeypatch
+):
+    # Two runs of one tree: the second run's merge must not reuse the first
+    # run's junit — the store keys by tree SHA, and a stale reuse would key
+    # this verdict's records to the wrong run. The capture directory carries
+    # the run id it holds: without it (or with another run's, or a file of
+    # this run missing) the shard's whole capture directory is dropped and
+    # re-fetched; with it, a re-merge of the same plan reuses the captures.
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git = ["git", "-c", "user.email=lane@test", "-c", "user.name=lane"]
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    (repo / "README").write_text("base\n")
+    subprocess.run([*git, "add", "--", "README"], cwd=repo, check=True)
+    subprocess.run([*git, "commit", "-qm", "base"], cwd=repo, check=True)
+
+    tree_sha = "abc123"
+    capture = repo / ".validate" / f"capture-{tree_sha}" / "shard-1-of-1"
+    capture.mkdir(parents=True)
+    # Run 1's captures on disk: its junit and a methods file the fresh
+    # return does not carry.
+    (capture / "pytest-junit.xml").write_text(_junit([("test_stale", "passed")]))
+    (capture / "methods-1.jsonl").write_text("{}\n")
+
+    # The fresh run's captures, and a fake lane tool whose fetch places them.
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    (fresh / "pytest-junit.xml").write_text(_junit([("test_fresh", "passed")]))
+    (fresh / "methods-2.jsonl").write_text("{}\n")
+    counter = tmp_path / "fetch-count"
+    counter.write_text("0")
+    tool = tmp_path / "lane-tool"
+    tool.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os, shutil, sys\n"
+        "from pathlib import Path\n"
+        "args = sys.argv[1:]\n"
+        "if args and args[0] == 'status':\n"
+        "    print(json.dumps({'state': 'finished', 'results': []}))\n"
+        "elif args and args[0] == 'fetch':\n"
+        "    counter = Path(os.environ['FAKE_FETCH_COUNTER'])\n"
+        "    counter.write_text(str(int(counter.read_text()) + 1))\n"
+        "    dest = Path(os.environ['FAKE_CAPTURE_DIR'])\n"
+        "    dest.mkdir(parents=True, exist_ok=True)\n"
+        "    for item in Path(os.environ['FAKE_FRESH_DIR']).iterdir():\n"
+        "        shutil.copy2(item, dest / item.name)\n"
+        "else:\n"
+        "    sys.exit(f'unexpected args {args}')\n"
+    )
+    tool.chmod(0o755)
+    monkeypatch.setenv("FAKE_FETCH_COUNTER", str(counter))
+    monkeypatch.setenv("FAKE_FRESH_DIR", str(fresh))
+    monkeypatch.setenv("FAKE_CAPTURE_DIR", str(capture))
+
+    payload = {
+        "schema": validate.STORE_SCHEMA,
+        "tree_sha": tree_sha,
+        "total": 1,
+        "hosts": ["HOST"],
+        "runs": [{"run_id": "run-2", "host": "HOST", "index": 1}],
+        "skip_nextest": True,
+        "skip_pytest": False,
+        "pytest_path": "tests/",
+        "seed_source": "test",
+        "submitted": "2026-12-13T00:00:00Z",
+    }
+    states = {
+        "run-2": {
+            "state": "finished",
+            "results": [{"label": "pytest", "exit": 0, "seconds": 5}],
+        }
+    }
+    verdict = validate._merge_collected(
+        repo,
+        payload,
+        states,
+        tool=str(tool),
+        pytest_path="tests/",
+        verify_coverage=False,
+    )
+    assert verdict == 0
+    # The fetch ran despite run 1's junit being on disk, and the verdict's
+    # records are run 2's: run 1's junit and its methods file are gone.
+    assert counter.read_text() == "1"
+    entry = validate.load_store(repo)[tree_sha]
+    nodeids = {record["nodeid"] for record in entry["pytest"]["tests"]}
+    assert nodeids == {"tests/test_x.py::test_fresh"}
+    assert not (capture / "methods-1.jsonl").exists()
+    assert (capture / "methods-2.jsonl").exists()
+    # The capture directory records which run's captures it holds.
+    assert (capture / validate.RUN_MARKER).read_text().strip() == "run-2"
+
+    # A re-merge of the same plan reuses them instead of re-fetching.
+    verdict2 = validate._merge_collected(
+        repo,
+        payload,
+        states,
+        tool=str(tool),
+        pytest_path="tests/",
+        verify_coverage=False,
+    )
+    assert verdict2 == 0
+    assert counter.read_text() == "1"
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R083.4")
