@@ -59,40 +59,34 @@ pub async fn read_node(
     }
 }
 
-/// The content-scoped attempt purpose of one engine-internal commit of `method`: the variant
-/// tag plus a digest of the deterministic method encoding (MEDULLA-TYPED-PACKS-R822). The
-/// durable ledger refuses a second commit under one nonce, so a served call that commits more
-/// than one write gives each commit the caller's context under its own derived attempt: the
-/// nonce is the SHA-256 of the caller's nonce and the purpose, the idempotency key gains the
-/// purpose. Distinct writes of one call carry distinct purposes; a re-presented call
-/// re-derives the same identities, so the ledger keeps its R049 replay semantics.
-pub fn write_purpose(method: &Method) -> String {
-    content_purpose(&method.tag_name(), &method.canonical_body_bytes())
-}
-
-/// A content-scoped attempt purpose from a write's own tag and bytes.
-pub fn content_purpose(tag: &str, bytes: &[u8]) -> String {
+/// The derived-attempt purpose of one engine-issued write: the write's own
+/// content, hashed. Distinct writes of one served call carry distinct
+/// purposes; a re-presented call re-derives the same one (MEDULLA-TYPED-
+/// PACKS-R822).
+pub fn write_attempt_purpose(method: &Method) -> String {
     use sha2::{Digest, Sha256};
-    format!("{}:sha256:{}", tag, hex::encode(Sha256::digest(bytes)))
+    let encoded = rmp_serde::to_vec_named(method).unwrap_or_default();
+    format!("write:{}", hex::encode(Sha256::digest(encoded)))
 }
 
-/// Commit one write method; a refusal is the error. The commit runs under the caller's
-/// context with its own derived attempt (MEDULLA-TYPED-PACKS-R822), so a follow-up write of
-/// the same served call is never refused as a duplicated attempt.
+/// Commit one write method; a refusal is the error.
 pub async fn write(
     state: &Arc<RwLock<ServerState>>,
     target: &GraphTarget<'_>,
     method: Method,
 ) -> Result<Response, String> {
-    let attempt = target
-        .verified
-        .with_derived_attempt(&write_purpose(&method));
+    // MEDULLA-TYPED-PACKS-R822: the durable ledger refuses a second commit
+    // under one nonce, so every engine-issued write carries its own derived
+    // attempt identity — the caller's context under the write's content
+    // purpose. A re-presented call re-derives the same identities and the
+    // ledger keeps its replay semantics (MEDULLA-DURABLE-KERNEL-R049).
+    let derived = target.verified.with_derived_attempt(&write_attempt_purpose(&method));
     let response = dispatch_graph_op(
         state,
         target.graph,
         target.req_id,
         target.caller,
-        &attempt,
+        &derived,
         method,
     )
     .await;

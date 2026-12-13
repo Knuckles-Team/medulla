@@ -37,7 +37,7 @@ use medulla_protocol_types_result_contract::result_contract::ingestion::Classifi
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_graph::dispatch::graph_client::GraphTarget;
+use medulla_server_graph::dispatch::graph_client::{write_attempt_purpose, GraphTarget};
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
 use medulla_server_graph_served_methods::dispatch::stewardship::holds_review_role;
@@ -196,18 +196,17 @@ async fn write(
     target: &ClassificationTarget<'_>,
     method: Method,
 ) -> Result<Response, String> {
-    // The promotion commits more than one write per served call; each gets the caller's
-    // context under its own derived attempt so the ledger's one-nonce rule refuses no
-    // follow-up write of the same call (MEDULLA-TYPED-PACKS-R822).
-    let attempt = target.verified.with_derived_attempt(
-        &medulla_server_graph::dispatch::graph_client::write_purpose(&method),
-    );
+    // MEDULLA-TYPED-PACKS-R822: promotion moves the claim node and then
+    // stamps the asset — every engine-issued write of the one call carries
+    // its own derived attempt identity, so the ledger's one-nonce rule
+    // refuses no follow-up write.
+    let derived = target.verified.with_derived_attempt(&write_attempt_purpose(&method));
     let response = dispatch_graph_op(
         state,
         target.graph,
         target.req_id,
         target.caller,
-        &attempt,
+        &derived,
         method,
     )
     .await;

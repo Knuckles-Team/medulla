@@ -9,6 +9,7 @@
 //! asset nodes stay with the arbora batch; no family keeps its own index.
 
 use super::*;
+use medulla_server_graph::dispatch::graph_client::write_attempt_purpose;
 
 /// Emit one record's catalog nodes into `graph`. A refusal text means the record is durable
 /// but its catalog nodes are not; replaying the same request emits them again (the triples
@@ -31,29 +32,24 @@ pub async fn commit_asset(
     };
     let triples =
         medulla_catalog::emit::emit_asset(record, &links).map_err(|error| error.to_string())?;
-    let ntriples = medulla_catalog::emit::to_ntriples(&triples);
-    // The record's own commit already consumed the caller's nonce; the catalog emit that
-    // follows it gives its commit the caller's context under its own derived attempt, so the
-    // ledger's one-nonce rule refuses no follow-up write of the same call and a re-presented
-    // request re-derives the same identity (MEDULLA-TYPED-PACKS-R822).
-    let attempt = verified_context.with_derived_attempt(
-        &medulla_server_graph::dispatch::graph_client::content_purpose(
-            "catalog-emit",
-            ntriples.as_bytes(),
-        ),
-    );
+    // MEDULLA-TYPED-PACKS-R822: the emit is the engine-issued follow-up of
+    // the record's own durable commit — it carries its own derived attempt
+    // identity, so the replay ledger's one-nonce rule refuses no follow-up
+    // write of the one served call.
+    let emit = Method::AddTriples {
+        turtle: String::new(),
+        ntriples: medulla_catalog::emit::to_ntriples(&triples),
+        nquads: String::new(),
+        trig: String::new(),
+    };
+    let derived = verified_context.with_derived_attempt(&write_attempt_purpose(&emit));
     let response = dispatch_graph_op(
         state,
         graph,
         req.id,
         req.agent_id.as_deref(),
-        &attempt,
-        Method::AddTriples {
-            turtle: String::new(),
-            ntriples,
-            nquads: String::new(),
-            trig: String::new(),
-        },
+        &derived,
+        emit,
     )
     .await;
     match response.refusal_text() {
