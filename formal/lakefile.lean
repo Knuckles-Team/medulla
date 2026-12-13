@@ -17,3 +17,14 @@ package formal where
 
 @[default_target]
 lean_lib models
+
+-- MEDULLA-FEDERATED-QUERY-R757.3/.4/.5/.7: the rule-language models.
+--
+-- Independent of the generated `models` lib (whose root module and content
+-- the statechart drift gate owns — `scripts/export_statecharts.py`
+-- regenerates `models.lean` and `models/*.lean` byte-identically, so the
+-- hand-written reasoning modules must NOT live under those roots). The
+-- `reasoning` lib is the import closure of `formal/reasoning.lean`, which
+-- pulls in every hand-written reasoning model; `lake build` checks both.
+-- Core-only: no mathlib, no network, pinned toolchain (`lean-toolchain`).
+lean_lib reasoning
