@@ -3,9 +3,9 @@
   "rollup": "MEDULLA-CQ-CONN-R004",
   "vocabulary_module": "process_intelligence-v1.ttl",
   "terms": [
-    ":EpcFunction",
-    ":flowsTo",
-    ":hasEpcNode"
+    "EpcFunction",
+    "flowsTo",
+    "hasEpcNode"
   ],
   "questions": [
     {

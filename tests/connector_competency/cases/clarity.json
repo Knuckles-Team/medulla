@@ -3,9 +3,9 @@
   "rollup": "MEDULLA-CQ-CONN-R012",
   "vocabulary_module": "retrieval-v1.ttl",
   "terms": [
-    ":WebResource",
-    ":rageClickRate",
-    ":changesResource"
+    "WebResource",
+    "rageClickRate",
+    "changesResource"
   ],
   "questions": [
     {

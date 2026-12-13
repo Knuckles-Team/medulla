@@ -2364,8 +2364,9 @@ impl ForeignSourceRegistry {
                 let mut known: Vec<&str> = self.sources.keys().map(String::as_str).collect();
                 known.sort_unstable();
                 Err(format!(
-                    "federation: no foreign source registered under name '{name}' \
-                     (registered: {known:?}) (CONCEPT:MEDULLA-KG.query.closure-backed-source)"
+                    "SOURCE_REGISTRATION_NOT_FOUND: federation: no foreign source registered \
+                     under name '{name}' (registered: {known:?}) \
+                     (CONCEPT:MEDULLA-KG.query.closure-backed-source)"
                 ))
             }
         }

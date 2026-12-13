@@ -3,10 +3,10 @@
   "rollup": "MEDULLA-CQ-CONN-R011",
   "vocabulary_module": "government-v1.ttl",
   "terms": [
-    ":RiskScenario",
-    ":mitigatesRisk",
-    ":inFramework",
-    ":riskAffectsService"
+    "RiskScenario",
+    "mitigatesRisk",
+    "inFramework",
+    "riskAffectsService"
   ],
   "questions": [
     {

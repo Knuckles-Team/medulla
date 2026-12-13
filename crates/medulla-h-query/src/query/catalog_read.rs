@@ -379,7 +379,22 @@ pub(crate) async fn handle_catalog_read(ctx: &QueryHandlerCtx<'_>, op: CatalogRe
         1 => ResultPayload::of::<results::CatalogReadSearch>(answer),
         2 => ResultPayload::of::<results::CatalogReadDetail>(answer),
         3 => ResultPayload::of::<results::CatalogReadGovernance>(answer),
-        _ => ResultPayload::of::<results::CatalogReadProposals>(answer),
+        _ => {
+            // MEDULLA-TYPED-PACKS-R108.18: the proposals page is always on
+            // the wire — an empty page is `[]`, never an absent key. The
+            // shared answer keeps its skip for the other ops, so this op
+            // re-emits the answer with the key guaranteed.
+            let mut value = serde_json::to_value(&answer).map_err(|error| {
+                format!("INTERNAL: result serialization failed: {error}")
+            })?;
+            if value.get("proposals").is_none() {
+                value
+                    .as_object_mut()
+                    .expect("the answer serializes to a map")
+                    .insert("proposals".to_string(), json!([]));
+            }
+            ResultPayload::raw(&value)
+        }
     });
     match payload {
         Ok(payload) => Response::ok(ctx.req_id, payload),
