@@ -9884,6 +9884,7 @@ dependencies = [
  "medulla-protocol-types-result-contract",
  "medulla-query-types",
  "medulla-rdf",
+ "medulla-server-api-knob-config",
  "medulla-source-types",
  "medulla-source-types-machine",
  "medulla-statechart",

@@ -223,9 +223,9 @@ class EmbeddedTransport:
         identity for THIS call only -- threaded straight through to the
         dispatch handler, which passes it to whichever native `PyEngine`
         method accepts an `agent_id` override (currently
-        `get_node_properties`/`has_node`, `crates/medulla-pyengine/src/lib.rs`).
-        `None` (the default) preserves today's construction-time-only
-        behavior byte-for-byte. A handler for a method with no override
+        `add_node`/`get_node_properties`/`has_node`,
+        `crates/medulla-pyengine/src/lib.rs`). `None` (the default) preserves
+        the construction-time identity. A handler for a method with no override
         support simply ignores the extra argument.
         """
         handler = self._dispatch.get(method)
