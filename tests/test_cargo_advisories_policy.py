@@ -78,8 +78,18 @@ ROW = "MEDULLA-CONTRACT-R064"
 
 def _manifests() -> list[Path]:
     found = [ROOT / "Cargo.toml"]
+    hack = ROOT / "crates" / "medulla-workspace-hack" / "Cargo.toml"
     for group in ("crates", "tools"):
-        found += sorted((ROOT / group).glob("*/Cargo.toml"))
+        found += sorted(
+            path
+            for path in (ROOT / group).glob("*/Cargo.toml")
+            # R064's 2026-12-13 amendment: the generated hack manifest is
+            # outside the ban scan — cargo hakari unifies the transitive
+            # date-time entries (arrow's chrono-tz feature) the ignores and
+            # the 90-day ledger already cover, and xtask `checks` keeps the
+            # file current. Every hand-written manifest stays in scope.
+            if path != hack
+        )
     return found
 
 
