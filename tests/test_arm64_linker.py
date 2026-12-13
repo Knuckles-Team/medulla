@@ -66,6 +66,28 @@ def invoke(tools: Path, flags: str, target: str = "aarch64-unknown-linux-gnu"):
     )
 
 
+def _step_by_id(steps, step_id):
+    """The one composite step carrying this id.
+
+    A step's POSITION is not stable across a change to its action: both actions
+    these contracts read gained an earlier step (the dependency-closure step of
+    MEDULLA-CONTRACT-R069.5 in ``folded-wheel`` and the registry-mount step of
+    MEDULLA-CONTRACT-R053.14.1 in ``release-maturin``). A contract therefore
+    selects the step it names instead of indexing the first one, so an added
+    step neither hides the step under test nor moves it.
+    """
+    matches = [step for step in steps if step.get("id") == step_id]
+    assert len(matches) == 1, (step_id, len(matches))
+    return matches[0]
+
+
+def _step_using(steps, prefix):
+    """The one composite step whose ``uses`` starts with this prefix."""
+    matches = [step for step in steps if str(step.get("uses", "")).startswith(prefix)]
+    assert len(matches) == 1, (prefix, len(matches))
+    return matches[0]
+
+
 @pytest.mark.spec("MEDULLA-CONTRACT-R078.1")
 def test_preserves_encoded_flags_and_selects_container_shim(tmp_path):
     tools = fixture_tools(tmp_path)
@@ -122,9 +144,12 @@ def test_all_three_maturin_containers_select_linker_after_setup():
         if step.get("uses", "") == "./.github/actions/release-maturin"
     ]
     assert len(builds) == 2
-    shared = yaml.safe_load(
-        (ROOT / ".github/actions/release-maturin/action.yml").read_text()
-    )["runs"]["steps"][0]
+    shared = _step_using(
+        yaml.safe_load(
+            (ROOT / ".github/actions/release-maturin/action.yml").read_text()
+        )["runs"]["steps"],
+        "PyO3/maturin-action@",
+    )
     assert (
         shared["uses"] == "PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b"
     )
@@ -162,6 +187,7 @@ def test_pass_target_is_mounted_and_reproduction_starts_clean(tmp_path):
         (ROOT / ".github/actions/folded-wheel/action.yml").read_text()
     )
     steps = action["runs"]["steps"]
+    selector = _step_by_id(steps, "build-environment")["run"]
     target = tmp_path / "medulla-release-target"
     env_file = tmp_path / "github-env"
     env_file.touch()
@@ -176,16 +202,14 @@ def test_pass_target_is_mounted_and_reproduction_starts_clean(tmp_path):
     environment["MEDULLA_PASS"] = "primary"
     target.mkdir()
     (target / "restored-cache").write_text("kept")
-    subprocess.run(["bash", "-eu", "-c", steps[0]["run"]], env=environment, check=True)
+    subprocess.run(["bash", "-eu", "-c", selector], env=environment, check=True)
     assert (target / "restored-cache").exists()
     environment["MEDULLA_PASS"] = "reproduction"
     for _ in range(2):
         target.mkdir(parents=True, exist_ok=True)
         marker = target / "previous-pass-artifact"
         marker.write_text("must not be reused")
-        subprocess.run(
-            ["bash", "-eu", "-c", steps[0]["run"]], env=environment, check=True
-        )
+        subprocess.run(["bash", "-eu", "-c", selector], env=environment, check=True)
         assert target.is_dir() and not marker.exists()
     assert env_file.read_text().splitlines() == [f"CARGO_TARGET_DIR={target}"] * 3
     builds = [
@@ -194,12 +218,19 @@ def test_pass_target_is_mounted_and_reproduction_starts_clean(tmp_path):
         if step.get("uses", "") == "./.github/actions/release-maturin"
     ]
     assert len(builds) == 2
-    shared = yaml.safe_load(
-        (ROOT / ".github/actions/release-maturin/action.yml").read_text()
-    )["runs"]["steps"][0]
-    assert shared["with"]["docker-options"] == (
+    shared = _step_using(
+        yaml.safe_load(
+            (ROOT / ".github/actions/release-maturin/action.yml").read_text()
+        )["runs"]["steps"],
+        "PyO3/maturin-action@",
+    )
+    docker_options = shared["with"]["docker-options"]
+    assert docker_options.startswith(
         '--volume "${{ env.CARGO_TARGET_DIR }}:${{ env.CARGO_TARGET_DIR }}"'
     )
+    # MEDULLA-CONTRACT-R053.14.1: the registry cache mount is a build-input
+    # cache (index + .crate files), never a credential or temporary directory.
+    assert "${{ steps.registry-mount.outputs.args }}" in docker_options
 
 
 @pytest.mark.parametrize(
@@ -211,6 +242,7 @@ def test_platform_overrides_preserve_exact_probed_environments(tmp_path, target)
         (ROOT / ".github/actions/folded-wheel/action.yml").read_text()
     )
     steps = action["runs"]["steps"]
+    selector = _step_by_id(steps, "build-environment")["run"]
     outputs = tmp_path / "outputs"
     outputs.touch()
     environment = {
@@ -221,7 +253,7 @@ def test_platform_overrides_preserve_exact_probed_environments(tmp_path, target)
         "MEDULLA_WHEEL_TARGET": target,
         "MEDULLA_PASS": "primary",
     }
-    subprocess.run(["bash", "-eu", "-c", steps[0]["run"]], env=environment, check=True)
+    subprocess.run(["bash", "-eu", "-c", selector], env=environment, check=True)
     if target == "aarch64-unknown-linux-gnu":
         assert outputs.read_text().splitlines() == [
             "container=quay.io/pypa/manylinux_2_28_aarch64@sha256:acc4e63610fef1da3d687322793665205415c2b22c0d2e403f1a44eb834d63fc",
@@ -250,7 +282,7 @@ def test_preparation_is_optional_and_cannot_replace_linker_preflight():
         (ROOT / ".github/actions/release-maturin/action.yml").read_text()
     )
     assert action["inputs"]["prepare-script"]["default"] == ""
-    step = action["runs"]["steps"][0]
+    step = _step_using(action["runs"]["steps"], "PyO3/maturin-action@")
     assert step["env"]["CARGO_EG_PREPARE_SCRIPT"] == "${{ inputs.prepare-script }}"
     hook = step["with"]["before-script-linux"]
     assert hook.index("configure_arm64_linker.sh") < hook.index(

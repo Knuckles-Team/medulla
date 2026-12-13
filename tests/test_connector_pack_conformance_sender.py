@@ -14,7 +14,7 @@ import pytest
 from medulla.connector_pack import ConnectorPackClient
 from medulla.generated.connector_pack import ConformanceEvidenceState
 
-DIGEST = "sha256:" + "ab" * 32
+DIGEST = "ab" * 32
 
 
 class _Transport:

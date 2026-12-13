@@ -136,5 +136,9 @@ async def test_branch_aware_scope_travels_as_the_typed_wire_field() -> None:
             }
         ],
         "commits": [],
+        # 0dac74c6a0 (R014.3) added the optional branch; the client dumps
+        # every field of the scope model, so an unset branch travels as null
+        # (the engine reads null and absent alike, #[serde(default)]).
+        "branch": None,
     }
     assert [call.graph for call in client.sent] == ["repositories"]

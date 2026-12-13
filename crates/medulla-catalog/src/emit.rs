@@ -408,7 +408,7 @@ pub fn emit_asset(
             let id = format!("{}@{}", product.product_id, product.version);
             let node_id = node(
                 &mut out,
-                "Product",
+                "ProductAsset",
                 "product",
                 &id,
                 &format!("data-product:{}", product.product_id),
@@ -603,7 +603,7 @@ mod tests {
         )
         .expect("a product emits");
         let subject = asset_node("product", "orders-product@1.2.0");
-        assert!(triples.contains(&iri(&subject, RDF_TYPE, &format!("{CAT}Product"))));
+        assert!(triples.contains(&iri(&subject, RDF_TYPE, &format!("{CAT}ProductAsset"))));
         assert!(triples.contains(&literal(
             &subject,
             &format!("{CAT}sourceRecord"),

@@ -504,6 +504,11 @@ wat = "1"
 # with the full feature set. `default-features = false` drops criterion's optional
 # `rayon`/HTML plotting deps the gate does not need.
 criterion = { version = "0.8", default-features = false }
+# The hybrid-query bench records the ENGINE release version in its latency
+# receipt (MEDULLA-CONTRACT-R053.12): crates carry placeholder package
+# versions, so the receipt reads medulla-version's VERSION and never
+# env!("CARGO_PKG_VERSION").
+medulla-version = { path = "../medulla-version" }
 # The live-artifact refresh bench (MEDULLA-FEDERATED-QUERY-R701.6) measures `LiveArtifact::refresh`.
 medulla-source-types = { path = "../medulla-source-types" }
 

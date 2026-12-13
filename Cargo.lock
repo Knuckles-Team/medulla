@@ -9630,6 +9630,7 @@ dependencies = [
  "medulla-types",
  "medulla-types-contract",
  "medulla-uql",
+ "medulla-version",
  "medulla-wasm",
  "medulla-work-types",
  "medulla-work-types-orchestration",

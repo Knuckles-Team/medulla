@@ -236,8 +236,10 @@ def test_agent_claims_against_report_one_plan(clean_graph) -> None:
 
     Each program explains to one plan root and one plan id. The cluster program
     returns the evidence of the selected claims and the decay program returns their
-    decayed contradiction weights. A second tenant reads the same report id and gets
-    the refusal of an absent report, never a row of the first tenant."""
+    decayed contradiction weights. A deployed engine admits one tenant, so a second
+    tenant's context is refused at the door with ``AUTH_TENANT_MISMATCH`` (R009.4
+    amendment, 2026-12-13); the absent-report refusal for a report id the tenant
+    never wrote is proven in-tenant by the R009.5 test."""
     tag = uuid.uuid4().hex[:8]
     ids = _ingest(clean_graph, tag)
     start_ms = int(time.time() * 1000)
@@ -271,14 +273,19 @@ def test_agent_claims_against_report_one_plan(clean_graph) -> None:
         low = _decay_weight(after_ms, valid_time_ms)
         assert low - 1e-6 <= scores[ids[f"contradiction:{claim}"]] <= high + 1e-6
 
+    # A deployed engine admits one tenant (MEDULLA-IDENTITY-R727.2): claims
+    # validation refuses any tenant other than the engine's pinned one with
+    # AUTH_TENANT_MISMATCH before dispatch, so the second tenant's request never
+    # reaches the report and returns no row of the first tenant (R009.4
+    # amendment, 2026-12-13). The in-tenant absent-report refusal is the R009.5
+    # test's job.
     foreign = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=tenant_request_context("tenant:xsrc-r009-other"),
     )
     try:
         for path in (FIXTURE, DECAY_FIXTURE):
-            with pytest.raises(EngineResponseError) as refused:
+            with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH"):
                 foreign.query.uql(_program(path), params)
-            assert "CQ_REPORT_NOT_FOUND" in str(refused.value)
     finally:
         foreign.close()
