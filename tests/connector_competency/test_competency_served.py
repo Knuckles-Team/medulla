@@ -10,8 +10,10 @@ each source name to the ``execution`` it returned. It asserts the columns,
 ``min_rows`` and the provenance of every row, that no source row is stored (the
 store audit of ``audit.stored_nodes``), that every listed term resolves in the
 module schema source through served ``Sparql``, and that the same statement read
-under a second tenant returns no row. A cross-source case first writes the
-approved ``owl:sameAs`` links through served ``SourceIngest``.
+under a second tenant returns no row. A cross-source case first ingests its
+recorded items through served ``SourceIngest``, then approves each link
+through the served ``ApproveEntityLink`` — the only writer of the
+``owl:sameAs`` edge (MEDULLA-UNIFIED-DATA-PLANE-R030.4).
 """
 
 from __future__ import annotations
@@ -34,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _sparql_solutions import solution_values
 from audit import stored_nodes
 from cases import RECORDINGS_DIR, Case, load_cases
-from conftest import TEST_AGENT_ID, request_context, tenant_request_context
+from conftest import request_context, tenant_request_context
 from fixture_source import FixtureSource
 from host_read import completed_read
 from test_contract_kinds_served import (
@@ -46,6 +48,7 @@ from test_contract_kinds_served import (
 )
 
 from medulla.client import EngineResponseError, MedullaClient
+from medulla.generated import query
 
 CASES = load_cases()
 OTHER_TENANT = "tenant:competency-other"
@@ -146,7 +149,17 @@ def _links(case: Case) -> list[tuple[tuple[str, str], tuple[str, str]]]:
 
 
 async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
-    """Write the approved ``owl:sameAs`` links through ``SourceIngest``."""
+    """Ingest the recorded items and approve every link of the case.
+
+    MEDULLA-UNIFIED-DATA-PLANE-R030.4: ``ApproveEntityLink`` is the only
+    writer of an ``owl:sameAs`` edge, so the items go in through
+    ``SourceIngest`` (no relationships) and each link is approved through
+    the served ``ApproveEntityLink``, one call per pair. The approval
+    rebuilds the proposal from the two entity nodes
+    (``<application>:<entity id>``), so each entity node is written first;
+    its ``name`` carries the join key every pair of the link shares, which
+    scores the pair a Match.
+    """
     primary = case.sources[0]
     connector = f"{primary}-{run}"
     provenance = {
@@ -169,28 +182,15 @@ async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
         }
 
     records: list[dict[str, Any]] = []
-    links: list[dict[str, Any]] = []
     for (left_stream, left_id), (right_stream, right_id) in _links(case):
         records += [record(left_stream, left_id), record(right_stream, right_id)]
-        links.append(
-            {
-                "source": {"stream": left_stream, "record_id": left_id},
-                "target": {"stream": right_stream, "record_id": right_id},
-                "relation_reference": "owl:sameAs",
-                "properties": {
-                    "relationship": "owl:sameAs",
-                    "approved_by": TEST_AGENT_ID,
-                },
-                "provenance": provenance,
-            }
-        )
     batch = {
         "connector": connector,
         "kind": "records",
         "mode": "delta",
         "strict_schema": False,
         "records": copy.deepcopy(records),
-        "relationships": links,
+        "relationships": [],
         "withdrawals": [],
         "provider_checkpoint": {
             "stream": primary,
@@ -205,6 +205,25 @@ async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
         None,
         idempotency_key=f"competency-links:{case.id}:{run}",
     )
+    join_keys = {
+        (source, item["id"]): item["joinKey"]
+        for source in case.sources
+        for item in _items(case, source)
+    }
+    entities = {entity for pair in _links(case) for entity in pair}
+    for stream, record_id in sorted(entities):
+        await client.nodes.add(
+            f"{stream}:{record_id}",
+            {"type": "Entity", "name": join_keys[(stream, record_id)]},
+        )
+    for (left_stream, left_id), (right_stream, right_id) in _links(case):
+        await query.send_approve_entity_link(
+            client,
+            {
+                "left": {"application": left_stream, "entity_id": left_id},
+                "right": {"application": right_stream, "entity_id": right_id},
+            },
+        )
 
 
 def _present(row: dict[str, Any]) -> set[str]:
