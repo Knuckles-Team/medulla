@@ -68,5 +68,16 @@ def test_deleted_first_release_symbols_stay_absent() -> None:
     )
     assert "if let Some(coalescer) = &self.coalescer" not in network_source
     assert not re.search(r"pub\s+fn\s+total_ram_bytes\s*\(", autosize_source)
-    assert not re.search(r"pub\s+fn\s+from_env\s*\(\s*\)", crypto_source)
+    # The deleted symbol is ValueCipher's swallowing wrapper, not every
+    # `from_env` in the file: `AtRestConfig::from_env` is the composition
+    # entry that resolves the environment once and injects the posture
+    # (MEDULLA-CONTRACT-R076.1), so the ban scopes to ValueCipher's impl.
+    value_cipher_impls = re.findall(
+        r"impl\s+ValueCipher\s*\{.*?\n\}", crypto_source, re.DOTALL
+    )
+    assert value_cipher_impls, "ValueCipher's impl block is gone"
+    assert not any(
+        re.search(r"pub\s+fn\s+from_env\s*\(\s*\)", block)
+        for block in value_cipher_impls
+    ), "ValueCipher::from_env returned"
     assert not value_cipher_callers, value_cipher_callers
