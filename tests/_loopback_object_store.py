@@ -247,23 +247,29 @@ class LoopbackObjectStore:
         self._server.server_close()
         self._thread.join(timeout=5)
 
+    def __enter__(self) -> LoopbackObjectStore:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.stop()
+
 
 @pytest.fixture
 def loopback_object_store() -> Iterator[LoopbackObjectStore]:
-    store = LoopbackObjectStore()
-    try:
+    with LoopbackObjectStore() as store:
         yield store
-    finally:
-        store.stop()
 
 
 def _server_command(*arguments: str) -> list[str]:
     binary = find_server_binary()
     if binary is not None:
         return [binary, *arguments]
+    # The fallback build carries `object-store` on top of `full`: an engine
+    # without the backend feature refuses the storage-backend setting at
+    # startup, so these tests never reach the store.
     return [
-        "cargo", "run", "--features", "full", "--bin", "medulla-server", "--",
-        *arguments,
+        "cargo", "run", "--features", "full,object-store", "--bin", "medulla-server",
+        "--", *arguments,
     ]  # fmt: skip
 
 
