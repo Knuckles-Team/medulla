@@ -609,13 +609,34 @@ async fn audit_scope_refusal(
                 status: medulla_store::redb_store::audit_machine::AUDIT_MACHINE.initial,
                 ..event.clone()
             };
+            // spec: MEDULLA-DURABLE-KERNEL-R031.4 — every audit append commits
+            // ONE maintenance batch in this graph's mutation scope, so account
+            // each successful append in the serving projection exactly like the
+            // served AuditAppend does (R031.1): after the append the serving
+            // write version equals the authoritative scope version, and the next
+            // write stamped from it never meets the +1 skew.
             redb.audit_append(&chain, reservation).await?;
+            account_append(state, graph).await;
             redb.audit_append(&chain, event).await?;
+            account_append(state, graph).await;
         }
     }
     #[cfg(not(feature = "security"))]
     let _ = (state, graph);
     Ok(())
+}
+
+/// Account one admitted maintenance batch of a graph-chain audit append in the
+/// serving projection (MEDULLA-DURABLE-KERNEL-R031.4): the served AuditAppend
+/// accounts its own append with the same call (R031.1), so after every
+/// successful append the serving write version equals the authoritative scope
+/// version. A graph that is no longer resident has no projection to account;
+/// its next authoritative read reconciles (R031.2).
+#[cfg(all(feature = "decide", feature = "security"))]
+async fn account_append(state: &SharedState, graph: &str) {
+    if let Some(entry) = state.read().await.registry.get(graph) {
+        entry.core.mark_dirty();
+    }
 }
 
 /// The policy a request decides under: the engine default, or the verified
