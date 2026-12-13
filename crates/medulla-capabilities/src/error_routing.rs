@@ -551,6 +551,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SCHEDULE_NOT_OWNER",
         ],
     ),
+    // MEDULLA-PLACEMENT-R004.4: a submit whose required capability no host
+    // declares refuses by name, and placement facts that do not compose
+    // refuse with their own code.
+    ("AnalyticsJob", &["NO_CAPABLE_HOST", "PLACEMENT_FACTS_INVALID"]),
     // MEDULLA-DECISION-ENGINE-R652.3: a stale write and a malformed op.
     ("Claims", &["PARAMETER_INVALID", "REVISION_CONFLICT"]),
     ("BeliefRevise", &["PARAMETER_INVALID", "REVISION_CONFLICT"]),

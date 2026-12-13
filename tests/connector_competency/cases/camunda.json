@@ -3,8 +3,8 @@
   "rollup": "MEDULLA-CQ-CONN-R010",
   "vocabulary_module": "process_intelligence-v1.ttl",
   "terms": [
-    ":instanceOfProcessModel",
-    ":ProcessInstance"
+    "instanceOfProcessModel",
+    "ProcessInstance"
   ],
   "questions": [
     {

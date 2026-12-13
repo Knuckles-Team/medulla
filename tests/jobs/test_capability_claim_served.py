@@ -48,7 +48,7 @@ def _declare_host(host_iri, capabilities):
     commons = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(),
-        graph="__commons__",
+        graph_name="__commons__",
     )
     try:
         commons.nodes.add(

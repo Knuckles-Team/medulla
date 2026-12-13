@@ -3,12 +3,12 @@
   "rollup": "MEDULLA-CQ-CONN-R002",
   "vocabulary_module": "archimate-v1.ttl",
   "terms": [
-    ":ApplicationComponent",
-    ":BusinessProcess",
-    ":ArchimateRelationship",
-    ":relationshipType",
-    ":relSource",
-    ":relTarget"
+    "ApplicationComponent",
+    "BusinessProcess",
+    "ArchimateRelationship",
+    "relationshipType",
+    "relSource",
+    "relTarget"
   ],
   "questions": [
     {
