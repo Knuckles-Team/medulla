@@ -77,7 +77,20 @@ def _index(client: Any, repository_id: str, files: list[tuple[str, bytes]]) -> A
 
 
 def _rows(client: Any, label: str) -> list[dict[str, Any]]:
-    return client.query.uql(f"MATCH (n:{label}) RETURN n")["rows"]
+    """One row per node of `label`. The listing is the UQL scan (R012.6 reads the
+    graph back through ``Method::Uql``); a UQL row carries id and score only, so
+    each listed node's own properties come from the documented node-read surface
+    (``GetNodeProperties``), merged under the row's id."""
+    ids = [
+        str(row.get("id", ""))
+        for row in client.query.uql(f"MATCH (:{label}) |> LIMIT 100000")["rows"]
+    ]
+    out: list[dict[str, Any]] = []
+    for node_id in ids:
+        props = dict(client.nodes.properties(node_id) or {})
+        props["id"] = node_id
+        out.append(props)
+    return out
 
 
 def _node_id(repository_id: str, path: str) -> str:
