@@ -159,7 +159,17 @@ const METHOD_PREFIXES: &[(&str, &[&str])] = &[
         "Decision",
         &["DECISION_", "COMPONENT_", "CORRUPT_DECISION_"],
     ),
-    ("Decide", &["DECISION_", "COMPONENT_", "CORRUPT_DECISION_"]),
+    (
+        "Decide",
+        &[
+            "DECISION_",
+            "COMPONENT_",
+            "CORRUPT_DECISION_",
+            // MEDULLA-REPO-INGEST-R002.1.3: the TaskPlan skill-binding staleness
+            // refusal reaches the caller with its own code.
+            "SKILL_BINDING_STALE",
+        ],
+    ),
     // MEDULLA-DECISION-ENGINE-R652.4: the claim surface's refusal codes.
     ("Claims", &["ARTIFACT_", "CLAIM_", "EVIDENCE_", "PROOF_"]),
     // MEDULLA-DECISION-ENGINE-R653.4: the loop surface's refusal codes.
@@ -1402,6 +1412,15 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-TYPED-PACKS-R715: a delivery that breaks an approved contract under
             // the quarantine policy parks and is refused.
             "SCHEMA_DRIFT_QUARANTINED",
+            // MEDULLA-REPO-INGEST-R002.1.4: the skill-plan compile refusals, each
+            // mapped from a `SkillPlanRefusal` by the admission handler.
+            "SKILL_CAPABILITY_UNRESOLVED",
+            "SKILL_CYCLE",
+            "SKILL_DEPENDENCY_UNRESOLVED",
+            "SKILL_SPAN_MISSING",
+            "SKILL_STEP_ID_DUPLICATE",
+            "SKILL_STEP_ID_MISSING",
+            "SKILL_TYPE_UNSUPPORTED",
             "TRANSCRIPT_DUPLICATE_MESSAGE_CONFLICT",
             "TRANSCRIPT_FOREIGN_CONCEPT",
             "TRANSCRIPT_INVALID",
@@ -3402,6 +3421,33 @@ mod tests {
             );
             assert!(
                 !method_allows_error(other, "PROPOSAL_SELF_APPROVED"),
+                "{other}"
+            );
+        }
+    }
+
+    // spec: MEDULLA-REPO-INGEST-R002.1.3, MEDULLA-REPO-INGEST-R002.1.4
+    #[test]
+    fn skill_plan_refusals_are_declared_for_their_served_methods() {
+        for code in [
+            "SKILL_STEP_ID_MISSING",
+            "SKILL_STEP_ID_DUPLICATE",
+            "SKILL_DEPENDENCY_UNRESOLVED",
+            "SKILL_CYCLE",
+            "SKILL_CAPABILITY_UNRESOLVED",
+            "SKILL_TYPE_UNSUPPORTED",
+            "SKILL_SPAN_MISSING",
+        ] {
+            assert!(method_allows_error("SourceIngest", code), "{code}");
+        }
+        assert!(method_allows_error("Decide", "SKILL_BINDING_STALE"));
+        for other in ["CreateGraph", "GetNodes"] {
+            assert!(
+                !method_allows_error(other, "SKILL_BINDING_STALE"),
+                "{other}"
+            );
+            assert!(
+                !method_allows_error(other, "SKILL_STEP_ID_MISSING"),
                 "{other}"
             );
         }
