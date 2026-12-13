@@ -494,6 +494,10 @@ pub async fn dispatch_op_workitem_submission_or_resources(
         graph_name,
         caller,
         verified_context,
+        // The isolation layer rides the work-item context for the lease seam's
+        // own served admission (MEDULLA-IDENTITY-R764.3). This direct-commit
+        // path serves no lease method, so the layer is not consumed here.
+        isolation: _isolation,
         core,
         persistence,
         #[cfg(feature = "raft")]

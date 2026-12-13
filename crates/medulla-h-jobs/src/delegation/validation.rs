@@ -140,10 +140,13 @@ pub(crate) fn decode_native_result<T: serde::de::DeserializeOwned>(
 pub(crate) fn bind_request(
     request: KgDelegateRequest,
     verified_context: &VerifiedRequestContext,
+    isolation: &IsolationLayer,
     retained: &RetainedTarget,
     graph_name: &str,
 ) -> Result<BoundDelegation, String> {
-    validate_request_binding(&request, verified_context, graph_name)?;
+    // The re-check runs the one chain again; the seam's executor holds the
+    // admission from its own chain call, so this token need not ride further.
+    let _recheck = validate_request_binding(&request, verified_context, isolation, graph_name)?;
     validate_retained_target(&request, verified_context, retained)?;
 
     let provenance_refs = medulla_server_ops::api::ingest::jobs::provenance_refs(&request);
@@ -235,14 +238,17 @@ pub(crate) fn normalize_replay_context(context: &mut RequestContext) {
 pub fn validate_request_binding(
     request: &KgDelegateRequest,
     verified_context: &VerifiedRequestContext,
+    isolation: &IsolationLayer,
     graph_name: &str,
-) -> Result<(), String> {
+) -> Result<ServedMethodAdmission, String> {
     request.validate()?;
     validate_request_context(&request.context, verified_context, graph_name)?;
-    // This seam's path does not reach `dispatch_inner`, so the decision is
-    // the chokepoint's typed gate (MEDULLA-IDENTITY-R764.3).
-    verified_context
-        .gate_served_method("work:delegate", true)
+    // This seam's path does not reach `dispatch_inner`, so the delegation
+    // admits through the one chain (MEDULLA-IDENTITY-R764.3): the chain's
+    // typed refusal is the only decision, the chain records the refusal exactly
+    // as the protocol path does, and the seam's executor holds the admission
+    // token the chain minted across the native commit.
+    admit_served_method(isolation, verified_context, "work:delegate", true)
         .map_err(|_| "kg-delegate requires the authenticated work:delegate scope".to_string())
 }
 

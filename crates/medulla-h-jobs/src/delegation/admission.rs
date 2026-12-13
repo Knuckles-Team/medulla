@@ -77,8 +77,18 @@ pub(crate) async fn admit_request(
     // The native stable-key record is the first domain decision. A committed
     // replay must remain serviceable after the Agent Library head is retired;
     // a fresh key falls through to the current lifecycle/eligibility checks.
-    validate_request_binding(&request, ctx.verified_context, ctx.graph_name)
-        .map_err(AdmissionError::Message)?;
+    // The seam's executor holds the one chain's admission token across the
+    // native commit below (MEDULLA-IDENTITY-R764.3). The isolation layer is
+    // copied from the server state under a short lock; the commit runs after
+    // the lock is released.
+    let delegation_isolation = { ctx.state.read().await.isolation.clone() };
+    let _admission = validate_request_binding(
+        &request,
+        ctx.verified_context,
+        &delegation_isolation,
+        ctx.graph_name,
+    )
+    .map_err(AdmissionError::Message)?;
     if let Some(response) =
         replay_before_library(&ctx, placement_epoch, placement_fence, clustered, &request).await?
     {
@@ -121,8 +131,14 @@ pub(crate) async fn admit_request(
             .map_err(AdmissionError::Message)?,
         ))
     };
-    let bound = bind_request(request, ctx.verified_context, &retained, ctx.graph_name)
-        .map_err(AdmissionError::Message)?;
+    let bound = bind_request(
+        request,
+        ctx.verified_context,
+        &delegation_isolation,
+        &retained,
+        ctx.graph_name,
+    )
+    .map_err(AdmissionError::Message)?;
     let native = submit_native(
         &ctx,
         placement_epoch,
@@ -209,6 +225,18 @@ pub(crate) async fn replay_before_library(
         request: request.clone(),
         work_item: stored,
     };
+    // The replay path holds the one chain's admission token across its native
+    // commit too (MEDULLA-IDENTITY-R764.3). The isolation layer is copied
+    // from the server state while the state lock is held; the replay read
+    // itself runs after the lock is released.
+    let replay_isolation = { ctx.state.read().await.isolation.clone() };
+    let _replay_admission = validate_request_binding(
+        &request,
+        ctx.verified_context,
+        &replay_isolation,
+        ctx.graph_name,
+    )
+    .map_err(AdmissionError::Message)?;
     let native = submit_native(
         ctx,
         placement_epoch,
@@ -260,11 +288,16 @@ pub(crate) async fn submit_native(
             )
         });
     }
+    // The work-item handler receives the isolation layer for its own served
+    // admission chain run (MEDULLA-IDENTITY-R764.3); the layer is copied from
+    // the server state under a short lock.
+    let isolation = { ctx.state.read().await.isolation.clone() };
     let work_item_ctx = crate::work_item::HandleContext {
         req_id: ctx.req_id,
         graph_name: ctx.graph_name,
         caller: ctx.caller,
         verified_context: ctx.verified_context,
+        isolation,
         core: ctx.core,
         persistence: ctx.persistence,
         #[cfg(feature = "raft")]

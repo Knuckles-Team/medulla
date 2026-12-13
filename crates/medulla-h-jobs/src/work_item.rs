@@ -10,6 +10,7 @@ use medulla_persistence::AsRedb;
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
+use medulla_isolation::isolation::IsolationLayer;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::api::persistence::PersistenceBackend;
@@ -26,6 +27,10 @@ pub struct HandleContext<'a> {
     pub graph_name: &'a str,
     pub caller: Option<&'a str>,
     pub verified_context: &'a VerifiedRequestContext,
+    /// The isolation layer the served-method admission chain records denials
+    /// on and checks admin capability with (MEDULLA-IDENTITY-R764.3): the
+    /// pending-call lease seam admits through the one chain.
+    pub isolation: IsolationLayer,
     pub core: &'a Arc<GraphCore>,
     pub persistence: &'a Option<Arc<dyn PersistenceBackend>>,
     #[cfg(feature = "raft")]
@@ -97,10 +102,15 @@ pub async fn try_handle(ctx: HandleContext<'_>, method: Method) -> Result<Respon
     #[cfg(not(feature = "raft"))]
     let (placement_epoch, placement_fence) = (0, None);
 
+    // The pending-call lease seam admits through the one chain
+    // (MEDULLA-IDENTITY-R764.3): the executor holds the chain's admission
+    // token across the commit below; a refusal is the terminal response.
     #[cfg(feature = "redb")]
-    if let Some(refused) = lease_kind_policy::refuse_unpermitted_lease_kind(&ctx, &method).await {
-        return Ok(refused);
-    }
+    let _lease_admission =
+        match lease_kind_policy::refuse_unpermitted_lease_kind(&ctx, &method).await {
+            Ok(admission) => admission,
+            Err(refused) => return Ok(refused),
+        };
 
     #[cfg(feature = "redb")]
     let audited_op = effect_evidence::audited_effect_op(&method);
