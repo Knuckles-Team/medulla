@@ -777,15 +777,6 @@ def start_medulla_server(request, tmp_path_factory):
         os.remove(socket_path)
 
 
-class EnginePair:
-    """Two engines over one durable store: a client per engine (R751.763)."""
-
-    def __init__(self, shared_dir: Path, clients, processes) -> None:
-        self.shared_dir = shared_dir
-        self.client_a, self.client_b = clients
-        self.processes = processes
-
-
 def _start_engine(shared_dir: Path, name: str, extra_env: dict[str, str] | None = None):
     """Start one engine process over `shared_dir`; return (process, socket, log path).
 
@@ -822,39 +813,6 @@ def _start_engine(shared_dir: Path, name: str, extra_env: dict[str, str] | None 
     return process, socket_path, log_path
 
 
-@contextlib.contextmanager
-def spawn_engine_pair(shared_dir):
-    """Start two engine processes whose graph and job data live in `shared_dir`.
-
-    The request sockets differ and each engine has its own host identity
-    (`MEDULLA_NODE_ID`). Both are stopped on exit. It exists so served proofs
-    of leader election, fencing and singleton daemons run against two real
-    contenders.
-    """
-
-    shared_dir = Path(shared_dir)
-    processes = []
-    clients = []
-    try:
-        for name in ("a", "b"):
-            process, socket_path, log_path = _start_engine(shared_dir, name)
-            processes.append((process, name, log_path))
-            wait_for_server(
-                process, socket_path, name=f"engine {name}", log_path=log_path
-            )
-            clients.append(
-                SyncMedullaClient.connect(
-                    socket_path=socket_path, verified_context=request_context()
-                )
-            )
-        yield EnginePair(shared_dir, clients, processes)
-    finally:
-        for client in clients:
-            client.close()
-        for process, name, log_path in processes:
-            stop_server(process, name=f"engine {name}", log_path=log_path)
-
-
 class SoloEngine(NamedTuple):
     """One engine started by `spawn_one_engine`: its client, process id and socket."""
 
@@ -888,12 +846,6 @@ def small_frame_engine(tmp_path):
         tmp_path, {"MEDULLA_MAX_REQUEST_BYTES": str(1 << 20)}
     ) as engine:
         yield engine
-
-
-@pytest.fixture
-def engine_pair(tmp_path):
-    with spawn_engine_pair(tmp_path) as pair:
-        yield pair
 
 
 @pytest.fixture
