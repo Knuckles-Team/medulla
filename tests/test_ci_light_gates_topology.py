@@ -51,6 +51,11 @@ FULL = (
 )
 SPLIT_CI_JOBS = {"ci-select", "ci-lint", "ci-checks", "ci-rust"}
 MAIN_PUSH_REQUIRED_JOBS = {"no-auth-uds", "production-upgrade"}
+# MEDULLA-CONTRACT-R084.1: the release train is the one other main-push job —
+# every push to main whose diff touches code builds the dev distributions
+# behind the pr-scope code gate, and nothing builds on a pull request, a
+# schedule run, a manual dispatch or a tag.
+RELEASE_TRAIN_JOBS = {"release-train-dists", "release-train-sdist"}
 MAIN_ONLY_JOBS = {
     "gates",
     "gates-plan-fuzz",
@@ -230,6 +235,12 @@ def test_main_push_runs_only_ci_and_light_gates() -> None:
     assert jobs["light-gates"]["if"] == "github.event_name != 'pull_request'"
     for name, job in jobs.items():
         if name in {*SPLIT_CI_JOBS, "pr-scope", "ci-required", "light-gates"}:
+            continue
+        if name in RELEASE_TRAIN_JOBS:
+            gate = str(job.get("if", ""))
+            assert "github.event_name == 'push'" in gate, name
+            assert "github.ref == 'refs/heads/main'" in gate, name
+            assert "needs.pr-scope.outputs.code == 'true'" in gate, name
             continue
         assert "github.event_name == 'push' &&" not in str(job.get("if", "")), name
 
