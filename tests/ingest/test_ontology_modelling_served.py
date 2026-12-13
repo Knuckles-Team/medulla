@@ -61,19 +61,25 @@ async def _documents(client: MedullaClient, connector: str, count: int) -> list[
                 "relationships": [],
                 "withdrawals": [],
                 "extension": {
-                    "facts": [
-                        {
-                            "subject": "Ada",
-                            "predicate": "worksAt",
-                            "object": "Acme",
-                            "evidence": {
-                                "source_ref": document_id,
-                                "start": 0,
-                                "end": 18,
-                            },
-                            "confidence": 0.9,
-                        }
-                    ]
+                    # The facts extension is a typed header and facts body (MEDULLA-
+                    # INGEST-WORKER-R921.1): a bare array of facts is refused. These
+                    # are grounded facts, so the header stays at its Grounded default.
+                    "facts": {
+                        "header": {"admission": "grounded"},
+                        "facts": [
+                            {
+                                "subject": "Ada",
+                                "predicate": "worksAt",
+                                "object": "Acme",
+                                "evidence": {
+                                    "source_ref": document_id,
+                                    "start": 0,
+                                    "end": 18,
+                                },
+                                "confidence": 0.9,
+                            }
+                        ],
+                    }
                 },
                 "provider_checkpoint": {"stream": STREAM, "position": {"facts": n + 1}},
                 "expected_previous_checkpoint": None,
