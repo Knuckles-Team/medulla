@@ -54452,3 +54452,16 @@ __all__ = [
 DecisionCommitRequest.model_rebuild(
     force=True, _types_namespace={"TopologyCommitEvidence": TopologyCommitEvidence}
 )
+
+# The semantic stage mirrors and the claimed job name their state types below
+# their own definitions, so their annotations stay forward references until the
+# module has loaded; the mirrors must type state as the closed Rust enums
+# (MEDULLA-DURABLE-KERNEL-R875.6, MEDULLA-CQ-ORCH-R821.1), which the wire
+# gate reads off the resolved annotations.
+for _state_model in (
+    SemanticIndexErrorStageScopeMismatch,
+    SemanticGenerationCheckpoint,
+    SemanticGenerationDependencyCheckpoint,
+    ClaimedAnalyticsJob,
+):
+    _state_model.model_rebuild(force=True)
