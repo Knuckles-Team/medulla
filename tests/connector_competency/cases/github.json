@@ -1,7 +1,7 @@
 {
   "connector": "github",
   "rollup": "MEDULLA-CQ-CONN-R023",
-  "vocabulary_module": "sdlc_lifecycle-v1.ttl",
+  "vocabulary_module": ["sdlc_lifecycle-v1.ttl", "software-v1.ttl"],
   "terms": [
     "requestedReviewer",
     "closesTicket",

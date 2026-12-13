@@ -50,6 +50,21 @@ EXCHANGE_FIXTURES = (
     / "fixtures"
 )
 AUTHORITY = (FIXTURES / "process_sync" / "authority.ttl").read_text()
+# The native-graph system_of_record row for the synced class: SourceSync
+# refuses a class with no system_of_record row (MEDULLA-SRC-AUTH-R012.6,
+# SYNC_NO_SYSTEM_OF_RECORD), and the shared fixture declares only the
+# federated secondary — the in-crate harness appends the same row
+# (connector_pack_served/process_sync.rs).
+SYSTEM_OF_RECORD = """
+@prefix vg: <https://knuckles-team.github.io/ontology/virtual-graph#> .
+@prefix kg: <https://knuckles-team.github.io/ontology/core#> .
+@prefix ex: <urn:eg:fixture:process-sync:> .
+ex:process-model-sor a vg:SourceAuthority ;
+    vg:authoritativeSource vg:NativeGraph ;
+    vg:authorityFor kg:ProcessModel ; vg:authorityRank 1 ;
+    vg:authorityContract "virtual-graph" ;
+    vg:recordRole "system_of_record" .
+"""
 INVOICE = (
     EXCHANGE_FIXTURES / "process_equivalence" / "invoice-approval.bpmn"
 ).read_text()
@@ -60,6 +75,18 @@ ARIS_CONNECTION = (
     "https://knuckles-team.github.io/ontology/source-record/process-sync#aris"
 )
 ARIS_AUTHORITY = (FIXTURES / "process_sync" / "aris_authority.ttl").read_text()
+# The same native-graph system_of_record row in the ARIS fixture's own
+# namespaces (its ex: is the source-record namespace, not the urn fixture one).
+ARIS_SYSTEM_OF_RECORD = """
+@prefix vg: <https://knuckles-team.github.io/ontology/virtual-graph#> .
+@prefix : <https://knuckles-team.github.io/ontology/core#> .
+@prefix ex: <https://knuckles-team.github.io/ontology/source-record/process-sync#> .
+ex:aris-process-model-sor a vg:SourceAuthority ;
+    vg:authoritativeSource vg:NativeGraph ;
+    vg:authorityFor :ProcessModel ; vg:authorityRank 1 ;
+    vg:authorityContract "virtual-graph" ;
+    vg:recordRole "system_of_record" .
+"""
 ARIS_DEPLOY_OPERATION = "aris_import_canonical_workflow"
 ARIS_NOT_CONFIGURED = "ARIS_NOT_CONFIGURED"
 READ_LIMITS = {
@@ -134,7 +161,7 @@ async def _journey(tmp: Path) -> dict[str, Any]:
                 "op": {
                     "op": "attach",
                     "source_id": f"admin:process-authority-{tag}",
-                    "ontology_ttl": AUTHORITY,
+                    "ontology_ttl": AUTHORITY + SYSTEM_OF_RECORD,
                 }
             },
             GRAPH,
@@ -228,7 +255,7 @@ async def _attach_aris(client: MedullaClient, tag: str) -> None:
             "op": {
                 "op": "attach",
                 "source_id": f"admin:aris-authority-{tag}",
-                "ontology_ttl": ARIS_AUTHORITY,
+                "ontology_ttl": ARIS_AUTHORITY + ARIS_SYSTEM_OF_RECORD,
             }
         },
         GRAPH,
