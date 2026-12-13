@@ -62,6 +62,14 @@ FULL_COMMAND = "scripts/validate.py full"
 TARGETED_COMMAND = "scripts/validate.py targeted"
 STORE_SCHEMA = 1
 
+#: The marker file a shard's capture directory carries once the merge fetched
+#: this lane run's captures into it: its content is the run id. Captures that
+#: are not provably this run's are dropped and re-fetched — a 3-way apply
+#: refuses a new-file hunk whose destination already holds another run's
+#: bytes, and merging another run's junit would key this verdict's records
+#: to the wrong run.
+RUN_MARKER = "run-id"
+
 #: The kernel lets one argv element carry at most MAX_ARG_STRLEN (128 KiB on
 #: Linux) and the lane runner takes every ``--step`` as one element, so the
 #: shard seed (the recorded durations, thousands of tests deep on a mature
@@ -1487,11 +1495,17 @@ def _merge_collected(
         if not skip_nextest:
             expected.append(directory / "nextest-junit.xml")
         missing = [path for path in expected if not path.is_file()]
-        if missing:
-            # A partial return: drop the local fragments so the fetch applies
-            # the whole capture, then fetch the run's return patch.
-            for path in expected:
-                path.unlink(missing_ok=True)
+        marker = directory / RUN_MARKER
+        try:
+            fresh = marker.read_text().strip() == run_id
+        except OSError:
+            fresh = False
+        if not (fresh and not missing):
+            # The captures on disk are not provably this run's: no marker,
+            # another run's marker, or a file of this run missing. Drop the
+            # shard's whole capture directory so the fetch applies this run's
+            # return patch whole, then fetch the run's return patch.
+            shutil.rmtree(directory, ignore_errors=True)
             before = dirty_paths(root)
             fetch = subprocess.run(
                 [tool, "fetch", run_id], cwd=root, capture_output=True, text=True
@@ -1526,6 +1540,10 @@ def _merge_collected(
                     capture_output=True,
                     text=True,
                 )
+                # Record which run's captures the directory now holds, so a
+                # re-merge of this plan reuses them instead of re-fetching.
+                directory.mkdir(parents=True, exist_ok=True)
+                marker.write_text(f"{run_id}\n")
         shard.update(_shard_inputs(directory, not skip_pytest, not skip_nextest))
         shards.append(shard)
     verdict, entry = merge_shard_results(tree_sha, total, shards)
