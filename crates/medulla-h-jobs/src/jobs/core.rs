@@ -297,8 +297,8 @@ mod job_record_tests {
     // spec: MEDULLA-PLACEMENT-R790.1
     #[test]
     fn the_served_job_status_never_carries_the_authority_or_the_housekeeping_marker() {
-        use medulla_protocol_types::protocol::ResultPayload;
-        use medulla_protocol_types::result_contract::coordination::JobStatus;
+        use medulla_protocol_types_result_contract::result_contract::coordination::JobStatus;
+        use medulla_protocol_types_result_contract::support_04::ResultPayload;
         let durable = job(JobPolicy {
             tenant: "tenant-a".to_string(),
             actor: "principal:originator".to_string(),

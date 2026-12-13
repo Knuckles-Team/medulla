@@ -78,7 +78,7 @@ fn submit(tenant: &str, delegation_id: &str) -> Request {
     }
 }
 
-async fn gate(state: &Arc<RwLock<ServerState>>, request: &Request) -> Result<(), Response> {
+async fn gate(state: &Arc<RwLock<ServerState>>, request: &Request) -> Result<(), Box<Response>> {
     check_agent_run_delegation(
         state,
         request,
@@ -257,7 +257,7 @@ async fn an_envelope_naming_a_delegation_runs_as_its_principal_bounded_to_its_op
     );
 
     // Every way the delegation is unusable refuses the same text.
-    let same = |response: Response| response.error.unwrap_or_default();
+    let same = |response: Box<Response>| response.error.unwrap_or_default();
     let unknown = same(
         resolve_delegated_actor(&state, &request, claiming(&host, "delegation:no-such"))
             .await

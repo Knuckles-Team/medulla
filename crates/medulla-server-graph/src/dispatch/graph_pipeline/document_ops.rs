@@ -17,14 +17,15 @@ pub const DEFAULT_MAX_CASCADE_NODES: usize = 100_000;
 #[cfg(all(feature = "query", feature = "modality-serving"))]
 pub const MAX_CASCADE_NODES_ENV: &str = "MEDULLA_DOCUMENT_MAX_CASCADE_NODES";
 
-/// Route the document lifecycle methods; hand any other method back.
+/// Route the document lifecycle methods; hand any other method back (boxed —
+/// clippy::result_large_err under the 1.100.1 pin; the relay unwraps it).
 pub async fn route_document_ops(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     match method {
         Method::DocumentDelete { request } => Ok(handle_document_delete(ctx, *request).await),
-        other => Err(other),
+        other => Err(Box::new(other)),
     }
 }
 
@@ -165,7 +166,7 @@ pub async fn apply_cascade(
     };
     let (placement_epoch, fencing_token) = match source_ingestion_route_fence(&ctx).await {
         Ok(fence) => fence,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
     let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(

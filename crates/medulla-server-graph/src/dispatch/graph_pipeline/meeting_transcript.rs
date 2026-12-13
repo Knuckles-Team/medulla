@@ -15,18 +15,19 @@ use super::repository_index::commit_context;
 use super::*;
 use medulla_h_ingest_served::meeting_transcript as transcript;
 
-/// Route the five meeting transcript methods; hand any other method back.
+/// Route the five meeting transcript methods; hand any other method back
+/// (boxed — clippy::result_large_err under the 1.100.1 pin; the relay unwraps it).
 pub async fn route_meeting_transcript(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     match method {
         Method::MeetingTranscriptRevision { request } => Ok(revision(ctx, *request).await),
         Method::MeetingSummaryContext { request } => Ok(summary_context(ctx, *request).await),
         Method::MeetingSummaryCommit { request } => Ok(summary_commit(ctx, *request).await),
         Method::MeetingTranscriptRead { request } => Ok(transcript_read(&ctx, &request)),
         Method::MeetingSummaryGet { request } => Ok(summary_get(&ctx, &request)),
-        other => Err(other),
+        other => Err(Box::new(other)),
     }
 }
 
@@ -53,7 +54,7 @@ async fn commit(
 ) -> Response {
     let (placement_epoch, fencing_token) = match source_ingestion_route_fence(&ctx).await {
         Ok(fence) => fence,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
     let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
