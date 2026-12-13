@@ -15,7 +15,7 @@ import uuid
 from typing import Any
 
 import pytest
-from conftest import request_context
+from conftest import TEST_TENANT, request_context
 
 from medulla import decision_client as dc
 from medulla.client import MedullaClient
@@ -44,7 +44,8 @@ async def _journey(prefix: str) -> dict[str, Any]:
                 {"op": "upsert_node", "id": skill, "properties": {"type": "Skill"}},
                 {
                     # The action record the human correction targets (R702):
-                    # the engine reads the producer and the task class from it.
+                    # the engine reads the producer and the task class from it,
+                    # and filters on its tenant stamp like every other write.
                     "op": "upsert_node",
                     "id": action,
                     "properties": {
@@ -52,6 +53,7 @@ async def _journey(prefix: str) -> dict[str, Any]:
                         "actionKind": "tool_call",
                         "actor": "agent:planner",
                         "idempotencyKey": action,
+                        "tenant_id": TEST_TENANT,
                     },
                 },
             ]
