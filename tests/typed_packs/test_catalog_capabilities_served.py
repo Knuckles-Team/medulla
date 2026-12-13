@@ -701,7 +701,7 @@ def test_article_attaches_to_asset_and_domain_and_is_found_by_text_and_by_asset(
     reviewer = support.connect(agent_id=REVIEWER)
     try:
         support.register_agents(graph, REVIEWER)
-        request_id = support.approved_request(admin, reviewer, graph, f"<{article}>")
+        request_id = support.approved_request(reviewer, graph, f"<{article}>")
     finally:
         reviewer.close()
     assert move(admin, "approve", request_id)["status"] == "approved"
