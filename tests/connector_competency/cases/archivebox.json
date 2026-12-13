@@ -3,11 +3,11 @@
   "rollup": "MEDULLA-CQ-CONN-R003",
   "vocabulary_module": "documentation-v1.ttl",
   "terms": [
-    ":WebSnapshot",
-    ":ArchiveResult",
-    ":hasArchiveResult",
-    ":extractorName",
-    ":resultStatus"
+    "WebSnapshot",
+    "ArchiveResult",
+    "hasArchiveResult",
+    "extractorName",
+    "resultStatus"
   ],
   "questions": [
     {
