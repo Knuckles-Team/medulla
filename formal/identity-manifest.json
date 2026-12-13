@@ -97,7 +97,7 @@
       },
       {
         "path": "crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs",
-        "sha256": "10ebd3bee41c1ae497e074fac0997c4a2b56b09066615d965e2a6c837b3496e3"
+        "sha256": "7467afdabe133f2c52329b62e711ab3b9e4fd92784f28202b1c58dc4ee19c9fc"
       },
       {
         "path": "crates/medulla-server-lake/src/graphql_sub.rs",
@@ -105,7 +105,7 @@
       },
       {
         "path": "crates/medulla-server-router/src/dispatch/request_boundary.rs",
-        "sha256": "40a4460243c2a1eaf01309d0f837fa37f4c5c6f66c11a1532e61bf07bbf52714"
+        "sha256": "4c5323d51814712814bc1f7733b0669a8cda09b3aab375a51a66104516cb60c1"
       },
       {
         "path": "crates/medulla-server-router/src/dispatch/router/control_plane.rs",
@@ -157,7 +157,7 @@
       },
       {
         "path": "crates/medulla-server-router-arms/src/dispatch/router/branch_write.rs",
-        "sha256": "8b0f82b603ca1649da7dd1488ada83e299f50ca2e72e5fb5d822ead172f24a6e"
+        "sha256": "76424c81aea6263897bb93d578f0fe9208914b54caf45dbb21edb88507b5ab01"
       },
       {
         "path": "crates/medulla-server-router-arms/src/dispatch/router/catalog_emit.rs",
@@ -185,7 +185,7 @@
       },
       {
         "path": "crates/medulla-server-router-arms/src/dispatch/router/lifecycle.rs",
-        "sha256": "a60a63e427417f43006f33769c869a08111435a8f354b026311c046eded3de35"
+        "sha256": "05988f1427b86df44e2f89567739b3098ac18238929fd96ce745f03264aace8a"
       },
       {
         "path": "crates/medulla-server-router-arms/src/dispatch/router/list_path_grants.rs",
@@ -245,15 +245,15 @@
       },
       {
         "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/authorization.rs",
-        "sha256": "8373fd7eb95919ff6f17663a4f9af11791af12f44d3c04d95e36ac0786882540"
+        "sha256": "79bd2374b2c101d2bbac5fe69044678f32612a66ae002daf7f7450e53016b8d5"
       },
       {
         "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/consensus.rs",
-        "sha256": "80546d052d9531478489816ed69dd03ac4ac5e17fa7a19c299d6da8d9c5f6e34"
+        "sha256": "44504012e735de43a3ed1e0abb5b701b1a5f754a3b929e6abb2b428ed55fdda5"
       },
       {
         "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/delegated_actor.rs",
-        "sha256": "d19e48a834874ce3c70f6cfc474b670a94700cd35a53e159440f0846ba676621"
+        "sha256": "05cd47194fcee29037afcc2ed9ba1a812ea56db9283ed086847279112ab92985"
       },
       {
         "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/method_errors.rs",
@@ -265,7 +265,7 @@
       },
       {
         "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary.rs",
-        "sha256": "095720bbb51f70d07c0bd07c541c637f3af31769a8c3367453543ee4241aa7a5"
+        "sha256": "e6125f6122b2ad5e8ee91689f82dbc79202d7720f7dedfc41d10726c66240915"
       },
       {
         "path": "crates/medulla-server-router-arms-request-boundary/src/dispatch/router/bookmark_binding.rs",
