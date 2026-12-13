@@ -335,7 +335,7 @@ fn engine_answers(fixtures: &[FixtureSpec]) -> String {
             if i > 0 {
                 out.push(',');
             }
-            let _ = write!(out, "[\"{}\"", json_escape(pred));
+            let _ = write!(out, "[\"{}\",", json_escape(pred));
             emit_string_array(&mut out, args);
             out.push(']');
         }
@@ -372,6 +372,16 @@ fn oracle_fixtures_engine_answers() {
             return;
         }
     };
+    // The test binary's cwd is the package dir, not the workspace root:
+    // create the output's parent so a relative `MEDULLA_ORACLE_OUT` works
+    // from any cwd.
+    if let Some(parent) = out_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).unwrap_or_else(|e| {
+                panic!("cannot create {} : {e}", parent.display())
+            });
+        }
+    }
     std::fs::write(&out_path, answers).unwrap_or_else(|e| {
         panic!("cannot write {} : {e}", out_path.display())
     });
