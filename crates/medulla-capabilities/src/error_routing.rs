@@ -140,6 +140,9 @@ const METHOD_PREFIXES: &[(&str, &[&str])] = &[
             "SEED_",
             "SOURCE_APPROVAL_",
             "SOURCE_BINDING_",
+            // MEDULLA-TYPED-PACKS-R002.1: import staging refuses a body whose
+            // bytes do not match their verified SHA-256 address with its code.
+            "BODY_DIGEST_MISMATCH",
         ],
     ),
     (
@@ -301,6 +304,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // solution to evaluate.
             "CATALOG_QUERY_TOO_LONG",
             "CATALOG_QUERY_EMPTY",
+            // MEDULLA-TYPED-PACKS-R041.1: a served read that meets a stored
+            // connector-pack row which no longer decodes refuses with its typed
+            // code, never an unclassified INTERNAL.
+            "PACK_RECORD_UNDECODABLE",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R740.1: the graph write of one RDF body refuses by media type,
@@ -3400,6 +3407,20 @@ mod tests {
             assert!(method_allows_error("Sparql", code));
             assert!(!method_allows_error("SourceIngest", code));
         }
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R041.1, MEDULLA-TYPED-PACKS-R002.1
+    #[test]
+    fn undecodable_row_and_body_digest_refusals_are_declared_for_their_served_methods() {
+        // R041.1: every served connector-pack row read refuses with its typed
+        // code, never an unclassified INTERNAL — the served SPARQL catalog
+        // reads included.
+        assert!(method_allows_error("Sparql", "PACK_RECORD_UNDECODABLE"));
+        assert!(!method_allows_error("CreateGraph", "PACK_RECORD_UNDECODABLE"));
+        // R002.1: import staging refuses a body whose bytes do not match their
+        // verified SHA-256 address with its code.
+        assert!(method_allows_error("ConnectorPack", "BODY_DIGEST_MISMATCH"));
+        assert!(!method_allows_error("CreateGraph", "BODY_DIGEST_MISMATCH"));
     }
 
     // spec: MEDULLA-TYPED-PACKS-R041
