@@ -342,7 +342,7 @@ where
     let num :=
       if neg then -(Rat.ofInt intVal) * scale - Rat.ofInt fracVal
       else Rat.ofInt intVal * scale + Rat.ofInt fracVal
-    some num
+    some (num / scale)
 
 /-- Count the multiplicity of the prime factor `2` in `d` (the divisor is
 a literal, so the recursion is trivially decreasing). -/
