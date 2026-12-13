@@ -3,7 +3,7 @@
 //! `Governance` answers which owners and stewards govern a target, and `Proposals` lists the
 //! curation work of the caller's tenant: glossary description proposals and stewardship change
 //! requests. Both read the typed graph nodes the glossary and stewardship writers store
-//! (`cat:StewardshipAssignment`, `cat:DescriptionProposal`, `cat:ChangeRequest`), narrowed to
+//! (`cat:StewardshipAssignment`, `cat:DescriptionProposal`, `cat:CatalogChangeRequest`), narrowed to
 //! the caller's tenant and to the nodes the caller may read, and neither writes. The roles come
 //! from the stored assignments through the one resolver the writers use
 //! (`medulla_core::stewardship::governing`), so a caller that must admit an approval reads the
@@ -27,7 +27,7 @@ const ASSIGNMENT_LABEL: &str = "cat:StewardshipAssignment";
 /// Node label of a glossary description proposal (MEDULLA-TYPED-PACKS-R801.7).
 const DESCRIPTION_LABEL: &str = "cat:DescriptionProposal";
 /// Node label of a stewardship change request (MEDULLA-TYPED-PACKS-R802.3).
-const CHANGE_REQUEST_LABEL: &str = "cat:ChangeRequest";
+const CHANGE_REQUEST_LABEL: &str = "cat:CatalogChangeRequest";
 /// The property that holds the owning tenant of a node.
 const TENANT_PROPERTY: &str = "tenant_id";
 /// Most nodes of one label a governance read scans.

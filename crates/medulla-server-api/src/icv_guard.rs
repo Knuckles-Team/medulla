@@ -671,7 +671,7 @@ pub fn object_model_refusal(rejection: GuardRejection) -> GuardRejection {
     }
 }
 
-/// Refuse a `cat:Metric` write whose formula names a glossary term that does not exist or
+/// Refuse a `cat:MetricAsset` write whose formula names a glossary term that does not exist or
 /// carries a malformed reference (MEDULLA-TYPED-PACKS-R108.11). A reference is written in braces:
 /// `{term:<prefLabel>}` resolves by exact, trimmed, case-sensitive `skos:prefLabel` against the
 /// `cat:CatalogGlossaryTerm` nodes of the base graph `check_before_write` exports and the additions of the same write
