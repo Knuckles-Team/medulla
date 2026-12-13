@@ -2100,7 +2100,7 @@ fn bench_load_set(
     rt: &Runtime,
     report: &mut BTreeMap<String, serde_json::Value>,
 ) {
-    use medulla_h_decide::decide::capability_feed::shared_capability_index;
+    use medulla_h_decide_base::decide::stat_designation::shared_capability_index;
     use {
         medulla_decision_policy_types::decision::capability_designation::CapabilityRecord,
         medulla_decision_policy_types::decision::capability_designation::EntityKind,

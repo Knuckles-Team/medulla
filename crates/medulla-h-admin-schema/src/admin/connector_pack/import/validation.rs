@@ -1189,7 +1189,7 @@ fn text_kind(kind: PackEntryKind) -> bool {
 }
 
 #[cfg(feature = "rdf")]
-pub use medulla_rdf::pack::{declared_shape_iris, validate_ontology_imports};
+use medulla_rdf::pack::{declared_shape_iris, validate_ontology_imports};
 
 #[cfg(feature = "rdf")]
 fn parse_rdf_bounded(

@@ -62,12 +62,14 @@ pub mod vocabulary;
 use json::{json_size, parse_bounded_json, MAX_JSON_DEPTH};
 use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackCommitExt;
 use medulla_persistence_catalog_ledgers::connector_pack::undecodable::ConnectorPackUndecodableExt;
+#[cfg(all(test, feature = "rdf"))]
+use medulla_rdf::pack::{declared_shape_iris, validate_ontology_imports};
 use planning::{prepare, Prepared};
 use release::{ClassUsage, Verdict};
 #[cfg(test)]
 use validation::section_bytes;
 #[cfg(test)]
-use validation::{declared_shape_iris, valid_skill_frontmatter, validate_ontology_imports};
+use validation::valid_skill_frontmatter;
 
 /// Validate, copy bodies and commit one import (EH-536).
 ///

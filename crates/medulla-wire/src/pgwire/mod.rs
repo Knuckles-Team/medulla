@@ -953,7 +953,7 @@ impl EngineBackend {
         if let Some(record) = record {
             let authority = self.session.carrier_authority().map_err(wire_err_to_pg)?;
             if authority.tenant_scope()
-                != medulla_server_api_knob_config::carrier::tenant_scope_of(&record.tenant)
+                != medulla_types::tenant_identity::tenant_scope_of(&record.tenant)
             {
                 return Err(wire_err_to_pg(WireError {
                     code: PLAN_SCOPE_UNVERIFIED_SQLSTATE.to_string(),

@@ -37,7 +37,7 @@ use spargebra::algebra::{
 use spargebra::term::{GroundTerm, NamedNodePattern, TermPattern, TriplePattern, Variable};
 use spargebra::{Query, SparqlParser};
 
-use crate::mapping::RDF_MULTI_VALUE_KEY;
+use medulla_types::msgpack::RDF_MULTI_VALUE_KEY;
 
 mod dataset_names;
 pub use dataset_names::{query_graph_names, QueryGraphNames};

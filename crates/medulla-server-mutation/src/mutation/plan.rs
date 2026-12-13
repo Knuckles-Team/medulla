@@ -1026,8 +1026,10 @@ pub fn cluster_mutation_route(method: &Method) -> ClusterMutationRoute {
         };
     }
     if medulla_server_api::mutation_apply::is_durable_mutation(method)
-        && !medulla_server_api::batch_compile::is_work_item_mutation_method(method)
-        && !medulla_server_api::batch_compile::is_capacity_method(method)
+        && !medulla_server_api_knob_config::batch_compile::canonical::is_work_item_mutation_method(
+            method,
+        )
+        && !medulla_server_api_knob_config::batch_compile::canonical::is_capacity_method(method)
     {
         ClusterMutationRoute::ConsensusGraph
     } else {

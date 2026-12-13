@@ -245,7 +245,7 @@ pub const MISSING_NODE_SENTINEL: &[u8] = b"EG-PROVENANCE-ANCHOR-MISSING-NODE";
 /// returns (imported from medulla-protocol-types-result-contract directly; the
 /// historical `crate::protocol` re-export went away with row 8 of
 /// MEDULLA-CONTRACT-R076.3).
-pub use medulla_protocol_types_result_contract::result_contract::security::MerkleSide;
+use medulla_protocol_types_result_contract::result_contract::security::MerkleSide;
 
 /// One step of a Merkle audit path: a sibling subtree hash plus which side it
 /// sits on relative to the path being verified.

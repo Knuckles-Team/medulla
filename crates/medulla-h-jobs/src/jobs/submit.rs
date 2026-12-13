@@ -130,7 +130,7 @@ fn job_owner(authority: &CarrierAuthority, spec: &SubmitJobSpec) -> (String, Str
         // The tick names the owner by its originator agent id; the owner scope is that
         // principal's persistence id (MEDULLA-IDENTITY-R761.1.3).
         return (
-            medulla_server_api_knob_config::carrier::tenant_scope_of(&spec.tenant),
+            medulla_types::tenant_identity::tenant_scope_of(&spec.tenant),
             medulla_server_api_knob_config::mutation_batch::identity_metadata::principal_persistence_id(
                 &spec.actor,
             ),
