@@ -48,6 +48,7 @@ use medulla_server_api_knob_config::http1;
 use medulla_server_api_knob_config::http1::HttpMessage;
 use medulla_server_api_knob_config::http1::RequestLimits;
 use medulla_server_auth::access::check_graph_access;
+use medulla_server_auth::access::served_admission::admit_served_method;
 use medulla_server_auth::auth::verify_request;
 
 /// Environment/CLI address used by `main.rs` to opt into this listener.
@@ -191,9 +192,13 @@ async fn handle_conn(
 
     // Copy only the immutable authentication inputs while holding state. The replay
     // ledger commit and signature verification run after releasing the state lock.
-    let (secret, server) = {
+    let (secret, server, isolation) = {
         let state = state.read().await;
-        (state.auth_secret.clone(), state.context.clone())
+        (
+            state.auth_secret.clone(),
+            state.context.clone(),
+            state.isolation.clone(),
+        )
     };
     let verified = match verify_request(&server, &secret, &request) {
         Ok(context) => context,
@@ -208,16 +213,18 @@ async fn handle_conn(
     // canonical action using read semantics. Exact/domain wildcard scopes, kg:read,
     // kg:write, and kg:admin follow the same VerifiedRequestContext rules as native reads.
     // The subscription surface's path does not reach `dispatch_inner`, so the
-    // decision is the chokepoint's typed gate (MEDULLA-IDENTITY-R764.3): the
-    // one method-gate decision, and this surface's only one.
+    // connection admits through the one chain (MEDULLA-IDENTITY-R764.3): the
+    // chain's typed refusal is the only decision, the chain records the refusal
+    // exactly as the protocol path does, and the executor — the subscription
+    // loop this connection runs — holds the admission token the chain minted.
     let method_policy = medulla_capabilities::policy(&request.method);
-    if verified
-        .gate_served_method(method_policy.authz_action, false)
-        .is_err()
-    {
-        medulla_kernel::metrics::process().access_denied();
-        return write_simple(&mut stream, "403 Forbidden", "access denied").await;
-    }
+    let _admission =
+        match admit_served_method(&isolation, &verified, method_policy.authz_action, false) {
+            Ok(admission) => admission,
+            Err(_) => {
+                return write_simple(&mut stream, "403 Forbidden", "access denied").await;
+            }
+        };
 
     // Parsing happens only after the MAC and replay nonce verify, preventing an
     // unauthenticated client from spending GraphQL parser/validator CPU.
@@ -886,6 +893,78 @@ mod tests {
         let verified = verify_request(&server, "graphql-test-secret", &request).unwrap();
         assert_eq!(verified.agent_id(), "actor-a");
         assert_eq!(verified.tenant(), "tenant-shared");
+    }
+
+    #[test]
+    fn the_subscription_surface_refuses_a_caller_holding_no_graphql_scope() {
+        // spec: MEDULLA-IDENTITY-R764.3
+        // The GraphQL subscription connection admits through the one chain:
+        // `handle_conn` verifies the signed bearer, then calls
+        // `admit_served_method` with the ledger's `query:graphql` action under
+        // read semantics. A caller holding no scope is refused by the chain —
+        // the same typed reason the protocol path answers with — and the
+        // surface carries that refusal on the wire as 403 Forbidden.
+        let target = "/graphql/subscribe?graph=agent%3Aactor-a&query=subscription+%7B+Person+%7B+name+%7D+%7D";
+        let mut request = canonical_subscription(&http(target, Some("Bearer placeholder")))
+            .unwrap()
+            .request;
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let nonce = format!("graphql-no-scope-{}-{now}", std::process::id());
+        let idempotency_key = format!("graphql-no-scope-request-{}-{now}", request.id);
+        // A context holding no scope at all: the shape a surface's refusal
+        // test drives the chain with.
+        let context = RequestContextClaims {
+            principal: "actor-a".into(),
+            tenant: "tenant-shared".into(),
+            audience: "medulla-test".into(),
+            agent_id: "actor-a".into(),
+            roles: vec!["test".into()],
+            scopes: Vec::new(),
+            policy_version: "policy-test".into(),
+            delegation: Vec::new(),
+            node: None,
+            priority: None,
+            delegation_id: None,
+        };
+        request.auth_token = compute_verified_envelope_token(
+            "graphql-test-secret",
+            &request,
+            &VerifiedEnvelopeParams {
+                context: &context,
+                timestamp: now,
+                nonce: &nonce,
+                idempotency_key: &idempotency_key,
+            },
+        );
+
+        // The exact verified context `handle_conn` computes for the surface.
+        let server = medulla_server_api_knob_config::server_context::ServerContext::fixture();
+        let verified = verify_request(&server, "graphql-test-secret", &request).unwrap();
+        assert_eq!(verified.agent_id(), "actor-a");
+
+        // The surface's admission decision, with the surface's action and read
+        // semantics: the chain refuses the caller holding no scope.
+        let refusal = admit_served_method(&isolation(), &verified, "query:graphql", false)
+            .expect_err("a caller holding no GraphQL scope is refused");
+        assert!(
+            matches!(
+                refusal,
+                medulla_server_auth::access::served_admission::ServedAdmissionRefusal::Scope(
+                    medulla_server_api_knob_config::authority_context::MethodGateRefusal::ReadNotHeld
+                )
+            ),
+            "the read verdict carries the read reason: {refusal:?}"
+        );
+        assert_eq!(
+            refusal.message("query:graphql"),
+            "ACCESS_DENIED: verified request context lacks required scope 'query:graphql'"
+        );
+        // `handle_conn` carries that chain refusal on the wire as
+        // `403 Forbidden` / `access denied`; the connection never reaches the
+        // subscription loop or the graph notifier.
     }
 
     #[test]
