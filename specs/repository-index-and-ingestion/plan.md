@@ -216,6 +216,16 @@ Code reads enter through `Method::CodeContext`, `Method::CodeNavigation` and `Me
 
 ### Amendments
 
+### 2026-12-13 — Served skill-plan refusals keep their codes (MEDULLA-REPO-INGEST-R002.1.3, R002.1.4)
+
+The served skill-plan tests reached the engine and the refusals came back as
+"INTERNAL: method response code is not declared for this operation": the seven
+`compile_skill` codes of R002.1.4 were absent from the `SourceIngest` method
+error set and `SKILL_BINDING_STALE` of R002.1.3 from the `Decide` one, so the
+request boundary rewrote them. `crates/medulla-capabilities/src/error_routing.rs`
+now declares both families on the methods these rows name; a bounded test pins
+the declaration and its negatives.
+
 ### 2026-12-08 — Lean 4 dialect ingestion (MEDULLA-REPO-INGEST-R012)
 
 The owner directed Lean 4 dialect support so a Lean 4 formalization corpus ingests as a

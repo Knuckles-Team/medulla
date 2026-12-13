@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from conftest import TEST_TENANT, request_context
 
-from medulla.client import MedullaClient
+from medulla.client import EngineResponseError, MedullaClient
 
 from .test_source_stream_versions_served import (
     STREAM,
@@ -43,18 +43,26 @@ async def _client() -> MedullaClient:
 
 
 async def _register(client: MedullaClient) -> None:
-    await client._send(
-        "WorkerRegister",
-        {
-            "registration": {
-                "worker_id": WORKER,
-                "host_iri": "host:alpha",
-                "cores": 8,
-                "memory_bytes": 8 * 1024**3,
-                "lanes_supported": ["general"],
-            }
-        },
-    )
+    # The registry (R074.2) refuses a LIVE worker id with
+    # WORKER_ALREADY_REGISTERED and lets an expired one register anew; the
+    # shared engine's lease outlives any single test, so register tolerantly
+    # and heartbeat on every call instead of assuming a fresh registry.
+    try:
+        await client._send(
+            "WorkerRegister",
+            {
+                "registration": {
+                    "worker_id": WORKER,
+                    "host_iri": "host:alpha",
+                    "cores": 8,
+                    "memory_bytes": 8 * 1024**3,
+                    "lanes_supported": ["general"],
+                }
+            },
+        )
+    except EngineResponseError as error:
+        if "WORKER_ALREADY_REGISTERED" not in str(error):
+            raise
     await client._send("WorkerHeartbeat", {"worker_id": WORKER})
 
 

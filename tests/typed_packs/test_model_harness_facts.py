@@ -125,9 +125,10 @@ def test_model_profile_round_trip() -> None:
                 idempotency_key=key,
             )
             canonical = _canonical_method_body("ConnectorPack", request["params"])
-            wire_model = request["params"]["op"]["request"]["index"]["entries"][0][
-                "annotations"
-            ]["model"]
+            # The paged index (R023.1) carries its entries in chained pages.
+            wire_model = request["params"]["op"]["request"]["index"]["pages"][0][
+                "entries"
+            ][0]["annotations"]["model"]
             for snake, camel in [
                 ("context_window_tokens", "contextWindowTokens"),
                 ("shell_proficiency", "shellProficiency"),
@@ -142,7 +143,7 @@ def test_model_profile_round_trip() -> None:
             signed_digest = request["params"]["op"]["request"]["index"]["pack_digest"]
             for field in ("shellProficiency", "stoppingBehaviour"):
                 malformed = copy.deepcopy(request)
-                malformed["params"]["op"]["request"]["index"]["entries"][0][
+                malformed["params"]["op"]["request"]["index"]["pages"][0]["entries"][0][
                     "annotations"
                 ]["model"][field]["value"] = "unknown"
                 assert malformed["auth_token"] == signed_token

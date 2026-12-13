@@ -8,7 +8,7 @@
 //! (checked here exhaustively) with no "write" variant at all, and under the
 //! default policy with no licensed head the served outcome is `Abstained`.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 
 fn connector_tool_choice_request(schema: &ComponentDependency) -> DecideRequest {
     let mut asked = request(

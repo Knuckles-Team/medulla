@@ -145,6 +145,8 @@ impl MedullaStore {
                 None,
                 authority.created_at_ms,
                 audited,
+                // A replicated replay probe commits no fresh rows: no origin.
+                None,
             )
             .await?;
         if !committed.replayed {

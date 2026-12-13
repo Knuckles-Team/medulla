@@ -11,13 +11,11 @@ use medulla_types_contract::contract::Digest256;
 
 use super::extracted::{extracted_fragments, ExtractedUnit, HeadingStack};
 use super::{ReaderLimits, READER_CORRUPT};
-use crate::fragment::{
-    visual_unit_id, BlockKind, CaptionTarget, Fragment, ReadDocument, Reader, ReaderError,
-    VisualKind, VisualUnit,
-};
+use crate::fragment::{BlockKind, CaptionTarget, Fragment, ReadDocument, Reader, ReaderError};
 use crate::html::{
     decode_entities, heading_level, parse_tag, TagScan, MAX_SOURCE_BYTES, SKIPPED_ELEMENTS,
 };
+use medulla_source_types_machine::source_document::{visual_unit_id, VisualKind, VisualUnit};
 
 /// Tags that end the paragraph being read and start another.
 const BREAKING_TAGS: &[&str] = &[

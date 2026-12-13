@@ -10,8 +10,6 @@ use medulla_document::fragment::{BlockKind, CaptionTarget, Fragment};
 // the encrypted-refusal assertions live in one module per reader format. Each gate
 // mirrors the features of the tests that use the item — a mismatch fails the build
 // under that feature, loudly, in both directions.
-#[cfg(all(feature = "reader-pdf", feature = "reader-ooxml"))]
-use medulla_document::fragment::{visual_unit_id, VisualKind};
 #[cfg(any(
     feature = "reader-pdf",
     feature = "reader-ooxml",
@@ -21,6 +19,8 @@ use medulla_document::fragment::{visual_unit_id, VisualKind};
 ))]
 use medulla_document::readers::READER_ENCRYPTED;
 use medulla_document::readers::{text_registry, ReaderLimits, READER_CORRUPT, READER_TOO_LARGE};
+#[cfg(all(feature = "reader-pdf", feature = "reader-ooxml"))]
+use medulla_source_types_machine::source_document::{visual_unit_id, VisualKind};
 
 fn fixture(name: &str) -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

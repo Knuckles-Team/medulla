@@ -5,11 +5,11 @@
 
 use std::time::Instant;
 
+use super::*;
 use medulla_decision_types::decision::instruction_disclosure::{
     instructions_hash, DisclosureTiming, InstructionVersion,
 };
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseProvenance,

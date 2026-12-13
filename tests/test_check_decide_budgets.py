@@ -13,8 +13,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _question_kinds() -> set[str]:
+    # The enum lives in medulla-decision-statistical-types since the
+    # MEDULLA-CONTRACT-R067.2 split of medulla-decision-types (584439eb3e);
+    # no re-export keeps the old path.
     source = (
-        ROOT / "crates/medulla-decision-types/src/decision/statistical.rs"
+        ROOT
+        / (
+            "crates/medulla-decision-statistical-types"
+            "/src/decision/statistical/question_kind.rs"
+        )
     ).read_text(encoding="utf-8")
     body = source.split("pub enum QuestionKind {", 1)[1].split("\n}", 1)[0]
     variants = re.findall(r"^\s+([A-Z]\w*),\s*$", body, flags=re.MULTILINE)
@@ -43,7 +50,12 @@ def test_workflow_invokes_the_check() -> None:
     assert 'cron: "0 3 * * *"' in workflow
     assert "refs/heads/main" in workflow
     assert "--bench decide_budgets" in workflow
-    assert "cargo --locked xtask decide-budgets target/decide-budgets.json" in workflow
+    # e80b193b51 moved the nightly report under target-isolated so the budget
+    # runs and the release build do not share a target directory.
+    assert (
+        "cargo --locked xtask decide-budgets target-isolated/decide-budgets.json"
+        in workflow
+    )
     assert "upload-artifact" in workflow
 
 

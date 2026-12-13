@@ -1,7 +1,11 @@
 //! Private implementation module for the analytics job handler.
 
-use super::prelude_jobs::*;
-use super::prelude_server::*;
+use medulla_jobs::TypedJobResult;
+#[cfg(feature = "program-optimization")]
+use medulla_modality::{OpaqueRef, PolicyEnvelope};
+#[cfg(feature = "program-optimization")]
+use medulla_program::{OptimizationRequest, ProgramModality};
+
 use super::prelude_std::*;
 
 /// Whether a reference string is an opaque, governed reference id.

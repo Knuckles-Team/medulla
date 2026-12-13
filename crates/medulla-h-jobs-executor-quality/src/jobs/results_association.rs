@@ -1,6 +1,8 @@
 //! Private implementation module for the analytics job handler.
 
-use super::prelude_jobs::*;
+use medulla_jobs::{ResultColumn, TypedJobResult};
+use medulla_mining::mining::association;
+
 use super::*;
 
 pub fn typed_association_result(

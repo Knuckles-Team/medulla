@@ -117,3 +117,9 @@ class is added."""@en ;
     rdfs:label "Purchase Order"@en ;
     rdfs:comment "A purchase order a customer raises against a supplier; its line items are kg:suppliesItem edges from the order to each kg:SupplyChainItem. Reuses the ERPNext Purchase Order IRI."@en ;
     rdfs:subClassOf bfo:0000031 .
+
+:lateOrder a owl:DatatypeProperty ;
+    rdfs:label "late order"@en ;
+    rdfs:comment "Flags a purchase order whose delivery is late."@en ;
+    rdfs:domain :PurchaseOrder ;
+    rdfs:range xsd:boolean .

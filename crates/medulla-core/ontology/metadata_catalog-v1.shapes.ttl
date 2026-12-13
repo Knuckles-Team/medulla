@@ -49,7 +49,7 @@ cat:StewardshipAssignmentShape a sh:NodeShape ;
 
 # A change request names its target, the proposed digest and its state.
 cat:ChangeRequestShape a sh:NodeShape ;
-    sh:targetClass cat:ChangeRequest ;
+    sh:targetClass cat:CatalogChangeRequest ;
     sh:property [ sh:path cat:target ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ],
     [ sh:path cat:proposedDigest ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ],
     [ sh:path cat:state ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "open" "approved" "rejected" "applied" ) ] .
@@ -144,9 +144,9 @@ cat:IndexAssetShape a sh:NodeShape ;
 # (MEDULLA-TYPED-PACKS-R108.1).
 cat:FamilyAssetOwnerShape a sh:NodeShape ;
     sh:targetClass cat:AgentTemplateAsset, cat:A2AAgentAsset, cat:AgentVersion, cat:OrgUnit,
-        cat:TeamAsset, cat:PersonAsset, cat:RoleAsset, cat:BusinessDomain, cat:Product, cat:ServiceAsset,
+        cat:TeamAsset, cat:PersonAsset, cat:RoleAsset, cat:BusinessDomain, cat:ProductAsset, cat:ServiceAsset,
         cat:WorkflowDefinitionAsset, cat:WorkflowRun, cat:WorkflowStepAsset, cat:KnowledgeGraph,
-        cat:SpecialistPackage, cat:ProviderAsset, cat:DashboardAsset, cat:ReportAsset, cat:Article,
+        cat:SpecialistPackage, cat:ProviderAsset, cat:DashboardAsset, cat:ReportAsset, cat:ArticleAsset,
         cat:SavedQueryAsset ;
     sh:property [ sh:path cat:flag ; sh:datatype xsd:string ; sh:in ( "owner_missing" "deprecated" "field_unmapped" ) ],
     [ sh:path cat:hasOwner ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
@@ -187,7 +187,7 @@ cat:ModelAssetShape a sh:NodeShape ;
 # An article has one author, one version and one status of the review lifecycle
 # (MEDULLA-TYPED-PACKS-R108.13).
 cat:ArticleShape a sh:NodeShape ;
-    sh:targetClass cat:Article ;
+    sh:targetClass cat:ArticleAsset ;
     sh:property [ sh:path cat:author ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ],
     [ sh:path cat:articleVersion ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:nonNegativeInteger ],
     [ sh:path cat:articleStatus ; sh:minCount 1 ; sh:maxCount 1 ;
@@ -210,7 +210,7 @@ cat:AnnotationShape a sh:NodeShape ;
 # A metric has one non-blank name and unit, one business domain and one formula of at most
 # 4096 bytes (MEDULLA-TYPED-PACKS-R108.11). Term resolution is the catalog write guard's.
 cat:MetricShape a sh:NodeShape ;
-    sh:targetClass cat:Metric ;
+    sh:targetClass cat:MetricAsset ;
     sh:property [ sh:path cat:metricName ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
                   sh:pattern "\\S" ],
     [ sh:path cat:metricDomain ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ],

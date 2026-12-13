@@ -224,12 +224,12 @@ pub enum EvidenceChannel {
 
 /// `ProofVerdict` and `ProofReceipt` are anchored beside the R006 proof
 /// contract at `crates/medulla-types/src/proof.rs` (MEDULLA-LEAN-JUSTIFICATION-
-/// R007 rule 2) and re-exported here so every existing import path keeps
-/// working: one receipt type, one anchor, no mirror — the justification
-/// wire carries the same type the evidence surface stores. The pinned
+/// R007 rule 2): one receipt type, one anchor, no mirror — the justification
+/// wire carries the same type the evidence surface stores, and consumers
+/// name it from the owning crate (MEDULLA-SDLC-R021.8). The pinned
 /// checker vocabulary [`medulla_types::proof::PROOF_CHECKER_IDS`] is checked
 /// by [`ProofReceipt::check`] (MEDULLA-LEAN-JUSTIFICATION-R007 rule 3).
-pub use medulla_types::proof::{ProofReceipt, ProofVerdict};
+use medulla_types::proof::{ProofReceipt, ProofVerdict};
 
 /// One piece of evidence for or against a claim.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

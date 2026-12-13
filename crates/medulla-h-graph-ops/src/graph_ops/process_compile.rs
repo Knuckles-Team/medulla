@@ -47,7 +47,7 @@ pub fn refuse(code: &str, detail: impl std::fmt::Display) -> String {
     format!("{code}: {detail}")
 }
 
-pub use medulla_types::process_import::workflow_node_id;
+use medulla_types::process_import::workflow_node_id;
 
 /// The stored version of the workflow of `process_iri`: 0 when none is stored.
 pub fn stored_version(core: &GraphCore, process_iri: &str) -> u32 {

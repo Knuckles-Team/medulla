@@ -12,6 +12,9 @@ use medulla_decision_types::decision::statistical::TypedParam;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_support::invalid_parameter;
 use medulla_h_decide_families::decide::candidates::library_candidates;
+use medulla_h_decide_families::decide::family::task_context::{
+    BODY_PARAM, DIGEST_PARAM, REPO_PARAM, ROW_PARAM,
+};
 use medulla_ingestion_types::skill_plan::skill_binding_stale;
 use medulla_query_types::solve_scalar::digest_text;
 use medulla_types_contract::contract::{BoundedVec, Digest256, ServerErrorCode};
@@ -568,10 +571,29 @@ pub fn task_plan(
         ));
     }
     let admission = usize::from(has_admission_inputs(request));
-    let graph_param = usize::from(admission == 1 || !bindings.is_empty());
-    if request.params.len() != 1 + admission + graph_param + trajectories.len() + bindings.len() {
+    // The R015.2 run-context carrier: a question that names a requirement row
+    // carries the row and its repository, the graph it reads through, and the
+    // digest and body the engine filled in before this family ran. A partial
+    // carrier is refused.
+    let named = |name: &str| {
+        request
+            .params
+            .iter()
+            .filter(|p| p.name == name)
+            .count()
+    };
+    let context = usize::from(
+        named(ROW_PARAM) == 1
+            && named(REPO_PARAM) == 1
+            && named(DIGEST_PARAM) == 1
+            && named(BODY_PARAM) == 1,
+    );
+    let graph_param = usize::from(admission == 1 || !bindings.is_empty() || context == 1);
+    if request.params.len()
+        != 1 + admission + graph_param + trajectories.len() + bindings.len() + 4 * context
+    {
         return Err(invalid_parameter(
-            "task_plan takes its one proposer parameter and no other, besides a plan to admit, the graph it reads, one trajectory query and one skill binding",
+            "task_plan takes its one proposer parameter and no other, besides a plan to admit, the graph it reads, one trajectory query, one skill binding and, together, the run-context carrier's row, repository, digest and body",
         ));
     }
     let param = request

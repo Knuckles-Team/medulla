@@ -1,6 +1,8 @@
 //! Private implementation module for the analytics job handler.
 
-use super::prelude_jobs::*;
+use medulla_jobs::model::{AlgoVersion, InputSnapshotHandle, JobPolicy};
+use medulla_jobs::ReproducibilityManifest;
+use medulla_mining::mining::association::Algorithm;
 
 pub fn native_opaque_ref(namespace: &str, value: &str) -> String {
     use sha2::{Digest, Sha256};

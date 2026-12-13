@@ -50,6 +50,8 @@ def test_pages_preserves_tag_only_native_dashboard_deployment() -> None:
             "content_source": "docs",
             "shared_theme_enabled": True,
             "spec_dashboard_enabled": True,
+            # MEDULLA-VIDEO-R001.2: the Pages deploy opts into the video render.
+            "repo_video_enabled": True,
         },
         "permissions": {
             "contents": "write",

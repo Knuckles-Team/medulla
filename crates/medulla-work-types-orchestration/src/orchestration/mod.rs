@@ -221,7 +221,16 @@ pub fn is_harness_component_write(props: &serde_json::Map<String, serde_json::Va
 /// ChangeEnvelope path), the transaction-end stamp the bitemporal kernel
 /// carries, and the owner-id stamp the gateway applies to every native write. A record
 /// decoded from the object ignores exactly these.
-const ENGINE_OWNED_HARNESS_KEYS: &[&str] = &["_harness_component", "tx_from", "tx_to", "_owner_id"];
+const ENGINE_OWNED_HARNESS_KEYS: &[&str] = &[
+    "_harness_component",
+    "tx_from",
+    "tx_to",
+    "_owner_id",
+    // The write chokepoint places every node a verified writer creates in its
+    // tenant with this one engine-owned property (MEDULLA-IDENTITY-R727.1) before
+    // a record decoder runs; a record type that refuses unknown fields strips it.
+    medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+];
 
 /// Decode a harness-component version write from its stored property object
 /// (R801.1/R801.3). The shape is strict: an unknown `kind` refuses
@@ -353,6 +362,43 @@ mod tests {
         assert_eq!(
             HarnessComponentKind::from_wire("widget"),
             Err(HarnessComponentRefusal::KindUnknown)
+        );
+    }
+
+    // spec: MEDULLA-ORCH-VOCAB-R801.1
+    #[test]
+    fn a_component_write_ignores_the_writer_stamps_and_still_refuses_a_foreign_field() {
+        let content_ref = "blob:v1";
+        let mut props = serde_json::Map::new();
+        props.insert("_harness_component".into(), serde_json::json!(true));
+        props.insert("component_id".into(), serde_json::json!("comp:prompt"));
+        props.insert("kind".into(), serde_json::json!("system_prompt"));
+        props.insert("content_ref".into(), serde_json::json!(content_ref));
+        props.insert(
+            "content_digest".into(),
+            serde_json::json!(HarnessComponentVersion::content_digest(content_ref)),
+        );
+        props.insert("valid_from".into(), serde_json::json!(10));
+        props.insert("confidence".into(), serde_json::json!(0.8));
+        props.insert(
+            "evidence_run_id".into(),
+            serde_json::json!("run:comp:prompt:10"),
+        );
+        props.insert("applied_to_id".into(), serde_json::json!("agent:gateway"));
+        // The write chokepoint stamps the writer's tenant and owner on every
+        // created node (MEDULLA-IDENTITY-R760.6), so a record compiled from a
+        // client draft carries them; the decoder ignores exactly them.
+        props.insert("tenant".into(), serde_json::json!("tenant:test"));
+        props.insert("_owner_id".into(), serde_json::json!("principal:abc"));
+        let record = decode_component_write(&props).expect("the writer stamps are engine-owned");
+        assert_eq!(record.component_id, "comp:prompt");
+        assert_eq!(record.applied_to_id.as_deref(), Some("agent:gateway"));
+        // Ignoring the engine stamps does not loosen the record's shape: a
+        // field the vocabulary does not own still refuses.
+        props.insert("supersedes_id".into(), serde_json::json!("harness-component:x"));
+        assert_eq!(
+            decode_component_write(&props),
+            Err(HarnessComponentRefusal::RecordMalformed)
         );
     }
 }

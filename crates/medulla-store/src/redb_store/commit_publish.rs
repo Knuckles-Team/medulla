@@ -30,6 +30,12 @@ pub enum CommitMaterial {
     Staged {
         authoritative_state_msgpack: Vec<u8>,
         audited: bool,
+        /// The ORIGIN method of the staged rows (MEDULLA-UNIFIED-DATA-PLANE-R030.4), so
+        /// a replay re-commits the approval's own `owl:sameAs` edge by the same judgment
+        /// the original commit took. `None` for material published before the field and
+        /// for every commit that is not one method's staged delta.
+        #[serde(default)]
+        origin_method: Option<String>,
     },
     /// A staged batch whose delta was applied as ordered segments in one transaction
     /// (MEDULLA-DURABLE-KERNEL-R879.2). The segments are not carried: they exist only for

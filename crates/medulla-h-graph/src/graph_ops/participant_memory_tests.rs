@@ -1033,7 +1033,7 @@ mod observation_flag_proofs {
 #[test]
 fn profile_refusals_change_no_state() {
     // The six codes are registered once, in the participant table.
-    let registered: Vec<&str> = medulla_types::participant::REFUSALS
+    let registered: Vec<&str> = medulla_types::participant_refusals::REFUSALS
         .iter()
         .map(|code| code.as_str())
         .collect();

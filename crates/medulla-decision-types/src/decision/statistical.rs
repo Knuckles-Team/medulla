@@ -37,8 +37,7 @@ use {
     medulla_decision_statistical_types::decision::numeric::UnitRationalWire,
 };
 
-pub use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-pub use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
+use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
 pub use outcome::{
     AuditDraw, CalibrationMethod, CalibrationStatement, LinearExplanation, RiskMethod,
     RiskStatement, ScoredOption, StatisticalOutcome,

@@ -14,8 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use medulla_document::atoms::decompose;
 use medulla_document::fragment::{
-    normalize_media_type, BlockKind, CaptionTarget, Fragment, ReaderRegistry, VisualKind,
-    VisualUnit,
+    normalize_media_type, BlockKind, CaptionTarget, Fragment, ReaderRegistry,
 };
 use medulla_document::processing::ChunkSpan;
 use medulla_document::structured::{
@@ -32,6 +31,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_source_types_machine::source_document::{
     DocumentIngestError, NormalizedDocument, MAX_DOCUMENT_REFS,
 };
+use medulla_source_types_machine::source_document::{VisualKind, VisualUnit};
 use medulla_source_types_machine::source_ingestion::batch_kind::DerivedFragmentBatch;
 use medulla_source_types_machine::source_ingestion::{
     SourceEntityRef, SourceIngestionBatch, SourceRecord,

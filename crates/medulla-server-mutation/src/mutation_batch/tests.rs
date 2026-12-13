@@ -751,7 +751,7 @@ fn durability_domain_classification_matches_the_golden() {
 #[test]
 fn classifier_source_map_agrees_with_domain_for() {
     use medulla_mutation_types::mutation_scope::DurabilityDomain;
-    use medulla_server_api::batch_compile::domain_for;
+    use medulla_server_api_knob_config::batch_compile::canonical::domain_for;
 
     let map = classification_map_from_source();
     let lookup = |name: &str| {
@@ -826,7 +826,7 @@ fn classifier_source_map_agrees_with_domain_for() {
 #[test]
 fn owner_domain_classifies_wire_unconditional_methods_regardless_of_this_crates_own_feature() {
     use medulla_mutation_types::mutation_scope::DurabilityDomain;
-    use medulla_server_api::batch_compile::domain_for;
+    use medulla_server_api_knob_config::batch_compile::canonical::domain_for;
 
     assert_eq!(
         domain_for(
@@ -1584,8 +1584,8 @@ fn session_usage_keeps_the_existing_read_only_domain_classification() {
         MutationSurface::Other,
     ] {
         assert_eq!(
-            medulla_server_api::batch_compile::domain_for(&usage, surface),
-            medulla_server_api::batch_compile::domain_for(&run, surface)
+            medulla_server_api_knob_config::batch_compile::canonical::domain_for(&usage, surface),
+            medulla_server_api_knob_config::batch_compile::canonical::domain_for(&run, surface)
         );
     }
 }

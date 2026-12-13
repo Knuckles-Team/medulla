@@ -8,7 +8,7 @@
 //! neighbour of that type lies in it). Output is the top `k` bridges by score
 //! descending then node id.
 
-use super::AdjacencyGraph;
+use medulla_graph_community::graph::AdjacencyGraph;
 use medulla_graph_community::leiden::{leiden, LeidenConfig};
 use std::collections::{BTreeMap, BTreeSet};
 

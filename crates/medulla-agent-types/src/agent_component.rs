@@ -1854,6 +1854,22 @@ pub struct PromptRenderResult {
 /// verified scope (MEDULLA-TYPED-PACKS-R002.13).
 pub const PROMPT_RECEIPT_INVALID: &str = "PROMPT_RECEIPT_INVALID";
 
+/// The served prompt-family refusal codes the payload table (`facts::PROMPT_REFUSALS`,
+/// R001.7) does not hold: the render refusals of R001.8 and R002.9, the receipt
+/// refusal of R002.10 and R002.13, and the proposal refusal of R094.6.
+/// `error_registry::declared_error_code` and the `AgentComponent` method error
+/// set consume it, so a served refusal reaches the caller with its own code
+/// instead of an unclassified INTERNAL. The three render codes mirror
+/// `medulla_compute_assemble::assemble::prompt::RefusalCode` (PROMPT_OUTPUT_TOO_LARGE
+/// already rides the payload table).
+pub const PROMPT_SERVED_REFUSALS: &[&str] = &[
+    "PROMPT_VARIABLE_MISSING",
+    "PROMPT_VARIABLE_UNKNOWN",
+    "PROMPT_PIN_UNRESOLVED",
+    PROMPT_RECEIPT_INVALID,
+    PROPOSAL_SELF_APPROVED,
+];
+
 /// The answer to a receipt check that passed. A receipt that fails is refused
 /// with [`PROMPT_RECEIPT_INVALID`] instead.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

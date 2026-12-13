@@ -33,7 +33,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _sparql_solutions import solution_values
-from audit import stored_nodes
+from audit import registration_nodes, stored_nodes
 from cases import RECORDINGS_DIR, Case, load_cases
 from conftest import request_context, tenant_request_context
 from fixture_source import FixtureSource
@@ -147,7 +147,9 @@ def _links(case: Case) -> list[tuple[tuple[str, str], tuple[str, str]]]:
     return sorted(set(pairs))
 
 
-async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
+async def _write_links(
+    client: MedullaClient, case: Case, run: str, before: list[str]
+) -> tuple[set[str], set[str]]:
     """Ingest the recorded items and approve every link of the case.
 
     MEDULLA-UNIFIED-DATA-PLANE-R030.4: ``ApproveEntityLink`` is the only
@@ -158,6 +160,11 @@ async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
     (``<application>:<entity id>``), so each entity node is written first;
     its ``name`` carries the join key every pair of the link shares, which
     scores the pair a Match.
+
+    Returns ``(registration, artifacts)`` — MEDULLA-CQ-CONN-R067.9's phase
+    measurement: the nodes the registrations added before the ingest phase,
+    and the nodes the ``SourceIngest`` batches add, measured between the
+    batches and the entity writes.
     """
     primary = case.sources[0]
     connector = f"{primary}-{run}"
@@ -189,6 +196,8 @@ async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
             records_by_stream.setdefault(stream, {}).setdefault(
                 record_id, record(stream, record_id)
             )
+    ingest_before = set(await client.nodes.ids())
+    registration = ingest_before - set(before)
     for stream in sorted(records_by_stream):
         batch = {
             "connector": connector,
@@ -211,6 +220,7 @@ async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
             None,
             idempotency_key=f"competency-links:{case.id}:{run}:{stream}",
         )
+    artifacts = set(await client.nodes.ids()) - ingest_before
     join_keys = {
         (source, item["id"]): item["joinKey"]
         for source in case.sources
@@ -230,6 +240,7 @@ async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
                 "right": {"application": right_stream, "entity_id": right_id},
             },
         )
+    return registration, artifacts
 
 
 def _present(row: dict[str, Any]) -> set[str]:
@@ -266,48 +277,63 @@ ONTOLOGY_DIR = (
 )
 
 
-def _term_iri(module: str, term: str) -> str:
-    """The IRI a module declares for ``term`` (its prefix resolved from the file)."""
+def _term_iri(module: str, term: str) -> str | None:
+    """The IRI a module declares for ``term``, or ``None`` when it declares none.
+
+    A case lists a term as its local name or under the prefix its connector
+    row names (``cv:Feed``); the module document declares the term under one
+    of its own prefixes (``:Feed`` of content-v1.ttl).
+    """
     text = (ONTOLOGY_DIR / module).read_text()
     prefixes = dict(re.findall(r"^@prefix (\w*):\s*<([^>]+)>\s*\.", text, re.M))
-    declared = re.search(rf"^(\w*):{re.escape(term)}\s+a\s", text, re.M)
-    assert declared, f"{module} declares no term {term}"
-    return prefixes[declared.group(1)] + term
+    local = term.rpartition(":")[2]
+    declared = re.search(rf"^(\w*):{re.escape(local)}\s+a\s", text, re.M)
+    if declared is None:
+        return None
+    return prefixes[declared.group(1)] + local
 
 
 async def _attach_vocabulary(client: MedullaClient, case: Case, run: str) -> None:
-    """Attach the case's vocabulary module so served SPARQL sees its terms.
+    """Attach the case's vocabulary modules so served SPARQL sees their terms.
 
     MEDULLA-CQ-CONN-R067.9: served SPARQL reads runtime-imported
     ontologies; the engine core vocabulary stays out of it (MEDULLA-TYPED-
-    PACKS-R103.6). The module document of ``GraphSchemaSources::default()``
+    PACKS-R103.6). Each module document of ``GraphSchemaSources::default()``
     joins the default graph through served ``GraphSchema``
     ``ImportOntology``; the run-scoped connector keeps each test's
-    attachment its own.
+    attachments its own.
     """
-    text = (ONTOLOGY_DIR / case.vocabulary_module).read_text()
-    prefixes = dict(re.findall(r"^@prefix (\w*):\s*<([^>]+)>\s*\.", text, re.M))
-    imported = await client.rdf.import_ontology(
-        f"competency-vocab-{case.connector}-{run}",
-        prefixes.get("") or next(iter(prefixes.values())),
-        "1",
-        text,
-        idempotency_key=f"competency-vocab:{case.id}:{run}",
-    )
-    assert imported["changed"] is True, imported
+    for module in case.vocabulary_modules:
+        text = (ONTOLOGY_DIR / module).read_text()
+        prefixes = dict(re.findall(r"^@prefix (\w*):\s*<([^>]+)>\s*\.", text, re.M))
+        imported = await client.rdf.import_ontology(
+            f"competency-vocab-{case.connector}-{run}-{Path(module).stem}",
+            prefixes.get("") or next(iter(prefixes.values())),
+            "1",
+            text,
+            idempotency_key=f"competency-vocab:{case.id}:{run}:{module}",
+        )
+        assert imported["changed"] is True, imported
 
 
 async def _terms_resolve(client: MedullaClient, case: Case, run: str) -> None:
-    """Every term resolves in its module; the same local name elsewhere does not."""
+    """Every term resolves in one of the case's modules; the same local name
+    elsewhere does not."""
     await _attach_vocabulary(client, case, run)
     for term in case.terms:
-        iri = _term_iri(case.vocabulary_module, term)
+        iri = None
+        for module in case.vocabulary_modules:
+            iri = _term_iri(module, term)
+            if iri is not None:
+                break
+        assert iri is not None, (term, case.vocabulary_modules)
         found = solution_values(
             await client.rdf.sparql(f"SELECT ?kind WHERE {{ <{iri}> a ?kind }}")
         )
-        assert found, f"{iri} does not resolve in {case.vocabulary_module}"
+        assert found, f"{iri} does not resolve in {case.vocabulary_modules}"
         base = iri.rpartition("#")[0]
-        foreign = f"{base}-another-module#{term}"
+        local = iri.rpartition("#")[2]
+        foreign = f"{base}-another-module#{local}"
         none = solution_values(
             await client.rdf.sparql(f"SELECT ?kind WHERE {{ <{foreign}> a ?kind }}")
         )
@@ -382,8 +408,11 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
     before = stored_nodes(clean_graph)
     answers: list[dict[str, Any]] = []
     fixtures: list[FixtureSource] = []
+    registration: set[str] = set()
+    artifacts: set[str] = set()
 
     async def exercise() -> None:
+        nonlocal registration, artifacts
         client = await _connect()
         try:
             digests = await _prepare(client, case)
@@ -395,7 +424,7 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
                 executions[source] = execution
                 fixtures.append(fixture)
             if case.kind == "cross":
-                await _write_links(client, case, run)
+                registration, artifacts = await _write_links(client, case, run, before)
             answers.append(
                 await client.query.uql(
                     case.uql, foreign_executions=list(executions.values())
@@ -413,12 +442,25 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
 
     _assert_rows(case, answers[0])
     after = stored_nodes(clean_graph)
+    added = set(after) - set(before)
+    assert set(before) <= set(after), "the journey removed no stored node"
     if case.kind == "single":
-        assert after == before, "the store holds no row of the source after the read"
+        # Only the registration metadata: the served read stores no row of
+        # the source (MEDULLA-CQ-CONN-R067.9).
+        registration_nodes(clean_graph, sorted(added))
     else:
-        added = sorted(set(after) - set(before))
-        linked = {i for pair in _links(case) for _, i in pair}
-        assert all(any(node.endswith(i) for i in linked) for node in added), added
+        registration_nodes(clean_graph, sorted(registration))
+        entities = {
+            f"{stream}:{record_id}"
+            for pair in _links(case)
+            for stream, record_id in pair
+        }
+        expected = registration | artifacts | entities
+        assert added == expected, (
+            case.id,
+            sorted(added - expected),
+            sorted(expected - added),
+        )
 
 
 @pytest.mark.spec("MEDULLA-CQ-CONN-R067.9")

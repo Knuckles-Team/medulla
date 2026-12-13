@@ -3195,7 +3195,20 @@ send_publish_skill_package = contract_sender(
     "PublishSkillPackage", "MethodPublishSkillPackageParams"
 )
 send_feature_ledger = contract_sender("FeatureLedger", "MethodFeatureLedgerParams")
-decode_feature_ledger = contract_decoder("FeatureLedger", "FeatureLedgerView")
+# The Rust result contract declares one body per op, each a FeatureLedgerView;
+# the decoder names its op so a keyed result body validates per op.
+decode_feature_ledger_open = contract_decoder(
+    "FeatureLedger", "FeatureLedgerView", op="open"
+)
+decode_feature_ledger_plan = contract_decoder(
+    "FeatureLedger", "FeatureLedgerView", op="plan"
+)
+decode_feature_ledger_close = contract_decoder(
+    "FeatureLedger", "FeatureLedgerView", op="close"
+)
+decode_feature_ledger_get = contract_decoder(
+    "FeatureLedger", "FeatureLedgerView", op="get"
+)
 send_loops = contract_sender("Loops", "MethodLoopsParams")
 send_harness_edit = contract_sender("HarnessEdit", "MethodHarnessEditParams")
 send_process_compile = contract_sender("ProcessCompile", "MethodProcessCompileParams")

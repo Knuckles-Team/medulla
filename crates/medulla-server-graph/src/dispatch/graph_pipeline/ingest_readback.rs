@@ -8,6 +8,7 @@
 use super::repository_index::commit_labelled_write_set;
 use super::*;
 use medulla_h_ingest_served::ingest_readback as readback;
+use medulla_types::node_body::observe;
 
 /// Route `VerifyIngestReadback`; hand any other method back (boxed —
 /// clippy::result_large_err under the 1.100.1 pin; the relay unwraps it).
@@ -45,7 +46,7 @@ impl readback::ReadbackView for CallerView<'_, '_> {
         if !visible {
             return readback::NodeRead::Denied;
         }
-        let (content_digest, revision) = readback::observe(&blob);
+        let (content_digest, revision) = observe(&blob);
         readback::NodeRead::Visible {
             content_digest,
             revision,

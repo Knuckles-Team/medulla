@@ -69,9 +69,15 @@ def _workflow(
         if condition:
             flow["condition"] = condition
         flows.append(flow)
-    digest = hashlib.sha256(
-        _canonical_json({"schema": SCHEMA, "steps": steps, "flows": flows}).encode()
-    ).hexdigest()
+    # MEDULLA-CQ-ORCH-R701.2: the canonical workflow digest is `sha256:<64 hex>`
+    # everywhere (e089f3042f) — the engine compares stated and recomputed by
+    # string, so a bare hex here is a mismatch even when the hex is identical.
+    digest = (
+        "sha256:"
+        + hashlib.sha256(
+            _canonical_json({"schema": SCHEMA, "steps": steps, "flows": flows}).encode()
+        ).hexdigest()
+    )
     return {
         "schema": SCHEMA,
         "schema_version": 1,

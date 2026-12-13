@@ -4,8 +4,8 @@
 //! caller keeps the arena; each call answers which leaves to expand, then a
 //! stop on the node budget.
 
+use super::*;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobName,
     medulla_decision_statistical_types::decision::knobs::KnobValue,

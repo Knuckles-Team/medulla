@@ -3489,6 +3489,7 @@ fn staged_state_commit_replaces_rows_and_replays_without_reexecution() {
             committed_at_ms: 101,
             audited: true,
             write_count: None,
+            origin_method: None,
         },
         DurableCrypto::none(),
         #[cfg(feature = "security")]
@@ -3516,6 +3517,7 @@ fn staged_state_commit_replaces_rows_and_replays_without_reexecution() {
             committed_at_ms: 101,
             audited: true,
             write_count: None,
+            origin_method: None,
         },
         DurableCrypto::none(),
         #[cfg(feature = "security")]
@@ -3561,6 +3563,7 @@ fn staged_state_commit_replaces_rows_and_replays_without_reexecution() {
             committed_at_ms: 101,
             audited: true,
             write_count: None,
+            origin_method: None,
         },
         DurableCrypto::none(),
         #[cfg(feature = "security")]
@@ -3676,6 +3679,7 @@ fn staged_row_delta_updates_only_affected_durable_rows() {
             committed_at_ms: 102,
             audited: true,
             write_count: None,
+            origin_method: None,
         },
         DurableCrypto::none(),
         #[cfg(feature = "security")]
@@ -5908,6 +5912,7 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
                 committed_at_ms: 101,
                 audited: true,
                 write_count: None,
+                origin_method: None,
             },
             DurableCrypto::none(),
             #[cfg(feature = "security")]

@@ -94,10 +94,13 @@ def test_pattern_pushes_to_connector_with_ttl_cache(
     time.sleep(2.5)
     clean_graph.query.unified(web_plan("web-ttl"))
     assert web_gateway.row_calls - before == 2, "one more call after the TTL"
-    # The engine copies no result into the graph store.
+    # The engine copies no result into the graph store: zero result rows are stored
+    # (R038.7.6). The graph's only node is the MetadataContract registration wrote
+    # (R038.2.1), never a result row.
     # Served SPARQL also merges visible pack graphs (MEDULLA-MEDIA-VOCAB-R655);
     # only this graph's own nodes count.
-    assert clean_graph.nodes.ids() == []
+    stored = clean_graph.nodes.ids()
+    assert len(stored) == 1 and stored[0].startswith("vg-contract:")
     assert clean_graph.query.unified([{"Scan": {"label": "Doc"}}]) == []
 
 
@@ -122,7 +125,10 @@ def test_candidates_not_stored(clean_graph, web_gateway: WebGateway):
     clean_graph.query.register_foreign_source("web-cand", WEB_SOURCE)
     rows = clean_graph.query.unified(web_plan("web-cand", "candidates"))
     assert set(URLS) <= {row["id"] for row in rows}
-    # Results are fetch candidates: no node or triple holds a result URL afterwards.
+    # Results are fetch candidates: no node or triple holds a result URL afterwards
+    # (R038.7.7). The graph's only node is the MetadataContract registration wrote
+    # (R038.2.1), never a result row.
     # Served SPARQL also merges visible pack graphs (MEDULLA-MEDIA-VOCAB-R655);
     # only this graph's own nodes count.
-    assert clean_graph.nodes.ids() == []
+    stored = clean_graph.nodes.ids()
+    assert len(stored) == 1 and stored[0].startswith("vg-contract:")

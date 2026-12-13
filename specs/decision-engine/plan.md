@@ -297,6 +297,22 @@ Friction reports (R710) feed `FailureIngest` (R701) and walk one explicit state 
 
 Decisions. A foreach step has a fixed maximum, because the engine must prove a bound before any run. A data-dependent loop has no static bound, so it is not adopted. The hold-out floor replaces a fixed confidence cut of R614.2.3 only when a fit exists.
 
+### 2026-12-13: R651.4's tenant gate compares one canonical identity
+
+Decision, no refusal outcome changes. R651.4 refuses a `MemoryRemember` whose
+`record.tenant` differs from the verified tenant, answering byte for byte like a
+record that does not exist. The verified tenant is the carrier's opaque
+`carrier-tenant:<digest>` scope (MEDULLA-FEDERATED-QUERY-R078.3: the canonical
+tenant identity, under which the raw tenant id and the opaque form of one
+tenant compare equal), while a record carries the caller's raw spelling of it.
+The gate and the stored-record decode therefore compared a raw spelling against
+the opaque scope with plain string equality and refused every served remember
+with `memory record <id> does not exist`. Both comparisons now read through
+`medulla_types::tenant_identity::same_tenant`, so "differs from the verified
+tenant" means a different canonical identity and nothing else. The foreign-tenant
+refusal is unchanged; the L3 regression is
+`memory_surface_tests.rs::raw_and_opaque_spellings_name_one_tenant`.
+
 ## Cross-repo seams
 
 - Served web page selection: `MEDULLA-DECISION-ENGINE-R802.3` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).

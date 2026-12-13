@@ -617,13 +617,14 @@ pub(crate) async fn handle_nl_query_plan_only(
             Ok(digest) => digest,
             Err(error) => return Ok(Response::err(req_id, error)),
         };
-    let query_digest = match medulla_h_query_read::query::planning::foreign_uql_query_digest(
-        &uql,
-        &UqlParams::default(),
-    ) {
-        Ok(digest) => digest,
-        Err(error) => return Ok(Response::err(req_id, error)),
-    };
+    let query_digest =
+        match medulla_h_query_read_explain_handlers::query::planning::foreign_uql_query_digest(
+            &uql,
+            &UqlParams::default(),
+        ) {
+            Ok(digest) => digest,
+            Err(error) => return Ok(Response::err(req_id, error)),
+        };
     Ok(result_response::<query_results::NlQueryPlan>(
         req_id,
         &medulla_query_types::nl_query::NlQueryPlanResult {

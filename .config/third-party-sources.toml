@@ -229,7 +229,7 @@ reason = "Licensed upstream source snapshot; preserve exact upstream bytes and a
 
 [[source]]
 path = "vendor/zstd-parent-patches/apache-avro-0.21.0/src/rabin.rs"
-sha256 = "04234a76b21c565fdb20bc8ae5b80effea13a1a263696cb0ef3304e1a6303864"
+sha256 = "d38409d53e70da5c274f4bf6ba7afd1fcef3be748cb73d16b5546907f4ca6351"
 package = "apache-avro"
 reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch raises the vulnerable dependency floor."
 
@@ -859,7 +859,7 @@ reason = "Licensed upstream source snapshot; preserve exact upstream bytes and a
 
 [[source]]
 path = "vendor/zstd-parent-patches/iceberg-0.10.1/src/expr/visitors/mod.rs"
-sha256 = "652a69df2f5972872d063fb6d0aa8c33cc693a92463f71f42388d9c6d05d522f"
+sha256 = "735dc871794bbd8c218e4f03fca5a80367354361fe7de55251077d212e9be084"
 package = "iceberg"
 reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch raises the vulnerable dependency floor."
 
@@ -889,7 +889,7 @@ reason = "Licensed upstream source snapshot; preserve exact upstream bytes and a
 
 [[source]]
 path = "vendor/zstd-parent-patches/iceberg-0.10.1/src/expr/visitors/strict_metrics_evaluator.rs"
-sha256 = "3d5bcb9494068b70349a7faa0c49b4a5c82255d8d32dc2abc26542a8e85c03bf"
+sha256 = "07cbbaffd181cc0f13a8f3f44ecb0caf42fa48a1f5e435fa8a7f8ab43d1be962"
 package = "iceberg"
 reason = "Licensed upstream source snapshot; preserve exact upstream bytes and attribution while the security patch raises the vulnerable dependency floor."
 

@@ -462,6 +462,7 @@ impl JobStore {
             ClaimFamily::Task,
             None,
             None,
+            false,
         )
     }
 

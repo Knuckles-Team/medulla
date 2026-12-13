@@ -236,7 +236,9 @@ def test_refusal_carries_rule_path_and_value_digest() -> None:
                 )
             text = str(refused.value)
             assert "VALUE_CONSTRAINT_VIOLATED" in text, text
-            assert "/shape/" in text, text  # the rule: the compiled shape IRI
+            # the rule: the compiled shape IRI, minted under the object-model
+            # fragment namespace (`object-model#shape/<class>/property/<prop>`)
+            assert "#shape/" in text, text
             assert f"{base}#sku" in text, text  # the property path
             expected = hashlib.sha256(f'"{secret}"'.encode()).hexdigest()
             assert expected in text, text  # the digest of the offending value

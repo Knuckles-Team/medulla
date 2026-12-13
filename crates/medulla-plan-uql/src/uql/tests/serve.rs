@@ -148,7 +148,7 @@ fn explain_has_redacted_remote_and_local_sections_without_running_source() {
 #[test]
 fn budget_hint_requires_bound_session_and_never_bypasses_server_cap() {
     use medulla_exec_incremental::budget::FederationBudget;
-    use medulla_federation::federation_opt::FederationSession;
+    use medulla_federation_engine::federation_opt::FederationSession;
     let (view, semantic) = fixture();
     let unbound = PlanCtx::new(&view, &semantic);
     let hint = "PROFILE FEDERATION BUDGET (REQUESTS=5) MATCH (:Doc)";
@@ -182,7 +182,7 @@ fn budget_hint_requires_bound_session_and_never_bypasses_server_cap() {
 #[test]
 fn profile_remote_fragment_has_redacted_golden_output_and_provenance() {
     use medulla_exec_incremental::budget::FederationBudget;
-    use medulla_federation::federation_opt::{
+    use medulla_federation_engine::federation_opt::{
         EstimateProvenance, FederationSession, FetchStrategy, FragmentTrace,
     };
     let (view, semantic) = fixture();
@@ -205,7 +205,7 @@ fn profile_remote_fragment_has_redacted_golden_output_and_provenance() {
         copy_rows: None,
         snapshot: None,
         read_at_ms: 0,
-        consistency: medulla_federation::federation_opt::Consistency::Snapshot,
+        consistency: medulla_federation_engine::federation_opt::Consistency::Snapshot,
         search: None,
         truncated: false,
         pushed_statement: None,

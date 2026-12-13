@@ -3,9 +3,9 @@
 //! spend budget, the answer carries one `stop` option, and a caller of another
 //! tenant is refused before any read.
 
+use super::*;
 use medulla_decision_types::decision::record::ResolutionKind;
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_types::decision::record::AbstainReason,

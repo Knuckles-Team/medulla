@@ -10,7 +10,9 @@ use std::path::Path;
 
 use duckdb::types::Value as DuckValue;
 use duckdb::{AccessMode, Config, Connection};
-use medulla_federation::federation_opt::{ColumnPredicate, Comparison, ForeignRow, ForeignRows};
+use medulla_federation_engine::federation_opt::{
+    ColumnPredicate, Comparison, ForeignRow, ForeignRows,
+};
 
 /// A typed failure of one DuckDB read.
 #[derive(Debug, Clone, PartialEq, Eq)]

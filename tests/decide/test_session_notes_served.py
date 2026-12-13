@@ -122,7 +122,12 @@ def test_capture_and_reuse(tmp_path: Path) -> None:
             record = (await decision.decide(request))["records"][0]
             record_id = record["record_id"]
             expiry = int(time.time() * 1000) + 3_600_000
-            await decision.log(dc.commit_op(record, dc.named_evaluator(expiry)))
+            # A named evaluator is exactly one principal or one role (EH-395);
+            # the judge role names the holder the lease grants, as in the
+            # scoped-adapter and run-credit journeys.
+            await decision.log(
+                dc.commit_op(record, dc.named_evaluator(expiry, role="outcome-judge"))
+            )
             _, rows = await _discover(client, CAPABILITY)
             cited = rows[0]
             await decision.log(

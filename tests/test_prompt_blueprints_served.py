@@ -980,14 +980,15 @@ def test_blueprint_roundtrip_restart(tmp_path: Path) -> None:
             second = await _export(client, component_id, 2)
             assert comparable(first) == comparable(second)
 
-            # A stale import and a cross-tenant import refuse and change nothing.
+            # A stale import refuses, and a cross-tenant import refuses at the
+            # pre-dispatch deployment binding; neither changes anything.
             with pytest.raises(
                 EngineResponseError, match="STALE_AGENT_LIBRARY_REVISION"
             ):
                 await _import_blueprint(
                     client, _edited_envelope(first, edited), expected_revision=1
                 )
-            with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+            with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH"):
                 await _import_blueprint(
                     other, _edited_envelope(first, edited), expected_revision=1
                 )
@@ -1088,18 +1089,18 @@ async def test_prompt_proposal_has_no_authority() -> None:
 async def _refused_for_tenant_b(
     client: MedullaClient, component_id: str, secrets: list[str]
 ) -> None:
-    """Tenant B reads nothing of tenant A: ``ACCESS_DENIED`` naming A, and an unknown
-    revision naming B; neither error text carries a blueprint byte or the summary."""
-    with pytest.raises(EngineResponseError, match="ACCESS_DENIED") as denied:
+    """Tenant B reads nothing of tenant A: both of B's requests refuse at the
+    pre-dispatch deployment binding with ``AUTH_TENANT_MISMATCH`` — the fixed
+    redacted sentence every foreign-tenant context meets on a single-tenant
+    deployment — and no error text carries a blueprint byte or the summary."""
+    with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH") as denied:
         await send_agent_component_content(
             client,
             AgentComponentContentRequest(
                 tenant_id=TEST_TENANT, component_id=component_id
             ),
         )
-    with pytest.raises(
-        EngineResponseError, match="COMPONENT_REVISION_UNKNOWN"
-    ) as unknown:
+    with pytest.raises(EngineResponseError, match="AUTH_TENANT_MISMATCH") as unknown:
         await send_agent_component_content(
             client,
             AgentComponentContentRequest(

@@ -3,6 +3,7 @@
 //! stored through `DecisionLog` (`RunRecord::PairedVerdict`) and `Decide`
 //! writes nothing.
 
+use super::*;
 use medulla_agent_types::agent_component::{AgentComponentKind, ComponentDependency};
 use medulla_decision_run_types::decision::statistical::log::{
     DecisionLogEntry, EntryInputs, RecordVisibility, DECISION_LOG_SCHEMA_VERSION,
@@ -11,7 +12,6 @@ use medulla_decision_types::decision::record::ResolutionKind;
 use medulla_decision_types::decision::statistical::head::{
     DecisionHeadBody, FeatureStandardisation, FittedRegime, HeadKind, DECISION_HEAD_SCHEMA_VERSION,
 };
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::decision_jobs::{encode_artifact, record_key};
 use medulla_types_contract::contract::BoundedVec;
 use {

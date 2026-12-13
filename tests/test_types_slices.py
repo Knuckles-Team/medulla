@@ -31,50 +31,60 @@ STAY_SET = frozenset(
         "test_support",
     }
 )
-# Modules not in the stay set that no move of MEDULLA-SDLC-R021.3 to R021.6 names.
+# Modules medulla-types actually still holds beside the stay set. The stay-set
+# test stays xfail until they all move; the R021.3 to R021.6 destination plan
+# was overtaken by the MEDULLA-CONTRACT-R077.3 split (see plan.md Amendments
+# 2026-12-13), so this list tracks the crate, not the plan.
 REMAINING = (
     "access_request_machine",
-    "change_request_machine",
-    "durable_unit_machine",
-    "glossary_term_machine",
-    "ontology_proposal_machine",
     "archimate_exchange",
     "capability_machine",
+    "change_request_machine",
     "claim_machine",
-    "code_context",
+    "clock",
+    "code_explanation",
     "code_map",
-    "contract_catalog",
     "contradiction_machine",
-    "corpus_retrieval",
-    "dashboard",
     "deployment_profile",
-    "finance_accounting",
+    "design_read",
+    "durable_unit_machine",
+    "edit_machine",
     "finance_forecast",
     "gap_machine",
     "gap_topic_machine",
     "geo_task_machine",
+    "glossary_term_machine",
+    "harness_session",
     "ingest_lanes",
     "ingest_machine",
     "ingest_materialize",
     "ingest_throughput",
+    "knowledge_bundle",
+    "materialization_status_machine",
+    "node_body",
     "numeric_kernel",
     "ontology_base",
-    "participant",
+    "ontology_proposal_machine",
+    "participant_refusals",
+    "policy_document",
     "process_exchange",
     "process_import",
     "profile_grant_machine",
     "projection_read",
-    "refusal_code",
-    "regime_forecast",
+    "proof",
+    "quality_rule_machine",
     "reservation_machine",
     "retrieval",
     "retrieval_round",
     "row_change",
-    "schedule_machine",
+    "run_trace_export",
     "semantic_enrichment",
     "shape_report",
+    "spec_report",
+    "tenant_identity",
     "throughput_machine",
     "unified_row",
+    "usage_limits",
     "viewport",
 )
 SLICES = (
@@ -170,13 +180,16 @@ def _dependencies(crate: str) -> set[str]:
 
 @pytest.mark.spec("MEDULLA-SDLC-R021.4")
 def test_acl_lives_in_the_identity_slice() -> None:
-    assert "acl" in _modules("medulla-identity-types")
+    # MEDULLA-CONTRACT-R077.3 split the identity slice: `acl` sits in the
+    # core-types crate that the query wire family reads.
+    assert "acl" in _modules("medulla-identity-core-types")
     for crate in ("medulla-types", *SLICES):
-        if crate != "medulla-identity-types":
-            assert "acl" not in _modules(crate), crate
-    # The wire family reads the grant vocabulary: the dependency runs query -> identity
-    # and never back; identity may not name the query slice.
-    assert "medulla-identity-types" in _dependencies("medulla-query-types")
+        assert "acl" not in _modules(crate), crate
+    # The wire family reads the grant vocabulary: the dependency runs query ->
+    # identity-core and never back; the identity crates may not name the query
+    # slice.
+    assert "medulla-identity-core-types" in _dependencies("medulla-query-types")
+    assert "medulla-query-types" not in _dependencies("medulla-identity-core-types")
     assert "medulla-query-types" not in _dependencies("medulla-identity-types")
     old_acl_path = "medulla_types::acl"
     stale = [
@@ -190,23 +203,27 @@ def test_acl_lives_in_the_identity_slice() -> None:
 
 DOMAIN_SLICES = {
     "medulla-mutation-types": (
-        "benchmark_claim",
         "branch",
         "cross_store_scope",
         "fast_path",
         "graph_change_feed",
-        "harness_metrics",
         "health_incident",
         "hot_store_engine",
         "memory_sync",
         "mirror_sink",
-        "pg_operational_surface",
         "pipeline_batch",
         "retention_cleanup",
         "retention_policy",
         "versioning",
         "workload_class",
         "write_conflict",
+    ),
+    # MEDULLA-CONTRACT-R077.3 split of medulla-mutation-types: the self-contained
+    # harness/session metrics family moved into its own contract-layer crate.
+    "medulla-mutation-types-harness-metrics": (
+        "benchmark_claim",
+        "harness_metrics",
+        "pg_operational_surface",
     ),
     "medulla-work-types": (
         "agent_bus",
@@ -215,17 +232,35 @@ DOMAIN_SLICES = {
         "statechart",
         "task_queue",
     ),
-    "medulla-decision-types": (
+    # MEDULLA-CONTRACT-R077.3 split of medulla-decision-types: the statistical
+    # and policy families each hold their own crate.
+    "medulla-decision-statistical-types": (
         "belief_revision",
         "claims",
         "context_facts",
-        "correction",
         "failure_patterns",
-        "loops",
         "source_toc",
+    ),
+    "medulla-decision-policy-types": (
+        "correction",
+        "loops",
         "usage",
     ),
     "medulla-catalog-types": (
+        "document_conformance",
+        "gramps_baseline_digest",
+        "gramps_cutover_gate",
+        "gramps_gap_fix",
+        "incident",
+        "pitr_schedule",
+        "replay_conformance",
+        "restore_drill",
+        "schema_context",
+        "warehouse_conformance",
+    ),
+    # MEDULLA-CONTRACT-R077.3 split of medulla-catalog-types: the source and
+    # attached-catalog family moved into its own contract-layer crate.
+    "medulla-catalog-source-types": (
         "architecture_view",
         "asset_usage",
         "attached_source_dialect",
@@ -233,18 +268,13 @@ DOMAIN_SLICES = {
         "consolidation_isolation",
         "data_product",
         "dialect_conformance",
-        "document_conformance",
         "embedding_promotion",
         "engine_capabilities",
         "entity_link_proposal",
         "external_schema",
         "glossary",
-        "gramps_baseline_digest",
-        "gramps_cutover_gate",
-        "gramps_gap_fix",
         "gramps_pilot_phase",
         "immich_pilot_phase",
-        "incident",
         "metadata_acceleration",
         "mysql_mariadb_connection",
         "ontology_diff",
@@ -253,32 +283,30 @@ DOMAIN_SLICES = {
         "pg_diff_baseline",
         "pgrx_spike",
         "pgrx_spike_review",
-        "pitr_schedule",
         "profile",
         "quality",
-        "replay_conformance",
-        "restore_drill",
-        "schema_context",
         "schema_inference",
         "shared_db_platform",
         "stewardship",
         "virtual_graph_view",
-        "warehouse_conformance",
         "web_source",
     ),
     "medulla-source-types": (
-        "meeting_transcript",
         "source_changeset",
         "source_symbol_edit",
     ),
+    # MEDULLA-CONTRACT-R077.3: the transcript-side source machine moved with
+    # the source-ingestion machine family.
+    "medulla-source-types-machine": ("meeting_transcript",),
 }
 
 
 @pytest.mark.spec("MEDULLA-SDLC-R021.5")
 def test_domain_modules_live_in_their_owning_slice() -> None:
+    scanned = tuple(dict.fromkeys(("medulla-types", *SLICES, *DOMAIN_SLICES)))
     for owner, modules in DOMAIN_SLICES.items():
         assert _modules(owner) >= set(modules), owner
-        for crate in ("medulla-types", *SLICES):
+        for crate in scanned:
             if crate != owner:
                 assert _modules(crate) & set(modules) == set(), crate
     # Hard cutover: no importer still names a moved module through medulla-types.
@@ -296,12 +324,15 @@ def test_domain_modules_live_in_their_owning_slice() -> None:
 
 FINANCE_MODULES = (
     "finance_event_envelope",
+    "finance_order",
+    "finance_receipt",
     "finance_research",
     "finance_wallet_trust",
     "wire_finance",
 )
 INGESTION_MODULES = (
     "code_health",
+    "competency_check",
     "data_prep_declaration",
     "extracted_fact",
     "ingest_capabilities",
@@ -312,6 +343,7 @@ INGESTION_MODULES = (
     "knowledge_atom",
     "knowledge_stream",
     "ontology_proposal",
+    "ontology_sample",
     "skill_plan",
     "source_governance",
 )
@@ -325,8 +357,13 @@ def test_finance_and_ingestion_modules_live_in_their_slices() -> None:
     }
     for owner, modules in owners.items():
         assert _modules(owner) == set(modules), owner
-        # Both slices are contract types over medulla-types alone.
-        assert _dependencies(owner) == {"medulla-types"}, owner
+        # Both slices are contract types over the medulla-types contract
+        # surface, which MEDULLA-CONTRACT-R077.3 split into medulla-types-contract.
+        assert _dependencies(owner) == {
+            "medulla-types",
+            "medulla-types-contract",
+            "medulla-workspace-hack",
+        }, owner
     moved = "|".join((*FINANCE_MODULES, *INGESTION_MODULES))
     old_path = re.compile(r"\bmedulla_types::(" + moved + r")\b")
     stale = [

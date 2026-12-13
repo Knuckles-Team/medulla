@@ -249,11 +249,11 @@ impl OwnedForeignRegistry {
         &mut self,
         sources: std::collections::HashMap<
             String,
-            medulla_federation::federation_opt::SourceWatermark,
+            medulla_federation_engine::federation_opt::cache::SourceWatermark,
         >,
     ) {
         self.registry.set_cache_scope(std::sync::Arc::new(
-            medulla_federation::federation_opt::FragmentCacheScope::new(
+            medulla_federation_engine::federation_opt::FragmentCacheScope::new(
                 self.cache_salt.clone(),
                 sources,
             ),
@@ -860,7 +860,7 @@ impl ForeignSourceCatalog {
     /// among several principals of the tenant the lowest owner scope (string order)
     /// wins, which makes the choice deterministic.
     pub fn spec_for_tenant(&self, tenant: &str, name: &str) -> Option<ForeignSourceSpec> {
-        let tenant_scope = medulla_server_api_knob_config::carrier::tenant_scope_of(tenant);
+        let tenant_scope = medulla_types::tenant_identity::tenant_scope_of(tenant);
         self.entries
             .iter()
             .filter(|entry| entry.key().name == name && entry.value().tenant_scope == tenant_scope)

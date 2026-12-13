@@ -13,6 +13,8 @@ and pass once both are built; they are NOT expected to pass in this session.
 
 from __future__ import annotations
 
+import hashlib
+
 import pytest
 
 # Relative import -- see `conftest.py`'s comment on the same import and
@@ -21,9 +23,10 @@ import pytest
 from ._harness import assert_parity, assert_rls_isolation
 
 
+@pytest.mark.spec("MEDULLA-IDENTITY-R760.6")
 @pytest.mark.asyncio
 async def test_create_add_get_has_count_round_trip(
-    pair_factory, owner_agent_id, parity_graph
+    pair_factory, owner_agent_id, parity_tenant, parity_graph
 ):
     """The prototype's 5 methods, in the order a caller would naturally use
     them, each checked for parity between the socket and embedded transports."""
@@ -49,7 +52,9 @@ async def test_create_add_get_has_count_round_trip(
     got_properties = await assert_parity(
         pair, "GetNodeProperties", {"node_id": "n1"}, graph=parity_graph
     )
-    assert got_properties == properties
+    expected_properties = dict(properties)
+    expected_properties["tenant"] = _carrier_scope(parity_tenant)
+    assert got_properties == expected_properties
 
     count = await assert_parity(pair, "NodeCount", None, graph=parity_graph)
     assert count == 1
@@ -128,3 +133,9 @@ def _pack(value: dict) -> list[int]:
     import msgpack
 
     return list(msgpack.packb(value, use_bin_type=True))
+
+
+def _carrier_scope(tenant: str) -> str:
+    """The canonical scope `medulla-types::tenant_identity::tenant_scope_of` stamps."""
+    digest = hashlib.sha256(b"carrier-tenant\0verified\0" + tenant.encode()).hexdigest()
+    return f"carrier-tenant:{digest}"

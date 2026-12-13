@@ -34,7 +34,7 @@ python = ["dep:pyo3"]
 # "security"))]` behavior). Independent of `python` -- a pure-Rust `cargo test
 # --features security` exercises authority.rs's own RLS unit tests with no pyo3 at
 # all. NOT folded into `pyo3-engine` below yet; see that root feature's own comment.
-security = ["medulla-core/security", "medulla-isolation/security", "medulla-graph-core/security", "medulla-protocol-types/security", "medulla-types/security"]
+security = ["medulla-core/security", "medulla-isolation/security", "medulla-graph-core/security", "medulla-protocol-types/security", "medulla-types/security", "medulla-server-api-knob-config/security"]
 # ---------------------------------------------------------------------------
 # Wave-1 domain features (MEDULLA-PYENGINE-PLAN.md §4.5), pre-added here in ONE Wave-0
 # commit so no later lane ever edits this file again -- it only appends its OWN
@@ -127,6 +127,9 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-capabilities = { path = "../medulla-capabilities" }
+# The one writer-stamp chokepoint (MEDULLA-IDENTITY-R760.6). This partition sits below
+# the facade and does not depend on medulla-pyengine, so reusing it adds no cycle.
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-types = { path = "../medulla-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-query-types = { path = "../medulla-query-types" }

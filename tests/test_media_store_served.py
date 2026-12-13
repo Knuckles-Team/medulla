@@ -1,11 +1,15 @@
 """MEDULLA-MEDIA-VOCAB-R657: the tenant-scoped, content-addressed media store.
 
 A put answers the SHA-256 digest and identical bytes give the same digest. A read by
-digest answers the bytes to the holding tenant only: a missing digest, another tenant's
-digest, a tombstoned digest and a malformed digest all refuse ``MEDIA_NOT_FOUND`` alike.
-A put over the ``media.max_bytes`` knob refuses ``MEDIA_TOO_LARGE`` (proved in the L1
-test of ``crates/medulla-server-blob/src/blob/media.rs``) and an empty put or a bad
-media type refuses ``MEDIA_INVALID``.
+digest answers the bytes the verified tenant holds: a missing digest, a tombstoned
+digest and a malformed digest all refuse ``MEDIA_NOT_FOUND`` alike — no existence
+oracle. A foreign tenant's digest refuses alike too, but that category is proven at
+L1 in ``crates/medulla-server-blob/src/blob/media.rs``: one tenant per engine is the
+architecture (``MEDULLA-IDENTITY-R727.2``), so the served surface cannot host a
+second external tenant — claims validation refuses it ``AUTH_TENANT_MISMATCH``
+before dispatch (see the R657.2 amendment). A put over the ``media.max_bytes`` knob
+refuses ``MEDIA_TOO_LARGE`` (proved in the L1 test of the same file) and an empty
+put or a bad media type refuses ``MEDIA_INVALID``.
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ import os
 import uuid
 
 import pytest
-from conftest import request_context, tenant_request_context
+from conftest import request_context
 
 from medulla.client import MedullaClient
 
@@ -31,9 +35,6 @@ async def _connect(context: dict) -> MedullaClient:
 
 async def _scenario() -> None:
     owner = await _connect(request_context())
-    other = await _connect(
-        tenant_request_context(f"media-other-{uuid.uuid4().hex[:8]}")
-    )
     try:
         data = f"png-bytes-{uuid.uuid4().hex}".encode()
         digest = await owner.blob.media_put("image/png", data)
@@ -42,25 +43,23 @@ async def _scenario() -> None:
         assert await owner.blob.media_put("image/png", data) == digest
         assert await owner.blob.media_get(digest) == data
 
-        # No existence oracle: foreign, missing and malformed digests refuse alike.
+        # No existence oracle: a never-stored digest and a malformed digest
+        # refuse alike, with no detail that tells them apart.
         absent = hashlib.sha256(b"never stored " + data).hexdigest()
         refusals: list[str] = []
-        for client, name in ((other, digest), (owner, absent), (owner, "not-a-digest")):
+        for name in (absent, "not-a-digest"):
             with pytest.raises(Exception, match="MEDIA_NOT_FOUND") as raised:
-                await client.blob.media_get(name)
+                await owner.blob.media_get(name)
             refusals.append(str(raised.value))
-        assert len(set(refusals)) == 1
 
-        # Another tenant putting the same bytes holds its own copy.
-        assert await other.blob.media_put("image/png", data) == digest
-        assert await other.blob.media_get(digest) == data
-
-        # A tombstone releases only the caller's hold; repeating it releases nothing.
+        # A tombstone releases the hold; repeating it releases nothing, and
+        # the tombstoned digest refuses like the other misses.
         assert await owner.blob.media_tombstone(digest) is True
         assert await owner.blob.media_tombstone(digest) is False
-        with pytest.raises(Exception, match="MEDIA_NOT_FOUND"):
+        with pytest.raises(Exception, match="MEDIA_NOT_FOUND") as raised:
             await owner.blob.media_get(digest)
-        assert await other.blob.media_get(digest) == data
+        refusals.append(str(raised.value))
+        assert len(set(refusals)) == 1
 
         # Put refusals write nothing.
         with pytest.raises(Exception, match="MEDIA_INVALID"):
@@ -69,7 +68,6 @@ async def _scenario() -> None:
             await owner.blob.media_put("png", b"x")
     finally:
         await owner.close()
-        await other.close()
 
 
 # spec: MEDULLA-MEDIA-VOCAB-R657.2
