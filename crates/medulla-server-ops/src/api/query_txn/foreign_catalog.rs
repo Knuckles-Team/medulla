@@ -249,7 +249,7 @@ impl OwnedForeignRegistry {
         &mut self,
         sources: std::collections::HashMap<
             String,
-            medulla_federation_engine::federation_opt::SourceWatermark,
+            medulla_federation_engine::federation_opt::cache::SourceWatermark,
         >,
     ) {
         self.registry.set_cache_scope(std::sync::Arc::new(

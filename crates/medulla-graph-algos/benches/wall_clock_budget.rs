@@ -13,9 +13,9 @@
 
 use std::time::{Duration, Instant};
 
-use medulla_graph_algos::graph_algos::{
-    leiden, leiden_hierarchy, louvain, AdjacencyGraph, LeidenConfig, LouvainConfig,
-};
+use medulla_graph_community::graph::AdjacencyGraph;
+use medulla_graph_community::leiden::{leiden, leiden_hierarchy, LeidenConfig};
+use medulla_graph_community::louvain::{louvain, LouvainConfig};
 
 const BUDGET: Duration = Duration::from_millis(50);
 /// The bound of the rows: the kernel returns within 3 s of entry.
