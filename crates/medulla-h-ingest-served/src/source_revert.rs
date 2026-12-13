@@ -82,13 +82,16 @@ fn inverse_path(
 }
 
 /// Plan the revert of `target` over `window`: the changesets of the chain from `target` (first)
-/// to the head (last), oldest first. `size_of` answers the stored length of a blob digest.
+/// to the head (last), oldest first, each paired with the commit id it carries. The revert
+/// extends the head: `base_head` is the head's COMMIT id, the key the one accept path walks its
+/// chain by (MEDULLA-SCM-R009.1) — not the head's changeset id, which names the record, not the
+/// chain position. `size_of` answers the stored length of a blob digest.
 pub fn plan_revert(
-    window: &[Changeset],
+    window: &[(String, Changeset)],
     target: &str,
     size_of: &dyn Fn(&str) -> Option<u64>,
 ) -> Result<RevertPlan, RevertRefusal> {
-    let Some(first) = window.first().filter(|first| first.id == target) else {
+    let Some((_, first)) = window.first().filter(|(_, first)| first.id == target) else {
         return Err(RevertRefusal::NotOnChain(format!(
             "{target} is not a changeset of the branch"
         )));
@@ -97,7 +100,7 @@ pub fn plan_revert(
     if let Some(index) = window
         .iter()
         .skip(1)
-        .position(|changeset| changeset.message.lines().next() == Some(subject.as_str()))
+        .position(|(_, changeset)| changeset.message.lines().next() == Some(subject.as_str()))
     {
         return Ok(RevertPlan::Existing(index + 1));
     }
@@ -109,7 +112,7 @@ pub fn plan_revert(
     let dependents = window
         .iter()
         .skip(1)
-        .filter(|later| {
+        .filter(|(_, later)| {
             later
                 .changed_paths
                 .iter()
@@ -124,7 +127,7 @@ pub fn plan_revert(
         .iter()
         .map(|changed| inverse_path(changed, size_of))
         .collect::<Result<Vec<_>, _>>()?;
-    let head = window.last().map(|head| head.id.clone());
+    let head = window.last().map(|(commit, _)| commit.clone());
     let summary = first.message.lines().next().unwrap_or_default();
     // The revert delivers the inverse of a changeset that cited the requirements
     // it changed (MEDULLA-SDLC-R012.3), so it carries the same citations and the
@@ -187,19 +190,25 @@ mod tests {
     #[test]
     fn the_inverse_restores_what_changed_and_removes_what_was_added() {
         let window = [
-            changeset(
-                "c1",
-                "change things",
-                &[
-                    ("a.rs", PathOp::Add, None, Some("blob-a")),
-                    ("b.rs", PathOp::Modify, Some("blob-b0"), Some("blob-b1")),
-                    ("c.rs", PathOp::Delete, Some("blob-c"), None),
-                ],
+            (
+                "k1".to_string(),
+                changeset(
+                    "c1",
+                    "change things",
+                    &[
+                        ("a.rs", PathOp::Add, None, Some("blob-a")),
+                        ("b.rs", PathOp::Modify, Some("blob-b0"), Some("blob-b1")),
+                        ("c.rs", PathOp::Delete, Some("blob-c"), None),
+                    ],
+                ),
             ),
-            changeset(
-                "c2",
-                "unrelated",
-                &[("z.rs", PathOp::Add, None, Some("blob-z"))],
+            (
+                "k2".to_string(),
+                changeset(
+                    "c2",
+                    "unrelated",
+                    &[("z.rs", PathOp::Add, None, Some("blob-z"))],
+                ),
             ),
         ];
         let RevertPlan::Submit(request) = plan_revert(&window, "c1", &sizes).unwrap() else {
@@ -218,8 +227,9 @@ mod tests {
         assert_eq!(by_path("b.rs").blob.as_ref().unwrap().digest, "blob-b0");
         assert_eq!(by_path("c.rs").op, PathOp::Add);
         assert_eq!(by_path("c.rs").blob.as_ref().unwrap().size, 7);
-        // It extends the head the window ends at, and names what it reverts.
-        assert_eq!(request.base_head.as_deref(), Some("c2"));
+        // It extends the head the window ends at — by the commit id the accept path
+        // walks its chain by, not the changeset id — and names what it reverts.
+        assert_eq!(request.base_head.as_deref(), Some("k2"));
         assert_eq!(request.message.lines().next(), Some("Revert changeset c1"));
     }
 
@@ -232,7 +242,9 @@ mod tests {
             &[("a.rs", PathOp::Add, None, Some("blob-a"))],
         );
         cited.trailers = Trailers::parse(&cited.message);
-        let RevertPlan::Submit(request) = plan_revert(&[cited], "c1", &sizes).unwrap() else {
+        let RevertPlan::Submit(request) =
+            plan_revert(&[("k1".to_string(), cited)], "c1", &sizes).unwrap()
+        else {
             panic!("a fresh revert submits");
         };
         let carried = request.trailers.as_ref().expect("the citations ride along");
@@ -254,7 +266,9 @@ mod tests {
             "chore: tidy",
             &[("a.rs", PathOp::Add, None, Some("blob-a"))],
         );
-        let RevertPlan::Submit(uncharged) = plan_revert(&[chore], "c1", &sizes).unwrap() else {
+        let RevertPlan::Submit(uncharged) =
+            plan_revert(&[("k1".to_string(), chore)], "c1", &sizes).unwrap()
+        else {
             panic!("a fresh revert submits");
         };
         assert!(uncharged.trailers.is_none());
@@ -266,7 +280,15 @@ mod tests {
     fn a_later_changeset_on_the_same_paths_refuses_and_an_existing_revert_is_found() {
         let target = changeset("c1", "x", &[("a.rs", PathOp::Modify, Some("o"), Some("n"))]);
         let dependent = changeset("c2", "y", &[("a.rs", PathOp::Modify, Some("n"), Some("m"))]);
-        let refused = plan_revert(&[target.clone(), dependent], "c1", &sizes).unwrap_err();
+        let refused = plan_revert(
+            &[
+                ("k1".to_string(), target.clone()),
+                ("k2".to_string(), dependent),
+            ],
+            "c1",
+            &sizes,
+        )
+        .unwrap_err();
         assert_eq!(refused, RevertRefusal::HasDependents(1));
         assert!(refused.message().starts_with("REVERT_HAS_DEPENDENTS: "));
         // Once reverted, the same request answers the revert on the chain: it is idempotent, and
@@ -277,7 +299,12 @@ mod tests {
             &[("a.rs", PathOp::Modify, Some("n"), Some("o"))],
         );
         assert_eq!(
-            plan_revert(&[target, revert], "c1", &sizes).unwrap(),
+            plan_revert(
+                &[("k1".to_string(), target), ("k2".to_string(), revert)],
+                "c1",
+                &sizes
+            )
+            .unwrap(),
             RevertPlan::Existing(1)
         );
     }
@@ -286,9 +313,10 @@ mod tests {
     #[test]
     fn an_unknown_changeset_or_a_missing_blob_refuses_with_its_code() {
         let target = changeset("c1", "x", &[("a.rs", PathOp::Delete, Some("gone"), None)]);
-        let missing = plan_revert(std::slice::from_ref(&target), "c1", &sizes).unwrap_err();
+        let window = [("k1".to_string(), target)];
+        let missing = plan_revert(&window, "c1", &sizes).unwrap_err();
         assert!(missing.message().starts_with("CHANGESET_INVALID: "));
-        let unknown = plan_revert(&[target], "c9", &sizes).unwrap_err();
+        let unknown = plan_revert(&window, "c9", &sizes).unwrap_err();
         assert!(unknown.message().starts_with("REVISION_NOT_ON_CHAIN: "));
         assert!(plan_revert(&[], "c1", &sizes).is_err());
     }
