@@ -43,10 +43,14 @@ CHAIN_LINKS = {
     "link-leaf": {"node_type": "TenantParent", "tenant": LEAF, "parent": MID},
 }
 NOTES = {
-    "note-root": {"node_type": "Note", "_tenant": ROOT},
-    "note-mid": {"node_type": "Note", "_tenant": MID},
-    "note-leaf": {"node_type": "Note", "_tenant": LEAF},
-    "note-other": {"node_type": "Note", "_tenant": OTHER},
+    # The scope filter reads the one property the write chokepoint stamps and
+    # every tenant check consults (NODE_TENANT_PROPERTY, `tenant`); the
+    # fixture's writer is the suite's genesis System identity, so it may
+    # name another tenant without the forged-stamp refusal (R760.6).
+    "note-root": {"node_type": "Note", "tenant": ROOT},
+    "note-mid": {"node_type": "Note", "tenant": MID},
+    "note-leaf": {"node_type": "Note", "tenant": LEAF},
+    "note-other": {"node_type": "Note", "tenant": OTHER},
     "note-commons": {"node_type": "Note"},
 }
 
