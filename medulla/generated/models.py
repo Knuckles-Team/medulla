@@ -11349,6 +11349,19 @@ class JobKindQualityEvaluateBody(BaseModel):
     tenant_scope: str = ""
 
 
+class JobKindDispatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    Dispatch: JobKindDispatchBody
+
+
+class JobKindDispatchBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    graph: str
+    method_msgpack: _EgOctets
+
+
 class JobKindProgramOptimize(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -25476,6 +25489,7 @@ class PlanScope(BaseModel):
     clearance_labels: list[str] = []
     verified: bool = False
     leaves: list[PlanScopeLeaf] = []
+    tenant_reach: list[str] = []
 
 
 class PlanScopeLeaf(str, Enum):
@@ -35500,6 +35514,7 @@ JobKind = (
     | JobKindSourceQueryLogIngest
     | JobKindUsageCluster
     | JobKindAnalyticalQuery
+    | JobKindDispatch
 )
 
 JobOp = (
@@ -50169,6 +50184,8 @@ __all__ = [
     "JobCheckpoint",
     "JobInputSnapshot",
     "JobKind",
+    "JobKindDispatch",
+    "JobKindDispatchBody",
     "JobKindMineAssociate",
     "JobKindMineAssociateBody",
     "JobKindProgramOptimize",
