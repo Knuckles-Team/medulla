@@ -57,6 +57,7 @@ pub fn bind_served_statement(
     let binding = medulla_plan_uql::uql::serve::binding_plan(&statement);
     Ok((statement, binding))
 }
+#[cfg(all(feature = "query", feature = "result-cache"))]
 pub fn cached_served_response<M>(
     req_id: u64,
     core: &GraphCore,
