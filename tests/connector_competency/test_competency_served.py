@@ -33,7 +33,12 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _sparql_solutions import solution_values
-from audit import edit_bookkeeping_nodes, registration_nodes, stored_nodes
+from audit import (
+    edit_bookkeeping_nodes,
+    is_engine_standing_node,
+    registration_nodes,
+    stored_nodes,
+)
 from cases import RECORDINGS_DIR, Case, load_cases
 from conftest import request_context, tenant_request_context
 from fixture_source import FixtureSource
@@ -196,7 +201,9 @@ async def _write_links(
             records_by_stream.setdefault(stream, {}).setdefault(
                 record_id, record(stream, record_id)
             )
-    ingest_before = set(await client.nodes.ids())
+    ingest_before = {
+        node for node in await client.nodes.ids() if not is_engine_standing_node(node)
+    }
     registration = ingest_before - set(before)
     for stream in sorted(records_by_stream):
         batch = {
@@ -220,7 +227,9 @@ async def _write_links(
             None,
             idempotency_key=f"competency-links:{case.id}:{run}:{stream}",
         )
-    artifacts = set(await client.nodes.ids()) - ingest_before
+    artifacts = {
+        node for node in await client.nodes.ids() if not is_engine_standing_node(node)
+    } - ingest_before
     join_keys = {
         (source, item["id"]): item["joinKey"]
         for source in case.sources
