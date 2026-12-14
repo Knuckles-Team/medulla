@@ -74,7 +74,10 @@ async def _scenario(graph: str) -> None:
         # Agent a solved two runs at 1.0 and 3.0 and its failed run is not charged
         # to a solve; b reports no cost and c solved nothing, so both are left out.
         cost = await _metrics(client, graph, {**base, "query": "cost"})
-        assert cost["abstained"] is None
+        # The answer is `{query, groups, abstained?}`: `abstained` is optional and
+        # the engine omits it while the population can answer, so a non-abstaining
+        # read carries no such key rather than a null one.
+        assert cost.get("abstained") is None
         assert cost["groups"] == [{"key": "a", "value": 2.0, "trace_count": 3}]
         tokens = await _metrics(client, graph, {**base, "query": "tokens"})
         assert {g["key"]: g["value"] for g in tokens["groups"]} == {
