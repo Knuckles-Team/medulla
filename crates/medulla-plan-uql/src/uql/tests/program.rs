@@ -1,5 +1,6 @@
 //! Statements (UQL-11): version pragma, EXPLAIN/PROFILE, LET/FROM/JOIN DAGs.
 
+use medulla_exec_incremental::dag::JoinKind;
 use medulla_query_types::wire::Op;
 use medulla_types_contract::contract::UqlCode;
 use medulla_uql::print::{dag_to_uql, statement_to_uql};
@@ -82,7 +83,10 @@ fn let_from_join_builds_a_dag_in_first_reference_order() {
         nodes[3],
         DagNode {
             op: Op::Limit { k: 5 },
-            inputs: vec![1, 2]
+            inputs: vec![1, 2],
+            join: JoinKind::Inner,
+            labels: vec!["docs".to_string(), "cited".to_string()],
+            aliases: Vec::new(),
         }
     );
     // … and the printer reproduces the program exactly.
@@ -161,4 +165,118 @@ fn row_annotations_parse_print_and_are_not_plain_pipelines() {
     assert!(twice.msg.contains("already"), "{}", twice.msg);
     let unknown = parse_statement("MATCH () WITH NOTHING", &Params::new()).unwrap_err();
     assert!(unknown.expected.contains(&"`PROOF`".to_string()));
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R758.1
+// spec: MEDULLA-FEDERATED-QUERY-R758.2
+#[test]
+fn join_heads_carry_their_kind_and_the_binding_names() {
+    for (head, kind) in [
+        ("JOIN", JoinKind::Inner),
+        ("LEFT JOIN", JoinKind::Left),
+        ("ANTI JOIN", JoinKind::Anti),
+    ] {
+        let s = stmt(&format!(
+            "LET a = MATCH (:X); LET b = MATCH (:Y); {head} a, b |> LIMIT 5"
+        ));
+        let Body::Dag(nodes) = s.body else {
+            panic!("expected a DAG")
+        };
+        let join = nodes.last().expect("the join node is the sink");
+        assert_eq!(join.join, kind, "{head}");
+        assert_eq!(join.labels, vec!["a".to_string(), "b".to_string()]);
+        let text = dag_to_uql(&nodes).unwrap();
+        assert_eq!(stmt(&text).body, Body::Dag(nodes), "{head}: {text}");
+    }
+    let lone = parse_statement("LET a = MATCH (:X); LEFT a, a |> LIMIT 1", &Params::new());
+    assert_eq!(lone.unwrap_err().code, UqlCode::UnexpectedToken);
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R758.3
+#[cfg(feature = "federation")]
+#[test]
+fn a_return_alias_names_the_cell_one_join_input_supplied() {
+    let s = stmt(
+        "LET s0 = FOREIGN SCAN 'gitlab'; LET s1 = FOREIGN SCAN 'github'; \
+         JOIN s0, s1 |> RETURN s0.headCommit AS gitlabHead, s1.headCommit AS githubHead \
+         |> LIMIT 5",
+    );
+    let Body::Dag(nodes) = s.body else {
+        panic!("expected a DAG")
+    };
+    let returned = nodes
+        .iter()
+        .find(|node| !node.aliases.is_empty())
+        .expect("the RETURN node carries the aliases");
+    assert_eq!(returned.aliases.len(), 2);
+    assert_eq!(returned.aliases[0].binding, "s0");
+    assert_eq!(returned.aliases[0].source_cell, "gitlab.headCommit");
+    assert_eq!(returned.aliases[1].source_cell, "github.headCommit");
+    assert_eq!(returned.aliases[1].name, "githubHead");
+    let dag = medulla_uql::to_plan_dag(&nodes);
+    let executed = dag
+        .nodes
+        .iter()
+        .find(|node| !node.aliases.is_empty())
+        .expect("the executor node carries the resolved aliases");
+    assert_eq!(
+        executed.aliases,
+        vec![
+            ("gitlab.headCommit".to_string(), "gitlabHead".to_string()),
+            ("github.headCommit".to_string(), "githubHead".to_string()),
+        ]
+    );
+    let text = dag_to_uql(&nodes).unwrap();
+    assert_eq!(stmt(&text).body, Body::Dag(nodes), "{text}");
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R758.3
+#[cfg(feature = "federation")]
+#[test]
+fn a_return_alias_outside_a_join_of_scanned_sources_is_refused() {
+    for src in [
+        // The binding is not an input of the join.
+        "LET s0 = FOREIGN SCAN 'a'; LET s1 = FOREIGN SCAN 'b'; \
+         JOIN s0, s1 |> RETURN s2.x AS y",
+        // No join starts the pipeline.
+        "FOREIGN SCAN 'a' |> RETURN s0.x AS y",
+        // The binding is not one scan of a registered source.
+        "LET s0 = MATCH (:X); LET s1 = FOREIGN SCAN 'b'; JOIN s0, s1 |> RETURN s0.x AS y",
+    ] {
+        let error = parse_statement(src, &Params::new()).unwrap_err();
+        assert_eq!(error.code, UqlCode::UnknownBinding, "{src}");
+    }
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R758.3
+#[test]
+fn a_return_alias_names_the_derived_column_of_a_join_side() {
+    for (head, column, derived) in [
+        ("LEFT JOIN", "present", "present_b"),
+        ("ANTI JOIN", "missing", "missing_b"),
+    ] {
+        let s = stmt(&format!(
+            "LET a = MATCH (:X); LET b = MATCH (:Y); {head} a, b |> RETURN b.{column} AS flag"
+        ));
+        let Body::Dag(nodes) = s.body else {
+            panic!("expected a DAG")
+        };
+        let returned = nodes.last().expect("the RETURN node is the sink");
+        assert_eq!(returned.aliases[0].source_cell, derived, "{head}");
+        let dag = medulla_uql::to_plan_dag(&nodes);
+        assert_eq!(
+            dag.nodes.last().unwrap().aliases,
+            vec![(derived.to_string(), "flag".to_string())]
+        );
+        let text = dag_to_uql(&nodes).unwrap();
+        assert_eq!(stmt(&text).body, Body::Dag(nodes), "{head}: {text}");
+    }
+    // The first input is the row's own side, and an inner join has no derived column.
+    for src in [
+        "LET a = MATCH (:X); LET b = MATCH (:Y); LEFT JOIN a, b |> RETURN a.present AS flag",
+        "LET a = MATCH (:X); LET b = MATCH (:Y); ANTI JOIN a, b |> RETURN a.missing AS flag",
+    ] {
+        let error = parse_statement(src, &Params::new()).unwrap_err();
+        assert_eq!(error.code, UqlCode::UnknownBinding, "{src}");
+    }
 }

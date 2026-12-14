@@ -92,6 +92,48 @@ fn rebuild(
     })
 }
 
+/// The components of the approved `owl:sameAs` edges around `seeds`, read from `view`
+/// (MEDULLA-CQ-XSRC-R004.5). The view is the one the caller's read is served from, narrowed by
+/// the read scope: an edge whose endpoint the caller may not read is not in it, so the walk
+/// follows only edges the caller may read. It walks outward from the seed nodes over the
+/// edges incident to the nodes it reaches, so its cost is the summed degree of the nodes of
+/// the seeds' components, not the edge count of the graph. An edge counts only when
+/// `is_approved_same_as` holds for its properties; an edge whose blob does not decode is not
+/// a link. A seed absent from the view is unlinked.
+pub fn approved_same_as_components(
+    view: &medulla_graph_core::graph::GraphView,
+    seeds: &[String],
+) -> medulla_catalog_source_types::entity_link_proposal::SameAsComponents {
+    use medulla_catalog_source_types::entity_link_proposal::{
+        is_approved_same_as, SameAsComponents,
+    };
+    let approved = |from: &str, to: &str| {
+        view.edge_properties
+            .get(&(from.to_string(), to.to_string()))
+            .is_some_and(|blobs| {
+                blobs.iter().any(|blob| {
+                    medulla_types::msgpack::decode_property_object(blob.as_slice())
+                        .is_ok_and(|props| is_approved_same_as(&props))
+                })
+            })
+    };
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut links: Vec<(String, String)> = Vec::new();
+    let mut pending: Vec<String> = seeds.to_vec();
+    while let Some(node) = pending.pop() {
+        if !seen.insert(node.clone()) {
+            continue;
+        }
+        for other in view.neighbor_ids(&node) {
+            if other != node && (approved(&node, &other) || approved(&other, &node)) {
+                links.push((node.clone(), other.clone()));
+                pending.push(other);
+            }
+        }
+    }
+    SameAsComponents::from_edges(links.iter().map(|(a, b)| (a.as_str(), b.as_str())))
+}
+
 pub fn handle_approve(ctx: &QueryHandlerCtx<'_>, left: EntityRef, right: EntityRef) -> Response {
     use medulla_protocol_types::result_contract::query as results;
     let req_id = ctx.req_id;

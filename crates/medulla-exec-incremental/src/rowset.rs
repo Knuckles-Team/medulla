@@ -421,6 +421,51 @@ impl RowSet {
         self
     }
 
+    /// Write the text column `name`: row `id` gets `value(id)` when it answers `Some`. One
+    /// pass over the rows, for a join that marks every row (MEDULLA-FEDERATED-QUERY-R758).
+    pub fn with_text_column<F: Fn(&str) -> Option<String>>(mut self, name: &str, value: F) -> Self {
+        let mut wrote = false;
+        for row in &self.rows {
+            if let Some(text) = value(&row.id) {
+                self.cells
+                    .entry(row.id.clone())
+                    .or_default()
+                    .insert(name.to_string(), Cell::Text(text));
+                wrote = true;
+            }
+        }
+        if wrote {
+            self.note_column(name);
+        }
+        self
+    }
+
+    /// Copy each `(from, to)` cell column to a column named `to`, row by row; a row without
+    /// `from` gets no `to` (MEDULLA-FEDERATED-QUERY-R758.3).
+    pub fn with_cell_aliases(mut self, aliases: &[(String, String)]) -> Self {
+        for (from, to) in aliases {
+            let mut wrote = false;
+            for row in &self.rows {
+                let held = self
+                    .cells
+                    .get(&row.id)
+                    .and_then(|cells| cells.get(from.as_str()))
+                    .cloned();
+                if let Some(cell) = held {
+                    self.cells
+                        .entry(row.id.clone())
+                        .or_default()
+                        .insert(to.clone(), cell);
+                    wrote = true;
+                }
+            }
+            if wrote {
+                self.note_column(to);
+            }
+        }
+        self
+    }
+
     /// The named, typed columns of the result in order: `id` (text) and `score` (float)
     /// first, as ordinary columns, then every cell column in the order it was first
     /// written. A column's type is the type of its cells.

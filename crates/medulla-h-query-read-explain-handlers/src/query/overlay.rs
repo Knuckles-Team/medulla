@@ -218,7 +218,7 @@ where
     // registry (EH-373): an in-txn `FOREIGN "<name>"` / `Named` `ForeignScan` leg
     // resolves only sources the caller (tenant+principal) registered.
     #[cfg(feature = "federation")]
-    let foreign = served_foreign_leg(state, &plan, read_authority, None, &[])
+    let foreign = served_foreign_leg(state, &plan, read_authority, None, &[], None)
         .await
         .map(|leg| leg.registry)
         .map_err(|denied| Response::err(req_id, denied))?;

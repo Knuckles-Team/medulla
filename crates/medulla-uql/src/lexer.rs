@@ -67,6 +67,8 @@ pub enum Tok {
     /// `@>` — JSON containment.
     AtGt,
     DotDot,
+    /// `.` — the qualifier of `binding.column` in a `RETURN` alias.
+    Dot,
     /// `->`
     Arrow,
     /// `<-` (only before `[`: the start of an incoming edge pattern).
@@ -108,6 +110,7 @@ const PUNCT: &[(&str, Tok)] = &[
     ("|>", Tok::Pipe),
     ("@>", Tok::AtGt),
     ("..", Tok::DotDot),
+    (".", Tok::Dot),
     ("->", Tok::Arrow),
     ("<-", Tok::LArrow),
     ("==", Tok::Eq),

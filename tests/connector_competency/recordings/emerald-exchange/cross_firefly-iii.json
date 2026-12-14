@@ -7,6 +7,13 @@
       "joinKey": "txn-3",
       "id": "emerald-exchange-cross_firefly-iii-1",
       "label": "f-5"
+    },
+    {
+      "fillId": "f-6",
+      "currency": "USDC",
+      "joinKey": "txn-1",
+      "id": "emerald-exchange-cross_firefly-iii-2",
+      "label": "f-6"
     }
   ]
 }

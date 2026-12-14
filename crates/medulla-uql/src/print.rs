@@ -14,6 +14,8 @@ use medulla_query_types::wire::{
     uql_ident, uql_op, CmpOp, EdgeDir, Op, Plan, Pred, PredLiteral, UqlPrintCode, UqlPrintError,
 };
 
+use medulla_exec_incremental::dag::JoinKind;
+
 use super::{parse_statement, Annotations, Body, DagNode, Mode, Params, Statement};
 
 /// The canonical form of `plan`: the encoding the parser produces for its meaning.
@@ -197,7 +199,8 @@ pub fn dag_to_uql(nodes: &[DagNode]) -> Result<String, UqlPrintError> {
     let mut out = String::new();
     for &start in layout.starts.iter().filter(|&&s| s != layout.main) {
         out.push_str(&format!(
-            "LET b{start} = {};\n",
+            "LET {} = {};\n",
+            layout.name(start),
             layout.chain_text(nodes, start)?
         ));
     }
@@ -233,6 +236,8 @@ struct ChainLayout {
     members: BTreeMap<usize, Vec<usize>>,
     /// The chain holding the sink (the last node).
     main: usize,
+    /// The binding name a join gave a chain (a `RETURN` alias and a `present_` column name it).
+    names: BTreeMap<usize, String>,
 }
 
 impl ChainLayout {
@@ -254,30 +259,78 @@ impl ChainLayout {
             members.entry(start).or_default().push(id);
         }
         let main = nodes.len().checked_sub(1).map_or(0, |sink| chain_of[&sink]);
+        let mut names = BTreeMap::new();
+        for node in nodes.iter().filter(|n| n.labels.len() == n.inputs.len()) {
+            for (label, input) in node.labels.iter().zip(&node.inputs) {
+                names
+                    .entry(chain_of[input])
+                    .or_insert_with(|| label.clone());
+            }
+        }
         Self {
             starts: members.keys().copied().collect(),
             chain_of,
             members,
             main,
+            names,
         }
+    }
+
+    /// The name of the chain starting at `start`: its join label, else `b<start>`.
+    fn name(&self, start: usize) -> String {
+        self.names
+            .get(&start)
+            .cloned()
+            .unwrap_or_else(|| format!("b{start}"))
     }
 
     fn chain_text(&self, nodes: &[DagNode], start: usize) -> Result<String, UqlPrintError> {
         let head = match nodes[start].inputs.as_slice() {
             [] => None,
-            [p] => Some(format!("FROM b{}", self.chain_of[p])),
+            [p] => Some(format!("FROM {}", self.name(self.chain_of[p]))),
             many => Some(format!(
-                "JOIN {}",
+                "{} {}",
+                match nodes[start].join {
+                    JoinKind::Inner => "JOIN",
+                    JoinKind::Left => "LEFT JOIN",
+                    JoinKind::Anti => "ANTI JOIN",
+                },
                 many.iter()
-                    .map(|p| format!("b{}", self.chain_of[p]))
+                    .map(|p| self.name(self.chain_of[p]))
                     .collect::<Vec<_>>()
                     .join(", ")
             )),
         };
         let mut parts: Vec<String> = head.into_iter().collect();
         for &id in &self.members[&start] {
-            parts.push(uql_op(&nodes[id].op)?);
+            parts.push(node_text(&nodes[id])?);
         }
         Ok(parts.join(" |> "))
     }
+}
+
+/// One node's stage text: its op, and for a `RETURN` its `binding.column AS name` items.
+fn node_text(node: &DagNode) -> Result<String, UqlPrintError> {
+    if node.aliases.is_empty() {
+        return uql_op(&node.op);
+    }
+    let Op::Project { channels } = &node.op else {
+        return Err(UqlPrintError {
+            code: UqlPrintCode::DegenerateShape,
+            detail: "a cell alias belongs to a RETURN stage".into(),
+        });
+    };
+    let items: Vec<String> = channels
+        .iter()
+        .map(|c| uql_ident(c))
+        .chain(node.aliases.iter().map(|alias| {
+            format!(
+                "{}.{} AS {}",
+                uql_ident(&alias.binding),
+                uql_ident(&alias.column),
+                uql_ident(&alias.name)
+            )
+        }))
+        .collect();
+    Ok(format!("RETURN {}", items.join(", ")))
 }

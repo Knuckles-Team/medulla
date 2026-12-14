@@ -98,6 +98,11 @@ pub struct Parser<'a> {
     derived: BTreeSet<String>,
     /// A derived-series definition is being parsed: its sources bind the channel names.
     pub(super) free_channels: bool,
+    /// The kind and the sides of the `JOIN` head of the chain being parsed (a `RETURN` alias
+    /// names one side).
+    chain_join: Option<(medulla_exec_incremental::dag::JoinKind, Vec<String>)>,
+    /// The `binding.column AS name` items the last `RETURN` stage parsed.
+    pending_aliases: Vec<program::CellAlias>,
 }
 
 impl<'a> Parser<'a> {
@@ -117,6 +122,8 @@ impl<'a> Parser<'a> {
             inlined: BTreeSet::new(),
             derived: BTreeSet::new(),
             free_channels: false,
+            chain_join: None,
+            pending_aliases: Vec::new(),
         }
     }
 

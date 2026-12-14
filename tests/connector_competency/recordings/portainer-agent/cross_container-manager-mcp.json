@@ -7,6 +7,12 @@
       "joinKey": "img-1",
       "id": "portainer-agent-cross_container-manager-mcp-1",
       "label": "web"
+    },
+    {
+      "stack": "app",
+      "joinKey": "repo-5",
+      "id": "portainer-agent-cross_container-manager-mcp-2",
+      "label": "app"
     }
   ]
 }

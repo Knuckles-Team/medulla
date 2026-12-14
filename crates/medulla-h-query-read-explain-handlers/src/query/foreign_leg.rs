@@ -15,6 +15,7 @@ pub async fn served_foreign_leg(
     read_authority: Option<&GraphReadAuthority>,
     execution: Option<&medulla_catalog_types::foreign_read::ForeignReadExecutionRef>,
     executions: &[medulla_catalog_types::foreign_read::ForeignReadExecutionRef],
+    same_as: Option<medulla_server_ops::api::query_txn::foreign_read::SameAsResolver>,
 ) -> Result<ForeignLeg, String> {
     let s = state.read().await;
     let caller = read_authority.and_then(GraphReadAuthority::carrier);
@@ -47,6 +48,7 @@ pub async fn served_foreign_leg(
                 catalog: &s.foreign_sources(),
                 store,
                 isolation: &s.isolation,
+                same_as,
             },
         )?;
         // MEDULLA-CQ-CONN-R090: a source the caller cannot read adds no rows and is

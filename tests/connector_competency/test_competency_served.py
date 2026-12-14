@@ -22,7 +22,6 @@ import asyncio
 import json
 import os
 import re
-import shutil
 import sys
 import uuid
 from pathlib import Path
@@ -37,7 +36,7 @@ from audit import edit_bookkeeping_nodes, registration_nodes, stored_nodes
 from cases import RECORDINGS_DIR, Case, load_cases
 from conftest import request_context, tenant_request_context
 from fixture_source import FixtureSource
-from host_read import completed_read
+from host_read import PreparedRead, bind_read, completed_read, run_read
 from test_contract_kinds_served import (
     HELD_REFUSAL,
     OPERATION,
@@ -76,11 +75,12 @@ def _params(variants: tuple[str, ...] | None = None) -> list[Any]:
 
 
 def _stage(tmp: Path, case: Case, source: str) -> Path:
-    """A directory holding the recording of ``source`` as the contract operation."""
-    recorded = [r for r in case.recordings if r.split("/", 1)[0] == source]
+    """A directory holding every recording of ``source`` as the contract operation."""
     target = tmp / source
     target.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(RECORDINGS_DIR / recorded[0], target / f"{OPERATION}.json")
+    (target / f"{OPERATION}.json").write_text(
+        json.dumps({"items": _items(case, source)})
+    )
     return target
 
 
@@ -101,6 +101,26 @@ async def _prepare(client: MedullaClient, case: Case) -> tuple[str, str]:
     prepared = await client.query.uql(case.uql, prepare=True)
     assert prepared["kind"] == "explain", prepared
     return prepared["plan_digest"], prepared["query_digest"]
+
+
+async def _bind(
+    client: MedullaClient,
+    case: Case,
+    tmp: Path,
+    source: str,
+    run: str,
+    digests: tuple[str, str],
+) -> PreparedRead:
+    """Bind and approve ``source`` for the case; its execution opens later."""
+    return await bind_read(
+        client,
+        kind=case.source_kinds[source],
+        connector=f"{source}-{run}",
+        source_id=source,
+        fixture=_fixture(tmp, case, source),
+        plan_digest=digests[0],
+        query_digest=digests[1],
+    )
 
 
 async def _read(
@@ -416,15 +436,20 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
         client = await _connect()
         try:
             digests = await _prepare(client, case)
-            executions: dict[str, dict[str, Any]] = {}
+            # An execution's deadline runs from its open (R722.10),
+            # so bind the sources and write the links first; open each execution
+            # only when the query that consumes it is next.
+            bound: dict[str, PreparedRead] = {}
             for source in case.sources:
-                execution, fixture = await _read(
+                bound[source] = await _bind(
                     client, case, tmp_path, source, run, digests
                 )
-                executions[source] = execution
-                fixtures.append(fixture)
+                fixtures.append(bound[source].fixture)
             if case.kind == "cross":
                 registration, artifacts = await _write_links(client, case, run, before)
+            executions: dict[str, dict[str, Any]] = {
+                source: await run_read(bound[source]) for source in case.sources
+            }
             answers.append(
                 await client.query.uql(
                     case.uql, foreign_executions=list(executions.values())

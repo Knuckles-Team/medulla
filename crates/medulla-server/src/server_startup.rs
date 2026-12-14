@@ -1310,14 +1310,85 @@ pub async fn retention_cleanup_tick(state: SharedState) {
 }
 
 /// Register the paper intake schedule in the commons graph (MEDULLA-REPO-INGEST-R006.6). Writes
-/// only when the schedule is absent or its interval changed; a commons graph that is not
-/// resident yet registers on a later pass.
+/// only when the schedule is absent or its interval changed.
 #[cfg(feature = "jobs")]
 pub async fn paper_intake_register_tick(state: SharedState) {
     match crate::paper_intake_schedule::register(&state).await {
         Ok(true) => tracing::info!("Paper intake: schedule registered (R006.6)"),
         Ok(false) => {}
-        Err(error) => tracing::warn!(%error, "Paper intake: registration refused; retrying"),
+        Err(error) => tracing::error!(%error, "Paper intake: registration refused"),
+    }
+}
+
+/// Arrange the one registration of the paper intake schedule (MEDULLA-REPO-INGEST-R006.6): an
+/// engine whose System identity is not yet bootstrapped registers inside the bootstrap request,
+/// before it replies; any other engine registers once now. No periodic pass re-registers it.
+#[cfg(feature = "jobs")]
+pub fn install_paper_intake_registration(state: &SharedState) {
+    install_registration_step(
+        state,
+        std::sync::Arc::new(|state| Box::pin(paper_intake_register_tick(state))),
+    );
+}
+
+/// [`install_paper_intake_registration`] over an injected registration step.
+#[cfg(feature = "jobs")]
+fn install_registration_step(
+    state: &SharedState,
+    step: medulla_server_api::system_bootstrap::BootstrapHook,
+) {
+    // The hook is in place before this returns, so no bootstrap request can precede it.
+    medulla_server_api::system_bootstrap::install_after_system_bootstrap(
+        "paper_intake",
+        step.clone(),
+    );
+    let state = state.clone();
+    tokio::spawn(async move {
+        let (pending, anonymous) = {
+            let current = state.read().await;
+            (
+                current.isolation.identity_bootstrap_pending(),
+                current.local_anonymous,
+            )
+        };
+        if anonymous || !pending {
+            step(state).await;
+        }
+    });
+}
+
+#[cfg(all(test, feature = "jobs"))]
+mod paper_intake_registration_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    // spec: MEDULLA-REPO-INGEST-R006.6
+    #[tokio::test(start_paused = true)]
+    async fn a_cleaned_graph_stays_clean_across_the_schedule_interval() {
+        let state: SharedState = Arc::new(tokio::sync::RwLock::new(ServerState::new_for_test(
+            "secret",
+            ServerState::test_isolation("root"),
+        )));
+        let writes = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&writes);
+        install_registration_step(
+            &state,
+            Arc::new(move |_| {
+                counter.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async {})
+            }),
+        );
+        tokio::task::yield_now().await;
+        // The bootstrap request runs the step; an engine that already holds its System
+        // identity also ran it once at install.
+        medulla_server_api::system_bootstrap::run_after_system_bootstrap(&state).await;
+        let after_bootstrap = writes.load(Ordering::SeqCst);
+        assert!(after_bootstrap >= 1, "the bootstrap request registers");
+        // Two full schedule intervals pass on the test clock; nothing registers again.
+        let interval = medulla_server_api_knob_config::knob_config::knobs().paper_intake_interval;
+        tokio::time::advance(std::time::Duration::from_secs(interval.saturating_mul(2))).await;
+        tokio::task::yield_now().await;
+        assert_eq!(writes.load(Ordering::SeqCst), after_bootstrap);
     }
 }
 
