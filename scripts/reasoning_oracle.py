@@ -646,6 +646,8 @@ MODEL_SOURCES = (
     "queries.lean",
     "models/incremental_views.lean",
     "incremental.lean",
+    "models/wire_round_trip.lean",
+    "wire.lean",
     "models.lean",
 )
 
@@ -1723,6 +1725,97 @@ def check_ivm_case(case: dict[str, Any]) -> list[int]:
             f"{int(case['verdict'])}, views agree {agrees}"
         )
     return case["maintained"]
+
+
+# ── The wire round-trip battery (MEDULLA-CONTRACT-R081.1) ────────────────────
+
+
+def _wire_oleans_built() -> bool:
+    lib = FORMAL_DIR / ".lake" / "build" / "lib" / "lean"
+    return all(
+        (lib / f"{root}.olean").exists() for root in ("wire", "models/wire_round_trip")
+    )
+
+
+def _parse_wire_case(line: str, kind: str) -> dict[str, Any]:
+    name, verdict, holds, detail = line.split("\t")
+    return {
+        "name": name,
+        "kind": kind,
+        "verdict": verdict == "1",
+        "holds": holds == "1",
+        "detail": detail,
+    }
+
+
+def run_wire_model(
+    *, build_if_missing: bool = False, timeout: int = 900
+) -> dict[str, list[dict[str, Any]]]:
+    """Run the wire model's battery driver and return its engine, malformed
+    and planted sections. The toolchain is the pinned one only
+    (MEDULLA-FORMAL-VERIFICATION-R001.1); the model runs from the built
+    artifacts, never re-proved."""
+    lake = _lake_cmd()
+    if lake is None:
+        raise RuntimeError(
+            "pinned Lean toolchain not available: `lake` is not on PATH "
+            "and ELAN_HOME is unset"
+        )
+    if not _wire_oleans_built():
+        if not build_if_missing:
+            raise RuntimeError(
+                "model artifacts not built: run `lake build` in formal/ first"
+            )
+        subprocess.run([lake, "build"], cwd=FORMAL_DIR, check=True, timeout=timeout)
+    proc = subprocess.run(
+        [lake, "env", "lean", "oracle/run_wire_round_trip.lean"],
+        cwd=FORMAL_DIR,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"Lean wire driver failed (exit {proc.returncode}):\n{proc.stderr}"
+        )
+    sections: dict[str, list[dict[str, Any]]] = {
+        "engine": [],
+        "malformed": [],
+        "planted": [],
+    }
+    current: str | None = None
+    for line in proc.stdout.splitlines():
+        if line == "#engine":
+            current = "engine"
+        elif line == "#malformed":
+            current = "malformed"
+        elif line == "#planted":
+            current = "planted"
+        elif current is None:
+            raise FormalCheckFailed(
+                f"wire driver output before the first section: {line!r}"
+            )
+        else:
+            sections[current].append(_parse_wire_case(line, current))
+    if not sections["engine"] or not sections["planted"]:
+        raise FormalCheckFailed("wire driver reported an empty battery section")
+    return sections
+
+
+def check_wire_case(case: dict[str, Any]) -> str:
+    """The row's check (MEDULLA-CONTRACT-R081.1): a case is accepted exactly
+    when the round-trip identity holds for it AND the model's reported
+    verdict is honest about it. Anything else is refused with
+    FORMAL_CHECK_FAILED — a planted decoder is never waved through, and a
+    malformed wire is never accepted as a round-trip."""
+    holds = case["holds"]
+    honest = case["verdict"] == holds
+    if not (holds and honest):
+        raise FormalCheckFailed(
+            f"wire case {case['name']!r} refused: model verdict "
+            f"{int(case['verdict'])}, round-trip holds {holds}"
+        )
+    return case["detail"]
 
 
 # ── Answer comparison ────────────────────────────────────────────────────────

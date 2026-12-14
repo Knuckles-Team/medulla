@@ -50,3 +50,11 @@ lean_lib queries
 -- model outside the generated `models` roots the drift gate owns.
 -- Core-only: no mathlib, no network, pinned toolchain (`lean-toolchain`).
 lean_lib incremental
+
+-- MEDULLA-CONTRACT-R081.1: the wire-contract models.
+--
+-- The same discipline once more: the import closure of `formal/wire.lean`,
+-- pulling in every hand-written wire model outside the generated `models`
+-- roots the drift gate owns. Core-only: no mathlib, no network, pinned
+-- toolchain (`lean-toolchain`).
+lean_lib wire
