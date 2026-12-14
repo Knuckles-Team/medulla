@@ -1078,3 +1078,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1053 MEDULLA-DECISION-ENGINE-R903 A named run plan is a decision: the `RunPlan` question, its family and the catalog entries.
 - [ ] T1064 [US1] MEDULLA-DECISION-ENGINE-R904.1 model the subsystem in the planned model file, prove `dec/estimators_under_assumptions` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_estimator_properties.py::test_estimators_under_their_assumptions` (planned).
 - [ ] T1065 [US1] MEDULLA-DECISION-ENGINE-R904.2 model the subsystem in the planned model file, prove `dec/estimator_float_within_declared_bound` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_estimator_float_bounds.py::test_float_results_within_declared_bounds` (planned).
+- [ ] T1066 [US1] MEDULLA-DECISION-ENGINE-R905 re-rank the land-plan phases after each venue event through the engine decision
