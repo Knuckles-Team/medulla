@@ -620,6 +620,11 @@ closed_error_codes! {
         SpecStatusRevUnknown => "SPEC_STATUS_REV_UNKNOWN",
         /// MEDULLA-SDLC-R005.4: a status request names a repository with no ingested spec tree.
         SpecTreeAbsent => "SPEC_TREE_ABSENT",
+        /// MEDULLA-SDLC-R014.13: a spec-intelligence report request carries a plan or another
+        /// alternative body; the report reads only, so it refuses before anything is read.
+        ReportReadOnly => "REPORT_READ_ONLY",
+        /// MEDULLA-SDLC-R014.13: a spec-intelligence report query is outside its validated range.
+        SpecReportInvalid => "SPEC_REPORT_INVALID",
         /// MEDULLA-SDLC-R013: a scenario run record names no phase, scenario or commit.
         ScenarioRunIncomplete => "SCENARIO_RUN_INCOMPLETE",
         /// MEDULLA-SDLC-R016.2: a research entry cites no source, or its text holds no `Source:` line for one.

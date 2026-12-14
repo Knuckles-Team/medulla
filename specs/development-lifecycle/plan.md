@@ -377,6 +377,11 @@ Obsolete paths: no hand-run status file is truth, and no spec file is written ou
 
 - `MEDULLA-SDLC-R017.3` evidence resolution digests the STORED node blob. The router's `resolve_evidence` reads the cited node through `GetNodeProperties` and digests what `observe` sees there, which carries the writer stamps the write chokepoint adds (`tenant`, `_owner_id`; MEDULLA-IDENTITY-R727.1). The digest is therefore over the stored properties, key-sorted at every depth (pinned by `MEDULLA-REPO-INGEST-R002.100`). A cite built from the properties the writer merely sent never matches: it lacks the stamps. The served journey fixtures of R017.3-R017.8, R016.2 and the landing fixture's `cited_fact` had this defect and refused every cited proposal with `PROPOSAL_EVIDENCE_DIGEST_MISMATCH`; each cited site now reads the node back (`GetNodeProperties`) and digests the readback, the same pattern the verdict cite of R017.7 already used. No engine change: the engine was spec-correct.
 
+### 2026-12-14: the report's refusals are registered, and the research fixture binds the request graph
+
+- `MEDULLA-SDLC-R014.13` names its two refusals, `REPORT_READ_ONLY` and `SPEC_REPORT_INVALID`, and `spec_intelligence.rs` types both, but neither code was in `ServerErrorCode`, so the wire carried them as unclassified INTERNAL refusals and the served proof (`test_report_never_writes`) could not see them. Both codes are now registered and declared on `UnifiedQuery`, the method the report rides. The row's behavior is unchanged.
+- `MEDULLA-SDLC-R016.3` and `R016.5`'s served proof builds its `research_web` work item in a fixture that hardcoded the context graph to `__commons__`. The engine binds the work item's `RequestContext` to the verified envelope before the command can be proposed (the R763 family: every scope is derived from the authenticated envelope), so the submit refused on the client whose envelope targets the ingest graph. The fixture now names the graph the client's envelope targets; the engine's binding is unchanged and correct.
+
 ## Cross-repo seams
 
 - `ARBORA-OPS-R853` and `ARBORA-OPS-R896.1` to `R896.4` serve the lifecycle, artifact, mode and run operations. Contract: `contracts/spec-artifact-graph.md`.
