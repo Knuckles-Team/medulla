@@ -50,3 +50,12 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
 - [ ] T044 [US6] MEDULLA-CQ-XSRC-R011 Serve the supply-chain impact report as a Medulla method
 - [ ] T045 [US6] MEDULLA-CQ-XSRC-R012.1 Cross-connector join with a provenance record per fact
 - [ ] T046 [US6] MEDULLA-CQ-XSRC-R012.2 An unreadable source is excluded and named in coverage
+- [ ] T047 [US6] MEDULLA-CQ-XSRC-R013 Serve showcase question UC-Q1 (leaked deploy token) with its checks and gated actions
+- [ ] T048 [US6] MEDULLA-CQ-XSRC-R014 Serve showcase question UC-Q2 (merge-request commitment risk) with its checks and gated actions
+- [ ] T049 [US6] MEDULLA-CQ-XSRC-R015 Serve showcase question UC-Q3 (gross-margin decomposition) with its checks and gated actions
+- [ ] T050 [US6] MEDULLA-CQ-XSRC-R016 Serve showcase question UC-Q4 (application retirement breakage) with its checks and gated actions
+- [ ] T051 [US6] MEDULLA-CQ-XSRC-R017 Serve showcase question UC-Q5 (wildfire approaching the sites) with its checks and gated actions
+- [ ] T052 [US6] MEDULLA-CQ-XSRC-R018 Serve showcase question UC-Q7 (family reunion plan) with its checks and gated actions
+- [ ] T053 [US6] MEDULLA-CQ-XSRC-R019 Serve showcase question UC-Q8 (sensor enclosure and board) with its checks and gated actions
+- [ ] T054 [US6] MEDULLA-CQ-XSRC-R020 Serve the land-development flagship UC-Q9 with its checks and gated actions
+- [ ] T055 [US6] MEDULLA-CQ-XSRC-R011.1 The served report's abstentions are typed verdicts, each named by kind and class
