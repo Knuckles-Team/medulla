@@ -115,14 +115,15 @@ def _publish_all(client: Any) -> tuple[dict[str, Any], dict[str, Any], dict[str,
     """The schema, head and policy the catalog question is asked with.
 
     The Agent Library head is a tenant-level CAS keyed by component id, so
-    every call publishes its own component instances: several tests in this
-    module call it against the same tenant, and a second publish of one id
-    would refuse STALE_AGENT_LIBRARY_REVISION against expected_revision 0.
+    every call publishes its own head and policy instances: several tests in
+    this module call it against the same tenant. The feature schema is the one
+    exception: `catalog.operation_rank` pins the schema id
+    `decide.schema.catalog.operation_rank` (MEDULLA-DECISION-ENGINE-R829.1), so
+    every call publishes that id with the same body, which the library and the
+    fit/eval jobs (their request names the pinned schema) replay idempotently.
     """
     body = _schema_body()
-    schema = publish(
-        client, f"{SCHEMA_ID}-{uuid.uuid4().hex[:8]}", "feature_schema", body
-    )
+    schema = publish(client, SCHEMA_ID, "feature_schema", body)
     data = _catalog_dataset(body)
     fit = job_requests(schema, data)
     fit["op"]["request"]["head_kind"] = "listwise_logistic"
