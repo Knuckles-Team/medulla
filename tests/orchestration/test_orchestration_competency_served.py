@@ -127,7 +127,10 @@ def test_q11_load_set() -> None:
             while True:
                 try:
                     record = await ask([])
-                except EngineResponseError as error:  # the feed has not indexed yet
+                except (EngineResponseError, TimeoutError) as error:
+                    # The feed has not indexed yet, or the engine outlived the
+                    # per-call read budget: that timeout is connection-fatal and
+                    # the client promises the retry reconnects, so wait it out.
                     assert time.monotonic() < deadline, error
                 else:
                     answer = (record.get("answer") or {}).get("value") or {}
