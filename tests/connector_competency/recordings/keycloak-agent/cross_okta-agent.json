@@ -6,7 +6,8 @@
       "role": "role-1",
       "joinKey": "okta.q2-key-1",
       "id": "keycloak-agent-okta.q2-1",
-      "label": "keycloak-agent 1"
+      "label": "keycloak-agent 1",
+      "person": "person-1"
     },
     {
       "role": "role-2",
