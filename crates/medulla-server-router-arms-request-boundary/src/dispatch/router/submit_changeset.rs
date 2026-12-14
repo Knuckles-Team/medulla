@@ -427,31 +427,25 @@ mod served {
                     Ok(changeset) => {
                         // MEDULLA-SCM-R006: the code graph follows the accepted
                         // changeset before the receipt is built; a replay indexes
-                        // nothing.
+                        // nothing. MEDULLA-SDLC-R001.3: the changeset node and its
+                        // derived lifecycle edges are written in one batch after the
+                        // code graph follows the changeset. A replay runs it again;
+                        // the write is idempotent.
+                        //
+                        // The history seq is read first: it is the small row written
+                        // atomically with the changeset, and seq 1 names the branch's
+                        // first changeset. The index's base vocabulary is the changeset
+                        // chain (MEDULLA-SCM-R006 step 1): the first changeset's parent
+                        // is the branch-creation head, a head no changeset carries, so
+                        // the index reads the first changeset without that parent — it
+                        // chains from the empty base like the first generation of any
+                        // repository. A changeset that follows a failed index write
+                        // still carries a changeset-carrying parent and meets the empty
+                        // base as the mismatch it is.
                         #[cfg(feature = "ast")]
-                        let index = if done.replayed {
-                            None
-                        } else {
-                            super::changeset_index::reindex(
-                                state,
-                                verified,
-                                Arc::clone(&store),
-                                merge_owner.clone(),
-                                changeset.clone(),
-                                done.commit.id.clone(),
-                                req.id,
-                            )
-                            .await
-                        };
-                        #[cfg(not(feature = "ast"))]
-                        let index = None;
-                        // MEDULLA-SDLC-R001.3: the changeset node and its derived lifecycle
-                        // edges are written in one batch after the code graph follows the
-                        // changeset. A replay runs it again; the write is idempotent.
-                        #[cfg(feature = "ast")]
-                        {
+                        let seq = {
                             let commit_id = done.commit.id.clone();
-                            let seq = match target
+                            match target
                                 .read_blocking(move |registry, branch| {
                                     registry.history_row(
                                         branch,
@@ -470,29 +464,55 @@ mod served {
                                         .to_string())
                                 }
                                 Ok(Err(error)) | Err(error) => Err(error),
-                            };
-                            let accepted = match seq {
-                                Ok(seq) => {
-                                    medulla_server_graph::dispatch::changeset_lifecycle::accept_edges(
-                                        state,
-                                        verified,
-                                        req.id,
-                                        Arc::clone(&store),
-                                        merge_owner,
-                                        medulla_server_graph::dispatch::changeset_lifecycle::AcceptedChangeset {
-                                            changeset: &changeset,
-                                            branch: &request.branch,
-                                            seq,
-                                            chain: medulla_server_graph::dispatch::changeset_lifecycle::BranchChain::new(
-                                                target.registry(),
-                                                target.reference.clone(),
-                                            ),
-                                        },
-                                    )
-                                    .await
-                                }
-                                Err(error) => Err(error),
-                            };
+                            }
+                        };
+                        #[cfg(feature = "ast")]
+                        let seq = match seq {
+                            Ok(seq) => seq,
+                            Err(error) => return Response::err(req.id, error),
+                        };
+                        #[cfg(feature = "ast")]
+                        let index = if done.replayed {
+                            None
+                        } else {
+                            let mut for_index = changeset.clone();
+                            if seq == 1 {
+                                // The branch's first changeset: its chain view has
+                                // no parent — the creation head carries no changeset.
+                                for_index.parents = Vec::new();
+                            }
+                            super::changeset_index::reindex(
+                                state,
+                                verified,
+                                Arc::clone(&store),
+                                merge_owner.clone(),
+                                for_index,
+                                done.commit.id.clone(),
+                                req.id,
+                            )
+                            .await
+                        };
+                        #[cfg(not(feature = "ast"))]
+                        let index = None;
+                        #[cfg(feature = "ast")]
+                        {
+                            let accepted = medulla_server_graph::dispatch::changeset_lifecycle::accept_edges(
+                                state,
+                                verified,
+                                req.id,
+                                Arc::clone(&store),
+                                merge_owner,
+                                medulla_server_graph::dispatch::changeset_lifecycle::AcceptedChangeset {
+                                    changeset: &changeset,
+                                    branch: &request.branch,
+                                    seq,
+                                    chain: medulla_server_graph::dispatch::changeset_lifecycle::BranchChain::new(
+                                        target.registry(),
+                                        target.reference.clone(),
+                                    ),
+                                },
+                            )
+                            .await;
                             if let Err(error) = accepted {
                                 return Response::err(req.id, error);
                             }
