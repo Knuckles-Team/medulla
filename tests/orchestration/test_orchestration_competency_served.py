@@ -546,6 +546,13 @@ def test_composed_answer_has_seven_parts_with_provenance(clean_graph) -> None:
     assert load_seed_into_request_graph(clean_graph)["triples"] > 0
     publish_composed_library(clean_graph, suffix)
     index_composed_repo(clean_graph, f"composed-repo-{suffix[1:]}")
+    # The engine admits the plan's tool set against the caller's STORED
+    # run-scope bound (MEDULLA-IDENTITY-R008.1): an unprovisioned principal
+    # gets the empty bound and the assembly abstains by refusal, so the
+    # bound names the tenant's tools before the first answer.
+    from run_scope_support import provision_run_scope
+
+    provision_run_scope(clean_graph)
 
     params = _answer_params(TEST_TENANT, ["tool"])
     first = clean_graph._send("AgentExecutionAnswer", params)
