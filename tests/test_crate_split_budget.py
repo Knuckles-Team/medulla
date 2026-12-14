@@ -2752,7 +2752,10 @@ def test_rdf_geosparql_split_is_within_budget() -> None:
     origin = REPO / "crates" / "medulla-rdf"
     for crate in ("medulla-rdf", "medulla-rdf-geosparql"):
         lines = _rust_lines(crate)
-        assert 0 < lines <= 14_500, f"{crate} holds {lines} lines"
+        # The governing cap is MEDULLA-CONTRACT-R077.1's 15,000 (xtask
+        # crate-size-budget); R077.3's 2026-12-13 amendment: the split-budget
+        # bound test enforces the cap, not a stricter per-test convention.
+        assert 0 < lines <= 15_000, f"{crate} holds {lines} lines"
     new_manifest = tomllib.loads((new / "Cargo.toml").read_text())
     assert "medulla-rdf" not in new_manifest["dependencies"], "no edge lower to upper"
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())

@@ -28,6 +28,19 @@ NUMERIC_CONTRACT_DOCS = (
     REPO / "docs" / "capabilities.md",
     REPO / "docs" / "concepts.md",
 )
+#: The bounded jobs of the release-train workflows carry their own reviewed
+#: budgets, not the PR build budget and not the short-gate 5: the stable
+#: promotion (MEDULLA-CONTRACT-R084.3), the dev pre-release (R084.2) and the
+#: publication recovery. Each is pinned to its exact reviewed figure so the
+#: budget gate keeps its teeth for every other runner job.
+RELEASE_TRAIN_BUDGETS = {
+    ("stable-release.yml", "guard"): 10,
+    ("stable-release.yml", "equivalence"): 15,
+    ("stable-release.yml", "publish"): 60,
+    ("stable-release.yml", "record"): 180,
+    ("release-publication-recovery.yml", "recover"): 30,
+    ("pre-release.yml", "publish-dev"): 60,
+}
 
 
 def _build_job_source(raw: str) -> str:
@@ -151,8 +164,10 @@ def _verified_x86_workflow() -> dict:
     )
     assert caller["jobs"]["build-x86"]["uses"] == expected
     source = (WORKFLOW.parent / "medulla-release-x86.yml").read_bytes()
+    # Re-pinned with the reviewed toolchain bump cd0b730b1d (MEDULLA-CONTRACT-R078):
+    # the release-profile guard moved 1.96.0 -> 1.100.1 with rust-toolchain.toml.
     assert hashlib.sha256(source).hexdigest() == (
-        "7939829d6690ea0d6ea797832a1c3a5fe9ac923bd318a5dacd6d4919fdc0a70f"
+        "9776a9b3bbbb730a314246285100e50e7d720cfb1ba725d09f8141761dc6d2c9"
     )
     return yaml.safe_load(source)
 
@@ -237,11 +252,16 @@ def test_release_wheels_are_rebuilt_and_compared_reproducibly() -> None:
     shared = yaml.safe_load(
         (REPO / ".github/actions/release-maturin/action.yml").read_text()
     )["runs"]["steps"]
-    assert len(shared) == 1
-    assert shared[0]["uses"] == (
+    # The reviewed registry-cache leg (8578af3485, MEDULLA-CONTRACT-R053.14.1)
+    # prepends the container registry-mount selection step; the maturin step
+    # stays the digest-pinned build step. Pin both so the shape cannot drift.
+    assert len(shared) == 2
+    assert shared[0]["id"] == "registry-mount"
+    maturin_step = shared[1]
+    assert maturin_step["uses"] == (
         "PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b"
     )
-    assert shared[0]["with"]["sccache"] == "false"
+    assert maturin_step["with"]["sccache"] == "false"
     assert ("CARGO_TARGET_DIR=$RUNNER_TEMP/medulla-release-target") in wheel_pass
     for script in (
         "scripts/inject_numeric_kernel.py",
@@ -378,8 +398,15 @@ def _assert_runner_budget(workflow: Path, name: str, job: dict) -> None:
         ("nightly-work-item-budgets.yml", "work-item-budgets"),
     }:
         # Main-only nightly release-profile benchmarks: one bench build plus
-        # the measured run, never a pull request.
-        assert job["if"] == "github.ref == 'refs/heads/main'"
+        # the measured run, never a pull request. The decide and work-item runs
+        # also admit a manual dispatch so the cgroup job-size fix can be proven
+        # on a branch before it lands (c0f41313db, MEDULLA-CONTRACT-R074.10); a
+        # dispatch is never a pull request, so the guarantee is unchanged.
+        main_only = "github.ref == 'refs/heads/main'"
+        dispatch_allowed = f"{main_only} || github.event_name == 'workflow_dispatch'"
+        assert job["if"] == (
+            main_only if name == "finance-budgets" else dispatch_allowed
+        )
         assert job.get("timeout-minutes") == 180
     elif (workflow.name, name) == ("ci.yml", "kvcache-promotion-benches"):
         # MEDULLA-DURABLE-KERNEL-R042.8: the promotion benches (predictor plan,
@@ -405,6 +432,12 @@ def _assert_runner_budget(workflow: Path, name: str, job: dict) -> None:
         # every uploader in release.yml it is tag-only.
         assert "github.event_name == 'push'" in job["if"]
         assert job.get("timeout-minutes") == 30
+    elif (workflow.name, name) in RELEASE_TRAIN_BUDGETS:
+        # A bounded release-train job (stable promotion, dev pre-release,
+        # publication recovery): pin its exact reviewed budget.
+        assert (
+            job.get("timeout-minutes") == RELEASE_TRAIN_BUDGETS[(workflow.name, name)]
+        ), f"{workflow.name}:{name}"
     else:
         # Native compilation jobs retain the longer PR build budget, including
         # the independent canonical generator. Classification/lint stay short.

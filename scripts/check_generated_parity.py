@@ -810,12 +810,6 @@ ALLOWED = {
         "`test_generated_contract_inventory`",
         [r"extra variant \w+"],
     ),
-    "Violation": (
-        "name collision: the Rust definition this check picks is the ontology "
-        "shape-report `Violation` struct; Python `Violation` is the policy "
-        "violation union of the same name, which has its own Rust enum",
-        [r"python is not a model"],
-    ),
     "SyncOutcome": (
         "Rust's `SyncReceipt` flattens the outcome plus `warnings`; Python mirrors "
         "the receipt as `SyncReceipt = SyncOutcome`, so `warnings` is carried on "
