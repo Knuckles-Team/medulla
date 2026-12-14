@@ -55,8 +55,9 @@ async def _open_proposal(client: Any, suffix: str) -> tuple[str, str]:
         },
         GRAPH,
     )
+    stored = await _node(client, record)
     compact = json.dumps(
-        properties, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        stored, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     )
     digest = framed_sha256(b"eg/ingest-readback/node/v1", [compact.encode()])
     proposal = {

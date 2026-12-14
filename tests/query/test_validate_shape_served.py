@@ -81,8 +81,14 @@ def test_violation_matrix_five_kinds(clean_graph, attached) -> None:
     x, y, t1, t2 = node("x"), node("y"), node("t1"), node("t2")
     empty, full, kid = node("empty", "Team"), node("full", "Team"), node("kid")
     bad, good, both = node("bad", "A"), node("good", "A"), node("both", "A")
-    # A node has one `type`; the second class of the defect node rides a typing edge.
-    clean_graph.nodes.add(f"classB-{tag}", {"type": "B"})
+    # A node has one `type` property; the second class of the defect nodes
+    # rides an rdf:type edge whose target IS the class node: the projection
+    # maps a bare node id under the project namespace, so typing bad → "B"
+    # asserts bad rdf:type <http://ex/B> — the class the ontology declares
+    # disjoint from ex:A. A node merely typed "B" is not that class: the
+    # engine's own consistency unit test types a node by rdf:type edges to
+    # the class ids themselves.
+    clean_graph.nodes.add("B", {"type": "B"})
 
     def edge(source: str, relationship: str, target: str, **extra: int) -> None:
         clean_graph.edges.add(source, target, {"relationship": relationship, **extra})
@@ -97,10 +103,10 @@ def test_violation_matrix_five_kinds(clean_graph, attached) -> None:
     edge(y, "func", t1, valid_from=1, valid_until=4)
     edge(y, "func", t2, valid_from=4, valid_until=9)
     edge(full, "member", kid)
-    edge(bad, "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", f"classB-{tag}")
+    edge(bad, "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "B")
     # Two independent defects on one node: a self-loop and disjoint classes.
     edge(both, "irr", both)
-    edge(both, "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", f"classB-{tag}")
+    edge(both, "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "B")
 
     nodes_before = clean_graph.query.uql(f"MATCH (:{label}) |> LIMIT 100000")["rows"]
     found: dict[str, list] = {}

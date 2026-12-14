@@ -14,6 +14,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PlainSerializer,
+    StringConstraints,
 )
 
 from ._shared import (
@@ -40980,17 +40981,12 @@ class ActivationBenchmark(BaseModel):
     digest: str
 
 
-class AttachedApplication(str, Enum):
-    GRAMPS = "gramps"
-    IMMICH = "immich"
-    TWENTY = "twenty"
-    FIREFLY = "firefly"
-    ERPNEXT = "erpnext"
-    LEANIX = "leanix"
-    DOCKERHUB = "dockerhub"
-    UPTIME = "uptime"
-    CONTAINER_MANAGER = "container_manager"
-    SERVICE_NOW = "servicenow"
+# An open validated application name (MEDULLA-UNIFIED-DATA-PLANE-R030.1): the
+# wire form is the plain string; the Rust newtype enforces the same rule.
+AttachedApplication = Annotated[
+    str,
+    StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$", min_length=1, max_length=64),
+]
 
 
 class BatchOperationClaimNext(BaseModel):

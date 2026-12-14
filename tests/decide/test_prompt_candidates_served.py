@@ -123,13 +123,20 @@ def _base_pack() -> tuple[str, list[ConnectorPackEntryContent]]:
     """The model, skill and ontology a runnable agent needs."""
     connector = "prompt-base"
 
-    def entry(kind: PackEntryKind, uri: str, name: str, **annotations: Any):
+    def entry(
+        kind: PackEntryKind,
+        uri: str,
+        name: str,
+        body: bytes | None = None,
+        media_type: str = "application/json",
+        **annotations: Any,
+    ):
         return ConnectorPackEntryContent(
             kind=kind,
             uri=uri,
             name=name,
-            media_type="application/json",
-            body=json.dumps({"name": name}).encode(),
+            media_type=media_type,
+            body=body if body is not None else json.dumps({"name": name}).encode(),
             annotations=PackAnnotations(**annotations),
         )
 
@@ -149,7 +156,16 @@ def _base_pack() -> tuple[str, list[ConnectorPackEntryContent]]:
             "model",
             model=model,
         ),
-        entry(PackEntryKind.SKILL, f"skill://{connector}/skill", "skill"),
+        # MEDULLA-TYPED-PACKS-R029: a skill entry's body is a SKILL.md whose
+        # restricted front matter names the entry and declares a description;
+        # a JSON body is refused MALFORMED_BODY.
+        entry(
+            PackEntryKind.SKILL,
+            f"skill://{connector}/skill",
+            "skill",
+            body=b"---\nname: skill\ndescription: base pack skill\n---\n# skill\n",
+            media_type="text/markdown",
+        ),
         ontology_entry(
             connector,
             "agent",

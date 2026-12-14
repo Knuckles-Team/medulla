@@ -2825,9 +2825,12 @@ async def record_measured_fact(
         idempotency_key=f"measured-fact:{model_profile_ref}:{field}:{evaluation_id}",
     )
     payload = result.payload
+    # The publish commits an AgentComponentCommittedResult: the committed entry
+    # rides under `component` (the sibling graph/template committed results name
+    # their entry the same way), not under a bare `entry` key.
     return MeasuredFactRecorded(
         component_id=model_profile_ref,
-        entry_revision=payload["entry"]["entry_revision"],
+        entry_revision=payload["component"]["entry_revision"],
         replayed=False,
     )
 

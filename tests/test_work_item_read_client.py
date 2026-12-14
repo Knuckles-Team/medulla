@@ -28,6 +28,11 @@ VIEW: dict[str, Any] = {
     "version": 2,
     "updated_at_ms": 1_000,
     "effect_phase": "unstarted",
+    # The Rust WorkItemView serializes effect_receipt unconditionally (a plain
+    # Option field: null until a receipt exists, MEDULLA-DURABLE-KERNEL-R820.1),
+    # so the faithful fixture carries it; workflow is the only field the engine
+    # serializes when present.
+    "effect_receipt": None,
 }
 
 

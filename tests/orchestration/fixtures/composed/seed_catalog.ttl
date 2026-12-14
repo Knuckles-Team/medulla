@@ -2,19 +2,35 @@
 @prefix swarm: <https://knuckles-team.github.io/ontology/swarm#> .
 @prefix dc: <http://purl.org/dc/terms/> .
 
-# One topology template with three slots joined by feeds.
+# One topology template with three slots joined by feeds. The template names
+# its stop rule and each slot carries its role, widths and rounds, because the
+# swarm-topology shapes (swarm_topology-v1.shapes.ttl: TemplateTopologyShape,
+# SlotShape) are part of the engine's default composed policy that guards
+# every graph write (MEDULLA-CQ-ORCH-R008.5).
 <urn:template:xyz> a swarm:TopologyTemplate ; swarm:class swarm:Pipeline ;
     swarm:hasSlot <urn:slot:xyz-a>, <urn:slot:xyz-b>, <urn:slot:xyz-c> ;
+    swarm:hasStopRule <urn:stop:xyz> ;
     dc:source <urn:source:topology-templates> .
-<urn:slot:xyz-a> a swarm:Slot ; swarm:nodeId "a" ; swarm:feeds <urn:slot:xyz-b> .
-<urn:slot:xyz-b> a swarm:Slot ; swarm:nodeId "b" ; swarm:feeds <urn:slot:xyz-c> .
-<urn:slot:xyz-c> a swarm:Slot ; swarm:nodeId "c" .
+<urn:stop:xyz> a swarm:StopRule ; swarm:n 1 .
+<urn:slot:xyz-a> a swarm:Slot ; swarm:nodeId "a" ; swarm:role swarm:Aggregator ;
+    swarm:minWidth 1 ; swarm:maxWidth 1 ; swarm:maxRounds 1 ;
+    swarm:feeds <urn:slot:xyz-b> .
+<urn:slot:xyz-b> a swarm:Slot ; swarm:nodeId "b" ; swarm:role swarm:Aggregator ;
+    swarm:minWidth 1 ; swarm:maxWidth 1 ; swarm:maxRounds 1 ;
+    swarm:feeds <urn:slot:xyz-c> .
+<urn:slot:xyz-c> a swarm:Slot ; swarm:nodeId "c" ; swarm:role swarm:Aggregator ;
+    swarm:minWidth 1 ; swarm:maxWidth 1 ; swarm:maxRounds 1 .
 
 # Two capabilities. Only the rollout capability has a covering candidate
-# (templates.json); the audit capability is the observable coverage gap.
+# (templates.json); the audit capability is the observable coverage gap. Each
+# capability is named and carries its category, because the governance
+# CapabilityShape (governance-core-v1.shapes.ttl) is part of the default
+# composed policy that guards every graph write.
 <urn:task:xyz> :requiresCapability <urn:capability:rollout>, <urn:capability:audit> .
-<urn:capability:rollout> a :ServiceCapability .
-<urn:capability:audit> a :ServiceCapability .
+<urn:capability:rollout> a :ServiceCapability ; :name "rollout" ;
+    :capabilityCategory "service_management" .
+<urn:capability:audit> a :ServiceCapability ; :name "audit" ;
+    :capabilityCategory "service_management" .
 
 # One rule governs the task class of task XYZ.
 <urn:task-class:rollout> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <urn:task-class:operate> .

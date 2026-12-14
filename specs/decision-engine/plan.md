@@ -313,6 +313,82 @@ tenant" means a different canonical identity and nothing else. The foreign-tenan
 refusal is unchanged; the L3 regression is
 `memory_surface_tests.rs::raw_and_opaque_spellings_name_one_tenant`.
 
+### 2026-12-14: participant lookups compare canonical tenant identities
+
+Decision, no refusal outcome changes for a same-tenant caller. The participant
+surface stores every `Participant` node under the canonical carrier scope
+(`tenant_scope_of`, the opaque form the gateway's `MutationCtx.tenant_scope`
+carries), while the cross-surface readers — the `Claims` perspective check
+(R652.9), the ask handler (R655.4) and the card kernel (R655.3) — consulted it
+with the request's raw `verified.tenant()` spelling. `read_stored` compares the
+stored `tenant_scope` with plain string equality, so every perspective claim
+refused `PARTICIPANT_NOT_VISIBLE` for a participant the same request had just
+stored, and the served response boundary masked the code because the `Claims`
+method contract did not declare it. The surface's one participant reader
+(`stored_participants`, through its one row reader) now compares the stored
+scope with the caller's scope through `medulla_types::tenant_identity::
+same_tenant` — the same one-tenant-one-identity rule the 2026-12-13 R651.4
+amendment applied to the memory gate — so a lookup never depends on which
+spelling its caller holds: the gateway's canonical scope, a served request's
+raw claim and an engine test's raw seed all equate when they name one tenant.
+Resolving the argument through `tenant_scope_of` before a plain-equality read
+was rejected: it is idempotent only for canonical callers and would have
+broken the engine's own L3 perspective tests, which seed the raw
+`tenant-shared` scope. A participant of another canonical identity still reads
+as absent; the cross-tenant negative is unchanged.
+### 2026-12-14: R128.15's served second-tenant case is the auth-boundary refusal
+
+One tenant per engine is the deployment architecture (MEDULLA-IDENTITY-R727:
+`validate_deployment_binding` admits exactly the pinned
+`RequestContextPolicy.expected_tenant` and refuses every other context with
+`AUTH_TENANT_MISMATCH` before dispatch; the same amendment shape the
+cross-source-competency rows recorded on 2026-12-13). R128.15's third case
+therefore asserts the refusal a foreign-tenant Decide actually receives —
+`AUTH_TENANT_MISMATCH` at the door, the request never reaching the
+`harness_config` family — and no longer expects `HARNESS_PROFILE_UNKNOWN` from
+the served journey. The family's tenant-scoped refusal itself is unchanged and
+stays proven below the door by the R128.8 L3 case
+(`other_tenant_profile_is_refused`): a profile outside the tenant refuses
+alike with `HARNESS_PROFILE_UNKNOWN`. The profile stays invisible to the
+second tenant because its request is never answered at all.
+
+### 2026-12-14: R656.4's served foreign-tenant case is the auth-boundary refusal
+
+R656.4's hot-path proof closes with a second tenant asking for the first
+tenant's saved profile and expected the family's `PROFILE_NOT_VISIBLE`. Under
+the one-tenant deployment (MEDULLA-IDENTITY-R727.1, the reading R128.15's
+third case took above) the foreign-tenant context is refused at the door with
+`AUTH_TENANT_MISMATCH` before dispatch, so the served journey asserts that
+refusal; the profile stays invisible because its request is never answered.
+`PROFILE_NOT_VISIBLE` is the store and family-layer non-disclosing envelope —
+an unknown profile (R656.5), another tenant's scope, one the caller may not
+read — and stays proven below the door by the handler case
+`profile_ref_without_access_is_refused`
+(`crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_decide_harness_config_tests.rs`),
+which test-spec.md already names as this row's proof. The engine is
+spec-correct and unchanged.
+
+### 2026-12-14: R176.3's load-set agent read tolerates plain property-graph nodes
+
+R714.6's served journey asks its `load_set` question of the tier graph, and
+that graph legitimately carries bare-id nodes: the L3 proof seeds `principal:`
+and `platform` nodes verbatim (`skill_tier_tests.rs::member`), and team
+membership is read from `memberOf` edges between them. The agent read
+(`read_agents` in `crates/medulla-h-decide-base/src/decide/stat_load_set.rs`,
+the R176.3 graph read) projected the graph core through the strict RDF export,
+which refuses any node or edge endpoint whose id is not an RDF term
+(`<iri>` / `_:bnode`) — one bare id refused the whole `Decide` with an
+uncoded INTERNAL. The read now projects the RLS-filtered view through
+`export_view_triples`, the projection query-time shape validation already
+uses (EH-196): an endpoint that is not a term is a plain property-graph element
+with no RDF identity, so it contributes no agent instead of failing the read,
+and the agent set is read behind the ordinary read ACL this function's
+contract already names. A connector-pack graph (R176.6) is term-id throughout
+and its projection is unchanged; the strict core export stays for the
+reproject surfaces that require an RDF-modeled graph. Refusal codes and the
+answer shape are unchanged. Exposed by the R714.6 hot-path proof: its
+load-set step was the first served exercise of this read over a plain graph.
+
 ## Cross-repo seams
 
 - Served web page selection: `MEDULLA-DECISION-ENGINE-R802.3` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).

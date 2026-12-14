@@ -42,6 +42,12 @@ def _gap(gap_id: str, created_at_ms: int, utility: int, cost: int, depends=()):
     digest = "sha256:" + "ab" * 32
     offer = WorkOffer(
         blast_radius=BlastRadius.REPOSITORY,
+        # The engine's WorkOffer.cooldown_until_ms is a plain u64 (0 = no
+        # cooldown, serde-defaulted when omitted); the generated mirror models
+        # it as Optional and serialises an unset value as null, which the
+        # engine's decoder refuses ("invalid type: null, expected u64"). The
+        # fixture states the semantics the test wants: no cooldown.
+        cooldown_until_ms=0,
         cost_uncertainty_ppm=100_000,
         depends_on_gap_ids=list(depends),
         evidence_digests=[digest],

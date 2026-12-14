@@ -3,8 +3,10 @@ group of episodes reaches the support threshold, the gated `Consolidate` route
 takes the current admit receipt, and the semantic node reads back with one
 `CONSOLIDATES` edge per episode.
 
-A group below `knob memory.promote_min_support` is refused before the receipt
-gate, so it needs no receipt; a group at the threshold still needs one.
+The admission gate (R141.104) intercepts `Consolidate` before the graph route:
+a group below `knob memory.promote_min_support` carries its own admitted
+receipt and is then refused by the support check; a group at the threshold
+without a receipt is refused by the gate first.
 """
 
 from __future__ import annotations
@@ -55,6 +57,28 @@ def _consolidate(
     )
 
 
+def _admit_receipt(
+    client: Any, policy_ref: dict[str, Any], key: str, episodes: list[str]
+) -> str:
+    """An admitted benchmark receipt bound to the promotion candidate of
+    ``episodes``: the semantic node, the cluster digest and the head revision
+    of the semantic node, which is 0 while the node is absent."""
+    request = benchmark(
+        policy_ref,
+        key,
+        True,
+        record_id=SEMANTIC_ID,
+        change_kind="consolidate",
+        baseline={"revision": 0, "digest": "0" * 64},
+        candidate={"revision": 1, "digest": _candidate_digest(episodes, _props())},
+    )
+    receipt = submit(client, dc.memory_benchmark_op(request))["state"]["output"][
+        "receipt"
+    ]
+    assert receipt["verdict"] == "admit", receipt
+    return receipt["receipt_digest"]
+
+
 # spec: MEDULLA-DECISION-ENGINE-R651.7
 def test_episodes_promote_to_semantic_fact(clean_graph):
     client = clean_graph
@@ -68,33 +92,21 @@ def test_episodes_promote_to_semantic_fact(clean_graph):
             },
         )
 
-    # Two episodes are below the default threshold of three: refused with the
-    # registered code, and without any receipt, because the support check runs
-    # ahead of the admit-receipt gate.
+    # The admission gate (R141.104) intercepts Consolidate before the graph
+    # route, so the support check (R651.7) runs after it: a below-threshold
+    # group carries its own admitted receipt and is then refused with the
+    # registered code.
+    two_digest = _admit_receipt(client, policy_ref, "consolidate-2", EPISODES[:2])
     with pytest.raises(EngineResponseError, match="MEMORY_SUPPORT_BELOW_THRESHOLD"):
-        _consolidate(client, EPISODES[:2], _props(), [])
+        _consolidate(client, EPISODES[:2], _props(), [two_digest])
 
-    # Three episodes reach the threshold, and the gate then wants a receipt.
+    # Every call without a current receipt is refused by the gate first, the
+    # three-episode one included.
     with pytest.raises(EngineResponseError, match="MEMORY_RECEIPT_REQUIRED"):
         _consolidate(client, EPISODES, _props(), [])
 
-    # The receipt binds the semantic node, the cluster digest and the head
-    # revision of the semantic node, which is 0 while the node is absent.
-    request = benchmark(
-        policy_ref,
-        "consolidate-1",
-        True,
-        record_id=SEMANTIC_ID,
-        change_kind="consolidate",
-        baseline={"revision": 0, "digest": "0" * 64},
-        candidate={"revision": 1, "digest": _candidate_digest(EPISODES, _props())},
-    )
-    receipt = submit(client, dc.memory_benchmark_op(request))["state"]["output"][
-        "receipt"
-    ]
-    assert receipt["verdict"] == "admit", receipt
-
-    semantic = _consolidate(client, EPISODES, _props(), [receipt["receipt_digest"]])
+    three_digest = _admit_receipt(client, policy_ref, "consolidate-1", EPISODES)
+    semantic = _consolidate(client, EPISODES, _props(), [three_digest])
     assert semantic == SEMANTIC_ID
 
     node = _body(client._send("GetNodeProperties", {"node_id": semantic}))
@@ -102,7 +114,7 @@ def test_episodes_promote_to_semantic_fact(clean_graph):
     assert node["pattern_key"] == "build"
     assert node["support_count"] == 3
     assert node["consolidated_from_count"] == 3
-    assert f"memory:receipt={receipt['receipt_digest']}" in node["premises"]
+    assert f"memory:receipt={three_digest}" in node["premises"]
     for episode in EPISODES:
         edge = _body(
             client._send(

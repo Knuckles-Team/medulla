@@ -55,7 +55,13 @@ def _event(
 async def _journey(prefix: str) -> dict[str, Any]:
     client = await MedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-        verified_context=request_context(scopes=["telemetry:write", "telemetry:read"]),
+        # The journey seeds the Skill, RunTrace and Score nodes the ingest
+        # checks against; the seed is one BatchUpdate, whose capability policy
+        # is the node:write scope, so the seed rides the same context as the
+        # telemetry operations it sets up.
+        verified_context=request_context(
+            scopes=["telemetry:write", "telemetry:read", "node:write"]
+        ),
         graph_name=GRAPH,
     )
     try:

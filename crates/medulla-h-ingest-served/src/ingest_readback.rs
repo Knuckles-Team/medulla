@@ -191,8 +191,16 @@ fn receipt_properties(receipt: &ReadbackReceipt) -> serde_json::Value {
     });
     // The receipt is the reading principal's evidence, so it is that
     // principal's row: an unowned row is hidden from every non-System reader,
-    // the principal included.
-    properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
+    // the principal included. The stamp rides the security feature with the
+    // RLS that reads it (MEDULLA-REPO-INGEST-R002.100): a feature-less build
+    // has no row visibility, and the ungated key reference — the constant is
+    // gated behind graph-core's security feature — broke every feature-less
+    // build of this crate (E0425), including the scoped
+    // `cargo test -p medulla-h-ingest --lib` proofs in tests/sdlc.
+    #[cfg(feature = "security")]
+    {
+        properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
+    }
     properties
 }
 
@@ -316,7 +324,13 @@ pub fn lower(
             "write_receipt_digest": run.write_receipt_digest.to_hex(),
             "readback_receipt_digest": run.readback_receipt_digest.to_hex(),
         });
-        properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
+        // The run node carries the reading principal's owner stamp under the
+        // same gate as the receipt's (R002.100/R002.101); a feature-less
+        // build has no RLS and stamps no owner key.
+        #[cfg(feature = "security")]
+        {
+            properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
+        }
         let encode = |value: &serde_json::Value| {
             rmp_serde::to_vec_named(value)
                 .map_err(|error| format!("hydration run encoding failed: {error}"))
@@ -409,12 +423,19 @@ mod tests {
         else {
             panic!("a readback receipt lowers to one AddNode");
         };
-        let properties: serde_json::Value = rmp_serde::from_slice(properties_msgpack).unwrap();
-        assert_eq!(
-            properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY],
-            "alice",
-            "the receipt is owned by the reading principal"
-        );
+        // The owner assertion rides the stamp's security gate (R002.100); a
+        // feature-less build asserts the lowering only.
+        #[cfg(feature = "security")]
+        {
+            let properties: serde_json::Value = rmp_serde::from_slice(properties_msgpack).unwrap();
+            assert_eq!(
+                properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY],
+                "alice",
+                "the receipt is owned by the reading principal"
+            );
+        }
+        #[cfg(not(feature = "security"))]
+        let _ = properties_msgpack;
 
         let stale = View(4, ok.1.clone(), BTreeMap::new());
         let refusal = verify(&request(&["a"]), "alice", &stale).unwrap_err();
