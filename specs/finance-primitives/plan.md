@@ -130,3 +130,4 @@ none
 ## Evidence withdrawals
 
 - `MEDULLA-FINANCE-PRIMITIVES-R009.2`: the track-record verdict is filed as specs only and neither verdict.rs nor its served test is written yet.
+- `MEDULLA-FINANCE-PRIMITIVES-R002.1`: the shared-kernel census test one_implementation_per_kernel is planned and not written yet.
