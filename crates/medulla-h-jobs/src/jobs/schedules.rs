@@ -192,7 +192,12 @@ fn schedule_originator(authority: &CarrierAuthority) -> String {
     }
 }
 
-pub(super) async fn create(
+/// Create one schedule. The name is domain-specific on purpose: the served
+/// tree's lexical, name-keyed call graph (the pinned-reference gate's reach,
+/// MEDULLA-CONTRACT-R036) would otherwise read a bare `create` as every
+/// other layer's entry construction, and the template admission anchor would
+/// borrow this module's commit through a same-named function elsewhere.
+pub(super) async fn create_schedule(
     call: ScheduleCall<'_>,
     graph: String,
     name: String,
