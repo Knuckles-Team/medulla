@@ -9,6 +9,7 @@
 //! not claim the R722.5 answer-provenance projection; that remains a separate
 //! result/projection leaf until the existing column/evidence path is wired.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -580,7 +581,17 @@ impl ForeignReadSessions {
                             .map(|row| format!("{}:{}", record.source_name, row.id))
                     })
                     .collect();
-                Some(Arc::new(resolve(&seeds)))
+                let components = Arc::new(resolve(&seeds));
+                let mut cells = LinkedCells::new();
+                for record in &records {
+                    for row in &record.rows {
+                        cells
+                            .entry(components.canonical_row_id(&record.source_name, &row.id))
+                            .or_default()
+                            .push((record.source_name.clone(), row.columns.clone()));
+                    }
+                }
+                Some((components, Arc::new(cells)))
             }
             _ => None,
         };
@@ -607,9 +618,11 @@ impl ForeignReadSessions {
             let driver: medulla_federation_engine::federation::SharedForeignSource =
                 Arc::new(PageBackedSource {
                     record: Arc::downgrade(handle),
-                    canonical: same_as
-                        .clone()
-                        .map(|components| (record.source_name.clone(), components)),
+                    canonical: same_as.clone().map(|(components, cells)| LinkCanonical {
+                        source: record.source_name.clone(),
+                        components,
+                        cells,
+                    }),
                 });
             sources.push((record.approval.clone(), record.source_name.clone(), driver));
         }
@@ -771,22 +784,71 @@ fn scalar_cell_text(value: &serde_json::Value) -> Option<String> {
 /// beside the provenance (MEDULLA-FEDERATED-QUERY-R722.5).
 struct PageBackedSource {
     record: Weak<Mutex<SessionRecord>>,
-    /// The source name and the components that canonicalize its row ids; `None` keeps each
-    /// row id as the host supplied it.
-    canonical: Option<(
-        String,
-        Arc<medulla_catalog_source_types::entity_link_proposal::SameAsComponents>,
-    )>,
+    /// The link canonicalization of a bind of two or more executions; `None` keeps each row
+    /// id and its cells as the host supplied them.
+    canonical: Option<LinkCanonical>,
 }
+
+/// The mapped cells of every row of a canonicalized bind, by canonical row id, with the
+/// source each came from.
+type LinkedCells = BTreeMap<String, Vec<(String, BTreeMap<String, serde_json::Value>)>>;
+
+/// What one source of a canonicalized bind needs: its own name, the components that
+/// canonicalize its row ids and the cells of the rows linked to each of them.
+#[derive(Clone)]
+struct LinkCanonical {
+    source: String,
+    components: Arc<medulla_catalog_source_types::entity_link_proposal::SameAsComponents>,
+    cells: Arc<LinkedCells>,
+}
+
+/// The names the answer's provenance reserves; a linked cell never takes one.
+const RESERVED_CELLS: [&str; 5] = [
+    "connector",
+    "contract_iri",
+    "mapping_iri",
+    "fetch_time_ms",
+    "provenance",
+];
 
 impl PageBackedSource {
     /// The id a row carries in the answer: its component's canonical node id when the
     /// bind is canonicalized (MEDULLA-CQ-XSRC-R004.5), the host's id otherwise.
     fn row_id(&self, id: &str) -> String {
         match &self.canonical {
-            Some((source, components)) => components.canonical_row_id(source, id),
+            Some(link) => link.components.canonical_row_id(&link.source, id),
             None => id.to_string(),
         }
+    }
+
+    /// The cells of the rows other sources hold for the same linked record, for the names
+    /// this row does not carry itself: the joined answer row shows every joined source's
+    /// columns, and this row's own cells and provenance win every collision.
+    fn linked_cells(
+        &self,
+        id: &str,
+        own: &BTreeMap<String, serde_json::Value>,
+    ) -> Vec<(String, serde_json::Value)> {
+        let Some(link) = &self.canonical else {
+            return Vec::new();
+        };
+        let canonical = link.components.canonical_row_id(&link.source, id);
+        let mut extra: Vec<(String, serde_json::Value)> = Vec::new();
+        for (source, cells) in link.cells.get(&canonical).into_iter().flatten() {
+            if *source == link.source {
+                continue;
+            }
+            for (name, value) in cells {
+                if own.contains_key(name)
+                    || RESERVED_CELLS.contains(&name.as_str())
+                    || extra.iter().any(|(taken, _)| taken == name)
+                {
+                    continue;
+                }
+                extra.push((name.clone(), value.clone()));
+            }
+        }
+        extra
     }
 }
 
@@ -835,6 +897,11 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
                     ));
                 }
             }
+            for (name, value) in self.linked_cells(&row.id, &row.columns) {
+                if let Some(text) = scalar_cell_text(&value) {
+                    channels.entry(name).or_insert(text);
+                }
+            }
             texts.insert(self.row_id(&row.id), channels);
         }
         Ok(medulla_exec_incremental::rowset::RowSet::from_rows(
@@ -872,6 +939,9 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
             .iter()
             .map(|row| {
                 let mut columns = row.columns.clone();
+                for (name, value) in self.linked_cells(&row.id, &row.columns) {
+                    columns.entry(name).or_insert(value);
+                }
                 for (name, value) in [
                     (
                         "connector",
@@ -1448,5 +1518,51 @@ mod tests {
         let foreign = open(&other, "id-a");
         assert!(!foreign.resumed, "another owner never resumes this run");
         assert_ne!(foreign.execution, first.execution);
+    }
+
+    // spec: MEDULLA-CQ-XSRC-R004.5
+    #[test]
+    fn linked_rows_share_cells_and_the_rows_own_cells_win() {
+        use medulla_catalog_source_types::entity_link_proposal::SameAsComponents;
+        let cells = |pairs: &[(&str, &str)]| -> BTreeMap<String, serde_json::Value> {
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), serde_json::json!(v)))
+                .collect()
+        };
+        let components = Arc::new(SameAsComponents::from_edges([("a:1", "b:1")]));
+        let own_b = cells(&[("name", "B"), ("number", "N1")]);
+        let linked = LinkedCells::from([(
+            "a:1".to_string(),
+            vec![
+                (
+                    "a".to_string(),
+                    cells(&[("name", "A"), ("hostId", "h1"), ("provenance", "x")]),
+                ),
+                ("b".to_string(), own_b.clone()),
+            ],
+        )]);
+        let source = PageBackedSource {
+            record: Weak::new(),
+            canonical: Some(LinkCanonical {
+                source: "b".to_string(),
+                components,
+                cells: Arc::new(linked),
+            }),
+        };
+        assert_eq!(source.row_id("1"), "a:1");
+        // The linked row's cell joins; own cells, reserved names and own-source cells do not.
+        assert_eq!(
+            source.linked_cells("1", &own_b),
+            vec![("hostId".to_string(), serde_json::json!("h1"))]
+        );
+        // An unlinked row and a bind without canonicalization are unchanged.
+        assert!(source.linked_cells("2", &own_b).is_empty());
+        let plain = PageBackedSource {
+            record: Weak::new(),
+            canonical: None,
+        };
+        assert_eq!(plain.row_id("1"), "1");
+        assert!(plain.linked_cells("1", &own_b).is_empty());
     }
 }
