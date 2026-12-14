@@ -35,6 +35,7 @@ use medulla_protocol_types_result_contract::result_contract::coordination::{
     ParticipantAddMember, ParticipantCompleteDerivation, ParticipantPut, ParticipantPutScope,
     ParticipantSetObservation,
 };
+use medulla_types::tenant_identity::same_tenant;
 use medulla_types_contract::contract::ResourceId;
 use medulla_work_types::memory::ThreadAnchor;
 use medulla_work_types::memory_scope::{
@@ -490,10 +491,31 @@ fn stored_participants(core: &GraphCore, tenant_scope: &str) -> Vec<(String, Par
     nodes
         .into_iter()
         .filter_map(|id| {
-            read_stored::<Participant>(core, &id, PARTICIPANT_NODE_TYPE, tenant_scope)
-                .map(|participant| (id, participant))
+            read_participant(core, &id, tenant_scope).map(|participant| (id, participant))
         })
         .collect()
+}
+
+/// One participant node when its stored tenant scope names the same canonical
+/// tenant as `tenant_scope` (MEDULLA-FEDERATED-QUERY-R078.3, one tenant one
+/// identity, the decision R651.4's amendment recorded for the memory gate).
+/// The gateway stores every Participant under the carrier's opaque scope, a
+/// served decide path holds the verified request's raw tenant claim, and an
+/// engine test may seed either spelling: `same_tenant` equates the spellings
+/// of one tenant and nothing else, so a lookup never depends on which
+/// spelling its caller holds. A node of another tenant never decodes.
+fn read_participant(core: &GraphCore, node_id: &str, tenant_scope: &str) -> Option<Participant> {
+    let props = node_properties(core, node_id)?;
+    if props.get("type").and_then(serde_json::Value::as_str) != Some(PARTICIPANT_NODE_TYPE) {
+        return None;
+    }
+    let stored_scope = props
+        .get("tenant_scope")
+        .and_then(serde_json::Value::as_str)?;
+    if !same_tenant(stored_scope, tenant_scope) {
+        return None;
+    }
+    serde_json::from_str(props.get("json")?.as_str()?).ok()
 }
 
 /// Every participant of `tenant_scope` the principal acts as, in node-id order: the ones it may
