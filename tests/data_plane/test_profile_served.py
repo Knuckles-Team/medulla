@@ -74,6 +74,21 @@ def test_profile_refusals(start_medulla_server) -> None:
     graph = f"profile-{uuid.uuid4().hex[:8]}"
     client.tenants.create(graph)
     try:
+        # A registered source that takes neither a pushed aggregate nor a sample is
+        # unsupported at submit. The registration comes first so its own
+        # MetadataContract node (MEDULLA-UNIFIED-DATA-PLANE-R038.2.1) is
+        # registration metadata, not a refusal's write: R761.4 measures the
+        # graph across the refusals alone.
+        source = f"profile-mcp-{uuid.uuid4().hex[:8]}"
+        client._send(
+            "RegisterForeignSource",
+            {
+                "name": source,
+                "source": {"Mcp": {"server": "profile-test-mcp", "tool": "search"}},
+            },
+            None,
+            idempotency_key=f"register-{source}",
+        )
         before = client.nodes.count()
         # A dataset the caller's tenant does not hold (another tenant's table refuses
         # the same way) is forbidden at submit: no job id comes back.
@@ -87,18 +102,6 @@ def test_profile_refusals(start_medulla_server) -> None:
                     }
                 },
             )
-        # A registered source that takes neither a pushed aggregate nor a sample is
-        # unsupported at submit.
-        source = f"profile-mcp-{uuid.uuid4().hex[:8]}"
-        client._send(
-            "RegisterForeignSource",
-            {
-                "name": source,
-                "source": {"Mcp": {"server": "profile-test-mcp", "tool": "search"}},
-            },
-            None,
-            idempotency_key=f"register-{source}",
-        )
         with pytest.raises(Exception, match="PROFILE_UNSUPPORTED"):
             client.jobs.submit(
                 graph,
