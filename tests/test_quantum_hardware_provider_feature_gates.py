@@ -21,8 +21,16 @@ PROVIDERS = ("ibm", "braket", "azure")
 # Every module of medulla-quantum-hardware exists solely to serve the ibm/braket/
 # azure provider adapters, so the whole set compiles under the same gate as
 # the adapters themselves. `registry` owns the impl_hardware_backend macro,
-# its re-export, and the HardwareResult alias.
-PROVIDER_ONLY_MODULES = ("credentials", "error", "quota", "registry", "transport")
+# its re-export, and the HardwareResult alias; `registration` owns the
+# credential-gated provider-registration probe (MEDULLA-QUANTUM-WISDOM-R004).
+PROVIDER_ONLY_MODULES = (
+    "credentials",
+    "error",
+    "quota",
+    "registration",
+    "registry",
+    "transport",
+)
 
 
 def _gated_modules(source: str) -> set[str]:

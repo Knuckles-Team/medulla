@@ -7,3 +7,5 @@ mod azure_adapter;
 mod braket_adapter;
 #[path = "ibm_adapter.rs"]
 mod ibm_adapter;
+#[path = "registration.rs"]
+mod registration;

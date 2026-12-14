@@ -187,4 +187,8 @@ the consumption rows are cited here, never duplicated.
   remaining quota with no secrets) extend the family; `R011` also
   corrects the three pre-existing `QuantumClient` facades, which sent
   an externally tagged op shape the internally tagged wire enum never
-  read.
+  read. Implementation correction (same day): R004's budget sentence
+  now reads "opens no connection" rather than "constructs no HTTP
+  client" — the row's own Shape reuses each adapter's `::new()`, which
+  constructs the provider's idle, never-connected transport once with
+  the registration; the probe itself performs no network I/O.

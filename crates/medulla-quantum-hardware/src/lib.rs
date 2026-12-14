@@ -57,7 +57,7 @@
 
 // CRATE-BOUNDARY NOTE (established by walking every module's real consumers,
 // `git -C crates/medulla-quantum-hardware grep -n '\b<module>::'` for each of
-// credentials/error/quota/transport/registry): this whole crate exists only to
+// credentials/error/quota/registration/transport/registry): this whole crate exists only to
 // serve the `ibm`/`braket`/`azure` provider adapters. Nothing outside this
 // crate names anything in it either (`grep -rln medulla_quantum_hardware` from the
 // workspace root matches only this crate's own files) -- the root package's
@@ -66,7 +66,7 @@
 // providers" is a state that never occurs in a real build; it is purely an
 // artifact of `cargo ... --workspace` compiling every member crate with its
 // own (empty) `default` features regardless of what the root package asked
-// for. `credentials`/`error`/`quota`/`transport` each say so in their own
+// for. `credentials`/`error`/`quota`/`registration`/`transport` each say so in their own
 // module doc ("Credential resolution for Q10 provider adapters", "Errors
 // internal to this crate's adapters", "the generic mechanism every Q10
 // provider adapter ... uses") -- none has a purpose independent of at least
@@ -86,6 +86,8 @@ pub mod error;
 pub mod job_machine;
 #[cfg(any(feature = "ibm", feature = "braket", feature = "azure"))]
 pub mod quota;
+#[cfg(any(feature = "ibm", feature = "braket", feature = "azure"))]
+pub mod registration;
 #[cfg(any(feature = "ibm", feature = "braket", feature = "azure"))]
 pub(crate) mod registry;
 #[cfg(any(feature = "ibm", feature = "braket", feature = "azure"))]
