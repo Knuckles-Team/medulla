@@ -242,6 +242,23 @@ def test_claim_propose_propagate_promote_and_redacted_read(served) -> None:
     asset = "col:orders.email"
     _lineage(client, graph, asset, "view:orders_v")
     _lineage(client, graph, "view:orders_v", "dash:orders_d")
+    # Stewardship resolves the verified principal against the stored assignments
+    # OF THE ASSET (R802.3): the view's own propagated claim needs the view's
+    # assignment before its promotion, exactly as the root asset has one.
+    client._send(
+        "Stewardship",
+        {
+            "op": {
+                "op": "assign",
+                "assignment": {
+                    "scope": {"kind": "asset", "id": "view:orders_v"},
+                    "role": "steward",
+                    "principal": request_context(roles=[STEWARD])["principal"],
+                },
+            }
+        },
+        graph,
+    )
 
     _op(client, graph, {"op": "propose", "claim": _claim(asset, "pii")})
     result = _op(
