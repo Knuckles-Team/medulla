@@ -424,10 +424,7 @@ async def _load_set(job_text: str, required: list[str]) -> tuple[dict[str, Any],
         while True:
             try:
                 record = await ask(required)
-            except (EngineResponseError, TimeoutError) as error:
-                # The feed has not indexed yet, or the engine outlived the
-                # per-call read budget: that timeout is connection-fatal and
-                # the client promises the retry reconnects, so wait it out.
+            except EngineResponseError as error:  # the feed has not indexed yet
                 assert time.monotonic() < deadline, error
             else:
                 answer = (record.get("answer") or {}).get("value") or {}
