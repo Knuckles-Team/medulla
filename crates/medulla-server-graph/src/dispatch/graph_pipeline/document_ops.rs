@@ -7,7 +7,7 @@
 //! ChangeEnvelope. A refusal writes nothing.
 
 #[cfg(all(feature = "query", feature = "modality-serving"))]
-use super::repository_index::commit_context;
+use super::repository_index::commit_labelled_write_set;
 use super::*;
 
 /// Default for `knob document.max_cascade_nodes`.
@@ -168,20 +168,14 @@ pub async fn apply_cascade(
         Ok(fence) => fence,
         Err(response) => return *response,
     };
-    let commit_ctx = match commit_context(&ctx, placement_epoch, fencing_token).await {
-        Ok(commit_ctx) => commit_ctx,
-        Err(response) => return response,
-    };
-    let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
-        &commit_ctx,
+    let committed = commit_labelled_write_set(
+        ctx,
         write_set,
         &delete::LABELS,
-    ) {
-        Ok(envelope) => envelope,
-        Err(error) => return Response::err(ctx.req_id, error),
-    };
-    let committed =
-        crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await;
+        placement_epoch,
+        fencing_token,
+    )
+    .await;
     match committed.refusal_text() {
         Some(refusal) => Response::err(committed.id, refusal),
         None => {
