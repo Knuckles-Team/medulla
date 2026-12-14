@@ -504,6 +504,7 @@ Keep unexecuted cases explicit.
 
 Each row and the test that proves it, as its Verification cell states.
 
+- `MEDULLA-CONTRACT-R064.1`: Test: `tests/test_cargo_advisories_policy.py::test_no_workspace_manifest_names_a_date_time_crate` (L2): every deny ignore, including the advisory with no released fix, cites its governing row and carries a ledger line at most 90 days ahead.
 - `MEDULLA-CONTRACT-R076.1`: Test: `crates/medulla-h-txn/src/txn.rs::tests::keyed_prepared_parent_recovers_before_child_exists`, `crates/medulla-h-ingest-repository/src/source_batch/tests.rs::active_raft_refuses_local_sql_source_authority_before_publication`.
 - `MEDULLA-CONTRACT-R080.1`: Test: `crates/medulla-server-blob/src/blob/s3.rs::tests::a_blob_s3_store_without_a_bucket_refuses_to_open`.
 - `MEDULLA-CONTRACT-R080.2`: Test: `crates/medulla-server-blob/src/blob/s3.rs::tests::a_chunk_round_trips_through_a_live_object_store`.
