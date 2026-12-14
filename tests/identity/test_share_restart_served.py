@@ -88,7 +88,13 @@ def test_share_refusals_change_nothing(clean_graph):
             foreign.rbac.share_revoke("share-refusal-1")
         with pytest.raises(EngineResponseError, match="INVALID_ARGUMENT"):
             owner.rbac.share_revoke("share-refusal-absent")
-        with pytest.raises(EngineResponseError):
+        # The placement scope is refused by ShareGrant's own wire validation:
+        # ShareGrant::checked rejects it while the typed Request decodes, and
+        # the client pre-validates every frame through the same decoder before
+        # it is sent — so the refusal surfaces as the client's ValueError,
+        # never as an engine reply. Either channel is the refusal; the
+        # unchanged node at the end proves it took effect.
+        with pytest.raises((EngineResponseError, ValueError)):
             owner.rbac.share_grant("share-refusal-1", "placement")
 
         # A private node the caller cannot see answers exactly as an absent node
