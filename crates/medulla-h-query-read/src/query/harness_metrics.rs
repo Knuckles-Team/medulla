@@ -429,7 +429,9 @@ fn handle_capability_gaps(
         .map(|row| medulla_query_types::wire::UqlRow {
             id: row.node_id,
             score: None,
-            channels: Vec::new(),
+            // UQL-08: channels align to the result columns; this text-column
+            // statement produces no numeric channel, so every column is None.
+            channels: vec![None; query.columns.len()],
             knowledge: None,
             proof: None,
             provenance: [
@@ -512,7 +514,9 @@ fn handle_harness_session_search(
         .map(|row| medulla_query_types::wire::UqlRow {
             id: row.id,
             score: None,
-            channels: Vec::new(),
+            // UQL-08: channels align to the result columns; this text-column
+            // statement produces no numeric channel, so every column is None.
+            channels: vec![None; query.columns.len()],
             knowledge: None,
             proof: None,
             provenance: row
@@ -608,7 +612,9 @@ fn handle_tool_call_page(
         .map(|row| medulla_query_types::wire::UqlRow {
             id: row.id,
             score: None,
-            channels: Vec::new(),
+            // UQL-08: channels align to the result columns; this text-column
+            // statement produces no numeric channel, so every column is None.
+            channels: vec![None; query.columns.len()],
             knowledge: None,
             proof: None,
             provenance: row

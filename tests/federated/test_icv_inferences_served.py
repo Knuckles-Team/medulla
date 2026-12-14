@@ -47,7 +47,7 @@ def _status_after(client, derived_id: str, expected: str, *, seconds: float = 60
     an observable state; the projection applies committed writes in the background)."""
     deadline = time.monotonic() + seconds
     status = client.query.materialization_status(derived_id)
-    while status["status"] != expected and time.monotonic() < deadline:
+    while status.status != expected and time.monotonic() < deadline:
         time.sleep(0.2)
         status = client.query.materialization_status(derived_id)
     return status
@@ -71,7 +71,7 @@ def test_stale_entailments_are_not_used_by_the_served_write_path(clean_graph) ->
             "generating_activity": "graph-schema:r1",
         },
     )
-    assert _status_after(client, entailments, "Fresh")["status"] == "Fresh"
+    assert _status_after(client, entailments, "Fresh").status == "Fresh"
     assert rdf.icv_configure(SHAPES, inferences=True)
     rdf.add_triples(ntriples=TBOX)
 
@@ -83,12 +83,12 @@ def test_stale_entailments_are_not_used_by_the_served_write_path(clean_graph) ->
         "<http://ex/Parent> a owl:Class .",
     )
     stale = _status_after(client, entailments, "Stale")
-    assert stale["status"] == "Stale", stale
+    assert stale.status == "Stale", stale
 
     with pytest.raises(EngineResponseError, match="entailments stale"):
         rdf.add_triples(ntriples=WRITE)
 
-    client.query.recompute_materialization(entailments, stale["source_graph_version"])
-    assert _status_after(client, entailments, "Fresh")["status"] == "Fresh"
+    client.query.recompute_materialization(entailments, stale.source_graph_version)
+    assert _status_after(client, entailments, "Fresh").status == "Fresh"
     rdf.add_triples(ntriples=WRITE)
     assert f"<{EX}rex>" in rdf.get_rdf()
