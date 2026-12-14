@@ -195,6 +195,27 @@ impl GraphView {
         }
     }
 
+    /// The ids of the nodes joined to `node_id` by an edge of this view in either
+    /// direction; empty when the node is absent.
+    pub fn neighbor_ids(&self, node_id: &str) -> Vec<String> {
+        let Some(&index) = self.node_map.get(node_id) else {
+            return Vec::new();
+        };
+        let mut ids: Vec<String> = self
+            .graph
+            .edges_directed(index, petgraph::Direction::Incoming)
+            .map(|edge| self.graph[edge.source()].clone())
+            .chain(
+                self.graph
+                    .edges_directed(index, petgraph::Direction::Outgoing)
+                    .map(|edge| self.graph[edge.target()].clone()),
+            )
+            .collect();
+        ids.sort();
+        ids.dedup();
+        ids
+    }
+
     /// Does this view currently hold a node with `node_id`? (Read-your-own-writes
     /// conflict checks over an overlaid snapshot — CONCEPT:MEDULLA-KG.compute.kg-transaction-is-pinned.)
     pub fn has_node(&self, node_id: &str) -> bool {

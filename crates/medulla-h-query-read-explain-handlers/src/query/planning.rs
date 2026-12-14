@@ -1105,15 +1105,37 @@ impl QueryHandlerCtx<'_> {
         foreign_executions: &[medulla_catalog_types::foreign_read::ForeignReadExecutionRef],
     ) -> Result<ServedPlanLegs, Response> {
         // MEDULLA-CQ-XSRC-R004.5: a read of two or more sources joins across the approved
-        // `owl:sameAs` links; the components around the rows are read once, at bind time.
+        // `owl:sameAs` links the caller may read. The links are read from the caller's
+        // served snapshot narrowed by the read scope (the view the query itself runs on),
+        // once per query, and the components around the rows are resolved at bind time.
         // A single-source read keeps the host's own row ids.
         let same_as: Option<medulla_server_ops::api::query_txn::foreign_read::SameAsResolver> =
-            (foreign_executions.len() >= 2).then(|| {
-                let core = Arc::clone(self.core);
-                Arc::new(move |seeds: &[String]| {
-                    super::entity_link::approved_same_as_components(&core, seeds)
-                }) as _
-            });
+            if foreign_executions.len() >= 2 {
+                let (snap, _) = super::sql_read::sql_read_snapshot(
+                    self.core,
+                    #[cfg(feature = "security")]
+                    self.caller,
+                    #[cfg(feature = "security")]
+                    self.rls,
+                );
+                let reader = medulla_server_api_knob_config::read_scope::ReadCaller::from_authority(
+                    self.read_authority,
+                    self.graph_name,
+                );
+                let scoped = super::segment_filter::filter_visible_units(
+                    snap,
+                    &reader,
+                    &medulla_server_api_knob_config::read_scope::bound_variables(plan),
+                )
+                .map_err(|error| Response::err(self.req_id, error.to_string()))?;
+                let view = scoped.view;
+                Some(Arc::new(move |seeds: &[String]| {
+                    super::entity_link::approved_same_as_components(&view, seeds)
+                })
+                    as medulla_server_ops::api::query_txn::foreign_read::SameAsResolver)
+            } else {
+                None
+            };
         ServedPlanLegs::resolve(
             self.state,
             self.graph_name,
@@ -1566,6 +1588,64 @@ mod tenant_scope_served_tests {
                     .collect()
             })
         })
+    }
+
+    // spec: MEDULLA-CQ-XSRC-R004.5
+    #[test]
+    fn the_same_as_walk_follows_only_edges_the_caller_may_read() {
+        use crate::query::entity_link::approved_same_as_components;
+        use crate::query::segment_filter::filter_visible_units;
+        let core = GraphCore::new();
+        core.add_node(
+            "tp-team-corp".into(),
+            blob(serde_json::json!({
+                "node_type": "TenantParent", "tenant": "team", "parent": "corp", "shared": true,
+            })),
+        );
+        for (id, tenant) in [
+            ("src_a:1", "other"),
+            ("src_b:1", "other"),
+            ("src_a:2", "team"),
+            ("src_b:2", "team"),
+            ("src_c:1", "team"),
+        ] {
+            core.add_node(id.into(), blob(serde_json::json!({ "tenant": tenant })));
+        }
+        let approved = blob(serde_json::json!({
+            "relationship": "owl:sameAs", "approved_by": "ops@local",
+        }));
+        // A foreign tenant's approved link, a link between two of the caller's own nodes, and
+        // an approved edge from the caller's own node to the foreign tenant's node.
+        for (from, to) in [
+            ("src_a:1", "src_b:1"),
+            ("src_a:2", "src_b:2"),
+            ("src_c:1", "src_a:1"),
+        ] {
+            core.add_edge(from.into(), to.into(), approved.clone())
+                .expect("both endpoints exist");
+        }
+        let seeds: Vec<String> = ["src_a:1", "src_b:1", "src_a:2", "src_b:2", "src_c:1"]
+            .map(String::from)
+            .to_vec();
+        let scoped = filter_visible_units(
+            Arc::new(core.analysis_snapshot()),
+            &caller("usr:team-user", "team"),
+            &["n".to_owned()],
+        )
+        .expect("the plan binds a node variable");
+        let components = approved_same_as_components(&scoped.view, &seeds);
+        // The caller's own approved link joins.
+        assert_eq!(components.canonical_row_id("src_b", "2"), "src_a:2");
+        // The foreign tenant's link never joins, nor does an edge into a node the caller
+        // cannot read.
+        assert_eq!(components.canonical_row_id("src_a", "1"), "src_a:1");
+        assert_eq!(components.canonical_row_id("src_b", "1"), "src_b:1");
+        assert_eq!(components.canonical_row_id("src_c", "1"), "src_c:1");
+        // The same walk over the unscoped view joins all three, so the scope is what
+        // keeps the foreign link out.
+        let all = approved_same_as_components(&core.analysis_snapshot(), &seeds);
+        assert_eq!(all.canonical_row_id("src_b", "1"), "src_a:1");
+        assert_eq!(all.canonical_row_id("src_c", "1"), "src_a:1");
     }
 
     // spec: MEDULLA-IDENTITY-R610.3
