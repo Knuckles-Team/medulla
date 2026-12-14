@@ -23,33 +23,15 @@ EDIT_BOOKKEEPING_LABELS = frozenset(
 )
 
 
-def is_engine_standing_node(node_id: str) -> bool:
-    """Whether ``node_id`` is a standing node the engine itself keeps in the commons.
-
-    The tests run in the commons graph, where the engine registers the paper
-    intake schedule (``schedule:<tenant>:paper_intake``, MEDULLA-REPO-INGEST-R006.6)
-    on a five-minute sweep. ``clean_graph`` clears it with everything else and
-    the sweep writes it back at a moment no test chooses, so it appears between
-    two reads of the store. It is the engine's own record, not a row a journey
-    stored, so the audit never counts it.
-    """
-    return node_id.startswith("schedule:") and node_id.endswith(":paper_intake")
-
-
 def stored_nodes(client: SyncMedullaClient) -> list[str]:
     """The node ids the test's own graph stores, sorted.
 
     Served SPARQL also reads every visible pack graph of the tenant
     (MEDULLA-MEDIA-VOCAB-R655), so a default-graph pattern sees packs other
     tests imported. A "stores no source row" check names only this graph's
-    nodes, and counts nodes, not triples. The engine's own standing nodes
-    (``is_engine_standing_node``) are not the test's.
+    nodes, and counts nodes, not triples.
     """
-    return sorted(
-        node_id
-        for node_id in client.nodes.ids()
-        if not is_engine_standing_node(node_id)
-    )
+    return sorted(client.nodes.ids())
 
 
 def _properties_of(client: SyncMedullaClient, node_id: str) -> dict[str, Any]:
