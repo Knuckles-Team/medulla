@@ -475,6 +475,36 @@ pub async fn commit_context<'a>(
     )
 }
 
+/// Commit a write set the engine lowered itself as one labelled ChangeEnvelope.
+///
+/// The envelope carries the graph version the route read, so that version is read under
+/// the graph write lock and the apply reuses the same guard: a commit landing between the
+/// read and the apply (the batch's own follow-on enrichment, another writer) must not
+/// refuse the batch with a `WRITE_CONFLICT` its caller never chose and cannot correct
+/// (MEDULLA-UNIFIED-DATA-PLANE-R651.6).
+pub async fn commit_labelled_write_set(
+    ctx: GraphOpRouting<'_>,
+    write_set: medulla_h_ingest_repository::repository_index::IndexWriteSet,
+    labels: &medulla_h_ingest_repository::repository_index::EnvelopeLabels,
+    placement_epoch: u64,
+    fencing_token: Option<u64>,
+) -> Response {
+    let held = crate::dispatch::change_envelope::lock_graph_for_lowering(ctx.graph_name).await;
+    let commit_ctx = match commit_context(&ctx, placement_epoch, fencing_token).await {
+        Ok(commit_ctx) => commit_ctx,
+        Err(response) => return response,
+    };
+    let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
+        &commit_ctx,
+        write_set,
+        labels,
+    ) {
+        Ok(envelope) => envelope,
+        Err(error) => return Response::err(ctx.req_id, error),
+    };
+    crate::dispatch::change_envelope::apply_lowered_change_envelope(ctx, held, envelope).await
+}
+
 /// Parse, project and durably commit one scoped `IndexRepository` batch.
 pub async fn route_repository_index(
     ctx: GraphOpRouting<'_>,

@@ -10,7 +10,7 @@
 //! classes and properties one text unit needs; it reads no row and writes nothing.
 
 #[cfg(all(feature = "query", feature = "modality-serving"))]
-use super::repository_index::commit_context;
+use super::repository_index::commit_labelled_write_set;
 use super::*;
 
 #[cfg(all(feature = "blob", feature = "decide"))]
@@ -491,20 +491,8 @@ async fn commit(
         Ok(fence) => fence,
         Err(response) => return *response,
     };
-    let commit_ctx = match commit_context(&ctx, placement_epoch, fencing_token).await {
-        Ok(commit_ctx) => commit_ctx,
-        Err(response) => return response,
-    };
-    let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
-        &commit_ctx,
-        write_set,
-        labels,
-    ) {
-        Ok(envelope) => envelope,
-        Err(error) => return Response::err(ctx.req_id, error),
-    };
     let committed =
-        crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await;
+        commit_labelled_write_set(ctx, write_set, labels, placement_epoch, fencing_token).await;
     match committed.refusal_text() {
         Some(refusal) => Response::err(committed.id, refusal),
         None => {

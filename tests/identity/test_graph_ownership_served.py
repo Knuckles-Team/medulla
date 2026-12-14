@@ -35,7 +35,7 @@ P1 = "usr:own-creator"
 P2 = "usr:own-writer"
 P3 = "usr:own-reader"
 SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
-PRIOR = {P1: ["commons-access"], P2: ["commons-access", "extra"], P3: []}
+PRIOR = {P1: ["commons-access"], P2: ["commons-access", "suite:extra"], P3: []}
 
 
 def _connect(socket_path: str, principal: str, graph: str) -> SyncMedullaClient:
@@ -92,7 +92,7 @@ def _fixture(socket_path: str) -> str:
     """P1 creates graph `own-<8 hex>`, P2 writes 20 nodes and P3 writes 1; each
     principal then holds its prior role set. Returns the graph name."""
     graph = f"own-{uuid.uuid4().hex[:8]}"
-    access = f"{graph}-access"
+    access = f"suite:{graph}-access"
     system = _system(socket_path)
     try:
         system.rbac.add_role("commons-access")
@@ -100,7 +100,7 @@ def _fixture(socket_path: str) -> str:
         for action in ("Read", "Write"):
             system.rbac.add_grant(access, {"Graph": graph}, action)
         for principal in (P1, P2, P3):
-            _register(system, principal, ["commons-access", "extra", access])
+            _register(system, principal, ["commons-access", "suite:extra", access])
         creator = _connect(socket_path, P1, graph)
         try:
             creator.tenants.create(graph, "Agent")
