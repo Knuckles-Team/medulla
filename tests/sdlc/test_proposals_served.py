@@ -135,7 +135,7 @@ async def _cited(client, suffix: str) -> dict:
     return {
         "kind": "code_graph_fact",
         "record_id": record_id,
-        "digest": _content_digest(properties),
+        "digest": _content_digest(await _node(client, record_id)),
     }
 
 
@@ -153,7 +153,7 @@ async def test_proposal_without_evidence_is_refused(start_medulla_server) -> Non
         record_id = f"fact:{suffix}"
         properties = {"type": "CodeFact", "name": f"fact-{suffix}"}
         await _add_node(client, record_id, properties)
-        digest = _content_digest(properties)
+        digest = _content_digest(await _node(client, record_id))
 
         absent = {
             "kind": "code_graph_fact",

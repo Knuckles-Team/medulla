@@ -91,7 +91,9 @@ fn unkey(node: &str) -> String {
 
 /// The agents of one graph: every subject that names a prompt and a model,
 /// with the tools and skills it holds, and the graph revision they were read
-/// at. The graph is read behind the ordinary read ACL.
+/// at. The graph is read behind the ordinary read ACL: the RLS-filtered view,
+/// projected leniently, so a node without RDF identity contributes no agent
+/// instead of refusing the read.
 async fn read_agents(
     state: &SharedState,
     verified: &VerifiedRequestContext,
@@ -101,12 +103,16 @@ async fn read_agents(
     let (view, _) =
         super::stat_support::filtered_view_versioned(state, verified.agent_id(), graph).await?;
     let personas = super::stat_skill_tier::personas_of(&view);
-    let name = graph.to_string();
     tokio::task::spawn_blocking(move || {
         // The revision is read before the triples: a write between the two
         // makes the answer older than its stamp, never newer.
         let graph_revision = core.version();
-        let triples = medulla_rdf::mapping::export_triples(&core, &name)?;
+        // The lenient projection (EH-196): an endpoint whose id is not an RDF
+        // term is a plain property-graph element with no RDF identity — a
+        // tier journey's `principal:` or `platform` node (MEDULLA-DECISION-
+        // ENGINE-R714.6) — so it contributes no agent instead of refusing the
+        // whole read. A term-id graph projects identically either way.
+        let triples = medulla_rdf::mapping::export_view_triples(&view)?;
         let mut held: BTreeMap<String, [BTreeSet<String>; 4]> = BTreeMap::new();
         for triple in &triples {
             let slot = match triple.predicate.as_str() {

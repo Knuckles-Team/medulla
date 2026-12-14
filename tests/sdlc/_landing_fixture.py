@@ -39,13 +39,30 @@ def listing_digest(entries: list[dict]) -> str:
 
 
 def content_digest(properties: dict) -> str:
-    """The digest a proposal cites for a stored record (the ingest read-back digest)."""
+    """The ingest read-back digest of the properties given.
+
+    A proposal cite must pass the STORED properties (see [`stored_content_digest`]):
+    the engine digests the stored blob, writer stamp and all, so a digest of the
+    properties a writer merely sent never matches.
+    """
     from medulla.generated.digest import framed_sha256
 
     compact = json.dumps(
         properties, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     )
     return framed_sha256(CONTENT_DOMAIN, [compact.encode()])
+
+
+async def stored_content_digest(client: Any, graph: str, node_id: str) -> str:
+    """The content digest a proposal cites for an already-stored record.
+
+    The engine's evidence check digests the node's STORED properties — carrying
+    the writer stamp the write chokepoint adds (MEDULLA-IDENTITY-R727.1) — so a
+    cite reproduces it from a readback of the stored node, never from the
+    properties the writer sent.
+    """
+    raw = await client._send("GetNodeProperties", {"node_id": node_id}, graph)
+    return content_digest(body(raw))
 
 
 async def add_node(client: Any, graph: str, node_id: str, properties: dict) -> None:
@@ -67,7 +84,7 @@ async def cited_fact(client: Any, graph: str, suffix: str) -> dict:
     return {
         "kind": "code_graph_fact",
         "record_id": record_id,
-        "digest": content_digest(properties),
+        "digest": await stored_content_digest(client, graph, record_id),
     }
 
 

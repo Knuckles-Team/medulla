@@ -16,10 +16,10 @@ import uuid
 from typing import Any
 
 import pytest
-from conftest import TEST_TENANT, request_context
+from conftest import TEST_AGENT_ID, TEST_SIGNER_KEY, TEST_TENANT, request_context
 
 from medulla import decision_client as dc
-from medulla.client import MedullaClient
+from medulla.client import MedullaClient, SyncMedullaClient
 
 AS_OF_MS = 1_700_000_000_000
 APPROVER_AGENT_ID = "writeback-approver"
@@ -49,6 +49,32 @@ async def _journey(tag: str) -> dict[str, Any]:
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(),
     )
+    # The approver is a second principal, and approval is a Govern act
+    # (`admin:decision-head`): a non-System identity holds that capability
+    # only through an RBAC Admin grant (the pack importer's mechanism), so
+    # register the approver through the System identity before they approve.
+    # Registration is an isolation grant, not a change of who the caller is:
+    # the two-person rule still reads the approver's own principal, so the
+    # queueing caller stays refused (WRITEBACK_SELF_APPROVAL) and the
+    # approver's identity stays distinct from the queue's.
+    system = SyncMedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(),
+    )
+    try:
+        approver_role = "suite:writeback-approver"
+        system.rbac.add_role(approver_role)
+        system.rbac.add_grant(approver_role, "All", "Admin", "Allow")
+        system.consensus.register_identity(
+            APPROVER_AGENT_ID,
+            "Agent",
+            [],
+            [approver_role],
+            signer_id=TEST_AGENT_ID,
+            signer_key=TEST_SIGNER_KEY,
+        )
+    finally:
+        system.close()
     approver_client = await MedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(agent_id=APPROVER_AGENT_ID),

@@ -216,6 +216,21 @@ Code reads enter through `Method::CodeContext`, `Method::CodeNavigation` and `Me
 
 ### Amendments
 
+### 2026-12-13 — The receipt's owner stamp rides the security feature (MEDULLA-REPO-INGEST-R002.100)
+
+R002.100 writes the `:ReadbackReceipt` node owned (`_owner_id`) by the reading
+principal, and R002.101 gives the bound `:HydrationRun` the same stamp. The
+write site in `crates/medulla-h-ingest-served/src/ingest_readback.rs` named
+`medulla_graph_core::rls::RLS_OWNER_ID_KEY` ungated, but that constant sits
+behind graph-core's `security` feature (as every RLS key has since the 3.0.0
+split), so every feature-less build of the crate failed E0425 — and the scoped
+`cargo test -p medulla-h-ingest --lib` proofs in tests/sdlc compile the engine
+feature-less, so all ten of them failed at the build. The stamp now rides the
+crate's `security` feature, the one that turns graph-core's RLS on: a
+security build (the served engine, every spec proof) stamps the receipt and
+the run node exactly as the rows name; a feature-less build has no row
+visibility and stamps no owner key. The unit assertion follows the stamp.
+
 ### 2026-12-13 — Served skill-plan refusals keep their codes (MEDULLA-REPO-INGEST-R002.1.3, R002.1.4)
 
 The served skill-plan tests reached the engine and the refusals came back as
