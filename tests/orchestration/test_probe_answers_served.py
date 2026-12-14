@@ -40,8 +40,8 @@ from _commons_generation import (
 )
 from _decision_resident_fixture import publish
 from _sparql_solutions import solution_values
-from conftest import TEST_TENANT
-from expansion_harness import ChatStub, served_engine
+from conftest import TEST_TENANT, request_context
+from expansion_harness import SECRET, ChatStub, served_engine
 from expansion_harness import connect as sync_connect
 from ontology_pack_support import attach_pack, import_entries, ontology_entry
 from test_catalog_assets_served import (  # noqa: F401  (catalog_graph is a fixture)
@@ -63,7 +63,7 @@ from test_usage_guidance_served import (
 
 from medulla import ConnectorPackEntryContent
 from medulla import decision_client as dc
-from medulla.client import EngineResponseError
+from medulla.client import EngineResponseError, SyncMedullaClient
 from medulla.generated.connector_pack import PackAnnotations, PackEntryKind
 
 PACKS = Path(__file__).parent / "fixtures" / "probes" / "packs"
@@ -90,12 +90,24 @@ def planner_engine(tmp_path_factory):
 def test_probe_1(planner_engine) -> None:
     """How many nodes does the graph hold, by label?"""
     sock, stub = planner_engine
-    client = sync_connect(sock)
+    question = "how many nodes by label"
     graph = f"probe-1-{uuid.uuid4().hex[:8]}"
-    client.tenants.create(graph)
+    admin = sync_connect(sock)
+    admin.tenants.create(graph)
+    # The client binds the probe graph: AddNode, CountNode and the reads all
+    # target it. `auto` legitimately plans this question in SPARQL (R058.4.2
+    # scores sparql by the linked core-ontology properties — "nodes" trims to
+    # "node" — and uql by linked labels, which none are), so the request names
+    # the UQL dialect the probe's engine path plans in (R009.1).
+    client = SyncMedullaClient.connect(
+        socket_path=sock,
+        auth_secret=SECRET,
+        verified_context=request_context(),
+        graph_name=graph,
+    )
     try:
         # An empty graph answers zero rows, never an invented count.
-        assert client.query.nl_query("how many nodes by label", graph=graph) == []
+        assert client.query.nl_query(question, graph=graph, dialect="uql") == []
 
         total = 0
         for label, count in LABELS.items():
@@ -104,14 +116,22 @@ def test_probe_1(planner_engine) -> None:
                 total += 1
         assert total == 12
 
-        rows = client.query.nl_query("how many nodes by label", graph=graph)
+        rows = client.query.nl_query(question, graph=graph, dialect="uql")
         assert stub.calls >= 2, "the planner is asked once per question"
-        by_label = {row["id"]: row.get("channels", row).get("count") for row in rows}
-        assert {label: int(by_label[label]) for label in LABELS} == LABELS, rows
+        # NlQuery answers [node id, score | nil] pairs: one row per label.
+        assert sorted(row[0] for row in rows) == sorted(LABELS), rows
+        # The planned UQL is disclosed by NlQueryExplain (R058.2.2.1) and runs
+        # on the unified read path with its typed count column.
+        planned = client.query.nl_query_explain(question, graph=graph)
+        assert planned["uql"] == NODE_COUNT_UQL, planned
+        result = client.query.uql(planned["uql"])
+        by_label = {row["id"]: row["channels"]["count"] for row in result["rows"]}
+        assert {label: int(by_label[label]) for label in LABELS} == LABELS, result
         # The group-by total equals the engine's own node count.
         assert sum(int(count) for count in by_label.values()) == client.nodes.count()
     finally:
-        client.tenants.delete(graph)
+        admin.tenants.delete(graph)
+        admin.close()
         client.close()
 
 
@@ -404,7 +424,10 @@ async def _load_set(job_text: str, required: list[str]) -> tuple[dict[str, Any],
         while True:
             try:
                 record = await ask(required)
-            except EngineResponseError as error:  # the feed has not indexed yet
+            except (EngineResponseError, TimeoutError) as error:
+                # The feed has not indexed yet, or the engine outlived the
+                # per-call read budget: that timeout is connection-fatal and
+                # the client promises the retry reconnects, so wait it out.
                 assert time.monotonic() < deadline, error
             else:
                 answer = (record.get("answer") or {}).get("value") or {}

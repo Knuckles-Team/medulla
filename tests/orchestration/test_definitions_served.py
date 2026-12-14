@@ -250,8 +250,8 @@ def _promote(client: Any, subject: dict[str, Any], target: str) -> str:
         "subject": subject,
         "revision_ref": target,
         "champion_revision_ref": None,
-        "evaluation_set_digest": "sha256:" + "10" * 32,
-        "evaluator_digest": "sha256:" + "11" * 32,
+        "evaluation_set_digest": "10" * 32,
+        "evaluator_digest": "11" * 32,
         "evaluator_kind": "annotation",
         "held_out_trajectory_ids": [],
         "metrics": {

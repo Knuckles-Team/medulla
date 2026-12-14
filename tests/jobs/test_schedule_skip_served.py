@@ -116,11 +116,18 @@ def test_overlap_and_missed_windows_skip_without_queueing(clean_graph):
         time.sleep(3 * EVERY_MS / 1000 + 1)
         assert len(_ticks(clean_graph, local)) == gap_start, "no leader, no ticks"
         clean_graph.lifecycle.batch_update([_lease(now_ms, 1_000_001, 1)])
-        missed = _wait_for(
-            lambda: [t for t in _ticks(clean_graph, local) if t["reason"] == "missed"],
-            30,
+
+        def _missed():
+            return [t for t in _ticks(clean_graph, local) if t["reason"] == "missed"]
+
+        # The new leader records the gap's windows in one pass and commits
+        # each window's tick on its own (leadership is revalidated per fire),
+        # so waiting for the first single tick can end mid-pass; wait for the
+        # count the proof below needs instead.
+        assert _wait_for(lambda: len(_missed()) >= 2, 30), (
+            "each window of the gap records a missed tick"
         )
-        assert len(missed) >= 2, "each window of the gap records a missed tick"
+        missed = _missed()
         for tick in missed:
             assert tick["outcome"] == "skipped"
             assert tick["job_id"] == ""

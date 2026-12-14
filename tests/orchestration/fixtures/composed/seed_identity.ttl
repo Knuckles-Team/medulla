@@ -10,3 +10,9 @@
 <urn:step:xyz-2> a :TaskStep ; rdfs:label "apply the new version" ; :precedes <urn:step:xyz-3> ; dc:source <urn:source:task-decomposition> .
 <urn:step:xyz-3> a :TaskStep ; rdfs:label "verify the rollout" ; :precedes <urn:step:xyz-4> ; dc:source <urn:source:task-decomposition> .
 <urn:step:xyz-4> a :TaskStep ; rdfs:label "report the result" ; dc:source <urn:source:task-decomposition> .
+
+# The two hand-offs. They live beside the step types because R104.2 validates
+# each seed part independently, and the core HandOffShape requires both
+# endpoints of a hand-off to be typed :TaskStep within the part it validates.
+<urn:step:xyz-1> :handsOffTo <urn:step:xyz-2> ; dc:source <urn:source:workflow-store> .
+<urn:step:xyz-3> :handsOffTo <urn:step:xyz-4> ; dc:source <urn:source:workflow-store> .

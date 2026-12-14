@@ -88,7 +88,13 @@ def test_share_refusals_change_nothing(clean_graph):
             foreign.rbac.share_revoke("share-refusal-1")
         with pytest.raises(EngineResponseError, match="INVALID_ARGUMENT"):
             owner.rbac.share_revoke("share-refusal-absent")
-        with pytest.raises(EngineResponseError):
+        # The placement scope is refused by ShareGrant's own wire validation:
+        # ShareGrant::checked rejects it while the typed Request decodes, and
+        # the client pre-validates every frame through the same decoder before
+        # it is sent — so the refusal surfaces as the client's ValueError,
+        # never as an engine reply. Either channel is the refusal; the
+        # unchanged node at the end proves it took effect.
+        with pytest.raises((EngineResponseError, ValueError)):
             owner.rbac.share_grant("share-refusal-1", "placement")
 
         # A private node the caller cannot see answers exactly as an absent node
@@ -154,8 +160,12 @@ def _engine(root: Path):
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R023.13.6")
 def test_org_share_revocation_persists_across_restart(tmp_path):
-    """Write a node, share it to the tenant, revoke it, stop the engine with SIGTERM,
-    restart it on the same data directory: a second principal does not see the node."""
+    """Write a node shared to the tenant and revoked from it, stop the engine with
+    SIGTERM, restart it on the same data directory: a second principal does not see
+    the node. The node is written with an explicit `_shared_scope: private` — the
+    engine's RLS decodes a row with no `_shared_scope`/`_visibility` key as public
+    within the graph (the pre-existing bare-absent default), so an explicit scope is
+    what makes the pre-share baseline and the post-revoke read mean anything."""
     node_id = "share-restart-1"
     with _engine(tmp_path) as socket_path:
         bootstrap = SyncMedullaClient.connect(
@@ -177,7 +187,7 @@ def test_org_share_revocation_persists_across_restart(tmp_path):
         owner = _connect(socket_path, OWNER)
         other = _connect(socket_path, OTHER)
         try:
-            owner.nodes.add(node_id, _note(OWNER))
+            owner.nodes.add(node_id, {**_note(OWNER), "_shared_scope": "private"})
             assert _note_ids(other) == []
             owner.rbac.share_grant(node_id, "tenant")
             assert _note_ids(other) == [node_id]
