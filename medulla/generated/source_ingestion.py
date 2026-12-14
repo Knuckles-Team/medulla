@@ -84,30 +84,6 @@ class SourceBatchKind(str, Enum):
     DERIVED_FRAGMENTS = "derived_fragments"
 
 
-SOURCE_BATCH_EXTENSION_BOUNDS = {
-    "access": 1024,
-    "groups": 64,
-    "enumeration": 16384,
-    "containers": 1024,
-    "proposals": 64,
-    "facts": 1024,
-    "transcripts": 1024,
-    "skill_documents": 64,
-    "action_records": 256,
-}
-
-
-def _single_tagged_extension(value: dict[str, list[Any]]) -> dict[str, list[Any]]:
-    """Mirror the Rust externally tagged enum: one known key within its bound."""
-    if len(value) != 1:
-        raise ValueError("a batch extension carries exactly one kind")
-    ((key, items),) = value.items()
-    bound = SOURCE_BATCH_EXTENSION_BOUNDS.get(key)
-    if bound is None or len(items) > bound:
-        raise ValueError(f"unknown or oversized batch extension: {key}")
-    return value
-
-
 class SourceBatchExtensionAccess(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -311,8 +287,7 @@ class DocumentVisualUnits(BaseModel):
 
 
 SourceBatchExtension = (
-    dict
-    | SourceBatchExtensionAccess
+    SourceBatchExtensionAccess
     | SourceBatchExtensionGroups
     | SourceBatchExtensionEnumeration
     | SourceBatchExtensionContainers

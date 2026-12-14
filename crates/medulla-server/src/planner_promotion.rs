@@ -382,7 +382,15 @@ fn draft(
 impl Engine<'_> {
     /// Publish `component` as the next revision of its id unless a revision with the same
     /// content digest is already retained; answers the revision's definition digest.
-    async fn publish(&self, component: AgentComponentDraft) -> Result<String, String> {
+    ///
+    /// The name is domain-specific on purpose: the served tree's lexical, name-keyed
+    /// call graph (the pinned-reference gate's reach) would otherwise read this as the
+    /// record layers' `publish`, and the LIBRARY/TEMPLATE admission anchors would borrow
+    /// this component read (MEDULLA-CONTRACT-R036).
+    async fn publish_component_revision(
+        &self,
+        component: AgentComponentDraft,
+    ) -> Result<String, String> {
         let store = self.state.write().await.ensure_agent_library()?;
         let revisions = store.component_revisions(&self.tenant, &component.component_id)?;
         if let Some(held) = revisions
@@ -450,7 +458,7 @@ impl Engine<'_> {
         let policy_digest =
             medulla_persistence_records::agent_library::current_agent_library_policy_digest()?;
         let attributes = BTreeMap::from([(PLANNER_COST_HEAD_ATTRIBUTE.to_string(), body)]);
-        self.publish(draft(
+        self.publish_component_revision(draft(
             &self.tenant,
             PLANNER_POLICY_ID,
             AgentComponentKind::PlannerCostHead,
@@ -480,7 +488,7 @@ impl Engine<'_> {
         let policy_digest =
             medulla_persistence_records::agent_library::current_agent_library_policy_digest()?;
         let definition_digest = self
-            .publish(draft(
+            .publish_component_revision(draft(
                 &self.tenant,
                 SCHEMA_COMPONENT_ID,
                 AgentComponentKind::FeatureSchema,

@@ -503,7 +503,7 @@ pub async fn handle(
                 exclusion_group,
                 min_spacing_s,
             };
-            schedules::create(schedule_call(), graph, name, spec, task_kind, policy).await
+            schedules::create_schedule(schedule_call(), graph, name, spec, task_kind, policy).await
         }
         JobOp::ScheduleGet { graph, name } => schedules::get(schedule_call(), graph, name).await,
         JobOp::ScheduleUpdate {

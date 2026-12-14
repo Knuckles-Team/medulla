@@ -447,7 +447,7 @@ async fn record_gate_verdict(
 }
 
 /// The node types a competency question reads.
-const SPEC_VIEW_TYPES: [&str; 13] = [
+const SPEC_VIEW_TYPES: [&str; 14] = [
     "PlanUnknown",
     "Requirement",
     "SYMBOL",
@@ -461,6 +461,10 @@ const SPEC_VIEW_TYPES: [&str; 13] = [
     DEPLOYMENT_TYPE,
     DEFECT_TYPE,
     "ReleaseBundle",
+    // Question 1's verifiedBy edges end here (MEDULLA-SDLC-R006.3): without the
+    // node in the view, the edge to it is dropped and every requirement reads
+    // unbound.
+    "TestFile",
 ];
 /// The relationships a competency question reads.
 const SPEC_VIEW_RELATIONSHIPS: [&str; 15] = [

@@ -48,8 +48,10 @@ const RULE_FAILURES_PROPERTY: &str = "consecutive_failures";
 const QUALITY_SCORE_LABEL: &str = "QualityScore";
 const SCORE_OF: &str = "scoreOf";
 
-/// Whether `ontology_class` names the outside quality score class.
-pub(super) fn is_quality_class(ontology_class: &str) -> bool {
+/// Whether `ontology_class` names the outside quality score class. Public because the
+/// generic record admission of `medulla-h-ingest` excludes quality-class records from
+/// the entity write: the quality path stores them alone (R762.8).
+pub fn is_quality_class(ontology_class: &str) -> bool {
     ontology_class.trim().trim_start_matches(':') == QUALITY_SCORE_CLASS
 }
 
