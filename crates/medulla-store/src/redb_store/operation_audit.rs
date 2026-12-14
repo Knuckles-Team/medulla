@@ -40,11 +40,30 @@ pub const AUDIT_RESERVATION_REQUIRED: &str = "AUDIT_RESERVATION_REQUIRED";
 pub const AUDIT_RESERVATION_MISMATCH: &str = "AUDIT_RESERVATION_MISMATCH";
 /// Refused: the request identity was already used with different content.
 pub const AUDIT_IDEMPOTENCY_CONFLICT: &str = "AUDIT_IDEMPOTENCY_CONFLICT";
+/// Refused: the request's fields are not privacy-safe (status text, evidence
+/// bounds, delegation IRIs). The store layer refuses with the human sentence
+/// [`AUDIT_FIELDS_INVALID`](super::audit_status::AUDIT_FIELDS_INVALID); on the
+/// wire the refusal carries this declared code with that sentence as its
+/// detail (MEDULLA-DURABLE-KERNEL-R031.3: an out-of-bounds evidence map
+/// refuses `AUDIT_FIELDS_INVALID`).
+pub const AUDIT_FIELDS_INVALID_CODE: &str = "AUDIT_FIELDS_INVALID";
 
 /// The declared refusal for an append no durable writer answered, with its
 /// cause. The caller is never told the event was appended.
 pub fn audit_writer_unavailable(cause: impl std::fmt::Display) -> String {
     format!("{AUDIT_WRITER_UNAVAILABLE}: {cause}")
+}
+
+/// The wire shape of an audit refusal: the privacy-safe-fields sentence is
+/// the detail of the declared code `AUDIT_FIELDS_INVALID`, never free text on
+/// the wire (an uncoded refusal collapses to an opaque INTERNAL); a bare
+/// declared code or `CODE: detail` passes through unchanged.
+pub fn audit_error_on_wire(error: String) -> String {
+    if error == AUDIT_FIELDS_INVALID {
+        format!("{AUDIT_FIELDS_INVALID_CODE}: {error}")
+    } else {
+        error
+    }
 }
 
 /// The scope that holds one tenant's read-audit chain for one graph

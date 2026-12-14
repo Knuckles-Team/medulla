@@ -374,11 +374,16 @@ pub async fn dispatch_op_audit_append(
                 )
             }
             // No method-name prefix: the error is already either a bare
-            // declared code (`AUDIT_CLASS_REQUIRED`) or `CODE: detail`
-            // (`AUDIT_WRITER_UNAVAILABLE: cause`), the same shape
+            // declared code (`AUDIT_CLASS_REQUIRED`), `CODE: detail`
+            // (`AUDIT_WRITER_UNAVAILABLE: cause`), or the store layer's
+            // privacy-safe-fields sentence, which `audit_error_on_wire`
+            // carries as `AUDIT_FIELDS_INVALID: <detail>` — the same shape
             // `Response::err` expects from every other declared operation.
             // A prefix here shifts the `": "` split and defeats recognition.
-            Err(error) => Response::err(req_id, error),
+            Err(error) => Response::err(
+                req_id,
+                medulla_store::redb_store::audit_error_on_wire(error),
+            ),
         },
         None => Response::err(
             req_id,

@@ -2875,6 +2875,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         &[
             "AUDIT_CLASS_REQUIRED",
             "AUDIT_CLASS_UNKNOWN",
+            "AUDIT_FIELDS_INVALID",
             "AUDIT_IDEMPOTENCY_CONFLICT",
             "AUDIT_RESERVATION_MISMATCH",
             "AUDIT_RESERVATION_REQUIRED",
@@ -3529,7 +3530,10 @@ mod tests {
         // code, never an unclassified INTERNAL — the served SPARQL catalog
         // reads included.
         assert!(method_allows_error("Sparql", "PACK_RECORD_UNDECODABLE"));
-        assert!(!method_allows_error("CreateGraph", "PACK_RECORD_UNDECODABLE"));
+        assert!(!method_allows_error(
+            "CreateGraph",
+            "PACK_RECORD_UNDECODABLE"
+        ));
         // R002.1: import staging refuses a body whose bytes do not match their
         // verified SHA-256 address with its code.
         assert!(method_allows_error("ConnectorPack", "BODY_DIGEST_MISMATCH"));
