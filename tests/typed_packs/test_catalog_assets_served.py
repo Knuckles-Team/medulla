@@ -495,7 +495,7 @@ def test_one_query_returns_agents_business_workflows_graphs_and_connector_assets
         classes = {row["class"].strip("<>") for row in rows}
         assert f"{CATALOG}AgentVersion" in classes
         assert f"{CATALOG}WorkflowDefinitionAsset" in classes
-        assert f"{CATALOG}Product" in classes
+        assert f"{CATALOG}ProductAsset" in classes
         all_assets = {
             row["a"].strip("<>")
             for row in solution_values(
