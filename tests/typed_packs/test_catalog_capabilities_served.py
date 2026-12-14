@@ -391,7 +391,8 @@ def test_contract_harvest_stores_schema_keys_views_indexes_and_no_rows(catalog_g
     # mapping committed flagged.
     for kind, count in (
         ("SchemaAsset", 1),
-        ("DataResource", 2),
+        ("DataResource", 1),
+        ("ViewAsset", 1),
         ("Field", 2),
         ("KeyAsset", 1),
         ("IndexAsset", 1),
