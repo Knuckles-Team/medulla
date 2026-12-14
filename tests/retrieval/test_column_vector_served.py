@@ -68,14 +68,19 @@ def _draft(table: str, column: str) -> dict:
 
 async def _admit(client: MedullaClient, table: str, column: str) -> object:
     draft = _draft(table, column)
+    # The wire contract nests the op: `MethodSemanticIndexParams` carries one
+    # field, `op: SemanticIndexOp`, and the op is the internally tagged enum —
+    # a flat op object decodes as the string tag where the enum is expected.
     return await client._send(
         "SemanticIndex",
         {
-            "op": "admit_binding",
-            "binding_id": draft["binding_id"],
-            "tenant_id": draft["tenant_id"],
-            "draft": draft,
-            "idempotency_key": uuid.uuid4().hex,
+            "op": {
+                "op": "admit_binding",
+                "binding_id": draft["binding_id"],
+                "tenant_id": draft["tenant_id"],
+                "draft": draft,
+                "idempotency_key": uuid.uuid4().hex,
+            }
         },
     )
 
@@ -106,11 +111,13 @@ def test_bind_text_refuse_integer(clean_graph):
             await client._send(
                 "SemanticIndex",
                 {
-                    "op": "drop_binding",
-                    "tenant_id": "placeholder",
-                    "binding_id": f"binding:{table}.body",
-                    "expected_generation": 1,
-                    "idempotency_key": uuid.uuid4().hex,
+                    "op": {
+                        "op": "drop_binding",
+                        "tenant_id": "placeholder",
+                        "binding_id": f"binding:{table}.body",
+                        "expected_generation": 1,
+                        "idempotency_key": uuid.uuid4().hex,
+                    }
                 },
             )
         finally:
