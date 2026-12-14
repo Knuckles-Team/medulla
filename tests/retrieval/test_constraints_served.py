@@ -150,9 +150,13 @@ def test_unsatisfiable_constraints_return_eligible_exhausted(
         }
         answer = _ranked(cl, graph, _SCAN, constraints)
         assert answer["rows"] == []
+        # The wire's Shortfall always carries `missing` — 0 unless the reason is
+        # `missing_embedding` (MEDULLA-FEDERATED-QUERY-R039.1.4); a 3-key dict
+        # never equals it.
         assert answer["shortfall"] == {
             "requested": 5,
             "found": 0,
+            "missing": 0,
             "reason": "eligible_exhausted",
         }
     finally:
