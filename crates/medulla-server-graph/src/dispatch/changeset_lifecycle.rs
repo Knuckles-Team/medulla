@@ -14,6 +14,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use crate::dispatch::graph_client::write_attempt_purpose;
 use crate::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_core_lifecycle::lifecycle::accept::{
     accept_changeset_edges, changed_span, unresolved_node_id, ChangesetWrites, UnresolvedReference,
@@ -402,13 +403,22 @@ async fn apply(
 ) -> Result<(), String> {
     let operations_msgpack = rmp_serde::to_vec_named(&operations)
         .map_err(|_| "lifecycle batch encoding failed".to_string())?;
+    let method = Method::BatchUpdate { operations_msgpack };
+    // MEDULLA-TYPED-PACKS-R822: this lifecycle batch is one engine-issued
+    // commit of the served call, after its registry append (and, on the
+    // SubmitChangeset route, after the code-graph re-index). The durable
+    // ledger refuses a second commit under one nonce, so the write runs under
+    // its own derived attempt — the caller's context under the write's own
+    // content purpose — never as a duplicated attempt of the caller's. A
+    // re-presented call re-derives the same identities.
+    let derived = verified.with_derived_attempt(&write_attempt_purpose(&method));
     let response = Box::pin(dispatch_graph_op(
         state,
         repo,
         req_id,
         Some(verified.agent_id()),
-        verified,
-        Method::BatchUpdate { operations_msgpack },
+        &derived,
+        method,
     ))
     .await;
     match response.refusal_text() {

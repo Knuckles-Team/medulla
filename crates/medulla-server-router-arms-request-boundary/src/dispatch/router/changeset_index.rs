@@ -13,6 +13,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_blob::blob::store::ChunkStore;
+use medulla_server_graph::dispatch::graph_client::write_attempt_purpose;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph_request_boundary::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident,
@@ -393,13 +394,21 @@ pub async fn reindex(
         Ok(bytes) => bytes,
         Err(error) => return Some(refused(&error.to_string())),
     };
+    let method = Method::BatchUpdate { operations_msgpack };
+    // MEDULLA-TYPED-PACKS-R822: the re-index is one engine-issued commit of
+    // the served call, after its registry append. The durable ledger refuses
+    // a second commit under one nonce, so the write runs under its own
+    // derived attempt — the caller's context under the write's own content
+    // purpose — never as a duplicated attempt of the caller's. A re-presented
+    // call re-derives the same identities.
+    let derived = verified.with_derived_attempt(&write_attempt_purpose(&method));
     let response = dispatch_graph_op(
         state,
         &repo,
         req_id,
         Some(verified.agent_id()),
-        verified,
-        Method::BatchUpdate { operations_msgpack },
+        &derived,
+        method,
     )
     .await;
     if let Some(refusal) = response.refusal_text() {
