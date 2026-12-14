@@ -19,8 +19,8 @@ members = ["tools/xtask", "crates/medulla-workspace-hack", "crates/medulla-types
 # program charter's lane table records V0 as depending on nothing). The facade wires
 # it in behind the `viz`/`viz-interactive`/`viz-gpu-export` features below, ALL OFF by
 # default (unlike `jobs`, NOT folded into `full`) -- the same "no dependency, no
-# runtime cost when unused" posture as the sibling quantum contract's `quantum`/
-# `quantum-quest`/`quantum-gpu`/`quantum-hardware` features, because V0 ships
+# runtime cost when unused" posture the quantum contract's features carried before
+# R010 folded them into `full`, because V0 ships
 # contracts only: no ColumnStore, no LOD kernel, no renderer exist yet to serve.
 # CONCEPT:INT-P2-1 -- medulla-jobs: the durable analytics-job plane (async submit/status/
 # progress/cancel/resume over a redb-backed `AnalyticsJob` state machine, committing
@@ -1222,7 +1222,17 @@ policy_export = ["medulla-server/policy_export", "medulla-server-lake/policy_exp
 # `eg2.` protocol identity binding and `kvcache-server`'s KV-cache HTTP bearer auth —
 # rather than each surface vendoring its own copy.
 oidc = ["medulla-server/oidc", "medulla-server-lake/oidc", "medulla-server-obs/oidc", "medulla-server-api/oidc", "medulla-server-auth/oidc", "dep:jsonwebtoken", "dep:ureq", "medulla-federation/oidc"]
-full = ["medulla-server/full", "medulla-wire/full", "medulla-h-txn/full", "medulla-h-query/full", "medulla-h-query-read/full", "medulla-server-api/full", "compute", "decide", "server", "server-tls", "query", "knowledge-batch", "cypher", "cypher-plan", "graphql", "medulla-graphql/crossmodal-tsdb", "medulla-tsdb/promql", "redb", "ann", "ann-redb", "tsdb", "blob", "kv", "text", "sparql", "sparql-http", "sparql-hash", "rdf-xml", "json-ld", "sparql-star", "sparql-service", "shacl", "owl", "owl-dl", "owl-plan", "obda", "streaming", "wasm-udf", "security", "oidc", "federation", "federation-sql", "pgwire", "mysql-wire", "mssql-wire", "sqlite-wire", "bolt-wire", "redis-wire", "broker", "amqp-wire", "mqtt-wire", "stomp-wire", "geo", "tensor", "stream", "result-cache", "cold-tier", "cost", "cost-opt", "otel", "shex", "geosparql", "nl-query", "s3-api", "federation-search", "kvcache-server", "kvcache-compression", "numeric", "sqlite-file", "epistemic", "epistemic-redaction", "evidence-graph", "epistemic-tms", "epistemic-causal", "alignment", "jobs", "program-optimization", "statechart", "modality-serving", "embedded", "matview", "viz", "viz-columnstore", "viz-static-export", "viz-interactive", "viz-graph-tiles"]
+# Quantum ships in the released engine (MEDULLA-QUANTUM-WISDOM-R010). The `full`
+# list below is the ONE feature set the release server build consumes
+# (scripts/build_release_server.sh builds with `--features full,ast-extended,
+# source-duckdb,dataframe`; both the server-binary action and the wheel's folded
+# server binary go through it), so carrying `quantum-sim`, `quantum-jobs`,
+# `quantum-agent-api` and `quantum-hardware` here ships the simulators, the served
+# quantum agent API and the credential-gated hardware adapters in the wheel and
+# server on every release target. The hardware adapters' dependencies are
+# pure-Rust (a rustls TLS client and in-workspace request-signing crates, no
+# OpenSSL/FFI), so no target is platform-gated and none is dropped silently.
+full = ["medulla-server/full", "medulla-wire/full", "medulla-h-txn/full", "medulla-h-query/full", "medulla-h-query-read/full", "medulla-server-api/full", "compute", "decide", "server", "server-tls", "query", "knowledge-batch", "cypher", "cypher-plan", "graphql", "medulla-graphql/crossmodal-tsdb", "medulla-tsdb/promql", "redb", "ann", "ann-redb", "tsdb", "blob", "kv", "text", "sparql", "sparql-http", "sparql-hash", "rdf-xml", "json-ld", "sparql-star", "sparql-service", "shacl", "owl", "owl-dl", "owl-plan", "obda", "streaming", "wasm-udf", "security", "oidc", "federation", "federation-sql", "pgwire", "mysql-wire", "mssql-wire", "sqlite-wire", "bolt-wire", "redis-wire", "broker", "amqp-wire", "mqtt-wire", "stomp-wire", "geo", "tensor", "stream", "result-cache", "cold-tier", "cost", "cost-opt", "otel", "shex", "geosparql", "nl-query", "s3-api", "federation-search", "kvcache-server", "kvcache-compression", "numeric", "sqlite-file", "epistemic", "epistemic-redaction", "evidence-graph", "epistemic-tms", "epistemic-causal", "alignment", "jobs", "program-optimization", "statechart", "modality-serving", "embedded", "matview", "viz", "viz-columnstore", "viz-static-export", "viz-interactive", "viz-graph-tiles", "quantum-sim", "quantum-jobs", "quantum-agent-api", "quantum-hardware"]
 all = ["full"]
 # D4 (CONCEPT:MEDULLA-KG.epistemic.epistemic-substrate): `epistemic` (the medulla-epistemic
 # claims/evidence/belief-state layer, E6/E2/D3/D5) is folded into `full` above so a
@@ -1316,12 +1326,14 @@ pyo3-engine = ["dep:medulla-pyengine", "medulla-pyengine/python", "medulla-pyeng
 # ── Quantum as a governed medulla-engine capability (D-QN-1, lane
 # w0-medulla-quantum-contracts, Q0 contracts) ──
 #
-# Mirrors the `pyo3-engine` posture directly above: an opt-in layer, NOT folded into
-# `default`/`full`/`cluster`/`full-extras`, so a build that never asks for it pays
-# nothing — no binary size, no new dependency, no runtime cost. Effectively all of
-# this runs on ordinary CPU/GPU (simulators); real QPUs are one optional backend
-# behind the same trait, never a requirement (see PROGRAM.md's quantum section,
-# "Does any of this run on classical hardware? Yes — effectively all of it.").
+# Folded into the released `full` feature set (MEDULLA-QUANTUM-WISDOM-R010): the
+# shipped engine carries `quantum-sim`, `quantum-jobs`, `quantum-agent-api` and
+# `quantum-hardware` (each implying the base `quantum`). Quantum stays an opt-in
+# layer at the crate level — a build that never enables `full` pays nothing, no
+# binary size, no new dependency, no runtime cost. Effectively all of this runs on
+# ordinary CPU/GPU (simulators); real QPUs are one optional backend behind the same
+# trait, never a requirement (see PROGRAM.md's quantum section, "Does any of this
+# run on classical hardware? Yes — effectively all of it.").
 #
 # `quantum` is the BASE contracts feature: it links `medulla-quantum-core` (the IR, the
 # `QuantumBackend` trait, the planner, the exactness-typed result) and NOTHING else —
@@ -1380,9 +1392,10 @@ quantum-sim = ["quantum", "dep:medulla-quantum-gates", "dep:medulla-quantum-sim"
 # why this reuses, not forks, the durable-execution plane this workspace already
 # has), runs it via the SAME planner rules R0-R5 against `quantum-sim`'s backends,
 # and bridges the result (expectations/distributions/bitstrings) into `medulla-numeric`
-# arrays. Mirrors `quantum-sim`'s posture exactly: NOT in `default`/`full`/`cluster`,
-# zero new crates.io dependencies (every edge below is an existing workspace
-# member). `quantum-jobs-federation` additionally wires the crate's `federation-
+# arrays. `quantum-jobs` rides the released `full` feature set (MEDULLA-QUANTUM-WISDOM-
+# R010), mirroring `quantum-sim`'s posture; zero new crates.io dependencies (every edge
+# below is an existing workspace member). (`quantum-jobs-federation` stays opt-in and
+# OUT of `full`.) `quantum-jobs-federation` additionally wires the crate's `federation-
 # bridge` feature (a named `ForeignSource` reading a completed quantum job's
 # results through the EXISTING `crates/medulla-plan/src/federation.rs` seam, staging-
 # discipline step 2 -- see the addendum) -- implies the facade's own `federation`

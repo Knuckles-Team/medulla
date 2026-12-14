@@ -620,11 +620,11 @@ macro_rules! impl_hardware_backend {
         // (`fee79043`, 2026-08-30); the `$(,)?` below accepts it. Confirmed live
         // (EH-322-class registry.rs cleanup, 2026-09-20): `cargo check -p
         // medulla-quantum-hardware --features ibm,braket,azure --all-targets`
-        // compiles clean. All three features are still outside this crate's
-        // (empty) `default` and outside root's `full`, so the everyday clippy
-        // hook (root package only) and the `--features full` workspace leg both
-        // still never build this path -- only an explicit `--features
-        // ibm,braket,azure` (or root's separate `quantum-hardware` facade) does.
+        // compiles clean. The three features stay outside this crate's (empty)
+        // `default`; root's `quantum-hardware` facade turns all three on
+        // together, and root's `full` now carries that facade
+        // (MEDULLA-QUANTUM-WISDOM-R010), so a `--features full` build compiles
+        // this path.
         result_mapping = $result_mapping:expr
         $(,)?
     ) => {
