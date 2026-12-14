@@ -17,7 +17,7 @@ import uuid
 from typing import Any
 
 import pytest
-from conftest import request_context, spawn_one_engine, tenant_request_context
+from conftest import request_context, second_tenant_engine, tenant_request_context
 
 from medulla.client import MedullaClient
 
@@ -182,9 +182,7 @@ def test_export_import_round_trip_between_tenants(clean_graph, tmp_path):
     # envelope claiming another tenant — so tenant B is its own deployment
     # under its own MEDULLA_TENANT: the blob moves from A's store to B's and
     # B imports, queries, searches and reads its own copy.
-    with spawn_one_engine(
-        tmp_path / "tenant-b", {"MEDULLA_TENANT": tenant_b}
-    ) as engine_b:
+    with second_tenant_engine(tmp_path / "tenant-b", tenant_b) as engine_b:
         out = asyncio.run(_journey(suffix, tenant_b, engine_b.socket_path))
     imported = out["imported"]
     assert imported["triples"] == 0 and imported["provenance"] >= 1
