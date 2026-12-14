@@ -1308,9 +1308,24 @@ fn admit_records(
             // not mutable terminal receipt content.
             deduplicated,
         });
-        admitted
-            .record_blobs
-            .insert(item.lineage.object_id.clone(), item.blob.clone());
+        // An outside quality score is stored by the quality path alone
+        // (MEDULLA-UNIFIED-DATA-PLANE-R762.8): its score node is the record's one
+        // node, lowered in the native QualityEvaluate shape. The generic entity
+        // write of the mapped class would store a second QualityScore node per
+        // record beside it, so the generic path keeps the raw evidence (blob
+        // ledger, receipt, class report) and writes no node, lineage or policy
+        // for the record. Every other class is unaffected.
+        let quality_record = resolved
+            .entities
+            .get(&record.mapping_reference)
+            .is_some_and(|mapping| {
+                quality::is_quality_class(&mapping.schema_mapping.ontology_class)
+            });
+        if !quality_record {
+            admitted
+                .record_blobs
+                .insert(item.lineage.object_id.clone(), item.blob.clone());
+        }
         admitted
             .blobs
             .entry(item.raw_digest_hex)
@@ -1320,6 +1335,9 @@ fn admit_records(
                 .blobs
                 .entry(toc_blob.digest.clone())
                 .or_insert(toc_blob);
+        }
+        if quality_record {
+            continue;
         }
         admitted.methods.push(item.method);
         admitted.methods.extend(item.container_edge);
