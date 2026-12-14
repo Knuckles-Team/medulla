@@ -2,7 +2,7 @@
 (MEDULLA-CQ-XSRC-R004.5).
 
 The deployed engine admits one tenant, so another tenant's nodes appear in the
-graph only as nodes stamped with that tenant (``_tenant``), exactly as
+graph only as nodes stamped with that tenant (``tenant``), as
 ``tests/identity/test_tenant_scope_served.py`` seeds them. Here every entity
 node of the ``ansible-tower.q2`` case is stamped for another tenant and the
 links between them are approved. The caller's three-source read must not join
@@ -62,7 +62,7 @@ def _journey(tmp_path: Path, owner_tenant: str | None) -> dict[str, Any]:
                     "name": join_keys[(stream, record_id)],
                 }
                 if owner_tenant is not None:
-                    properties["_tenant"] = owner_tenant
+                    properties["tenant"] = owner_tenant
                 await client.nodes.add(f"{stream}:{record_id}", properties)
             for (left_stream, left_id), (right_stream, right_id) in _links(CASE):
                 await query.send_approve_entity_link(
