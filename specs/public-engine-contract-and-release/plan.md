@@ -42,6 +42,18 @@ Checked against `.specify/memory/constitution.md`: this plan waives no principle
 
 ### Amendments
 
+#### 2026-12-14: the R069.3 proof reads each package's feature set as the union over its edges
+
+- `MEDULLA-CONTRACT-R069.3`'s proof compares the feature sets `cargo tree` reports
+  for the two single-crate closures and the workspace closure. `cargo tree` lists a
+  package once per edge and `{f}` shows the features that edge activated, so a
+  package's feature set in the closure is the union over its edges — a proc-macro
+  dependency reached by dozens of edges shows its full set on most lines and an
+  empty or reduced set on the edges that need none of it. The test's reader now
+  aggregates the union, which is what the build activates; the assertion (equal sets
+  across the three closures) is unchanged, and the workspace-hack crate and the gate
+  are untouched.
+
 #### 2026-12-07: the idiom-conversion program joins the R063 family (wave-0)
 
 - The owner directed the investigation of the medulla ecosystem's state machines and their conversion to the typestate pattern, and more broadly adherence to type-driven correctness idioms — newtype, builder/typestate-builder, RAII/guard, marker types + `PhantomData`, sealed traits, extension traits — so invalid states are unrepresentable. The 2026-12 idiom census and the owner's approval of all five decision points file the program in this spec as `MEDULLA-CONTRACT-R062.6` (classification (c): typestate in-memory, enum-on-disk/wire, byte-identical), `MEDULLA-CONTRACT-R063.2` (policy: phantom markers on the `OwnerDomain` idiom with no macros and no distinct state structs; the enum-on-disk/wire boundary with a total tested mapping pair; the `compile_fail` doctest convention; the leaf-first wave order 0 to 6; newtype first) and `MEDULLA-CONTRACT-R063.2.1` to `.7` (the wave-1 newtype rows). No new spec directory is created; waves 2 to 6 file their rows when their wave starts.
