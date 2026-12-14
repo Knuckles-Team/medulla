@@ -163,6 +163,6 @@ connector repos this direction names for streams and pin maps do not
 exist yet (research.md, Gap sweep), so nothing in this repo waits on
 them. The consumption rows are cited here, never duplicated.
 
-## Evidence withdrawals
+### Evidence withdrawals
 
 - `MEDULLA-ROBOTICS-MODALITIES-R001`: the point-cloud ingest rows are filed as specs only and tests/test_robotics_pointcloud.py is not written yet.

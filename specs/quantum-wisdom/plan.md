@@ -165,6 +165,6 @@ not exist in the organization (research.md, Gap sweep), so the descriptor
 contract rides the source-ingest lifecycle until an owner repo exists;
 the consumption rows are cited here, never duplicated.
 
-## Evidence withdrawals
+### Evidence withdrawals
 
 - `MEDULLA-QUANTUM-WISDOM-R001`: the run provenance rows are filed as specs only and tests/test_quantum_provenance.py is not written yet.

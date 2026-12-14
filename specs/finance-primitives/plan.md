@@ -127,7 +127,7 @@ none
 
 - Forecast samples (`MEDULLA-FINANCE-PRIMITIVES-R902`): `ForecastSample` is ingested through `SourceIngest` and stored with `probabilistic = true`. `FinancePositionSize.series_revision` and a backtest draft's data revisions are checked by `finance_forecast_gate::refuse_probabilistic_input` before the pure kernels; a forecast revision is refused with `PROBABILISTIC_INPUT_REFUSED`. Contract: [forecast-sample-ingest.md](contracts/forecast-sample-ingest.md).
 
-## Evidence withdrawals
+### Evidence withdrawals
 
 - `MEDULLA-FINANCE-PRIMITIVES-R009.2`: the track-record verdict is filed as specs only and neither verdict.rs nor its served test is written yet.
 - `MEDULLA-FINANCE-PRIMITIVES-R002.1`: the shared-kernel census test one_implementation_per_kernel is planned and not written yet.

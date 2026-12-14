@@ -68,6 +68,6 @@ Planned: the `formal-proofs` CI job (planned, `.github/workflows/ci.yml`) is the
 
 none
 
-## Evidence withdrawals
+### Evidence withdrawals
 
 - `MEDULLA-FORMAL-VERIFICATION-R001`: the formal-verification family is filed as specs only and no child has a bound test yet.
