@@ -17,7 +17,7 @@ hardware adapters.
 `sv-cpu` (statevector) and `stabilizer` are registered unconditionally —
 no configuration, no credentials, no budget. Hardware backends are additive:
 a run targets one only through its registered backend id (see
-[Selecting a backend](#selecting-a-backend)).
+[Listing and selecting backends](#listing-and-selecting-backends)).
 
 ## Credential-gated hardware registration
 
