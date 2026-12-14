@@ -40,7 +40,6 @@ from test_task_plan_served import (  # noqa: F401
 from medulla.client import EngineResponseError, SyncMedullaClient
 from medulla.decision_client import (
     commit_op,
-    get_op,
     param,
     task_plan_request,
 )
@@ -281,9 +280,10 @@ def test_dispatch_hands_context_to_a_run_and_logs_it(authenticated_plan_client) 
 
     Each task of the slice is one `TaskPlan` question naming its row; the engine
     assembles that task's context and seals one record whose premises carry the
-    context digest. `DecisionLog` commits the record and reads it back byte for
-    byte. The engine starts no run: the only writes are the node seeds and the
-    committed records.
+    context digest. A task plan is evaluate-only (MEDULLA-DECISION-ENGINE-R134.111.5):
+    `DecisionLog` refuses it on the score-replay path with `PARAMETER_INVALID`, so
+    the dispatch is recorded by the run's own task-run row, not the decision log.
+    The engine starts no run: the only writes are the node seeds.
     """
     client = authenticated_plan_client
     try:
@@ -314,22 +314,16 @@ def test_dispatch_hands_context_to_a_run_and_logs_it(authenticated_plan_client) 
             record = _decide(client, pin, repo, row)
             digests[row] = _digest(record)
             # spec: MEDULLA-SDLC-R015.3
-            committed = client._send("DecisionLog", {"op": commit_op(record)})
-            assert committed["record_digest"] == record["record_digest"]
-            entry = client._send(
-                "DecisionLog", {"op": get_op(TEST_TENANT, committed["record_id"])}
-            )
-            assert entry["record"] == record
-            assert _digest(entry["record"]) == digests[row]
+            # The plan record is evaluate-only: the log refuses it (R134.111.5).
+            with pytest.raises(Exception, match="evaluate-only"):
+                client._send("DecisionLog", {"op": commit_op(record)})
             # The context body is sealed in the record and returned in the answer, so
-            # the run receives it and the log holds it; its digest is the premise
-            # digest.
-            for held in (record, entry["record"]):
-                body = _body(held)
-                assert body["row_id"] == row
-                assert body["row_text"] == f"Serve {row}."
-                assert [s["text"] for s in body["plan_sections"]] == [f"Plan {row}."]
-                assert hashlib.sha256(_canonical(body)).hexdigest() == digests[row]
+            # the run receives it; its digest is the premise digest.
+            body = _body(record)
+            assert body["row_id"] == row
+            assert body["row_text"] == f"Serve {row}."
+            assert [s["text"] for s in body["plan_sections"]] == [f"Plan {row}."]
+            assert hashlib.sha256(_canonical(body)).hexdigest() == digests[row]
         # One context per task: the two rows never share a context.
         assert digests[rows[0]] != digests[rows[1]]
     finally:
@@ -464,27 +458,17 @@ def test_dispatch_runs_layers_and_lands_through_gates(
         placed.update(layer)
     assert layers == [["a", "b"], ["c"], ["join"]]
 
-    # Each task has its own context, and the decision replays from the log.
+    # Each task has its own context; the plan is evaluate-only (R134.111.5), so the
+    # log refuses it and the decision replays by deciding the same question again.
     digests = {}
     for task in tasks:
         record = _decide(client, pin, repo_name, f"DEMO-{task.upper()}")
         digests[task] = _digest(record)
-        committed = client._send("DecisionLog", {"op": commit_op(record)})
-        entry = client._send(
-            "DecisionLog", {"op": get_op(TEST_TENANT, committed["record_id"])}
-        )
-        assert entry["record"] == record
+        with pytest.raises(Exception, match="evaluate-only"):
+            client._send("DecisionLog", {"op": commit_op(record)})
     assert len(set(digests.values())) == len(tasks)
-    replayed = client._send(
-        "DecisionLog",
-        {
-            "op": get_op(
-                TEST_TENANT,
-                client._send("DecisionLog", {"op": commit_op(planned)})["record_id"],
-            )
-        },
-    )
-    assert replayed["record"]["answer"] == planned["answer"]
+    again = client._send("Decide", {"request": asked})["records"][0]
+    assert again["answer"] == planned["answer"]
 
     # The results land layer by layer, each through the landing gate.
     graph = f"task-journey-{suffix}"
