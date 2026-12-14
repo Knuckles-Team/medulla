@@ -29,6 +29,10 @@ from test_ci_change_scope import native_acceptance_steps
 from scripts import _kernel_build
 
 REPO = Path(__file__).resolve().parents[1]
+# The suite binary: object-store (storage backend and PITR), graph-copy (the offline
+# `store-upgrade graph-copy`) and dataframe (lake and obs) ride on top of `full`.
+SUITE_FEATURES = "full,object-store,graph-copy,dataframe"
+SUITE_BUILD = f"cargo build --locked --features {SUITE_FEATURES} --bin medulla-server"
 WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 # These tests inspect workflow configuration only, without building an engine.
 pytestmark = pytest.mark.no_engine
@@ -212,10 +216,7 @@ def test_validation_profile_is_warmed_without_affecting_release_wheels() -> None
     builds = [
         s["run"] for s in workflow["jobs"]["python-server"]["steps"] if "run" in s
     ]
-    assert (
-        "cargo build --locked --features full,object-store --bin medulla-server"
-        in builds
-    )
+    assert SUITE_BUILD in builds
 
 
 def _cache_step(steps: list[dict], name: str) -> dict:
@@ -497,9 +498,7 @@ def test_python_suite_installs_native_scorer_tracing_before_full_suite() -> None
 
 COMPILER_CACHE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
     "python-server": {
-        ("Build the full-featured engine binary once"): (
-            ("cargo build --locked --features full,object-store --bin medulla-server"),
-        ),
+        ("Build the full-featured engine binary once"): ((SUITE_BUILD),),
     },
     "gates-facade": {
         ("Test (facade full)"): (
@@ -739,7 +738,7 @@ def test_compiler_cache_keeps_global_settings_and_server_artifact_boundary() -> 
         (
             "python-server",
             "Build the full-featured engine binary once",
-            "cargo build --locked --features full,object-store --bin medulla-server",
+            SUITE_BUILD,
         ),
         (
             "gates-facade",

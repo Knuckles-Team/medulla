@@ -302,9 +302,11 @@ def _server_command(*arguments: str) -> list[str]:
         return [binary, *arguments]
     # The fallback build carries `object-store` on top of `full`: an engine
     # without the backend feature refuses the storage-backend setting at
-    # startup, so these tests never reach the store.
+    # startup, so these tests never reach the store. `dataframe` rides along so
+    # the fallback binary is the suite binary (MEDULLA-CONTRACT-R066.4).
     return [
-        "cargo", "run", "--features", "full,object-store", "--bin", "medulla-server",
+        "cargo", "run", "--features", "full,object-store,graph-copy,dataframe",
+        "--bin", "medulla-server",
         "--", *arguments,
     ]  # fmt: skip
 
