@@ -468,7 +468,13 @@ def test_dispatch_runs_layers_and_lands_through_gates(
             client._send("DecisionLog", {"op": commit_op(record)})
     assert len(set(digests.values())) == len(tasks)
     again = client._send("Decide", {"request": asked})["records"][0]
-    assert again["answer"] == planned["answer"]
+    # MEDULLA-DECISION-ENGINE-R134.8: the identical request decides the same
+    # `plan_digest` and the same `tasks`.
+    assert (
+        again["answer"]["value"]["plan_digest"]
+        == planned["answer"]["value"]["plan_digest"]
+    )
+    assert again["answer"]["value"]["tasks"] == planned["answer"]["value"]["tasks"]
 
     # The results land layer by layer, each through the landing gate.
     graph = f"task-journey-{suffix}"
