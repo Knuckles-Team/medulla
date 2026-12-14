@@ -19,7 +19,7 @@ import pytest
 from conftest import (
     TEST_TENANT,
     request_context,
-    spawn_one_engine,
+    second_tenant_engine,
     tenant_request_context,
 )
 
@@ -93,9 +93,7 @@ def test_two_tenants_two_clearances(clean_graph, tmp_path) -> None:
     # own tenant snapshot from its own deployment under its own
     # MEDULLA_TENANT. Each tenant's snapshot and clearance behaviour is
     # unchanged; only the reachable expression of the second tenant differs.
-    with spawn_one_engine(
-        tmp_path / "company-other", {"MEDULLA_TENANT": OTHER_TENANT}
-    ) as other_engine:
+    with second_tenant_engine(tmp_path / "company-other", OTHER_TENANT) as other_engine:
         seed_a = clean_graph
         seed_b = _connect(OTHER_TENANT, ["*"], other_engine.socket_path)
         reader_a = _connect(TEST_TENANT, ["kg:read", "internal"])
