@@ -30,6 +30,14 @@ reqwest = { version = "0.13", default-features = false, features = [
     "form",
     "rustls-no-provider",
 ], optional = true }
+# The crypto provider the `rustls-no-provider` reqwest build needs installed before
+# the first client is built — the same one-line convention the S3/object-store
+# clients and the iceberg-federation runtime follow (registration.rs installs it
+# before constructing any adapter). Already resolved workspace-wide.
+rustls = { version = "0.23", default-features = false, features = [
+    "ring",
+    "std",
+], optional = true }
 # Only pulled in for the Braket adapter's AWS SigV4 request signing. Both already
 # resolved workspace-wide at the SAME versions the root package pins for the S3
 # gateway's own SigV4 guard (`src/server/s3/mod.rs`) -- reusing, not duplicating,
@@ -54,8 +62,9 @@ default = []
 # real REST API. Kept as its own feature (rather than folding `reqwest` directly
 # into each provider feature) so `transport.rs`'s `HttpTransport` trait + the
 # `ReqwestTransport` default impl compile exactly once no matter how many provider
-# features are combined.
-reqwest-transport = ["dep:reqwest"]
+# features are combined. `rustls` rides along: the registration probe installs
+# its ring provider before the first idle transport is constructed.
+reqwest-transport = ["dep:reqwest", "dep:rustls"]
 # AWS SigV4 request signing, needed only by `braket` (Braket's control-plane API is
 # a signed AWS API Gateway endpoint, not a bearer-token REST API like IBM/Azure).
 sigv4 = ["dep:hmac", "dep:sha2", "dep:hex"]

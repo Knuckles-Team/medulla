@@ -14,11 +14,15 @@
 //!   for hardware capacity.
 //!
 //! The probe reads a [`CredentialSource`] (production [`EnvCredentials`], tests
-//! [`StaticCredentials`]), performs NO network I/O, constructs NO HTTP client,
-//! and runs at most once per process — the served handler caches the result,
-//! including the refusal. Credentials are populated from the secret store at
-//! deploy time (the `S3_SECRET_KEY_ENV`/`KVCACHE_TOKEN_ENV` convention documented
-//! in [`crate::credentials`]), never from a call argument and never committed.
+//! [`StaticCredentials`]), performs NO network I/O and opens NO connection, and
+//! runs at most once per process — the served handler caches the result,
+//! including the refusal. Each registering provider's idle transport is
+//! constructed once with it (no request is sent); the probe installs the
+//! process's rustls crypto provider first, the convention every other
+//! build-a-client site in this workspace follows. Credentials are populated
+//! from the secret store at deploy time (the `S3_SECRET_KEY_ENV`/
+//! `KVCACHE_TOKEN_ENV` convention documented in [`crate::credentials`]), never
+//! from a call argument and never committed.
 //!
 //! The optional endpoint/region/session variables (`IBM_QUANTUM_IAM_URL`,
 //! `IBM_QUANTUM_API_BASE`, `AWS_BRAKET_SESSION_TOKEN`, `AWS_BRAKET_REGION`) and
@@ -163,6 +167,14 @@ fn provider_state(credentials: &dyn CredentialSource, required: &[&'static str])
 pub fn probe(
     credentials: &dyn CredentialSource,
 ) -> Result<Vec<RegisteredBackend>, PartialCredentials> {
+    // Each registering provider's `::new()` builds its idle outbound transport,
+    // and reqwest is compiled `rustls-no-provider`: the process must have a
+    // crypto provider installed before the first client is built — the same
+    // one-line convention the S3/object-store clients and the iceberg-federation
+    // runtime follow. Another installer winning the race is fine: any installed
+    // provider serves.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
     let mut registered: Vec<RegisteredBackend> = Vec::new();
 
     #[cfg(feature = "ibm")]

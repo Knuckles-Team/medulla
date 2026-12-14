@@ -62,7 +62,11 @@ def test_provider_adapters_are_feature_gated_and_off_by_default() -> None:
         assert "reqwest-transport" in features[provider], (
             f"{provider} must pull the shared optional HTTP transport"
         )
-    assert features["reqwest-transport"] == ["dep:reqwest"]
+    assert features["reqwest-transport"] == ["dep:reqwest", "dep:rustls"], (
+        "the shared transport feature pulls reqwest AND the rustls crypto "
+        "provider the registration probe installs before building any idle "
+        "transport (MEDULLA-QUANTUM-WISDOM-R004)"
+    )
 
     # (2) Module gates: every provider-only module -- including registry,
     # which carries the impl_hardware_backend macro, its re-export, and the
