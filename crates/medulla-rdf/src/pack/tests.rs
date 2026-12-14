@@ -160,6 +160,24 @@ fn imports_may_name_the_parent_catalog_and_its_modules() {
     assert!(!is_parent_ontology_iri("https://example.org/ontology/core"));
 }
 
+// spec: MEDULLA-TYPED-PACKS-R105
+#[test]
+fn imports_parent_catalog_reads_true_only_for_the_core_document() {
+    let core = medulla_types::ontology_iri!("core");
+    let module = medulla_types::ontology_iri!("supply_chain");
+    let named =
+        |iri: &str| format!("<urn:current> <http://www.w3.org/2002/07/owl#imports> <{iri}> .");
+    // The served import refuses the core document itself (R105) ...
+    assert!(imports_parent_catalog(&named(core)));
+    // ... while a module import stays inside the accepted policy (R105.1) and
+    // anything else names no parent import.
+    assert!(!imports_parent_catalog(&named(module)));
+    assert!(!imports_parent_catalog(&named("urn:other")));
+    assert!(!imports_parent_catalog("<urn:current> <urn:p> <urn:o> ."));
+    // Malformed Turtle names nothing; the bounded pre-parse refuses it first.
+    assert!(!imports_parent_catalog("not turtle at all"));
+}
+
 // spec: MEDULLA-TYPED-PACKS-R105.1
 #[test]
 fn orphan_classes_are_those_without_a_path_to_a_parent_class() {

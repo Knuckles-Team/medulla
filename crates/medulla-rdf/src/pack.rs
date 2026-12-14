@@ -84,6 +84,30 @@ pub fn validate_ontology_imports(
     Ok(())
 }
 
+/// Does this document name the parent catalog in `owl:imports`?
+/// (MEDULLA-TYPED-PACKS-R105). The import policy accepts the parent catalog
+/// (R033/R105.1); the served import refuses a document that names it — this
+/// reads the served refusal off the documents the caller already parsed.
+/// Malformed Turtle names nothing: the bounded pre-parse refuses it with
+/// `ONTOLOGY_INVALID` before this runs, so an unparseable document reads
+/// `false` here exactly as it declares no imports.
+pub fn imports_parent_catalog(text: &str) -> bool {
+    use crate::oxrdf::Term;
+
+    const OWL_IMPORTS: &str = "http://www.w3.org/2002/07/owl#imports";
+    crate::mapping::parse_turtle(text)
+        .map(|triples| {
+            triples.iter().any(|triple| {
+                triple.predicate.as_str() == OWL_IMPORTS
+                    && matches!(
+                        &triple.object,
+                        Term::NamedNode(node) if node.as_str() == PARENT_CATALOG_IRI
+                    )
+            })
+        })
+        .unwrap_or(false)
+}
+
 /// The parent catalog every connector vocabulary joins (MEDULLA-TYPED-PACKS-R105).
 pub const PARENT_CATALOG_IRI: &str = medulla_types::ontology_iri!("core");
 

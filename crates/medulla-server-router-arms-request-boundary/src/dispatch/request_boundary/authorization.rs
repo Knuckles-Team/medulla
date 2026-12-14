@@ -20,10 +20,15 @@ fn validate_submit_context(
     if context.schema_version
         != medulla_result_types::epistemic_operations::RequestContextSchemaVersion::V2
     {
-        return Err("SubmitWorkItem context schema_version is unsupported".to_string());
+        return Err(
+            "INVALID_ARGUMENT: SubmitWorkItem context schema_version is unsupported".to_string(),
+        );
     }
     if context.graph != graph {
-        return Err("SubmitWorkItem context graph does not match request graph".to_string());
+        return Err(
+            "INVALID_ARGUMENT: SubmitWorkItem context graph does not match request graph"
+                .to_string(),
+        );
     }
     // The tenant/agent/audience/policy_version identity check is the one comparison
     // every request boundary shares -- both this native `SubmitWorkItem` command

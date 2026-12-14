@@ -226,7 +226,12 @@ def delivery_declaration(connector: str) -> ConnectorPackEntryContent:
         "connector": connector,
         "schema_mappings": {
             "item": {
-                "fields": {"id": "identifier", "name": "label"},
+                # The record is a Document (R003.8): its text is the mapped
+                # `body` property, and complete_document needs non-empty text,
+                # so the delivery stream carries it in `name` (the drift gate
+                # samples the raw payload; the mapping targets are the
+                # normalizer's, not the classifier's).
+                "fields": {"id": "identifier", "name": "body"},
                 "ontology_class": "Document",
             }
         },

@@ -5,7 +5,7 @@
 //! `Matched` comparison commits (one `:ReadbackReceipt` node as one
 //! ChangeEnvelope); every refusal writes nothing.
 
-use super::repository_index::commit_context;
+use super::repository_index::commit_labelled_write_set;
 use super::*;
 use medulla_h_ingest_served::ingest_readback as readback;
 use medulla_types::node_body::observe;
@@ -96,20 +96,14 @@ pub async fn handle_verify_ingest_readback(
         Ok(fence) => fence,
         Err(response) => return *response,
     };
-    let commit_ctx = match commit_context(&ctx, placement_epoch, fencing_token).await {
-        Ok(commit_ctx) => commit_ctx,
-        Err(response) => return response,
-    };
-    let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
-        &commit_ctx,
+    let committed = commit_labelled_write_set(
+        ctx,
         write_set,
         &readback::LABELS,
-    ) {
-        Ok(envelope) => envelope,
-        Err(error) => return Response::err(req_id, error),
-    };
-    let committed =
-        crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await;
+        placement_epoch,
+        fencing_token,
+    )
+    .await;
     match committed.refusal_text() {
         Some(refusal) => Response::err(committed.id, refusal),
         None => Response::ok(

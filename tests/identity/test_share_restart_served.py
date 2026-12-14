@@ -6,6 +6,7 @@ principal after the engine restarts on the same data directory.
 """
 
 import contextlib
+import hashlib
 import os
 from pathlib import Path
 
@@ -230,7 +231,13 @@ def test_share_audit_event_readable(clean_graph):
             line = proof["event_line"]
             assert line.startswith("OP_AUDIT|v1|")
             fields = _event_fields(line)
-            assert fields["principal"] == OWNER
+            # R023.13.5 maps the audit `principal` to the verified carrier's actor
+            # (`CarrierAuthority::from_verified`), whose actor scope is the opaque
+            # persistence id: the raw identity-provider subject is never copied into
+            # a durable record (authority_context.rs::principal_persistence_id).
+            owner_digest = hashlib.sha256(OWNER.encode()).hexdigest()
+            expected_principal = "principal:sha256:" + owner_digest
+            assert fields["principal"] == expected_principal
             assert fields["op"] == op
             assert fields["subject_iri"] == "share-audit-1"
             assert fields["policy_iri"] == transition

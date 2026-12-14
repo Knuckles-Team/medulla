@@ -46,6 +46,10 @@ pub enum PackViolationCode {
     // A pack ontology class has no subclass path to the parent catalog
     // (MEDULLA-TYPED-PACKS-R105.1); the import is refused.
     OntologyOrphan,
+    // A pack ontology names the parent catalog in owl:imports; the builder
+    // lifts the reference into an ontology-import: requirement instead
+    // (MEDULLA-TYPED-PACKS-R105).
+    OntologyPackImportsCore,
     // A skill graph layer refusal (MEDULLA-TYPED-PACKS-R701.4).
     SkillGraphLayerIriMismatch,
     SkillGraphLayerWithoutGraph,

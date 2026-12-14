@@ -1346,6 +1346,10 @@ Reuse inventory. R743 reuses `MAX_BATCH_IDS`, the row-visible projection and `to
 
 Decisions. `node_ids` absent means the whole visible graph and `Some([])` means nothing, because an empty list that silently widened to everything would turn a filtered view into a full read. The scope reports `requested` and `in_scope` only, because the pair is the same for a hidden id and an unknown id.
 
+### 2026-12-13: the injected outbound allow reaches inline (operation-bound) sources
+
+- `MEDULLA-FEDERATED-QUERY-R043` is clarified: the shared outbound guard sees the operator-injected `MEDULLA_FEDERATION_ALLOW` on EVERY dial path. The allow is injected once at server-state composition (`federation_allow_from_env` → `ForeignSourceCatalog::with_allow`) and the catalog's owner-scoped registries carry it. A plan whose foreign ops are all INLINE (operation-bound specs) resolves no registry at all (`plan_needs_foreign` is false), and `FederatedExec::outbound_allow()` falls back to deny-all when no registry is bound — so a served inline search or raw-source POST dialed under a guard that could never see the injection (the served search pushdown of MEDULLA-UNIFIED-DATA-PLANE-R038.5.3 refused its loopback gateway). The served foreign leg now binds the caller's catalog registry even for an inline-only plan (`plan_has_foreign_op`), so the injected allow rides the leg; named-source resolution and owner scoping (R013) are unchanged, and a plan with no foreign op still binds nothing.
+
 ## Cross-repo seams
 
 - `ARBORA-OPS-R006` serves the methods of this spec as operations, with `ARBORA-OPS-R883` binding new methods and `ARBORA-OPS-R857` serving the SPARQL endpoint. Provider rows: `MEDULLA-FEDERATED-QUERY-R650.3`, `MEDULLA-FEDERATED-QUERY-R707`. Contract: [contracts/arbora-served-operations.md](contracts/arbora-served-operations.md).

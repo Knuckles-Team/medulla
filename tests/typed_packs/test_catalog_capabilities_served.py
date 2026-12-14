@@ -104,10 +104,21 @@ def test_one_search_ranks_all_families_with_usage_and_endorsement_boost(catalog_
     # An asset that matches nothing is not a hit.
     assert _ranked(admin, "zzz-no-such-asset") == []
 
-    # A deprecation (cat:flag) lowers the rank of the asset it is set on.
+    # A deprecation lowers the rank of the asset it is set on. R802.7: the
+    # trust flag rides the served steward path — a raw `cat:flag` write of a
+    # trust value is outside the asset flag set (R106.2).
     baseline = dict(_ranked(admin, "orders"))
     skill = "urn:medulla:asset:skill:orders"
-    admin.rdf.add_triples(turtle=f'{PREFIX}<{skill}> cat:flag "deprecated" .\n')
+    support.stewardship(
+        admin,
+        admin._graph_name,
+        {
+            "op": "set_trust_flag",
+            "asset": skill,
+            "flag": "deprecation",
+            "reason": "suite deprecation",
+        },
+    )
     after_deprecate = dict(_ranked(admin, "orders"))
     key = next(k for k in after_deprecate if k.strip("<>") == skill)
     base_key = next(k for k in baseline if k.strip("<>") == skill)
@@ -681,7 +692,7 @@ def test_sensitivity_propagates_downstream_as_proposal_and_asset_names_its_polic
     policy = "urn:medulla:policy:orders-mask"
     admin.rdf.add_triples(
         turtle=(
-            f"{PREFIX}<{asset}> a cat:Product ; cat:hasOwner <urn:owner:a> ; "
+            f"{PREFIX}<{asset}> a cat:ProductAsset ; cat:hasOwner <urn:owner:a> ; "
             f"cat:governedBy <{policy}> .\n"
         )
     )
@@ -710,7 +721,7 @@ def test_article_attaches_to_asset_and_domain_and_is_found_by_text_and_by_asset(
         return (
             f'{PREFIX}<{asset}> a cat:DataResource ; skos:prefLabel "invoices" .\n'
             f'<{domain}> a cat:BusinessDomain ; skos:prefLabel "finance" .\n'
-            f'<{article}> a cat:Article ; skos:prefLabel "Invoice onboarding" ;\n'
+            f'<{article}> a cat:ArticleAsset ; skos:prefLabel "Invoice onboarding" ;\n'
             f'  cat:author "usr:writer" ; cat:articleVersion {version} ;\n'
             f'  cat:articleStatus "{status}" ;\n'
             f"  cat:aboutAsset <{asset}> ; cat:inBusinessDomain <{domain}> .\n"
@@ -1001,7 +1012,7 @@ def test_metric_formula_binds_terms_and_unknown_term_refuses(catalog_graph):
         escaped = formula.replace("\\", "\\\\").replace('"', '\\"')
         return (
             f'{PREFIX}<{domain}> a cat:BusinessDomain ; skos:prefLabel "finance" .\n'
-            f'<{node}> a cat:Metric ; skos:prefLabel "{node}" ;\n'
+            f'<{node}> a cat:MetricAsset ; skos:prefLabel "{node}" ;\n'
             f'  cat:metricName "Net revenue" ; cat:metricDomain <{domain}> ;\n'
             f'  cat:metricUnit "USD" ; cat:metricFormula "{escaped}" .\n{extra}'
         )

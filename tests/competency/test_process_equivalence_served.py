@@ -61,6 +61,54 @@ async def _connect(graph: str) -> MedullaClient:
     )
 
 
+# An unbound step refuses the plan (PROCESS_STEP_UNBOUND): an agent step binds
+# through its step node's `usesTool` link and a decision step without a stated
+# reference through its `evaluatesDecision` link (R704.2). Neither import writes
+# those links, so the proof writes them. Both stored trees link the one tool node
+# and the one decision node, so the two sealed plans carry the same bindings.
+_TOOL_NODE = "tool:invoice-post"
+_DECISION_NODE = "dmn:invoice-route"
+
+
+def _binding_ops(bpmn_node: str, epc_node: str) -> list[dict[str, Any]]:
+    """The tool and decision links of both stored trees' step nodes."""
+
+    def step(node: str, step_id: str) -> str:
+        return f"{node}:step:{step_id}"
+
+    ops: list[dict[str, Any]] = [
+        {
+            "op": "upsert_node",
+            "id": _TOOL_NODE,
+            "properties": {"name": "invoice_post", "ofConnector": "back-office"},
+        },
+        {
+            "op": "upsert_node",
+            "id": _DECISION_NODE,
+            "properties": {"name": "invoice-route"},
+        },
+    ]
+    for node in (bpmn_node, epc_node):
+        ops.append(
+            {
+                "op": "upsert_edge",
+                "source": step(node, "s3"),
+                "target": _DECISION_NODE,
+                "properties": {"relationship": "evaluatesDecision"},
+            }
+        )
+        for step_id in ("s7", "s9", "s10"):
+            ops.append(
+                {
+                    "op": "upsert_edge",
+                    "source": step(node, step_id),
+                    "target": _TOOL_NODE,
+                    "properties": {"relationship": "usesTool"},
+                }
+            )
+    return ops
+
+
 async def _import_both(
     graph: str, suffix: str
 ) -> tuple[dict[str, Any], dict[str, Any], str]:
@@ -68,16 +116,25 @@ async def _import_both(
     try:
         model_iri = f"urn:model:invoice-{suffix}"
         document = (FIXTURES / "invoice-approval.bpmn").read_bytes()
-        await client.graph.process_document_import(
+        imported = await client.graph.process_document_import(
             {"format": "bpmn20", "document": document}, model_iri, 0
         )
-        process_iri = f"process:{model_iri}:{_bpmn_process_element_id(document)}"
+        # A document import stores one versioned model batch: an element's node id
+        # carries the model's version scope (`process:<model_iri>:v<n>:<element id>`),
+        # so the compile address takes the version the import itself stored.
+        process_iri = (
+            f"process:{model_iri}:v{imported['version']}:"
+            f"{_bpmn_process_element_id(document)}"
+        )
         bpmn = await client.graph.process_compile(process_iri, 0)
         epc_workflow = json.loads(
             (FIXTURES / "invoice-approval.epc.canonical.json").read_text()
         )
         epc = await client.graph.process_model_import(
             epc_workflow, f"invoice-epc-{suffix}", 0
+        )
+        await client.lifecycle.batch_update(
+            _binding_ops(bpmn["workflow_id"], epc["workflow_id"])
         )
         return bpmn, epc, process_iri
     finally:
