@@ -359,4 +359,4 @@ Organization constitution Article XXXI requires a closed set of states, one tran
 
 ### Evidence withdrawals
 
-- `MEDULLA-IDENTITY-R760.7`: the point-read stewardship widening is specified only and has no code change or test yet.
+`MEDULLA-IDENTITY-R760.7`: the point-read stewardship widening is specified only and has no code change or test yet.

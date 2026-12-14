@@ -70,4 +70,4 @@ none
 
 ### Evidence withdrawals
 
-- `MEDULLA-FORMAL-VERIFICATION-R001`: the formal-verification family is filed as specs only and no child has a bound test yet.
+`MEDULLA-FORMAL-VERIFICATION-R001`: the formal-verification family is filed as specs only and no child has a bound test yet.

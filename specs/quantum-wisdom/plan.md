@@ -167,4 +167,4 @@ the consumption rows are cited here, never duplicated.
 
 ### Evidence withdrawals
 
-- `MEDULLA-QUANTUM-WISDOM-R001`: the run provenance rows are filed as specs only and tests/test_quantum_provenance.py is not written yet.
+`MEDULLA-QUANTUM-WISDOM-R001`: the run provenance rows are filed as specs only and tests/test_quantum_provenance.py is not written yet.

@@ -165,4 +165,4 @@ them. The consumption rows are cited here, never duplicated.
 
 ### Evidence withdrawals
 
-- `MEDULLA-ROBOTICS-MODALITIES-R001`: the point-cloud ingest rows are filed as specs only and tests/test_robotics_pointcloud.py is not written yet.
+`MEDULLA-ROBOTICS-MODALITIES-R001`: the point-cloud ingest rows are filed as specs only and tests/test_robotics_pointcloud.py is not written yet.
