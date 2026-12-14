@@ -348,7 +348,7 @@ impl WriteGuard for CoreIcvGuard<'_> {
         IcvPolicyRegistry::new()
             .with(graph, policy)
             .check_graph_inferred(graph, base, &checked, removals, &entailed)
-            .map_err(|rejection| object_model_refusal(&resolve_source_shapes(&policy, rejection)))
+            .map_err(|rejection| object_model_refusal(resolve_source_shapes(&policy, rejection)))
             .map_err(|mut rejection| {
                 if stale {
                     rejection.message.push_str(" (entailments stale)");
@@ -958,7 +958,7 @@ fn check_native_write_gated(
     IcvPolicyRegistry::new()
         .with(Some(graph_name), icv_policy)
         .check_graph(Some(graph_name), &base, &additions, &removals)
-        .map_err(|rejection| object_model_refusal(&resolve_source_shapes(&icv_policy, rejection)))
+        .map_err(|rejection| object_model_refusal(resolve_source_shapes(&icv_policy, rejection)))
 }
 
 fn registered_native_shape_policy(core: &GraphCore) -> Option<()> {
