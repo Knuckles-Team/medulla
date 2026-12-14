@@ -329,6 +329,22 @@ stays proven below the door by the R128.8 L3 case
 alike with `HARNESS_PROFILE_UNKNOWN`. The profile stays invisible to the
 second tenant because its request is never answered at all.
 
+### 2026-12-14: R656.4's served foreign-tenant case is the auth-boundary refusal
+
+R656.4's hot-path proof closes with a second tenant asking for the first
+tenant's saved profile and expected the family's `PROFILE_NOT_VISIBLE`. Under
+the one-tenant deployment (MEDULLA-IDENTITY-R727.1, the reading R128.15's
+third case took above) the foreign-tenant context is refused at the door with
+`AUTH_TENANT_MISMATCH` before dispatch, so the served journey asserts that
+refusal; the profile stays invisible because its request is never answered.
+`PROFILE_NOT_VISIBLE` is the store and family-layer non-disclosing envelope —
+an unknown profile (R656.5), another tenant's scope, one the caller may not
+read — and stays proven below the door by the handler case
+`profile_ref_without_access_is_refused`
+(`crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_decide_harness_config_tests.rs`),
+which test-spec.md already names as this row's proof. The engine is
+spec-correct and unchanged.
+
 ### 2026-12-14: R176.3's load-set agent read tolerates plain property-graph nodes
 
 R714.6's served journey asks its `load_set` question of the tier graph, and

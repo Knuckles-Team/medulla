@@ -224,8 +224,11 @@ def test_harness_config_end_to_end(clean_graph):
 def test_profile_constrains_a_run(clean_graph):
     """A saved assistant profile constrains a served ``Decide`` run: the
     allowlist removes tools and the profile enters the sealed record as a
-    ``profile:<id>@<revision>`` premise. A profile the caller cannot read (here
-    another tenant's view of it) is refused with ``PROFILE_NOT_VISIBLE``."""
+    ``profile:<id>@<revision>`` premise. A second tenant never gets its view:
+    under the one-tenant deployment its context is refused at the door with
+    ``AUTH_TENANT_MISMATCH`` before the family runs (plan.md 2026-12-14), and
+    ``PROFILE_NOT_VISIBLE`` stays the store-layer envelope the handler case
+    proves below the door."""
     client = clean_graph
     graph = _graph_name(client)
     # A tenant-level CAS head per test, as in the end-to-end journey above.
@@ -273,7 +276,9 @@ def test_profile_constrains_a_run(clean_graph):
     facts = _premise_facts(record)
     assert f"profile:profile-r656-4@{revision}" in facts, facts
 
-    # Another tenant cannot read the profile: one non-disclosing refusal.
+    # Another tenant never reads the profile: its context is refused at the
+    # auth boundary (R727.1) before dispatch — one non-disclosing refusal, the
+    # plan.md 2026-12-14 amendment.
     other = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context={**request_context(), "tenant": "tenant:other"},
@@ -281,7 +286,7 @@ def test_profile_constrains_a_run(clean_graph):
     try:
         foreign = dict(request)
         foreign["tenant_id"] = "tenant:other"
-        with pytest.raises(Exception, match="PROFILE_NOT_VISIBLE"):
+        with pytest.raises(Exception, match="AUTH_TENANT_MISMATCH"):
             other._send("Decide", {"request": foreign})
     finally:
         other.close()
