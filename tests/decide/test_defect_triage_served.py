@@ -186,4 +186,8 @@ def test_triage_replays():
     assert "triage.defect" in facts
     assert "triage.blame:symbol:a=c1@500" in facts
     assert any(fact.startswith("knob:triage.max_frames=") for fact in facts)
-    assert len(journey["logged"]["record"]["record_digest"]) == 64
+    # The decision surface's one digest scheme renders sha256:<64 lowercase
+    # hex> (71 characters), not the bare 64-hex form (MEDULLA-DECISION-ENGINE-
+    # R019.100.2 names the prefixed form for the DecisionLog record digest).
+    digest = journey["logged"]["record"]["record_digest"]
+    assert digest.startswith("sha256:") and len(digest) == 71, digest
