@@ -4,7 +4,7 @@
 //! that does not resolve refuses the whole request with its registered code, and
 //! a node of another owner resolves as failed.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 use medulla_types::evidence_class::EvidenceClass;
 use medulla_types_contract::contract::Digest256;
 use {

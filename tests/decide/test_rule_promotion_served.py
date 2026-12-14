@@ -13,7 +13,7 @@ import uuid
 from typing import Any
 
 import pytest
-from _decision_resident_fixture import publish, schema_body
+from _decision_resident_fixture import publish
 from conftest import TEST_TENANT
 from test_canonical_body_served import _library_context, _skill_draft
 
@@ -21,6 +21,7 @@ from decide.test_task_plan_served import (  # noqa: F401  (fixture reused by nam
     authenticated_plan_client,
 )
 from medulla import decision_client as dc
+from medulla import decision_stat as ds
 
 TASK_CLASS = "eg:task"
 
@@ -48,7 +49,19 @@ def _publish_invariant(client: Any, iri: str, forbidden: str) -> None:
 
 
 def _logged_abstention(client: Any, suffix: str) -> str:
-    pin = publish(client, f"promotion-schema-{suffix}", "feature_schema", schema_body())
+    # The engine's own promotion journey (the Rust stat_tests reference) pins a
+    # score-only schema and declares the options' scores: the matrix completes
+    # from the declared numbers, the head-less ladder abstains for want of a
+    # reading, and the abstention carries its feature values, so the log commit
+    # replays it over the stored matrix. A fact-reading schema would abstain on
+    # the unknown fact with no stored values, and a valueless retrieval-plan
+    # abstention has no family conclusion to replay.
+    pin = publish(
+        client,
+        f"promotion-schema-{suffix}",
+        "feature_schema",
+        ds.feature_schema_body([ds.feature("score", ds.number("score"))]),
+    )
     asked = dc.decide_request(
         TEST_TENANT,
         ("au.retrieval-plan", "retrieval_plan", "ordinary"),

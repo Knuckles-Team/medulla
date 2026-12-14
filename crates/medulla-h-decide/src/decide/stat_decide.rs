@@ -830,9 +830,10 @@ pub fn decide_blocking(
     // as its best 64; the Advisory reports how many were ranked
     // (MEDULLA-DECISION-ENGINE-R829.1).
     let ranked_total = candidates.views.len();
-    if matches!(request.candidates, CandidateSource::RankCatalog { .. })
-        && ranked_total > MAX_DECLARED_OPTIONS
-    {
+    let truncated_catalog =
+        matches!(request.candidates, CandidateSource::RankCatalog { .. })
+            && ranked_total > MAX_DECLARED_OPTIONS;
+    if truncated_catalog {
         let best = medulla_h_decide_base::decide::stat_executor::best_candidate_ids(
             ctx,
             request,
@@ -879,12 +880,18 @@ pub fn decide_blocking(
             executed,
         )
     })?;
-    if let StatisticalOutcome::Advisory {
-        ranked_total: total,
-        ..
-    } = &mut executed.ladder.outcome
-    {
-        *total = (*total).max(ranked_total as u32);
+    // Only a truncated catalog restores its count. Every other family keeps
+    // the ranked_total its own answer set: the task plan's evaluate-only
+    // evidence is 0 over no scores, and a ladder advisory's count is its
+    // scores' length (MEDULLA-DECISION-ENGINE-R829.1, R134.111).
+    if truncated_catalog {
+        if let StatisticalOutcome::Advisory {
+            ranked_total: total,
+            ..
+        } = &mut executed.ladder.outcome
+        {
+            *total = (*total).max(ranked_total as u32);
+        }
     }
     // The policy's safety bounds are checked after the decision concludes and
     // before it is sealed (MEDULLA-DECISION-ENGINE-R001.100.2).

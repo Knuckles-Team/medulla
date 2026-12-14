@@ -189,7 +189,9 @@ def test_analysis_and_expansion_evidence(stub_engine) -> None:
             assert item["provider_id"]
             assert item["provider_revision"]
         no_relation = _deep(client, graph, text="team replica")["plan"]
-        assert no_relation["analysis"]["intent"] is None
+        # `intent` is omitted from the wire when the analysis reads no relation
+        # (MEDULLA-FEDERATED-QUERY-R651.5): absence is the None reading.
+        assert no_relation["analysis"].get("intent") is None
         standard = _decode(
             client._send(
                 "Discover",

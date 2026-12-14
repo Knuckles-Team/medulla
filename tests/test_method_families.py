@@ -161,10 +161,13 @@ _DURABLE_AT_BASE = (
         "ClearGraph",
         "AddEmbedding",
         # Durable writes that joined after the base: the agent-bus roster rows and
-        # the memory-sync snapshot.
+        # the memory-sync snapshot store. The front door SyncMemorySnapshot left
+        # this list with eb7fe3c4b9 (MEDULLA-DURABLE-KERNEL-R085.4): it is a
+        # self-translating front door — the router commits its plan through the
+        # engine-internal SyncMemorySnapshotStore, which carries the durable
+        # classification, so the front door is not a durable command.
         "BusHeartbeat",
         "BusRegister",
-        "SyncMemorySnapshot",
         "SyncMemorySnapshotStore",
         # MEDULLA-FEDERATED-QUERY-R700.3: the argument-map upsert commits graph nodes.
         "ArgumentMapPut",
@@ -335,7 +338,10 @@ _UNCONDITIONAL_WRITES_AT_BASE = (
         "ProposalRevise",
         "LiveArtifactPut",
         "LiveArtifactRefresh",
-        "SyncMemorySnapshot",
+        # SyncMemorySnapshot is not here: eb7fe3c4b9
+        # (MEDULLA-DURABLE-KERNEL-R085.4) left the self-translating front door out
+        # of every classifier — the engine-internal SyncMemorySnapshotStore below
+        # carries the write.
         "SyncMemorySnapshotStore",
         "FinanceRecordPut",
         "FinanceAlertRaise",
@@ -360,6 +366,46 @@ _UNCONDITIONAL_WRITES_AT_BASE = (
         "PolicySourceBind",
         # MEDULLA-FEDERATED-QUERY-R058.7: a certified NL correction commits one node.
         "NlQueryCorrect",
+        # Declared writes that joined the unconditional tail after this list's last
+        # update, each a gateway-committed write of write_classification.rs:
+        # MEDULLA-SDLC-R019.14 (the seven served delivery methods),
+        # MEDULLA-UNIFIED-DATA-PLANE-R791 (the goal, project-mode, proposal,
+        # landing-policy, observation, schema-repair and defect writes),
+        # MEDULLA-IDENTITY-R753 (the credential receipt),
+        # MEDULLA-DURABLE-KERNEL-R877.4 (the bundle import),
+        # MEDULLA-BRANCH-MERGE-R003 (the merge), MEDULLA-SCM-R009 (the revert),
+        # MEDULLA-SCM-R013.4 (the symbol edit),
+        # MEDULLA-FEDERATED-QUERY-R747.3 (the staged bulk RDF write),
+        # MEDULLA-ORCH-VOCAB-R009.101.1 (the index session batch),
+        # MEDULLA-DURABLE-KERNEL-R700.3 (the retention cleanup run),
+        # MEDULLA-FINANCE-PRIMITIVES-R004.3.2 (the receipt transition).
+        "BranchMerge",
+        "BundleImport",
+        "CredentialReceipt",
+        "DeliveryFeedback",
+        "DeliveryOpen",
+        "DeliveryReport",
+        "DeliveryRespond",
+        "DeliveryRetry",
+        "DeliveryStop",
+        "FileDefect",
+        "FinanceReceiptTransition",
+        "GoalPut",
+        "IndexHarnessSessionBatch",
+        "LandingPolicyPut",
+        "ProjectModeSet",
+        "ProposalDecide",
+        "ProposalPut",
+        "PutObservation",
+        "RdfStageChunk",
+        "RdfStageCommit",
+        "RetentionCleanupRun",
+        "RevertChangeset",
+        "SchemaRepairApprove",
+        "SchemaRepairPropose",
+        "SubmitSymbolEdit",
+        "TransitionDefect",
+        "TriageDefect",
     }
 )
 

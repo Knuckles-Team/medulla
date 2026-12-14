@@ -53,6 +53,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [x] T047 [US2] MEDULLA-DURABLE-KERNEL-R031.1 The audit append accounts the serving write version
 - [x] T048 [US2] MEDULLA-DURABLE-KERNEL-R031.2 Writes are stamped from the authoritative scope version
 - [ ] T341 [US2] MEDULLA-DURABLE-KERNEL-R031.3 AuditAppend carries bounded evidence into the chain entry
+- [ ] T341 [US2] MEDULLA-DURABLE-KERNEL-R031.2.1 Engine-lowered envelopes are stamped from the authoritative scope version
 - [x] T049 MEDULLA-DURABLE-KERNEL-R032.1 PrimaryKeyOperation and FastPathDecision are typed. Routing refuses instead of silently bypassing checks
 - [x] T050 MEDULLA-DURABLE-KERNEL-R033.1 HotStoreEngine, WorkloadProfile, and BenchmarkResult are typed. Winner selection refuses rather than silently defaulting
 - [x] T051 [US1] MEDULLA-DURABLE-KERNEL-R034.1 TransactionScope and CommitPath are typed, and a single-store scope structurally can never map to the cross-store commit path

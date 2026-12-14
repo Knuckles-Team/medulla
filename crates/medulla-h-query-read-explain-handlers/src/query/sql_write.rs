@@ -1,4 +1,5 @@
 use super::*;
+use medulla_sql::columns_from_defs as to_store_columns;
 
 /// Execute a classified `Method::Sql` WRITE (CONCEPT:MEDULLA-KG.query.mirrors-pgwire). Mirrors the pgwire shim's
 /// classify→execute write path, reusing the SAME engine primitives:

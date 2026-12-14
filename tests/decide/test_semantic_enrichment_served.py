@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import uuid
 from typing import Any
 
 import msgpack
@@ -73,16 +74,30 @@ def _policy_body() -> dict[str, Any]:
 
 def _publish_policy(client: Any) -> dict[str, Any]:
     body = _policy_body()
-    request = publication("enrich-policy", "decision_policy", {})
+    # The Agent Library head is a tenant-level CAS keyed by component id, and
+    # every test in this module pins a policy: each pin carries its own id so
+    # expected_revision 0 is always this component's own first head.
+    policy_id = f"enrich-policy-{uuid.uuid4().hex[:8]}"
+    request = publication(policy_id, "decision_policy", {})
     component = request["op"]["request"]["component"]
     component["content_digest"] = policy_digest(body)
     component["attributes"] = {"decision.policy": json.dumps(body)}
     entry = client._send("AgentComponent", request)["component"]
     return {
-        "component_id": "enrich-policy",
+        "component_id": policy_id,
         "kind": "decision_policy",
         "definition_digest": entry["definition_digest"],
     }
+
+
+def _publish_schema(client: Any) -> dict[str, Any]:
+    """The feature schema, under one fresh component id per test."""
+    return publish(
+        client,
+        f"enrich-schema-{uuid.uuid4().hex[:8]}",
+        "feature_schema",
+        _schema_body(),
+    )
 
 
 def _schema_body() -> dict[str, Any]:
@@ -135,10 +150,13 @@ def _seed(clean_graph: Any) -> None:
         ("art:1", {"type": "Article", "category": "topic:a"}),
         ("art:2", {"type": "Article", "category": "topic:missing"}),
     ]
+    # The envelope and batch ids key the mutation ledger's receipts: a fixed
+    # id replays as idempotent_skip in every later test of this module.
+    seed_id = f"w271:seed-{uuid.uuid4().hex[:8]}"
     envelope = _envelope(
         _graph_name(clean_graph),
-        "w271:seed",
-        "w271:seed",
+        seed_id,
+        seed_id,
         1,
         [
             _op(
@@ -175,7 +193,7 @@ def _counts(client: Any) -> tuple[int, int]:
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R614.2")
 def test_card_rank_classify_project_journey(clean_graph):
     _seed(clean_graph)
-    schema = publish(clean_graph, "enrich-schema", "feature_schema", _schema_body())
+    schema = _publish_schema(clean_graph)
     policy = _publish_policy(clean_graph)
 
     def scheduled(op_name: str, subject: str) -> str:
@@ -276,7 +294,7 @@ def test_card_rank_classify_project_journey(clean_graph):
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R614.4")
 def test_refusals_write_nothing(clean_graph):
     _seed(clean_graph)
-    schema = publish(clean_graph, "enrich-schema", "feature_schema", _schema_body())
+    schema = _publish_schema(clean_graph)
     policy = _publish_policy(clean_graph)
 
     def scheduled(op_name: str, subject: str) -> str:
@@ -358,7 +376,7 @@ def test_refusals_write_nothing(clean_graph):
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R614.5")
 def test_evidence_properties_read_back(clean_graph):
     _seed(clean_graph)
-    schema = publish(clean_graph, "enrich-schema", "feature_schema", _schema_body())
+    schema = _publish_schema(clean_graph)
     policy = _publish_policy(clean_graph)
 
     def scheduled(op_name: str, subject: str) -> str:
@@ -435,6 +453,9 @@ def test_evidence_properties_read_back(clean_graph):
 
 def _seed_articles(clean_graph: Any, count: int) -> None:
     """Two topics and ``count`` articles, each naming one of them, in batches."""
+    # Fresh envelope and batch ids per call: fixed ids replay as
+    # idempotent_skip (or a version conflict) in every later test.
+    batch_prefix = f"w614:articles-{uuid.uuid4().hex[:8]}"
     topics = [
         ("topic:a", {"type": "Topic", "taxonomy": TAXONOMY, "name": "parsing"}),
         ("topic:b", {"type": "Topic", "taxonomy": TAXONOMY, "name": "weather"}),
@@ -448,8 +469,8 @@ def _seed_articles(clean_graph: Any, count: int) -> None:
     for sequence, start in enumerate(range(0, len(nodes), step), start=1):
         envelope = _envelope(
             _graph_name(clean_graph),
-            f"w614:articles-{sequence}",
-            f"w614:articles-{sequence}",
+            f"{batch_prefix}-{sequence}",
+            f"{batch_prefix}-{sequence}",
             sequence,
             [
                 _op(
@@ -468,7 +489,7 @@ def _seed_articles(clean_graph: Any, count: int) -> None:
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R614.6")
 def test_project_one_thousand_nodes_in_one_batch(clean_graph):
     _seed_articles(clean_graph, 1000)
-    schema = publish(clean_graph, "enrich-schema", "feature_schema", _schema_body())
+    schema = _publish_schema(clean_graph)
     policy = _publish_policy(clean_graph)
     schedule = asyncio.run(_schedule(schema, policy, "semantic:project:Article"))
 
@@ -500,7 +521,7 @@ def test_project_one_thousand_nodes_in_one_batch(clean_graph):
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R614.2.7")
 def test_fit_topics_then_classify_journey(clean_graph):
     _seed(clean_graph)
-    schema = publish(clean_graph, "enrich-schema", "feature_schema", _schema_body())
+    schema = _publish_schema(clean_graph)
     policy = _publish_policy(clean_graph)
     taxonomy = "fitted-subjects"
 

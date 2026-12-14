@@ -3,7 +3,7 @@
 
 use super::edit_concentration;
 use super::team_coordination;
-use medulla_decision_types::decision::statistical::QuestionKind;
+use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
 use medulla_h_decide_base::decide::family::DecisionFamily;
 use medulla_h_decide_families::decide::family::classify;
 use medulla_h_decide_families::decide::family::comparative_analysis;

@@ -7,7 +7,8 @@
 // answerable from Cypher/SQL — the interpretability differentiator.
 //
 // Three self-contained, unit-testable pieces (each graph-agnostic — they run over a
-// `graph_algos::AdjacencyGraph`, so the server handler does the live-graph plumbing):
+// `medulla_graph_community::graph::AdjacencyGraph`, so the server handler does the
+// live-graph plumbing):
 //
 //   * `edge_fn`            (CONCEPT:MEDULLA-KG.graphlearn.kan-edge-function) — a learnable
 //     polynomial-basis (Chebyshev/Jacobi) univariate edge function: forward +

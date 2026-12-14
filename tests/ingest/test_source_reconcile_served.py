@@ -42,7 +42,11 @@ def _two_records(connector: str) -> dict[str, Any]:
     batch = _batch(connector, 1, None, "one")
     second = copy.deepcopy(batch["records"][0])
     second["record_id"] = "item-2"
-    second["payload"] = {"id": 2, "name": "two"}
+    second["payload"] = {
+        "id": 2,
+        "name": "two",
+        "text": "The item two of page 1.",
+    }
     second["provenance"]["source_uri"] = "demo://items/item-2"
     batch["records"].append(second)
     return batch

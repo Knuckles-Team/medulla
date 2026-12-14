@@ -3,8 +3,8 @@
 //! between two windows with its alert, and the replica width a fan-out should
 //! use.
 
+use super::*;
 use medulla_decision_types::decision::record::ResolutionKind;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_policy_types::decision::population::DriftRequest,
     medulla_decision_policy_types::decision::population::DriftWindow,

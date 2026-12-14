@@ -1370,7 +1370,7 @@ mod colocated_executor_tests {
         );
         assert_eq!(
             record.tenant,
-            medulla_server_api_knob_config::carrier::tenant_scope_of("tenant-tick")
+            medulla_types::tenant_identity::tenant_scope_of("tenant-tick")
         );
         let mut tick_scopes: Vec<String> = SCHEDULE_TICK_SCOPES
             .iter()

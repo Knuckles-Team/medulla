@@ -31,8 +31,8 @@ use {
     medulla_decision_types::decision::statistical::TypedValue,
 };
 
+use super::*;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 
 const TEAM: &str = "team:ops";
 const NOW_MS: u64 = 1_700_000_100_000;

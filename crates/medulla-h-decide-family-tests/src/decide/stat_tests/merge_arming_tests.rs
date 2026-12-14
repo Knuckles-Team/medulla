@@ -26,8 +26,8 @@ use {
     medulla_decision_types::decision::statistical::TypedValue,
 };
 
+use super::*;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 
 const HEAD: &str = "sha256:head";
 const CHANGESET: &str = "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0";

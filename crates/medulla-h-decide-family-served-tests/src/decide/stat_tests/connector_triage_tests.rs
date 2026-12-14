@@ -8,7 +8,7 @@
 //! logging vector any other question kind gets, proving this kind inherits
 //! the guarantee rather than bypassing it.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 
 fn connector_event_request(schema: &ComponentDependency) -> DecideRequest {
     let mut asked = request(

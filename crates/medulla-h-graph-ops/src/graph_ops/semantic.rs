@@ -2,7 +2,7 @@ use super::*;
 
 use super::ops_context::GraphOpsContext;
 
-pub use medulla_retrieval::candidate_rank::node_text;
+use medulla_retrieval::candidate_rank::node_text;
 #[cfg(feature = "query")]
 use medulla_retrieval::candidate_rank::{
     blend_score, gather_candidates as gather, normalized_keywords, FANOUT as DISCOVER_FANOUT,

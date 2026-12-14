@@ -26,7 +26,7 @@ use medulla_graph_schema_sources::GraphSchemaSource;
 use medulla_graph_schema_sources::SchemaSourceOrigin;
 use medulla_graph_schema_sources::OPERATOR_SOURCE_ID;
 
-pub use medulla_graph_schema_sources::IcvMode;
+use medulla_graph_schema_sources::IcvMode;
 
 /// The node type of one record of a graph's violation log (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
 pub const ICV_VIOLATION_LABEL: &str = "IcvViolation";
@@ -675,7 +675,7 @@ pub fn object_model_refusal(rejection: GuardRejection) -> GuardRejection {
     }
 }
 
-/// Refuse a `cat:Metric` write whose formula names a glossary term that does not exist or
+/// Refuse a `cat:MetricAsset` write whose formula names a glossary term that does not exist or
 /// carries a malformed reference (MEDULLA-TYPED-PACKS-R108.11). A reference is written in braces:
 /// `{term:<prefLabel>}` resolves by exact, trimmed, case-sensitive `skos:prefLabel` against the
 /// `cat:CatalogGlossaryTerm` nodes of the base graph `check_before_write` exports and the additions of the same write

@@ -8,25 +8,25 @@
 
 pub use std::sync::Arc;
 
-pub use medulla_agent_types::agent_component::DecisionPolicyRef;
-pub use medulla_agent_types::{
+use medulla_agent_types::agent_component::DecisionPolicyRef;
+use medulla_agent_types::{
     agent_component::AgentComponentKind, agent_component::AgentComponentPublishRequest,
     agent_component::ComponentDependency,
 };
-pub use medulla_decision_policy_types::decision::statistical::dataset::{
+use medulla_decision_policy_types::decision::statistical::dataset::{
     ItemLabel, LabelSource, LabelledDataset, LabelledItem, OutcomeFidelity,
     LABELLED_DATASET_SCHEMA_VERSION,
 };
-pub use medulla_decision_program_types::decision::statistical::body::encode_body;
-pub use medulla_decision_program_types::decision::statistical::features::{
+use medulla_decision_program_types::decision::statistical::body::encode_body;
+use medulla_decision_program_types::decision::statistical::features::{
     FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
 };
-pub use medulla_decision_run_types::decision::jobs::{
+use medulla_decision_run_types::decision::jobs::{
     DatasetSource, DecisionEvalOp, DecisionEvalRequest, DecisionFitOp, DecisionFitRequest,
     DecisionJobOutcome, DecisionJobOutput, DecisionJobRecord, EvalCandidate, LabelRegime,
     OpeEstimatorKind, OptimiserSpec, RecordWindow,
 };
-pub use medulla_decision_run_types::{
+use medulla_decision_run_types::{
     decision::statistical::log::DecisionLogCommitted, decision::statistical::log::DecisionLogEntry,
     decision::statistical::log::DecisionLogOp,
     decision::statistical::log::DecisionOutcomeEvaluation, decision::statistical::log::EntryInputs,
@@ -34,26 +34,26 @@ pub use medulla_decision_run_types::{
     decision::statistical::log::OutcomeAggregateRequest,
     decision::statistical::log::StoredEvaluation,
 };
-pub use medulla_decision_statistical_types::decision::numeric::{
+use medulla_decision_statistical_types::decision::numeric::{
     QuantScaleTag, QuantisedValue, UnitRationalWire,
 };
-pub use medulla_decision_statistical_types::decision::policy::{ColdStart, ExplorationBudget};
-pub use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
-pub use medulla_decision_types::decision::request::LibraryCandidateScope;
-pub use medulla_decision_types::decision::statistical::head::HeadKind;
-pub use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
-pub use medulla_decision_types::decision::statistical::{
+use medulla_decision_statistical_types::decision::policy::{ColdStart, ExplorationBudget};
+use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
+use medulla_decision_types::decision::request::LibraryCandidateScope;
+use medulla_decision_types::decision::statistical::head::HeadKind;
+use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
+use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, DecisionBatch, FeatureMatrixRef, QuestionSafety,
     StatisticalDecisionRecord, StatisticalQuestion, TypedParam, TypedValue,
 };
-pub use medulla_types::evidence_class::EvidenceClass;
-pub use medulla_types_contract::contract::BoundedVec;
+use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 
-pub use medulla_h_decide::decide::stat_test_support::*;
-pub use medulla_persistence_records::agent_component::test_component_draft;
-pub use medulla_persistence_records::agent_fixtures::mutation_context;
-pub use medulla_server_api::state::ServerState;
-pub use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_h_decide::decide::stat_test_support::*;
+use medulla_persistence_records::agent_component::test_component_draft;
+use medulla_persistence_records::agent_fixtures::mutation_context;
+use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 pub fn verified() -> VerifiedRequestContext {
     VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT)
 }
@@ -1001,13 +1001,18 @@ pub async fn graph_log_record(h: &Harness) -> StatisticalDecisionRecord {
     batch.records.as_slice()[0].clone()
 }
 
-pub use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests;
-#[cfg(feature = "blob")]
-pub use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::retention_compacts_and_verifies;
-#[cfg(feature = "blob")]
-pub use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::retention_retires;
-pub use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::{
+// The execution-answer log journey's modules and helpers, named from the
+// crate that owns them (MEDULLA-SDLC-R021.8): this module's own tests and
+// the served test crates' prelude resolve them through these private
+// imports, not a re-export path.
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::delegation_tests;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::{
     decision_log_round_trip, fit_from_the_engine_log, log_op,
+};
+#[cfg(feature = "blob")]
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::{
+    retention_compacts_and_verifies, retention_retires,
 };
 
 // MEDULLA-DECISION-ENGINE-R044.2.2: the served A2A routing family.
@@ -1024,9 +1029,8 @@ mod branch_outcomes_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod promotion_tests;
 // MEDULLA-DECISION-ENGINE-R134.102: delegation admission over an outcome window;
-// one implementation in the execution-answer partition, re-exported for the
-// served-log journey.
-pub use medulla_h_decide_execution_answer_tests::decide::stat_tests::delegation_tests;
+// one implementation in the execution-answer partition, named from it above.
+
 // MEDULLA-DECISION-ENGINE-R134.106: the served answer ranking.
 #[cfg(test)]
 mod answer_ranking_tests;

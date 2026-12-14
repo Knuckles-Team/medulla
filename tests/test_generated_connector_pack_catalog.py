@@ -34,6 +34,7 @@ class _Client:
             "head": {
                 "binding_revision": 4,
                 "pack_digest": "22" * 32,
+                "content_digest": "44" * 32,
                 "catalog": {
                     "configuration_revision": 8,
                     "catalog_generation": 12,

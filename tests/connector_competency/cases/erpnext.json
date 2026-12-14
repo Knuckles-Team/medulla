@@ -1,7 +1,7 @@
 {
   "connector": "erpnext",
   "rollup": "MEDULLA-CQ-CONN-R019",
-  "vocabulary_module": "commercial-v1.ttl",
+  "vocabulary_module": ["commercial-v1.ttl", "supply_chain-v1.ttl"],
   "terms": [
     "Supplier",
     "PurchaseOrder",

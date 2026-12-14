@@ -35,7 +35,7 @@ use {
 };
 
 use medulla_agent_types::agent_component::ComponentDependency;
-pub use medulla_decision_types::decision::statistical::head::HeadKind;
+use medulla_decision_types::decision::statistical::head::HeadKind;
 use medulla_types_contract::contract::BoundedVec;
 
 /// What kind of labels the training records carry.

@@ -237,14 +237,18 @@ fn usage_props(tenant: &str, bytes: u64) -> serde_json::Value {
     serde_json::json!({"type": USAGE_NODE_TYPE, TENANT_KEY: tenant, "bytes": bytes})
 }
 
-/// Decode one node of `tenant`; anything else reads as absent.
+/// Decode one node of `tenant`; anything else reads as absent. The record's own
+/// tenant is the caller's spelling of it, so it compares as one identity with
+/// the verified scope (MEDULLA-FEDERATED-QUERY-R078.3): the raw and the opaque
+/// `carrier-tenant:` form of one tenant name one tenant.
 fn decode(blob: &[u8], tenant: &str) -> Option<Stored> {
     let mut props = medulla_types::msgpack::decode_property_object(blob).ok()?;
     if props.remove(TENANT_KEY)?.as_str()? != tenant {
         return None;
     }
     let record = MemoryRecord::from_props(&props).ok()?;
-    (record.tenant.as_str() == tenant).then_some(Stored { record })
+    medulla_types::tenant_identity::same_tenant(record.tenant.as_str(), tenant)
+        .then_some(Stored { record })
 }
 
 fn read_stored(core: &GraphCore, tenant: &str, memory_id: &str) -> Option<Stored> {
@@ -572,7 +576,10 @@ pub fn admit_remember(
     let record = &request.record;
     // A record naming another tenant answers exactly like a record that does not exist for
     // the caller (MEDULLA-DECISION-ENGINE-R651.4): no distinct code, no existence oracle.
-    if record.tenant.as_str() != tenant {
+    // One tenant has one identity (MEDULLA-FEDERATED-QUERY-R078.3): the record's tenant is
+    // the caller's spelling of the verified tenant, raw or opaque, and a foreign tenant is
+    // one whose scope differs.
+    if !medulla_types::tenant_identity::same_tenant(record.tenant.as_str(), tenant) {
         return Err(absent_record(record.memory_id.as_str()));
     }
     if record.schema_version != MEMORY_RECORD_SCHEMA_VERSION {

@@ -4,7 +4,7 @@
 //! the model, width and budget of the next runs. Another run's windows are never
 //! counted.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 use medulla_work_types::run_observation::{Measured, RunObservationWindow, WindowUsage};
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,

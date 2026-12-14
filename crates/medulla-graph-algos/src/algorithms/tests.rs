@@ -10,7 +10,7 @@ use medulla_graph_core::graph::{GraphCore, GraphView};
 #[cfg(test)]
 mod community_tests {
     use super::*;
-    use crate::graph_algos::QualityFunction;
+    use medulla_graph_community::leiden::QualityFunction;
 
     fn p() -> Vec<u8> {
         rmp_serde::to_vec_named(&serde_json::json!({"type": "Code"})).unwrap()
@@ -743,15 +743,16 @@ mod community_tests {
         for (s, t, w) in &edges {
             adjacency[index[s.as_str()]].push((t.clone(), *w));
         }
-        let graph =
-            crate::graph_algos::AdjacencyGraph::from_adjacency(nodes.into_iter().zip(adjacency));
-        let direct = crate::graph_algos::leiden(
+        let graph = medulla_graph_community::graph::AdjacencyGraph::from_adjacency(
+            nodes.into_iter().zip(adjacency),
+        );
+        let direct = medulla_graph_community::leiden::leiden(
             &graph,
-            &crate::graph_algos::LeidenConfig {
+            &medulla_graph_community::leiden::LeidenConfig {
                 resolution: 1.0,
                 quality: QualityFunction::Cpm,
                 budget: std::time::Duration::from_secs(15),
-                ..crate::graph_algos::LeidenConfig::default()
+                ..medulla_graph_community::leiden::LeidenConfig::default()
             },
         )
         .communities;

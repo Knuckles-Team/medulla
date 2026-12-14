@@ -8,11 +8,10 @@ for an absent dataset and for one the caller cannot see.
 
 from __future__ import annotations
 
-import os
 import uuid
 
 import pytest
-from conftest import tenant_request_context
+from conftest import spawn_one_engine, tenant_request_context
 
 from medulla.client import EngineResponseError, SyncMedullaClient
 
@@ -96,42 +95,50 @@ def test_historical_risk_both_directions(clean_graph) -> None:
 
 # proves R032.100: a hidden dataset refuses like an absent one
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R032.100")
-def test_hidden_dataset_refuses_like_an_absent_one(clean_graph) -> None:
+def test_hidden_dataset_refuses_like_an_absent_one(clean_graph, tmp_path) -> None:
     tag = uuid.uuid4().hex[:8]
     hidden = f"hidden-{tag}"
     absent = f"absent-{tag}"
     node = f"svc-{tag}"
     clean_graph.nodes.add(node, {"type": f"Svc{tag}", "layer": "service"})
-    other = SyncMedullaClient.connect(
-        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-        verified_context=tenant_request_context(OTHER_TENANT, scopes=["*"]),
-    )
-    try:
-        # Another tenant holds the dataset: the observations are in its snapshot only.
-        other.nodes.add(node, {"type": f"Svc{tag}", "layer": "service"})
-        _observe(other, tag, hidden, node, "failure", 0)
-        query = f"MATCH (:Svc{tag}) |> PROPAGATE NOISY_OR -[:dependsOn]-> HOPS 2"
-
-        def refusal(dataset: str) -> str:
-            tail = f"RISK HISTORY '{dataset}' WINDOW 0 TO 1000 {LAYERS}"
-            with pytest.raises(EngineResponseError) as refused:
-                clean_graph.query.uql(f"{query} {tail}")
-            return str(refused.value)
-
-        hidden_reply = refusal(hidden)
-        absent_reply = refusal(absent)
-        assert "HISTORY_DATASET_UNAVAILABLE" in hidden_reply
-        # No existence oracle: the reply for the dataset another tenant holds is
-        # the reply for one that nobody holds, up to the dataset name.
-        assert hidden_reply.replace(hidden, "<dataset>") == absent_reply.replace(
-            absent, "<dataset>"
+    # The deployment is single-tenant — the identity-binding boundary refuses
+    # an envelope claiming another tenant — so the tenant that holds the
+    # dataset is its own deployment under its own MEDULLA_TENANT. The
+    # observations live in that deployment's snapshot only, which is exactly
+    # the visibility the caller's snapshot must not have.
+    with spawn_one_engine(
+        tmp_path / "history-other", {"MEDULLA_TENANT": OTHER_TENANT}
+    ) as other_engine:
+        other = SyncMedullaClient.connect(
+            socket_path=other_engine.socket_path,
+            verified_context=tenant_request_context(OTHER_TENANT, scopes=["*"]),
         )
-        # The owning tenant sees its own history through the same query.
-        own = other.query.uql(
-            f"{query} RISK HISTORY '{hidden}' WINDOW 0 TO 1000 {LAYERS} "
-            "|> RETURN impact"
-        )
-        assert own["kind"] == "rows"
-        assert own["historical_risk"][0]["dataset"] == hidden
-    finally:
-        other.close()
+        try:
+            # Another tenant holds the dataset: its observations live in its snapshot.
+            other.nodes.add(node, {"type": f"Svc{tag}", "layer": "service"})
+            _observe(other, tag, hidden, node, "failure", 0)
+            query = f"MATCH (:Svc{tag}) |> PROPAGATE NOISY_OR -[:dependsOn]-> HOPS 2"
+
+            def refusal(dataset: str) -> str:
+                tail = f"RISK HISTORY '{dataset}' WINDOW 0 TO 1000 {LAYERS}"
+                with pytest.raises(EngineResponseError) as refused:
+                    clean_graph.query.uql(f"{query} {tail}")
+                return str(refused.value)
+
+            hidden_reply = refusal(hidden)
+            absent_reply = refusal(absent)
+            assert "HISTORY_DATASET_UNAVAILABLE" in hidden_reply
+            # No existence oracle: the reply for the dataset another tenant holds is
+            # the reply for one that nobody holds, up to the dataset name.
+            assert hidden_reply.replace(hidden, "<dataset>") == absent_reply.replace(
+                absent, "<dataset>"
+            )
+            # The owning tenant sees its own history through the same query.
+            own = other.query.uql(
+                f"{query} RISK HISTORY '{hidden}' WINDOW 0 TO 1000 {LAYERS} "
+                "|> RETURN impact"
+            )
+            assert own["kind"] == "rows"
+            assert own["historical_risk"][0]["dataset"] == hidden
+        finally:
+            other.close()

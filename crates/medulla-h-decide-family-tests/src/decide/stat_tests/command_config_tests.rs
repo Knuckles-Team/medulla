@@ -3,7 +3,7 @@
 //! graph the question names, the config is built against the schema, and
 //! another tenant's nodes are never read.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 use std::collections::BTreeMap;
 use {
     medulla_decision_statistical_types::decision::command_config::CommandConfig,

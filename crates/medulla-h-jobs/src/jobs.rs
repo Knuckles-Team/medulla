@@ -97,8 +97,6 @@ const DOWNTIME_ACTOR: &str = "engine:downtime";
 const DOWNTIME_CAPABILITY: &str = "downtime";
 
 /// The tenant and actor of every downtime job.
-/// The capability a worker names to lease downtime work.
-pub use medulla_h_jobs_executor_quality::jobs::downtime_complete::downtime_output_result;
 /// Jobs handler behaviour installed on the seam registry's `jobs` slot.
 pub struct JobsSeam;
 impl medulla_server_ops::api::ingest::JobsApi for JobsSeam {

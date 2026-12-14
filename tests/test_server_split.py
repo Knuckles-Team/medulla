@@ -70,13 +70,17 @@ def test_server_binary_resolves_the_packaged_executable_only(
 @pytest.mark.spec("MEDULLA-CONTRACT-R053.5")
 def test_release_server_profile_is_the_size_profile() -> None:
     profile = _cargo()["profile"]["release-server"]
+    # debug/strip follow MEDULLA-CONTRACT-R060.1: the debug info is split from
+    # the shipped binary by scripts/split_release_symbols.sh, so the profile
+    # keeps line tables and strips nothing itself.
     assert profile == {
         "inherits": "release",
         "opt-level": "s",
         "lto": "fat",
         "codegen-units": 1,
         "panic": "unwind",
-        "strip": True,
+        "debug": "line-tables-only",
+        "strip": "none",
     }
 
 

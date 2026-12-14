@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 from conftest import TEST_TENANT, request_context
 
-from medulla.client import MedullaClient
+from medulla.client import EngineResponseError, MedullaClient
 
 pytestmark = [
     pytest.mark.spec("MEDULLA-INGEST-WORKER-R001.4"),
@@ -48,26 +48,32 @@ async def _client() -> MedullaClient:
     )
 
 
-_REGISTERED: set[str] = set()
-
-
 async def _ensure_worker(client: MedullaClient, worker: str) -> None:
-    """A claim is admitted only for a worker the registry holds live (R604.3)."""
-    if worker in _REGISTERED:
-        return
-    await client._send(
-        "WorkerRegister",
-        {
-            "registration": {
-                "worker_id": worker,
-                "host_iri": "host:alpha",
-                "cores": 8,
-                "memory_bytes": 8 * 1024**3,
-                "lanes_supported": ["general"],
-            }
-        },
-    )
-    _REGISTERED.add(worker)
+    """A claim is admitted only for a worker the registry holds live (R604.3).
+
+    The registry (R074.2) is in-memory and leases are per worker: a live
+    identity cannot be overwritten (WORKER_ALREADY_REGISTERED) and an expired
+    one registers anew. The engine's lease, not this process's memory, is the
+    source of truth — the shared engine outlives this module and a single
+    heartbeat does not keep a lease alive across tests — so register
+    tolerantly and heartbeat on every call.
+    """
+    try:
+        await client._send(
+            "WorkerRegister",
+            {
+                "registration": {
+                    "worker_id": worker,
+                    "host_iri": "host:alpha",
+                    "cores": 8,
+                    "memory_bytes": 8 * 1024**3,
+                    "lanes_supported": ["general"],
+                }
+            },
+        )
+    except EngineResponseError as error:
+        if "WORKER_ALREADY_REGISTERED" not in str(error):
+            raise
     # Keep the lease alive for the rest of the module's tests.
     await client._send("WorkerHeartbeat", {"worker_id": worker})
 

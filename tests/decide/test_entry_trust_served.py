@@ -10,6 +10,7 @@ becomes a premise.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import uuid
@@ -26,6 +27,11 @@ from medulla.decision import policy_digest
 
 SOURCE = "sha256:known-source"
 SUBJECT = "urn:agent:planner"
+
+# A path_preference option id is a 64-character lowercase hex path_id
+# (MEDULLA-DECISION-ENGINE-R159.1). These assertions never read the id;
+# any well-formed path id stands in for a routing option.
+PATH_ID = hashlib.sha256(b"entry-trust-path").hexdigest()
 
 
 def _policy_body() -> dict[str, Any]:
@@ -89,7 +95,7 @@ async def _decide(
         request = dc.decide_request(
             TEST_TENANT,
             ("entry.trust", "path_preference", "ordinary"),
-            dc.declared([dc.DeclaredOption("option-a", numbers={"score": 0})]),
+            dc.declared([dc.DeclaredOption(PATH_ID, numbers={"score": 0})]),
             schema,
             policy=policy,
             params=[

@@ -1,8 +1,10 @@
 //! Private implementation module for the analytics job handler.
 
+use medulla_jobs::model::{AlgoVersion, Checkpoint, InputSnapshotHandle, JobPolicy, JobState};
+use medulla_jobs::store::{JobStore, SubmitSpec, TenantJobQuota, WorkerClaim};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+
 use super::*;
-use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
-use medulla_h_jobs_executor_quality::jobs::prelude_server::*;
 
 /// The verified worker-identity fields shared by the `handle_worker_*` request
 /// handlers, bundled so functions with several additional parameters of their

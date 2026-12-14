@@ -15,7 +15,7 @@ import pytest
 from conftest import request_context
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "typed_packs"))
-from ontology_pack_support import connect, import_entries, ontology_entry
+from ontology_pack_support import attach_pack, connect, import_entries, ontology_entry
 
 from medulla.client import MedullaClient
 from medulla.generated.source_ingestion import SourceIngestionDisposition
@@ -85,6 +85,9 @@ async def test_dog_fact_grounds_to_animal_domain() -> None:
         verified_context=request_context(),
         graph_name=graph,
     )
+    # Grounding reads the graph's dynamic schema sources: the pack's ontology
+    # reaches them through the reserved pack attachment.
+    await attach_pack(client, connector)
     try:
         receipt = await _submit(
             client,

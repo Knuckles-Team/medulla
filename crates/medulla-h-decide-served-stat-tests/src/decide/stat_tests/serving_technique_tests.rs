@@ -4,9 +4,9 @@
 //! gains `serving.min_gain`. Missing, mismatched and regressed receipts are
 //! coded refusals; a foreign tenant is refused before any read.
 
+use super::*;
 use medulla_decision_program_types::decision::serving_technique::KNOBS;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 
 fn text(name: &str, value: &str) -> TypedParam {
     TypedParam {

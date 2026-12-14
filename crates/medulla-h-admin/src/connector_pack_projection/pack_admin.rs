@@ -15,7 +15,7 @@
 
 use medulla_isolation::isolation::IsolationLayer;
 
-pub use medulla_catalog_types::connector_pack::ids::PACK_ADMIN_ROLE;
+use medulla_catalog_types::connector_pack::ids::PACK_ADMIN_ROLE;
 
 /// The graph that records the glossary terms packs define
 /// (MEDULLA-FEDERATED-QUERY-R058.9); pack administrators write it beside the pack graphs.

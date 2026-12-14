@@ -4,8 +4,8 @@
 //! replaces it by compare-and-set on `end_ms`, and every refusal returns
 //! before a write.
 
+use super::*;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_types_contract::contract::Digest256;
 use {

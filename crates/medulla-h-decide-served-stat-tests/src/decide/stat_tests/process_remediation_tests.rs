@@ -4,9 +4,9 @@
 //! `process.hung_after`, otherwise `progressing`. Stale evidence and evidence
 //! for another run are coded refusals; a foreign tenant is refused.
 
+use super::*;
 use medulla_decision_policy_types::decision::process_remediation::KNOBS;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 
 fn text(name: &str, value: &str) -> TypedParam {
     TypedParam {

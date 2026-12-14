@@ -80,6 +80,10 @@ const ENGINE_OWNED_GAP_KEYS: &[&str] = &[
     "tx_from",
     "tx_to",
     "_owner_id",
+    // The write chokepoint places every node a verified writer creates in its
+    // tenant with this one engine-owned property (MEDULLA-IDENTITY-R727.1) before
+    // a record decoder runs; a record type that refuses unknown fields strips it.
+    medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
 ];
 
 fn decode_gap_record<T: for<'de> Deserialize<'de>>(

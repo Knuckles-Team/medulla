@@ -3,7 +3,7 @@
 //! and evidence class, read the pinned policy's knobs, and refuse another
 //! tenant's pinned policy.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types::evidence_class::EvidenceClass;
 use {

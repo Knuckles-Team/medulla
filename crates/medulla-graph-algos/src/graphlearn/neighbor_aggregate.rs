@@ -13,7 +13,7 @@
 // learnable `KanEdgeFn` of the edge feature (the "the edge IS the computation"
 // idea) — exposed via [`aggregate_1hop_weighted`].
 
-use crate::graph_algos::AdjacencyGraph;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::hash::Hash;
 
 use super::edge_fn::KanEdgeFn;

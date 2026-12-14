@@ -1018,9 +1018,8 @@ async fn query_columns(
             .registry_for(&owner, &state.isolation)
     };
     let result = tokio::task::spawn_blocking(move || {
-        use medulla_federation::{
-            federation_opt::ColumnPredicate, federation_opt::Comparison,
-            federation_opt::FederationSession,
+        use medulla_federation_engine::federation_opt::{
+            session::FederationSession, ColumnPredicate, Comparison,
         };
         use medulla_query_types::wire::ForeignColumnComparison as WireComparison;
 
@@ -1090,13 +1089,13 @@ const WAREHOUSE_REFUSALS: [(&str, &str); 4] = [
 /// Map connector and planner prose to the codes declared for this read method.
 /// Do not promote a source-supplied prefix into an arbitrary wire code.
 fn column_query_error(error: &str) -> String {
-    if error.starts_with(medulla_federation::federation_opt::BUDGET_EXCEEDED) {
+    if error.starts_with(medulla_federation_engine::federation_opt::BUDGET_EXCEEDED) {
         if error.contains(":wall_ms:") {
             return "ENGINE_DEADLINE_EXCEEDED: foreign column read exceeded time budget".into();
         }
         return "ENGINE_RESOURCE_EXHAUSTED: foreign column read exceeded resource budget".into();
     }
-    if error.starts_with(medulla_federation::federation_opt::RESULT_INCOMPLETE) {
+    if error.starts_with(medulla_federation_engine::federation_opt::RESULT_INCOMPLETE) {
         return "ENGINE_RESOURCE_EXHAUSTED: foreign column result incomplete".into();
     }
     if error.contains("HTTP column projection exceeds limit") {
@@ -1120,7 +1119,7 @@ fn column_query_error(error: &str) -> String {
     ]
     .iter()
     .any(|message| error.contains(message))
-        || error.starts_with(medulla_federation::federation_opt::REQUIRES_KEYS)
+        || error.starts_with(medulla_federation_engine::federation_opt::REQUIRES_KEYS)
     {
         return "INVALID_ARGUMENT: foreign column request is invalid".into();
     }

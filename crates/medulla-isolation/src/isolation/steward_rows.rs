@@ -9,7 +9,7 @@
 
 use std::collections::BTreeSet;
 
-pub use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
+use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_catalog_source_types::stewardship::{
     StewardRole, StewardshipAssignment, StewardshipScope,
 };

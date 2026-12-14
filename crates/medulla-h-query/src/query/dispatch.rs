@@ -352,13 +352,17 @@ fn is_sql_query_method(method: &Method) -> bool {
 async fn dispatch_sql_query(ctx: &QueryHandlerCtx<'_>, method: Method) -> Result<Response, Method> {
     // MEDULLA-UNIFIED-DATA-PLANE-R764.3.1: the assets are read off the verified method before it
     // is consumed; usage is recorded only after the server answered it successfully.
-    let assets = medulla_h_query_read::query::asset_usage::query_assets(&method);
+    let assets = medulla_h_query_read_explain_handlers::query::asset_usage::query_assets(&method);
     // MEDULLA-TYPED-PACKS-R108.8: the question digest, never the answer.
-    let digest = medulla_h_query_read::query::asset_usage::question_digest(&method);
+    let digest =
+        medulla_h_query_read_explain_handlers::query::asset_usage::question_digest(&method);
     let result = run_sql_query(ctx, method).await;
     if let Ok(response) = &result {
-        if medulla_h_query_read::query::asset_usage::answered(response) {
-            medulla_h_query_read::query::asset_usage::record_query_usage(ctx, assets, digest).await;
+        if medulla_h_query_read_explain_handlers::query::asset_usage::answered(response) {
+            medulla_h_query_read_explain_handlers::query::asset_usage::record_query_usage(
+                ctx, assets, digest,
+            )
+            .await;
         }
     }
     result
@@ -874,7 +878,7 @@ async fn handle_sql_with_lease(
         name: ctx.graph_name.to_string(),
         core: Arc::clone(core),
     };
-    let response = medulla_h_query_read::query::sql_read::catalog_sql_response(
+    let response = medulla_h_query_read_explain_handlers::query::sql_read::catalog_sql_response(
         state,
         req_id,
         snap,

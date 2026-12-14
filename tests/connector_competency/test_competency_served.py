@@ -277,48 +277,63 @@ ONTOLOGY_DIR = (
 )
 
 
-def _term_iri(module: str, term: str) -> str:
-    """The IRI a module declares for ``term`` (its prefix resolved from the file)."""
+def _term_iri(module: str, term: str) -> str | None:
+    """The IRI a module declares for ``term``, or ``None`` when it declares none.
+
+    A case lists a term as its local name or under the prefix its connector
+    row names (``cv:Feed``); the module document declares the term under one
+    of its own prefixes (``:Feed`` of content-v1.ttl).
+    """
     text = (ONTOLOGY_DIR / module).read_text()
     prefixes = dict(re.findall(r"^@prefix (\w*):\s*<([^>]+)>\s*\.", text, re.M))
-    declared = re.search(rf"^(\w*):{re.escape(term)}\s+a\s", text, re.M)
-    assert declared, f"{module} declares no term {term}"
-    return prefixes[declared.group(1)] + term
+    local = term.rpartition(":")[2]
+    declared = re.search(rf"^(\w*):{re.escape(local)}\s+a\s", text, re.M)
+    if declared is None:
+        return None
+    return prefixes[declared.group(1)] + local
 
 
 async def _attach_vocabulary(client: MedullaClient, case: Case, run: str) -> None:
-    """Attach the case's vocabulary module so served SPARQL sees its terms.
+    """Attach the case's vocabulary modules so served SPARQL sees their terms.
 
     MEDULLA-CQ-CONN-R067.9: served SPARQL reads runtime-imported
     ontologies; the engine core vocabulary stays out of it (MEDULLA-TYPED-
-    PACKS-R103.6). The module document of ``GraphSchemaSources::default()``
+    PACKS-R103.6). Each module document of ``GraphSchemaSources::default()``
     joins the default graph through served ``GraphSchema``
     ``ImportOntology``; the run-scoped connector keeps each test's
-    attachment its own.
+    attachments its own.
     """
-    text = (ONTOLOGY_DIR / case.vocabulary_module).read_text()
-    prefixes = dict(re.findall(r"^@prefix (\w*):\s*<([^>]+)>\s*\.", text, re.M))
-    imported = await client.rdf.import_ontology(
-        f"competency-vocab-{case.connector}-{run}",
-        prefixes.get("") or next(iter(prefixes.values())),
-        "1",
-        text,
-        idempotency_key=f"competency-vocab:{case.id}:{run}",
-    )
-    assert imported["changed"] is True, imported
+    for module in case.vocabulary_modules:
+        text = (ONTOLOGY_DIR / module).read_text()
+        prefixes = dict(re.findall(r"^@prefix (\w*):\s*<([^>]+)>\s*\.", text, re.M))
+        imported = await client.rdf.import_ontology(
+            f"competency-vocab-{case.connector}-{run}-{Path(module).stem}",
+            prefixes.get("") or next(iter(prefixes.values())),
+            "1",
+            text,
+            idempotency_key=f"competency-vocab:{case.id}:{run}:{module}",
+        )
+        assert imported["changed"] is True, imported
 
 
 async def _terms_resolve(client: MedullaClient, case: Case, run: str) -> None:
-    """Every term resolves in its module; the same local name elsewhere does not."""
+    """Every term resolves in one of the case's modules; the same local name
+    elsewhere does not."""
     await _attach_vocabulary(client, case, run)
     for term in case.terms:
-        iri = _term_iri(case.vocabulary_module, term)
+        iri = None
+        for module in case.vocabulary_modules:
+            iri = _term_iri(module, term)
+            if iri is not None:
+                break
+        assert iri is not None, (term, case.vocabulary_modules)
         found = solution_values(
             await client.rdf.sparql(f"SELECT ?kind WHERE {{ <{iri}> a ?kind }}")
         )
-        assert found, f"{iri} does not resolve in {case.vocabulary_module}"
+        assert found, f"{iri} does not resolve in {case.vocabulary_modules}"
         base = iri.rpartition("#")[0]
-        foreign = f"{base}-another-module#{term}"
+        local = iri.rpartition("#")[2]
+        foreign = f"{base}-another-module#{local}"
         none = solution_values(
             await client.rdf.sparql(f"SELECT ?kind WHERE {{ <{foreign}> a ?kind }}")
         )

@@ -271,6 +271,22 @@ pub const RETIRED_TERMS: &[(&str, &str)] = &[
         medulla_types::ontology_iri!("catalog#WorkflowStepAsset"),
     ),
     (
+        medulla_types::ontology_iri!("catalog#Product"),
+        medulla_types::ontology_iri!("catalog#ProductAsset"),
+    ),
+    (
+        medulla_types::ontology_iri!("catalog#Metric"),
+        medulla_types::ontology_iri!("catalog#MetricAsset"),
+    ),
+    (
+        medulla_types::ontology_iri!("catalog#Article"),
+        medulla_types::ontology_iri!("catalog#ArticleAsset"),
+    ),
+    (
+        medulla_types::ontology_iri!("catalog#ChangeRequest"),
+        medulla_types::ontology_iri!("catalog#CatalogChangeRequest"),
+    ),
+    (
         medulla_types::ontology_iri!("connector-pack#AccessPolicy"),
         medulla_types::ontology_iri!("connector-pack#IngestAccessPolicy"),
     ),
