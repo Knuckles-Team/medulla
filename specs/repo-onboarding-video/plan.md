@@ -19,7 +19,7 @@ pipelines (PIPE-PAGES-R068).
 - **Target Platform**: the repository's GitHub Pages deploy and the repository's test suite.
 - **Project Type**: documentation and onboarding asset inside an existing repository.
 - **Performance Goals**: none beyond the suite's; the render cost is pipelines' concern.
-- **Constraints**: narration stays inside 60-120 s and the sentence ceilings of SC-002; no private content in public surfaces.
+- **Constraints**: narration stays inside 60-120 s and the sentence ceilings of `MEDULLA-VIDEO-R001.1`; no private content in public surfaces.
 - **Scale/Scope**: one video per repository release line.
 
 ## Constitution Check
