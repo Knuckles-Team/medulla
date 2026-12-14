@@ -427,7 +427,8 @@ mod tests {
         // feature-less build asserts the lowering only.
         #[cfg(feature = "security")]
         {
-            let properties: serde_json::Value = rmp_serde::from_slice(properties_msgpack).unwrap();
+            let properties: serde_json::Value =
+                rmp_serde::from_slice(properties_msgpack).unwrap();
             assert_eq!(
                 properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY],
                 "alice",

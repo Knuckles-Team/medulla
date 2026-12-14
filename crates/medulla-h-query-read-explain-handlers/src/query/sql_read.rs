@@ -189,9 +189,18 @@ async fn handle_sql_read(scope: SqlReadScope<'_>, query: String) -> Response {
     // WHERE. The caller's tenant policy set is loaded by the R706.7 loader from the
     // tenant graph's unfiltered snapshot (a policy the caller cannot see must
     // still apply to them), exactly as the UQL read does; a malformed record
-    // refuses the read.
+    // refuses the read. The tenant is the verified carrier's scope — the spelling
+    // every verified writer stamps on the node it creates
+    // (MEDULLA-FEDERATED-QUERY-R078.3) — with the graph name as the carrier-less
+    // fallback, the one resolution the Uql and Sparql call sites carry: a graph
+    // name made `belongs_to` refuse every gateway-written record, the set loaded
+    // empty, and the served SQL read answered the raw column
+    // (MEDULLA-FEDERATED-QUERY-R706.7).
+    let policy_tenant = read_authority
+        .carrier()
+        .map_or_else(|| graph_name.to_owned(), |carrier| carrier.tenant_scope().to_owned());
     let policies = match medulla_exec_incremental::policy_mask::load_policy_set(
-        graph_name,
+        &policy_tenant,
         &core.analysis_snapshot(),
     ) {
         Ok(set) => set,
