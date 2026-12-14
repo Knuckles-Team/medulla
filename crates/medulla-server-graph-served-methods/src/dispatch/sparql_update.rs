@@ -121,7 +121,7 @@ const SPARQL_RECOVERY_EVENT: &str = "sparql_http_recovery_plan_v1";
 const SPARQL_COMPENSATION_EVENT: &str = "sparql_http_compensation_v1";
 
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SparqlRecoveryPlan {
     schema_version: u8,
@@ -783,6 +783,41 @@ enum SparqlForwardOutcome {
     ),
 }
 
+/// The plan with each graph this request just created based on the version the creation left
+/// it at (MEDULLA-FEDERATED-QUERY-R749.1). The plan sealed `0` for a graph that did not exist,
+/// but creating a graph is itself a durable commit that advances its scope, so a forward
+/// commit checking `0` refused its own creation as `SPARQL_UPDATE_BASE_STALE`. Nobody could
+/// have planned on a graph that did not exist, so the creation's own version is the base: a
+/// write that lands between the creation and the forward commit still refuses it.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn rebase_created_graphs(
+    coord: &SparqlUpdateCoordination<'_>,
+    plan: &SparqlRecoveryPlan,
+) -> Result<SparqlRecoveryPlan, Box<Response>> {
+    let created = plan
+        .graphs
+        .iter()
+        .filter(|update| !update.existed_before)
+        .map(|update| update.graph.clone())
+        .collect::<Vec<_>>();
+    if created.is_empty() {
+        return Ok(plan.clone());
+    }
+    sync_projection_to_authority(coord, &created).await?;
+    let current = timed_read(coord.state).await;
+    let mut rebased = plan.clone();
+    for update in rebased
+        .graphs
+        .iter_mut()
+        .filter(|update| !update.existed_before)
+    {
+        if let Some(entry) = current.registry.get(&update.graph) {
+            update.base_version = entry.core.version();
+        }
+    }
+    Ok(rebased)
+}
+
 /// Roll forward: create the plan's new graphs, commit every after-image, and on
 /// success close the parent saga. Anything else opens the compensation marker.
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
@@ -794,12 +829,16 @@ async fn try_sparql_forward_commit(
     if let Err(response) = create_missing_sparql_graphs(coord, plan).await {
         return SparqlForwardOutcome::Settled(response);
     }
+    let forward_plan = match rebase_created_graphs(coord, plan).await {
+        Ok(rebased) => rebased,
+        Err(response) => return SparqlForwardOutcome::Settled(response),
+    };
     let forward = medulla_h_txn::txn::commit_coordinated_graph_methods_with_nonce(
         coord.state,
         coord.req_id,
         Some(coord.verified_actor),
         coord.parent_id,
-        sparql_forward_methods(plan),
+        sparql_forward_methods(&forward_plan),
         coord.verified_context.attempt_nonce(),
     )
     .await;
