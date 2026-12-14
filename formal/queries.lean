@@ -16,6 +16,14 @@
    federation rewrites (bind-join key pushdown, limit pushdown) are
    referenced as data, and the planted answer-changing rules are
    refused by the model's checker.
+
+* `models/query_translation.lean` — `fq/translation_equivalence`
+  (R757.2): translating a query between the supported query languages
+  and executing the translation returns the same answer set as
+  executing the original — the engine's openCypher → SPARQL SELECT
+  compile is referenced as data, and the planted translation errors are
+  refused by the model's checker.
 -/
 
 import models.query_rewrites
+import models.query_translation

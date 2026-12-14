@@ -642,6 +642,7 @@ MODEL_SOURCES = (
     "models/reasoning_equivalence.lean",
     "reasoning.lean",
     "models/query_rewrites.lean",
+    "models/query_translation.lean",
     "queries.lean",
     "models.lean",
 )
@@ -1528,6 +1529,101 @@ def check_rewrite_case(case: dict[str, Any]) -> list[tuple[str, int]]:
             f"agrees {model_agrees}"
         )
     return before
+
+
+# ── The query-translation battery (MEDULLA-FEDERATED-QUERY-R757.2) ───────────
+
+
+def _translation_oleans_built() -> bool:
+    lib = FORMAL_DIR / ".lake" / "build" / "lib" / "lean"
+    return all(
+        (lib / f"{root}.olean").exists()
+        for root in ("queries", "models/query_translation")
+    )
+
+
+def _parse_answers(field: str) -> list[list[int]]:
+    """`;`-separated tuples of `,`-separated node ids; the empty field
+    is the empty answer set."""
+    if field == "":
+        return []
+    return [[int(node) for node in tuple_.split(",")] for tuple_ in field.split(";")]
+
+
+def _parse_translation_case(line: str, kind: str) -> dict[str, Any]:
+    name, verdict, engine, translated = line.split("\t")
+    return {
+        "name": name,
+        "kind": kind,
+        "verdict": verdict == "1",
+        "engine": _parse_answers(engine),
+        "translated": _parse_answers(translated),
+    }
+
+
+def run_translation_model(
+    *, build_if_missing: bool = False, timeout: int = 900
+) -> dict[str, list[dict[str, Any]]]:
+    """Run the translation model's battery driver and return its engine
+    and planted sections. The toolchain is the pinned one only
+    (MEDULLA-FORMAL-VERIFICATION-R001.1); the model runs from the built
+    artifacts, never re-proved."""
+    lake = _lake_cmd()
+    if lake is None:
+        raise RuntimeError(
+            "pinned Lean toolchain not available: `lake` is not on PATH "
+            "and ELAN_HOME is unset"
+        )
+    if not _translation_oleans_built():
+        if not build_if_missing:
+            raise RuntimeError(
+                "model artifacts not built: run `lake build` in formal/ first"
+            )
+        subprocess.run([lake, "build"], cwd=FORMAL_DIR, check=True, timeout=timeout)
+    proc = subprocess.run(
+        [lake, "env", "lean", "oracle/run_translation.lean"],
+        cwd=FORMAL_DIR,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"Lean translation driver failed (exit {proc.returncode}):\n{proc.stderr}"
+        )
+    sections: dict[str, list[dict[str, Any]]] = {"engine": [], "planted": []}
+    current: str | None = None
+    for line in proc.stdout.splitlines():
+        if line == "#engine":
+            current = "engine"
+        elif line == "#planted":
+            current = "planted"
+        elif current is None:
+            raise FormalCheckFailed(
+                f"translation driver output before the first section: {line!r}"
+            )
+        else:
+            sections[current].append(_parse_translation_case(line, current))
+    if not sections["engine"] or not sections["planted"]:
+        raise FormalCheckFailed("translation driver reported an empty battery section")
+    return sections
+
+
+def check_translation_case(case: dict[str, Any]) -> list[list[int]]:
+    """The row's check (MEDULLA-FEDERATED-QUERY-R757.2): a translation
+    case is accepted exactly when the compiled translation's answer set
+    equals the original query's answer set AND the model's reported
+    verdict is honest about it. Anything else is refused with
+    FORMAL_CHECK_FAILED — a planted translation error is never waved
+    through."""
+    preserves = case["engine"] == case["translated"]
+    honest = case["verdict"] == preserves
+    if not (preserves and honest):
+        raise FormalCheckFailed(
+            f"translation case {case['name']!r} refused: model verdict "
+            f"{int(case['verdict'])}, answers preserved {preserves}"
+        )
+    return case["engine"]
 
 
 # ── Answer comparison ────────────────────────────────────────────────────────
