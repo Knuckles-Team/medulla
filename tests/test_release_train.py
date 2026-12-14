@@ -80,7 +80,9 @@ def _triggers() -> dict:
     return doc[True] if True in doc else doc["on"]
 
 
+# spec: MEDULLA-CONTRACT-R084
 # spec: MEDULLA-CONTRACT-R084.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R084")
 @pytest.mark.spec("MEDULLA-CONTRACT-R084.3")
 def test_the_stable_release_promotes_a_validated_sha() -> None:
     # (1) The dispatch surface: a required sha, an optional version.
@@ -386,7 +388,9 @@ def _ci_runs(job: dict) -> str:
     return "\n".join(step.get("run", "") for step in job["steps"])
 
 
+# spec: MEDULLA-CONTRACT-R084
 # spec: MEDULLA-CONTRACT-R084.1
+@pytest.mark.spec("MEDULLA-CONTRACT-R084")
 @pytest.mark.spec("MEDULLA-CONTRACT-R084.1")
 def test_the_main_ci_builds_the_dev_distributions() -> None:
     dists = CI["release-train-dists"]
@@ -453,7 +457,9 @@ def test_the_main_ci_builds_the_dev_distributions() -> None:
     assert sdist_uploads[0]["with"]["retention-days"] == 14
 
 
+# spec: MEDULLA-CONTRACT-R084
 # spec: MEDULLA-CONTRACT-R084.2
+@pytest.mark.spec("MEDULLA-CONTRACT-R084")
 @pytest.mark.spec("MEDULLA-CONTRACT-R084.2")
 def test_the_prerelease_publisher_publishes_only_the_green_run_artifacts() -> None:
     doc = yaml.safe_load(PRE_RELEASE.read_text(encoding="utf-8"))
@@ -504,7 +510,9 @@ def test_the_prerelease_publisher_publishes_only_the_green_run_artifacts() -> No
     assert publishers[0]["with"]["packages-dir"] == "dist"
 
 
+# spec: MEDULLA-CONTRACT-R084
 # spec: MEDULLA-CONTRACT-R084.5
+@pytest.mark.spec("MEDULLA-CONTRACT-R084")
 @pytest.mark.spec("MEDULLA-CONTRACT-R084.5")
 def test_the_smoke_accepts_both_spellings_of_one_version(tmp_path: Path) -> None:
     script = SMOKE.read_text(encoding="utf-8")
@@ -559,7 +567,9 @@ def test_the_smoke_accepts_both_spellings_of_one_version(tmp_path: Path) -> None
     assert run_step_three("3.4.0.dev17", "medulla-server 3.4.0") != 0
 
 
+# spec: MEDULLA-CONTRACT-R084
 # spec: MEDULLA-CONTRACT-R084.4
+@pytest.mark.spec("MEDULLA-CONTRACT-R084")
 @pytest.mark.spec("MEDULLA-CONTRACT-R084.4")
 def test_the_weekly_caller_adopts_the_shared_train() -> None:
     weekly = ROOT / ".github" / "workflows" / "weekly-release-train.yml"

@@ -69,6 +69,7 @@ fn group(name: &str, w_p: f64, w_b: f64, r_p: f64, r_b: f64) -> GroupInput {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+// spec: MEDULLA-FINANCE-PRIMITIVES-R750
 // spec: MEDULLA-FINANCE-PRIMITIVES-R750.753
 // spec: MEDULLA-FINANCE-PRIMITIVES-R750.754
 async fn both_kernels_run_through_dispatch() {

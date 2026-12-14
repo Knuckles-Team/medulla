@@ -35,7 +35,9 @@ def _defines(path: Path, symbol: str) -> bool:
     )
 
 
+# spec: MEDULLA-CONTRACT-R052
 # spec: MEDULLA-CONTRACT-R052.4
+@pytest.mark.spec("MEDULLA-CONTRACT-R052")
 @pytest.mark.spec("MEDULLA-CONTRACT-R052.4")
 def test_entry_point_evidence_resolves_and_refuses_non_execution_proof() -> None:
     rows = _rows()

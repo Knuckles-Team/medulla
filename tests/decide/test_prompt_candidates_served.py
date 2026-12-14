@@ -244,6 +244,8 @@ async def test_record_names_prompt_connector_digest_and_capability() -> None:
         await client.close()
 
 
+# spec: MEDULLA-DECISION-ENGINE-R814
+@pytest.mark.spec("MEDULLA-DECISION-ENGINE-R814")
 # spec: MEDULLA-DECISION-ENGINE-R814.6
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R814.6")
 @pytest.mark.asyncio

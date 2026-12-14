@@ -292,6 +292,7 @@ impl ChunkStore for S3ChunkStore {
 mod tests {
     use super::S3ChunkStore;
 
+    // spec: MEDULLA-CONTRACT-R080
     // spec: MEDULLA-CONTRACT-R080.1
     /// A `blob-s3` build with no bucket configured fails closed: the open is refused with
     /// the setting it needs, and no sidecar is created in the persist directory.
@@ -314,6 +315,7 @@ mod tests {
     /// back, listed under its prefix, deleted, and is gone on the read after the delete.
     /// The endpoint, credentials and an existing bucket come from `MEDULLA_TEST_S3_*`
     /// settings the CI leg provides with a disposable store; the test fails without them.
+    // spec: MEDULLA-CONTRACT-R080
     // spec: MEDULLA-CONTRACT-R080.2
     #[cfg(feature = "live-object-store")]
     #[test]

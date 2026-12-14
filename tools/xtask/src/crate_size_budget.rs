@@ -161,6 +161,7 @@ mod tests {
         assert_eq!(check(&members[1..]).expect("15,000 lines passes"), 1);
     }
 
+    // spec: MEDULLA-CONTRACT-R077
     // spec: MEDULLA-CONTRACT-R067
     // spec: MEDULLA-CONTRACT-R067.14
     #[test]

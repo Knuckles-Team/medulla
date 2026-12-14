@@ -1203,6 +1203,7 @@ async fn refused_commons_migration_is_recorded_and_degrades_readiness() {
     medulla_observe::readiness().remove(graph);
 }
 
+// spec: MEDULLA-OBSERVE-R003
 // spec: MEDULLA-OBSERVE-R003.6
 #[tokio::test(flavor = "multi_thread")]
 async fn every_inventoried_background_task_is_registered_after_boot() {

@@ -124,6 +124,8 @@ def served():
             admin.close()
 
 
+# spec: MEDULLA-TYPED-PACKS-R822
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R822")
 # proves R652.3: Wiring
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R652")
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R652.3")
@@ -199,6 +201,8 @@ def test_missing_evidence_illegal_state_and_unknown_marking_refuse(served) -> No
         _op(client, graph, {"op": "promote", "claim_id": claim_id, "evidence": ["y"]})
 
 
+# spec: MEDULLA-TYPED-PACKS-R822
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R822")
 # proves R652.5: Evidence
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R652.5")
 def test_marking_sets_and_promoter_read_back(served) -> None:
@@ -228,6 +232,8 @@ def _readable_ids(client: Any, label: str) -> list[str]:
     return sorted(row["id"] for row in result["rows"])
 
 
+# spec: MEDULLA-TYPED-PACKS-R822
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R822")
 # proves R652.6: Hot-path proof
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R652.6")
 def test_claim_propose_propagate_promote_and_redacted_read(served) -> None:

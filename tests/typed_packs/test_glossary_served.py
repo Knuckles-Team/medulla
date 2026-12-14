@@ -260,6 +260,8 @@ def test_status_history_reads_back(served) -> None:
     )
 
 
+# spec: MEDULLA-TYPED-PACKS-R822
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R822")
 # proves R801.7: Proposed descriptions for terms and assets
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R801.7")
 def test_proposed_description_needs_review(served) -> None:

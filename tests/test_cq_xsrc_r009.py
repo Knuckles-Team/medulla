@@ -230,6 +230,8 @@ def test_empty_window_is_empty_result(clean_graph) -> None:
     assert result["rows"] == [], result
 
 
+# spec: MEDULLA-CQ-XSRC-R009
+@pytest.mark.spec("MEDULLA-CQ-XSRC-R009")
 @pytest.mark.spec("MEDULLA-CQ-XSRC-R009.4")
 def test_agent_claims_against_report_one_plan(clean_graph) -> None:
     """Verifies MEDULLA-CQ-XSRC-R009.4: one served acceptance of both fixtures.
