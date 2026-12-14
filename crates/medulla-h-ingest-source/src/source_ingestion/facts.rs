@@ -434,7 +434,10 @@ pub fn with_reasoner_closure(
     })
 }
 
-/// Build a grounding cache from Turtle ontology documents.
+/// Build a grounding cache from Turtle ontology documents, given in
+/// `GraphSchemaSources::all()` order (core, then dynamic). A local-name or
+/// label collision between documents goes to the later document (MEDULLA-
+/// INGEST-WORKER-R701.3); a one-document cache is unaffected.
 pub fn build_grounding_cache(ontologies: &[&str]) -> Result<GroundingCache, String> {
     use medulla_rdf::oxrdf::{NamedOrBlankNode, Term};
     let mut domains: BTreeMap<String, String> = BTreeMap::new();
@@ -442,7 +445,15 @@ pub fn build_grounding_cache(ontologies: &[&str]) -> Result<GroundingCache, Stri
     let mut labels: BTreeMap<String, String> = BTreeMap::new();
     let mut types: BTreeMap<String, String> = BTreeMap::new();
     let mut direct: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for text in ontologies {
+    // The rank of the source that last declared each IRI's domain, range or
+    // type. Documents arrive in `GraphSchemaSources::all()` order (core, then
+    // dynamic); the merge rule gives a local-name or label collision to the
+    // later source, so a pack declaration survives a core vocabulary property
+    // of the same local name (MEDULLA-INGEST-WORKER-R701.3).
+    let mut domain_rank: BTreeMap<String, usize> = BTreeMap::new();
+    let mut range_rank: BTreeMap<String, usize> = BTreeMap::new();
+    let mut type_rank: BTreeMap<String, usize> = BTreeMap::new();
+    for (rank, text) in ontologies.iter().enumerate() {
         for triple in medulla_rdf::mapping::parse_turtle(text)? {
             let NamedOrBlankNode::NamedNode(subject) = &triple.subject else {
                 continue;
@@ -450,16 +461,19 @@ pub fn build_grounding_cache(ontologies: &[&str]) -> Result<GroundingCache, Stri
             let subject = subject.as_str().to_string();
             match (triple.predicate.as_str(), &triple.object) {
                 (RDFS_DOMAIN, Term::NamedNode(class)) => {
-                    domains.insert(subject, class.as_str().to_string());
+                    domains.insert(subject.clone(), class.as_str().to_string());
+                    domain_rank.insert(subject, rank);
                 }
                 (RDFS_RANGE, Term::NamedNode(class)) => {
-                    ranges.insert(subject, class.as_str().to_string());
+                    ranges.insert(subject.clone(), class.as_str().to_string());
+                    range_rank.insert(subject, rank);
                 }
                 (RDFS_LABEL, Term::Literal(label)) => {
                     labels.insert(subject, label.value().to_string());
                 }
                 (RDF_TYPE, Term::NamedNode(class)) => {
-                    types.insert(subject, class.as_str().to_string());
+                    types.insert(subject.clone(), class.as_str().to_string());
+                    type_rank.insert(subject, rank);
                 }
                 (RDFS_SUBCLASS_OF, Term::NamedNode(parent)) => {
                     direct
@@ -475,14 +489,25 @@ pub fn build_grounding_cache(ontologies: &[&str]) -> Result<GroundingCache, Stri
         subclass_of: subclass_closure(&direct).map_err(|refusal| refusal.to_string())?,
         ..GroundingCache::default()
     };
+    let mut predicate_rank: BTreeMap<String, usize> = BTreeMap::new();
     for (property, domain) in &domains {
         if let Some(range) = ranges.get(property) {
-            cache.predicates.insert(
-                local_name(property).to_string(),
-                (domain.clone(), range.clone()),
-            );
+            let rank = domain_rank
+                .get(property)
+                .copied()
+                .unwrap_or_default()
+                .max(range_rank.get(property).copied().unwrap_or_default());
+            let name = local_name(property).to_string();
+            if predicate_rank.get(&name).is_some_and(|seen| *seen > rank) {
+                continue;
+            }
+            cache
+                .predicates
+                .insert(name.clone(), (domain.clone(), range.clone()));
+            predicate_rank.insert(name, rank);
         }
     }
+    let mut class_rank: BTreeMap<String, usize> = BTreeMap::new();
     for (individual, class) in &types {
         // Only a named individual of a declared class is an entity; a class or
         // a property typed by the vocabulary itself is not.
@@ -493,7 +518,12 @@ pub fn build_grounding_cache(ontologies: &[&str]) -> Result<GroundingCache, Stri
             .get(individual)
             .cloned()
             .unwrap_or_else(|| local_name(individual).to_string());
-        cache.classes.insert(name, class.clone());
+        let rank = type_rank.get(individual).copied().unwrap_or_default();
+        if class_rank.get(&name).is_some_and(|seen| *seen > rank) {
+            continue;
+        }
+        cache.classes.insert(name.clone(), class.clone());
+        class_rank.insert(name, rank);
     }
     Ok(cache)
 }
@@ -1374,6 +1404,42 @@ mod tests {
             }
             other => panic!("expected AddEdge, got {other:?}"),
         }
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R701.3
+    #[test]
+    fn a_later_source_wins_a_local_name_collision() {
+        // The core vocabulary declares :ownedBy; the served shape (core first,
+        // dynamic after) must keep the pack's domain and range, not the
+        // core's, when the local names collide.
+        let core = r#"
+            @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+            @prefix core: <https://knuckles-team.github.io/ontology/core#> .
+            core:ownedBy rdfs:domain core:Entity ; rdfs:range core:Thing .
+        "#;
+        let pack = r#"
+            @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+            @prefix ex: <http://example.org/o#> .
+            ex:ownedBy rdfs:domain ex:Animal ; rdfs:range ex:Person .
+        "#;
+        let cache = build_grounding_cache(&[core, pack]).unwrap();
+        assert_eq!(
+            cache.predicates["ownedBy"],
+            (
+                "http://example.org/o#Animal".to_string(),
+                "http://example.org/o#Person".to_string()
+            )
+        );
+        // The rank is the document position, not the IRI sort order: reversed
+        // documents hand the name to the later one.
+        let reversed = build_grounding_cache(&[pack, core]).unwrap();
+        assert_eq!(
+            reversed.predicates["ownedBy"],
+            (
+                "https://knuckles-team.github.io/ontology/core#Entity".to_string(),
+                "https://knuckles-team.github.io/ontology/core#Thing".to_string()
+            )
+        );
     }
 
     fn decoded(facts: Vec<ExtractedFact>) -> DecodedFacts {

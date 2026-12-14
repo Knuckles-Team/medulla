@@ -223,12 +223,20 @@ def _agent_client(agent: str, graph: str) -> Any:
     )
 
 
-def _register(client: Any, *names: str) -> None:
+def _register(client: Any, graph: str, *names: str) -> None:
+    # The caller registers its OWN catalog on a graph it may read and write. The
+    # request graph is where the served RegisterForeignSource lands its
+    # MetadataContract node (MEDULLA-UNIFIED-DATA-PLANE-R038.2.1); the client's
+    # default graph is the shared ``__commons__``, which a fresh principal holds no
+    # grant on, so targeting it would deny the registration. The owner-scoped
+    # catalog the report reads (MEDULLA-CQ-XSRC-R007.3) is keyed by owner scope and
+    # source name, not by graph, so the graph the contract lands on does not change
+    # the answer.
     for name in names:
         client._send(
             "RegisterForeignSource",
             {"name": name, "source": SOURCE},
-            None,
+            graph,
             idempotency_key=f"register-{name}-{uuid.uuid4().hex}",
         )
 
@@ -265,6 +273,7 @@ def test_erpnext_absent_abstains_and_software_rows_unchanged(
         caller = _agent_client(agent, graph)
         _register(
             caller,
+            graph,
             "leanix-mcp",
             "github-mcp",
             "gitlab-mcp",
@@ -284,7 +293,7 @@ def test_erpnext_absent_abstains_and_software_rows_unchanged(
             for entry in without["sources_used"]
         )
 
-        _register(caller, "erpnext-mcp")
+        _register(caller, graph, "erpnext-mcp")
         with_erpnext = _ask(caller, graph, ROOTS)
         assert missing not in with_erpnext["abstentions"], with_erpnext["abstentions"]
 
@@ -338,6 +347,11 @@ def test_report_from_ingested_connector_rows(start_medulla_server) -> None:
     caller = None
     try:
         _attach_seed(system, graph)
+        # The caller writes the rows it reads. A System write stays
+        # ownerless and System-only to read (OwnerStamp::Never,
+        # MEDULLA-IDENTITY-R760.6 / BUG-193), so System-seeded rows would be
+        # invisible to this agent and the report would traverse no chain.
+        caller = _agent_client(agent, graph)
         for service, version, component, supplier, source in (
             ("svc-checkout", "ver-nginx-1.18", "cmp-nginx", "sup-acme", "github-mcp"),
             (
@@ -348,21 +362,20 @@ def test_report_from_ingested_connector_rows(start_medulla_server) -> None:
                 "dockerhub-mcp",
             ),
         ):
-            _add_node(system, graph, service, {"type": "Service", "name": service})
+            _add_node(caller, graph, service, {"type": "Service", "name": service})
             _add_node(
-                system,
+                caller,
                 graph,
                 version,
                 {"type": "ComponentVersion", "source": source},
             )
-            _add_node(system, graph, component, {"type": "SoftwareComponent"})
-            _add_node(system, graph, supplier, {"type": "Supplier"})
-            _add_edge(system, graph, service, "usesComponent", version)
-            _add_edge(system, graph, version, "supplyChainVersionOf", component)
-            _add_edge(system, graph, component, "publishedBy", supplier)
+            _add_node(caller, graph, component, {"type": "SoftwareComponent"})
+            _add_node(caller, graph, supplier, {"type": "Supplier"})
+            _add_edge(caller, graph, service, "usesComponent", version)
+            _add_edge(caller, graph, version, "supplyChainVersionOf", component)
+            _add_edge(caller, graph, component, "publishedBy", supplier)
 
-        caller = _agent_client(agent, graph)
-        _register(caller, *CONNECTED)
+        _register(caller, graph, *CONNECTED)
         report = _ask(caller, graph, ROOTS)
 
         assert sorted(impact["service"] for impact in report["service_impacts"]) == [

@@ -148,8 +148,10 @@ pub struct StagedRun {
     pub run_id: String,
     /// Where the run is in the `enumeration_run` machine.
     pub state: EnumerationRunState,
-    /// Page number to the concatenated 32-byte digests of that page, sorted.
-    pub pages: BTreeMap<u32, serde_bytes::ByteBuf>,
+    /// Page number to the hex of that page's sorted 32-byte identifier digests.
+    /// Hex, never raw bytes: the envelope validator decodes every AddNode
+    /// material as MessagePack JSON, which cannot carry non-UTF-8 bytes.
+    pub pages: BTreeMap<u32, String>,
     /// The page number of the run's last page, once it has arrived.
     pub last_page: Option<u32>,
     /// Whether the source declared the run complete.
@@ -253,14 +255,17 @@ pub fn ids_digest_of(sorted: &[[u8; 32]]) -> String {
     hex::encode(hasher.finalize())
 }
 
-fn page_bytes(page: &EnumerationPage) -> serde_bytes::ByteBuf {
+fn page_bytes(page: &EnumerationPage) -> String {
     let mut digests: Vec<[u8; 32]> = page.ids.iter().map(ref_digest).collect();
     digests.sort_unstable();
     digests.dedup();
-    serde_bytes::ByteBuf::from(digests.concat())
+    hex::encode(digests.concat())
 }
 
-fn page_digests(bytes: &serde_bytes::ByteBuf) -> Result<Vec<[u8; 32]>, String> {
+fn page_digests(text: &str) -> Result<Vec<[u8; 32]>, String> {
+    let bytes = hex::decode(text).map_err(|_| {
+        "SOURCE_ENUMERATION_STAGE_INVALID: staged page is not hex digests".to_string()
+    })?;
     if !bytes.len().is_multiple_of(32) {
         return Err("SOURCE_ENUMERATION_STAGE_INVALID: staged page is not whole digests".into());
     }
@@ -353,8 +358,8 @@ pub fn admit_enumeration(input: EnumerationInput<'_>) -> Result<EnumerationAdmis
     run.last_page = Some(last);
     run.ids_digest = page.ids_digest.clone();
     let mut enumerated: Vec<[u8; 32]> = Vec::new();
-    for bytes in run.pages.values() {
-        enumerated.extend(page_digests(bytes)?);
+    for text in run.pages.values() {
+        enumerated.extend(page_digests(text)?);
     }
     enumerated.sort_unstable();
     enumerated.dedup();

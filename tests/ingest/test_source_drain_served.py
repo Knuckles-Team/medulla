@@ -42,6 +42,25 @@ async def _client() -> MedullaClient:
     )
 
 
+async def _ensure_control_graph() -> None:
+    """Provision the control graph the engine reads and writes drain aggregates
+    and routing records in (R605.2: `default_ingest_graph`, `main` by default).
+
+    The engine reads and writes that graph but never creates it, so a drain run
+    against a fresh engine provisions it first — the same way `_ingest_client`
+    provisions each test's own ingest graph. A graph that already exists refuses
+    `already exists`, which is the steady state once one test has created it.
+    """
+    client = await _client()
+    try:
+        await client.tenants.create("main")
+    except EngineResponseError as error:
+        if "already exists" not in str(error):
+            raise
+    finally:
+        await client.close()
+
+
 async def _register(client: MedullaClient) -> None:
     # The registry (R074.2) refuses a LIVE worker id with
     # WORKER_ALREADY_REGISTERED and lets an expired one register anew; the
@@ -115,6 +134,7 @@ def _ack(
 async def test_drain_chains_pages_and_reports() -> None:
     client = await _client()
     try:
+        await _ensure_control_graph()
         await _register(client)
         stream = f"accounts-{uuid.uuid4().hex[:8]}"
         handle = await client._send(
@@ -142,6 +162,7 @@ async def test_drain_chains_pages_and_reports() -> None:
 async def test_redelivered_page_is_dropped() -> None:
     client = await _client()
     try:
+        await _ensure_control_graph()
         await _register(client)
         stream = f"orders-{uuid.uuid4().hex[:8]}"
         handle = await client._send(
@@ -170,13 +191,24 @@ async def test_redelivered_page_is_dropped() -> None:
 async def test_ingest_lands_in_the_routed_graph() -> None:
     connector = _connector()
     sent_to, sent_graph = await _ingest_client(connector)
-    routed_to, routed_graph = await _ingest_client(connector)
+    # The routed graph receives the batch after the engine routes it there; the
+    # connector's pack is already imported (per tenant+connector, not per graph),
+    # so this graph is created without a second import — a second first-import of
+    # the same connector refuses PACK_HEAD_CONFLICT.
+    routed_graph = f"stream-version-{uuid.uuid4().hex[:8]}"
+    await sent_to.tenants.create(routed_graph)
+    routed_to = await MedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(),
+        graph_name=routed_graph,
+    )
     control = await MedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(),
         graph_name="main",
     )
     try:
+        await _ensure_control_graph()
         # The connector's routing record names the second graph.
         await control.lifecycle.batch_update(
             [

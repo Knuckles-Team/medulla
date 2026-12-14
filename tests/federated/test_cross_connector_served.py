@@ -220,26 +220,10 @@ def test_unreadable_source_is_excluded_and_named_in_coverage(
             graph,
             idempotency_key=f"attach-{uuid.uuid4().hex}",
         )
-        _add_node(system, graph, "svc-checkout", {"type": "Service"})
-        _add_node(
-            system,
-            graph,
-            "ver-from-github",
-            {"type": "ComponentVersion", "source": "github-mcp"},
-        )
-        _add_node(
-            system,
-            graph,
-            "ver-from-erpnext",
-            {"type": "ComponentVersion", "source": "erpnext-mcp"},
-        )
-        _add_node(system, graph, "cmp-nginx", {"type": "SoftwareComponent"})
-        _add_node(system, graph, "sup-acme", {"type": "Supplier"})
-        for version in ("ver-from-github", "ver-from-erpnext"):
-            _add_edge(system, graph, "svc-checkout", "usesComponent", version)
-            _add_edge(system, graph, version, "supplyChainVersionOf", "cmp-nginx")
-        _add_edge(system, graph, "cmp-nginx", "publishedBy", "sup-acme")
-
+        # The caller writes the rows it reads. A System write stays
+        # ownerless and System-only to read (OwnerStamp::Never,
+        # MEDULLA-IDENTITY-R760.6 / BUG-193), so System-seeded rows would be
+        # invisible to this agent and the report would traverse no chain.
         register_commons_agents(agent, graph=graph)
         from medulla.client import SyncMedullaClient
 
@@ -247,11 +231,31 @@ def test_unreadable_source_is_excluded_and_named_in_coverage(
             socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
             verified_context=request_context(agent_id=agent),
         )
+        _add_node(caller, graph, "svc-checkout", {"type": "Service"})
+        _add_node(
+            caller,
+            graph,
+            "ver-from-github",
+            {"type": "ComponentVersion", "source": "github-mcp"},
+        )
+        _add_node(
+            caller,
+            graph,
+            "ver-from-erpnext",
+            {"type": "ComponentVersion", "source": "erpnext-mcp"},
+        )
+        _add_node(caller, graph, "cmp-nginx", {"type": "SoftwareComponent"})
+        _add_node(caller, graph, "sup-acme", {"type": "Supplier"})
+        for version in ("ver-from-github", "ver-from-erpnext"):
+            _add_edge(caller, graph, "svc-checkout", "usesComponent", version)
+            _add_edge(caller, graph, version, "supplyChainVersionOf", "cmp-nginx")
+        _add_edge(caller, graph, "cmp-nginx", "publishedBy", "sup-acme")
+
         for name in ("erpnext-mcp", "github-mcp"):
             caller._send(
                 "RegisterForeignSource",
                 {"name": name, "source": SOURCE},
-                None,
+                graph,
                 idempotency_key=f"register-{name}-{uuid.uuid4().hex}",
             )
 
@@ -330,9 +334,20 @@ def test_join_across_two_virtual_graphs_carries_provenance(
             graph,
             idempotency_key=f"attach-{uuid.uuid4().hex}",
         )
-        _add_node(system, graph, "svc-billing", {"type": "Service"})
+        # The caller writes the rows it reads. A System write stays
+        # ownerless and System-only to read (OwnerStamp::Never,
+        # MEDULLA-IDENTITY-R760.6 / BUG-193), so System-seeded rows would be
+        # invisible to this agent and the report would traverse no chain.
+        register_commons_agents(agent, graph=graph)
+        from medulla.client import SyncMedullaClient
+
+        caller = SyncMedullaClient.connect(
+            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+            verified_context=request_context(agent_id=agent),
+        )
+        _add_node(caller, graph, "svc-billing", {"type": "Service"})
         _add_node(
-            system,
+            caller,
             graph,
             "ver-leanix",
             {
@@ -342,33 +357,26 @@ def test_join_across_two_virtual_graphs_carries_provenance(
                 "readAtMs": READ_AT_MS,
             },
         )
-        _add_node(system, graph, "cmp-nginx", {"type": "SoftwareComponent"})
+        _add_node(caller, graph, "cmp-nginx", {"type": "SoftwareComponent"})
         for supplier, name in (
             (erpnext_supplier, "Acme Corp"),
             (leanix_supplier, "Acme Corp"),
         ):
             _add_node(
-                system,
+                caller,
                 graph,
                 supplier,
                 {"type": "Supplier", "name": name, "host": "acme.example"},
             )
-        _add_edge(system, graph, "svc-billing", "usesComponent", "ver-leanix")
-        _add_edge(system, graph, "ver-leanix", "supplyChainVersionOf", "cmp-nginx")
-        _add_edge(system, graph, "cmp-nginx", "publishedBy", leanix_supplier)
+        _add_edge(caller, graph, "svc-billing", "usesComponent", "ver-leanix")
+        _add_edge(caller, graph, "ver-leanix", "supplyChainVersionOf", "cmp-nginx")
+        _add_edge(caller, graph, "cmp-nginx", "publishedBy", leanix_supplier)
 
-        register_commons_agents(agent, graph=graph)
-        from medulla.client import SyncMedullaClient
-
-        caller = SyncMedullaClient.connect(
-            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-            verified_context=request_context(agent_id=agent),
-        )
         for name in ("erpnext-mcp", "leanix-mcp"):
             caller._send(
                 "RegisterForeignSource",
                 {"name": name, "source": SOURCE},
-                None,
+                graph,
                 idempotency_key=f"register-{name}-{uuid.uuid4().hex}",
             )
 

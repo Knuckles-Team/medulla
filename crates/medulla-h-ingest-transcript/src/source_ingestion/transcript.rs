@@ -407,8 +407,13 @@ pub fn read_transcript(
             "INVALID_ARGUMENT: limit must be within 1..={TRANSCRIPT_READ_MAX_LIMIT}"
         ));
     }
+    // The thread is keyed by the canonical tenant scope the write path derives
+    // (MEDULLA-INGEST-WORKER-R003.17.1): `thread_identity` hashes the tenant, and the
+    // transcripts batch commits under `ctx.tenant_scope` = `tenant_scope_of(verified
+    // tenant)`, so a read keyed on the raw verified tenant never finds the stored thread.
+    let tenant_scope = medulla_types::tenant_identity::tenant_scope_of(verified.tenant().trim());
     let thread_id = thread_identity(
-        verified.tenant(),
+        &tenant_scope,
         request.connector.as_str(),
         request.stream.as_str(),
         &request.session_id,
@@ -723,11 +728,18 @@ mod tests {
         let request = request();
         let decoded =
             decode_transcript_items(&items(&request, "claude", &["m1", "m2", "m3"])).unwrap();
-        let validated =
-            validate_transcript(tenant, &request, &decoded.thread, &decoded.messages, |id| {
-                id == "concept-a"
-            })
-            .unwrap();
+        // The stored thread is keyed by the canonical tenant scope the served write path
+        // derives (MEDULLA-INGEST-WORKER-R003.17.1), so the proof seeds and reads the same
+        // scope `read_transcript` canonicalizes the verified tenant to.
+        let tenant_scope = medulla_types::tenant_identity::tenant_scope_of(tenant);
+        let validated = validate_transcript(
+            &tenant_scope,
+            &request,
+            &decoded.thread,
+            &decoded.messages,
+            |id| id == "concept-a",
+        )
+        .unwrap();
         let admission = transcript_methods(&decoded, &validated).unwrap();
         let core = medulla_graph_core::graph::GraphCore::new();
         core.add_node(
