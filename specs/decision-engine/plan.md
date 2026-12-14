@@ -313,6 +313,26 @@ tenant" means a different canonical identity and nothing else. The foreign-tenan
 refusal is unchanged; the L3 regression is
 `memory_surface_tests.rs::raw_and_opaque_spellings_name_one_tenant`.
 
+### 2026-12-14: participant lookups resolve the caller's tenant spelling
+
+Decision, no refusal outcome changes for a same-tenant caller. The participant
+surface stores every `Participant` node under the canonical carrier scope
+(`tenant_scope_of`, the opaque `carrier-tenant:<digest>` form the gateway's
+`MutationCtx.tenant_scope` carries), while the cross-surface readers — the
+`Claims` perspective check (R652.9), the ask handler (R655.4) and the card
+kernel (R655.3) — consulted it with the request's raw `verified.tenant()`
+spelling. `read_stored` compares the stored `tenant_scope` with plain string
+equality, so every perspective claim refused `PARTICIPANT_NOT_VISIBLE` for a
+participant the same request had just stored, and the served response boundary
+masked the code because the `Claims` method contract did not declare it. The
+surface's one participant reader (`stored_participants`) now resolves its
+argument through `tenant_scope_of` before the stored-row comparison — idempotent
+for the surface's own canonical callers, so the Participant method, the
+membership writes and `ParticipantRead` change nothing — implementing the same
+one-tenant-one-identity rule R651.4's amendment applied to the memory gate. A
+participant of another canonical identity still reads as absent; the
+cross-tenant negative is unchanged.
+
 ## Cross-repo seams
 
 - Served web page selection: `MEDULLA-DECISION-ENGINE-R802.3` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).
