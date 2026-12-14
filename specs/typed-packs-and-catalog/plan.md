@@ -675,3 +675,7 @@ The row keeps its acceptance requirements. This declaration records the evidence
 MEDULLA-TYPED-PACKS-R002.9: proving member ejected from the frozen train; reprove tracked in UNPROVEN.txt
 
 MEDULLA-TYPED-PACKS-R103.6: proving member ejected from the frozen train; reprove tracked in UNPROVEN.txt
+
+## Evidence withdrawals
+
+- `MEDULLA-TYPED-PACKS-R821`: the skill-row domain and tags seam is specified only because FleetSkillRow has no domain field and its test is not written yet.
