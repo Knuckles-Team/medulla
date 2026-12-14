@@ -94,12 +94,31 @@ pub async fn served_foreign_leg(
                 coverage: Vec::new(),
             });
     }
-    s.foreign_sources()
-        .resolve_for_plan(&plan.ops, caller, &s.isolation)
-        .map(|registry| ForeignLeg {
-            registry,
-            coverage: Vec::new(),
-        })
+    let catalog = s.foreign_sources();
+    let registry = catalog.resolve_for_plan(&plan.ops, caller, &s.isolation)?;
+    // MEDULLA-FEDERATED-QUERY-R043: the operator's injected outbound allow
+    // (`MEDULLA_FEDERATION_ALLOW`, read once when the state is composed) lives on the
+    // catalog. A plan whose foreign ops are all INLINE (operation-bound specs) names no
+    // source, so `resolve_for_plan` binds no registry — and an executor without one dials
+    // under deny-all, never seeing the injection (MEDULLA-UNIFIED-DATA-PLANE-R038.5.3's
+    // served search pushdown regressed to a refused loopback gateway POST). Bind the
+    // caller's owner-scoped catalog registry anyway: it resolves nothing the inline plan
+    // reads, but its allow rides the leg.
+    let registry = match (registry, caller) {
+        (Some(registry), _) => Some(registry),
+        (None, Some(caller))
+            if medulla_server_ops::api::query_txn::query_support::plan_has_foreign_op(
+                &plan.ops,
+            ) =>
+        {
+            Some(catalog.registry_for(caller, &s.isolation))
+        }
+        (None, _) => None,
+    };
+    Ok(ForeignLeg {
+        registry,
+        coverage: Vec::new(),
+    })
 }
 
 /// What the foreign leg of one served plan resolved to: the caller's registry (when the

@@ -24,7 +24,16 @@ pub type QuarantineRow = (String, Map<String, Value>);
 /// another tenant, or one without evidence, is not a drift.
 fn evidence_of(row: &QuarantineRow, tenant: &str) -> Option<DriftEvidenceRecord> {
     let (_, node) = row;
-    if node.get("tenant_id").and_then(Value::as_str) != Some(tenant) {
+    // The quarantine node stores the carrier's canonical tenant scope
+    // (tenant_scope_of, MEDULLA-IDENTITY-R727.1), while the caller's verified
+    // claim may carry the raw tenant spelling. same_tenant resolves both
+    // spellings to one tenant, so a row of another tenant is still not a drift
+    // of this one.
+    let owned = node
+        .get("tenant_id")
+        .and_then(Value::as_str)
+        .is_some_and(|stored| medulla_types::tenant_identity::same_tenant(stored, tenant));
+    if !owned {
         return None;
     }
     let evidence: DriftEvidenceRecord =

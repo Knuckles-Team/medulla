@@ -226,7 +226,7 @@ def test_change_request_journey_is_tenant_scoped(served) -> None:
     nodes = _decode(
         client._send(
             "GetNodesByLabel",
-            {"label": "cat:ChangeRequest", "after": None, "limit": 10},
+            {"label": "cat:CatalogChangeRequest", "after": None, "limit": 10},
             graph,
         )
     )
@@ -342,7 +342,7 @@ def test_deprecation_lowers_rank_and_emits_event(served) -> None:
         turtle=(
             f"@prefix cat: <{CATALOG}> .\n"
             "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .\n"
-            f'<{asset}> a cat:Product ; skos:prefLabel "settlement ledger" ;'
+            f'<{asset}> a cat:ProductAsset ; skos:prefLabel "settlement ledger" ;'
             " cat:hasOwner <urn:principal:data-team> .\n"
         )
     )
@@ -415,7 +415,7 @@ def test_governance_read_names_the_stored_roles_without_writing(served) -> None:
     before = _decode(
         client._send(
             "GetNodesByLabel",
-            {"label": "cat:ChangeRequest", "after": None, "limit": 10},
+            {"label": "cat:CatalogChangeRequest", "after": None, "limit": 10},
             graph,
         )
     )

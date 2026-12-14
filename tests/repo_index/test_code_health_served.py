@@ -30,10 +30,10 @@ def _symbol_names(client: Any) -> dict[str, str]:
     return names
 
 
-def _sweep(client: Any, entry_points: list[str]) -> dict[str, Any]:
+def _sweep(client: Any, repo: str, entry_points: list[str]) -> dict[str, Any]:
     return client._send(
         "CodeHealthSweep",
-        {"request": {"repo": "repo-health", "entry_points": entry_points}},
+        {"request": {"repo": repo, "entry_points": entry_points}},
     )
 
 
@@ -44,7 +44,7 @@ def test_declared_entry_points_report_unreachable_symbols(clean_graph) -> None:
     names = _symbol_names(clean_graph)
     assert {"main", "a", "b"} <= set(names), names
 
-    report = _sweep(clean_graph, [names["main"]])
+    report = _sweep(clean_graph, "repo-health", [names["main"]])
     assert report["repo"] == "repo-health"
     unreachable = [
         finding for finding in report["findings"] if finding["kind"] == "unreachable"
@@ -55,7 +55,13 @@ def test_declared_entry_points_report_unreachable_symbols(clean_graph) -> None:
 
 @pytest.mark.spec("MEDULLA-REPO-INGEST-R700.6")
 def test_no_entry_points_reports_unknown(clean_graph) -> None:
-    _index(clean_graph, "repo-health", _FIXTURE)
-    report = _sweep(clean_graph, [])
+    # A repository id this engine session has not indexed: an unchanged
+    # write-set replays its stored change envelope without writing
+    # (MEDULLA-REPO-INGEST-R002.651.1), and the unreachable test above has
+    # already committed this fixture's envelope on this session's engine.
+    # Indexing fresh bytes under a fresh id is what puts the symbols on the
+    # graph this sweep reads.
+    _index(clean_graph, "repo-health-unknown", _FIXTURE)
+    report = _sweep(clean_graph, "repo-health-unknown", [])
     assert report["findings"], "the index holds symbols"
     assert {finding["kind"] for finding in report["findings"]} == {"unknown"}

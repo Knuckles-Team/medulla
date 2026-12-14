@@ -83,7 +83,9 @@ def test_orphan_class_missing_owner_and_marked_field_are_handled(catalog_graph):
 
     # A node with no owner commits flagged owner_missing.
     ownerless = "urn:medulla:asset:product:ownerless"
-    report = admin.rdf.add_triples(turtle=f"{PREFIX}<{ownerless}> a cat:Product .\n")
+    report = admin.rdf.add_triples(
+        turtle=f"{PREFIX}<{ownerless}> a cat:ProductAsset .\n"
+    )
     assert report["triples"] >= 2
     assert _rows(admin, ownerless, f"{CATALOG}flag") == ["owner_missing"]
 
@@ -91,7 +93,7 @@ def test_orphan_class_missing_owner_and_marked_field_are_handled(catalog_graph):
     owned = "urn:medulla:asset:product:owned"
     admin.rdf.add_triples(
         turtle=(
-            f"{PREFIX}<{owned}> a cat:Product ; "
+            f"{PREFIX}<{owned}> a cat:ProductAsset ; "
             "cat:hasOwner <urn:principal:data-team> .\n"
         )
     )

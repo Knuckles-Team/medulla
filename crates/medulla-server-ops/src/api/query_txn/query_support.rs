@@ -506,6 +506,25 @@ pub fn plan_needs_foreign(ops: &[medulla_query_types::wire::Op]) -> bool {
     })
 }
 
+/// Does `ops` hold ANY foreign op — a named one OR a self-describing (inline-spec)
+/// `Op::ForeignScan`, at the top level or nested inside an `Op::FuseRrf` branch?
+/// `plan_needs_foreign` answers the narrower question "does the plan NAME a source, so a
+/// registry binding resolves it"; this one answers "will the federation executor dial a
+/// foreign destination at all", which is when the served leg must carry the catalog's
+/// injected outbound allow even though no registry resolves the plan
+/// (MEDULLA-FEDERATED-QUERY-R043, MEDULLA-UNIFIED-DATA-PLANE-R038.5.3).
+#[cfg(all(feature = "query", feature = "federation"))]
+pub fn plan_has_foreign_op(ops: &[medulla_query_types::wire::Op]) -> bool {
+    ops.iter().any(|op| match op {
+        medulla_query_types::wire::Op::Foreign { .. }
+        | medulla_query_types::wire::Op::ForeignScan { .. } => true,
+        medulla_query_types::wire::Op::FuseRrf { branches, .. } => {
+            branches.iter().any(|b| plan_has_foreign_op(b))
+        }
+        _ => false,
+    })
+}
+
 /// The distinct foreign source names a plan reads, in plan order (MEDULLA-CQ-CONN-R090).
 #[cfg(all(feature = "query", feature = "federation"))]
 pub fn plan_foreign_names(ops: &[medulla_query_types::wire::Op]) -> Vec<String> {

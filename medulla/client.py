@@ -11404,27 +11404,31 @@ class FinanceClient:
         """One account's return over ``range`` by ``method`` (``twr``, ``mwr`` or
         ``xirr``), with an optional benchmark over the same window. A missing figure
         is null with a reason, never zero."""
-        return await _gen.compute.send_finance_performance(
-            self._client,
-            {
-                "account": account,
-                "as_of": as_of,
-                "known_at": known_at,
-                "base_currency": base_currency,
-                "method": method,
-                "range": range,
-                "benchmark": benchmark,
-            },
-        )
+        return (
+            await _gen.compute.send_finance_performance(
+                self._client,
+                {
+                    "account": account,
+                    "as_of": as_of,
+                    "known_at": known_at,
+                    "base_currency": base_currency,
+                    "method": method,
+                    "range": range,
+                    "benchmark": benchmark,
+                },
+            )
+        ).payload
 
     # ── Served order proposals (MEDULLA-FINANCE-PRIMITIVES-R015.1, R010.2) ──
     async def order_limit_check(self, proposal: dict[str, Any]) -> Any:
         """Verify one order proposal against the pinned trading policy limits.
 
         Returns ``Passed`` or ``Abstained`` with one limit-breach reason per breach."""
-        return await _gen.compute.send_finance_order_limit_check(
-            self._client, {"proposal": proposal}
-        )
+        return (
+            await _gen.compute.send_finance_order_limit_check(
+                self._client, {"proposal": proposal}
+            )
+        ).payload
 
     async def order_stage(
         self,
