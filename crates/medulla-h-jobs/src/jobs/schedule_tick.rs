@@ -28,7 +28,6 @@ use medulla_jobs::schedule_run::{
     decide_window, finished_usage, ScheduleRun, TickOutcome, WindowFacts,
 };
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_types::clock::Clock;
 use serde_json::{json, Value};
 
