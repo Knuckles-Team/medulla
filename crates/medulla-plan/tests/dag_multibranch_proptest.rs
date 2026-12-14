@@ -54,7 +54,7 @@ proptest! {
             PlanNode::new(Op::Limit { k: usize::MAX }, vec![]),
             PlanNode::new(Op::Limit { k: join_k }, vec![0, 1]),
         ]);
-        let via_dag = medulla_exec::dag_exec::execute_dag_with(&dag, &ctx, |id, _node, _input| {
+        let via_dag = medulla_exec::dag_exec::execute_dag_with(&dag, &ctx, |id, _node, _input, _node_ctx| {
             Ok(match id {
                 0 => Some(branch_a.clone()),
                 1 => Some(branch_b.clone()),

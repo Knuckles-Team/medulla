@@ -375,7 +375,7 @@ pub fn execute_dag_distributed(
         }
     }
 
-    execute_dag_with(dag, ctx, |id, _node, _joined_input| {
+    execute_dag_with(dag, ctx, |id, _node, _joined_input, _node_ctx| {
         if let Some((graph, group)) = remote_root.get(&id) {
             let addr = endpoints
                 .get(group)

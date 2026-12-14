@@ -7,7 +7,9 @@
 //! estimate is the cost model's output for its op given its input estimate: nothing for a
 //! source, the parent's for one input, the smallest parent's for a `JOIN` (an
 //! intersection never exceeds it). `PROFILE` and `RETURN` trace the run through
-//! `execute_dag_with`'s per-node hook, which applies the same op dispatch and records each
+//! `execute_dag_with`'s per-node hook, which applies the same op dispatch under the
+//! node's own scoped context (the same per-node as-of window the run path applies —
+//! MEDULLA-DURABLE-KERNEL-R079) and records each
 //! node's rows, time and score channel; nodes run in the DAG's topological order, so when
 //! two branches score the same channel for a row the later node's value is the one kept.
 
@@ -180,9 +182,9 @@ fn traced(nodes: &[DagNode], ctx: &PlanCtx) -> Result<Trace, String> {
     let dag = medulla_uql::to_plan_dag(nodes);
     let mut table = ChannelTable::new();
     let mut stages = vec![(0, 0); nodes.len()];
-    let rows = medulla_exec::dag_exec::execute_dag_with(&dag, ctx, |id, node, input| {
+    let rows = medulla_exec::dag_exec::execute_dag_with(&dag, ctx, |id, node, input, node_ctx| {
         let started = Instant::now();
-        let (out, extra) = apply_with_channels(&node.op, input.clone(), ctx)?;
+        let (out, extra) = apply_with_channels(&node.op, input.clone(), node_ctx)?;
         if let Some(slot) = stages.get_mut(id) {
             *slot = (out.len() as u64, micros_since(started));
         }
