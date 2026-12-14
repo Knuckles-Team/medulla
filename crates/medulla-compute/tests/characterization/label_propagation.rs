@@ -7,10 +7,8 @@
 //! the no-neighbours `continue` for an isolated node mid-graph, and the
 //! `max_iterations` sweep cap stopping propagation before full convergence.
 
-use medulla_graph_algos::{
-    graph_algos::label_propagation, graph_algos::AdjacencyGraph,
-    graph_algos::LabelPropagationConfig,
-};
+use medulla_graph_algos::{graph_algos::label_propagation, graph_algos::LabelPropagationConfig};
+use medulla_graph_community::graph::AdjacencyGraph;
 
 /// Sorted community membership as plain strings, for order-independent
 /// comparison (communities and their internal member order are already a

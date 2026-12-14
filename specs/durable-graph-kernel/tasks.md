@@ -53,6 +53,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [x] T047 [US2] MEDULLA-DURABLE-KERNEL-R031.1 The audit append accounts the serving write version
 - [x] T048 [US2] MEDULLA-DURABLE-KERNEL-R031.2 Writes are stamped from the authoritative scope version
 - [ ] T341 [US2] MEDULLA-DURABLE-KERNEL-R031.3 AuditAppend carries bounded evidence into the chain entry
+- [ ] T341 [US2] MEDULLA-DURABLE-KERNEL-R031.2.1 Engine-lowered envelopes are stamped from the authoritative scope version
 - [x] T049 MEDULLA-DURABLE-KERNEL-R032.1 PrimaryKeyOperation and FastPathDecision are typed. Routing refuses instead of silently bypassing checks
 - [x] T050 MEDULLA-DURABLE-KERNEL-R033.1 HotStoreEngine, WorkloadProfile, and BenchmarkResult are typed. Winner selection refuses rather than silently defaulting
 - [x] T051 [US1] MEDULLA-DURABLE-KERNEL-R034.1 TransactionScope and CommitPath are typed, and a single-store scope structurally can never map to the cross-store commit path
@@ -341,3 +342,6 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T349 [US1] MEDULLA-DURABLE-KERNEL-R881.5 model the subsystem in the planned model file, prove `dk/membership_change_preserves_safety` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_consensus_membership.py::test_membership_change_preserves_safety` (planned).
 - [ ] T350 [US1] MEDULLA-DURABLE-KERNEL-R881.6 model the subsystem in the planned model file, prove `dk/cross_shard_atomic_commit` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_cross_shard_commit.py::test_commit_is_all_or_none` (planned).
 - [ ] T351 [US1] MEDULLA-DURABLE-KERNEL-R881.7 model the subsystem in the planned model file, prove `dk/version_checked_writers_are_serializable` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_version_checked_serializability.py::test_commits_are_serializable` (planned).
+- [x] T352 [US1] MEDULLA-DURABLE-KERNEL-R101.7.1 Add `JobStore::claim_next_declared` to `crates/medulla-jobs/src/store.rs` (the `claim_next` terms plus a non-empty `required_capabilities` fence in `job_ready_for_claim`) and claim through it from `downtime_worker_loop`. Bound test: `crates/medulla-jobs/src/store.rs::tests::downtime_worker_never_leases_an_undeclared_job`.
+- [ ] T352 [US2] MEDULLA-DURABLE-KERNEL-R031.4 Background committers hold the graph lane across a scope-advancing commit and account it
+- [ ] T353 [US2] MEDULLA-DURABLE-KERNEL-R031.5 An idle background sweep admits no batch

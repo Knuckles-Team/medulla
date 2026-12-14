@@ -4,8 +4,8 @@
 //! class, and an unverified entry that contradicts a verified fact is refused
 //! and leaves no premise.
 
+use super::*;
 use medulla_decision_statistical_types::decision::entry_types::POISONED_ENTRY;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_statistical_types::decision::entry_types::EntryCheck,
     medulla_decision_statistical_types::decision::entry_types::EntryTrust,

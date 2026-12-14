@@ -6,7 +6,10 @@
 //! proposal. Each row carries the proposal and the `open` change request that holds it for review,
 //! so both reach the graph through the same durable publication path as every analytics result.
 
-use super::prelude_jobs::*;
+use medulla_jobs::model::Checkpoint;
+use medulla_jobs::store::JobStore;
+use medulla_jobs::{ResultColumn, TypedJobResult};
+
 use super::*;
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::usage_cluster::{

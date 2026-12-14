@@ -15,6 +15,10 @@
 //! tick node and the schedule's `ScheduleRun` record (cursor, last fired window, active work
 //! item, budget usage) are written in one batch, so two leaders cannot both fire a window.
 
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_server_api::state::ServerState;
+
 use medulla_graph_core::graph::GraphCore;
 use medulla_jobs::leader_lease::{contend, LeaseCell, LeaseRecord, LEASE_NODE_ID};
 use medulla_jobs::schedule::{
@@ -23,12 +27,11 @@ use medulla_jobs::schedule::{
 use medulla_jobs::schedule_run::{
     decide_window, finished_usage, ScheduleRun, TickOutcome, WindowFacts,
 };
-use medulla_protocol_types::protocol::{Request, ResultPayload};
+use medulla_protocol_types::protocol::Request;
 use medulla_types::clock::Clock;
 use serde_json::{json, Value};
 
 use super::*;
-use medulla_h_jobs_executor_quality::jobs::prelude_server::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 
 const SERVICE: &str = "scheduler";
@@ -1376,16 +1379,21 @@ mod schedule_lifecycle_tick_tests {
         }
         // The fired job records the schedule's creator, a resolvable agent, as its originator,
         // never the owner's persistence id (MEDULLA-IDENTITY-R761.1.3); the owner's own cancel
-        // below succeeds because the owner scope is derived from that same originator.
+        // below succeeds because the owner scope is derived from that same originator. The
+        // served record never carries the authority (MEDULLA-PLACEMENT-R790.1), so the
+        // durable job is read from the store.
         let fired = ticks(&state, &clock, "runs").await.ticks[0]
             .work_item_id
             .clone()
             .expect("the fired tick links its job");
-        let status: medulla_protocol_types::result_contract::coordination::AnalyticsJobRecord =
-            body(job_op(&state, &clock, JobOp::Status { job_id: fired }).await);
-        let authority = status
+        let store = outbox_job_store(&state)
+            .await
+            .expect("the process job store resolves");
+        let durable = store.get(&fired).expect("the fired job is stored");
+        let authority = durable
             .policy
             .authority
+            .as_ref()
             .expect("the fired job records its originator's authority");
         assert_eq!(authority.originator, ISSUER);
 

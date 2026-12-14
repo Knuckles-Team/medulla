@@ -39,7 +39,7 @@
       "id": "portainer.q2",
       "kind": "cross",
       "question": "Which Portainer stacks deploy from a Git repository whose latest GitLab pipeline failed?",
-      "uql": "LET s0 = FOREIGN SCAN 'portainer-agent'; LET s1 = FOREIGN SCAN 'gitlab_api'; JOIN s0, s1",
+      "uql": "LET s0 = FOREIGN SCAN 'portainer-agent'; LET s1 = FOREIGN SCAN 'gitlab_api'; JOIN s0, s1 |> LIMIT 100000",
       "sources": [
         "portainer-agent",
         "gitlab_api"

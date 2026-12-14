@@ -1,7 +1,11 @@
 //! Private implementation module for the analytics job handler.
 
-use super::prelude_jobs::*;
-use super::prelude_server::*;
+use medulla_jobs::TypedJobResult;
+#[cfg(feature = "program-optimization")]
+use medulla_modality::{OpaqueRef, PolicyEnvelope};
+#[cfg(feature = "program-optimization")]
+use medulla_program::{OptimizationRequest, ProgramModality};
+
 use super::prelude_std::*;
 
 /// Whether a reference string is an opaque, governed reference id.
@@ -553,9 +557,9 @@ pub fn check_program_optimizer_name(request_msgpack: &[u8]) -> Result<(), String
 /// source is checked after the server filled it.
 #[cfg(feature = "program-optimization")]
 pub fn check_program_request(request: &OptimizationRequest) -> Result<(), String> {
+    use medulla_decision_statistical_types::decision::codes::EVAL_SET_NOT_INDEPENDENT;
     use medulla_decision_types::decision::program::{
-        EVAL_SET_NOT_INDEPENDENT, FRONT_EVAL_TOO_SMALL, FRONT_SCORE_LENGTH,
-        PROGRAM_BUDGET_EXCEEDED, PROGRAM_HELDOUT_MISSING,
+        FRONT_EVAL_TOO_SMALL, FRONT_SCORE_LENGTH, PROGRAM_BUDGET_EXCEEDED, PROGRAM_HELDOUT_MISSING,
     };
     if let Some(field) = request.budget.exceeded_ceiling() {
         return Err(format!(

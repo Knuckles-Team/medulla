@@ -327,7 +327,7 @@ async fn resolve_failed_consensus_prepare(
 async fn prepare_consensus_participants(
     coordination: &TransactionCoordination<'_>,
     fanout: &medulla_h_txn::txn::ConsensusTransactionFanout,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     let request_id = coordination.request_id;
     for participant in &fanout.participants {
         let command =
@@ -339,7 +339,7 @@ async fn prepare_consensus_participants(
                 coordination.server_secret,
             ) {
                 Ok(command) => command,
-                Err(error) => return Err(Response::err(request_id, error)),
+                Err(error) => return Err(Box::new(Response::err(request_id, error))),
             };
         let operation = format!("prepare-{}", participant.participant_id);
         let submitted = submit_consensus_transaction_command(TransactionSubmission {
@@ -358,12 +358,14 @@ async fn prepare_consensus_participants(
         match submitted {
             Ok(true) => {}
             Ok(false) => {
-                return Err(resolve_failed_consensus_prepare(coordination, fanout, None).await)
+                return Err(Box::new(
+                    resolve_failed_consensus_prepare(coordination, fanout, None).await,
+                ))
             }
             Err(error) => {
-                return Err(
+                return Err(Box::new(
                     resolve_failed_consensus_prepare(coordination, fanout, Some(error)).await,
-                )
+                ))
             }
         }
     }
@@ -375,7 +377,7 @@ async fn prepare_consensus_participants(
 async fn decide_consensus_commit(
     coordination: &TransactionCoordination<'_>,
     fanout: &medulla_h_txn::txn::ConsensusTransactionFanout,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     let request_id = coordination.request_id;
     let decided = submit_consensus_transaction_phase(TransactionPhaseSubmission {
         phase: TransactionConsensusPhase::Decision,
@@ -393,10 +395,10 @@ async fn decide_consensus_commit(
     let decision_error = match decided {
         Ok(true) => return Ok(()),
         Ok(false) => {
-            return Err(Response::err(
+            return Err(Box::new(Response::err(
                 request_id,
                 "consensus transaction was durably aborted",
-            ))
+            )))
         }
         Err(error) => error,
     };
@@ -404,7 +406,7 @@ async fn decide_consensus_commit(
     // COMMIT reply was merely lost, the abort decision will conflict and
     // preserve the durable COMMIT. Either way this cleanup cannot reverse a
     // recorded outcome.
-    Err(match coordination.abort(fanout).await {
+    Err(Box::new(match coordination.abort(fanout).await {
         Ok(false) => Response::err(
             request_id,
             format!("consensus transaction was durably aborted: {decision_error}"),
@@ -416,7 +418,7 @@ async fn decide_consensus_commit(
                 "consensus decision failed: {decision_error}; resolution failed: {cleanup_error}"
             ),
         ),
-    })
+    }))
 }
 
 /// Phase 3: drive every participant to COMMIT. The decision is already durable,
@@ -425,7 +427,7 @@ async fn decide_consensus_commit(
 async fn commit_consensus_participants(
     coordination: &TransactionCoordination<'_>,
     fanout: &medulla_h_txn::txn::ConsensusTransactionFanout,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     let request_id = coordination.request_id;
     for participant in &fanout.participants {
         let command =
@@ -437,7 +439,7 @@ async fn commit_consensus_participants(
                 coordination.server_secret,
             ) {
                 Ok(command) => command,
-                Err(error) => return Err(Response::err(request_id, error)),
+                Err(error) => return Err(Box::new(Response::err(request_id, error))),
             };
         let operation = format!("commit-{}", participant.participant_id);
         match submit_consensus_transaction_command(TransactionSubmission {
@@ -456,16 +458,16 @@ async fn commit_consensus_participants(
         {
             Ok(true) => {}
             Ok(false) => {
-                return Err(Response::err(
+                return Err(Box::new(Response::err(
                     request_id,
                     "decided consensus participant did not commit; retry will resume",
-                ))
+                )))
             }
             Err(error) => {
-                return Err(Response::err(
+                return Err(Box::new(Response::err(
                     request_id,
                     format!("decided consensus participant commit failed: {error}"),
-                ))
+                )))
             }
         }
     }
@@ -512,13 +514,13 @@ pub async fn execute_consensus_transaction(execution: TransactionExecution<'_>) 
         control_graph_type,
     };
     if let Err(response) = prepare_consensus_participants(&coordination, &fanout).await {
-        return response;
+        return *response;
     }
     if let Err(response) = decide_consensus_commit(&coordination, &fanout).await {
-        return response;
+        return *response;
     }
     if let Err(response) = commit_consensus_participants(&coordination, &fanout).await {
-        return response;
+        return *response;
     }
     match submit_consensus_transaction_phase(TransactionPhaseSubmission {
         phase: TransactionConsensusPhase::Finalize,

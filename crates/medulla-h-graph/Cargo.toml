@@ -55,6 +55,7 @@ medulla-graph-durable-tier = { path = "../medulla-graph-durable-tier" }
 medulla-graph-neighborhood = { path = "../medulla-graph-neighborhood" }
 medulla-isolation = { path = "../medulla-isolation", features = ["security"] }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
+medulla-graph-community = { path = "../medulla-graph-community" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-decision-stats-records = { path = "../medulla-decision-stats-records", features = ["decision"] }
 medulla-decision-memory = { path = "../medulla-decision-memory" }

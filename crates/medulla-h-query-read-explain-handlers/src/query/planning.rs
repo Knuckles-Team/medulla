@@ -381,9 +381,9 @@ pub fn run_unified_with<T>(
     // source: the server budget, the plan's LIMIT hints and the per-fragment trace.
     #[cfg(feature = "federation")]
     let federation = plan_touches_foreign(&ops).then(|| {
-        let session = medulla_federation::federation_opt::FederationSession::from_env();
+        let session = medulla_federation_engine::federation_opt::FederationSession::from_env();
         let knobs = medulla_server_api_knob_config::knob_config::knobs();
-        session.set_snapshot_bound(medulla_federation::federation_opt::SnapshotBound {
+        session.set_snapshot_bound(medulla_federation_engine::federation_opt::SnapshotBound {
             replica_lag_bound_ms: knobs.federation_replica_lag_bound_ms,
             statement_timeout_ms: knobs.federation_statement_timeout_ms,
         });
@@ -400,7 +400,7 @@ pub fn run_unified_with<T>(
         // MEDULLA-FEDERATED-QUERY-R729: the price of a KiB a raw-access source scans.
         session.set_raw_scan_cost_per_kib(knobs.federated_raw_scan_cost_per_kib);
         // MEDULLA-UNIFIED-DATA-PLANE-R038.2.2: the copy route's row bound and watermark ttl.
-        session.set_copy_knobs(medulla_federation::federation_opt::CopyKnobs {
+        session.set_copy_knobs(medulla_federation_engine::federation_opt::CopyKnobs {
             max_copy_rows: knobs.acceleration_max_copy_rows,
             watermark_ttl_ms: knobs.acceleration_watermark_ttl_ms,
         });
@@ -573,13 +573,15 @@ fn plan_touches_foreign(ops: &[medulla_query_types::wire::Op]) -> bool {
 
 /// Log what one served federated query moved, fragment by fragment (EH-563 §7).
 #[cfg(all(feature = "query", feature = "federation"))]
-fn log_federation_trace(session: Option<&medulla_federation::federation_opt::FederationSession>) {
+fn log_federation_trace(
+    session: Option<&medulla_federation_engine::federation_opt::FederationSession>,
+) {
     let Some(trace) = session.map(|s| s.trace()).filter(|t| !t.is_empty()) else {
         return;
     };
     tracing::info!(
         fragments = trace.len(),
-        trace = %medulla_federation::federation_opt::render_trace(&trace),
+        trace = %medulla_federation_engine::federation_opt::trace::render_trace(&trace),
         "federated query (EH-563)"
     );
 }

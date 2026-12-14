@@ -13,7 +13,7 @@ import uuid
 
 import msgpack
 import pytest
-from conftest import TEST_AGENT_ID, request_context
+from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
 
 from medulla.client import MedullaClient
 from medulla.generated.index_repository import IndexRepositoryScope
@@ -231,12 +231,19 @@ async def _land_journey_tree(client, graph: str, files) -> str:
                 "renamed_from": None,
             }
         )
+    # The changeset chain is the branch commit chain (MEDULLA-BRANCH-MERGE-
+    # R002); the trunk ``main`` is not a branch row and refuses writes.
+    branch = f"feature/sdlc-status-{uuid.uuid4().hex[:8]}"
+    await client._send(
+        "CreateBranch",
+        {"tenant": TEST_TENANT, "graph": graph, "name": branch},
+    )
     receipt = await client._send(
         "SubmitChangeset",
         {
             "request": {
                 "repo": graph,
-                "branch": "main",
+                "branch": branch,
                 "base_head": None,
                 "message": f"feat: the journey rows\n\nSpec: {cited}",
                 "paths": paths,

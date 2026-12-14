@@ -15,20 +15,20 @@ pub async fn enforce_native_read_leadership(
     routed_raft: Option<&medulla_raft::raft::multi::RoutedRaftHandle>,
     stale_hint: &str,
     barrier_failure: &str,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     let Some(routed) = routed_raft else {
         return Ok(());
     };
     let leader = routed.handle.current_leader().await;
     if leader != Some(routed.handle.node_id) {
-        return Err(Response::stale_route(
+        return Err(Box::new(Response::stale_route(
             req_id,
             graph_name,
             routed.group_id,
             routed.epoch,
             leader,
             stale_hint,
-        ));
+        )));
     }
     let Some(multi) = multi_raft else {
         return Ok(());
@@ -43,19 +43,19 @@ pub async fn enforce_native_read_leadership(
             // of an unclassified refusal.
             let leader = routed.handle.current_leader().await;
             if leader != Some(routed.handle.node_id) {
-                return Err(Response::stale_route(
+                return Err(Box::new(Response::stale_route(
                     req_id,
                     graph_name,
                     routed.group_id,
                     routed.epoch,
                     leader,
                     stale_hint,
-                ));
+                )));
             }
-            Err(Response::err(
+            Err(Box::new(Response::err(
                 req_id,
                 format!("{barrier_failure}: {error:?}"),
-            ))
+            )))
         }
     }
 }
@@ -82,7 +82,7 @@ pub async fn dispatch_op_resource_reservation_query(
     )
     .await
     {
-        return response;
+        return *response;
     }
     let Some(backend) = persistence.as_ref() else {
         return Response::err(req_id, "native reservation persistence is unavailable");
@@ -223,7 +223,7 @@ pub async fn dispatch_op_capacity_ops(
     )
     .await
     {
-        return response;
+        return *response;
     }
     let Some(backend) = persistence.as_ref() else {
         return Response::err(req_id, "native capacity persistence is unavailable");

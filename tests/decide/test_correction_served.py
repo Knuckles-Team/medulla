@@ -174,6 +174,11 @@ def test_correction_served(clean_graph):
     assert read["correction"]["produced_by"] == "agent:planner"
     assert read["correction"]["task_class"] == "action_kind:tool_call"
     assert "CORRECTION_NOT_FOUND" in refusals["absent"]
-    assert refusals["foreign_target"] == refusals["absent"]
+    # Under the one-tenant deployment (MEDULLA-IDENTITY-R727) a foreign-tenant
+    # context is refused at the door before the handler, for every target and
+    # every op alike: the foreign target's refusal is exactly the foreign read's,
+    # so neither is an existence oracle. The handler-level rule that another
+    # tenant's stored record refuses like an absent one is the read chokepoint's.
+    assert refusals["foreign_target"] == refusals["foreign"]
     # A foreign tenant's read is not told the correction exists.
     assert "foreign" in refusals

@@ -1,7 +1,12 @@
 //! Private implementation module for the analytics job handler.
 
-use super::prelude_jobs::*;
-use super::prelude_server::*;
+use medulla_jobs::model::{AlgoVersion, AnalyticsJob, InputSnapshotHandle, JobPolicy, JobState};
+use medulla_jobs::{ResultColumn, TypedJobResult};
+#[cfg(feature = "program-optimization")]
+use medulla_modality::{Classification, OpaqueRef, PolicyEnvelope};
+#[cfg(feature = "program-optimization")]
+use medulla_program::{ProgramModality, ProgramRevisionIdentity};
+
 use super::*;
 
 #[cfg(feature = "program-optimization")]

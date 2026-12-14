@@ -12,6 +12,21 @@ pub fn apply_method_rows(
     tables: &mut GraphRowTables<'_>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
+    apply_method_rows_with_origin(graph, method, tables, crypto, None)
+}
+
+/// Apply one row-writing method, judging the same-as guard against the ORIGIN method
+/// of the commit the row belongs to (MEDULLA-UNIFIED-DATA-PLANE-R030.4): a staged
+/// delta re-expresses every graph write as row operations, and the rows of an
+/// `ApproveEntityLink` commit are the approval's own `owl:sameAs` edge. A direct row
+/// write has no separate origin -- its own method is the writer -- and passes `None`.
+pub fn apply_method_rows_with_origin(
+    graph: &str,
+    method: &Method,
+    tables: &mut GraphRowTables<'_>,
+    crypto: DurableCrypto<'_>,
+    origin: Option<&'static str>,
+) -> Result<(), String> {
     let mut tables = GraphRowTablesRef {
         nodes: &mut tables.nodes,
         work_item_transitions: &mut tables.work_item_transitions,
@@ -20,7 +35,7 @@ pub fn apply_method_rows(
         semantic: &mut tables.semantic,
         native_work_items: &mut tables.native_work_items,
     };
-    apply_method_rows_ref(graph, method, &mut tables, crypto)
+    apply_method_rows_ref_with_origin(graph, method, &mut tables, crypto, origin)
 }
 
 pub fn apply_method_rows_ref(
@@ -28,6 +43,16 @@ pub fn apply_method_rows_ref(
     method: &Method,
     tables: &mut GraphRowTablesRef<'_, '_, '_, '_, '_, '_>,
     crypto: DurableCrypto<'_>,
+) -> Result<(), String> {
+    apply_method_rows_ref_with_origin(graph, method, tables, crypto, None)
+}
+
+pub fn apply_method_rows_ref_with_origin(
+    graph: &str,
+    method: &Method,
+    tables: &mut GraphRowTablesRef<'_, '_, '_, '_, '_, '_>,
+    crypto: DurableCrypto<'_>,
+    origin: Option<&'static str>,
 ) -> Result<(), String> {
     let GraphRowTablesRef {
         nodes,
@@ -41,7 +66,7 @@ pub fn apply_method_rows_ref(
     work_item_capability::validate_generic_method(graph, method, nodes, native_work_items, crypto)?;
     work_item::refuse_generic_native_row_write(graph, method, nodes, crypto)?;
     sealed_rows::refuse_generic_sealed_row_write(graph, method, nodes, crypto)?;
-    medulla_kernel::same_as_guard::refuse_unapproved_same_as_write(method)?;
+    medulla_kernel::same_as_guard::refuse_unapproved_same_as_write_from(method, origin)?;
     match method {
         Method::AddNode {
             node_id,

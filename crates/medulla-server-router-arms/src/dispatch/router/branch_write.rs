@@ -60,7 +60,7 @@ pub(super) async fn ensure_target_graph(
     req: &DispatchHeader,
     verified: &VerifiedRequestContext,
     target: &str,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     if timed_read(state).await.registry.exists(target) {
         return Ok(());
     }
@@ -70,7 +70,7 @@ pub(super) async fn ensure_target_graph(
         verified,
         TARGET_CREATE_KEY.to_string(),
     )
-    .map_err(|denied| Response::err(req.id, denied))?
+    .map_err(|denied| Box::new(Response::err(req.id, denied)))?
     // The caller's attempt nonce is the inner mutation's; creating the target
     // graph must not consume it first (MEDULLA-BRANCH-MERGE-R002).
     .without_attempt_nonce();
@@ -82,7 +82,7 @@ pub(super) async fn ensure_target_graph(
     )
     .await;
     match created.refusal_text() {
-        Some(_) => Err(created),
+        Some(_) => Err(Box::new(created)),
         None => Ok(()),
     }
 }
@@ -139,7 +139,7 @@ pub async fn handle_branch_write(
     };
     let manifest_digest = ops::payload_digest(&payload);
     if let Err(refused) = ensure_target_graph(state, req, verified, &target.target_graph).await {
-        return refused;
+        return *refused;
     }
     let applied = dispatch_boxed(dispatch_graph_op(
         state,

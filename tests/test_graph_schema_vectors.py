@@ -54,8 +54,9 @@ def test_import_ontology_vector() -> None:
     )
     # The typed view carries every GraphSchemaCommitted field; a graph with no
     # ontology edits answers without an edit head (MEDULLA-TYPED-PACKS-R651.5),
-    # and a result that names no revision reads back without one (R103.2).
-    view = {**COMMITTED, "edit_head": None, "revision": None}
+    # a result that names no revision reads back without one (R103.2), and an
+    # operation that is not DiffOntology computes no diff (R804.3).
+    view = {**COMMITTED, "edit_head": None, "revision": None, "ontology_diff": None}
     assert committed == view
     assert withdrawn == view
     import_op = {

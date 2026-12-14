@@ -225,6 +225,7 @@ impl RedbBackend {
                 committed_at_ms,
                 write_count: super::backend_write_ledger::current_write_count(graph_fname),
                 audited: true,
+                origin_method: None,
                 pre_bound: true,
             }),
             done,

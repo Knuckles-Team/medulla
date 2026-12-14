@@ -181,9 +181,13 @@ def test_start_and_revoke_are_served_and_refuse_terminal_leases(tmp_path):
         assert revoked["leases"][0]["state"] == "revoked"
 
         # The holder's next renew is the stop signal; the queue head took the slot.
+        # R811.9: a served TRANSITION_REFUSED carries its four fields on the
+        # envelope — `error` keeps the code and the stop signal is the
+        # structured reason (a revoked lease never renews: terminal state).
         late = _mutate(rpc, sock, "RenewCapacity", lease)
-        text = str(late.get("error"))
-        assert "TRANSITION_REFUSED" in text and "terminal_state" in text
+        assert late.get("error") == "TRANSITION_REFUSED"
+        refusal = late.get("transition_refused") or {}
+        assert refusal.get("reason") == "terminal_state"
         waiting, _ = _status(rpc, ok, sock, queued["leases"][0])
         assert waiting["state"] == "granted"
         final, transitions = _status(rpc, ok, sock, lease)

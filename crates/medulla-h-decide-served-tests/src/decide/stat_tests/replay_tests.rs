@@ -2,6 +2,7 @@
 //! mode fits, replays and seals an `EvaluationRun`, and refuses what replay
 //! cannot answer honestly.
 
+use super::*;
 use medulla_agent_types::agent_component::{
     AgentComponentKind, AgentComponentPublishRequest, ComponentDependency,
 };
@@ -10,7 +11,6 @@ use medulla_decision_run_types::decision::replay::{
     SharedCap, TrialLog, WalkForward,
 };
 use medulla_decision_stats::decision::replay::cursor_of;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_persistence_records::decision_jobs::{evaluation_run_key, replay_cursor_key};

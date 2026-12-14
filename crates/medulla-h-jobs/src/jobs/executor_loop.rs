@@ -1,7 +1,9 @@
 //! Private implementation module for the analytics job handler.
 
+use medulla_jobs::model::JobState;
+use medulla_jobs::store::JobStore;
+
 use super::*;
-use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

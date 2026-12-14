@@ -353,7 +353,7 @@ async fn admit_qos_request(
     req: &Request,
     state: &RwLock<ServerState>,
     scheduler: Option<&Arc<medulla_server_obs::qos::QosScheduler>>,
-) -> Result<QosAdmission, Response> {
+) -> Result<QosAdmission, Box<Response>> {
     let Some(scheduler) = scheduler else {
         return Ok(QosAdmission::default());
     };
@@ -365,16 +365,16 @@ async fn admit_qos_request(
         medulla_kernel::metrics::process().auth_failure();
         // Same typed refusal as dispatch: QoS admission verifies first when it is
         // enabled, so a generic refusal here would hide the cause class.
-        Response::err(
+        Box::new(Response::err(
             req.id,
             medulla_server_auth::auth::authentication_refusal(&error),
-        )
+        ))
     })?;
     let principal_scope = context.principal_persistence_id();
     let qos_request = medulla_server_obs::qos::classify(&principal_scope, context.priority())
         .map_err(|error| {
             medulla_kernel::metrics::process().auth_failure();
-            Response::err(req.id, error)
+            Box::new(Response::err(req.id, error))
         })?;
     match scheduler.try_admit(&qos_request) {
         medulla_server_obs::qos::QosDecision::Admit(permit) => {
@@ -387,7 +387,7 @@ async fn admit_qos_request(
         medulla_server_obs::qos::QosDecision::Reject(why) => {
             medulla_kernel::metrics::process().qos_shed(qos_request.class.label(), why.label());
             medulla_kernel::metrics::process().busy_rejected();
-            Err(Response::err(req.id, why.busy_message()))
+            Err(Box::new(Response::err(req.id, why.busy_message())))
         }
     }
 }
@@ -435,7 +435,7 @@ async fn reserve_request(
         Ok(admission) => admission,
         Err(response) => {
             drop(connection);
-            return Err(queue_admission_rejection(tx, response).await);
+            return Err(queue_admission_rejection(tx, *response).await);
         }
     };
     match admit_request(

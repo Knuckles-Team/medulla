@@ -15,10 +15,10 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
-from conftest import TEST_AGENT_ID, TEST_TENANT
+from conftest import TEST_TENANT
 from fixture_source import FixtureSource
 from test_connector_pack_client import _catalog
-from test_connector_pack_planted import _context
+from test_connector_pack_planted import IMPORTER, _context, pack_admin_client
 from test_contract_kinds_served import (
     ACCESS_PREFIX,
     CLASS_IRI,
@@ -47,6 +47,11 @@ def _contract_iri(connector: str) -> str:
     return f"urn:{connector}-contract#access"
 
 
+# MEDULLA-TYPED-PACKS-R101.2: a declaration's ontology_class and field
+# predicates are IRIs of the composed schema.
+CORE_IDENTIFIER = "https://knuckles-team.github.io/ontology/core#identifier"
+
+
 def _contract_ttl(connector: str, kind: str, source_id: str) -> str:
     return (
         f"@prefix ac: <{ACCESS_PREFIX}> .\n"
@@ -58,25 +63,34 @@ def _contract_ttl(connector: str, kind: str, source_id: str) -> str:
     )
 
 
-async def bind_connector(client: MedullaClient, connector: str) -> None:
-    """Bind the connector to the importing principal (the first import expects it)."""
-    importer = "principal:sha256:" + hashlib.sha256(TEST_AGENT_ID.encode()).hexdigest()
-    key = f"host-read:{connector}:bind"
-    await client._send(
-        "ConnectorPack",
-        {
-            "op": {
-                "op": "bind",
-                "request": {
-                    "context": _context(key),
-                    "connector": connector,
-                    "importer": importer,
-                },
-            }
-        },
-        None,
-        idempotency_key=key,
-    )
+async def bind_connector(connector: str) -> None:
+    """Bind the connector to the pack-admin importer (the first import expects it).
+
+    MEDULLA-TYPED-PACKS-R074.1/R074.2: the binding names a verified agent id and
+    Bind itself needs the ``admin:connector-pack`` admin capability, so the bind
+    runs through the provisioned pack-admin importer client rather than the
+    caller's read client."""
+    client = await pack_admin_client()
+    try:
+        importer = IMPORTER
+        key = f"host-read:{connector}:bind"
+        await client._send(
+            "ConnectorPack",
+            {
+                "op": {
+                    "op": "bind",
+                    "request": {
+                        "context": _context(key),
+                        "connector": connector,
+                        "importer": importer,
+                    },
+                }
+            },
+            None,
+            idempotency_key=key,
+        )
+    finally:
+        await client.close()
 
 
 class HostFetchRefused(Exception):
@@ -125,7 +139,7 @@ async def completed_read(
     resource_uri = f"contract://{connector}"
 
     await client.query.register_foreign_source(source_id, _spec(connector, kind))
-    await bind_connector(client, connector)
+    await bind_connector(connector)
 
     server_entry = ConnectorPackEntryContent(
         kind=PackEntryKind.MCP_SERVER,
@@ -154,85 +168,118 @@ async def completed_read(
         output_schema=b'{"type":"object"}',
         annotations=PackAnnotations(contract_version="1.0.0"),
     )
-    archive = ConnectorPackArchiveBuilder.build(
-        server_entry, [tool_entry, contract_entry]
-    )
-    blob = await ConnectorPackClient(client).upload_archive(
-        archive, operation_key=f"host-read:{connector}:archive"
-    )
-    index = archive.index(
-        connector=connector,
-        blob_digest=blob,
-        server_package_version="1.0.0",
-        producer=PackProducer(name="host-read", version="1"),
-        catalog=_catalog(),
-    )
-    key = connector_pack_import_key(connector, index.pack_digest, None)
-    imported = await client._send(
-        "ConnectorPack",
-        {
-            "op": {
-                "op": "import",
-                "request": {
-                    "context": _context(key),
-                    "index": index.model_dump(mode="json"),
-                    "expected_head": None,
-                    "allow_mass_withdrawal": False,
+    # MEDULLA-CQ-CONN-R067.9: the cross case's SourceIngest resolves its
+    # mapping_reference through the pack's connector://resources declaration
+    # (MEDULLA-TYPED-PACKS-R101.10); the link mapping keys the record id the
+    # way the contract's key field does.
+    declaration_entry = ConnectorPackEntryContent(
+        kind=PackEntryKind.RESOURCE,
+        uri="connector://resources",
+        name="connector-resources",
+        media_type="application/json",
+        body=json.dumps(
+            {
+                "connector": connector,
+                "schema_mappings": {
+                    "link": {
+                        "fields": {"id": CORE_IDENTIFIER},
+                        "key_fields": [KEY_FIELD],
+                        "ontology_class": CLASS_IRI,
+                    }
                 },
+                "sources": [],
             }
-        },
-        None,
-        idempotency_key=key,
+        ).encode(),
+        output_schema=b'{"type":"object"}',
+        annotations=PackAnnotations(contract_version="1.0.0"),
     )
-    assert imported["result"] == "imported", imported
-    receipt = imported["receipt"]
-    head = {
-        "binding_revision": receipt["binding_revision"],
-        "pack_digest": receipt["pack_digest"],
-    }
-
-    approval: Any = {
-        "batch_id": f"host-read-{connector}-held",
-        "committed_version": 1,
-        "connector": connector,
-        "contract_digest": contract_digest,
-        "head": head,
-        "registration": {
-            "approval": "held",
-            "class_iri": CLASS_IRI,
-            "connector": connector,
-            "contract_iri": _contract_iri(connector),
-            "entity": ENTITY,
-            "key_field": KEY_FIELD,
-            "operation": OPERATION,
-            "resource_uri": resource_uri,
-            "source_id": source_id,
-            "source_kind": kind,
-        },
-        "schema_version": receipt["schema_version"],
-        "tenant_id": TEST_TENANT,
-    }
-    if approve:
-        approve_key = f"host-read:{connector}:approve"
-        approval = await client._send(
+    archive = ConnectorPackArchiveBuilder.build(
+        server_entry, [tool_entry, contract_entry, declaration_entry]
+    )
+    # MEDULLA-TYPED-PACKS-R074.1/R074.2: the blob store scopes a manifest to
+    # the uploading actor and the import reads it under the importer's owner
+    # scope, so the archive uploads through the provisioned pack-admin importer
+    # that imports it; the foreign-read steps below stay on the caller's client.
+    packs = await pack_admin_client()
+    try:
+        blob = await ConnectorPackClient(packs).upload_archive(
+            archive, operation_key=f"host-read:{connector}:archive"
+        )
+        index = archive.index(
+            connector=connector,
+            blob_digest=blob,
+            server_package_version="1.0.0",
+            producer=PackProducer(name="host-read", version="1"),
+            catalog=_catalog(),
+        )
+        key = connector_pack_import_key(connector, index.pack_digest, None)
+        imported = await packs._send(
             "ConnectorPack",
             {
                 "op": {
-                    "op": "approve_source",
+                    "op": "import",
                     "request": {
-                        "context": _context(approve_key),
-                        "connector": connector,
-                        "contract_iri": _contract_iri(connector),
-                        "resource_uri": resource_uri,
-                        "expected_head": head,
-                        "contract_digest": contract_digest,
+                        "context": _context(key),
+                        "index": index.model_dump(mode="json"),
+                        "expected_head": None,
+                        "allow_mass_withdrawal": False,
                     },
                 }
             },
             None,
-            idempotency_key=approve_key,
+            idempotency_key=key,
         )
-        assert approval["registration"]["approval"] == "approved", approval
+        assert imported["result"] == "imported", imported
+        receipt = imported["receipt"]
+        head = {
+            "binding_revision": receipt["binding_revision"],
+            "pack_digest": receipt["pack_digest"],
+        }
+
+        approval: Any = {
+            "batch_id": f"host-read-{connector}-held",
+            "committed_version": 1,
+            "connector": connector,
+            "contract_digest": contract_digest,
+            "head": head,
+            "registration": {
+                "approval": "held",
+                "class_iri": CLASS_IRI,
+                "connector": connector,
+                "contract_iri": _contract_iri(connector),
+                "entity": ENTITY,
+                "key_field": KEY_FIELD,
+                "operation": OPERATION,
+                "resource_uri": resource_uri,
+                "source_id": source_id,
+                "source_kind": kind,
+            },
+            "schema_version": receipt["schema_version"],
+            "tenant_id": TEST_TENANT,
+        }
+        if approve:
+            approve_key = f"host-read:{connector}:approve"
+            approval = await packs._send(
+                "ConnectorPack",
+                {
+                    "op": {
+                        "op": "approve_source",
+                        "request": {
+                            "context": _context(approve_key),
+                            "connector": connector,
+                            "contract_iri": _contract_iri(connector),
+                            "resource_uri": resource_uri,
+                            "expected_head": head,
+                            "contract_digest": contract_digest,
+                        },
+                    }
+                },
+                None,
+                idempotency_key=approve_key,
+            )
+            assert approval["registration"]["approval"] == "approved", approval
+    finally:
+        await packs.close()
 
     opened = await client._send(
         "ForeignReadOpen",

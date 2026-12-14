@@ -96,7 +96,7 @@ pub async fn prepare(
     verified: &VerifiedRequestContext,
     proposal: &BudgetRevisionProposal,
 ) -> Result<PreparedTopUp, String> {
-    if !verified.allows_action(medulla_compute::parser::enrichment_reactivation::TOP_UP_ACTION) {
+    if !verified.allows_action(medulla_compute_assemble::parser::TOP_UP_ACTION) {
         return Err("ACCESS_DENIED: repository enrichment top-up scope is absent".into());
     }
     let graph = proposal.graph.as_str();

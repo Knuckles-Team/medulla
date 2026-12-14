@@ -103,9 +103,11 @@ async fn txn_handle(
     req_id: u64,
     _caller: Option<&str>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let context = VerifiedRequestContext::verified_for_test(TEST_AGENT);
-    txn_try_handle(state, req_id, TEST_AGENT, &context, method).await
+    txn_try_handle(state, req_id, TEST_AGENT, &context, method)
+        .await
+        .map_err(Box::new)
 }
 
 /// Drive BeginTxn(g) → TxnAddNode(node) → TxnAddEmbedding → TxnBlobRef, returning

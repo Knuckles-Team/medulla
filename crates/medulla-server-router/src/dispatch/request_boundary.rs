@@ -219,7 +219,7 @@ async fn dispatch_inner(
     let verified_context =
         match delegated_actor::resolve_delegated_actor(state, &req, verified_context).await {
             Ok(context) => context,
-            Err(refusal) => return refusal,
+            Err(refusal) => return *refusal,
         };
     req.agent_id = Some(verified_context.agent_id().to_string());
 
@@ -244,7 +244,7 @@ async fn dispatch_inner(
             .await
         {
             Ok(v) => v,
-            Err(resp) => return resp,
+            Err(resp) => return *resp,
         };
     // The caller is authorized for the method: the request machine moves on.
     medulla_observe::registry::requests::advance(

@@ -7,7 +7,7 @@
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use medulla_exec::exec::TextEmbedder;
+use medulla_exec_incremental::exec::TextEmbedder;
 use medulla_h_retrieve::semantic_index::search::search_live;
 use medulla_h_retrieve::semantic_index_runtime::{
     existing_semantic_service, graph_source::graph_source_entity_id,

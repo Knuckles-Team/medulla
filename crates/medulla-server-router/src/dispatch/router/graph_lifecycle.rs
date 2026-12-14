@@ -256,11 +256,11 @@ pub async fn dispatch_graph_lifecycle_methods(
         }
         // MEDULLA-SCM-R005.1: the changesets that touched one path, newest first.
         Method::ReadPathHistory { request } => {
-            dispatch_boxed(super::read_path_history::handle_read_path_history(
+            dispatch_boxed(medulla_server_router_arms_request_boundary::dispatch::router::read_path_history::handle_read_path_history(
                 state,
                 req,
                 verified_context,
-                super::read_path_history::ReadPathHistoryFields { request },
+                medulla_server_router_arms_request_boundary::dispatch::router::read_path_history::ReadPathHistoryFields { request },
             ))
             .await
         }

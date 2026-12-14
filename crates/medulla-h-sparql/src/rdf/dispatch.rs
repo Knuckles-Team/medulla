@@ -317,9 +317,18 @@ async fn try_handle_sparql(
                         // projection is refused until the value-level boundary lands.
                         // The caller's tenant policy set is loaded by the R706.7
                         // loader from the tenant graph's unfiltered snapshot; a
-                        // malformed record refuses the read.
+                        // malformed record refuses the read. The tenant is the
+                        // verified carrier's scope (MEDULLA-FEDERATED-QUERY-R078.3),
+                        // the spelling the stored records carry, with the graph name
+                        // as the carrier-less fallback.
+                        let policy_tenant = read_authority
+                            .and_then(GraphReadAuthority::carrier)
+                            .map_or_else(
+                                || graph_name.to_owned(),
+                                |carrier| carrier.tenant_scope().to_owned(),
+                            );
                         let policies = match medulla_exec_incremental::policy_mask::load_policy_set(
-                            graph_name,
+                            &policy_tenant,
                             &core.analysis_snapshot(),
                         ) {
                             Ok(set) => set,

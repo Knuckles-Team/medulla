@@ -3,8 +3,8 @@
 //! a user is refused, and another user's note id answers as an absent note.
 //! Every refusal stages nothing.
 
+use super::*;
 use medulla_decision_types::decision::statistical::run_credit::RunCreditReceipt;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_types_contract::contract::Digest256;
 use medulla_work_types::memory::SessionNoteBody;

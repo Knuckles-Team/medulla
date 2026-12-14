@@ -32,7 +32,7 @@
     {
       "id": "dockerhub.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'dockerhub-api'; LET s1 = FOREIGN SCAN 'container-manager-mcp'; LET s2 = FOREIGN SCAN 'github-agent'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'dockerhub-api'; LET s1 = FOREIGN SCAN 'container-manager-mcp'; LET s2 = FOREIGN SCAN 'github-agent'; JOIN s0, s1, s2 |> LIMIT 100000",
       "question": "Which Docker Hub repositories correspond to a GitHub repository with recent commits but no recent image push?",
       "sources": [
         "dockerhub-api",

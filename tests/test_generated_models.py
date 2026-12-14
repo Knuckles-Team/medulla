@@ -131,7 +131,12 @@ def test_decode_validates_a_result_against_its_contract_model() -> None:
         "vars": ["x"],
         "rows": [[{"kind": "literal", "value": "1"}]],
     }
-    payload.update({name: [] for name in fields if name not in payload})
+    # Fill only the fields the test has not supplied that the model requires, so
+    # a field with a default (e.g. the optional ``graph_body`` octet string) is
+    # left to its default instead of being forced to an invalid ``[]``.
+    for name, field in fields.items():
+        if name not in payload and field.is_required():
+            payload[name] = []
     decoded = reasoning.decode_sparql(OpaqueResult("Sparql", payload))
     assert isinstance(decoded, models.SparqlResult)
     assert decoded.rows == [

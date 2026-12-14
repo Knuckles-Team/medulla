@@ -269,7 +269,7 @@ where
 async fn served_tenant_scope(state: &SharedState) -> Option<String> {
     let current = state.read().await;
     let policy = current.context.request_policy().ok()?;
-    Some(medulla_server_api_knob_config::carrier::tenant_scope_of(
+    Some(medulla_types::tenant_identity::tenant_scope_of(
         &policy.expected_tenant,
     ))
 }

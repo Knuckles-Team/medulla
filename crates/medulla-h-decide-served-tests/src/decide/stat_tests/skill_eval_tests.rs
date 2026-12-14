@@ -1,8 +1,8 @@
 //! The `skill_eval` job of `DecisionEval` (MEDULLA-DECISION-ENGINE-R711.3 to R711.5): results and
 //! the suite report are stored, a refused result is not, and a saturated suite is flagged.
 
+use super::*;
 use medulla_h_decide_learning::decide::stat_skill_eval::run;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use {
     medulla_decision_policy_types::skill_eval::EnvironmentAttestation,

@@ -3,6 +3,7 @@
 //! revision machine; one `review_approval` receipt is stored in the same write; a repeat writes
 //! nothing; a stale digest, the author as reviewer and a row in any other stage each refuse.
 
+use super::*;
 use medulla_decision_outcome_types::decision::promotion::RevisionStage;
 use medulla_decision_outcome_types::decision::revision_list::{
     ReviewDecisionKind, RevisionReviewReceipt, RevisionReviewRecord, RevisionRow, REVIEW_KEY_PREFIX,
@@ -13,7 +14,6 @@ use medulla_decision_run_types::decision::statistical::log::{
 };
 use medulla_h_decide_base::decide::stat_proposals::record_revision;
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::Digest256;

@@ -1212,7 +1212,8 @@ fn report_embedding_write(
     let Some(signals) = medulla_retrieval::discover_signals::discover_signals() else {
         return;
     };
-    let (name, description, node_type) = super::semantic::node_text(core, node_id);
+    let (name, description, node_type) =
+        medulla_retrieval::candidate_rank::node_text(core, node_id);
     let tokens: Vec<String> = format!("{name} {description}")
         .split_whitespace()
         .map(str::to_lowercase)

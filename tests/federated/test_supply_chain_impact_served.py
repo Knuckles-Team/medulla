@@ -120,12 +120,39 @@ def test_method_returns_typed_report(start_medulla_server) -> None:
         assert item["supplier"] == "sup-acme"
         assert item["component_version"] == "ver-nginx-1.18"
         assert item["source"] == "github-mcp"
-        # No authority source is registered in the caller's catalog, so every class
-        # abstains by name; the answer is returned, never an error.
+        # No authority source is registered in the caller's catalog, so every
+        # queried root names its rank-1 source unconnected (MEDULLA-CQ-XSRC-R005.4)
+        # and every abstention is a typed verdict: each names its kind and class,
+        # and the verdicts whose reason names a source name it. The class-only
+        # verdicts (uncovered, disconnected) stay class-only — the report never
+        # invents a source (MEDULLA-CQ-XSRC-R011.1, MEDULLA-CQ-XSRC-R006.3).
         assert report["abstentions"]
+        # This scenario asks no contract, so every abstention is a class verdict.
+        assert all({"kind", "class"} <= set(entry) for entry in report["abstentions"])
+        source_naming_kinds = {
+            "unconnected",
+            "stale",
+            "contract_mismatch",
+            "ambiguous",
+            "proposed",
+            "role_insufficient",
+        }
         assert all(
-            {"kind", "source", "class"} <= set(entry) for entry in report["abstentions"]
+            entry["source"]
+            for entry in report["abstentions"]
+            if entry["kind"] in source_naming_kinds
         )
+        for class_name, rank_one in (
+            ("Service", "uptime-mcp"),
+            ("SoftwareComponent", "github-mcp"),
+            ("Supplier", "erpnext-mcp"),
+            ("Vulnerability", "gitlab-mcp"),
+        ):
+            assert {
+                "kind": "unconnected",
+                "source": rank_one,
+                "class": f"{CORE}{class_name}",
+            } in report["abstentions"], report["abstentions"]
         assert report["sources_used"] == []
 
         with pytest.raises(Exception, match="CQ_CLASS_UNKNOWN"):

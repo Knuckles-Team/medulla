@@ -35,7 +35,7 @@
       "id": "langfuse.q2",
       "kind": "cross",
       "question": "Which prompt versions with falling evaluation scores were last changed by a merged GitHub pull request?",
-      "uql": "LET s0 = FOREIGN SCAN 'langfuse-agent'; LET s1 = FOREIGN SCAN 'data-science-mcp'; LET s2 = FOREIGN SCAN 'github-agent'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'langfuse-agent'; LET s1 = FOREIGN SCAN 'data-science-mcp'; LET s2 = FOREIGN SCAN 'github-agent'; JOIN s0, s1, s2 |> LIMIT 100000",
       "sources": [
         "langfuse-agent",
         "data-science-mcp",

@@ -46,7 +46,16 @@ fn read(core: &GraphCore, node_id: &str) -> Option<Value> {
 }
 
 fn decode_edit(mut value: Value) -> Option<OntologyEdit> {
-    value.as_object_mut()?.remove("label");
+    let Some(map) = value.as_object_mut() else {
+        return None;
+    };
+    map.remove("label");
+    // The write chokepoint stamps the tenant (and, under `security`, the
+    // owner) on every node a verified writer creates
+    // (MEDULLA-IDENTITY-R727.1). OntologyEdit refuses unknown fields
+    // (MEDULLA-TYPED-PACKS-R651.1), so the stored row decodes only with the
+    // writer's stamps stripped, as every other typed record reader does.
+    medulla_server_api_knob_config::mutation_batch::node_stamp::remove_writer_stamps(map);
     serde_json::from_value(value).ok()
 }
 

@@ -376,7 +376,7 @@ pub mod served {
         weight_ppm: u32,
         source_digest: String,
         session_id: Option<String>,
-        proof: Option<medulla_decision_statistical_types::claims::ProofReceipt>,
+        proof: Option<medulla_types::proof::ProofReceipt>,
     }
 
     impl ClaimStore {
@@ -692,8 +692,7 @@ pub mod served {
                 weight_ppm,
                 source_digest,
                 session_id,
-                proof: proof
-                    .map(medulla_decision_statistical_types::claims::ProofReceipt::normalised),
+                proof: proof.map(medulla_types::proof::ProofReceipt::normalised),
             };
             // A proof receipt is checked before any state changes: a refusal
             // returns here and records nothing.

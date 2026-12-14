@@ -4,12 +4,12 @@
 //! correction embedding; the refusals plan nothing; the correction reads back
 //! by receipt id; another tenant reads nothing.
 
+use super::*;
 use medulla_agent_types::agent_guardrail::RuleInvariant;
 use medulla_decision_stats_records::decision::correction::commit_correction;
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
 use medulla_h_decide_learning_stat_adapter::decide::correction::handle_correction_record;
 use medulla_h_decide_stat_tests::decide::stat_tests::rule_promotion_tests::publish_invariant;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use serde_json::Value;
 use {

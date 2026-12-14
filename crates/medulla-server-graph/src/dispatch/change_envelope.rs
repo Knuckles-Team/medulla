@@ -289,46 +289,46 @@ async fn check_change_envelope_placement_fence(
     #[cfg(feature = "raft")] graph_name: &str,
     envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
     #[cfg(feature = "raft")] routed_raft: Option<&medulla_raft::raft::multi::RoutedRaftHandle>,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     #[cfg(feature = "raft")]
     if let Some(routed) = routed_raft {
         let leader = routed.handle.current_leader().await;
         if leader != Some(routed.handle.node_id) {
-            return Err(Response::stale_route(
+            return Err(Box::new(Response::stale_route(
                 req_id,
                 graph_name,
                 routed.group_id,
                 routed.epoch,
                 leader,
                 "ChangeEnvelope commits require the current placement leader",
-            ));
+            )));
         }
         if envelope.mutation.placement_epoch != routed.epoch
             || envelope.mutation.fencing_token != Some(routed.group_id)
         {
-            return Err(Response::stale_route(
+            return Err(Box::new(Response::stale_route(
                 req_id,
                 graph_name,
                 routed.group_id,
                 routed.epoch,
                 leader,
                 "ChangeEnvelope placement epoch or fencing token is stale",
-            ));
+            )));
         }
     } else {
         if envelope.mutation.placement_epoch != 0 || envelope.mutation.fencing_token.is_some() {
-            return Err(Response::err(
+            return Err(Box::new(Response::err(
                 req_id,
                 "ChangeEnvelope carries a placement fence but no routed placement is active",
-            ));
+            )));
         }
     }
     #[cfg(not(feature = "raft"))]
     if envelope.mutation.placement_epoch != 0 || envelope.mutation.fencing_token.is_some() {
-        return Err(Response::err(
+        return Err(Box::new(Response::err(
             req_id,
             "ChangeEnvelope carries a placement fence in a single-node build",
-        ));
+        )));
     }
     Ok(())
 }
@@ -552,7 +552,7 @@ fn change_envelope_abort_entries(
 pub async fn route_change_envelope_ops(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     match method {
         Method::ApplyChangeEnvelope { envelope } => {
             Ok(apply_one_change_envelope(ctx, *envelope).await)
@@ -572,7 +572,7 @@ pub async fn route_change_envelope_ops(
             partition,
             tenant,
         } => Ok(read_change_cursor(ctx, source, partition, tenant).await),
-        other => Err(other),
+        other => Err(Box::new(other)),
     }
 }
 
@@ -686,7 +686,7 @@ async fn apply_one_change_envelope_inner(
     )
     .await
     {
-        return resp;
+        return *resp;
     }
 
     let _mutation_guard = match held {

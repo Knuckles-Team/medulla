@@ -315,9 +315,29 @@ async def _ingest_graph(connector: str, entries: list[ConnectorPackEntryContent]
     return client, graph, imported
 
 
+def _label_of(pack_class: str) -> str:
+    """The engine's label form of a mapped class (MEDULLA-INGEST-WORKER-R606.2).
+
+    ``mapped_properties`` stores a record's class under ``type`` as its NFC
+    normalized local name (the part after the last ``#``, ``/`` or `:``, every
+    character outside ``[A-Za-z0-9_]`` replaced by ``_``), so the served Uql
+    label lookup names that local name, not the full IRI.
+    """
+    import unicodedata
+
+    local = pack_class
+    for separator in ("#", "/", ":"):
+        if separator in local:
+            local = local.rsplit(separator, 1)[-1]
+    local = unicodedata.normalize("NFC", local)
+    return "".join(
+        c if (c.isascii() and (c.isalnum() or c == "_")) else "_" for c in local
+    )
+
+
 async def _read_back(client: MedullaClient, pack_class: str) -> dict[str, Any]:
     """The properties of the one node of ``pack_class`` (found by served Uql)."""
-    answer = await client.query.uql(f"MATCH () WHERE type = '{pack_class}'")
+    answer = await client.query.uql(f"MATCH () WHERE type = '{_label_of(pack_class)}'")
     assert answer["kind"] == "rows", answer
     ids = [row["id"] for row in answer["rows"]]
     assert len(ids) == 1, answer

@@ -6,7 +6,7 @@
 //! community internally DISCONNECTED (Traag, Waltman & van Eck 2019 measure up
 //! to ~25% badly connected, ~16% fully disconnected on real networks) — a
 //! correctness bug once a community becomes a module an agent trusts. Leiden's
-//! refinement phase (`graph_algos::leiden`) makes connectivity a structural
+//! refinement phase (`medulla_graph_community::leiden::leiden`) makes connectivity a structural
 //! guarantee instead of a typical outcome, sharing Louvain's own
 //! `aggregate`/`modularity_of`/multilevel driver rather than re-deriving them
 //! (see that module's doc), so this switch is wiring, not new implementation.
@@ -16,10 +16,8 @@ use std::time::Duration;
 
 use petgraph::visit::{EdgeRef, IntoEdgeReferences};
 
-use crate::{
-    graph_algos::leiden, graph_algos::AdjacencyGraph, graph_algos::LeidenConfig,
-    graph_algos::QualityFunction,
-};
+use medulla_graph_community::graph::AdjacencyGraph;
+use medulla_graph_community::leiden::{leiden, LeidenConfig, QualityFunction};
 use medulla_graph_core::graph::GraphView;
 
 /// Detect communities through the sole Leiden implementation in

@@ -17,7 +17,7 @@ import pytest
 from conftest import TEST_AGENT_ID, TEST_SIGNER_KEY, request_context
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "typed_packs"))
-from ontology_pack_support import connect, import_entries, ontology_entry
+from ontology_pack_support import attach_pack, connect, import_entries, ontology_entry
 
 from medulla.client import EngineResponseError, MedullaClient, SyncMedullaClient
 
@@ -67,6 +67,10 @@ async def _graph_with_ontology(count: int) -> tuple[MedullaClient, str]:
         verified_context=request_context(),
         graph_name=graph,
     )
+    # The slice reads the graph's admitted ontology from its dynamic schema
+    # sources: the pack's ontology reaches them through the reserved pack
+    # attachment (R913.1).
+    await attach_pack(client, connector)
     return client, graph
 
 
@@ -106,10 +110,18 @@ async def test_slice_selects_by_similarity_and_bypasses_small_ontology() -> None
 @pytest.mark.asyncio
 async def test_each_refusal_names_its_code() -> None:
     client, graph = await _graph_with_ontology(40)
+    # The empty graph exists but holds no admitted ontology; a graph the engine
+    # does not know refuses INVALID_ARGUMENT before any ontology check.
+    empty_graph = f"ontology-slice-empty-{uuid.uuid4().hex[:8]}"
+    admin = await connect()
+    try:
+        await admin.tenants.create(empty_graph)
+    finally:
+        await admin.close()
     empty = await MedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(),
-        graph_name=f"ontology-slice-empty-{uuid.uuid4().hex[:8]}",
+        graph_name=empty_graph,
     )
     try:
         with pytest.raises(EngineResponseError, match="INVALID_ARGUMENT"):
@@ -123,6 +135,7 @@ async def test_each_refusal_names_its_code() -> None:
         with pytest.raises(EngineResponseError, match="ONTOLOGY_NOT_ADMITTED"):
             await _slice(empty, unit_text="tokenmarker001")
     finally:
+        await empty.tenants.delete(empty_graph)
         await empty.close()
         await _close(client, graph)
 

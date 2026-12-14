@@ -381,24 +381,24 @@ async fn resume_sparql_update_plan(
         medulla_server_ops::api::admin::saga::AdminSaga,
         SparqlRecoveryPlan,
     ),
-    Response,
+    Box<Response>,
 > {
     if let Some(result) = saga.replayed.clone() {
-        return Err(replay_sparql_update(coord, result).await);
+        return Err(Box::new(replay_sparql_update(coord, result).await));
     }
     let read = match coord.redb.admin_mutations_read() {
         Ok(read) => read,
-        Err(error) => return Err(Response::err(coord.req_id, error)),
+        Err(error) => return Err(Box::new(Response::err(coord.req_id, error))),
     };
     let encrypted = match medulla_transaction::read_private_payload(&read, coord.parent_id) {
         Ok(Some(value)) => value,
         Ok(None) => {
-            return Err(Response::err(
+            return Err(Box::new(Response::err(
                 coord.req_id,
                 "SPARQL recovery plan is missing",
-            ))
+            )))
         }
-        Err(error) => return Err(Response::err(coord.req_id, error)),
+        Err(error) => return Err(Box::new(Response::err(coord.req_id, error))),
     };
     let plan: SparqlRecoveryPlan = match open_private_coordinator_plan(
         coord.redb,
@@ -407,13 +407,13 @@ async fn resume_sparql_update_plan(
         &encrypted,
     ) {
         Ok(value) => value,
-        Err(error) => return Err(Response::err(coord.req_id, error)),
+        Err(error) => return Err(Box::new(Response::err(coord.req_id, error))),
     };
     if coord.keyed {
         // An earlier attempt crashed after it prepared: the same update completes it once,
         // any other text under the key refuses before anything is written.
         check_keyed_text(&plan.request_sha256, coord.request_sha256)
-            .map_err(|refusal| Response::err(coord.req_id, refusal))?;
+            .map_err(|refusal| Box::new(Response::err(coord.req_id, refusal)))?;
     }
     Ok((saga, plan))
 }
@@ -426,10 +426,10 @@ async fn resolve_sparql_update_graphs(
     coord: &SparqlUpdateCoordination<'_>,
     query: &str,
     default_graph: &str,
-) -> Result<Vec<String>, Response> {
+) -> Result<Vec<String>, Box<Response>> {
     let mut graphs = match medulla_server_blob::sparql_http::update_graphs(query, default_graph) {
         Ok(graphs) => graphs,
-        Err(error) => return Err(Response::err(coord.req_id, error)),
+        Err(error) => return Err(Box::new(Response::err(coord.req_id, error))),
     };
     if medulla_server_blob::sparql_http::update_uses_variable_graph(query) {
         graphs.extend(
@@ -455,7 +455,7 @@ async fn resolve_sparql_update_graphs(
 async fn check_sparql_update_graph_access(
     coord: &SparqlUpdateCoordination<'_>,
     graphs: &[String],
-) -> Result<Vec<String>, Response> {
+) -> Result<Vec<String>, Box<Response>> {
     let current = timed_read(coord.state).await;
     for graph in graphs {
         let Some(entry) = current.registry.get(graph) else {
@@ -470,10 +470,10 @@ async fn check_sparql_update_graph_access(
             entry.importing.as_deref(),
             AccessLevel::Write,
         ) {
-            return Err(Response::err(
+            return Err(Box::new(Response::err(
                 coord.req_id,
                 format!("SPARQL_UPDATE_FORBIDDEN: {error}"),
-            ));
+            )));
         }
     }
     Ok(graphs
@@ -490,7 +490,7 @@ async fn check_sparql_update_graph_access(
 async fn sync_projection_to_authority(
     coord: &SparqlUpdateCoordination<'_>,
     graphs: &[String],
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     let (persistence, cores) = {
         let current = timed_read(coord.state).await;
         let cores = graphs
@@ -514,7 +514,7 @@ async fn sync_projection_to_authority(
             &core,
         )
         .await
-        .map_err(|error| Response::err(coord.req_id, error))?;
+        .map_err(|error| Box::new(Response::err(coord.req_id, error)))?;
     }
     Ok(())
 }
@@ -560,20 +560,20 @@ async fn build_sparql_update_plan(
         medulla_server_ops::api::admin::saga::AdminSaga,
         SparqlRecoveryPlan,
     ),
-    Response,
+    Box<Response>,
 > {
     let graphs = resolve_sparql_update_graphs(coord, query, default_graph).await?;
     // A `LOAD` from a private address refuses through the shared outbound guard, with its own
     // code, before anything is planned (MEDULLA-FEDERATED-QUERY-R707.4).
     let allow = coord.state.read().await.federation_allow.clone();
     medulla_server_blob::sparql_http::check_load_sources(query, &allow)
-        .map_err(|error| Response::err(coord.req_id, error))?;
+        .map_err(|error| Box::new(Response::err(coord.req_id, error)))?;
     let missing = check_sparql_update_graph_access(coord, &graphs).await?;
     if !missing.is_empty() && !coord.verified_context.allows_method("graph:admin", true) {
-        return Err(Response::err(
+        return Err(Box::new(Response::err(
             coord.req_id,
             "ACCESS_DENIED: SPARQL graph creation requires graph:admin",
-        ));
+        )));
     }
     sync_projection_to_authority(coord, &graphs).await?;
     let (planned, counts) = match medulla_server_blob::sparql_http::plan_update(
@@ -585,7 +585,7 @@ async fn build_sparql_update_plan(
     .await
     {
         Ok(planned) => planned,
-        Err(error) => return Err(Response::err(coord.req_id, error)),
+        Err(error) => return Err(Box::new(Response::err(coord.req_id, error))),
     };
     let plan = SparqlRecoveryPlan {
         schema_version: 1,
@@ -593,12 +593,11 @@ async fn build_sparql_update_plan(
         counts,
         request_sha256: sparql_request_sha256(query),
     };
-    let saga = begin_sealed_sparql_saga(coord, &plan, coord.parent_id, SPARQL_RECOVERY_EVENT)
-        .map_err(|response| *response)?;
+    let saga = begin_sealed_sparql_saga(coord, &plan, coord.parent_id, SPARQL_RECOVERY_EVENT)?;
     if coord.keyed {
         if let Some(result) = saga.replayed.clone() {
             // A concurrent request with the same key committed between the lookup and the begin.
-            return Err(replay_sparql_update(coord, result).await);
+            return Err(Box::new(replay_sparql_update(coord, result).await));
         }
     }
     Ok((saga, plan))
@@ -616,7 +615,7 @@ async fn stage_sparql_update(
         medulla_server_ops::api::admin::saga::AdminSaga,
         SparqlRecoveryPlan,
     ),
-    Response,
+    Box<Response>,
 > {
     let resumed = match medulla_server_ops::api::admin::saga::resume_named_admin_saga(
         coord.redb,
@@ -624,17 +623,17 @@ async fn stage_sparql_update(
         Some(coord.verified_actor),
     ) {
         Ok(value) => value,
-        Err(error) => return Err(Response::err(coord.req_id, error)),
+        Err(error) => return Err(Box::new(Response::err(coord.req_id, error))),
     };
     let (saga, plan) = match resumed {
         Some(saga) => resume_sparql_update_plan(coord, saga).await?,
         None => build_sparql_update_plan(coord, query, default_graph).await?,
     };
     if plan.schema_version != 1 {
-        return Err(Response::err(
+        return Err(Box::new(Response::err(
             coord.req_id,
             "unsupported SPARQL recovery plan",
-        ));
+        )));
     }
     Ok((saga, plan))
 }
@@ -645,7 +644,7 @@ async fn stage_sparql_update(
 async fn create_missing_sparql_graphs(
     coord: &SparqlUpdateCoordination<'_>,
     plan: &SparqlRecoveryPlan,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     for update in plan.graphs.iter().filter(|update| !update.existed_before) {
         if timed_read(coord.state).await.registry.exists(&update.graph) {
             continue;
@@ -668,7 +667,7 @@ async fn create_missing_sparql_graphs(
         ))
         .await;
         if let Some(refusal) = response.refusal_text() {
-            return Err(Response::err(coord.req_id, refusal));
+            return Err(Box::new(Response::err(coord.req_id, refusal)));
         }
     }
     Ok(())
@@ -793,7 +792,7 @@ async fn try_sparql_forward_commit(
     saga: medulla_server_ops::api::admin::saga::AdminSaga,
 ) -> SparqlForwardOutcome {
     if let Err(response) = create_missing_sparql_graphs(coord, plan).await {
-        return SparqlForwardOutcome::Settled(Box::new(response));
+        return SparqlForwardOutcome::Settled(response);
     }
     let forward = medulla_h_txn::txn::commit_coordinated_graph_methods_with_nonce(
         coord.state,
@@ -880,7 +879,7 @@ async fn settle_base_stale_update(
         request_sha256: String::new(),
     };
     if let Err(response) = apply_sparql_rollback(coord, &restore).await {
-        return response;
+        return *response;
     }
     let drop_created = SparqlRecoveryPlan {
         schema_version: 1,
@@ -889,7 +888,7 @@ async fn settle_base_stale_update(
         request_sha256: String::new(),
     };
     if let Err(response) = delete_created_sparql_graphs(coord, &drop_created).await {
-        return response;
+        return *response;
     }
     let result = ResultPayload::Json(serde_json::json!({
         "outcome": "base_stale",
@@ -914,7 +913,7 @@ async fn settle_base_stale_update(
 async fn apply_sparql_rollback(
     coord: &SparqlUpdateCoordination<'_>,
     plan: &SparqlRecoveryPlan,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     let rollback_methods = sparql_rollback_methods(plan);
     if rollback_methods.is_empty() {
         return Ok(());
@@ -929,16 +928,16 @@ async fn apply_sparql_rollback(
     )
     .await;
     if let Some(error) = rollback.error {
-        return Err(Response::err(
+        return Err(Box::new(Response::err(
             coord.req_id,
             format!("SPARQL compensation pending: {error}"),
-        ));
+        )));
     }
     if matches!(rollback.result, Some(ResultPayload::Bool(false))) {
-        return Err(Response::err(
+        return Err(Box::new(Response::err(
             coord.req_id,
             "SPARQL compensation decision aborted",
-        ));
+        )));
     }
     Ok(())
 }
@@ -948,7 +947,7 @@ async fn apply_sparql_rollback(
 async fn delete_created_sparql_graphs(
     coord: &SparqlUpdateCoordination<'_>,
     plan: &SparqlRecoveryPlan,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     for update in plan
         .graphs
         .iter()
@@ -975,10 +974,10 @@ async fn delete_created_sparql_graphs(
         ))
         .await;
         if let Some(error) = response.error {
-            return Err(Response::err(
+            return Err(Box::new(Response::err(
                 coord.req_id,
                 format!("SPARQL compensation pending: {error}"),
-            ));
+            )));
         }
     }
     Ok(())
@@ -1035,7 +1034,7 @@ async fn run_coordinated_sparql_http_update(
 ) -> Response {
     let (saga, plan) = match stage_sparql_update(coord, query, default_graph).await {
         Ok(value) => value,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let existing_marker = match medulla_server_ops::api::admin::saga::resume_named_admin_saga(
         coord.redb,
@@ -1056,10 +1055,10 @@ async fn run_coordinated_sparql_http_update(
         },
     };
     if let Err(response) = apply_sparql_rollback(coord, &plan).await {
-        return response;
+        return *response;
     }
     if let Err(response) = delete_created_sparql_graphs(coord, &plan).await {
-        return response;
+        return *response;
     }
     finish_sparql_compensation(coord, saga, compensation_saga).await
 }

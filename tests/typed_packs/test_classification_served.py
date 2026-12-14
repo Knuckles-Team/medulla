@@ -91,7 +91,9 @@ def served():
     """A graph with the `pii` marking registered and one asset, plus a steward."""
 
     graph = f"medulla-r652-{uuid.uuid4().hex}"
-    admin = _connect(None, roles=[STEWARD])
+    # The client must carry a default graph: CreateGraph's envelope requires a
+    # string graph field, and this fixture creates the graph it binds to.
+    admin = _connect(graph, roles=[STEWARD])
     created = False
     try:
         admin.tenants.create(graph, graph_type="Global")
@@ -172,7 +174,14 @@ def test_missing_evidence_illegal_state_and_unknown_marking_refuse(served) -> No
     with pytest.raises(Exception, match="CLAIM_UNKNOWN_MARKING"):
         _op(client, graph, {"op": "propose", "claim": _claim(asset, "unregistered")})
 
-    plain = _connect(None, roles=["test"])
+    # The steward check resolves the verified principal against the stored
+    # assignments of the asset (MEDULLA-TYPED-PACKS-R802.3): a caller the
+    # assignments do not govern is refused — and it must be a caller of its
+    # own, not the fixture's steward principal under test roles.
+    plain = SyncMedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(agent_id="plain-reviewer", roles=["test"]),
+    )
     try:
         with pytest.raises(Exception, match="STEWARD_ROLE_MISSING"):
             _op(

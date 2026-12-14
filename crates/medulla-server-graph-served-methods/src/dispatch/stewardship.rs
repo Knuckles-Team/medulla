@@ -50,9 +50,9 @@ use medulla_server_graph::dispatch::graph_client::{
 use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
 
 /// Node label of an assignment.
-pub use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
+use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 /// Node label of a change request.
-pub const CHANGE_REQUEST_LABEL: &str = "cat:ChangeRequest";
+pub const CHANGE_REQUEST_LABEL: &str = "cat:CatalogChangeRequest";
 /// Node label of a certification.
 pub const CERTIFICATION_LABEL: &str = "cat:Certification";
 const PAGE: usize = 1000;

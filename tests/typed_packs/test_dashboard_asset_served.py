@@ -67,7 +67,9 @@ def _node(client: Any, graph: str, node_id: str) -> dict[str, Any]:
 @pytest.fixture
 def served():
     graph = f"medulla-r109-{uuid.uuid4().hex}"
-    admin = _connect(None, "test-system")
+    # The client must carry a default graph: CreateGraph's envelope requires a
+    # string graph field, and this fixture creates the graph it binds to.
+    admin = _connect(graph, "test-system")
     created = False
     try:
         admin.tenants.create(graph, graph_type="Global")
@@ -218,12 +220,16 @@ def test_revision_grant_and_delete_history_and_usage_are_served(served):
 def test_dashboard_save_conflict_share_lineage_search_and_soft_delete(served):
     # spec: MEDULLA-TYPED-PACKS-R109.6
     graph, owner, member, stranger = served
+    # The panels' sources are graph nodes: a save links only the sources the
+    # graph holds as nodes (R109.6). A bare name is a node id, not a turtle
+    # IRI — the source nodes are written as nodes, each carrying its label.
     for source in ("orders", "refunds"):
-        owner.rdf.add_triples(
-            turtle=(
-                f"<{source}> <http://www.w3.org/2004/02/skos/core#prefLabel> "
-                f'"{source}" .\n'
-            )
+        owner.nodes.add(
+            source,
+            {
+                "type": "Column",
+                "http://www.w3.org/2004/02/skos/core#prefLabel": source,
+            },
         )
     first = _save(owner, graph, 0, "orders", "refunds")
     with pytest.raises(Exception, match="DASHBOARD_REVISION_CONFLICT"):

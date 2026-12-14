@@ -19,7 +19,7 @@ import pytest
 from conftest import request_context
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "typed_packs"))
-from ontology_pack_support import connect, import_entries, ontology_entry
+from ontology_pack_support import attach_pack, connect, import_entries, ontology_entry
 
 from medulla.client import EngineResponseError, MedullaClient
 
@@ -104,6 +104,10 @@ async def _graph(*, with_ontology: bool = True) -> tuple[MedullaClient, str, str
         graph_name=graph,
     )
     if with_ontology:
+        # The pack's ontology reaches the graph's dynamic schema sources through
+        # the reserved pack attachment (R921.9); IcvConfigure installs the
+        # tenant shapes on the same graph.
+        await attach_pack(client, connector)
         # The tenant shapes: a person has at most one spouse.
         await client.rdf.icv_configure(SHAPES, mode="record")
     return client, graph, connector

@@ -372,6 +372,33 @@ mod tests {
         empty.token_ranges[0] = [3, 3];
         assert!(empty.validate().is_err());
     }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R040.2.6
+    #[test]
+    fn the_stale_corpus_detail_is_read_back_with_or_without_the_caller_context() {
+        let bare = "the topic centroids describe corpus revision 7, the corpus is at 3";
+        assert_eq!(
+            ErrorDetail::from_refusal("TOPIC_CORPUS_STALE", bare),
+            Some(ErrorDetail::TopicCorpusStale {
+                topics: 7,
+                current: 3
+            })
+        );
+        // A classified refusal serves "{code}: {context}{detail}", so the served
+        // detail carries the caller's context ahead of the refusal's own text.
+        let served = format!("UnifiedQuery error: {bare}");
+        assert_eq!(
+            ErrorDetail::from_refusal("TOPIC_CORPUS_STALE", &served),
+            Some(ErrorDetail::TopicCorpusStale {
+                topics: 7,
+                current: 3
+            })
+        );
+        assert_eq!(
+            ErrorDetail::from_refusal("TOPIC_SPACE_MISMATCH", &served),
+            None
+        );
+    }
 }
 
 /// MEDULLA-FEDERATED-QUERY-R040.2.4: the structured detail of a refusal, tagged by the
@@ -395,13 +422,17 @@ pub enum ErrorDetail {
 impl ErrorDetail {
     /// The structured detail of a refusal: `code` is the refusal's code and `detail` the
     /// text it formats after its code. `None` when the code carries no structure or the
-    /// text is not the shape the refusal formats.
+    /// text is not the shape the refusal formats. The served detail may carry the
+    /// caller's context ahead of the refusal's own text (a classified refusal keeps
+    /// `"{code}: {context}{detail}"`), so the refusal's text is located within the
+    /// detail, not required at its start.
     pub fn from_refusal(code: &str, detail: &str) -> Option<Self> {
         match code {
             "TOPIC_CORPUS_STALE" => {
                 // The inverse of `the topic centroids describe corpus revision {topics},
                 // the corpus is at {current}`.
-                let rest = detail.strip_prefix("the topic centroids describe corpus revision ")?;
+                let marker = "the topic centroids describe corpus revision ";
+                let rest = detail.split_once(marker)?.1;
                 let (topics, current) = rest.split_once(", the corpus is at ")?;
                 Some(Self::TopicCorpusStale {
                     topics: topics.parse().ok()?,

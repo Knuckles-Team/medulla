@@ -36,7 +36,7 @@
       "id": "listmonk.q2",
       "kind": "cross",
       "question": "Which subscribers on a Listmonk list have no matching Twenty contact, and which contacts are unsubscribed?",
-      "uql": "LET s0 = FOREIGN SCAN 'listmonk-api'; LET s1 = FOREIGN SCAN 'twenty-mcp'; LET s2 = FOREIGN SCAN 'postiz-agent'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'listmonk-api'; LET s1 = FOREIGN SCAN 'twenty-mcp'; LET s2 = FOREIGN SCAN 'postiz-agent'; JOIN s0, s1, s2 |> LIMIT 100000",
       "sources": [
         "listmonk-api",
         "twenty-mcp",

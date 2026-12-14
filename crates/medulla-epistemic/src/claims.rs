@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_query_types::solve_scalar::{digest_text, DIGEST_TEXT_PREFIX};
+use medulla_types::proof::{ProofReceipt, ProofVerdict};
 use medulla_types_contract::contract::ServerErrorCode;
 use {
     medulla_decision_statistical_types::claims::ArtifactSeal,
@@ -16,9 +17,7 @@ use {
     medulla_decision_statistical_types::claims::Evidence,
     medulla_decision_statistical_types::claims::EvidenceChannel,
     medulla_decision_statistical_types::claims::ObserverRef,
-    medulla_decision_statistical_types::claims::ProofReceipt,
     medulla_decision_statistical_types::claims::ProofStanding,
-    medulla_decision_statistical_types::claims::ProofVerdict,
     medulla_decision_statistical_types::claims::ProvenClaim,
     medulla_decision_statistical_types::claims::ResearchArtifact,
     medulla_decision_statistical_types::claims::Stance,
@@ -594,7 +593,7 @@ mod tests {
             weight_ppm: 0,
             source_digest: "sha256:aa".to_string(),
             session_id: None,
-            proof: Some(medulla_decision_statistical_types::claims::ProofReceipt {
+            proof: Some(medulla_types::proof::ProofReceipt {
                 checker_id: "lean4".to_string(),
                 toolchain_version: "1".to_string(),
                 declaration: "Decl.a".to_string(),

@@ -1,0 +1,458 @@
+@prefix : <https://knuckles-team.github.io/ontology/core#> .
+@prefix infra: <https://knuckles-team.github.io/ontology/infrastructure#> .
+@prefix kg: <https://knuckles-team.github.io/ontology/core#> .
+@prefix vg: <https://knuckles-team.github.io/ontology/virtual-graph#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix xsaa: <https://knuckles-team.github.io/ontology/source-record/seed-authority#> .
+
+# Seed authority rows for the cross-source competency questions
+# (specs/cross-source-competency/plan.md "Concepts and sources" table). One
+# vg:SourceAuthority per (source, class) pair, ranked (lower wins). The rows
+# are ontology data, not engine behaviour: an operator edits them in the
+# graph. Seeded by the delivery of MEDULLA-CQ-XSRC-R005.2/R005.3/R007.1/R008.1.1/
+# R008.2.3/R008.3.3; the rows each question needs are noted inline.
+#
+# The unconnected variant of crates/medulla-core/tests/fixtures/
+# cross_source_authority_seed.ttl for the served cross-source question cases
+# (MEDULLA-CQ-XSRC-R008.1.2/.2.4/.3.4): the same authority rows and the same
+# shape scaffolding MEDULLA-SRC-AUTH-R002.1 makes mandatory, with EVERY
+# vg:VirtualMapping carrying vg:approved false. CrossSourceQuestion reads its
+# connected set from the approved mappings of the graph's schema sources, so on
+# this graph no authority source is connected and each question answers with
+# its unconnected source as a typed abstention (ReportAbstention::Unconnected).
+# The approved variant of this seed serves the supply-chain proofs of
+# MEDULLA-CQ-XSRC-R007.2/.3.
+
+
+# --- Connections ------------------------------------------------------------
+
+
+xsaa:erpnext a vg:SourceConnection ; rdfs:label "erpnext-mcp" ;
+    vg:sourceKind "mcp" ; vg:endpointRef xsaa:ep-erpnext .
+xsaa:ep-erpnext vg:url "https://erpnext.example.invalid/mcp" .
+
+xsaa:leanix a vg:SourceConnection ; rdfs:label "leanix-mcp" ;
+    vg:sourceKind "mcp" ; vg:endpointRef xsaa:ep-leanix .
+xsaa:ep-leanix vg:url "https://leanix.example.invalid/mcp" .
+
+xsaa:dockerhub a vg:SourceConnection ; rdfs:label "dockerhub-mcp" ;
+    vg:sourceKind "mcp" ; vg:endpointRef xsaa:ep-dockerhub .
+xsaa:ep-dockerhub vg:url "https://dockerhub.example.invalid/mcp" .
+
+xsaa:gitlab a vg:SourceConnection ; rdfs:label "gitlab-mcp" ;
+    vg:sourceKind "mcp" ; vg:endpointRef xsaa:ep-gitlab .
+xsaa:ep-gitlab vg:url "https://gitlab.example.invalid/mcp" .
+
+xsaa:github a vg:SourceConnection ; rdfs:label "github-mcp" ;
+    vg:sourceKind "mcp" ; vg:endpointRef xsaa:ep-github .
+xsaa:ep-github vg:url "https://github.example.invalid/mcp" .
+
+xsaa:container-manager a vg:SourceConnection ; rdfs:label "container-manager-mcp" ;
+    vg:sourceKind "mcp" ; vg:endpointRef xsaa:ep-container-manager .
+xsaa:ep-container-manager vg:url "https://container-manager.example.invalid/mcp" .
+
+xsaa:portainer a vg:SourceConnection ; rdfs:label "portainer-mcp" ;
+    vg:sourceKind "mcp" ; vg:endpointRef xsaa:ep-portainer .
+xsaa:ep-portainer vg:url "https://portainer.example.invalid/mcp" .
+
+xsaa:uptime a vg:SourceConnection ; rdfs:label "uptime-mcp" ;
+    vg:sourceKind "mcp" ; vg:endpointRef xsaa:ep-uptime .
+xsaa:ep-uptime vg:url "https://uptime.example.invalid/mcp" .
+
+xsaa:lgtm a vg:SourceConnection ; rdfs:label "lgtm-mcp" ;
+    vg:sourceKind "mcp" ; vg:endpointRef xsaa:ep-lgtm .
+xsaa:ep-lgtm vg:url "https://lgtm.example.invalid/mcp" .
+
+xsaa:servicenow a vg:SourceConnection ; rdfs:label "servicenow-mcp" ;
+    vg:sourceKind "mcp" ; vg:endpointRef xsaa:ep-servicenow .
+xsaa:ep-servicenow vg:url "https://servicenow.example.invalid/mcp" .
+
+xsaa:systems-manager a vg:SourceConnection ; rdfs:label "systems-manager-mcp" ;
+    vg:sourceKind "mcp" ; vg:endpointRef xsaa:ep-systems-manager .
+xsaa:ep-systems-manager vg:url "https://systems-manager.example.invalid/mcp" .
+
+xsaa:salesforce a vg:SourceConnection ; rdfs:label "salesforce-mcp" ;
+    vg:sourceKind "mcp" ; vg:endpointRef xsaa:ep-salesforce .
+xsaa:ep-salesforce vg:url "https://salesforce.example.invalid/mcp" .
+
+xsaa:twenty a vg:SourceConnection ; rdfs:label "twenty-mcp" ;
+    vg:sourceKind "mcp" ; vg:endpointRef xsaa:ep-twenty .
+xsaa:ep-twenty vg:url "https://twenty.example.invalid/mcp" .
+
+xsaa:archimate a vg:SourceConnection ; rdfs:label "archimate-mcp" ;
+    vg:sourceKind "mcp" ; vg:endpointRef xsaa:ep-archimate .
+xsaa:ep-archimate vg:url "https://archimate.example.invalid/mcp" .
+
+
+# --- Metadata contracts (one per connection, MEDULLA-SRC-AUTH-R002.1) ----
+
+
+xsaa:erpnext-contract a vg:MetadataContract ; vg:contractSource xsaa:erpnext ;
+    vg:schemaVersion "1" ; vg:contentDigest "sha256:0000000000000000000000000000000000000000000000000000000000000001" ;
+    vg:discoveredEntity "supplier" ; vg:discoveredField "supplier.name", "supplier.title" .
+
+xsaa:leanix-contract a vg:MetadataContract ; vg:contractSource xsaa:leanix ;
+    vg:schemaVersion "1" ; vg:contentDigest "sha256:0000000000000000000000000000000000000000000000000000000000000002" ;
+    vg:discoveredEntity "provider" ; vg:discoveredField "provider.id", "provider.title" .
+
+xsaa:dockerhub-contract a vg:MetadataContract ; vg:contractSource xsaa:dockerhub ;
+    vg:schemaVersion "1" ; vg:contentDigest "sha256:0000000000000000000000000000000000000000000000000000000000000003" ;
+    vg:discoveredEntity "image" ; vg:discoveredField "image.repo", "image.tag" .
+
+xsaa:gitlab-contract a vg:MetadataContract ; vg:contractSource xsaa:gitlab ;
+    vg:schemaVersion "1" ; vg:contentDigest "sha256:0000000000000000000000000000000000000000000000000000000000000004" ;
+    vg:discoveredEntity "vulnerability" ; vg:discoveredField "vulnerability.id", "vulnerability.title" .
+
+xsaa:github-contract a vg:MetadataContract ; vg:contractSource xsaa:github ;
+    vg:schemaVersion "1" ; vg:contentDigest "sha256:0000000000000000000000000000000000000000000000000000000000000005" ;
+    vg:discoveredEntity "component" ; vg:discoveredField "component.name", "component.title" .
+
+xsaa:container-manager-contract a vg:MetadataContract ; vg:contractSource xsaa:container-manager ;
+    vg:schemaVersion "1" ; vg:contentDigest "sha256:0000000000000000000000000000000000000000000000000000000000000006" ;
+    vg:discoveredEntity "workload" ; vg:discoveredField "workload.name", "workload.title" .
+
+xsaa:portainer-contract a vg:MetadataContract ; vg:contractSource xsaa:portainer ;
+    vg:schemaVersion "1" ; vg:contentDigest "sha256:0000000000000000000000000000000000000000000000000000000000000007" ;
+    vg:discoveredEntity "workload" ; vg:discoveredField "workload.name", "workload.title" .
+
+xsaa:uptime-contract a vg:MetadataContract ; vg:contractSource xsaa:uptime ;
+    vg:schemaVersion "1" ; vg:contentDigest "sha256:0000000000000000000000000000000000000000000000000000000000000008" ;
+    vg:discoveredEntity "service" ; vg:discoveredField "service.name", "service.title" .
+
+xsaa:lgtm-contract a vg:MetadataContract ; vg:contractSource xsaa:lgtm ;
+    vg:schemaVersion "1" ; vg:contentDigest "sha256:0000000000000000000000000000000000000000000000000000000000000009" ;
+    vg:discoveredEntity "machine" ; vg:discoveredField "machine.id", "machine.title" .
+
+xsaa:servicenow-contract a vg:MetadataContract ; vg:contractSource xsaa:servicenow ;
+    vg:schemaVersion "1" ; vg:contentDigest "sha256:000000000000000000000000000000000000000000000000000000000000000a" ;
+    vg:discoveredEntity "incident" ; vg:discoveredField "incident.id", "incident.title" .
+
+xsaa:systems-manager-contract a vg:MetadataContract ; vg:contractSource xsaa:systems-manager ;
+    vg:schemaVersion "1" ; vg:contentDigest "sha256:000000000000000000000000000000000000000000000000000000000000000b" ;
+    vg:discoveredEntity "machine" ; vg:discoveredField "machine.id", "machine.title" .
+
+xsaa:salesforce-contract a vg:MetadataContract ; vg:contractSource xsaa:salesforce ;
+    vg:schemaVersion "1" ; vg:contentDigest "sha256:000000000000000000000000000000000000000000000000000000000000000c" ;
+    vg:discoveredEntity "contract" ; vg:discoveredField "contract.id", "contract.title" .
+
+xsaa:twenty-contract a vg:MetadataContract ; vg:contractSource xsaa:twenty ;
+    vg:schemaVersion "1" ; vg:contentDigest "sha256:000000000000000000000000000000000000000000000000000000000000000d" ;
+    vg:discoveredEntity "contract" ; vg:discoveredField "contract.id", "contract.title" .
+
+xsaa:archimate-contract a vg:MetadataContract ; vg:contractSource xsaa:archimate ;
+    vg:schemaVersion "1" ; vg:contentDigest "sha256:000000000000000000000000000000000000000000000000000000000000000e" ;
+    vg:discoveredEntity "capability" ; vg:discoveredField "capability.id", "capability.title" .
+
+
+# --- Suppliers and purchase items (MEDULLA-CQ-XSRC-R002.5 judgement: ERPNext is the
+#     transactional procurement system; LeanIX is the architecture catalogue) ---
+
+xsaa:supplier-erpnext-map a vg:VirtualMapping ; vg:mapsContract xsaa:erpnext-contract ;
+    vg:mapsOntologyClass :Supplier ; vg:mapsEntity "supplier" ; vg:keyField "supplier.name" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:supplier-erpnext-pair .
+xsaa:supplier-erpnext-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "supplier.name" .
+xsaa:supplier-erpnext a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:erpnext ;
+    vg:authorityFor :Supplier ;
+    vg:authorityMapping xsaa:supplier-erpnext-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" ;
+    vg:allowFallback false .
+xsaa:supplier-leanix-map a vg:VirtualMapping ; vg:mapsContract xsaa:leanix-contract ;
+    vg:mapsOntologyClass :Supplier ; vg:mapsEntity "provider" ; vg:keyField "provider.id" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:supplier-leanix-pair .
+xsaa:supplier-leanix-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "provider.id" .
+xsaa:supplier-leanix a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:leanix ;
+    vg:authorityFor :Supplier ;
+    vg:authorityMapping xsaa:supplier-leanix-map ;
+    vg:authorityRank 2 ;
+    vg:authorityContract "mcp" .
+xsaa:supply-chain-item-erpnext-map a vg:VirtualMapping ; vg:mapsContract xsaa:erpnext-contract ;
+    vg:mapsOntologyClass :SupplyChainItem ; vg:mapsEntity "supplier" ; vg:keyField "supplier.name" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:supply-chain-item-erpnext-pair .
+xsaa:supply-chain-item-erpnext-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "supplier.name" .
+xsaa:supply-chain-item-erpnext a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:erpnext ;
+    vg:authorityFor :SupplyChainItem ;
+    vg:authorityMapping xsaa:supply-chain-item-erpnext-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" .
+xsaa:supply-chain-item-leanix-map a vg:VirtualMapping ; vg:mapsContract xsaa:leanix-contract ;
+    vg:mapsOntologyClass :SupplyChainItem ; vg:mapsEntity "provider" ; vg:keyField "provider.id" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:supply-chain-item-leanix-pair .
+xsaa:supply-chain-item-leanix-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "provider.id" .
+xsaa:supply-chain-item-leanix a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:leanix ;
+    vg:authorityFor :SupplyChainItem ;
+    vg:authorityMapping xsaa:supply-chain-item-leanix-map ;
+    vg:authorityRank 2 ;
+    vg:authorityContract "mcp" .
+
+# --- Software components (the code host says what a component is; the
+#     registry says what an image is -- MEDULLA-CQ-XSRC-R002.6 judgement) ---
+
+xsaa:software-component-github-map a vg:VirtualMapping ; vg:mapsContract xsaa:github-contract ;
+    vg:mapsOntologyClass :SoftwareComponent ; vg:mapsEntity "component" ; vg:keyField "component.name" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:software-component-github-pair .
+xsaa:software-component-github-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "component.name" .
+xsaa:software-component-github a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:github ;
+    vg:authorityFor :SoftwareComponent ;
+    vg:authorityMapping xsaa:software-component-github-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" .
+xsaa:software-component-dockerhub-map a vg:VirtualMapping ; vg:mapsContract xsaa:dockerhub-contract ;
+    vg:mapsOntologyClass :SoftwareComponent ; vg:mapsEntity "image" ; vg:keyField "image.repo" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:software-component-dockerhub-pair .
+xsaa:software-component-dockerhub-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "image.repo" .
+xsaa:software-component-dockerhub a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:dockerhub ;
+    vg:authorityFor :SoftwareComponent ;
+    vg:authorityMapping xsaa:software-component-dockerhub-map ;
+    vg:authorityRank 2 ;
+    vg:authorityContract "mcp" .
+xsaa:container-image-dockerhub-map a vg:VirtualMapping ; vg:mapsContract xsaa:dockerhub-contract ;
+    vg:mapsOntologyClass infra:ContainerImage ; vg:mapsEntity "image" ; vg:keyField "image.repo" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:container-image-dockerhub-pair .
+xsaa:container-image-dockerhub-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "image.repo" .
+xsaa:container-image-dockerhub a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:dockerhub ;
+    vg:authorityFor infra:ContainerImage ;
+    vg:authorityMapping xsaa:container-image-dockerhub-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" .
+xsaa:container-image-github-map a vg:VirtualMapping ; vg:mapsContract xsaa:github-contract ;
+    vg:mapsOntologyClass infra:ContainerImage ; vg:mapsEntity "component" ; vg:keyField "component.name" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:container-image-github-pair .
+xsaa:container-image-github-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "component.name" .
+xsaa:container-image-github a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:github ;
+    vg:authorityFor infra:ContainerImage ;
+    vg:authorityMapping xsaa:container-image-github-map ;
+    vg:authorityRank 2 ;
+    vg:authorityContract "mcp" .
+
+# --- Vulnerabilities (the code host says what is wrong with it) ---
+
+xsaa:vulnerability-gitlab-map a vg:VirtualMapping ; vg:mapsContract xsaa:gitlab-contract ;
+    vg:mapsOntologyClass :Vulnerability ; vg:mapsEntity "vulnerability" ; vg:keyField "vulnerability.id" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:vulnerability-gitlab-pair .
+xsaa:vulnerability-gitlab-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "vulnerability.id" .
+xsaa:vulnerability-gitlab a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:gitlab ;
+    vg:authorityFor :Vulnerability ;
+    vg:authorityMapping xsaa:vulnerability-gitlab-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" .
+xsaa:vulnerability-github-map a vg:VirtualMapping ; vg:mapsContract xsaa:github-contract ;
+    vg:mapsOntologyClass :Vulnerability ; vg:mapsEntity "component" ; vg:keyField "component.name" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:vulnerability-github-pair .
+xsaa:vulnerability-github-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "component.name" .
+xsaa:vulnerability-github a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:github ;
+    vg:authorityFor :Vulnerability ;
+    vg:authorityMapping xsaa:vulnerability-github-map ;
+    vg:authorityRank 2 ;
+    vg:authorityContract "mcp" .
+
+# --- Services (live health; the CMDB identity facet and the metrics alternate
+#     are seeded by the MEDULLA-CQ-XSRC-R003.1 delivery row) ---
+
+xsaa:service-uptime-map a vg:VirtualMapping ; vg:mapsContract xsaa:uptime-contract ;
+    vg:mapsOntologyClass infra:Service ; vg:mapsEntity "service" ; vg:keyField "service.name" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:service-uptime-pair .
+xsaa:service-uptime-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "service.name" .
+xsaa:service-uptime a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:uptime ;
+    vg:authorityFor infra:Service ;
+    vg:authorityMapping xsaa:service-uptime-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" .
+
+# --- Deployed workloads (MEDULLA-CQ-XSRC-R003.2: orchestrator first, portainer
+#     second) ---
+
+xsaa:workload-container-manager-map a vg:VirtualMapping ; vg:mapsContract xsaa:container-manager-contract ;
+    vg:mapsOntologyClass infra:Workload ; vg:mapsEntity "workload" ; vg:keyField "workload.name" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:workload-container-manager-pair .
+xsaa:workload-container-manager-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "workload.name" .
+xsaa:workload-container-manager a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:container-manager ;
+    vg:authorityFor infra:Workload ;
+    vg:authorityMapping xsaa:workload-container-manager-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" .
+xsaa:workload-portainer-map a vg:VirtualMapping ; vg:mapsContract xsaa:portainer-contract ;
+    vg:mapsOntologyClass infra:Workload ; vg:mapsEntity "workload" ; vg:keyField "workload.name" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:workload-portainer-pair .
+xsaa:workload-portainer-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "workload.name" .
+xsaa:workload-portainer a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:portainer ;
+    vg:authorityFor infra:Workload ;
+    vg:authorityMapping xsaa:workload-portainer-map ;
+    vg:authorityRank 2 ;
+    vg:authorityContract "mcp" .
+
+# --- Host readings (MEDULLA-CQ-XSRC-R008.2.3: metrics rank 1, systems-manager
+#     rank 2) ---
+
+xsaa:host-lgtm-map a vg:VirtualMapping ; vg:mapsContract xsaa:lgtm-contract ;
+    vg:mapsOntologyClass kg:Machine ; vg:mapsEntity "machine" ; vg:keyField "machine.id" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:host-lgtm-pair .
+xsaa:host-lgtm-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "machine.id" .
+xsaa:host-lgtm a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:lgtm ;
+    vg:authorityFor kg:Machine ;
+    vg:authorityMapping xsaa:host-lgtm-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" .
+xsaa:host-systems-manager-map a vg:VirtualMapping ; vg:mapsContract xsaa:systems-manager-contract ;
+    vg:mapsOntologyClass kg:Machine ; vg:mapsEntity "machine" ; vg:keyField "machine.id" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:host-systems-manager-pair .
+xsaa:host-systems-manager-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "machine.id" .
+xsaa:host-systems-manager a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:systems-manager ;
+    vg:authorityFor kg:Machine ;
+    vg:authorityMapping xsaa:host-systems-manager-map ;
+    vg:authorityRank 2 ;
+    vg:authorityContract "mcp" .
+
+# --- Business capabilities (LeanIX is the maintained catalogue, ArchiMate the
+#     modelled view) ---
+
+xsaa:business-capability-leanix-map a vg:VirtualMapping ; vg:mapsContract xsaa:leanix-contract ;
+    vg:mapsOntologyClass :BusinessCapability ; vg:mapsEntity "provider" ; vg:keyField "provider.id" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:business-capability-leanix-pair .
+xsaa:business-capability-leanix-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "provider.id" .
+xsaa:business-capability-leanix a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:leanix ;
+    vg:authorityFor :BusinessCapability ;
+    vg:authorityMapping xsaa:business-capability-leanix-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" .
+xsaa:business-capability-archimate-map a vg:VirtualMapping ; vg:mapsContract xsaa:archimate-contract ;
+    vg:mapsOntologyClass :BusinessCapability ; vg:mapsEntity "capability" ; vg:keyField "capability.id" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:business-capability-archimate-pair .
+xsaa:business-capability-archimate-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "capability.id" .
+xsaa:business-capability-archimate a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:archimate ;
+    vg:authorityFor :BusinessCapability ;
+    vg:authorityMapping xsaa:business-capability-archimate-map ;
+    vg:authorityRank 2 ;
+    vg:authorityContract "mcp" .
+
+# --- Incidents and changes (MEDULLA-CQ-XSRC-R008.3.3: servicenow rank 1; erpnext
+#     rank 2, which serves :ErpNextIssue, the owl:equivalentClass of
+#     :Incident) ---
+
+xsaa:incident-servicenow-map a vg:VirtualMapping ; vg:mapsContract xsaa:servicenow-contract ;
+    vg:mapsOntologyClass :Incident ; vg:mapsEntity "incident" ; vg:keyField "incident.id" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:incident-servicenow-pair .
+xsaa:incident-servicenow-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "incident.id" .
+xsaa:incident-servicenow a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:servicenow ;
+    vg:authorityFor :Incident ;
+    vg:authorityMapping xsaa:incident-servicenow-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" .
+xsaa:incident-erpnext-map a vg:VirtualMapping ; vg:mapsContract xsaa:erpnext-contract ;
+    vg:mapsOntologyClass :Incident ; vg:mapsEntity "supplier" ; vg:keyField "supplier.name" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:incident-erpnext-pair .
+xsaa:incident-erpnext-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "supplier.name" .
+xsaa:incident-erpnext a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:erpnext ;
+    vg:authorityFor :Incident ;
+    vg:authorityMapping xsaa:incident-erpnext-map ;
+    vg:authorityRank 2 ;
+    vg:authorityContract "mcp" .
+xsaa:change-servicenow-map a vg:VirtualMapping ; vg:mapsContract xsaa:servicenow-contract ;
+    vg:mapsOntologyClass :Change ; vg:mapsEntity "incident" ; vg:keyField "incident.id" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:change-servicenow-pair .
+xsaa:change-servicenow-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "incident.id" .
+xsaa:change-servicenow a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:servicenow ;
+    vg:authorityFor :Change ;
+    vg:authorityMapping xsaa:change-servicenow-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" .
+xsaa:erpnext-issue-erpnext-map a vg:VirtualMapping ; vg:mapsContract xsaa:erpnext-contract ;
+    vg:mapsOntologyClass :ErpNextIssue ; vg:mapsEntity "supplier" ; vg:keyField "supplier.name" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:erpnext-issue-erpnext-pair .
+xsaa:erpnext-issue-erpnext-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "supplier.name" .
+xsaa:erpnext-issue-erpnext a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:erpnext ;
+    vg:authorityFor :ErpNextIssue ;
+    vg:authorityMapping xsaa:erpnext-issue-erpnext-map ;
+    vg:authorityRank 2 ;
+    vg:authorityContract "mcp" .
+
+# --- Customer contracts (salesforce rank 1, twenty rank 2) ---
+
+xsaa:customer-contract-salesforce-map a vg:VirtualMapping ; vg:mapsContract xsaa:salesforce-contract ;
+    vg:mapsOntologyClass :CustomerContract ; vg:mapsEntity "contract" ; vg:keyField "contract.id" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:customer-contract-salesforce-pair .
+xsaa:customer-contract-salesforce-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "contract.id" .
+xsaa:customer-contract-salesforce a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:salesforce ;
+    vg:authorityFor :CustomerContract ;
+    vg:authorityMapping xsaa:customer-contract-salesforce-map ;
+    vg:authorityRank 1 ;
+    vg:authorityContract "mcp" .
+xsaa:customer-contract-twenty-map a vg:VirtualMapping ; vg:mapsContract xsaa:twenty-contract ;
+    vg:mapsOntologyClass :CustomerContract ; vg:mapsEntity "contract" ; vg:keyField "contract.id" ;
+    vg:approved false ;
+    vg:hasPredicateFieldPair xsaa:customer-contract-twenty-pair .
+xsaa:customer-contract-twenty-pair a vg:PredicateFieldPair ; vg:predicate rdfs:label ;
+    vg:field "contract.id" .
+xsaa:customer-contract-twenty a vg:SourceAuthority ;
+    vg:authoritativeSource xsaa:twenty ;
+    vg:authorityFor :CustomerContract ;
+    vg:authorityMapping xsaa:customer-contract-twenty-map ;
+    vg:authorityRank 2 ;
+    vg:authorityContract "mcp" .

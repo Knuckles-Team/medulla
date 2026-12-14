@@ -2,9 +2,10 @@ use super::*;
 
 use medulla_graph_algos::graph_algos::{
     analogy_matches, check_topology_graph, checked_mincut, hyperedge_scores, spectral_partition,
-    synergy_bridges, AdjacencyGraph, HyperedgeError, LabeledGraph, QualityFunction,
-    TopologyKernelError,
+    synergy_bridges, HyperedgeError, LabeledGraph, TopologyKernelError,
 };
+use medulla_graph_community::graph::AdjacencyGraph;
+use medulla_graph_community::leiden::QualityFunction;
 use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_protocol_types_result_contract::support_01::CommunityQualityFunction;
@@ -17,7 +18,7 @@ use medulla_result_types::compute_result::algorithms::{
 };
 
 /// EH-314: wire (`medulla_protocol_types_result_contract::support_01::CommunityQualityFunction`) → kernel
-/// (`medulla_graph_algos::graph_algos::QualityFunction`) — the same split
+/// (`medulla_graph_community::leiden::QualityFunction`) — the same split
 /// `mining/insight.rs::to_community_algo` already uses for `MineCommunity`'s
 /// `CommunityAlgorithm`, kept as an exhaustive `match` (not a `From` impl)
 /// so a future third quality function fails to compile here rather than

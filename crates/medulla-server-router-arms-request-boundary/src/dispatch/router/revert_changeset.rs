@@ -117,19 +117,18 @@ mod served {
                 }
             }
         };
-        let changesets: Vec<Changeset> = window
-            .iter()
-            .map(|(_, changeset)| changeset.clone())
-            .collect();
+        // The window outlives the plan: the Existing answer reads it back.
+        let window = Arc::new(window);
         let planned = {
             let store = Arc::clone(&store);
             let changeset_id = request.changeset.clone();
+            let window_for_plan = Arc::clone(&window);
             tokio::task::spawn_blocking(move || {
                 let size_of = |digest: &str| match store.get_manifest(digest) {
                     Ok(Some(manifest)) => Some(manifest.len),
                     _ => None,
                 };
-                plan_revert(&changesets, &changeset_id, &size_of)
+                plan_revert(&window_for_plan, &changeset_id, &size_of)
             })
             .await
         };

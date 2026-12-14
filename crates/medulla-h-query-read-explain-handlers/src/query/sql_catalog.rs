@@ -382,7 +382,7 @@ pub fn matched_node_ids(
 /// local name because `sql_write` imports this module's helpers, while the
 /// implementation itself has one canonical owner for every SQL transport.
 #[cfg(feature = "query")]
-pub use medulla_sql::columns_from_defs as to_store_columns;
+use medulla_sql::columns_from_defs as to_store_columns;
 
 /// Lower a decoded `ALTER TABLE` action into the shared transactional table-store
 /// operation. The SQL native coordinator can then apply the catalog change and its

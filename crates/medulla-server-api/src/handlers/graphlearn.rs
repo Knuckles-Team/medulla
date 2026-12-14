@@ -16,13 +16,13 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use medulla_graph_algos::graph_algos::AdjacencyGraph;
 use medulla_graph_algos::graphlearn::edge_fn::Basis;
 use medulla_graph_algos::graphlearn::nary;
 use medulla_graph_algos::{
     graphlearn::link_predict, graphlearn::link_predict::FeatureCtx,
     graphlearn::link_predict::KanLinkConfig, graphlearn::link_predict::KanLinkModel,
 };
+use medulla_graph_community::graph::AdjacencyGraph;
 use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_query_types::graphlearn_nary::{NaryBounds, NaryHypothesis, NaryRefusal, NaryRequest};
 use medulla_result_types::{

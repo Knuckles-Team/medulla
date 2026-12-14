@@ -4,7 +4,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 async fn route_native_resource_ops(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let req_id = ctx.req_id;
     let graph_name = ctx.graph_name;
     let verified_context = ctx.verified_context;
@@ -15,7 +15,7 @@ async fn route_native_resource_ops(
     let multi_raft = ctx.multi_raft;
     #[cfg(feature = "redb")]
     let graph_incarnation_id = ctx.graph_incarnation_id;
-    if medulla_server_api::batch_compile::is_resource_reservation_query_method(&method) {
+    if medulla_server_api_knob_config::batch_compile::canonical::is_resource_reservation_query_method(&method) {
         return Ok(dispatch_op_resource_reservation_query(
             req_id,
             graph_name,
@@ -29,7 +29,7 @@ async fn route_native_resource_ops(
         )
         .await);
     }
-    if medulla_server_api::batch_compile::is_capacity_method(&method) {
+    if medulla_server_api_knob_config::batch_compile::canonical::is_capacity_method(&method) {
         return Ok(dispatch_op_capacity_ops(
             NativeOpCtx {
                 req_id,
@@ -67,13 +67,13 @@ async fn route_native_resource_ops(
         )
         .await);
     }
-    Err(method)
+    Err(Box::new(method))
 }
 
 async fn route_native_lifecycle_ops(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let req_id = ctx.req_id;
     let graph_name = ctx.graph_name;
     let caller = ctx.caller;
@@ -210,13 +210,13 @@ async fn route_native_lifecycle_ops(
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    Err(method)
+    Err(Box::new(method))
 }
 
 pub async fn route_native_store_ops(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let req_id = ctx.req_id;
     let graph_name = ctx.graph_name;
     let caller = ctx.caller;
@@ -227,43 +227,44 @@ pub async fn route_native_store_ops(
     let routed_raft = ctx.routed_raft;
     let method = match hop(|| super::web_ingest::route_web_ingest(ctx, method)).await {
         Ok(response) => return Ok(response),
-        Err(method) => method,
+        Err(method) => *method,
     };
     let method =
         match hop(|| super::meeting_transcript::route_meeting_transcript(ctx, method)).await {
             Ok(response) => return Ok(response),
-            Err(method) => method,
+            Err(method) => *method,
         };
     let method = match hop(|| super::document_ops::route_document_ops(ctx, method)).await {
         Ok(response) => return Ok(response),
-        Err(method) => method,
+        Err(method) => *method,
     };
     let method = match hop(|| super::ingest_readback::route_ingest_readback(ctx, method)).await {
         Ok(response) => return Ok(response),
-        Err(method) => method,
+        Err(method) => *method,
     };
     let method = match hop(|| super::data_prep::route_data_prep(ctx, method)).await {
         Ok(response) => return Ok(response),
-        Err(method) => method,
+        Err(method) => *method,
     };
     let method = match hop(|| super::source_reads::route_source_reads(ctx, method)).await {
         Ok(response) => return Ok(response),
-        Err(method) => method,
+        Err(method) => *method,
     };
     let method = match hop(|| route_source_ingestion_or_resources(ctx, method)).await {
         Ok(response) => return Ok(response),
-        Err(method) => method,
+        Err(method) => *method,
     };
     let method = match hop(|| route_native_lifecycle_ops(ctx, method)).await {
         Ok(response) => return Ok(response),
-        Err(method) => method,
+        Err(method) => *method,
     };
 
     if matches!(
         &method,
         Method::SubmitWorkItem { .. } | Method::SubmitWorkItems { .. }
-    ) || medulla_server_api::batch_compile::is_resource_reservation_method(&method)
-    {
+    ) || medulla_server_api_knob_config::batch_compile::canonical::is_resource_reservation_method(
+        &method,
+    ) {
         return Ok(dispatch_op_workitem_submission_or_resources(
             medulla_h_jobs::work_item::HandleContext {
                 req_id,
@@ -279,7 +280,7 @@ pub async fn route_native_store_ops(
         )
         .await);
     }
-    Err(method)
+    Err(Box::new(method))
 }
 
 /// The typed native read/lease surfaces (EH-219, graph-os MEDULLA-2/MEDULLA-3), then the
@@ -288,11 +289,11 @@ pub async fn route_native_store_ops(
 async fn route_native_typed_ops(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     #[cfg(feature = "redb")]
     let method = match route_work_item_reads(ctx, method).await {
         Ok(response) => return Ok(response),
-        Err(method) => method,
+        Err(method) => *method,
     };
     if let Some(refusal) = refuse_foreign_native_writes(ctx, &method) {
         return Ok(refusal);
@@ -308,7 +309,7 @@ async fn route_native_typed_ops(
 async fn route_work_item_reads(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let read = match method {
         Method::GetShardWriterWidth { tenant } => {
             return Ok(answer_shard_writer_width(ctx, tenant).await);
@@ -388,13 +389,13 @@ async fn route_work_item_reads(
 }
 
 #[cfg(feature = "redb")]
-async fn route_gap_reads(ctx: GraphOpRouting<'_>, method: Method) -> Result<Response, Method> {
+async fn route_gap_reads(ctx: GraphOpRouting<'_>, method: Method) -> Result<Response, Box<Method>> {
     let read = match method {
         Method::GapGet { tenant, gap_id } => {
             medulla_h_jobs::work_item_read::WorkItemRead::Gap { tenant, gap_id }
         }
         Method::GapList { request } => medulla_h_jobs::work_item_read::WorkItemRead::Gaps(request),
-        other => return Err(other),
+        other => return Err(Box::new(other)),
     };
     Ok(answer_work_item_read(ctx, read).await)
 }
@@ -403,7 +404,7 @@ async fn route_gap_reads(ctx: GraphOpRouting<'_>, method: Method) -> Result<Resp
 async fn route_owner_bound_work_item_reads(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let actor = ctx.verified_context.principal().to_string();
     let read = match method {
         Method::GetRunWorkItem { tenant, run_id } => {
@@ -427,7 +428,7 @@ async fn route_owner_bound_work_item_reads(
                 actor,
             }
         }
-        other => return Err(other),
+        other => return Err(Box::new(other)),
     };
     Ok(answer_work_item_read(ctx, read).await)
 }
@@ -448,7 +449,7 @@ async fn answer_work_item_read(
     )
     .await
     {
-        return response;
+        return *response;
     }
     medulla_h_jobs::work_item_read::answer(
         ctx.req_id,
@@ -475,7 +476,7 @@ async fn answer_shard_writer_width(ctx: GraphOpRouting<'_>, tenant: String) -> R
     )
     .await
     {
-        return response;
+        return *response;
     }
     medulla_h_jobs_executor_quality::worker_admission::answer_shard_writer_width(
         ctx.req_id,
@@ -517,7 +518,7 @@ fn refuse_foreign_native_writes(ctx: GraphOpRouting<'_>, method: &Method) -> Opt
 async fn route_source_ingestion_or_resources(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let source_method = match method {
         Method::LineageIngest { events } => {
             return Ok(super::lineage_ingest::route_lineage_ingest(ctx, events).await);
@@ -785,10 +786,10 @@ async fn ingest_reroute(
 async fn route_source_ingestion_dispatch(
     ctx: GraphOpRouting<'_>,
     source_method: SourceIngestionRoute,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let (placement_epoch, fencing_token) = match source_ingestion_route_fence(&ctx).await {
         Ok(fence) => fence,
-        Err(response) => return Ok(response),
+        Err(response) => return Ok(*response),
     };
 
     let response = match source_method {
@@ -865,18 +866,15 @@ async fn route_source_ingestion_request(
     // projection alone: a durable scope write the projection missed would
     // otherwise make the kernel refuse this batch as STALE_VERSION
     // (MEDULLA-DURABLE-KERNEL-R031.2).
-    let graph_version = match ctx.persistence.as_ref() {
-        Some(persistence) => match medulla_server_api::batch_compile::authoritative_graph_version(
-            persistence,
-            &medulla_kernel::persist::sanitize(ctx.graph_name),
-            ctx.core,
-        )
-        .await
-        {
-            Ok(version) => version,
-            Err(error) => return Response::err(ctx.req_id, error),
-        },
-        None => ctx.core.version(),
+    let graph_version = match super::repository_index::stamped_graph_version(
+        ctx.persistence.as_ref(),
+        ctx.graph_name,
+        ctx.core,
+    )
+    .await
+    {
+        Ok(version) => version,
+        Err(error) => return Response::err(ctx.req_id, error),
     };
     // A transcripts batch also becomes engine memory once its thread is committed
     // (MEDULLA-DECISION-ENGINE-R617.3). The projection is read before the request moves; an
@@ -1002,11 +1000,31 @@ async fn remember_thread_of(
     ctx: &GraphOpRouting<'_>,
     conversation: &medulla_work_types::memory::ConversationRecord,
 ) -> Result<(), String> {
-    let Some((isolation, graph_type, owner)) = ctx.gateway_authz_ctx.as_ref() else {
-        return Err(
-            "ACCESS_DENIED: a transcript thread needs a resolved graph authority".to_string(),
-        );
+    // A transcript batch rides `SourceIngest`, which is not gateway-routed, so
+    // the dispatch capture deliberately skipped the authz context for this
+    // request (the isolation-layer clone is not free across the ~330
+    // non-routed methods). The memory surface re-derives its own authz
+    // decision from the graph facts, so a thread whose batch already committed
+    // resolves them here under the registry read lock instead of being refused
+    // after the fact (MEDULLA-DECISION-ENGINE-R617.3).
+    let authority: (
+        medulla_isolation::isolation::IsolationLayer,
+        medulla_protocol_types_result_contract::support_04::GraphType,
+        Option<String>,
+    ) = match ctx.gateway_authz_ctx.as_ref() {
+        Some((isolation, graph_type, owner)) => {
+            (isolation.clone(), *graph_type, owner.clone())
+        }
+        None => {
+            let s = timed_read(ctx.state).await;
+            let entry = s
+                .registry
+                .get(ctx.graph_name)
+                .ok_or_else(|| format!("unknown graph '{}'", ctx.graph_name))?;
+            (s.isolation.clone(), entry.graph_type, entry.owner.clone())
+        }
     };
+    let (isolation, graph_type, owner) = authority;
     let principal = ctx.verified_context.principal_persistence_id();
     let mutation_ctx = medulla_server_mutation::mutation::MutationCtx {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
@@ -1018,10 +1036,10 @@ async fn remember_thread_of(
         idempotency_key: ctx.verified_context.idempotency_key(),
         tenant_scope: ctx.tenant_scope,
         graph_name: ctx.graph_name,
-        graph_type: *graph_type,
+        graph_type,
         owner: owner.as_deref(),
         importing: None,
-        isolation,
+        isolation: &isolation,
         core: ctx.core,
         persistence: ctx.persistence.as_ref(),
         #[cfg(feature = "streaming")]
@@ -1094,20 +1112,20 @@ enum SourceIngestionRoute {
 #[cfg(feature = "raft")]
 pub async fn source_ingestion_route_fence(
     ctx: &GraphOpRouting<'_>,
-) -> Result<(u64, Option<u64>), Response> {
+) -> Result<(u64, Option<u64>), Box<Response>> {
     let Some(routed) = ctx.routed_raft.as_ref() else {
         return Ok((0, None));
     };
     let leader = routed.handle.current_leader().await;
     if leader != Some(routed.handle.node_id) {
-        return Err(Response::stale_route(
+        return Err(Box::new(Response::stale_route(
             ctx.req_id,
             ctx.graph_name,
             routed.group_id,
             routed.epoch,
             leader,
             "Source ingestion requires the current placement leader",
-        ));
+        )));
     }
     Ok((routed.epoch, Some(routed.group_id)))
 }
@@ -1115,7 +1133,7 @@ pub async fn source_ingestion_route_fence(
 #[cfg(not(feature = "raft"))]
 pub async fn source_ingestion_route_fence(
     _ctx: &GraphOpRouting<'_>,
-) -> Result<(u64, Option<u64>), Response> {
+) -> Result<(u64, Option<u64>), Box<Response>> {
     Ok((0, None))
 }
 
@@ -1130,14 +1148,14 @@ pub async fn source_ingestion_route_fence(
 pub async fn route_graph_authority_surfaces(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let method = match route_graph_placement_surfaces(ctx, method).await {
         Ok(response) => return Ok(response),
-        Err(method) => method,
+        Err(method) => *method,
     };
     let method = match route_graph_audit_and_modality(ctx, method).await {
         Ok(response) => return Ok(response),
-        Err(method) => method,
+        Err(method) => *method,
     };
     #[cfg(feature = "raft")]
     if let Some(routed) = ctx
@@ -1159,14 +1177,14 @@ pub async fn route_graph_authority_surfaces(
         )
         .await);
     }
-    Err(method)
+    Err(Box::new(method))
 }
 
 #[allow(unused_variables)]
 async fn route_graph_placement_surfaces(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     #[cfg(all(feature = "raft", feature = "tsdb"))]
     if let Some(stale) = dispatch_op_tsdb_write_fence(
         ctx.req_id,
@@ -1231,14 +1249,14 @@ async fn route_graph_placement_surfaces(
         )
         .await);
     }
-    Err(method)
+    Err(Box::new(method))
 }
 
 #[allow(unused_variables)]
 async fn route_graph_audit_and_modality(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     #[cfg(feature = "security")]
     let method = match method {
         Method::AuditReadEvent { seq, chain } => {
@@ -1421,7 +1439,7 @@ async fn route_graph_audit_and_modality(
         }
         method => method,
     };
-    Err(method)
+    Err(Box::new(method))
 }
 
 /// Try each post-lock router in the ORIGINAL order — change envelopes, then the
@@ -1430,14 +1448,14 @@ async fn route_graph_audit_and_modality(
 pub async fn route_graph_op_method(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let method = match hop(|| route_change_envelope_ops(ctx, method)).await {
         Ok(response) => return Ok(response),
-        Err(method) => method,
+        Err(method) => *method,
     };
     let method = match hop(|| route_native_store_ops(ctx, method)).await {
         Ok(response) => return Ok(response),
-        Err(method) => method,
+        Err(method) => *method,
     };
     hop(|| route_graph_authority_surfaces(ctx, method)).await
 }

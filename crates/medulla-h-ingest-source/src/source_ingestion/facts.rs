@@ -152,7 +152,7 @@ pub fn chunk_content_hash(text: &str) -> String {
 pub fn chunk_facts_scope(
     verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
 ) -> String {
-    medulla_server_api_knob_config::carrier::tenant_scope_of(verified.tenant())
+    medulla_types::tenant_identity::tenant_scope_of(verified.tenant())
 }
 
 /// The node id of the record of the claims one chunk grounds.

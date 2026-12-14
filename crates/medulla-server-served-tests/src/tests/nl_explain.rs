@@ -157,8 +157,10 @@ async fn nl_query_plan_returns_pins_without_executing_rows() {
     );
     assert_eq!(
         body.query_digest,
-        medulla_h_query_read::query::foreign_uql_query_digest(&body.uql, &params)
-            .expect("query digest")
+        medulla_h_query_read_explain_handlers::query::planning::foreign_uql_query_digest(
+            &body.uql, &params
+        )
+        .expect("query digest")
     );
 }
 

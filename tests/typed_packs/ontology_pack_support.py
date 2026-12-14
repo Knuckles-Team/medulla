@@ -20,7 +20,7 @@ from typing import Any
 import msgpack
 from conftest import request_context
 from test_connector_pack_client import _catalog
-from test_connector_pack_planted import IMPORTER, _bind, _context
+from test_connector_pack_planted import IMPORTER, _bind, _context, pack_admin_client
 
 from medulla import (
     ConnectorPackArchiveBuilder,
@@ -199,55 +199,65 @@ async def import_entries(
     (MEDULLA-TYPED-PACKS-R819.1). With ``refusal`` the engine's error reply is returned
     instead of a decoded result.
     """
-    await _bind(client, connector, IMPORTER)
-    server = ConnectorPackEntryContent(
-        kind=PackEntryKind.MCP_SERVER,
-        uri=f"mcp-server://{connector}",
-        name=connector,
-        media_type="application/json",
-        body=json.dumps({"name": connector}).encode(),
-        annotations=PackAnnotations(contract_version="1.0.0"),
+    # MEDULLA-TYPED-PACKS-R074.1/R074.2: bind, upload and import run as the
+    # provisioned pack-admin importer the binding names; the caller's client is
+    # used only for its engine and graph binding, which the importer client
+    # mirrors (a test may run its own spawned engine).
+    importer = await pack_admin_client(
+        socket_path=client._socket_path, graph_name=client._graph_name
     )
-    packs = ConnectorPackClient(client)
-    archive = ConnectorPackArchiveBuilder.build(server, entries)
-    blob = await packs.upload_archive(
-        archive, operation_key=f"ontology-pack:{connector}:{uuid.uuid4().hex}"
-    )
-    index = archive.index(
-        connector=connector,
-        blob_digest=blob,
-        server_package_version="1.0.0",
-        producer=PackProducer(name="ontology-pack-test", version="1"),
-        catalog=_catalog(),
-        target_vocabulary=target_vocabulary,
-    )
-    key = connector_pack_import_key(connector, index.pack_digest, expected_head)
-    request = client._build_send_request(
-        "ConnectorPack",
-        {
-            "op": {
-                "op": "import",
-                "request": {
-                    "context": _context(key),
-                    "index": index.model_dump(mode="json"),
-                    "expected_head": (
-                        None
-                        if expected_head is None
-                        else expected_head.model_dump(mode="json")
-                    ),
-                    "allow_mass_withdrawal": False,
-                },
-            }
-        },
-        req_id=client._next_id(),
-        target_graph=client._graph_name,
-        idempotency_key=key,
-    )
-    reply = await client._roundtrip(
-        msgpack.packb(request, use_bin_type=True),
-        req_id=request["id"],
-        method="ConnectorPack",
-    )
+    try:
+        await _bind(importer, connector, IMPORTER)
+        server = ConnectorPackEntryContent(
+            kind=PackEntryKind.MCP_SERVER,
+            uri=f"mcp-server://{connector}",
+            name=connector,
+            media_type="application/json",
+            body=json.dumps({"name": connector}).encode(),
+            annotations=PackAnnotations(contract_version="1.0.0"),
+        )
+        packs = ConnectorPackClient(importer)
+        archive = ConnectorPackArchiveBuilder.build(server, entries)
+        blob = await packs.upload_archive(
+            archive, operation_key=f"ontology-pack:{connector}:{uuid.uuid4().hex}"
+        )
+        index = archive.index(
+            connector=connector,
+            blob_digest=blob,
+            server_package_version="1.0.0",
+            producer=PackProducer(name="ontology-pack-test", version="1"),
+            catalog=_catalog(),
+            target_vocabulary=target_vocabulary,
+        )
+        key = connector_pack_import_key(connector, index.pack_digest, expected_head)
+        request = importer._build_send_request(
+            "ConnectorPack",
+            {
+                "op": {
+                    "op": "import",
+                    "request": {
+                        "context": _context(key),
+                        "index": index.model_dump(mode="json"),
+                        "expected_head": (
+                            None
+                            if expected_head is None
+                            else expected_head.model_dump(mode="json")
+                        ),
+                        "allow_mass_withdrawal": False,
+                    },
+                }
+            },
+            req_id=importer._next_id(),
+            target_graph=importer._graph_name,
+            idempotency_key=key,
+        )
+        reply = await importer._roundtrip(
+            msgpack.packb(request, use_bin_type=True),
+            req_id=request["id"],
+            method="ConnectorPack",
+        )
+    finally:
+        await importer.close()
     if refusal:
         assert reply.get("error"), reply
         return reply

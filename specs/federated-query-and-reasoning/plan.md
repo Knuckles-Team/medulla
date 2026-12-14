@@ -1302,6 +1302,10 @@ Order: R733, then R734 and R735 in parallel.
 
 ### Amendments
 
+### 2026-12-13
+
+- `MEDULLA-FEDERATED-QUERY-R706.7` is corrected at its served test and at its loader argument. Reason: `MEDULLA-IDENTITY-R727` (owner decision 2026-11-21) holds one deployment to the one `MEDULLA_TENANT` tenant and refuses every foreign-tenant context `AUTH_TENANT_MISMATCH` at the door, so the served proof cannot carry two verified tenants against one engine; `test_cross_tenant_policy_not_applied` now proves the served isolation the deployment gives — the loader reads the queried graph's own snapshot, so a policy binds only that graph's reads, and a foreign-tenant context is refused before any read. The row's outcome (the loader never reads another tenant's records) stands at the kernel level: `belongs_to` still compares the owner property, and the read chokepoint still hides other tenants' rows. The loader call sites additionally resolve the tenant as the verified carrier's scope — the spelling every gateway-written record carries (`MEDULLA-FEDERATED-QUERY-R078.3`) — instead of the graph name, without which no stored policy record ever matched and no mask applied to a served read.
+
 ### 2026-11-20
 
 - `MEDULLA-FEDERATED-QUERY-R723` is withdrawn. Reason: it duplicates the served semantic-index binding lifecycle. `SemanticIndexOp::AdmitBinding` admits, `SemanticIndexOp::RefreshBinding` re-embeds, and `finalize_generation` alone runs the promotion gate (`MEDULLA-UNIFIED-DATA-PLANE-R040.3`).

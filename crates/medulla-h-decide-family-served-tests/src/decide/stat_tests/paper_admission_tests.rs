@@ -5,11 +5,11 @@
 //! relevant to only one is not admitted, an admitted paper carries its claim
 //! ids, a repeated content digest and a moved graph are refused.
 
+use super::*;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_types::decision::record::AbstainReason;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
 use medulla_h_decide_execution_answer_tests::decide::stat_tests::scorer_tests::evaluated;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_program_types::decision::statistical::features::FeatureKind,
     medulla_decision_program_types::decision::statistical::features::FeatureSpec,

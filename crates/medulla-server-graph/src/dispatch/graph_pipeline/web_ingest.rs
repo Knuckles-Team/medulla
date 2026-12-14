@@ -57,8 +57,12 @@ mod modelling {
     }
 }
 
-/// Route the two web-ingest methods; hand any other method back.
-pub async fn route_web_ingest(ctx: GraphOpRouting<'_>, method: Method) -> Result<Response, Method> {
+/// Route the two web-ingest methods; hand any other method back (boxed —
+/// clippy::result_large_err under the 1.100.1 pin; the relay unwraps it).
+pub async fn route_web_ingest(
+    ctx: GraphOpRouting<'_>,
+    method: Method,
+) -> Result<Response, Box<Method>> {
     match method {
         Method::EnrichDocument { request } => Ok(enrich(ctx, *request).await),
         Method::SelectWebPages { request } => Ok(select(ctx, *request).await),
@@ -68,7 +72,7 @@ pub async fn route_web_ingest(ctx: GraphOpRouting<'_>, method: Method) -> Result
         Method::ProposalRevise { request } => Ok(modelling::revise(ctx, *request).await),
         Method::CompetencyCheck { request } => Ok(modelling::check(ctx, *request).await),
         Method::ExplainFact { request } => Ok(modelling::explain(&ctx, &request)),
-        other => Err(other),
+        other => Err(Box::new(other)),
     }
 }
 
@@ -485,9 +489,12 @@ async fn commit(
 ) -> Response {
     let (placement_epoch, fencing_token) = match source_ingestion_route_fence(&ctx).await {
         Ok(fence) => fence,
+        Err(response) => return *response,
+    };
+    let commit_ctx = match commit_context(&ctx, placement_epoch, fencing_token).await {
+        Ok(commit_ctx) => commit_ctx,
         Err(response) => return response,
     };
-    let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
     let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
         &commit_ctx,
         write_set,

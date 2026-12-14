@@ -14,7 +14,10 @@
 //! ([`MAINTENANCE_SCOPES`], MEDULLA-PLACEMENT-R790.3) — the coarse KG pair and
 //! nothing else, with the row rule and the store boundaries as the real boundary.
 
-use super::prelude_jobs::*;
+use medulla_jobs::model::Checkpoint;
+use medulla_jobs::store::JobStore;
+use medulla_jobs::{ResultColumn, TypedJobResult};
+
 use super::*;
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::api::reentry::dispatch_verified_request;

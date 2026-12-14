@@ -78,8 +78,8 @@ pub fn score_nary(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph_algos::AdjacencyGraph;
     use crate::graphlearn::link_predict::{fit_link_predictor, KanLinkConfig};
+    use medulla_graph_community::graph::AdjacencyGraph;
 
     fn graph(n: usize, edges: &[(usize, usize)]) -> AdjacencyGraph<usize> {
         AdjacencyGraph::from_adjacency(

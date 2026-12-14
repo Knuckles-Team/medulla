@@ -62,8 +62,11 @@ async def test_authority_attach_needs_distinct_approver() -> None:
             )
         assert refused.value.code == "SCHEMA_APPROVAL_MISMATCH"
 
-        # A second tenant does not see the change: it is refused exactly as an unknown
-        # change id.
+        # The door: a foreign-tenant context is refused before the handler ever
+        # sees the approval (MEDULLA-IDENTITY-R727: a deployment holds the one
+        # MEDULLA_TENANT tenant). That is a stronger isolation than the
+        # unknown-change answer the kernel's proposer_tenant check gives: the
+        # foreign caller never reaches the approval check at all.
         foreign = await MedullaClient.connect(
             socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
             verified_context=tenant_request_context("tenant:foreign"),
@@ -74,7 +77,7 @@ async def test_authority_attach_needs_distinct_approver() -> None:
                 await attach_approved(
                     foreign, lease_id, fields, source_id, source_authority=True
                 )
-            assert refused.value.code == "SCHEMA_APPROVAL_REQUIRED"
+            assert refused.value.code == "AUTH_TENANT_MISMATCH"
         finally:
             await foreign.close()
 

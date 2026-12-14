@@ -17,7 +17,7 @@
 //! `seed score x decay ^ hop`. Hits dedupe by id, keep the best path, and the
 //! list truncates to `k`. The walk writes nothing.
 
-pub use medulla_graph_core::graph::ExpandedHit;
+use medulla_graph_core::graph::ExpandedHit;
 use medulla_graph_core::graph::{expand_hops, GraphCore, HopScope};
 
 /// Expand a `Discover` result: the fused top-k seeds plus their neighbours.

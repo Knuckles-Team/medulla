@@ -8,17 +8,19 @@
 use super::repository_index::commit_context;
 use super::*;
 use medulla_h_ingest_served::ingest_readback as readback;
+use medulla_types::node_body::observe;
 
-/// Route `VerifyIngestReadback`; hand any other method back.
+/// Route `VerifyIngestReadback`; hand any other method back (boxed —
+/// clippy::result_large_err under the 1.100.1 pin; the relay unwraps it).
 pub async fn route_ingest_readback(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     match method {
         Method::VerifyIngestReadback { request } => {
             Ok(handle_verify_ingest_readback(ctx, *request).await)
         }
-        other => Err(other),
+        other => Err(Box::new(other)),
     }
 }
 
@@ -44,7 +46,7 @@ impl readback::ReadbackView for CallerView<'_, '_> {
         if !visible {
             return readback::NodeRead::Denied;
         }
-        let (content_digest, revision) = readback::observe(&blob);
+        let (content_digest, revision) = observe(&blob);
         readback::NodeRead::Visible {
             content_digest,
             revision,
@@ -92,9 +94,12 @@ pub async fn handle_verify_ingest_readback(
     };
     let (placement_epoch, fencing_token) = match source_ingestion_route_fence(&ctx).await {
         Ok(fence) => fence,
+        Err(response) => return *response,
+    };
+    let commit_ctx = match commit_context(&ctx, placement_epoch, fencing_token).await {
+        Ok(commit_ctx) => commit_ctx,
         Err(response) => return response,
     };
-    let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
     let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
         &commit_ctx,
         write_set,

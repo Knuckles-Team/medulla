@@ -516,6 +516,7 @@ impl ObjectStoreBackend {
             CommitMaterial::Staged {
                 authoritative_state_msgpack,
                 audited,
+                origin_method,
             } => {
                 redb.commit_mutation_batch_state(
                     graph_fname,
@@ -524,6 +525,7 @@ impl ObjectStoreBackend {
                     record.result_msgpack.as_deref(),
                     record.committed_at_ms,
                     *audited,
+                    origin_method.as_deref(),
                 )
                 .await?;
             }
