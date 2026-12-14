@@ -158,11 +158,11 @@ mod tests {
 
         let approval = Method::ApproveEntityLink {
             left: EntityRef {
-                application: AttachedApplication::Gramps,
+                application: AttachedApplication::new("gramps").unwrap(),
                 entity_id: "p1".into(),
             },
             right: EntityRef {
-                application: AttachedApplication::Gramps,
+                application: AttachedApplication::new("gramps").unwrap(),
                 entity_id: "p2".into(),
             },
         };
