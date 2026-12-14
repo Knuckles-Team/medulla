@@ -89,6 +89,7 @@ def _ask(
 
 
 @pytest.mark.spec("MEDULLA-CQ-XSRC-R011")
+@pytest.mark.spec("MEDULLA-CQ-XSRC-R011.1")
 def test_method_returns_typed_report(start_medulla_server) -> None:
     """Verifies MEDULLA-CQ-XSRC-R011: a typed report, abstentions and refusals."""
     graph = f"supply-chain-impact-{uuid.uuid4().hex[:8]}"
