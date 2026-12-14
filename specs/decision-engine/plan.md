@@ -329,6 +329,27 @@ stays proven below the door by the R128.8 L3 case
 alike with `HARNESS_PROFILE_UNKNOWN`. The profile stays invisible to the
 second tenant because its request is never answered at all.
 
+### 2026-12-14: R176.3's load-set agent read tolerates plain property-graph nodes
+
+R714.6's served journey asks its `load_set` question of the tier graph, and
+that graph legitimately carries bare-id nodes: the L3 proof seeds `principal:`
+and `platform` nodes verbatim (`skill_tier_tests.rs::member`), and team
+membership is read from `memberOf` edges between them. The agent read
+(`read_agents` in `crates/medulla-h-decide-base/src/decide/stat_load_set.rs`,
+the R176.3 graph read) projected the graph core through the strict RDF export,
+which refuses any node or edge endpoint whose id is not an RDF term
+(`<iri>` / `_:bnode`) — one bare id refused the whole `Decide` with an
+uncoded INTERNAL. The read now projects the RLS-filtered view through
+`export_view_triples`, the projection query-time shape validation already
+uses (EH-196): an endpoint that is not a term is a plain property-graph element
+with no RDF identity, so it contributes no agent instead of failing the read,
+and the agent set is read behind the ordinary read ACL this function's
+contract already names. A connector-pack graph (R176.6) is term-id throughout
+and its projection is unchanged; the strict core export stays for the
+reproject surfaces that require an RDF-modeled graph. Refusal codes and the
+answer shape are unchanged. Exposed by the R714.6 hot-path proof: its
+load-set step was the first served exercise of this read over a plain graph.
+
 ## Cross-repo seams
 
 - Served web page selection: `MEDULLA-DECISION-ENGINE-R802.3` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).
