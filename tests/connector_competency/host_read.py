@@ -111,7 +111,32 @@ class HostFetchRefused(Exception):
         super().__init__(f"{self.refusal}: {code} (HTTP {status})")
 
 
-async def completed_read(
+class PreparedRead:
+    """A source bound and approved, its execution not yet opened (see ``bind_read``)."""
+
+    def __init__(
+        self,
+        client: MedullaClient,
+        *,
+        kind: str,
+        connector: str,
+        source_id: str,
+        fixture: FixtureSource,
+        plan_digest: str,
+        query_digest: str,
+        approval: Any,
+    ) -> None:
+        self.client = client
+        self.kind = kind
+        self.connector = connector
+        self.source_id = source_id
+        self.fixture = fixture
+        self.plan_digest = plan_digest
+        self.query_digest = query_digest
+        self.approval = approval
+
+
+async def bind_read(
     client: MedullaClient,
     *,
     kind: str,
@@ -121,18 +146,12 @@ async def completed_read(
     plan_digest: str,
     query_digest: str,
     approve: bool = True,
-    limits: dict[str, int] | None = None,
-    unavailable_code: str | None = None,
-) -> dict[str, Any]:
-    """Run one host-driven read of ``fixture`` to completion; return its ``execution``.
+) -> PreparedRead:
+    """Register, import and (with ``approve``) approve one source for a host read.
 
-    With ``approve=False`` the mapping stays held and the first lifecycle step that
-    binds it raises the engine's ``SOURCE_APPROVAL_NOT_ADMITTED`` refusal. ``limits``
-    replaces the default read bounds (``max_rows``, ``max_bytes``, ``chunk_rows``,
-    ``chunk_bytes``, ``deadline_ms``) for a source whose rows are larger. A fetch the
-    source cannot answer with ``200`` raises ``HostFetchRefused`` after the read was
-    opened (``unavailable_code`` is the connector's declared code for that
-    condition, MEDULLA-CQ-ORCH-R703.8); nothing is chunked or completed.
+    The execution is not opened: its deadline starts at ``run_read``, so a caller that
+    binds several sources and writes links first opens each execution just before the
+    query that consumes it (MEDULLA-FEDERATED-QUERY-R722.10).
     """
     contract_bytes = _contract_ttl(connector, kind, source_id).encode()
     contract_digest = hashlib.sha256(contract_bytes).hexdigest()
@@ -280,7 +299,29 @@ async def completed_read(
             assert approval["registration"]["approval"] == "approved", approval
     finally:
         await packs.close()
+    return PreparedRead(
+        client,
+        kind=kind,
+        connector=connector,
+        source_id=source_id,
+        fixture=fixture,
+        plan_digest=plan_digest,
+        query_digest=query_digest,
+        approval=approval,
+    )
 
+
+async def run_read(
+    prepared: PreparedRead,
+    *,
+    limits: dict[str, int] | None = None,
+    unavailable_code: str | None = None,
+) -> dict[str, Any]:
+    """Open, fill and complete the execution of a bound read; return it."""
+    client = prepared.client
+    kind, connector, source_id = prepared.kind, prepared.connector, prepared.source_id
+    fixture, approval = prepared.fixture, prepared.approval
+    plan_digest, query_digest = prepared.plan_digest, prepared.query_digest
     opened = await client._send(
         "ForeignReadOpen",
         {
@@ -336,3 +377,39 @@ async def completed_read(
         None,
     )
     return execution
+
+
+async def completed_read(
+    client: MedullaClient,
+    *,
+    kind: str,
+    connector: str,
+    source_id: str,
+    fixture: FixtureSource,
+    plan_digest: str,
+    query_digest: str,
+    approve: bool = True,
+    limits: dict[str, int] | None = None,
+    unavailable_code: str | None = None,
+) -> dict[str, Any]:
+    """Run one host-driven read of ``fixture`` to completion; return its ``execution``.
+
+    With ``approve=False`` the mapping stays held and the first lifecycle step that
+    binds it raises the engine's ``SOURCE_APPROVAL_NOT_ADMITTED`` refusal. ``limits``
+    replaces the default read bounds (``max_rows``, ``max_bytes``, ``chunk_rows``,
+    ``chunk_bytes``, ``deadline_ms``) for a source whose rows are larger. A fetch the
+    source cannot answer with ``200`` raises ``HostFetchRefused`` after the read was
+    opened (``unavailable_code`` is the connector's declared code for that
+    condition, MEDULLA-CQ-ORCH-R703.8); nothing is chunked or completed.
+    """
+    prepared = await bind_read(
+        client,
+        kind=kind,
+        connector=connector,
+        source_id=source_id,
+        fixture=fixture,
+        plan_digest=plan_digest,
+        query_digest=query_digest,
+        approve=approve,
+    )
+    return await run_read(prepared, limits=limits, unavailable_code=unavailable_code)
