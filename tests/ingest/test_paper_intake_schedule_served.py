@@ -81,3 +81,15 @@ def test_firing_enqueues_one_task_per_boundary(clean_graph):
         assert '"goal_ids":[' in ours[0].payload_ref
     finally:
         clean_graph.jobs.schedule_delete(GRAPH, name)
+
+
+@pytest.mark.spec("MEDULLA-REPO-INGEST-R006.6")
+def test_schedule_is_registered_when_the_engine_starts(clean_graph):
+    """The registration is part of boot, not a later background pass.
+
+    A registration that waited for a periodic pass landed in the commons graph minutes
+    into a running engine and advanced its version under whatever write was planned on
+    it. The schedule is held from the first request the engine serves."""
+    held = clean_graph.jobs.schedule_get(GRAPH, "paper_intake")
+    assert held["name"] == "paper_intake"
+    assert held["task_kind"] == "paper_intake"
