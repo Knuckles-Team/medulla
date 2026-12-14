@@ -30,14 +30,22 @@ use medulla_isolation::isolation::IsolationLayer;
 use medulla_server_api::api::persistence::SourceApprovalStore;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
+/// Resolves the approved `owl:sameAs` components around a set of seed node ids.
+pub type SameAsResolver = Arc<
+    dyn Fn(&[String]) -> medulla_catalog_source_types::entity_link_proposal::SameAsComponents
+        + Send
+        + Sync,
+>;
+
 /// Owner-controlled dependencies used to revalidate and bind completed reads.
 pub struct ForeignBindingContext<'a> {
     pub catalog: &'a ForeignSourceCatalog,
     pub store: &'a dyn SourceApprovalStore,
     pub isolation: &'a IsolationLayer,
-    /// MEDULLA-CQ-XSRC-R004.5: the approved `owl:sameAs` components of one graph snapshot,
-    /// read once per query. Rows of a multi-execution bind carry their canonical id.
-    pub same_as: Option<Arc<medulla_catalog_source_types::entity_link_proposal::SameAsComponents>>,
+    /// MEDULLA-CQ-XSRC-R004.5: reads the approved `owl:sameAs` components around the given
+    /// seed node ids. A bind of two or more executions calls it once, with the node of every
+    /// row it reads; a single-execution bind leaves it `None` and keeps the host's row ids.
+    pub same_as: Option<SameAsResolver>,
 }
 
 const MAX_SESSIONS: usize = 1_024;
@@ -558,6 +566,24 @@ impl ForeignReadSessions {
             .map(|handle| lock(handle))
             .collect::<Result<Vec<_>, _>>()?;
         let mut sources = Vec::with_capacity(records.len());
+        // One resolution per query, over the nodes of every row this bind reads
+        // (MEDULLA-CQ-XSRC-R004.5). A single execution has nothing to join across, so its
+        // rows keep the ids the host supplied.
+        let same_as = match (&binding.same_as, records.len() >= 2) {
+            (Some(resolve), true) => {
+                let seeds: Vec<String> = records
+                    .iter()
+                    .flat_map(|record| {
+                        record
+                            .rows
+                            .iter()
+                            .map(|row| format!("{}:{}", record.source_name, row.id))
+                    })
+                    .collect();
+                Some(Arc::new(resolve(&seeds)))
+            }
+            _ => None,
+        };
         // The plan's source names include those inside a `UNION` or `FUSE` branch, as
         // the served leg that excludes unreadable sources reads them (MEDULLA-CQ-CONN-R090).
         let plan_names: std::collections::HashSet<String> =
@@ -581,9 +607,9 @@ impl ForeignReadSessions {
             let driver: medulla_federation_engine::federation::SharedForeignSource =
                 Arc::new(PageBackedSource {
                     record: Arc::downgrade(handle),
-                    canonical: binding.same_as.clone().map(|components| {
-                        (record.source_name.clone(), components)
-                    }),
+                    canonical: same_as
+                        .clone()
+                        .map(|components| (record.source_name.clone(), components)),
                 });
             sources.push((record.approval.clone(), record.source_name.clone(), driver));
         }

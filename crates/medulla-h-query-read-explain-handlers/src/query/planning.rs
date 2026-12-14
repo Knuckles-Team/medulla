@@ -832,9 +832,7 @@ impl ServedPlanLegs {
         plan: &medulla_query_types::wire::Plan,
         foreign_execution: Option<&medulla_catalog_types::foreign_read::ForeignReadExecutionRef>,
         foreign_executions: &[medulla_catalog_types::foreign_read::ForeignReadExecutionRef],
-        same_as: Option<
-            Arc<medulla_catalog_source_types::entity_link_proposal::SameAsComponents>,
-        >,
+        same_as: Option<medulla_server_ops::api::query_txn::foreign_read::SameAsResolver>,
     ) -> Result<Self, String> {
         #[cfg(not(feature = "tsdb"))]
         let _ = graph_name;
@@ -1106,10 +1104,16 @@ impl QueryHandlerCtx<'_> {
         foreign_execution: Option<&medulla_catalog_types::foreign_read::ForeignReadExecutionRef>,
         foreign_executions: &[medulla_catalog_types::foreign_read::ForeignReadExecutionRef],
     ) -> Result<ServedPlanLegs, Response> {
-        // MEDULLA-CQ-XSRC-R004.5: the approved `owl:sameAs` components are read once, from
-        // one snapshot of the queried graph, and only for a host-driven foreign read.
-        let same_as = (!foreign_executions.is_empty())
-            .then(|| Arc::new(super::entity_link::approved_same_as_components(self.core)));
+        // MEDULLA-CQ-XSRC-R004.5: a read of two or more sources joins across the approved
+        // `owl:sameAs` links; the components around the rows are read once, at bind time.
+        // A single-source read keeps the host's own row ids.
+        let same_as: Option<medulla_server_ops::api::query_txn::foreign_read::SameAsResolver> =
+            (foreign_executions.len() >= 2).then(|| {
+                let core = Arc::clone(self.core);
+                Arc::new(move |seeds: &[String]| {
+                    super::entity_link::approved_same_as_components(&core, seeds)
+                }) as _
+            });
         ServedPlanLegs::resolve(
             self.state,
             self.graph_name,

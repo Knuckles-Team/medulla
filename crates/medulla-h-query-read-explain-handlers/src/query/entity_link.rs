@@ -92,20 +92,43 @@ fn rebuild(
     })
 }
 
-/// The components of the approved `owl:sameAs` edges of one snapshot of the graph
-/// (MEDULLA-CQ-XSRC-R004.5). An edge counts only when `is_approved_same_as` holds for its
-/// properties; an edge whose blob does not decode is not a link.
+/// The components of the approved `owl:sameAs` edges around `seeds` (MEDULLA-CQ-XSRC-R004.5).
+/// It walks outward from the seed nodes over the edges incident to the nodes it reaches, so
+/// its cost is the summed degree of the nodes of the seeds' components, not the edge count of
+/// the graph: the engine has no edge index by relationship, and a full edge scan per query is
+/// what this avoids. An edge counts only when `is_approved_same_as` holds for its properties;
+/// an edge whose blob does not decode is not a link. A seed absent from the graph is unlinked.
 pub fn approved_same_as_components(
     core: &GraphCore,
+    seeds: &[String],
 ) -> medulla_catalog_source_types::entity_link_proposal::SameAsComponents {
     use medulla_catalog_source_types::entity_link_proposal::{
         is_approved_same_as, SameAsComponents,
     };
-    let edges = core.get_edges_arc();
-    SameAsComponents::from_edges(edges.iter().filter_map(|(source, target, blob)| {
-        let props = medulla_types::msgpack::decode_property_object(blob.as_slice()).ok()?;
-        is_approved_same_as(&props).then_some((source.as_str(), target.as_str()))
-    }))
+    let approved = |from: &str, to: &str| {
+        core.get_edge_properties(from, to).iter().any(|blob| {
+            medulla_types::msgpack::decode_property_object(blob)
+                .is_ok_and(|props| is_approved_same_as(&props))
+        })
+    };
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut links: Vec<(String, String)> = Vec::new();
+    let mut pending: Vec<String> = seeds.to_vec();
+    while let Some(node) = pending.pop() {
+        if !seen.insert(node.clone()) {
+            continue;
+        }
+        let Ok(neighbors) = core.get_neighbors(&node) else {
+            continue;
+        };
+        for other in neighbors {
+            if other != node && (approved(&node, &other) || approved(&other, &node)) {
+                links.push((node.clone(), other.clone()));
+                pending.push(other);
+            }
+        }
+    }
+    SameAsComponents::from_edges(links.iter().map(|(a, b)| (a.as_str(), b.as_str())))
 }
 
 pub fn handle_approve(ctx: &QueryHandlerCtx<'_>, left: EntityRef, right: EntityRef) -> Response {
