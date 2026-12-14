@@ -226,15 +226,15 @@ pub async fn try_handle_gateway(
             .await,
         );
     }
-    // MEDULLA-DURABLE-KERNEL-R700.3: a cleanup step removes under the engine actor,
-    // never under the caller that asked for it.
+    // MEDULLA-DURABLE-KERNEL-R700.3: the step commits under the request's own verified
+    // caller — the sweep's originator (the policy's installer, MEDULLA-IDENTITY-R761.1)
+    // or the calling principal — with `engine:retention-cleanup` riding as the acting
+    // host. The actor inventory (specs/engine-identity-and-scope/research.md, the
+    // Retention-cleanup row) rules the cleanup is not housekeeping: a maintenance
+    // principal must not do it, and no standing service identity commits its removals.
+    // Handing the commit chokepoint the acting-host id as its caller would ask it to
+    // authorize an identity the engine provisions nowhere, refusing every real run.
     if matches!(method, Method::RetentionCleanupRun { .. }) {
-        let ctx = MutationCtx {
-            status_writer: medulla_types::edit_machine::StatusWriter::Caller,
-            caller: Some(super::retention_cleanup::RETENTION_ACTOR),
-            principal: None,
-            ..ctx
-        };
         return Ok(super::retention_cleanup::handle_retention_cleanup_run(&ctx, &method).await);
     }
     // MEDULLA-MEDIA-VOCAB-R650.3: the attachment digests of a remember that the carrier's owner
