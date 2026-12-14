@@ -1,9 +1,11 @@
 //! The agent-facing quantum control-plane surface (Q8, CONCEPT:MEDULLA-KG.compute.quantum-agent-api,
 //! feature `quantum`): `Method::Quantum { op }` — `quantum_rank`/`optimize_with_qaoa`/
 //! `quantum_expectation` over a registered `medulla_quantum_core::backend::QuantumBackend`
-//! (today: `medulla-quantum-sim`'s `sv-cpu`/`stabilizer`, chosen by the SAME R0-R5 planner
-//! `medulla-quantum-core` ships — this handler builds circuits and calls the planner, it
-//! does not reimplement backend selection).
+//! (`medulla-quantum-sim`'s `sv-cpu`/`stabilizer`, plus — with the `quantum-hardware`
+//! feature on — each hardware provider whose credential environment set is complete,
+//! registered by the once-per-process probe of MEDULLA-QUANTUM-WISDOM-R004), chosen by
+//! the SAME R0-R5 planner `medulla-quantum-core` ships — this handler builds circuits and
+//! calls the planner, it does not reimplement backend selection.
 //!
 //! This module is the thing that makes `plans/au-medulla-program/program/quantum-native.md`'s
 //! 2026-08-07 status block stop being true: "no job-plane, no wire protocol Method, and
@@ -47,9 +49,10 @@
 //!
 //! Every op accepts an optional `backend_id`. It is threaded straight through to
 //! `medulla_quantum_core::planner::PlannerOptions::backend_id_override` — ALWAYS honoured
-//! when the named backend is registered (today: `sv-cpu`/`stabilizer` only; naming
-//! anything else fails cleanly with `PlannerError::UnknownOverrideBackend`, since no
-//! hardware/cloud provider is registered in this build — that is Q10's job). The full
+//! when the named backend is registered (the two local simulators plus each hardware
+//! provider R004 registered; R0 keeps hardware out of AUTOMATIC routing, so only an
+//! explicit override can reach one, and naming an id that is not registered is refused
+//! as `INVALID_ARGUMENT` naming the id). The full
 //! `PlannerDecision.audit` trail (every rule considered, including what R0-R4 would
 //! have picked and any override conflict) is ALWAYS returned in the response's
 //! `"planner"` object — `medulla-quantum-core`'s own planner doc calls this exact field
@@ -62,13 +65,16 @@
 //!
 //! ## Quotas / cost budgets
 //!
-//! This engine handler enforces NO quota itself — the default backend (local
-//! simulator) is free and effectively unlimited, and no hardware/cloud backend is
-//! registered in this build at all (Q10). The control-plane budget GATE (the IBM Open
+//! This engine handler enforces NO quota itself for the local simulators — they
+//! are free and effectively unlimited. A hardware run is quota-guarded BEFORE
+//! submit by the adapter's own rolling-window budget: the Q10 reserve-before-submit
+//! path in `medulla-quantum-hardware`'s registry refuses with `ResourceLimit`
+//! carrying the exhausted budget's numbers rather than discovering exhaustion after
+//! a network round trip (R004/R006). The control-plane budget GATE (the IBM Open
 //! Plan's ~10-minutes-per-28-days shared resource this program's addendum calls out)
-//! lives on the agent-utilities side, fail-closed, BEFORE a request with a non-local
-//! `backend_id` override is ever sent over the wire — see that repo's
-//! the meristem harness. This handler's only quota-
+//! also lives on the agent-utilities side, fail-closed, BEFORE a request with a
+//! non-local `backend_id` override is ever sent over the wire — see that repo's
+//! meristem harness. This handler's only quota-
 //! adjacent behavior is the qubit-count ceilings below, which bound wall-time/memory
 //! for the local simulator, not cost.
 
@@ -81,7 +87,9 @@ use medulla_quantum_core::ir::{
     ClassicalBitRef, ClassicalRegister, ControlPolarity, ControlQubit, GateInstruction, GateKind,
     Instruction, ParamValue, ProgramMetadata, QuantumProgram, IR_VERSION,
 };
-use medulla_quantum_core::planner::{select_backend, PlannerDecision, PlannerOptions, PlannerRule};
+use medulla_quantum_core::planner::{
+    select_backend, PlannerDecision, PlannerError, PlannerOptions, PlannerRule,
+};
 use medulla_quantum_core::result::{Outcome, QuantumResult};
 use medulla_quantum_sim::stabilizer::StabilizerSimulator;
 use medulla_quantum_sim::statevector::StateVectorSimulator;
@@ -97,6 +105,51 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
 #[cfg(test)]
 #[path = "quantum/tests.rs"]
 mod tests;
+
+/// The credential-gated hardware registration (MEDULLA-QUANTUM-WISDOM-R004):
+/// probed ONCE per process at the first quantum call served with the
+/// `quantum-hardware` feature on; the result — including a partial-credential
+/// refusal — is cached, and every later quantum call reuses it without
+/// re-reading the environment.
+#[cfg(feature = "quantum-hardware")]
+mod hardware {
+    use std::sync::{Arc, OnceLock};
+
+    use medulla_quantum_core::backend::QuantumBackend;
+    use medulla_quantum_hardware::credentials::EnvCredentials;
+    use medulla_quantum_hardware::registration::{self, PartialCredentials, RegisteredBackend};
+
+    static CACHED: OnceLock<Result<Vec<RegisteredBackend>, PartialCredentials>> = OnceLock::new();
+
+    /// The runnable registered hardware backends, or the wire-facing refusal
+    /// detail when a provider's credential environment set is PARTIAL: the
+    /// probe's refusal is cached like its success, so every quantum call
+    /// surfaces the same `INVALID_ARGUMENT` naming the missing credential
+    /// variables — never their values.
+    pub fn backends() -> Result<Vec<Arc<dyn QuantumBackend>>, String> {
+        let cached = CACHED.get_or_init(|| registration::probe(&EnvCredentials));
+        match cached {
+            Ok(registrations) => Ok(registrations
+                .iter()
+                .map(|registered| Arc::clone(&registered.backend))
+                .collect()),
+            Err(partial) => Err(format!("INVALID_ARGUMENT: {partial}")),
+        }
+    }
+}
+
+/// No `quantum-hardware` feature: no provider can ever register, so there is no
+/// probe, no cached refusal, and no hardware backend to run.
+#[cfg(not(feature = "quantum-hardware"))]
+mod hardware {
+    use std::sync::Arc;
+
+    use medulla_quantum_core::backend::QuantumBackend;
+
+    pub fn backends() -> Result<Vec<Arc<dyn QuantumBackend>>, String> {
+        Ok(Vec::new())
+    }
+}
 
 /// One qubit per candidate/node for `Rank`/`OptimizeQaoa` (the "agent never sees
 /// qubits" default path). 16 keeps a dense statevector run (`2^16` = 65536
@@ -179,7 +232,15 @@ fn run_program(
 
     let sv = StateVectorSimulator::new();
     let stab = StabilizerSimulator::new();
-    let available: Vec<BackendDescriptor> = vec![descriptor_of(&sv), descriptor_of(&stab)];
+    // R004: the credential-gated hardware backends join the available list —
+    // probed once per process and cached, refusal included. `want_hardware`
+    // stays false, so planner rule R0 keeps hardware out of AUTOMATIC routing
+    // and only an explicit `backend_id` override (R5) can reach one.
+    let hardware = hardware::backends()?;
+    let mut available: Vec<BackendDescriptor> = vec![descriptor_of(&sv), descriptor_of(&stab)];
+    for backend in &hardware {
+        available.push(descriptor_of(backend.as_ref()));
+    }
 
     let est = estimate(
         program,
@@ -194,7 +255,17 @@ fn run_program(
         want_hardware: false,
         backend_id_override: override_id,
     };
-    let decision = select_backend(&est, &available, &planner_opts).map_err(|e| e.to_string())?;
+    let decision = select_backend(&est, &available, &planner_opts).map_err(|e| match &e {
+        // R004: a run may target a hardware backend ONLY through its registered
+        // id; an id that is not registered is a caller-side INVALID_ARGUMENT
+        // naming the id, never an uncoded INTERNAL.
+        PlannerError::UnknownOverrideBackend(id) => format!(
+            "INVALID_ARGUMENT: backend '{}' is not registered in this build; the \
+             list_backends operation lists every registered backend",
+            id.0
+        ),
+        _ => e.to_string(),
+    })?;
 
     let run_opts = RunOptions {
         shots: Some(shots.unwrap_or(DEFAULT_SHOTS)),
@@ -207,6 +278,11 @@ fn run_program(
         sv.run(program, &run_opts)
     } else if decision.chosen == stab.backend_id() {
         stab.run(program, &run_opts)
+    } else if let Some(backend) = hardware
+        .iter()
+        .find(|backend| backend.backend_id() == decision.chosen)
+    {
+        backend.run(program, &run_opts)
     } else {
         return Err(format!(
             "planner selected backend '{}' but it is not registered in this build",

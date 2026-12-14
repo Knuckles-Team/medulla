@@ -1383,7 +1383,8 @@ quantum-hardware = [
     "dep:medulla-quantum-hardware",
     "medulla-quantum-hardware/ibm",
     "medulla-quantum-hardware/braket",
-    "medulla-quantum-hardware/azure"]
+    "medulla-quantum-hardware/azure",
+    "medulla-h-compute/quantum-hardware"]
 quantum-sim = ["quantum", "dep:medulla-quantum-gates", "dep:medulla-quantum-sim"]
 # Lanes Q5/Q6 (`quantum-external-providers.md` addendum) -- quantum as a DURABLE
 # `medulla-jobs` job, never a synchronous `Op`: `medulla-quantum-jobs` submits a

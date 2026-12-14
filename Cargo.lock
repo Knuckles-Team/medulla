@@ -6666,6 +6666,7 @@ dependencies = [
  "medulla-protocol-types",
  "medulla-protocol-types-result-contract",
  "medulla-quantum-core",
+ "medulla-quantum-hardware",
  "medulla-quantum-sim",
  "medulla-query-types",
  "medulla-result-types",

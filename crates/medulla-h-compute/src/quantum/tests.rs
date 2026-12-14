@@ -40,3 +40,33 @@ async fn typed_quantum_rank_handler_returns_a_quantum_result() {
         .iter()
         .any(|candidate| candidate.id == "beta"));
 }
+
+// spec: MEDULLA-QUANTUM-WISDOM-R004
+#[tokio::test]
+async fn an_unregistered_backend_override_is_refused_as_invalid_argument() {
+    // R004: a run may target a hardware backend ONLY through its registered id.
+    // `hardware-ibm` registers only when the IBM credential environment set is
+    // complete; on a build/test host without it, naming the id is refused as a
+    // caller-side INVALID_ARGUMENT naming the id — never an uncoded INTERNAL.
+    let response = handle(
+        42,
+        QuantumOp::Rank {
+            candidates: vec![QuantumRankCandidate {
+                id: "alpha".to_owned(),
+                weight: 1.0,
+            }],
+            shots: Some(8),
+            seed: Some(1),
+            backend_id: Some("hardware-ibm".to_owned()),
+        },
+    )
+    .await;
+
+    assert_eq!(response.error.as_deref(), Some("INVALID_ARGUMENT"));
+    let detail = response.error_detail.unwrap_or_default();
+    assert!(
+        detail.contains("hardware-ibm"),
+        "the refusal names the unregistered backend id: {detail}"
+    );
+    assert!(response.result.is_none());
+}
