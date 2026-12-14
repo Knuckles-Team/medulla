@@ -557,9 +557,10 @@ pub fn check_program_optimizer_name(request_msgpack: &[u8]) -> Result<(), String
 /// source is checked after the server filled it.
 #[cfg(feature = "program-optimization")]
 pub fn check_program_request(request: &OptimizationRequest) -> Result<(), String> {
+    use medulla_decision_statistical_types::decision::codes::EVAL_SET_NOT_INDEPENDENT;
     use medulla_decision_types::decision::program::{
-        EVAL_SET_NOT_INDEPENDENT, FRONT_EVAL_TOO_SMALL, FRONT_SCORE_LENGTH,
-        PROGRAM_BUDGET_EXCEEDED, PROGRAM_HELDOUT_MISSING,
+        FRONT_EVAL_TOO_SMALL, FRONT_SCORE_LENGTH, PROGRAM_BUDGET_EXCEEDED,
+        PROGRAM_HELDOUT_MISSING,
     };
     if let Some(field) = request.budget.exceeded_ceiling() {
         return Err(format!(
