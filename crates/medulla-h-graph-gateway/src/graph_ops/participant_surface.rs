@@ -482,6 +482,13 @@ const PARTICIPANT_SCAN_CAP: usize = 100_000;
 /// Every participant `tenant_scope` stores, in node-id order. A node of another tenant never
 /// decodes under this scope, so it is never listed.
 fn stored_participants(core: &GraphCore, tenant_scope: &str) -> Vec<(String, Participant)> {
+    // One tenant has one identity (MEDULLA-IDENTITY-R078.3, MEDULLA-DECISION-
+    // ENGINE-R651.4): callers spell the verified tenant raw or opaque, the
+    // surface stores the canonical carrier scope every Participant write
+    // stamps, and a lookup resolves its spelling before the stored-row
+    // comparison. `tenant_scope_of` is idempotent for a canonical scope, so
+    // the surface's own callers change nothing.
+    let tenant_scope = medulla_types::tenant_identity::tenant_scope_of(tenant_scope);
     let mut nodes: Vec<String> = core
         .get_nodes_by_label(PARTICIPANT_NODE_TYPE, PARTICIPANT_SCAN_CAP)
         .into_iter()
