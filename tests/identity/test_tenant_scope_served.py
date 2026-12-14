@@ -42,11 +42,15 @@ CHAIN_LINKS = {
     },
     "link-leaf": {"node_type": "TenantParent", "tenant": LEAF, "parent": MID},
 }
+# The placement key is the engine's one tenant property (`tenant`, the
+# NODE_TENANT_PROPERTY every writer stamps and every reader filter compares);
+# an unrecognised key like `_tenant` is not a placement and leaves the node
+# unplaced, which the tenant leg of the read projection does not decide.
 NOTES = {
-    "note-root": {"node_type": "Note", "_tenant": ROOT},
-    "note-mid": {"node_type": "Note", "_tenant": MID},
-    "note-leaf": {"node_type": "Note", "_tenant": LEAF},
-    "note-other": {"node_type": "Note", "_tenant": OTHER},
+    "note-root": {"node_type": "Note", "tenant": ROOT},
+    "note-mid": {"node_type": "Note", "tenant": MID},
+    "note-leaf": {"node_type": "Note", "tenant": LEAF},
+    "note-other": {"node_type": "Note", "tenant": OTHER},
     "note-commons": {"node_type": "Note"},
 }
 
