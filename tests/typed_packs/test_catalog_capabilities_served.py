@@ -692,7 +692,7 @@ def test_sensitivity_propagates_downstream_as_proposal_and_asset_names_its_polic
     policy = "urn:medulla:policy:orders-mask"
     admin.rdf.add_triples(
         turtle=(
-            f"{PREFIX}<{asset}> a cat:Product ; cat:hasOwner <urn:owner:a> ; "
+            f"{PREFIX}<{asset}> a cat:ProductAsset ; cat:hasOwner <urn:owner:a> ; "
             f"cat:governedBy <{policy}> .\n"
         )
     )
@@ -721,7 +721,7 @@ def test_article_attaches_to_asset_and_domain_and_is_found_by_text_and_by_asset(
         return (
             f'{PREFIX}<{asset}> a cat:DataResource ; skos:prefLabel "invoices" .\n'
             f'<{domain}> a cat:BusinessDomain ; skos:prefLabel "finance" .\n'
-            f'<{article}> a cat:Article ; skos:prefLabel "Invoice onboarding" ;\n'
+            f'<{article}> a cat:ArticleAsset ; skos:prefLabel "Invoice onboarding" ;\n'
             f'  cat:author "usr:writer" ; cat:articleVersion {version} ;\n'
             f'  cat:articleStatus "{status}" ;\n'
             f"  cat:aboutAsset <{asset}> ; cat:inBusinessDomain <{domain}> .\n"
@@ -1012,7 +1012,7 @@ def test_metric_formula_binds_terms_and_unknown_term_refuses(catalog_graph):
         escaped = formula.replace("\\", "\\\\").replace('"', '\\"')
         return (
             f'{PREFIX}<{domain}> a cat:BusinessDomain ; skos:prefLabel "finance" .\n'
-            f'<{node}> a cat:Metric ; skos:prefLabel "{node}" ;\n'
+            f'<{node}> a cat:MetricAsset ; skos:prefLabel "{node}" ;\n'
             f'  cat:metricName "Net revenue" ; cat:metricDomain <{domain}> ;\n'
             f'  cat:metricUnit "USD" ; cat:metricFormula "{escaped}" .\n{extra}'
         )
