@@ -458,10 +458,10 @@ mod tests {
         medulla_catalog_source_types::entity_link_proposal::CannotAssert,
     };
 
-    fn record(app: AttachedApplication, id: &str, name: &str, birth: &str) -> ResolutionRecord {
+    fn record(app: &str, id: &str, name: &str, birth: &str) -> ResolutionRecord {
         ResolutionRecord {
             entity: EntityRef {
-                application: app,
+                application: AttachedApplication::new(app).unwrap(),
                 entity_id: id.to_string(),
             },
             name: name.to_string(),
@@ -494,17 +494,17 @@ mod tests {
     }
 
     fn fixture() -> Vec<ResolutionRecord> {
-        use AttachedApplication::{Firefly, Gramps, Immich, Twenty};
+        let (gramps, immich, twenty, firefly) = ("gramps", "immich", "twenty", "firefly");
         vec![
             // true match: same name and year
-            record(Gramps, "g1", "Ada Lovelace", "1815"),
-            record(Immich, "i1", "ada  LOVELACE", "1815"),
+            record(gramps, "g1", "Ada Lovelace", "1815"),
+            record(immich, "i1", "ada  LOVELACE", "1815"),
             // ambiguous: same name, different year
-            record(Twenty, "t1", "John Smith", "1970"),
-            record(Firefly, "f1", "John Smith", "1985"),
+            record(twenty, "t1", "John Smith", "1970"),
+            record(firefly, "f1", "John Smith", "1985"),
             // false match: different block entirely
-            record(Gramps, "g2", "Grace Hopper", "1906"),
-            record(Twenty, "t2", "Alan Turing", "1912"),
+            record(gramps, "g2", "Grace Hopper", "1906"),
+            record(twenty, "t2", "Alan Turing", "1912"),
         ]
     }
 
