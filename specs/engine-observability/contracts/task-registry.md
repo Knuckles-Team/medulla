@@ -3,13 +3,15 @@
 Governing spec: [spec.md](../spec.md).
 
 Provider: medulla MEDULLA-OBSERVE-R003
-Consumer: medulla clustering kernel `MEDULLA-CLUSTER` training-run progress rows, bound through MEDULLA-OBSERVE-R003.1; any later long-running job binds the same way
+Consumer: medulla MEDULLA-SCM-R015.6
 
 ## Provider
 
 Repository: medulla. Rows: `MEDULLA-OBSERVE-R003`, `MEDULLA-OBSERVE-R003.1`, `MEDULLA-OBSERVE-R003.2`, `MEDULLA-OBSERVE-R004.1` for the state machine, `MEDULLA-OBSERVE-R005.2` for the stall watchdog and `MEDULLA-OBSERVE-R006.1` for the served `tasks` section.
 
 ## Consumer
+
+Source-change gate runs (`MEDULLA-SCM-R015.6`) register as tasks through `MEDULLA-OBSERVE-R003`; any later long-running job binds the same way. The clustering kernel's training progress binds through its own seam, `specs/clustering-kernel/contracts/progress-sink.md`.
 
 A consumer owns a long-running job and wants it visible, supervised and explained. It adds a row in its own spec that names `MEDULLA-OBSERVE-R003` in `Depends-on`. It binds the job to the registry through the API below and adds no state machine of its own for the same facts.
 
@@ -45,6 +47,23 @@ The registry has no wire shape of its own. A registered task is read through the
 ## Refusal codes
 
 `NO_PROGRESS` (a guarded loop of the task made no progress), `TRANSITION_REFUSED` (an event the `TaskMachine` does not accept). A failed task records its typed code in `Failed(code)`.
+
+## Authoritative types
+
+- `TaskSpec`, `TaskKind`, `ProgressCursor`, `Outcome`, `TaskRow`, `TaskRegistry`, `TaskHandle` and `TaskProgress` in `crates/medulla-observe/src/registry/tasks.rs`.
+- `TaskState` and `TaskFailure` of the `TaskMachine` in `crates/medulla-observe/src/machine/task.rs`.
+- `spawn`, `idle`, `heartbeat` and `SpawnContext` in `crates/medulla-observe/src/spawn.rs`; `ProgressGuard` in `crates/medulla-observe/src/progress.rs`.
+
+## Test vectors
+
+| Input | Result |
+|---|---|
+| A job registers, reports progress, then finishes or drops its handle | The row records Registered, Running, Progressing, then Completed or `Failed(TASK_DROPPED)` (`crates/medulla-observe/tests/task_registry.rs::register_progress_finish_and_drop_record_states`) |
+| A full registry or a held name | The job still runs, unlisted, and the drop is counted (`crates/medulla-observe/tests/task_registry.rs::a_full_registry_and_a_held_name_still_run_the_job_and_count_the_drop`) |
+| A name or an opaque cursor over its bound | Cut at the bound (`crates/medulla-observe/tests/task_registry.rs::names_and_opaque_cursors_are_bounded`) |
+| A spawned job that panics | The panic is recorded with its location as `Failed(TASK_PANICKED)` (`crates/medulla-observe/tests/spawn.rs::spawn_registers_and_panic_is_recorded_with_location`) |
+| A job idle past `observe.task_stall_after_ms` | The row is Stalled and recovers on progress (`crates/medulla-observe/tests/watchdog.rs::idle_task_goes_stalled_and_recovers_on_progress`) |
+| Equal cursors up to the idle limit | `check` fails with the loop name and its location (`crates/medulla-observe/tests/progress.rs::equal_cursors_fail_with_name_and_location`) |
 
 ## Version and compatibility
 
