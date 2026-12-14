@@ -498,13 +498,29 @@ where
     let plan = plan.clone();
     let method = method.clone();
     let apply: BoxedApplyFn = Box::new(apply);
+    // MEDULLA-IDENTITY-R700.7: the write ledger's principal is a task-local the
+    // dispatch scopes with `with_writer`; the worker task that eventually runs
+    // this job is outside that scope. Capture the verified principal here,
+    // where the dispatch scope is still alive, and re-scope the commit inside
+    // the job so its durable commit still counts the write under its own
+    // writer instead of committing uncounted.
+    let ledger_writer = medulla_server_api::request_scope::current_writer();
 
     let run: std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send>> =
         Box::pin(async move {
             // Never re-enqueue from inside a job that is the dequeued unit of
             // work; this context is only used for the direct commit below.
             let owned_ctx = owned.borrow();
-            commit_mutation_body(&owned_ctx, &plan, &method, apply).await
+            match ledger_writer {
+                Some(principal) => {
+                    medulla_server_api::request_scope::with_writer(
+                        principal,
+                        commit_mutation_body(&owned_ctx, &plan, &method, apply),
+                    )
+                    .await
+                }
+                None => commit_mutation_body(&owned_ctx, &plan, &method, apply).await,
+            }
         });
 
     let (reply, reply_rx) = tokio::sync::oneshot::channel();
