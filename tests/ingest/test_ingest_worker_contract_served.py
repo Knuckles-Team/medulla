@@ -75,11 +75,12 @@ async def test_runner_call_sequence() -> None:
         assert acked.task_id == task_id
 
         # A body killed before its ack sends no ack: the job redelivers once the lease
-        # lapses, as attempt 2, and a late ack of the first lease is refused.
+        # lapses, as attempt 2, and a late ack of the first lease is refused. The lease
+        # floor is TASK_LEASE_MIN_MS (1000, R001.12); the sleep outlasts it.
         killed = await _enqueue(client)
-        first = await _claim_until(client, killed, worker, grant.grant_id, 300)
+        first = await _claim_until(client, killed, worker, grant.grant_id, 1_000)
         assert first.attempt == 1
-        await asyncio.sleep(0.8)
+        await asyncio.sleep(1.2)
         again = await _claim_until(client, killed, worker, grant.grant_id, 60_000)
         assert again.attempt == 2
         with pytest.raises(Exception, match="TASK_ACK_"):

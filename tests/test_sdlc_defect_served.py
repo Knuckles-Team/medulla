@@ -205,7 +205,9 @@ async def _dedupe_scenario(graph: str) -> None:
         found = await client._send(
             "Uql", {"text": "MATCH (:Defect)", "params": {}}, graph=graph
         )
-        assert len(found["rows"]) == signatures
+        # The served Uql answer is the externally tagged wire enum; the rows
+        # ride the "Rows" variant (the shape test_uql_budget_client pins).
+        assert len(found["Rows"]["rows"]) == signatures
         await client.tenants.delete(graph)
     finally:
         await client.close()
@@ -245,7 +247,7 @@ async def _run_trace_scenario(graph: str) -> None:
         absent = await client._send(
             "Uql", {"text": "MATCH (:Defect)", "params": {}}, graph=graph
         )
-        assert absent["rows"] == []
+        assert absent["Rows"]["rows"] == []
         await _add_node(
             client, graph, "run:a", {**failed, "terminationReason": "step_budget"}
         )

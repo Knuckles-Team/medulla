@@ -153,6 +153,10 @@ def test_unknown_file_becomes_plain_document(clean_graph) -> None:
     assert row["path"] == _UNKNOWN[0]
     assert "classifiedByRule" not in row or row["classifiedByRule"] in (None, "")
     outcome = next(o for o in result.file_outcomes if o.file_path == _UNKNOWN[0])
-    assert [(d.code, d.message) for d in outcome.diagnostics] == [
-        ("SPEC_FILE_UNKNOWN_KIND", _UNKNOWN[0])
-    ]
+    # R012.4 APPENDS the classification diagnostic to the file's entry in
+    # result.file_outcomes; the entry keeps the diagnostics the index pipeline
+    # already recorded (and .md is no parseable language, so the parser layer
+    # has a verdict diagnostic of its own here). The row pins the appended
+    # diagnostic, not the whole vector.
+    diagnostics = [(d.code, d.message) for d in outcome.diagnostics]
+    assert diagnostics[-1] == ("SPEC_FILE_UNKNOWN_KIND", _UNKNOWN[0])

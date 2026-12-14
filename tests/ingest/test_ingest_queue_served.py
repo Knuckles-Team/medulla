@@ -103,11 +103,24 @@ async def test_duplicate_enqueue_is_one_task() -> None:
         assert again["queue"] == first["queue"]
         assert again["partition"] == first["partition"]
 
-        # Exactly one claimable task carries the receipt's id (the queue is shared with
-        # other tests of the tenant, so drain it and count the matches).
+        # Exactly one claimable task carries the receipt's id. Drain the shared
+        # queue with a second worker and ack every claim: a claim by the worker
+        # that holds a live lease returns that lease again (claim-response-loss
+        # recovery in claim_next_family), so draining with the lease-holding
+        # worker would renew one task forever instead of emptying the queue.
+        drain = f"ingest-worker-drain-{uuid.uuid4().hex[:6]}"
         claimed_ids: list[str] = []
-        while (claimed := await _claim(client, "ingest-worker-1")) is not None:
+        while (claimed := await _claim(client, drain)) is not None:
             claimed_ids.append(claimed["task_id"])
+            await client._send(
+                "TaskQueueAck",
+                {
+                    "task_id": claimed["task_id"],
+                    "worker_id": drain,
+                    "outcome": "Succeeded",
+                    "detail": "",
+                },
+            )
         assert claimed_ids.count(first["task_id"]) == 1
     finally:
         await client.close()
@@ -319,13 +332,19 @@ async def test_renewed_lease_is_not_redelivered() -> None:
                 "TaskQueueRenew",
                 {"task_id": task_id, "worker_id": worker, "lease_ms": 1_000},
             )
-        while (extra := await _claim(client, worker)) is not None:
+        # The lease-holding worker's next claim renews its own live lease
+        # (claim-response-loss recovery in claim_next_family), so the drain
+        # runs under a second worker: the target is Running under a live
+        # lease, hence not in the ready index, and every other claim is
+        # acked as the module's drains do.
+        drain = f"ingest-worker-drain-{uuid.uuid4().hex[:6]}"
+        while (extra := await _claim(client, drain)) is not None:
             assert extra["task_id"] != task_id
             await client._send(
                 "TaskQueueAck",
                 {
                     "task_id": extra["task_id"],
-                    "worker_id": worker,
+                    "worker_id": drain,
                     "outcome": "Succeeded",
                     "detail": "",
                 },

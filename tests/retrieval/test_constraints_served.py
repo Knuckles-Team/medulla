@@ -150,9 +150,13 @@ def test_unsatisfiable_constraints_return_eligible_exhausted(
         }
         answer = _ranked(cl, graph, _SCAN, constraints)
         assert answer["rows"] == []
+        # The wire's Shortfall always carries `missing` — 0 unless the reason is
+        # `missing_embedding` (MEDULLA-FEDERATED-QUERY-R039.1.4); a 3-key dict
+        # never equals it.
         assert answer["shortfall"] == {
             "requested": 5,
             "found": 0,
+            "missing": 0,
             "reason": "eligible_exhausted",
         }
     finally:
@@ -170,6 +174,12 @@ def test_excluded_never_reappears(start_medulla_server) -> None:
     cl = client()
     cl.tenants.create(graph)
     try:
+        # The receipt's counts are over the compile's whole authorized universe —
+        # every node the reader may see, which on the session-shared engine is not
+        # only this graph's rows. A run-unique marker property keeps the eligible
+        # set exactly these rows, and the impossible probe below measures the
+        # universe itself, so every count stays exact without a clean room.
+        marker = f"{graph}:receipt"
         rows = [
             ("d1", "doc", [0.9, 0.1]),
             ("d2", "doc", [0.8, 0.2]),
@@ -178,22 +188,42 @@ def test_excluded_never_reappears(start_medulla_server) -> None:
             ("m2", "memo", [0.99, 0.01]),
         ]
         for node_id, kind, embedding in rows:
-            put(cl, graph, node_id, {"type": "Doc", "kind": kind}, embedding)
-        constraints = {"graph_revision": 0, "entity_predicates": [_eq("kind", "doc")]}
+            props = {"type": "Doc", "kind": kind, "receipt_marker": f"{marker}:{kind}"}
+            put(cl, graph, node_id, props, embedding)
+        constraints = {
+            "graph_revision": 0,
+            "entity_predicates": [_eq("receipt_marker", f"{marker}:doc")],
+        }
         scan, rank = _SCAN[0], _SCAN[1]
         top_k = _ranked(cl, graph, [scan, rank, {"Limit": {"k": 2}}], constraints)
         whole = _ranked(cl, graph, [scan, rank, {"Limit": {"k": 10}}], constraints)
         for answer in (top_k, whole):
             assert not {row[0] for row in answer["rows"]} & {"m1", "m2"}
+        # The excluded memos never rank; the eligible documents do, nearest first.
+        assert [row[0] for row in top_k["rows"]] == ["d1", "d2"]
+        assert [row[0] for row in whole["rows"]] == ["d1", "d2", "d3"]
         traces = [answer["receipt"]["constraint"] for answer in (top_k, whole)]
-        # The same binding for every branch: digest, revision and the two exclusions.
+        # The same binding for every branch: digest, revision and the counts.
         assert traces[0] == traces[1]
         assert len(traces[0]["constraint_digest"]) == 64
         assert traces[0]["graph_revision"] == 0
-        assert traces[0]["authorized_exclusion_count"] == 2
         assert traces[0]["per_predicate"] == [
             {"predicate_id": "entity[0]", "outcome": 3}
         ]
+        # The exclusion count is exact against the engine's own universe: a probe
+        # whose predicate admits nothing excludes the whole authorized universe,
+        # so the document binding excluded exactly the universe minus its three.
+        probe = _ranked(
+            cl,
+            graph,
+            [scan, rank, {"Limit": {"k": 2}}],
+            {
+                "graph_revision": 0,
+                "entity_predicates": [_eq("receipt_marker", f"{marker}:absent")],
+            },
+        )
+        universe = probe["receipt"]["constraint"]["authorized_exclusion_count"]
+        assert traces[0]["authorized_exclusion_count"] == universe - 3
     finally:
         cl.tenants.delete(graph)
         cl.close()

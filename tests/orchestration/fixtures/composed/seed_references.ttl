@@ -1,6 +1,8 @@
 @prefix : <https://knuckles-team.github.io/ontology/core#> .
 @prefix dc: <http://purl.org/dc/terms/> .
 
-# Two hand-offs between the steps, each with its source.
-<urn:step:xyz-1> :handsOffTo <urn:step:xyz-2> ; dc:source <urn:source:workflow-store> .
-<urn:step:xyz-3> :handsOffTo <urn:step:xyz-4> ; dc:source <urn:source:workflow-store> .
+# The workflow's source citations: each hand-off (in seed_identity.ttl, whose
+# part types its endpoints) names its source. The merged pack graph holds the
+# same triple set as before the split was corrected.
+<urn:step:xyz-1> dc:source <urn:source:workflow-store> .
+<urn:step:xyz-3> dc:source <urn:source:workflow-store> .

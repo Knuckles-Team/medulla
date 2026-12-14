@@ -232,7 +232,10 @@ pub fn verify_submission(
 }
 
 /// The branch chain as `accept` reads it: the head commit id and the
-/// changeset a commit carries (`None` for the branch base pointer).
+/// changeset a commit carries. `None` is the branch base pointer and every
+/// commit that carries no changeset — a branch write's mutation or a merge
+/// publication on `MEDULLA-BRANCH-MERGE-R002`'s one chain — so a walk stops
+/// at them instead of reading the payload as a changeset.
 pub trait ChainView {
     /// The id of the branch head commit.
     fn head(&self) -> &str;
