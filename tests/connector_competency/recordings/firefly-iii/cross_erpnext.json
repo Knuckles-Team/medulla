@@ -17,6 +17,14 @@
       "joinKey": "txn-2",
       "id": "firefly-iii-cross_erpnext-2",
       "label": "t-8"
+    },
+    {
+      "transactionId": "t-9",
+      "transactionAmount": 900,
+      "date": "2026-11-04",
+      "joinKey": "party-1",
+      "id": "firefly-iii-cross_erpnext-3",
+      "label": "t-9"
     }
   ]
 }

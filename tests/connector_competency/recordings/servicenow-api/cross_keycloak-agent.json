@@ -13,6 +13,12 @@
       "joinKey": "keycloak.q2-key-2",
       "id": "servicenow-api-keycloak.q2-2",
       "label": "servicenow-api 2"
+    },
+    {
+      "incident": "incident-3",
+      "joinKey": "okta.q2-key-1",
+      "id": "servicenow-api-keycloak.q2-3",
+      "label": "servicenow-api 3"
     }
   ]
 }

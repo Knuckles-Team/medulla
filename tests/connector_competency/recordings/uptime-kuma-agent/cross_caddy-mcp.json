@@ -7,6 +7,12 @@
       "joinKey": "host-b",
       "id": "uptime-kuma-agent-cross_caddy-mcp-1",
       "label": "db"
+    },
+    {
+      "monitorName": "app",
+      "joinKey": "host-a",
+      "id": "uptime-kuma-agent-cross_caddy-mcp-2",
+      "label": "app"
     }
   ]
 }

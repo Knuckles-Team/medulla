@@ -15,6 +15,13 @@
       "joinKey": "postiz.q2-key-2",
       "id": "postiz-agent-postiz.q2-2",
       "label": "postiz-agent 2"
+    },
+    {
+      "post": "post-3",
+      "better": "better-3",
+      "joinKey": "listmonk.q2-key-1",
+      "id": "postiz-agent-postiz.q2-3",
+      "label": "postiz-agent 3"
     }
   ]
 }
