@@ -34,3 +34,11 @@ lean_lib models where
 -- pulls in every hand-written reasoning model; `lake build` checks both.
 -- Core-only: no mathlib, no network, pinned toolchain (`lean-toolchain`).
 lean_lib reasoning
+
+-- MEDULLA-FEDERATED-QUERY-R757.1/.2: the query-language models.
+--
+-- The same discipline as the `reasoning` lib: the import closure of
+-- `formal/queries.lean`, pulling in every hand-written query model
+-- outside the generated `models` roots the drift gate owns.
+-- Core-only: no mathlib, no network, pinned toolchain (`lean-toolchain`).
+lean_lib queries

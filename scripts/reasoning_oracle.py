@@ -641,6 +641,8 @@ MODEL_SOURCES = (
     "models/reasoning_fixpoint.lean",
     "models/reasoning_equivalence.lean",
     "reasoning.lean",
+    "models/query_rewrites.lean",
+    "queries.lean",
     "models.lean",
 )
 
@@ -1343,6 +1345,189 @@ def time_lean_oracle(**kwargs: Any) -> tuple[dict[str, Any], float]:
     started = time.monotonic()
     answers = run_lean_oracle(**kwargs)
     return answers, time.monotonic() - started
+
+
+# ── Query-rewrite model binding (MEDULLA-FEDERATED-QUERY-R757.1) ────────────
+#
+# The rewrite model's battery (`formal/models/query_rewrites.lean`, driver
+# `formal/oracle/run_rewrites.lean`): the engine's answer-preserving rewrite
+# cases must preserve the answer set, and the planted answer-changing cases
+# must be refused — FORMAL_CHECK_FAILED, never waved through. The reference
+# computation below is independent of the model: it recomputes each case's
+# answer sets from the case data the driver reports and refuses any
+# disagreement, model verdict included.
+
+
+def _rewrite_oleans_built() -> bool:
+    lib = FORMAL_DIR / ".lake" / "build" / "lib" / "lean"
+    return all(
+        (lib / f"{root}.olean").exists()
+        for root in ("queries", "models/query_rewrites")
+    )
+
+
+def _parse_rewrite_rows(field: str) -> list[tuple[str, int]]:
+    """`;`-separated `key:payload` rows; the empty field is the empty
+    list."""
+    if field == "":
+        return []
+    rows: list[tuple[str, int]] = []
+    for item in field.split(";"):
+        key, sep, payload = item.partition(":")
+        if not sep or not payload.lstrip("+-").isdigit():
+            raise FormalCheckFailed(f"rewrite driver row {item!r} is malformed")
+        rows.append((key, int(payload)))
+    return rows
+
+
+def _parse_rewrite_key_list(field: str) -> list[str] | None:
+    """`-` is none; otherwise the `;`-separated key list (possibly empty)."""
+    if field == "-":
+        return None
+    return [] if field == "" else field.split(";")
+
+
+def _parse_rewrite_case(line: str) -> dict[str, Any]:
+    fields = line.split("\t")
+    if len(fields) != 11:
+        raise FormalCheckFailed(
+            f"rewrite driver line has {len(fields)} fields, expected 11: {line!r}"
+        )
+    (
+        name,
+        rule,
+        rule_arg,
+        fetch,
+        source_limit,
+        join_keys,
+        limit,
+        source,
+        verdict,
+        before,
+        after,
+    ) = fields
+    if rule not in ("keyPushdown", "limitPushdown"):
+        raise FormalCheckFailed(f"rewrite case {name!r}: unknown rule {rule!r}")
+    if verdict not in ("0", "1"):
+        raise FormalCheckFailed(f"rewrite case {name!r}: bad verdict {verdict!r}")
+    return {
+        "name": name,
+        "rule": rule,
+        "rule_arg": _parse_rewrite_key_list(rule_arg),
+        "fetch": _parse_rewrite_key_list(fetch),
+        "source_limit": None if source_limit == "-" else int(source_limit),
+        "join": [] if join_keys == "" else join_keys.split(";"),
+        "limit": None if limit == "-" else int(limit),
+        "source": _parse_rewrite_rows(source),
+        "sound": verdict == "1",
+        "before": _parse_rewrite_rows(before),
+        "after": _parse_rewrite_rows(after),
+    }
+
+
+def run_rewrite_model(
+    *, build_if_missing: bool = False, timeout: int = 900
+) -> dict[str, list[dict[str, Any]]]:
+    """Run the rewrite model's battery driver and return its engine and
+    planted sections. The toolchain is the pinned one only
+    (MEDULLA-FORMAL-VERIFICATION-R001.1); the model runs from the built
+    artifacts, never re-proved."""
+    lake = _lake_cmd()
+    if lake is None:
+        raise RuntimeError(
+            "pinned Lean toolchain not available: `lake` is not on PATH "
+            "and ELAN_HOME is unset"
+        )
+    if not _rewrite_oleans_built():
+        if not build_if_missing:
+            raise RuntimeError(
+                "model artifacts not built: run `lake build` in formal/ first"
+            )
+        subprocess.run([lake, "build"], cwd=FORMAL_DIR, check=True, timeout=timeout)
+    proc = subprocess.run(
+        [lake, "env", "lean", "oracle/run_rewrites.lean"],
+        cwd=FORMAL_DIR,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"Lean rewrite driver failed (exit {proc.returncode}):\n{proc.stderr}"
+        )
+    sections: dict[str, list[dict[str, Any]]] = {"engine": [], "planted": []}
+    current: str | None = None
+    for line in proc.stdout.splitlines():
+        if line == "#engine":
+            current = "engine"
+        elif line == "#planted":
+            current = "planted"
+        elif current is None:
+            raise FormalCheckFailed(
+                f"rewrite driver output before the first section: {line!r}"
+            )
+        else:
+            sections[current].append(_parse_rewrite_case(line))
+    if not sections["engine"] or not sections["planted"]:
+        raise FormalCheckFailed("rewrite driver reported an empty battery section")
+    return sections
+
+
+def _ref_answers(
+    source: list[tuple[str, int]],
+    fetch: list[str] | None,
+    source_limit: int | None,
+    join: list[str],
+    limit: int | None,
+) -> list[tuple[str, int]]:
+    """The reference answer pipeline: fetch (source-side key filter),
+    source-side limit, join against the local keys, final limit."""
+    rows = source
+    if fetch is not None:
+        rows = [r for r in rows if r[0] in fetch]
+    if source_limit is not None:
+        rows = rows[:source_limit]
+    rows = [r for r in rows if r[0] in join]
+    if limit is not None:
+        rows = rows[:limit]
+    return rows
+
+
+def check_rewrite_case(case: dict[str, Any]) -> list[tuple[str, int]]:
+    """The row's check (MEDULLA-FEDERATED-QUERY-R757.1): a rewrite case is
+    accepted exactly when the model's checker accepts it AND the
+    independent reference computation agrees — the precondition holds (the
+    plan is unpushed), the rule's preservation condition holds, the
+    rewritten plan returns exactly the answers the original returns, and
+    the model's reported answer sets equal the reference's. Anything else
+    is refused with FORMAL_CHECK_FAILED — a planted answer-changing rule
+    is never waved through."""
+    fetch, source_limit = case["fetch"], case["source_limit"]
+    join, limit, source = case["join"], case["limit"], case["source"]
+    precondition = fetch is None and source_limit is None
+    if case["rule"] == "keyPushdown":
+        sound = all(k in (case["rule_arg"] or []) for k in join)
+        after_fetch, after_source_limit = case["rule_arg"], source_limit
+    else:
+        sound = all(r[0] in join for r in source)
+        after_fetch, after_source_limit = fetch, limit
+    before = _ref_answers(source, fetch, source_limit, join, limit)
+    after = _ref_answers(source, after_fetch, after_source_limit, join, limit)
+    model_agrees = (
+        case["before"] == before
+        and case["after"] == after
+        and case["sound"] == bool(precondition and sound and before == after)
+    )
+    if not (
+        case["sound"] and precondition and sound and before == after and model_agrees
+    ):
+        raise FormalCheckFailed(
+            f"rewrite case {case['name']!r} refused: model verdict "
+            f"{int(case['sound'])}, precondition {precondition}, rule "
+            f"condition {sound}, answers preserved {before == after}, model "
+            f"agrees {model_agrees}"
+        )
+    return before
 
 
 # ── Answer comparison ────────────────────────────────────────────────────────
