@@ -42,3 +42,11 @@ lean_lib reasoning
 -- outside the generated `models` roots the drift gate owns.
 -- Core-only: no mathlib, no network, pinned toolchain (`lean-toolchain`).
 lean_lib queries
+
+-- MEDULLA-INCREMENTAL-VIEWS-R017.1: the incremental-view models.
+--
+-- The same discipline again: the import closure of
+-- `formal/incremental.lean`, pulling in every hand-written incremental-view
+-- model outside the generated `models` roots the drift gate owns.
+-- Core-only: no mathlib, no network, pinned toolchain (`lean-toolchain`).
+lean_lib incremental
