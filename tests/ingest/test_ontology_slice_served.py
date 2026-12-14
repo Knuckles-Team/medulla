@@ -24,11 +24,14 @@ from medulla.client import EngineResponseError, MedullaClient, SyncMedullaClient
 from .test_source_stream_versions_served import _close, _connector, _declaration
 
 NS = "http://example.org/o#"
+CORE = "https://knuckles-team.github.io/ontology/core#"
 
 
 def _ontology(count: int) -> str:
-    """`count` classes, each with a label, a comment holding its own marker word and
-    a property from it to the next class."""
+    """`count` classes, each with a label, a comment holding its own marker word,
+    a property from it to the next class, and the R105.1 anchor edge to the
+    parent catalog: a declared class with no `rdfs:subClassOf` path to a core
+    class makes the served pack import refuse ONTOLOGY_ORPHAN."""
     lines = [
         "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .",
         "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
@@ -37,7 +40,8 @@ def _ontology(count: int) -> str:
     for n in range(count):
         lines.append(
             f'ex:C{n:03d} a owl:Class ; rdfs:label "Species {n:03d}" ; '
-            f'rdfs:comment "Describes tokenmarker{n:03d} in the field." .'
+            f'rdfs:comment "Describes tokenmarker{n:03d} in the field." ; '
+            f"rdfs:subClassOf <{CORE}Category> ."
         )
         lines.append(
             f"ex:rel{n:03d} rdfs:domain ex:C{n:03d} ; "
@@ -99,7 +103,10 @@ async def test_slice_selects_by_similarity_and_bypasses_small_ontology() -> None
 
         whole = await _slice(small, unit_text=unit)
         assert whole["bypassed"] is True
-        assert len(whole["classes"]) == 5
+        # 5 species classes + the core #Category anchor: read_ontology's
+        # RDFS_SUBCLASS_OF branch inserts each parent IRI into class_iris, so
+        # the small case answers 6 classes (R105.1 anchor edge, this file).
+        assert len(whole["classes"]) == 6
         assert len(whole["properties"]) == 5
     finally:
         await _close(large, large_graph)
