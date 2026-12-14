@@ -7588,6 +7588,7 @@ dependencies = [
  "medulla-finance-quant",
  "medulla-finance-types",
  "medulla-graph-algos",
+ "medulla-graph-community",
  "medulla-graph-core",
  "medulla-graph-durable-tier",
  "medulla-graph-neighborhood",

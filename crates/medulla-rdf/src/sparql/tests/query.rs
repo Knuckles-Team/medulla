@@ -807,5 +807,5 @@ fn catalog_text_refusal_ends_a_query_with_no_solution() {
             }"#,
     )
     .expect("a valid search text answers");
-    assert!(ok.into_table().solutions.is_empty());
+    assert!(ok.solutions.is_empty());
 }

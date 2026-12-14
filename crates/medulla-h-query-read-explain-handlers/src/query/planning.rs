@@ -581,7 +581,7 @@ fn log_federation_trace(
     };
     tracing::info!(
         fragments = trace.len(),
-        trace = %medulla_federation_engine::federation_opt::render_trace(&trace),
+        trace = %medulla_federation_engine::federation_opt::trace::render_trace(&trace),
         "federated query (EH-563)"
     );
 }
