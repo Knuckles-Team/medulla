@@ -32,7 +32,7 @@
     {
       "id": "caddy.q2",
       "kind": "cross",
-      "uql": "LET s0 = FOREIGN SCAN 'caddy-mcp'; LET s1 = FOREIGN SCAN 'technitium-dns-mcp'; LET s2 = FOREIGN SCAN 'uptime-kuma-agent'; JOIN s0, s1, s2 |> LIMIT 100000",
+      "uql": "LET s0 = FOREIGN SCAN 'caddy-mcp'; LET s1 = FOREIGN SCAN 'technitium-dns-mcp'; LET s2 = FOREIGN SCAN 'uptime-kuma-agent'; LEFT JOIN s0, s1, s2 |> LIMIT 100000",
       "question": "Which Caddy hostnames have no DNS record in Technitium or no Uptime Kuma monitor?",
       "sources": [
         "caddy-mcp",
@@ -47,8 +47,8 @@
       },
       "columns": [
         "routeHostname",
-        "missingDns",
-        "missingMonitor"
+        "present_s1",
+        "present_s2"
       ],
       "min_rows": 1,
       "recordings": [

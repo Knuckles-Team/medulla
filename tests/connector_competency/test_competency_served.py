@@ -22,7 +22,6 @@ import asyncio
 import json
 import os
 import re
-import shutil
 import sys
 import uuid
 from pathlib import Path
@@ -76,11 +75,12 @@ def _params(variants: tuple[str, ...] | None = None) -> list[Any]:
 
 
 def _stage(tmp: Path, case: Case, source: str) -> Path:
-    """A directory holding the recording of ``source`` as the contract operation."""
-    recorded = [r for r in case.recordings if r.split("/", 1)[0] == source]
+    """A directory holding every recording of ``source`` as the contract operation."""
     target = tmp / source
     target.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(RECORDINGS_DIR / recorded[0], target / f"{OPERATION}.json")
+    (target / f"{OPERATION}.json").write_text(
+        json.dumps({"items": _items(case, source)})
+    )
     return target
 
 
