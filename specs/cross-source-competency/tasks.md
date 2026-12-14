@@ -48,5 +48,6 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
 - [ ] T042 [US5] MEDULLA-CQ-XSRC-R009.4 Served acceptance through arbora
 - [ ] T043 [US5] MEDULLA-CQ-XSRC-R009.5 Refusal
 - [ ] T044 [US6] MEDULLA-CQ-XSRC-R011 Serve the supply-chain impact report as a Medulla method
+- [ ] T049 [US6] MEDULLA-CQ-XSRC-R011.1 Typed abstention verdicts named by kind and class
 - [ ] T045 [US6] MEDULLA-CQ-XSRC-R012.1 Cross-connector join with a provenance record per fact
 - [ ] T046 [US6] MEDULLA-CQ-XSRC-R012.2 An unreadable source is excluded and named in coverage

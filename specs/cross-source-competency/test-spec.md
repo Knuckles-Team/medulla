@@ -71,6 +71,7 @@ Each leaf row binds the tests below. A test marked `(planned)` does not exist ye
 | Served acceptance through arbora | `MEDULLA-CQ-XSRC-R009.4` | `tests/test_cq_xsrc_r009.py::test_agent_claims_against_report_one_plan` |
 | Refusal | `MEDULLA-CQ-XSRC-R009.5` | `tests/test_cq_xsrc_r009.py::test_unknown_report_refuses`; `tests/test_cq_xsrc_r009.py::test_empty_window_is_empty_result` |
 | Serve the supply-chain impact report as a Medulla method | `MEDULLA-CQ-XSRC-R011` | `tests/federated/test_supply_chain_impact_served.py::test_method_returns_typed_report` (planned) |
+| The served report's abstentions are typed verdicts, each named by kind and class | `MEDULLA-CQ-XSRC-R011.1` | `tests/federated/test_supply_chain_impact_served.py::test_method_returns_typed_report` |
 | Cross-connector join with a provenance record per fact | `MEDULLA-CQ-XSRC-R012.1` | `tests/federated/test_cross_connector_served.py::test_join_across_two_virtual_graphs_carries_provenance` (planned) |
 | An unreadable source is excluded and named in coverage | `MEDULLA-CQ-XSRC-R012.2` | `tests/federated/test_cross_connector_served.py::test_unreadable_source_is_excluded_and_named_in_coverage` (planned) |
 
