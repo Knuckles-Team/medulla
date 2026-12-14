@@ -81,7 +81,7 @@ def test_the_check_is_deterministic(model_answers: dict) -> None:
     if not ro.lean_toolchain_available():
         pytest.skip("pinned Lean toolchain unavailable (lake/ELAN_HOME)")
     second = ro.run_lean_oracle(build_if_missing=True)
-    ro.compare_answers(model_answers, second)
+    ro.compare_answers(model_answers, second, require_served=False)
 
 
 def test_planted_divergent_answer_is_refused() -> None:

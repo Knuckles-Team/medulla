@@ -6,12 +6,24 @@ Binds the hand-written Lean model evaluator
 (`formal/models/reasoning_*.lean`, run under the pinned toolchain via
 `formal/oracle/run_oracle.lean`) to the REAL Rust reasoner
 (`crates/medulla-reasoner-datalog`: `rules::reason_facts` over
-`engine.rs` / `syntax.rs` / `builtins.rs` / `owl_rules.rs`), under the
+`engine.rs` / `syntax.rs` / `builtins.rs` / `owl_rules.rs`, AND the
+served entry point `rules::run_rule_reasoning` — the pure core of the
+`RunRules` server op — over the same fixtures), under the
 differential-oracle discipline of MEDULLA-FORMAL-VERIFICATION-R001.5: for
 generated inputs the engine answer and the model answer must agree,
 exactly. This is a discrete kernel: every fixture confidence is dyadic,
 where the engine's `f64` arithmetic is exact (the model's declared numeric
 boundaries in `reasoning_language.lean` name the fixture domain).
+
+The fixture set is the stated universe: 200 seeded generated programs,
+the exhaustive small domain (every ground-fact subset of a tiny
+vocabulary under a fixed program, plus every rule program up to size 3
+over a fixed fact base — see `_exhaustive_fixtures`), the handcrafted
+programs, and the owl-mode built-in-rule fixture. The exhaustive family
+is also the served binding's vehicle: its facts are IRIs at confidence 1,
+so they round-trip through Turtle into `run_rule_reasoning` without
+losing identity; the Rust harness filters every other fixture out of the
+served comparison and says so in the answer file.
 
 Fixture format (line-based, committed at
 `formal/oracle/fixtures/oracle_fixtures.txt`, generated deterministically
@@ -67,6 +79,7 @@ import time
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -610,7 +623,7 @@ def load_fixtures(path: Path = FIXTURES_PATH) -> tuple[Fixture, ...]:
     return parse_fixtures(path.read_text())
 
 
-def regeneration_matches(seed: int = 20261213, count: int = 6) -> bool:
+def regeneration_matches(seed: int = 20261213, count: int = 200) -> bool:
     """The committed fixture file is exactly what `generate` produces."""
     return FIXTURES_PATH.read_text() == emit_fixtures(generate(seed, count))
 
@@ -1147,14 +1160,116 @@ def _owl_fixture() -> Fixture:
     )
 
 
-def generate(seed: int = 20261213, count: int = 6) -> tuple[Fixture, ...]:
+# ── The exhaustive small domain (the oracle's stated small universe) ────────
+#
+# Two families over ONE tiny vocabulary — two individuals, one binary
+# property, one class, two derived predicates — every predicate an IRI and
+# every confidence 1, so the whole family is also the served-entry-point
+# binding's vehicle (its facts round-trip through Turtle without losing
+# identity or confidence; see the Rust harness's faithfulness filter):
+#
+#   * `exh_facts_*`: EVERY ground-fact subset of the six atoms over the
+#     vocabulary (2^6 = 64 fixtures) under one fixed six-rule program —
+#     the exhaustive fact-base domain;
+#   * `exh_prog_*`: EVERY non-empty rule program of at most three rules
+#     from the six-rule pool (C(6,1)+C(6,2)+C(6,3) = 41 fixtures) over one
+#     fixed fact base — the stated-size exhaustive program domain.
+#
+# Every rule is non-expanding over the finite two-individual domain, so
+# every fixture saturates (the reference checker's ROUND_CAP is never
+# approached) and the planted-error self-check applies unchanged.
+_EXH_INDS = ("<http://ex.org/ind/a0>", "<http://ex.org/ind/a1>")
+_EXH_P = "<http://ex.org/prop/p>"
+_EXH_Q = "<http://ex.org/prop/q>"
+_EXH_C = "<http://ex.org/class/C>"
+_EXH_D = "<http://ex.org/class/D>"
+
+# The six atoms of the exhaustive fact domain, in a fixed order (subset
+# bit i selects atom i).
+_EXH_ATOMS: tuple[Fact, ...] = (
+    Fact(_EXH_C, (_EXH_INDS[0],), Fraction(1)),
+    Fact(_EXH_C, (_EXH_INDS[1],), Fraction(1)),
+    Fact(_EXH_P, (_EXH_INDS[0], _EXH_INDS[0]), Fraction(1)),
+    Fact(_EXH_P, (_EXH_INDS[0], _EXH_INDS[1]), Fraction(1)),
+    Fact(_EXH_P, (_EXH_INDS[1], _EXH_INDS[0]), Fraction(1)),
+    Fact(_EXH_P, (_EXH_INDS[1], _EXH_INDS[1]), Fraction(1)),
+)
+
+# The six-rule pool of the exhaustive program domain. Every head predicate
+# is an IRI and every body atom range-restricted, so every program is in
+# the modelled language and saturates on the finite domain.
+_EXH_RULE_POOL: tuple[str, ...] = (
+    f"exh_copy: {_EXH_P}(?x,?y) -> {_EXH_Q}(?x,?y) @ 1",
+    f"exh_flip: {_EXH_P}(?x,?y) -> {_EXH_Q}(?y,?x) @ 1",
+    f"exh_refl: {_EXH_P}(?x,?y) -> {_EXH_P}(?y,?x) @ 1",
+    f"exh_comp: {_EXH_P}(?x,?y),{_EXH_P}(?y,?z) -> {_EXH_P}(?x,?z) @ 1",
+    f"exh_prop: {_EXH_C}(?x),{_EXH_P}(?x,?y) -> {_EXH_C}(?y) @ 1",
+    f"exh_clss: {_EXH_C}(?x) -> {_EXH_D}(?x) @ 1",
+)
+
+# The fixed fact base of the exhaustive program domain: one asymmetric
+# edge pair plus one class instance (the pool's propagation and closure
+# rules all have work to do over it).
+_EXH_PROG_BASE: tuple[Fact, ...] = (
+    Fact(_EXH_P, (_EXH_INDS[0], _EXH_INDS[1]), Fraction(1)),
+    Fact(_EXH_P, (_EXH_INDS[1], _EXH_INDS[0]), Fraction(1)),
+    Fact(_EXH_C, (_EXH_INDS[0],), Fraction(1)),
+)
+
+# The stated exhaustive program size: every non-empty subset of the pool up
+# to this many rules is one fixture.
+_EXH_MAX_PROGRAM_SIZE = 3
+
+
+def _exhaustive_fixtures() -> tuple[Fixture, ...]:
+    """The exhaustive small domain: every fact subset under the fixed
+    program, then every program up to the stated size over the fixed fact
+    base. Enumerated in index order, so the family is byte-stable."""
+    out: list[Fixture] = []
+    for mask in range(1 << len(_EXH_ATOMS)):
+        facts = tuple(atom for bit, atom in enumerate(_EXH_ATOMS) if mask >> bit & 1)
+        out.append(
+            Fixture(
+                f"exh_facts_{mask:02d}",
+                DEFAULT_RULE_MAX_STEPS,
+                facts,
+                _EXH_RULE_POOL,
+                None,
+            )
+        )
+    indices = tuple(
+        combo
+        for size in range(1, _EXH_MAX_PROGRAM_SIZE + 1)
+        for combo in combinations(range(len(_EXH_RULE_POOL)), size)
+    )
+    for idx, combo in enumerate(indices):
+        out.append(
+            Fixture(
+                f"exh_prog_{idx:02d}",
+                DEFAULT_RULE_MAX_STEPS,
+                _EXH_PROG_BASE,
+                tuple(_EXH_RULE_POOL[i] for i in combo),
+                None,
+            )
+        )
+    return tuple(out)
+
+
+def generate(seed: int = 20261213, count: int = 200) -> tuple[Fixture, ...]:
     """The deterministic fixture set: `count` seeded generated programs,
-    the handcrafted programs, and the owl-mode built-in-rule fixture. The
-    seed is part of the committed file's identity — a different seed is a
-    different (still valid) fixture set, never a silent edit."""
+    the exhaustive small domain (every fact subset + every program up to
+    the stated size), the handcrafted programs, and the owl-mode
+    built-in-rule fixture. The seed is part of the committed file's
+    identity — a different seed is a different (still valid) fixture set,
+    never a silent edit."""
     rng = random.Random(seed)
     generated = tuple(_generated_fixture(rng, i) for i in range(count))
-    return (*generated, *_handcrafted_fixtures(), _owl_fixture())
+    return (
+        *generated,
+        *_exhaustive_fixtures(),
+        *_handcrafted_fixtures(),
+        _owl_fixture(),
+    )
 
 
 # ── The model side: run the Lean oracle under the pinned toolchain ────────────
@@ -1239,7 +1354,7 @@ def _canonical_answers(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
         name = entry["name"]
         if name in out:
             raise OracleMismatch(f"duplicate fixture answer {name!r}")
-        out[name] = {
+        answer: dict[str, Any] = {
             "facts": sorted(
                 (pred, tuple(args), Fraction(conf))
                 for pred, args, conf in entry["facts"]
@@ -1249,13 +1364,36 @@ def _canonical_answers(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
             "rules_fired": int(entry["rules_fired"]),
             "complete": bool(entry["complete"]),
         }
+        served = entry.get("served")
+        if served is not None:
+            answer["served"] = {
+                "facts": sorted(
+                    (pred, tuple(args), Fraction(conf))
+                    for pred, args, conf in served["facts"]
+                ),
+                "derived": sorted(
+                    (pred, tuple(args)) for pred, args in served["derived"]
+                ),
+                "steps": int(served["steps"]),
+                "rules_fired": int(served["rules_fired"]),
+                "complete": bool(served["complete"]),
+            }
+        out[name] = answer
     return out
 
 
-def compare_answers(lean: dict[str, Any], rust: dict[str, Any]) -> None:
+def compare_answers(
+    lean: dict[str, Any], rust: dict[str, Any], *, require_served: bool = True
+) -> None:
     """The differential check: engine and model agree exactly on every
     fixture (sorted fact set with confidences, derived set, step
-    accounting, completeness). A mismatch names the fixture."""
+    accounting, completeness). A mismatch names the fixture. Fixtures the
+    Rust harness marks TTL-faithful ALSO carry the served entry point's
+    (`rules::run_rule_reasoning`) answer, which must equal the model's
+    answer on the same fixture; the served universe is never empty when
+    the check requires it (a widening that dropped every served fixture
+    would pass vacuously) — a model-vs-model run (the determinism check)
+    carries no served entries and passes `require_served=False`."""
     left = _canonical_answers(lean)
     right = _canonical_answers(rust)
     if set(left) != set(right):
@@ -1263,6 +1401,7 @@ def compare_answers(lean: dict[str, Any], rust: dict[str, Any]) -> None:
             f"fixture sets differ: model-only {sorted(set(left) - set(right))}, "
             f"engine-only {sorted(set(right) - set(left))}"
         )
+    served_count = 0
     for name in sorted(left):
         model, engine = left[name], right[name]
         for field in ("facts", "derived", "steps", "rules_fired", "complete"):
@@ -1272,6 +1411,23 @@ def compare_answers(lean: dict[str, Any], rust: dict[str, Any]) -> None:
                     f"  model:  {model[field]}\n"
                     f"  engine: {engine[field]}"
                 )
+        if "served" in engine:
+            served_count += 1
+            served = engine["served"]
+            for field in ("facts", "derived", "steps", "rules_fired", "complete"):
+                if model[field] != served[field]:
+                    raise OracleMismatch(
+                        f"fixture {name!r}: served entry point differs from the "
+                        f"model on {field}\n"
+                        f"  model:  {model[field]}\n"
+                        f"  served: {served[field]}"
+                    )
+    if served_count == 0 and require_served:
+        raise OracleMismatch(
+            "no fixture carries the served entry point's answer: the served "
+            "binding would be vacuous (every fixture was filtered out as not "
+            "TTL-faithful)"
+        )
 
 
 def check_model_against_reference(
@@ -1309,7 +1465,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     gen = sub.add_parser("generate", help="emit the fixture file")
     gen.add_argument("--seed", type=int, default=20261213)
-    gen.add_argument("--count", type=int, default=6)
+    gen.add_argument("--count", type=int, default=200)
     gen.add_argument("--write", action="store_true")
     sub.add_parser("check", help="determinism + model vs reference")
     cmp_ = sub.add_parser("compare", help="model vs Rust answers")
