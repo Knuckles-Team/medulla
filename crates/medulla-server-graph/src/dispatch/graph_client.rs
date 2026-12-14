@@ -80,7 +80,9 @@ pub async fn write(
     // attempt identity — the caller's context under the write's content
     // purpose. A re-presented call re-derives the same identities and the
     // ledger keeps its replay semantics (MEDULLA-DURABLE-KERNEL-R049).
-    let derived = target.verified.with_derived_attempt(&write_attempt_purpose(&method));
+    let derived = target
+        .verified
+        .with_derived_attempt(&write_attempt_purpose(&method));
     let response = dispatch_graph_op(
         state,
         target.graph,
