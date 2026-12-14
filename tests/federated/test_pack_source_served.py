@@ -90,7 +90,7 @@ def test_uql_joins_native_fact_to_live_connector_rows_with_zero_copy(
     native_id = RECORDING_ITEMS[0]["id"]
     text = (
         f"LET native = MATCH (:Note); "
-        f"LET live = FOREIGN SCAN '{SOURCE_ID}'; JOIN native, live"
+        f"LET live = FOREIGN SCAN '{SOURCE_ID}'; JOIN live, native |> LIMIT 10"
     )
     # The journey asserts the stored nodes are exactly the native one before and after.
     answer = _run_journey(
