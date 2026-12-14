@@ -1057,7 +1057,11 @@ pub enum Op {
     /// attack neighbourhood), re-ordering descending — the `CONFIDENCE` UQL keyword with no
     /// argument. Mirrors `Op::Probabilistic`'s "score-then-rank" shape but over the belief
     /// graph instead of a stored `Distribution`. With `threshold` (`CONFIDENCE 0.6`,
-    /// MEDULLA-FEDERATED-QUERY-R720.2) rows scoring below it are dropped. Gated by `epistemic`.
+    /// MEDULLA-FEDERATED-QUERY-R720.2, amendment 2026-12-14) rows whose OWN stored
+    /// confidence (`BeliefGraph::priors` for the row's id, `1.0` when the row carries no
+    /// stored prior) is below it are dropped — the threshold judges the row's own stored
+    /// confidence while the score column stays the propagated posterior. Gated by
+    /// `epistemic`.
     #[cfg(feature = "epistemic")]
     ConfidenceOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
