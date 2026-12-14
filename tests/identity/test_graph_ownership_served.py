@@ -34,6 +34,7 @@ except ModuleNotFoundError:  # package-root import
 P1 = "usr:own-creator"
 P2 = "usr:own-writer"
 P3 = "usr:own-reader"
+ADMIN = "usr:own-admin"
 SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
 PRIOR = {P1: ["commons-access"], P2: ["commons-access", "suite:extra"], P3: []}
 
@@ -90,17 +91,26 @@ def _bootstrap(socket_path: str) -> None:
 
 def _fixture(socket_path: str) -> str:
     """P1 creates graph `own-<8 hex>`, P2 writes 20 nodes and P3 writes 1; each
-    principal then holds its prior role set. Returns the graph name."""
+    principal then holds its prior role set. An accountable administrator stands
+    outside the plan: R700.4 refuses an apply that would leave the policy with
+    no administrator, and a System identity is not one — only an identity whose
+    roles carry an Allow `Admin` grant counts. The administrator writes nothing,
+    so the ledger signals never name it and the plan never replaces its roles.
+    Returns the graph name."""
     graph = f"own-{uuid.uuid4().hex[:8]}"
     access = f"suite:{graph}-access"
+    admin_role = "suite:own-admin"
     system = _system(socket_path)
     try:
         system.rbac.add_role("commons-access")
         system.rbac.add_role(access)
+        system.rbac.add_role(admin_role)
         for action in ("Read", "Write"):
             system.rbac.add_grant(access, {"Graph": graph}, action)
+        system.rbac.add_grant(admin_role, "All", "Admin", "Allow")
         for principal in (P1, P2, P3):
             _register(system, principal, ["commons-access", "suite:extra", access])
+        _register(system, ADMIN, [admin_role])
         creator = _connect(socket_path, P1, graph)
         try:
             creator.tenants.create(graph, "Agent")
