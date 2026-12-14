@@ -313,6 +313,22 @@ tenant" means a different canonical identity and nothing else. The foreign-tenan
 refusal is unchanged; the L3 regression is
 `memory_surface_tests.rs::raw_and_opaque_spellings_name_one_tenant`.
 
+### 2026-12-14: R128.15's served second-tenant case is the auth-boundary refusal
+
+One tenant per engine is the deployment architecture (MEDULLA-IDENTITY-R727:
+`validate_deployment_binding` admits exactly the pinned
+`RequestContextPolicy.expected_tenant` and refuses every other context with
+`AUTH_TENANT_MISMATCH` before dispatch; the same amendment shape the
+cross-source-competency rows recorded on 2026-12-13). R128.15's third case
+therefore asserts the refusal a foreign-tenant Decide actually receives —
+`AUTH_TENANT_MISMATCH` at the door, the request never reaching the
+`harness_config` family — and no longer expects `HARNESS_PROFILE_UNKNOWN` from
+the served journey. The family's tenant-scoped refusal itself is unchanged and
+stays proven below the door by the R128.8 L3 case
+(`other_tenant_profile_is_refused`): a profile outside the tenant refuses
+alike with `HARNESS_PROFILE_UNKNOWN`. The profile stays invisible to the
+second tenant because its request is never answered at all.
+
 ## Cross-repo seams
 
 - Served web page selection: `MEDULLA-DECISION-ENGINE-R802.3` provides, `ARBORA-OPS-R067` consumes. Contract: [arbora-served-operations.md](contracts/arbora-served-operations.md).

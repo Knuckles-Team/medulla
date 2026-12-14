@@ -199,7 +199,13 @@ def test_harness_config_end_to_end(clean_graph):
     assert "shellProficiency" in action_space["missing_fact"]
     assert action_space["conservative_default"] == "tool_set"
 
-    # Case 3: a second tenant cannot see the first tenant's profile.
+    # Case 3: a second tenant cannot see the first tenant's profile. Under the
+    # one-tenant deployment (MEDULLA-IDENTITY-R727, recorded in this plan's
+    # 2026-12-14 amendment) the foreign context is refused at the door before
+    # dispatch: the request never reaches the harness_config family, so it
+    # neither answers nor refuses with the family's code — the profile stays
+    # invisible because its request is never answered at all. The family's own
+    # tenant-scoped refusal is proven below the door by the R128.8 L3 case.
     other = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context={**request_context(), "tenant": "tenant:other"},
@@ -207,7 +213,7 @@ def test_harness_config_end_to_end(clean_graph):
     try:
         foreign = _request(schema, profile, None)
         foreign["tenant_id"] = "tenant:other"
-        with pytest.raises(Exception, match="HARNESS_PROFILE_UNKNOWN"):
+        with pytest.raises(Exception, match="AUTH_TENANT_MISMATCH"):
             other._send("Decide", {"request": foreign})
     finally:
         other.close()
