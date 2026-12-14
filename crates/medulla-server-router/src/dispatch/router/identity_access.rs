@@ -224,6 +224,14 @@ async fn dispatch_identity_and_access_methods_arm_0(
                         return Response::err(req_id, message);
                     }
                     info!("RegisterIdentity committed");
+                    drop(s);
+                    // The System bootstrap is the one moment the engine's standing
+                    // records can be written (MEDULLA-REPO-INGEST-R006.6): they land
+                    // before the request replies and no later pass re-creates them.
+                    if identity_bootstrap {
+                        medulla_server_api::system_bootstrap::run_after_system_bootstrap(state)
+                            .await;
+                    }
                     Response::ok(
                         req_id,
                         ResultPayload::scalar::<

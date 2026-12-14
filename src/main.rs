@@ -2080,14 +2080,10 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
     }
 
     // ── Paper intake schedule (MEDULLA-REPO-INGEST-R006.6) ───────────────────────────
-    // Registers the six-hourly `paper_intake` schedule in the commons graph; the pass is idempotent.
+    // Registered once: inside the System bootstrap request, or now when the engine already
+    // holds its System identity. No periodic pass writes it again.
     #[cfg(feature = "jobs")]
-    {
-        let intake_state = state.clone();
-        spawn_periodic_sweep(300, "paper_intake_register", move || {
-            server_startup::paper_intake_register_tick(intake_state.clone())
-        });
-    }
+    server_startup::install_paper_intake_registration(&state);
 
     // ── Capacity-lease sweep (MEDULLA-PLACEMENT-R786.4) ─────────────────────────────
     // Every `capacity.sweep_secs` seconds expire the leases whose heartbeat deadline passed and

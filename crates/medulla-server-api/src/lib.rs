@@ -53,6 +53,9 @@ pub mod mutation_apply;
 /// The read and claim audit sink (MEDULLA-IDENTITY-R610.5).
 pub mod read_audit;
 
+/// Work that runs once inside the System bootstrap request (MEDULLA-REPO-INGEST-R006.6).
+pub mod system_bootstrap;
+
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod request_scope;
