@@ -20,8 +20,8 @@ members = ["tools/xtask", "crates/medulla-workspace-hack", "crates/medulla-types
 # it in behind the `viz`/`viz-interactive`/`viz-gpu-export` features below, ALL OFF by
 # default (unlike `jobs`, NOT folded into `full`) -- the same "no dependency, no
 # runtime cost when unused" posture the quantum contract's features carried before
-# R010 folded them into `full`, because V0 ships
-# contracts only: no ColumnStore, no LOD kernel, no renderer exist yet to serve.
+# MEDULLA-QUANTUM-WISDOM-R010 folded them into `full`, because V0 ships contracts
+# only: no ColumnStore, no LOD kernel, no renderer exist yet to serve.
 # CONCEPT:INT-P2-1 -- medulla-jobs: the durable analytics-job plane (async submit/status/
 # progress/cancel/resume over a redb-backed `AnalyticsJob` state machine, committing
 # results as provenance'd epistemic claims via `medulla-core::GraphCore` +  the SAME
@@ -1393,9 +1393,9 @@ quantum-sim = ["quantum", "dep:medulla-quantum-gates", "dep:medulla-quantum-sim"
 # why this reuses, not forks, the durable-execution plane this workspace already
 # has), runs it via the SAME planner rules R0-R5 against `quantum-sim`'s backends,
 # and bridges the result (expectations/distributions/bitstrings) into `medulla-numeric`
-# arrays. `quantum-jobs` rides the released `full` feature set (MEDULLA-QUANTUM-WISDOM-
-# R010), mirroring `quantum-sim`'s posture; zero new crates.io dependencies (every edge
-# below is an existing workspace member). (`quantum-jobs-federation` stays opt-in and
+# arrays. `quantum-jobs` rides the released `full` feature set (MEDULLA-
+# QUANTUM-WISDOM-R010), mirroring `quantum-sim`'s posture; zero new crates.io
+# dependencies (every edge below is an existing workspace member). (`quantum-jobs-federation` stays opt-in and
 # OUT of `full`.) `quantum-jobs-federation` additionally wires the crate's `federation-
 # bridge` feature (a named `ForeignSource` reading a completed quantum job's
 # results through the EXISTING `crates/medulla-plan/src/federation.rs` seam, staging-
