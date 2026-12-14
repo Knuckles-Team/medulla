@@ -847,6 +847,54 @@ fn batch_kind_requires_matching_extension() {
     }
 }
 
+// spec: MEDULLA-INGEST-WORKER-R903.3
+#[test]
+fn enumeration_reconcile_carries_its_live_ids_in_the_page() {
+    use super::batch_kind::{EnumerationPage, SourceBatchExtension, SourceBatchKind};
+    let enumeration = |live_ids| {
+        let mut batch = request();
+        batch.mode = SourceIngestionMode::Reconcile;
+        batch.records = BoundedVec::new(Vec::new()).unwrap();
+        batch.kind = SourceBatchKind::Enumeration;
+        batch.extension = Some(SourceBatchExtension::Enumeration(EnumerationPage {
+            run_id: "run-1".into(),
+            page: 0,
+            last_page: true,
+            complete: true,
+            ids_digest: None,
+            ids: BoundedVec::new(vec![SourceEntityRef {
+                stream: ResourceId::new("items").unwrap(),
+                record_id: "item-1".into(),
+            }])
+            .unwrap(),
+        }));
+        batch.authoritative_live_ids = live_ids;
+        batch
+    };
+    // The page extension carries the run's authoritative ids (R903.3) while
+    // R902.3.1 keeps the top-level field empty for every non-record kind, so
+    // the reconcile mode contract must not demand it at the top level.
+    assert!(SourceIngestionRequest::new(enumeration(None)).is_ok());
+    // The top-level field stays closed for non-record kinds: a batch that
+    // smuggles live ids past the page is still refused.
+    let smuggled = enumeration(Some(
+        BoundedVec::new(vec![SourceEntityRef {
+            stream: ResourceId::new("items").unwrap(),
+            record_id: "item-1".into(),
+        }])
+        .unwrap(),
+    ));
+    assert!(SourceIngestionRequest::new(smuggled)
+        .unwrap_err()
+        .starts_with("SOURCE_BATCH_KIND_MISMATCH"));
+    // A records-kind reconcile still demands the top-level live ids.
+    let mut records_reconcile = request();
+    records_reconcile.mode = SourceIngestionMode::Reconcile;
+    assert!(SourceIngestionRequest::new(records_reconcile)
+        .unwrap_err()
+        .contains("authoritative_live_ids"));
+}
+
 #[test]
 fn digest_domain_names_the_kind_and_extension() {
     assert_eq!(

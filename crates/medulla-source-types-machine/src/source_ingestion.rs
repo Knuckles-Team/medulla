@@ -842,6 +842,13 @@ fn validate_reconcile_mode(batch: &SourceIngestionBatch) -> Result<(), String> {
     if !batch.withdrawals.is_empty() {
         return Err("reconcile ingestion derives tombstones and forbids caller withdrawals".into());
     }
+    // An enumeration page rides mode reconcile (MEDULLA-INGEST-WORKER-R903.3): the
+    // page's ids are the authoritative live ids of the run, carried by the page
+    // extension, while R902.3.1 keeps the top-level field empty for every
+    // non-record kind. The page extension is validated on its own.
+    if batch.kind == batch_kind::SourceBatchKind::Enumeration {
+        return Ok(());
+    }
     let live = batch
         .authoritative_live_ids
         .as_ref()
