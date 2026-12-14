@@ -274,6 +274,10 @@ asyncio.run(main())
 Ports: **9100** RPC (clients), **9101** Prometheus metrics. Mount a
 deployment-managed durable volume at the configured data directory.
 
+Quantum hardware backends are configured with their own credential
+environment variables — see [Quantum hardware backends: credential
+configuration](deploy/quantum-hardware-configuration.md).
+
 ### Direct plaintext protocol listener boundary
 
 PGWire, MySQL, MSSQL TDS, Bolt, AMQP, MQTT and STOMP are plaintext protocol
