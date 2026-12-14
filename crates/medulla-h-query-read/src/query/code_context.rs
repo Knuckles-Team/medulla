@@ -195,11 +195,14 @@ fn code_sites(core: &GraphCore) -> (Vec<CodeSite>, Vec<(String, String)>) {
 }
 
 /// Whether `name` names `symbol`: the whole qualified name, or a suffix that starts at a
-/// qualifier boundary.
+/// qualifier boundary — either the qualified name carries a qualifier right before the
+/// suffix, or the suffix itself opens with one (`::main` of `repo/a.rs::main`).
 fn names_symbol(symbol: &str, name: &str) -> bool {
     match symbol.strip_suffix(name) {
         Some("") => true,
-        Some(head) => head.ends_with([':', '.', '/', '#']),
+        Some(head) => {
+            head.ends_with([':', '.', '/', '#']) || name.starts_with([':', '.', '/', '#'])
+        }
         None => false,
     }
 }
