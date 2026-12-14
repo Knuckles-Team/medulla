@@ -377,10 +377,10 @@ def test_node_carries_source_owner_steward_revision_and_history(catalog_graph):
     _publish_agent(admin, graph, agent_id, 0, "1.0.0")
 
     # The node carries its source record, owner, steward, graph revision and last change.
+    # The emitter keeps an IRI-form principal as it is (principal_iri); the suite's
+    # `service:test-suite` is one, so the node names the stewardship store's own value.
     assert _rows(admin, first_node, SOURCE_RECORD) == [f"agent-library:{agent_id}:1"]
-    assert _rows(admin, first_node, f"{CATALOG}hasOwner") == [
-        f"urn:medulla:principal:{owner}"
-    ]
+    assert _rows(admin, first_node, f"{CATALOG}hasOwner") == [owner]
     assert _rows(admin, first_node, f"{CATALOG}hasSteward") == [steward]
     assert not _rows(admin, first_node, f"{CATALOG}flag")
     revisions = _rows(admin, first_node, f"{CATALOG}graphRevision")
