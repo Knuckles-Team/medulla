@@ -39,6 +39,7 @@ implementation of their row.
 - `MEDULLA-CQ-RESEARCH-R009`: `tests/research_competency/test_competency_served.py::research_journey` (planned) (L3): proves the ingest → claims → receipts → five questions journey, the malformed-receipt refusal, the admission refusal and tenant isolation.
 - `MEDULLA-CQ-RESEARCH-R009`: `tests/research_competency/test_competency_client.py::test_journey_over_client` (planned) (L4): proves the journey over the client.
 - `MEDULLA-CQ-RESEARCH-R011`: `tests/research_competency/test_competency_served.py::test_status_gates_entry_and_promotion` (planned) (L3): proves the `R007` recorded corpus ingests one claim per status, the report groups rows by status, a frontier row reads proposed and never accepted, and promotion follows the receipt leg.
+- `MEDULLA-CQ-RESEARCH-R012`: `tests/research/test_showcase_ucq6_served.py::test_ucq6_paper_reproduction_walk` (planned) (L3): the UC-Q6 walk over the fixture graph asserts the EXISTS/INFERABLE/MISSING join states, the typed abstention naming the missing class, the machine-checked claim projection of `MEDULLA-CQ-RESEARCH-R008` and the gated action list.
 
 ## Door
 
@@ -62,6 +63,7 @@ implementation of their row.
 | `MEDULLA-CQ-RESEARCH-R009` | MEDULLA-CQ-RESEARCH-R009 | MEDULLA-CQ-RESEARCH-R009 | n/a: the journey is sequential | n/a: each step is asserted on its own | n/a: the harness starts a fresh engine | n/a: a bounded fixture | MEDULLA-CQ-RESEARCH-R009 | n/a: no stored format changes |
 | `MEDULLA-CQ-RESEARCH-R010` | n/a: the door passes the typed question through | n/a: the engine method is MEDULLA-CQ-RESEARCH-R003 | n/a: the door holds no state | n/a: the door returns the engine report as is | n/a: a read has no side effect | n/a: the door applies its own request limits | n/a: the door admits the caller before the engine call | n/a: no stored format changes |
 | `MEDULLA-CQ-RESEARCH-R011` | MEDULLA-CQ-RESEARCH-R001.2 | n/a: promotion needs the claims path of the decision engine | n/a: the claims handler is the single writer of claim state | n/a: a refused fact writes nothing | n/a: re-admitting the same fact writes nothing new | n/a: the existing commit budget applies | n/a: promotion authority stays with the claims path | n/a: statuses are a closed set |
+| `MEDULLA-CQ-RESEARCH-R012` | `MEDULLA-CQ-RESEARCH-R012` (a blank or unknown question refuses before the walk starts). | MEDULLA-CQ-RESEARCH-R004 (typed abstentions carry every missing thing); a hop the catalogue marks MISSING refuses with the abstention naming the class. | n/a: the read holds no lock beyond the served read. | `MEDULLA-CQ-RESEARCH-R012` (the abstention fails the whole program, so no partial rows return). | n/a: the read writes nothing, so a rerun gives the same report. | n/a: the served read budget bounds the walk. | n/a: the tenant scope of the served method applies. | n/a: the read reads the current ontology and mappings only. |
 
 ## Quality gates
 

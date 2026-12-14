@@ -15,3 +15,4 @@
 - [ ] T013 [US1] MEDULLA-CQ-RESEARCH-R010 The served door through Arbora (depends T008)
 - [ ] T014 [US1] MEDULLA-CQ-RESEARCH-R001 Register the spec in specs/README.md and run the public-spec gate
 - [ ] T015 [US2] MEDULLA-CQ-RESEARCH-R011 Status gates entry, promotion and reporting (depends T002, T005, T010)
+- [ ] T016 [US1] MEDULLA-CQ-RESEARCH-R012 Serve showcase question UC-Q6 (paper result and code agreement) with its checks and gated actions (depends T008)
