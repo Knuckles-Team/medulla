@@ -117,10 +117,10 @@ mod served {
                 }
             }
         };
+        // The window outlives the plan: the Existing answer reads it back.
+        let window = Arc::new(window);
         let planned = {
             let store = Arc::clone(&store);
-            // The window outlives the plan: the Existing answer reads it back.
-            let window = Arc::new(window);
             let changeset_id = request.changeset.clone();
             let window_for_plan = Arc::clone(&window);
             tokio::task::spawn_blocking(move || {
