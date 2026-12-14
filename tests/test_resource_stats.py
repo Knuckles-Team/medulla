@@ -23,6 +23,17 @@ def _client(graph_name):
     )
 
 
+def _graph_and_tenant_counts(client, graph):
+    """The graph's and its tenant's node counts before the test's own writes."""
+    snap = client.resource_stats()
+    g = next((x for x in snap["graphs"] if x["graph"] == graph), None)
+    assert g is not None, f"{graph} missing from snapshot graphs"
+    t = next((x for x in snap["tenants"] if x["tenant"] == "acmecost"), None)
+    assert t is not None
+    assert t["graphs"] == 1, t
+    return {"nodes": g["nodes"], "tenant_nodes": t["nodes"]}
+
+
 def test_resource_stats_reports_accurate_counts():
     graph = "acmecost:rs"
     c = _client(graph)
@@ -35,6 +46,15 @@ def test_resource_stats_reports_accurate_counts():
         )
     try:
         c.tenants.create(graph)
+        # A created graph is cataloged by the engine's one emitter (MEDULLA-
+        # TYPED-PACKS-R108.3): the catalog nodes of the graph record — its asset
+        # node, the ontology and named-graph markers, and the seeded catalog
+        # stored queries — commit in the new graph itself. The counts below are
+        # therefore exact against the graph's state BEFORE this test's writes,
+        # which is what "accurate counts" means for a graph the engine also
+        # materializes into.
+        base = _graph_and_tenant_counts(c, graph)
+
         for i in range(7):
             c.nodes.add(f"rs{i}", {"i": i})
 
@@ -47,18 +67,20 @@ def test_resource_stats_reports_accurate_counts():
         assert "total_memory_bytes" in snap
         assert "budget_evictions_total" in snap
 
-        # Our graph appears with the exact node count + derived tenant.
+        # Our graph appears with the exact node count + derived tenant: exactly
+        # the seven written nodes over the engine-materialized baseline.
         g = next((x for x in snap["graphs"] if x["graph"] == graph), None)
         assert g is not None, f"{graph} missing from snapshot graphs"
-        assert g["nodes"] == 7, g
+        assert g["nodes"] == base["nodes"] + 7, g
         assert g["tenant"] == "acmecost", g
         assert g["memory_bytes"] > 0, g
         assert g["hibernated"] is False, g
 
-        # Per-tenant rollup is exact for our tenant.
+        # Per-tenant rollup is exact for our tenant: the same seven over the
+        # same baseline.
         t = next((x for x in snap["tenants"] if x["tenant"] == "acmecost"), None)
         assert t is not None
-        assert t["nodes"] == 7
+        assert t["nodes"] == base["tenant_nodes"] + 7
         assert t["graphs"] == 1
 
         # Explicit detail pages are finite and keyset-advanceable.  The
