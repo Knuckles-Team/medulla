@@ -55,7 +55,7 @@ annotations        = "WITH" annotation { "," annotation } ;
 annotation         = "PROOF" | "KNOWLEDGE" [ "(" name { "," name } ")" ] ;
 binding            = "LET" name "=" pipeline ";" ;
 pipeline           = head { "|>" stage } ;
-head               = source | stage | "FROM" name | "JOIN" name "," name { "," name } ;
+head               = source | stage | "FROM" name | [ "LEFT" | "ANTI" ] "JOIN" name "," name { "," name } ;
 match              = "MATCH" "(" [ ":" name ] ")" [ "WHERE" pred ] ;
 foreign            = "FOREIGN" id | "FOREIGN" "SCAN" string [ "JOIN" ] | "FOREIGN" "HTTP" string [ "PATH" string ] "ID" string [ "SCORE" string ] [ "JOIN" ] ;
 decisions          = "DECISIONS" [ "WHERE" pred ] ;
@@ -100,7 +100,8 @@ discord            = "DISCORD" "OF" name "LENGTH" int "TOP" int [ "SEED" int ] ;
 events             = "EVENTS" name { "," name } ;   (* feature `timeseries` *)
 sexpr              = signed_num | name | name "(" [ sexpr { "," sexpr } ] ")" ;
 limit              = "LIMIT" ( int | param ) ;
-return             = "RETURN" name { "," name } ;
+return             = "RETURN" return_item { "," return_item } ;
+return_item        = name | name "." name "AS" name ;
 udf                = "UDF" id ;   (* feature `wasm-udf` *)
 reproject          = "REPROJECT" "TO" int [ "FROM" int ] ;   (* feature `geo` *)
 spatial_op         = "SPATIAL" ( "BUFFER" num | "CONVEX_HULL" | "SIMPLIFY" num | "CENTROID" | ( "UNION" | "INTERSECTION" | "DIFFERENCE" ) string ) ;   (* feature `geo` *)
@@ -441,6 +442,26 @@ inlines bindings as RRF branches. Bindings must be defined before use and must b
 LET recent = MATCH (:Doc) WHERE year > 2020;
 LET cited  = FROM recent |> TRAVERSE -[:CITES]->;
 JOIN recent, cited |> LIMIT 10
+```
+
+`LEFT JOIN a, b, c |> stage` keeps every row of `a` (its order and cells) and writes a
+`present_<name>` column, `true` or `false`, for each other input: whether that input holds the
+row. `ANTI JOIN a, b, c |> stage` keeps the rows of `a` that at least one other input lacks and
+writes a `missing` column naming the inputs that lack the row, comma-separated, and a
+`missing_<name>` column, `true` or `false`, per other input. After a join, `RETURN s0.column AS
+name` copies the cell the source of `s0` (a binding that scans one registered source) supplied
+under `column` to a new column `name`, so two sources that name a column alike no longer
+collide; after a `LEFT JOIN`, `s1.present` names the presence column of `s1`, and after an
+`ANTI JOIN`, `s1.missing` names its absence column.
+
+```uql
+LET s0 = FOREIGN SCAN 'gitlab'; LET s1 = FOREIGN SCAN 'github';
+JOIN s0, s1 |> RETURN s0.headCommit AS gitlabHead, s1.headCommit AS githubHead
+```
+
+```uql
+LET s0 = FOREIGN SCAN 'catalog'; LET s1 = FOREIGN SCAN 'tables';
+ANTI JOIN s0, s1 |> LIMIT 100
 ```
 
 A statement may start with a version pragma, `UQL 1;`, and with `EXPLAIN` (plan, cost and

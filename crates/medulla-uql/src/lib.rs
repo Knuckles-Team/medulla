@@ -61,7 +61,7 @@ use medulla_types_contract::contract::UqlCode;
 pub use parser::call_stored::{CallArg, CallStored};
 #[cfg(feature = "query")]
 pub use parser::program::to_plan_dag;
-pub use parser::program::{Annotations, Body, DagNode, Mode, Statement, UQL_VERSION};
+pub use parser::program::{Annotations, Body, CellAlias, DagNode, Mode, Statement, UQL_VERSION};
 pub use print::canonicalize;
 
 /// Typed parameter bindings: `$name` → value.

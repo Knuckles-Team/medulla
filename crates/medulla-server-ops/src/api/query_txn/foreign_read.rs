@@ -852,6 +852,30 @@ impl PageBackedSource {
     }
 }
 
+impl PageBackedSource {
+    /// The cells of the rows other sources hold for the same linked record, each named
+    /// `<source>.<column>` (MEDULLA-FEDERATED-QUERY-R758.3): a `RETURN` alias reads one source's
+    /// own value, whatever the other sources call their columns.
+    fn linked_qualified_cells(&self, id: &str) -> Vec<(String, serde_json::Value)> {
+        let Some(link) = &self.canonical else {
+            return Vec::new();
+        };
+        let canonical = link.components.canonical_row_id(&link.source, id);
+        let mut qualified = Vec::new();
+        for (source, cells) in link.cells.get(&canonical).into_iter().flatten() {
+            if *source == link.source {
+                continue;
+            }
+            for (name, value) in cells {
+                if !RESERVED_CELLS.contains(&name.as_str()) {
+                    qualified.push((format!("{source}.{name}"), value.clone()));
+                }
+            }
+        }
+        qualified
+    }
+}
+
 impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
     fn fetch(&self) -> Result<medulla_exec_incremental::rowset::RowSet, String> {
         let record = self
@@ -902,6 +926,16 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
                     channels.entry(name).or_insert(text);
                 }
             }
+            for (name, value) in &row.columns {
+                if let Some(text) = scalar_cell_text(value) {
+                    channels.insert(format!("{}.{name}", record.source_name), text);
+                }
+            }
+            for (name, value) in self.linked_qualified_cells(&row.id) {
+                if let Some(text) = scalar_cell_text(&value) {
+                    channels.entry(name).or_insert(text);
+                }
+            }
             texts.insert(self.row_id(&row.id), channels);
         }
         Ok(medulla_exec_incremental::rowset::RowSet::from_rows(
@@ -940,6 +974,12 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
             .map(|row| {
                 let mut columns = row.columns.clone();
                 for (name, value) in self.linked_cells(&row.id, &row.columns) {
+                    columns.entry(name).or_insert(value);
+                }
+                for (name, value) in &row.columns {
+                    columns.insert(format!("{}.{name}", record.source_name), value.clone());
+                }
+                for (name, value) in self.linked_qualified_cells(&row.id) {
                     columns.entry(name).or_insert(value);
                 }
                 for (name, value) in [
@@ -1564,5 +1604,42 @@ mod tests {
         };
         assert_eq!(plain.row_id("1"), "1");
         assert!(plain.linked_cells("1", &own_b).is_empty());
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R758.3
+    #[test]
+    fn a_linked_row_carries_each_other_source_s_cells_under_that_source() {
+        use medulla_catalog_source_types::entity_link_proposal::SameAsComponents;
+        let cells = |pairs: &[(&str, &str)]| -> BTreeMap<String, serde_json::Value> {
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), serde_json::json!(v)))
+                .collect()
+        };
+        let linked = LinkedCells::from([(
+            "a:1".to_string(),
+            vec![
+                ("a".to_string(), cells(&[("head", "A1")])),
+                (
+                    "b".to_string(),
+                    cells(&[("head", "B1"), ("provenance", "x")]),
+                ),
+            ],
+        )]);
+        let source = PageBackedSource {
+            record: Weak::new(),
+            canonical: Some(LinkCanonical {
+                source: "a".to_string(),
+                components: Arc::new(SameAsComponents::from_edges([("a:1", "b:1")])),
+                cells: Arc::new(linked),
+            }),
+        };
+        // The other source's cell is named for its source; the row's own source and the
+        // reserved provenance names are left out, and an unlinked row has none.
+        assert_eq!(
+            source.linked_qualified_cells("1"),
+            vec![("b.head".to_string(), serde_json::json!("B1"))]
+        );
+        assert!(source.linked_qualified_cells("2").is_empty());
     }
 }

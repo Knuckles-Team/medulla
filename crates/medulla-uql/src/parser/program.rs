@@ -12,6 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use medulla_exec_incremental::dag::JoinKind;
 use medulla_query_types::wire::{Op, Plan};
 
 use super::Parser;
@@ -40,6 +41,25 @@ pub enum Mode {
 pub struct DagNode {
     pub op: Op,
     pub inputs: Vec<usize>,
+    /// How two or more inputs combine (`JOIN`, `LEFT JOIN`, `ANTI JOIN`); `Inner` otherwise.
+    pub join: JoinKind,
+    /// The binding names of the join's inputs, in `inputs` order; empty without a join.
+    pub labels: Vec<String>,
+    /// The `RETURN` aliases of this node's stage.
+    pub aliases: Vec<CellAlias>,
+}
+
+/// One `binding.column AS name` item of a `RETURN` after a join (MEDULLA-FEDERATED-QUERY-R758.3).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CellAlias {
+    /// The join input the item names, as written.
+    pub binding: String,
+    /// The column of that input, as written.
+    pub column: String,
+    /// The source-qualified cell the item resolves to, `<source>.<column>`.
+    pub source_cell: String,
+    /// The column the value is copied to.
+    pub name: String,
 }
 
 /// A parsed program body.
@@ -88,8 +108,8 @@ pub enum Head {
     Plain,
     /// `FROM name` — continue from a binding's output.
     From(String),
-    /// `JOIN a, b, …` — intersect several bindings' outputs into the first stage.
-    Join(Vec<String>),
+    /// `[LEFT | ANTI] JOIN a, b, …` — combine several bindings' outputs into the first stage.
+    Join(JoinKind, Vec<String>),
 }
 
 /// A parsed pipeline before materialization.
@@ -97,6 +117,8 @@ pub enum Head {
 pub struct Chain {
     pub head: Head,
     pub ops: Vec<Op>,
+    /// The `RETURN` aliases of each op, by op index.
+    pub aliases: BTreeMap<usize, Vec<CellAlias>>,
 }
 
 /// The statement annotation subgrammar shares the cursor and diagnostics with
@@ -308,39 +330,103 @@ impl<'a> Parser<'a> {
     /// `head { |> stage }`.
     fn chain(&mut self) -> Result<Chain, UqlError> {
         let mut ops = Vec::new();
+        let mut aliases = BTreeMap::new();
         let head = if self.eat_kw("FROM") {
             let name = self.bound_name()?;
             self.referenced.insert(name.clone());
             Head::From(name)
-        } else if self.eat_kw("JOIN") {
-            let head = self.join_head()?;
-            if let Head::Join(names) = &head {
-                self.referenced.extend(names.iter().cloned());
-            }
-            head
+        } else if let Some(kind) = self.join_kind()? {
+            let names = self.join_sides()?;
+            self.referenced.extend(names.iter().cloned());
+            self.chain_join = Some((kind, names.clone()));
+            Head::Join(kind, names)
         } else {
             self.head_stage(&mut ops)?;
             Head::Plain
         };
-        let needs_stage = matches!(head, Head::Join(_));
+        let needs_stage = matches!(head, Head::Join(..));
         if needs_stage {
             self.expect(&Tok::Pipe, "`|>` and the stage the JOIN feeds")?;
-            self.stage(&mut ops)?;
+            self.stage_with_aliases(&mut ops, &mut aliases)?;
         }
         while self.eat(&Tok::Pipe) {
-            self.stage(&mut ops)?;
+            self.stage_with_aliases(&mut ops, &mut aliases)?;
         }
-        Ok(Chain { head, ops })
+        self.chain_join = None;
+        Ok(Chain { head, ops, aliases })
     }
 
-    fn join_head(&mut self) -> Result<Head, UqlError> {
+    /// One stage, and the `RETURN` aliases it parsed filed under its op index.
+    fn stage_with_aliases(
+        &mut self,
+        ops: &mut Vec<Op>,
+        aliases: &mut BTreeMap<usize, Vec<CellAlias>>,
+    ) -> Result<(), UqlError> {
+        self.stage(ops)?;
+        if !self.pending_aliases.is_empty() {
+            aliases.insert(
+                ops.len().saturating_sub(1),
+                std::mem::take(&mut self.pending_aliases),
+            );
+        }
+        Ok(())
+    }
+
+    /// The `JOIN` keyword with its optional `LEFT` / `ANTI` kind; `None` when no join starts here.
+    fn join_kind(&mut self) -> Result<Option<JoinKind>, UqlError> {
+        if self.eat_kw("JOIN") {
+            return Ok(Some(JoinKind::Inner));
+        }
+        let kind = if self.eat_kw("LEFT") {
+            JoinKind::Left
+        } else if self.eat_kw("ANTI") {
+            JoinKind::Anti
+        } else {
+            return Ok(None);
+        };
+        self.expect_kw("JOIN")?;
+        Ok(Some(kind))
+    }
+
+    fn join_sides(&mut self) -> Result<Vec<String>, UqlError> {
         let mut names = vec![self.bound_name()?];
         self.expect(&Tok::Comma, "`,` — a JOIN takes at least two bindings")?;
         names.push(self.bound_name()?);
         while self.eat(&Tok::Comma) {
             names.push(self.bound_name()?);
         }
-        Ok(Head::Join(names))
+        Ok(names)
+    }
+
+    /// The registered source a `RETURN` alias names: the binding's first op is one
+    /// `FOREIGN SCAN '<source>'`.
+    pub(super) fn alias_source(&self, binding: &str) -> Option<String> {
+        #[cfg(feature = "federation")]
+        {
+            match self.bindings.get(binding)?.ops.first()? {
+                Op::ForeignScan { source, .. } => match source.as_ref() {
+                    medulla_query_types::wire::ForeignSourceSpec::Named { name } => {
+                        Some(name.clone())
+                    }
+                    _ => None,
+                },
+                _ => None,
+            }
+        }
+        #[cfg(not(feature = "federation"))]
+        {
+            let _ = binding;
+            None
+        }
+    }
+
+    /// The kind and the sides of the join head of the chain being parsed.
+    pub(super) fn chain_join(&self) -> Option<&(JoinKind, Vec<String>)> {
+        self.chain_join.as_ref()
+    }
+
+    pub(super) fn push_alias(&mut self, alias: CellAlias) {
+        self.pending_aliases.push(alias);
     }
 
     /// A reference to an already-defined binding.
@@ -448,13 +534,24 @@ impl Materializer {
         let mut inputs: Vec<usize> = match &chain.head {
             Head::Plain => Vec::new(),
             Head::From(name) => vec![self.binding(name, bindings)],
-            Head::Join(names) => names.iter().map(|n| self.binding(n, bindings)).collect(),
+            Head::Join(_, names) => names.iter().map(|n| self.binding(n, bindings)).collect(),
+        };
+        let (join, labels) = match &chain.head {
+            Head::Join(kind, names) => (*kind, names.clone()),
+            _ => (JoinKind::Inner, Vec::new()),
         };
         let mut last = inputs.first().copied().unwrap_or(0);
-        for op in &chain.ops {
+        for (index, op) in chain.ops.iter().enumerate() {
             self.nodes.push(DagNode {
                 op: op.clone(),
                 inputs: std::mem::take(&mut inputs),
+                join: if index == 0 { join } else { JoinKind::Inner },
+                labels: if index == 0 {
+                    labels.clone()
+                } else {
+                    Vec::new()
+                },
+                aliases: chain.aliases.get(&index).cloned().unwrap_or_default(),
             });
             last = self.nodes.len() - 1;
             inputs = vec![last];
@@ -475,10 +572,20 @@ impl Materializer {
 /// The DAG as the executor's [`medulla_exec_incremental::dag::PlanDag`].
 #[cfg(feature = "query")]
 pub fn to_plan_dag(nodes: &[DagNode]) -> medulla_exec_incremental::dag::PlanDag {
-    medulla_exec_incremental::dag::PlanDag::new(
-        nodes
-            .iter()
-            .map(|n| medulla_exec_incremental::dag::PlanNode::new(n.op.clone(), n.inputs.clone()))
-            .collect(),
-    )
+    medulla_exec_incremental::dag::PlanDag::new(nodes.iter().map(plan_node).collect())
+}
+
+/// One DAG node as the executor's [`medulla_exec_incremental::dag::PlanNode`].
+#[cfg(feature = "query")]
+fn plan_node(node: &DagNode) -> medulla_exec_incremental::dag::PlanNode {
+    let mut out =
+        medulla_exec_incremental::dag::PlanNode::new(node.op.clone(), node.inputs.clone());
+    out.join = node.join;
+    out.labels = node.labels.clone();
+    out.aliases = node
+        .aliases
+        .iter()
+        .map(|alias| (alias.source_cell.clone(), alias.name.clone()))
+        .collect();
+    out
 }

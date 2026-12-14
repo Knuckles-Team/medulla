@@ -1,6 +1,7 @@
 //! The always-available clauses: `MATCH`, `WHERE`, `TRAVERSE`, `RANK`, `RERANK`,
 //! `AS OF`/`VALID AS OF`, `WINDOW`, `LIMIT`, `RETURN`, `FOREIGN`, `DECISIONS` and `USAGE`.
 
+use medulla_exec_incremental::dag::JoinKind;
 use medulla_query_types::wire::{CompanyCategory, Op, TimeAxis, UsageView};
 
 use super::Parser;
@@ -359,14 +360,96 @@ impl<'a> Parser<'a> {
         Ok(Op::Group { keys, aggs })
     }
 
-    /// `RETURN name {, name}` — each name a score channel this build produces, a series
-    /// value channel `v0..vk` (EH-521) or a `DERIVE … AS name` alias declared earlier.
+    /// `RETURN item {, item}` — each item a score channel this build produces, a series value
+    /// channel `v0..vk` (EH-521), a `DERIVE … AS name` alias declared earlier, or after a `JOIN`
+    /// a `binding.column AS name` cell alias (MEDULLA-FEDERATED-QUERY-R758.3).
     pub(super) fn return_stage(&mut self) -> Result<Op, UqlError> {
-        let mut channels = vec![self.channel()?];
-        while self.eat(&Tok::Comma) {
-            channels.push(self.channel()?);
+        let mut channels = Vec::new();
+        loop {
+            if self.names_a_cell() {
+                self.alias_item()?;
+            } else {
+                channels.push(self.channel()?);
+            }
+            if !self.eat(&Tok::Comma) {
+                break;
+            }
         }
         Ok(Op::Project { channels })
+    }
+
+    /// Does a `binding.column` item start here (a name, then `.`)?
+    fn names_a_cell(&self) -> bool {
+        matches!(self.toks.get(self.pos + 1).map(|t| &t.kind), Some(Tok::Dot))
+    }
+
+    /// `binding "." column "AS" name`: copy the cell the join input `binding` read from its
+    /// source under `column` to the column `name`.
+    fn alias_item(&mut self) -> Result<(), UqlError> {
+        let span = self.cur_span();
+        let binding = self.name("a join binding")?;
+        self.expect(&Tok::Dot, "`.` after the binding name")?;
+        let column = self.name("a column name")?;
+        if !self.eat_kw("AS") {
+            return Err(self
+                .err_here("expected `AS` and the column name the value is copied to")
+                .expecting(vec!["`AS`".to_string()]));
+        }
+        let name = self.name("a column alias")?;
+        let Some((kind, sides)) = self.chain_join().cloned() else {
+            return Err(UqlError::new(
+                UqlCode::UnknownBinding,
+                format!("`{binding}.{column}` needs the pipeline to start with a JOIN"),
+                span,
+            ));
+        };
+        let Some(position) = sides.iter().position(|side| *side == binding) else {
+            return Err(UqlError::new(
+                UqlCode::UnknownBinding,
+                format!("`{binding}` is not an input of the JOIN this pipeline starts with"),
+                span,
+            ));
+        };
+        // After a LEFT JOIN, `x.present` is the presence column of the input `x`; after an
+        // ANTI JOIN, `x.missing` is its absence column. Every other column is a cell the
+        // source of `x` supplied.
+        let derived = match (kind, column.as_str()) {
+            (JoinKind::Left, "present") => Some(format!("present_{binding}")),
+            (JoinKind::Anti, "missing") => Some(format!("missing_{binding}")),
+            _ => None,
+        };
+        let source_cell = match derived {
+            Some(_) if position == 0 => {
+                return Err(UqlError::new(
+                    UqlCode::UnknownBinding,
+                    format!(
+                        "`{binding}` is the first input of the JOIN; it has no `{column}` column"
+                    ),
+                    span,
+                ));
+            }
+            Some(cell) => cell,
+            None => {
+                let Some(source) = self.alias_source(&binding) else {
+                    return Err(UqlError::new(
+                        UqlCode::UnknownBinding,
+                        format!(
+                            "`{binding}` does not scan one registered source \
+                             (`FOREIGN SCAN '<name>'`), so `{binding}.{column}` names no cell"
+                        ),
+                        span,
+                    ));
+                };
+                format!("{source}.{column}")
+            }
+        };
+        self.push_alias(super::program::CellAlias {
+            source_cell,
+            binding,
+            column,
+            name,
+        });
+        Ok(())
     }
 
     fn channel(&mut self) -> Result<String, UqlError> {

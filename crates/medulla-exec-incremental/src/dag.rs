@@ -96,6 +96,34 @@ pub struct PlanNode {
     /// pushed down and evaluated at this node when the plan is EXPLAINed (`EXPLAIN
     /// POLICY`). `false` by default.
     pub policy_pushdown: bool,
+    /// How a node of two or more inputs combines its parents' rows (MEDULLA-FEDERATED-QUERY-R758).
+    /// `Inner` is the intersection every plan converted from a linear `Plan` or a plain `JOIN`
+    /// carries.
+    #[serde(default)]
+    pub join: JoinKind,
+    /// The names of the inputs, in `inputs` order, for a node whose join names its sides (the
+    /// `LET` binding names of a UQL `JOIN`). Empty when the inputs are unnamed.
+    #[serde(default)]
+    pub labels: Vec<String>,
+    /// Cell aliases applied to this node's joined input before its operator runs: each pair is
+    /// the qualified cell `source.column` and the column name it is copied to
+    /// (MEDULLA-FEDERATED-QUERY-R758.3).
+    #[serde(default)]
+    pub aliases: Vec<(String, String)>,
+}
+
+/// How a multi-input node combines the rows of its parents (MEDULLA-FEDERATED-QUERY-R758).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum JoinKind {
+    /// Keep the rows every parent holds (`JOIN`).
+    #[default]
+    Inner,
+    /// Keep every row of the first parent and mark, per other parent, whether it holds the row
+    /// (`LEFT JOIN`, R758.1).
+    Left,
+    /// Keep the rows of the first parent that some other parent lacks and name the sides that
+    /// lack it (`ANTI JOIN`, R758.2).
+    Anti,
 }
 
 impl PlanNode {
@@ -109,6 +137,9 @@ impl PlanNode {
             output_schema: None,
             provenance_pushdown: false,
             policy_pushdown: false,
+            join: JoinKind::Inner,
+            labels: Vec::new(),
+            aliases: Vec::new(),
         }
     }
 }
