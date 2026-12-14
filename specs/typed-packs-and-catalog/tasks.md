@@ -379,3 +379,5 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T375 MEDULLA-TYPED-PACKS-R814.1 ConnectorPack catalog reconciliation receipt read
 - [ ] T376 MEDULLA-TYPED-PACKS-R105.1.1 An unparseable pack ontology refuses with ONTOLOGY_INVALID
 - [x] T377 MEDULLA-TYPED-PACKS-R822 Every engine-issued commit of one served call carries its own attempt identity
+- [ ] T378 MEDULLA-TYPED-PACKS-R105.10.5 Rename the core builder tool class to connector-builder in company-v1 and migrate the retired IRI
+- [ ] T379 MEDULLA-TYPED-PACKS-R002.14 Project pack members in parallel and add the wall-budget bench key
