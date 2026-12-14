@@ -113,7 +113,7 @@ none
 
 #### 2026-12-14: a change both sides made identically converges instead of conflicting
 
-- `MEDULLA-BRANCH-MERGE-R004` compares each entity's base, source and target
+`MEDULLA-BRANCH-MERGE-R004` compares each entity's base, source and target
   versions and reads every `(changed vs base, changed vs base)` = `(true, true)`
   as a `ConflictRecord`. A trunk re-merge breaks that reading: after a merge
   published a branch write to `main`, the node is absent at the branch's base

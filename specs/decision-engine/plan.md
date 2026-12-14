@@ -380,7 +380,7 @@ which refuses any node or edge endpoint whose id is not an RDF term
 (`<iri>` / `_:bnode`) — one bare id refused the whole `Decide` with an
 uncoded INTERNAL. The read now projects the RLS-filtered view through
 `export_view_triples`, the projection query-time shape validation already
-uses (EH-196): an endpoint that is not a term is a plain property-graph element
+uses: an endpoint that is not a term is a plain property-graph element
 with no RDF identity, so it contributes no agent instead of failing the read,
 and the agent set is read behind the ordinary read ACL this function's
 contract already names. A connector-pack graph (R176.6) is term-id throughout
