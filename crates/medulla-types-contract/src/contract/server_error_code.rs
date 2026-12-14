@@ -1541,10 +1541,6 @@ closed_error_codes! {
         PushdownNotInMatrix => "PUSHDOWN_NOT_IN_MATRIX",
         QuestionTooLong => "QUESTION_TOO_LONG",
         ReportEvidenceMissing => "REPORT_EVIDENCE_MISSING",
-        /// MEDULLA-SDLC-R014.13: a spec report that carries a plan or another body.
-        ReportReadOnly => "REPORT_READ_ONLY",
-        /// MEDULLA-SDLC-R014.13: a spec report whose own fields fail validation.
-        SpecReportInvalid => "SPEC_REPORT_INVALID",
         SchemaContextClassAmbiguous => "SCHEMA_CONTEXT_CLASS_AMBIGUOUS",
         SchemaContextSourceUnknown => "SCHEMA_CONTEXT_SOURCE_UNKNOWN",
         SchemaContextTableUnknown => "SCHEMA_CONTEXT_TABLE_UNKNOWN",
