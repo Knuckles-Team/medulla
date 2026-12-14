@@ -15,7 +15,7 @@ import uuid
 from typing import Any
 
 import pytest
-from conftest import request_context
+from conftest import TEST_TENANT, request_context
 
 from medulla import decision_client as dc
 from medulla.client import MedullaClient
@@ -33,6 +33,7 @@ async def _journey(prefix: str) -> dict[str, Any]:
         run_id = f"{prefix}-run"
         trace = f"{prefix}-trace"
         skill = f"skill:{prefix}-triage@3"
+        action = f"action:{prefix}"
         await client.lifecycle.batch_update(
             [
                 {
@@ -41,6 +42,20 @@ async def _journey(prefix: str) -> dict[str, Any]:
                     "properties": {"node_type": "RunTrace", "run_id": run_id},
                 },
                 {"op": "upsert_node", "id": skill, "properties": {"type": "Skill"}},
+                {
+                    # The action record the human correction targets (R702):
+                    # the engine reads the producer and the task class from it,
+                    # and filters on its tenant stamp like every other write.
+                    "op": "upsert_node",
+                    "id": action,
+                    "properties": {
+                        "type": "ActionRecord",
+                        "actionKind": "tool_call",
+                        "actor": "agent:planner",
+                        "idempotencyKey": action,
+                        "tenant_id": TEST_TENANT,
+                    },
+                },
             ]
         )
         decisions = dc.DecisionClient(client=client, graph=GRAPH)
@@ -65,8 +80,23 @@ async def _journey(prefix: str) -> dict[str, Any]:
             dc.knowledge_flag_list_op(GRAPH, state="open")
         )
         got = await decisions.knowledge_flag(dc.knowledge_flag_get_op(GRAPH, flag_id))
+        # R708.6: the human correction is recorded through CorrectionRecord
+        # (R702) against the run's action record, and the flag resolves with
+        # the correction it names.
+        correction_id = f"{prefix}-correction"
+        await decisions.correction_record(
+            dc.correction_record_op(
+                correction_id=correction_id,
+                target=action,
+                before="step 3 asks for the wrong field",
+                after="ask for the order id first",
+                at_ms=1_700_000_000_000,
+            )
+        )
         resolved = await decisions.knowledge_flag(
-            dc.knowledge_flag_resolve_op(GRAPH, flag_id, "adopt", correction_id=prefix)
+            dc.knowledge_flag_resolve_op(
+                GRAPH, flag_id, "adopt", correction_id=correction_id
+            )
         )
         open_after = await decisions.knowledge_flag(
             dc.knowledge_flag_list_op(GRAPH, state="open")

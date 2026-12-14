@@ -243,7 +243,16 @@ async fn replay_internal_graph(
         SourceDirtyBasis::Recorded(recorded_source_dirty_input(&record.batch)),
     )?;
     let committed = persistence
-        .commit_mutation_batch_state(&graph_fname, &probe, Vec::new(), None, created_at_ms, true)
+        .commit_mutation_batch_state(
+            &graph_fname,
+            &probe,
+            Vec::new(),
+            None,
+            created_at_ms,
+            true,
+            // A replay-repair probe commits no fresh rows: no origin.
+            None,
+        )
         .await?;
     if !committed.replayed {
         return Err("internal child replay probe unexpectedly committed fresh work".to_string());
@@ -483,6 +492,9 @@ async fn commit_prepared_internal_graph(
             // Preserves this function's existing behavior: internal coordinator
             // write-sets are policy-audited.
             true,
+            // Internal coordinator write-sets carry no served-method origin: their
+            // rows are judged without one (MEDULLA-UNIFIED-DATA-PLANE-R030.4).
+            None,
         )
         .await?;
     committed.validate()?;

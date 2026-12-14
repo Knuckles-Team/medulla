@@ -49,6 +49,11 @@ pub struct MutationBatchPayload {
     /// preserving) method itself. See `redb_store::commit_mutation_batch_inner`'s
     /// doc comment.
     pub(crate) audited: bool,
+    /// The ORIGIN method of the staged rows (MEDULLA-UNIFIED-DATA-PLANE-R030.4), for the
+    /// same reason `audited` exists: the compiled receipt names no method, and the
+    /// durable row applier judges the same-as guard against this origin. `None` unless
+    /// the commit is a staged delta of a served method.
+    pub(crate) origin_method: Option<&'static str>,
     /// The batch is already bound to this store (an archived record replayed on restore):
     /// the writer proves the binding and skips the caller-binding step. Only the compact
     /// commit reads it.

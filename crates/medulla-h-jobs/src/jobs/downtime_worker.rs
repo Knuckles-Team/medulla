@@ -49,7 +49,7 @@ pub(super) async fn downtime_worker_loop(
             tokio::time::sleep(Duration::from_millis(timing.poll_ms)).await;
             continue;
         }
-        match store.claim_next(
+        match store.claim_next_declared(
             &worker_ref,
             &capabilities,
             unix_ms(),
@@ -284,7 +284,7 @@ mod tests {
 
     fn claim(store: &JobStore) -> WorkerClaim {
         store
-            .claim_next(
+            .claim_next_declared(
                 "downtime-worker-ref",
                 &[opaque_worker_capability(DOWNTIME_CAPABILITY)],
                 unix_ms(),

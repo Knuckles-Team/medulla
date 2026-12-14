@@ -162,6 +162,12 @@ pub(crate) struct StateDispatchInput<'a, 'txn> {
     pub(crate) audited: bool,
     pub(crate) crossmodal_present: bool,
     pub(crate) crashpoint: Option<crate::redb_store::store_mutation::MutationBatchCrashpoint>,
+    /// The ORIGIN method of the staged rows (MEDULLA-UNIFIED-DATA-PLANE-R030.4), read
+    /// by the authoritative row-delta branch alone: the staged delta re-expresses the
+    /// commit's graph writes as row operations, and the durable row applier judges the
+    /// same-as guard against this origin. The other branches judge their rows without
+    /// one.
+    pub(crate) origin_method: Option<&'static str>,
 }
 
 pub(crate) fn apply_state_dispatch_rows(
@@ -179,6 +185,7 @@ pub(crate) fn apply_state_dispatch_rows(
         audited,
         crossmodal_present,
         crashpoint,
+        origin_method,
     } = input;
     let mut generated_result: Option<Vec<u8>> = None;
     match staged_state {
@@ -204,6 +211,7 @@ pub(crate) fn apply_state_dispatch_rows(
                 #[cfg(feature = "security")]
                 staged_audit_tail,
                 audited,
+                origin_method,
             )?;
         }
         Some(AuthoritativeGraphState::Segmented(segments)) => {

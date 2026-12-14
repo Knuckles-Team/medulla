@@ -96,7 +96,10 @@ async fn handle_declare(ctx: GraphOpRouting<'_>, request: DataPrepDeclareRequest
         Ok(fence) => fence,
         Err(response) => return *response,
     };
-    let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
+    let commit_ctx = match commit_context(&ctx, placement_epoch, fencing_token).await {
+        Ok(commit_ctx) => commit_ctx,
+        Err(response) => return response,
+    };
     let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
         &commit_ctx,
         write_set,

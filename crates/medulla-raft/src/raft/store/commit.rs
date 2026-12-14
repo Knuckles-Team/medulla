@@ -99,6 +99,9 @@ impl MedullaStore {
                 Some(&result),
                 created_at_ms,
                 audited,
+                // The replicated state is a full staged snapshot, applied without a
+                // row-delta origin (MEDULLA-UNIFIED-DATA-PLANE-R030.4).
+                None,
             )
             .await
     }

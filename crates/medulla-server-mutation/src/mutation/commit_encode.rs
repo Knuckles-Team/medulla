@@ -171,6 +171,11 @@ pub(super) async fn commit_staged_with_receipt(
             // (see `redb_store::commit_mutation_batch_inner`'s doc comment).
             // `TouchNodes` is the standing durable-but-unaudited example.
             plan.audited,
+            // The ORIGINAL method's identity for the same reason: the staged delta
+            // re-expresses its graph writes as row operations, and the durable row
+            // applier judges the same-as guard against this origin, so the approval's
+            // own `owl:sameAs` edge commits (MEDULLA-UNIFIED-DATA-PLANE-R030.4).
+            medulla_kernel::same_as_guard::approval_origin(method),
         )
         .await
     {

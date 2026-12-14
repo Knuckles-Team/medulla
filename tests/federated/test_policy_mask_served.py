@@ -1,10 +1,12 @@
 """Tag-based masking policies over the served wire (MEDULLA-FEDERATED-QUERY-R706).
 
-Policies are `QueryPolicy` records in the caller's own tenant graph, bound to
-columns through promoted classification claims. The loader reads them at plan
-time inside the caller's tenant (R706.7); a tenant never sees another tenant's
-policy. Two signed clients carry different verified tenants against one engine
-(PY-TWO-TENANTS).
+Policies are `QueryPolicy` records the loader reads from the queried graph's own
+snapshot, bound to columns through promoted classification claims (R706.7); a
+graph's policy never applies to another graph's read. A deployment holds the one
+`MEDULLA_TENANT` tenant (MEDULLA-IDENTITY-R727): a foreign-tenant context is
+refused `AUTH_TENANT_MISMATCH` at the door, before any handler runs. The served
+isolation proofs therefore carry one verified tenant over two graphs, plus the
+door refusal for a foreign context.
 """
 
 from __future__ import annotations
@@ -13,21 +15,29 @@ import os
 import uuid
 
 import pytest
-from conftest import TEST_TENANT, request_context, tenant_request_context
+from conftest import request_context, tenant_request_context
 
 from medulla.client import MedullaClient
 
-OTHER_TENANT = "tenant:policy-other"
+FOREIGN_TENANT = "tenant:policy-other"
 
 
-async def _connect(tenant: str) -> MedullaClient:
-    context = (
-        request_context() if tenant == TEST_TENANT else tenant_request_context(tenant)
-    )
+async def _connect(graph: str, *, foreign: bool = False) -> MedullaClient:
+    context = tenant_request_context(FOREIGN_TENANT) if foreign else request_context()
     return await MedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        graph_name=graph,
         verified_context=context,
     )
+
+
+async def _create_graphs(*names: str) -> None:
+    creator = await _connect(names[0])
+    try:
+        for name in names:
+            await creator.tenants.create(name)
+    finally:
+        await creator.close()
 
 
 async def _people(client: MedullaClient, label: str, count: int) -> None:
@@ -48,20 +58,25 @@ async def _ids(client: MedullaClient, label: str) -> list[str]:
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R706.7")
 @pytest.mark.asyncio
 async def test_cross_tenant_policy_not_applied() -> None:
-    """A policy written in tenant A binds only A's reads: tenant B reads the
-    same rows it read before the policy existed, and a malformed policy in A
-    refuses A's reads with POLICY_RECORD_INVALID while B's reads still run."""
+    """A policy written in one graph binds only that graph's reads: the other
+    graph reads the same rows it read before the policy existed, and a malformed
+    policy in the first graph refuses that graph's reads with
+    POLICY_RECORD_INVALID while the other graph still runs. A foreign-tenant
+    context never reaches either read: the door refuses it."""
     label = f"PolicyPerson{uuid.uuid4().hex[:8]}"
     tag = f"pii.email.{uuid.uuid4().hex[:8]}"
-    tenant_a = await _connect(TEST_TENANT)
-    tenant_b = await _connect(OTHER_TENANT)
+    graph_a = f"pol-a-{uuid.uuid4().hex[:8]}"
+    graph_b = f"pol-b-{uuid.uuid4().hex[:8]}"
+    await _create_graphs(graph_a, graph_b)
+    tenant_a = await _connect(graph_a)
+    tenant_b = await _connect(graph_b)
     try:
         await _people(tenant_a, label, 2)
         await _people(tenant_b, label, 2)
         before_b = await _ids(tenant_b, label)
         assert len(before_b) == 2
 
-        # Tenant A: a promoted claim binds the column to the tag, and an
+        # Graph A: a promoted claim binds the column to the tag, and an
         # operator-written policy masks the tag.
         await tenant_a.nodes.add(
             f"claim-{uuid.uuid4().hex}",
@@ -89,9 +104,9 @@ async def test_cross_tenant_policy_not_applied() -> None:
         assert "POLICY_TAG_UNKNOWN" in str(unregistered.value)
         await tenant_a.nodes.add(f"marking:{tag}", {"type": "Marking"})
         assert len(await _ids(tenant_a, label)) == 2, "a valid policy still serves"
-        assert await _ids(tenant_b, label) == before_b, "B reads raw rows"
+        assert await _ids(tenant_b, label) == before_b, "the other graph reads raw"
 
-        # A malformed policy in A refuses A's reads; B is untouched.
+        # A malformed policy in graph A refuses A's reads; graph B is untouched.
         await tenant_a.nodes.add(
             f"policy-bad-{uuid.uuid4().hex}",
             {
@@ -105,6 +120,16 @@ async def test_cross_tenant_policy_not_applied() -> None:
             await _ids(tenant_a, label)
         assert "POLICY_RECORD_INVALID" in str(refused.value)
         assert await _ids(tenant_b, label) == before_b
+
+        # The door: a foreign-tenant context is refused before any read, for
+        # every graph alike (MEDULLA-IDENTITY-R727).
+        foreign = await _connect(graph_a, foreign=True)
+        try:
+            with pytest.raises(Exception) as refused_foreign:
+                await _ids(foreign, label)
+            assert "AUTH_TENANT_MISMATCH" in str(refused_foreign.value)
+        finally:
+            await foreign.close()
     finally:
         await tenant_a.close()
         await tenant_b.close()
@@ -116,12 +141,15 @@ async def test_cross_tenant_policy_not_applied() -> None:
 @pytest.mark.asyncio
 async def test_explain_lists_policies() -> None:
     """EXPLAIN lists each policy the plan is rewritten under with its tag, kind and
-    column, and the record carries no masked value; a tenant with no policy lists
-    none."""
+    column, and the record carries no masked value; a graph with no policy lists
+    none, and a foreign-tenant context is refused at the door."""
     label = f"PolicyExplain{uuid.uuid4().hex[:8]}"
     tag = f"region.{uuid.uuid4().hex[:8]}"
-    tenant_a = await _connect(TEST_TENANT)
-    tenant_b = await _connect(OTHER_TENANT)
+    graph_a = f"polx-a-{uuid.uuid4().hex[:8]}"
+    graph_b = f"polx-b-{uuid.uuid4().hex[:8]}"
+    await _create_graphs(graph_a, graph_b)
+    tenant_a = await _connect(graph_a)
+    tenant_b = await _connect(graph_b)
     try:
         await _people(tenant_a, label, 1)
         await _people(tenant_b, label, 1)
@@ -143,6 +171,13 @@ async def test_explain_lists_policies() -> None:
         assert "eu" not in str(explained["applied_policies"][0]["column"])
         other = await tenant_b.query.uql(f"EXPLAIN MATCH (:{label})")
         assert other.get("applied_policies", []) == []
+        foreign = await _connect(graph_a, foreign=True)
+        try:
+            with pytest.raises(Exception) as refused:
+                await foreign.query.uql(f"EXPLAIN MATCH (:{label})")
+            assert "AUTH_TENANT_MISMATCH" in str(refused.value)
+        finally:
+            await foreign.close()
     finally:
         await tenant_a.close()
         await tenant_b.close()
@@ -152,13 +187,16 @@ async def test_explain_lists_policies() -> None:
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R706.4")
 @pytest.mark.asyncio
 async def test_mask_refusals() -> None:
-    """A policy written before its `marking:<tag>` node refuses every read of the tenant
-    with POLICY_TAG_UNKNOWN and runs nothing unmasked; registering the marking lets the
-    same policy serve; another tenant never sees the refusal."""
+    """A policy written before its `marking:<tag>` node refuses every read of its
+    graph with POLICY_TAG_UNKNOWN and runs nothing unmasked; registering the
+    marking lets the same policy serve; another graph never sees the refusal."""
     label = f"PolicyRefusal{uuid.uuid4().hex[:8]}"
     tag = f"pii.{uuid.uuid4().hex[:8]}"
-    tenant_a = await _connect(TEST_TENANT)
-    tenant_b = await _connect(OTHER_TENANT)
+    graph_a = f"polr-a-{uuid.uuid4().hex[:8]}"
+    graph_b = f"polr-b-{uuid.uuid4().hex[:8]}"
+    await _create_graphs(graph_a, graph_b)
+    tenant_a = await _connect(graph_a)
+    tenant_b = await _connect(graph_b)
     try:
         await _people(tenant_a, label, 2)
         await _people(tenant_b, label, 1)

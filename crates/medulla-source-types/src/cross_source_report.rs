@@ -92,7 +92,7 @@ impl CrossSourceQuestionId {
     pub fn root_classes(self) -> &'static [&'static str] {
         match self {
             Self::ExposedServices => &["ContainerImage", "Vulnerability", "Service"],
-            Self::HostLimitCapabilities => &["BusinessCapability", "Service", "Host"],
+            Self::HostLimitCapabilities => &["BusinessCapability", "Service", "Machine"],
             Self::ContractIncidents => &["Incident", "Change", "Service", "CustomerContract"],
         }
     }

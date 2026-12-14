@@ -1,7 +1,7 @@
 {
   "connector": "gitlab_api",
   "rollup": "MEDULLA-CQ-CONN-R024",
-  "vocabulary_module": "sdlc_lifecycle-v1.ttl",
+  "vocabulary_module": ["sdlc_lifecycle-v1.ttl", "software-v1.ttl"],
   "terms": [
     "PipelineJob",
     "pipelineJobOf",

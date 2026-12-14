@@ -68,11 +68,52 @@ pub fn observe(blob: &[u8]) -> (Digest256, u64) {
     let Ok(value) = crate::msgpack::decode_property_value(blob) else {
         return (Digest256::sha256(blob), 0);
     };
-    let canonical = serde_json::to_string(&value).unwrap_or_default();
+    let canonical = canonical_properties(&value);
     let digest = Digest256::framed(b"eg/ingest-readback/node/v1", &[canonical.as_bytes()])
         .unwrap_or_else(|_| Digest256::sha256(canonical.as_bytes()));
     let revision = value.get("revision").and_then(|v| v.as_u64()).unwrap_or(0);
     (digest, revision)
+}
+
+/// The canonical compact JSON of decoded properties: object keys sorted at every depth.
+///
+/// `serde_json::to_string` alone does not sort. The workspace unifies
+/// `serde_json` with `preserve_order` (workspace-hack), where an object keeps
+/// insertion order, so a plain serialization would digest the wire order the
+/// blob arrived in and every client reproducing the digest from sorted JSON
+/// would mismatch. The sort is therefore done here, explicitly.
+fn canonical_properties(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort_unstable();
+            let mut out = String::from("{");
+            for (index, key) in keys.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                out.push_str(&serde_json::to_string(key).unwrap_or_default());
+                out.push(':');
+                if let Some(item) = map.get(key.as_str()) {
+                    out.push_str(&canonical_properties(item));
+                }
+            }
+            out.push('}');
+            out
+        }
+        serde_json::Value::Array(items) => {
+            let mut out = String::from("[");
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                out.push_str(&canonical_properties(item));
+            }
+            out.push(']');
+            out
+        }
+        other => serde_json::to_string(other).unwrap_or_default(),
+    }
 }
 
 /// The answer for one node blob, or the refusal code. `revision` is the one asked for.
@@ -133,5 +174,30 @@ mod tests {
             .validate()
             .unwrap_err()
             .starts_with("INVALID_ARGUMENT"));
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R003.21
+    #[test]
+    fn the_content_digest_sorts_keys_at_every_depth_regardless_of_wire_order() {
+        // The same properties in two wire orders must digest alike, and the
+        // digest must equal the framed SHA-256 over the sorted compact JSON —
+        // the form every client (ProposalPut evidence, VerifyIngestReadback,
+        // NodeBody) reproduces. Under `preserve_order` a plain
+        // `serde_json::to_string` would emit wire order and mismatch.
+        let first = blob(serde_json::json!({
+            "type": "CodeFact",
+            "name": "fact-1",
+            "nested": {"b": 1, "a": [2, {"z": true, "y": null}]},
+        }));
+        let second = blob(serde_json::json!({
+            "nested": {"a": [2, {"y": null, "z": true}], "b": 1},
+            "name": "fact-1",
+            "type": "CodeFact",
+        }));
+        let canonical = r#"{"name":"fact-1","nested":{"a":[2,{"y":null,"z":true}],"b":1},"type":"CodeFact"}"#;
+        let expected = Digest256::framed(b"eg/ingest-readback/node/v1", &[canonical.as_bytes()])
+            .unwrap();
+        assert_eq!(observe(&first).0, observe(&second).0);
+        assert_eq!(observe(&first).0, expected);
     }
 }

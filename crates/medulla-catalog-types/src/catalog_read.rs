@@ -138,7 +138,7 @@ pub struct CatalogGovernance {
 pub enum CatalogProposalKind {
     /// A `cat:DescriptionProposal` of a glossary term or asset description.
     Description,
-    /// A `cat:ChangeRequest` of the stewardship flow.
+    /// A `cat:CatalogChangeRequest` of the stewardship flow.
     ChangeRequest,
 }
 

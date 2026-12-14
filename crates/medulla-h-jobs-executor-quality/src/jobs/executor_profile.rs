@@ -669,13 +669,13 @@ async fn resolve_sql_source(
     })
 }
 
-/// The sampled row count of a profile: the reservoir size, or every row for a pushed
-/// aggregate.
+/// The sampled row count of a profile: every row the profile read and counted. A
+/// pushed aggregate counts the whole table; a bounded sample counts every row its read
+/// returned, NULLs included. The reservoir holds the non-null values the statistics are
+/// drawn from, not the row count: a table inside the sampling cap was fully read, so
+/// its `sampled_rows` is every row of it (MEDULLA-UNIFIED-DATA-PLANE-R761.5, R761.6).
 fn sampled_rows(profile: &ColumnProfile) -> u64 {
-    match profile.method {
-        ProfileMethod::Pushdown => profile.rows,
-        ProfileMethod::Sample { size } => size,
-    }
+    profile.rows
 }
 
 /// The graph id of the catalog column node of `dataset.column`.

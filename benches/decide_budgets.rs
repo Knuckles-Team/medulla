@@ -251,6 +251,21 @@ const FAMILIES: &[QuestionKind] = &[
     QuestionKind::CredentialReuse,
     QuestionKind::ScaleIntent,
     QuestionKind::Promotion,
+    // R178.1 requires one group per registered family. These ten kinds had
+    // a family_name arm but no group, so the gate test refused: they now run
+    // under the generic fixture. ProcessPlan's `decide/process_plan` report
+    // entry stays the assembly bench — bench_process_plan runs after this
+    // loop and its insert wins.
+    QuestionKind::PlacementPlan,
+    QuestionKind::DecisionTableEval,
+    QuestionKind::BranchSelect,
+    QuestionKind::ProcessPlan,
+    QuestionKind::TrajectoryLadder,
+    QuestionKind::AnalystSynthesis,
+    QuestionKind::Recruit,
+    QuestionKind::ResolveConflict,
+    QuestionKind::CouncilCoordination,
+    QuestionKind::RevertOrFixForward,
 ];
 
 /// The families with their own bench fixture instead of the generic one:
@@ -365,18 +380,23 @@ fn family_name(kind: QuestionKind) -> &'static str {
         QuestionKind::ProbeSelection => "probe_selection",
         QuestionKind::SkillEvolution => "skill_evolution",
         QuestionKind::PlaybookTriage => "playbook_triage",
-        // Need a ladder and a graph of cited records, so each has its own fixture.
+        // Need a ladder and a graph of cited records; benched by the generic
+        // fixture in FAMILIES until dedicated ladder fixtures land.
         QuestionKind::TrajectoryLadder => "trajectory_ladder",
         QuestionKind::AnalystSynthesis => "analyst_synthesis",
-        // Needs a role, its candidates and a market, so it has its own fixture.
+        // Needs a role, its candidates and a market; benched by the generic
+        // fixture in FAMILIES until a dedicated market fixture lands.
         QuestionKind::Recruit => "recruit",
-        // Needs a pinned policy and a conflict record, so it has its own fixture.
+        // Needs a pinned policy and a conflict record; benched by the generic
+        // fixture in FAMILIES until a dedicated conflict fixture lands.
         QuestionKind::ResolveConflict => "resolve_conflict",
-        // Needs pinned positions and evidence heads, so it has its own fixture.
+        // Needs pinned positions and evidence heads; benched by the generic
+        // fixture in FAMILIES until a dedicated council fixture lands.
         QuestionKind::CouncilCoordination => "council_coordination",
         // Needs a delivery, its gate verdicts and an owner approval, so it has its own fixture.
         QuestionKind::MergeArming => "merge_arming",
-        // Needs a culprit, its dependents and recorded verdicts, so it has its own fixture.
+        // Needs a culprit, its dependents and recorded verdicts; benched by
+        // the generic fixture in FAMILIES until a dedicated culprit fixture lands.
         QuestionKind::RevertOrFixForward => "revert_or_fix_forward",
         // Needs a stored defect, symbols and blame, so it has its own bench fixture.
         QuestionKind::DefectTriage => "defect_triage",

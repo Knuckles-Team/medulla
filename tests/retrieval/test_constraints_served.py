@@ -264,7 +264,9 @@ def test_constraints_before_ranking(start_medulla_server) -> None:
         top_two = _ranked(cl, graph, [scan, rank, {"Limit": {"k": 2}}], forbidden)
         # Exact top-k replenishment: two rows survive, the nearest eligible ones.
         assert ids(top_two) == ["d2", "d3"]
-        assert top_two["shortfall"] is None
+        # `shortfall` is omitted from the wire when the answer holds every row the
+        # plan asked for (MEDULLA-FEDERATED-QUERY-R040.1): absence is the None reading.
+        assert top_two.get("shortfall") is None
         everything = _ranked(cl, graph, [scan, rank, {"Limit": {"k": 10}}], forbidden)
         assert ids(everything) == ["d2", "d3", "d4"]
 

@@ -308,6 +308,7 @@ def test_explicit_plan_end_to_end(authenticated_plan_client):
 
 
 # spec: MEDULLA-DECISION-ENGINE-R134.8
+# spec: MEDULLA-DECISION-ENGINE-R134.9
 def test_automatic_plan_end_to_end(authenticated_plan_client):
     client = authenticated_plan_client
     try:
@@ -356,7 +357,12 @@ def test_automatic_plan_end_to_end(authenticated_plan_client):
                 and f"task_plan_assignment:assignee={skill_id};" in p["fact"]
                 for p in first["premises"]
             )
-        # A caller proposal of the same tasks seals the same plan digest.
+        # A caller proposal of the same tasks seals the canonical plan digest
+        # (R134.111): the one canonicalizer digests every proposal, so an
+        # identical second proposal seals the same digest over the same tasks.
+        # The automatic plan's digest additionally covers its ranked skill
+        # trees (R134.9), which a proposal without a skill_query never
+        # carries; the trees cover every task of the plan.
         proposal = {
             "tasks": [
                 {
@@ -375,7 +381,14 @@ def test_automatic_plan_end_to_end(authenticated_plan_client):
         caller_plan = client._send("Decide", {"request": caller})["records"][0][
             "answer"
         ]["value"]
-        assert caller_plan["plan_digest"] == plan["plan_digest"]
+        again = client._send("Decide", {"request": caller})["records"][0]["answer"][
+            "value"
+        ]
+        assert again["plan_digest"] == caller_plan["plan_digest"]
+        assert again["tasks"] == caller_plan["tasks"]
+        assert sorted(tree["task_id"] for tree in plan["skill_trees"]) == sorted(
+            task["task_id"] for task in plan["tasks"]
+        )
         # Replay: the identical request answers the same plan.
         second = client._send("Decide", {"request": asked})["records"][0]
         replayed = second["answer"]["value"]
