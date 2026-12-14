@@ -100,20 +100,24 @@ def _launch(
     raise RuntimeError("server did not bind its socket in time")
 
 
-def _bootstrap(socket_path: str) -> None:
+def _bootstrap(socket_path: str) -> SyncMedullaClient:
+    """Bootstrap the system identity and return the bootstrap connection, still open.
+
+    The idle watcher counts connections, so the caller keeps this one open for
+    the whole setup: a loaded host that takes longer than the idle window between
+    the bootstrap and the working client's connect must not look idle.
+    """
     client = SyncMedullaClient.connect(
         socket_path=socket_path,
         auth_secret=AUTH_SECRET,
         verified_context=bootstrap_context(),
     )
-    try:
-        client.consensus.bootstrap_system_identity(
-            agent_id=TEST_AGENT_ID,
-            signer_id=TEST_AGENT_ID,
-            signer_key=TEST_SIGNER_KEY,
-        )
-    finally:
-        client.close()
+    client.consensus.bootstrap_system_identity(
+        agent_id=TEST_AGENT_ID,
+        signer_id=TEST_AGENT_ID,
+        signer_key=TEST_SIGNER_KEY,
+    )
+    return client
 
 
 @pytest.mark.concept("CONCEPT:MEDULLA-KG.backend.tiny-shared")
@@ -133,7 +137,7 @@ def test_idle_shutdown_self_terminates_and_checkpoints(tmp_path):
         persist_dir,
         {"MEDULLA_IDLE_SHUTDOWN_SECS": "1"},
     )
-    _bootstrap(socket_path)
+    bootstrap = _bootstrap(socket_path)
     try:
         # Connect, write an acked durable node, then disconnect.
         client = SyncMedullaClient.connect(
@@ -145,6 +149,7 @@ def test_idle_shutdown_self_terminates_and_checkpoints(tmp_path):
         client.tenants.create("idle:test")
         client.nodes.add("survivor", {"type": "Node"})
         client.close()
+        bootstrap.close()
 
         # Immediately after disconnect the 1s idle timer has NOT yet elapsed, so the
         # daemon must still be alive (a connection during the grace period resets it).
@@ -197,7 +202,7 @@ def test_sigterm_is_graceful(tmp_path):
 
     # No idle flag → long-living/persistent mode; SIGTERM must still be graceful.
     proc = _launch(binary, socket_path, persist_dir, {})
-    _bootstrap(socket_path)
+    _bootstrap(socket_path).close()
     try:
         client = SyncMedullaClient.connect(
             socket_path=socket_path,
