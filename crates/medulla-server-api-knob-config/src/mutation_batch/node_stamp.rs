@@ -167,23 +167,56 @@ fn stamp_method(method: &mut Method, writer: &NodeWriter<'_>, principal: &str) {
         }
         Method::BatchUpdate { operations_msgpack } => {
             // MEDULLA-IDENTITY-R760.6's residual, closed: `BatchUpdate` carries its
-            // op list as ONE msgpack blob, so the stamp decodes the list, stamps the
-            // creates inside it, and re-encodes. An undecodable blob is refused by
-            // the apply layer that decodes it, never masked here: the method passes
-            // through unstamped, exactly as an undecodable property blob does.
-            if let Ok(mut operations) =
-                rmp_serde::from_slice::<Vec<BatchOperation>>(operations_msgpack)
-            {
+            // op list as ONE msgpack blob in the graph-ops wire contract the apply
+            // layer's `decode_batch_operations` reads — a list of objects keyed by
+            // `op`, the creates (`add_node`/`upsert_node`) naming the node under
+            // `id` and its properties under `properties`. The stamp decodes that
+            // list, stamps the creates' properties, and re-encodes ONLY when a
+            // stamp was injected, so a batch needing none keeps its exact bytes.
+            // An undecodable blob is refused by the apply layer that decodes it,
+            // never masked here: the method passes through unstamped, exactly as
+            // an undecodable property blob does.
+            if let Ok(mut operations) = medulla_types::msgpack::decode_bounded::<Vec<Value>>(
+                operations_msgpack,
+                medulla_types::msgpack::MsgpackLimits::new(
+                    medulla_types::msgpack::MAX_PROPERTY_BYTES,
+                    medulla_types::msgpack::MAX_PROPERTY_ITEMS,
+                    medulla_types::msgpack::DEFAULT_MAX_DEPTH,
+                ),
+            ) {
+                let mut changed = false;
                 for operation in &mut operations {
-                    if let BatchOperation::CreateNodeIfAbsent {
-                        properties_msgpack, ..
-                    } = operation
-                    {
-                        stamp_blob(properties_msgpack, writer, principal);
+                    if !matches!(
+                        operation.get("op").and_then(Value::as_str),
+                        Some("add_node") | Some("upsert_node")
+                    ) {
+                        continue;
+                    }
+                    // A create naming no properties reads as the empty object the
+                    // apply layer merges; a non-object `properties` is refused
+                    // there, so it is left for that refusal, never replaced here.
+                    let mut map: Properties = match operation.get("properties") {
+                        None => Properties::new(),
+                        Some(Value::Object(named)) => named
+                            .iter()
+                            .map(|(key, value)| (key.clone(), value.clone()))
+                            .collect(),
+                        _ => continue,
+                    };
+                    if stamp_properties(&mut map, writer, principal) {
+                        changed = true;
+                        if let Some(object) = operation.as_object_mut() {
+                            object.insert(
+                                "properties".to_owned(),
+                                Value::Object(map.into_iter().collect()),
+                            );
+                        }
                     }
                 }
-                if let Ok(encoded) = rmp_serde::to_vec_named(&operations) {
-                    *operations_msgpack = encoded;
+                if changed {
+                    if let Ok(encoded) = rmp_serde::to_vec_named(&operations) {
+                        *operations_msgpack = encoded;
+                    }
                 }
             }
         }
@@ -355,20 +388,23 @@ mod tests {
     }
 
     /// Verifies MEDULLA-IDENTITY-R760.6: a `BatchUpdate` create carries the writer's tenant
-    /// and owner — the op list travels as one msgpack blob, and the stamp decodes, stamps
-    /// the creates, and re-encodes it, leaving the non-create ops untouched.
+    /// and owner — the op list travels as one msgpack blob in the graph-ops wire contract the
+    /// apply layer's `decode_batch_operations` reads, and the stamp decodes, stamps the
+    /// creates, and re-encodes it, leaving the non-create ops untouched.
     // spec: MEDULLA-IDENTITY-R760.6
     #[cfg(feature = "security")]
     #[test]
     fn a_batch_update_create_is_stamped_with_the_writers_tenant_and_owner() {
         let operations = vec![
-            BatchOperation::CreateNodeIfAbsent {
-                node_id: "n".into(),
-                properties_msgpack: rmp_serde::to_vec_named(&json!({"type": "Doc"})).unwrap(),
-            },
-            BatchOperation::GetNodeProperties {
-                node_id: "n".into(),
-            },
+            json!({"op": "upsert_node", "id": "n", "properties": {"type": "Doc"}}),
+            json!({"op": "add_node", "id": "m", "properties": {"type": "Doc"}}),
+            json!({"op": "remove_node", "id": "n"}),
+            json!({
+                "op": "add_edge",
+                "source": "n",
+                "target": "m",
+                "properties": {"since": "now"},
+            }),
         ];
         let out = stamp_one(
             Method::BatchUpdate {
@@ -379,20 +415,95 @@ mod tests {
         let Method::BatchUpdate { operations_msgpack } = out else {
             panic!("not a BatchUpdate");
         };
-        let stamped: Vec<BatchOperation> = rmp_serde::from_slice(&operations_msgpack).unwrap();
-        let BatchOperation::CreateNodeIfAbsent {
-            properties_msgpack, ..
-        } = &stamped[0]
-        else {
-            panic!("the create op did not survive");
+        let stamped: Vec<Value> = rmp_serde::from_slice(&operations_msgpack).unwrap();
+        assert_eq!(
+            stamped[0]["properties"][NODE_TENANT_PROPERTY].as_str(),
+            Some("carrier-tenant:t1")
+        );
+        assert_eq!(
+            stamped[0]["properties"][RLS_OWNER_ID_KEY].as_str(),
+            Some("principal:sha256:abc")
+        );
+        assert_eq!(
+            stamped[1]["properties"][RLS_OWNER_ID_KEY].as_str(),
+            Some("principal:sha256:abc")
+        );
+        // The non-create ops survive the round trip untouched.
+        assert_eq!(stamped[2], operations[2]);
+        assert_eq!(stamped[3], operations[3]);
+    }
+
+    /// Verifies MEDULLA-IDENTITY-R760.6: a `BatchUpdate` create that names the writer's own
+    /// tenant and owner keeps them, and one that names no properties at all is given the
+    /// stamped object the apply layer would otherwise merge as empty.
+    // spec: MEDULLA-IDENTITY-R760.6
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_batch_update_create_keeps_its_own_stamps_and_gains_the_absent_ones() {
+        let operations = vec![
+            json!({
+                "op": "upsert_node",
+                "id": "named",
+                "properties": {
+                    "type": "Doc",
+                    "tenant": "carrier-tenant:t1",
+                    "_owner_id": "principal:sha256:abc",
+                },
+            }),
+            json!({"op": "add_node", "id": "bare"}),
+        ];
+        let out = stamp_one(
+            Method::BatchUpdate {
+                operations_msgpack: rmp_serde::to_vec_named(&operations).unwrap(),
+            },
+            &WRITER,
+        );
+        let Method::BatchUpdate { operations_msgpack } = out else {
+            panic!("not a BatchUpdate");
         };
-        let props = medulla_types::msgpack::decode_property_object(properties_msgpack).unwrap();
-        assert_eq!(props[NODE_TENANT_PROPERTY], "carrier-tenant:t1");
-        assert_eq!(props[RLS_OWNER_ID_KEY], "principal:sha256:abc");
-        assert!(matches!(
-            stamped[1],
-            BatchOperation::GetNodeProperties { .. }
-        ));
+        let stamped: Vec<Value> = rmp_serde::from_slice(&operations_msgpack).unwrap();
+        assert_eq!(stamped[0]["properties"], operations[0]["properties"]);
+        assert_eq!(
+            stamped[1]["properties"][NODE_TENANT_PROPERTY].as_str(),
+            Some("carrier-tenant:t1")
+        );
+        assert_eq!(
+            stamped[1]["properties"][RLS_OWNER_ID_KEY].as_str(),
+            Some("principal:sha256:abc")
+        );
+    }
+
+    /// Verifies MEDULLA-IDENTITY-R760.6: a `BatchUpdate` blob the stamp cannot decode, or
+    /// one whose creates name their own stamps, keeps its exact bytes — the batch is only
+    /// re-encoded when a stamp was injected.
+    // spec: MEDULLA-IDENTITY-R760.6
+    #[cfg(feature = "security")]
+    #[test]
+    fn a_batch_update_the_stamp_does_not_change_keeps_its_bytes() {
+        let untouched = Method::BatchUpdate {
+            operations_msgpack: vec![0x2a, 0xff, 0xfe, 0x9c],
+        };
+        let out = stamp_one(untouched, &WRITER);
+        let Method::BatchUpdate { operations_msgpack } = out else {
+            panic!("not a BatchUpdate");
+        };
+        assert_eq!(operations_msgpack, vec![0x2a, 0xff, 0xfe, 0x9c]);
+
+        let operations = vec![json!({
+            "op": "remove_node",
+            "id": "n",
+        })];
+        let blob = rmp_serde::to_vec_named(&operations).unwrap();
+        let out = stamp_one(
+            Method::BatchUpdate {
+                operations_msgpack: blob.clone(),
+            },
+            &WRITER,
+        );
+        let Method::BatchUpdate { operations_msgpack } = out else {
+            panic!("not a BatchUpdate");
+        };
+        assert_eq!(operations_msgpack, blob);
     }
 
     #[cfg(feature = "security")]

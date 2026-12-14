@@ -206,11 +206,24 @@ CORE = "https://knuckles-team.github.io/ontology/core#"
 
 def _pack_entry(kind: PackEntryKind, scheme: str, connector: str, name: str):
     # A skill entry's body is SKILL.md front matter (R029): it names the entry
-    # and declares a description; the other families carry their JSON body.
+    # and declares a description; a prompt entry's body is the canonical
+    # blueprint (R814.8): schema 1.0, a slug task, the connector as its
+    # provenance and the body in instructions.core_directive; the other
+    # families carry their JSON body.
     if kind is PackEntryKind.SKILL:
         body = (
             f"---\nname: {name}\n"
             f"description: {name} of the orders pack\n---\n# {name}\n"
+        )
+    elif kind is PackEntryKind.PROMPT:
+        body = json.dumps(
+            {
+                "schema_version": "1.0",
+                "task": name.replace("_", "-"),
+                "type": "prompt",
+                "source": connector,
+                "instructions": {"core_directive": f"{name} of the orders pack"},
+            }
         )
     else:
         body = json.dumps({"name": name, "description": f"{name} of the orders pack"})

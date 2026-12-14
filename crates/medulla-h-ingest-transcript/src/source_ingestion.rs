@@ -2828,6 +2828,13 @@ pub fn quarantine_prepared(
     )?;
     envelope.cursor = None;
     envelope.features.clear();
+    // The content version names the node this envelope writes, not the stream
+    // marker: the commit path versions content_version.object_id, so a version
+    // left on the marker would advance the stream's source version to the
+    // quarantined batch's checkpoint and refuse the next batch chaining the
+    // same provider checkpoint (R003.10.1: no checkpoint advance).
+    envelope.content_version.object_id = node_id.clone();
+    envelope.content_version.previous_digest = None;
     envelope.validate()?;
     let receipt = QuarantineReceipt {
         reason,

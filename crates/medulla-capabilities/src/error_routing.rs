@@ -399,6 +399,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-FEDERATED-QUERY-R706.7: a policy record with a missing or unknown field.
             "POLICY_RECORD_INVALID",
             "POLICY_TAG_UNKNOWN",
+            // MEDULLA-FEDERATED-QUERY-R706.10: a policy record that cannot be read
+            // (a missing field, an `effect` outside filter and refuse) refuses
+            // before the read runs.
+            "POLICY_RECORD_INVALID",
             // MEDULLA-FEDERATED-QUERY-R706.10: a shape policy that cannot be read or evaluated,
             // and a result node a `refuse` shape policy rejects.
             "POLICY_SHAPE_INVALID",
@@ -406,11 +410,19 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SNAPSHOT_UNAVAILABLE",
             "CODE_MAP_STALE",
             "CODE_MAP_INVALID",
+            // MEDULLA-SDLC-R014.13: the spec-intelligence report body reads only —
+            // a plan or another alternative body alongside it refuses, and an
+            // out-of-range query refuses before anything is read.
+            "REPORT_READ_ONLY",
+            "SPEC_REPORT_INVALID",
             "SOURCE_UNREACHABLE",
             // MEDULLA-UNIFIED-DATA-PLANE-R038.5.4: a search argument outside
             // what the remote source's tool declares.
             "UNSUPPORTED_SEARCH_ARGUMENT",
             "EMBEDDING_SPACE_INVALID",
+            // MEDULLA-FEDERATED-QUERY-R039.1.6: an input no registered encoder knows
+            // refuses before ranking.
+            "EMBEDDING_UNAVAILABLE",
             // MEDULLA-FEDERATED-QUERY-R040.1.7: the served retrieval request refusals.
             "EMBEDDING_SPACE_INCOMPATIBLE",
             "QUERY_ENCODER_UNAVAILABLE",
@@ -444,8 +456,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         ],
     ),
     // MEDULLA-UNIFIED-DATA-PLANE-R038.2.1: a registration whose source catalog cannot be read
-    // is refused before anything is recorded.
-    ("RegisterForeignSource", &["DISCOVERY_UNREACHABLE"]),
+    // is refused before anything is recorded, and the durable contract write that fails refuses
+    // with its own code (the row's second refusal).
+    ("RegisterForeignSource", &["DISCOVERY_UNREACHABLE", "DISCOVERY_CONTRACT_WRITE_FAILED"]),
     // MEDULLA-ENGINE-PARITY-R014.2: a feed key naming a plan view that is not defined.
     ("CdcRead", &["MATVIEW_UNKNOWN"]),
     // MEDULLA-UNIFIED-DATA-PLANE-R038.5.1: an out-of-range search capability.
@@ -513,6 +526,14 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SEARCH_PROBE_MODEL_MISMATCH",
             "QUERY_ENCODER_UNAVAILABLE",
         ],
+    ),
+    // MEDULLA-FEDERATED-QUERY-R039.1.7: the served space declaration refuses an
+    // invalid space and a space the store already declares differently; both
+    // codes are declared so the boundary keeps them typed instead of masking
+    // them as INTERNAL.
+    (
+        "DeclareEmbeddingSpace",
+        &["EMBEDDING_SPACE_INVALID", "EMBEDDING_SPACE_INCOMPATIBLE"],
     ),
     // MEDULLA-TYPED-PACKS-R809: an unparsable or oversized Turtle payload.
     ("OntologyCanonicalHash", &["TURTLE_INVALID"]),
@@ -2229,6 +2250,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-FEDERATED-QUERY-R706.7: a policy record with a missing or unknown field.
             "POLICY_RECORD_INVALID",
             "POLICY_TAG_UNKNOWN",
+            // MEDULLA-FEDERATED-QUERY-R706.10: a policy record that cannot be read
+            // (a missing field, an `effect` outside filter and refuse) refuses
+            // before the read runs.
+            "POLICY_RECORD_INVALID",
             // MEDULLA-FEDERATED-QUERY-R706.10: a shape policy that cannot be read or evaluated,
             // and a result node a `refuse` shape policy rejects.
             "POLICY_SHAPE_INVALID",
@@ -2366,7 +2391,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "IncidentRelatedClaims",
         &["TENANT_SCOPE_REQUIRED", "INCIDENT_NOT_FOUND"],
     ),
-    // MEDULLA-DECISION-ENGINE-R801.4/R801.8: the usage ledger's refusals.
+    // MEDULLA-DECISION-ENGINE-R801.4/R801.7/R801.8: the usage ledger's refusals.
+    // R801.7's served read refuses a forged cross-tenant cursor with
+    // USAGE_BAD_CURSOR before any read; the contract must declare it or the
+    // method boundary masks the refusal as INTERNAL.
     (
         "Usage",
         &[
@@ -2375,6 +2403,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "USAGE_CACHED_EXCEEDS_INPUT",
             "USAGE_BATCH_TOO_LARGE",
             "USAGE_BAD_DIGEST",
+            "USAGE_BAD_CURSOR",
             "USAGE_STORE_FAILED",
             "PRICE_WINDOW_OVERLAP",
             "PARAMETER_INVALID",
@@ -3529,7 +3558,10 @@ mod tests {
         // code, never an unclassified INTERNAL — the served SPARQL catalog
         // reads included.
         assert!(method_allows_error("Sparql", "PACK_RECORD_UNDECODABLE"));
-        assert!(!method_allows_error("CreateGraph", "PACK_RECORD_UNDECODABLE"));
+        assert!(!method_allows_error(
+            "CreateGraph",
+            "PACK_RECORD_UNDECODABLE"
+        ));
         // R002.1: import staging refuses a body whose bytes do not match their
         // verified SHA-256 address with its code.
         assert!(method_allows_error("ConnectorPack", "BODY_DIGEST_MISMATCH"));

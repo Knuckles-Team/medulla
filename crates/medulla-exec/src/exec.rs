@@ -2261,6 +2261,12 @@ fn belief_as_of_op(ctx: &PlanCtx, input: RowSet, ts: f64) -> RowSet {
 
 /// `CONFIDENCE` (`Op::ConfidenceOp`) — re-score EACH row in `input` by its OWN propagated
 /// belief confidence, ranked descending (CONCEPT:MEDULLA-KG.epistemic.epistemic-substrate).
+/// A threshold judges the row's OWN stored confidence (MEDULLA-FEDERATED-QUERY-R720.2,
+/// amendment 2026-12-14): `BeliefGraph::priors` for the row's id, 1.0 when the row carries
+/// no stored prior — the `SCORE AT LEAST` unscored posture — while the score column stays
+/// the propagated posterior. Thresholding by the propagated value would let the evidence
+/// around a claim pull the posterior below the claim's own stored confidence and empty the
+/// selection.
 #[cfg(feature = "epistemic")]
 fn confidence_op(ctx: &PlanCtx, input: RowSet, threshold: Option<f64>) -> RowSet {
     let bg = medulla_epistemic::BeliefGraph::from_graph_view(ctx.view);
@@ -2273,9 +2279,8 @@ fn confidence_op(ctx: &PlanCtx, input: RowSet, threshold: Option<f64>) -> RowSet
                 .rows()
                 .iter()
                 .filter_map(|r| {
-                    r.score
-                        .filter(|s| f64::from(*s) >= t)
-                        .map(|s| (r.id.clone(), s))
+                    let stored = bg.priors.get(&r.id).copied().unwrap_or(1.0);
+                    r.score.filter(|_| stored >= t).map(|s| (r.id.clone(), s))
                 })
                 .collect();
             RowSet::from_scored(kept)

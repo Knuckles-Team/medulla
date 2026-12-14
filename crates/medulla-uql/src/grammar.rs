@@ -353,7 +353,7 @@ pub const PRODUCTIONS: &[Production] = &[
       "\"SOURCE\" \"RELIABILITY\" id", "SourceReliability{source_id}",
       "MATCH (:Claim) |> SOURCE RELIABILITY 's1'"),
     p("confidence", Stage, &["CONFIDENCE"], Some(Epistemic), "\"CONFIDENCE\" [num]",
-      "ConfidenceOp{threshold} (drops rows scoring below the threshold)", "MATCH (:Claim) |> CONFIDENCE 0.6 |> LIMIT 5"),
+      "ConfidenceOp{threshold} (drops rows whose own stored confidence is below the threshold)", "MATCH (:Claim) |> CONFIDENCE 0.6 |> LIMIT 5"),
     p("decay", Stage, &["DECAY"], None, "\"DECAY\" \"HALF_LIFE\" num",
       "Decay{half_life_secs} (score × 0.5^(age / half_life))",
       "MATCH (:Claim) |> DECAY HALF_LIFE 86400 |> LIMIT 5"),

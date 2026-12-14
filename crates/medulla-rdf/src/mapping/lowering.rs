@@ -277,7 +277,7 @@ pub fn load_triples(
     // gateway stages this txn and durably publishes it once.
     let mut txn = core.txn();
     for (id, blob) in &lowered.nodes {
-        txn.add_node(id.clone(), blob.clone());
+        txn.add_node(id.clone(), laid_over(core, id, blob)?);
     }
     for (source, target, blob) in &lowered.edges {
         txn.add_edge(source.clone(), target.clone(), blob.clone())?;
@@ -297,4 +297,33 @@ pub fn load_triples(
         triples: lowered.triples,
         multivalue: lowered.multivalue,
     })
+}
+
+/// The blob one lowered node commits as: its properties laid over the properties
+/// the node already holds. `medulla_graph_core::graph::GraphTxn::add_node` writes a node WHOLE, so a batch
+/// that only references a node it does not describe — an IRI object such as a
+/// `prov:used` target, or a second batch over one subject — must not drop what
+/// the first write held. This is the contract [`triples_to_methods`] states for
+/// the ingest path (MEDULLA-INGEST-WORKER-R921.4: "a write never drops a
+/// property the node already holds"), upheld here for the served AddTriples
+/// path: the lowered properties win a key collision, every other held key
+/// survives, and a node the store does not hold yet commits the lowered blob
+/// unchanged.
+fn laid_over(core: &GraphCore, id: &str, blob: &[u8]) -> Result<Vec<u8>, String> {
+    let Some(held) = core.get_node_properties(id) else {
+        return Ok(blob.to_vec());
+    };
+    let mut merged = match medulla_types::msgpack::decode_property_value(&held).ok() {
+        Some(serde_json::Value::Object(held)) => held,
+        _ => serde_json::Map::new(),
+    };
+    let serde_json::Value::Object(lowered_properties) =
+        medulla_types::msgpack::decode_property_value(blob)
+            .map_err(|_| format!("decode lowered node {id}: malformed properties"))?
+    else {
+        return Err(format!("lowered node {id} is not an object"));
+    };
+    merged.extend(lowered_properties);
+    rmp_serde::to_vec_named(&serde_json::Value::Object(merged))
+        .map_err(|error| format!("encode node {id}: {error}"))
 }

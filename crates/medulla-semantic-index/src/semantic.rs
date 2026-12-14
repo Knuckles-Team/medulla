@@ -131,7 +131,7 @@ impl SemanticStore {
         }
         if let Some(dim) = self.mismatched_row_dim(space.dimensions) {
             return Err(format!(
-                "semantic store rows carry {dim} dimensions; declared space `{}` requires {}",
+                "EMBEDDING_SPACE_INCOMPATIBLE: semantic store rows carry {dim} dimensions; declared space `{}` requires {}",
                 space.digest, space.dimensions
             ));
         }
@@ -202,7 +202,7 @@ fn validate_space_declaration(
     match current {
         Some(existing) if existing.digest == requested.digest => Ok(true),
         Some(existing) => Err(format!(
-            "semantic store already declares embedding space `{}`; cannot replace it with `{}`",
+            "EMBEDDING_SPACE_INCOMPATIBLE: semantic store already declares embedding space `{}`; cannot replace it with `{}`",
             existing.digest, requested.digest
         )),
         None => Ok(false),

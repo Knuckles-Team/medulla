@@ -6,6 +6,9 @@
 @prefix ex: <http://example.org/family#> .
 
 ex:Person a owl:Class ; rdfs:label "Person" .
+# R105.1: a declared class needs an rdfs:subClassOf path to the parent catalog;
+# the anchor links Person (and through it Man and Woman) to core:Person.
+ex:Person rdfs:subClassOf <https://knuckles-team.github.io/ontology/core#Person> .
 ex:Man a owl:Class ; rdfs:label "Man" ; rdfs:subClassOf ex:Person .
 ex:Woman a owl:Class ; rdfs:label "Woman" ; rdfs:subClassOf ex:Person ; owl:disjointWith ex:Man .
 

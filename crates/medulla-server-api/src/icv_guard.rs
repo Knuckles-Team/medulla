@@ -348,7 +348,7 @@ impl WriteGuard for CoreIcvGuard<'_> {
         IcvPolicyRegistry::new()
             .with(graph, policy)
             .check_graph_inferred(graph, base, &checked, removals, &entailed)
-            .map_err(object_model_refusal)
+            .map_err(|rejection| object_model_refusal(&resolve_source_shapes(&policy, rejection)))
             .map_err(|mut rejection| {
                 if stale {
                     rejection.message.push_str(" (entailments stale)");
@@ -580,6 +580,10 @@ pub const CATALOG_SHAPE_CODES: &[(&str, &str)] = &[
         "https://knuckles-team.github.io/ontology/catalog#LineageEdgeShape",
         "VALUE_CONSTRAINT_VIOLATED",
     ),
+    (
+        "https://knuckles-team.github.io/ontology/catalog#AnnotationShape",
+        "VALUE_CONSTRAINT_VIOLATED",
+    ),
 ];
 
 /// The code a catalog shape refuses with, when it has one.
@@ -588,6 +592,46 @@ fn catalog_shape_code(shape: &str) -> Option<&'static str> {
         .iter()
         .find(|(iri, _)| *iri == shape)
         .map(|(_, code)| *code)
+}
+
+/// A property constraint's result names the anonymous property shape (`_:...`) as its
+/// `sh:sourceShape`, while the code table keys on the declared shape IRI: resolve every
+/// blank-node source shape to the declared shape that holds it (the violation log's own
+/// walk) BEFORE [`object_model_refusal`] consults the table, so a catalog property-shape
+/// refusal carries its typed code instead of the uncoded guard text the method boundary
+/// masks as INTERNAL (MEDULLA-TYPED-PACKS-R108.12).
+fn resolve_source_shapes(policy: &IcvPolicy, rejection: GuardRejection) -> GuardRejection {
+    let Some(violations) = rejection.details.as_array() else {
+        return rejection;
+    };
+    let mut resolved = Vec::with_capacity(violations.len());
+    for violation in violations {
+        let mut entry = violation.clone();
+        let anonymous = entry
+            .get("source_shape")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|shape| shape.starts_with("_:"));
+        if anonymous {
+            if let Some(object) = entry.as_object_mut() {
+                if let Some(shape) = object
+                    .get("source_shape")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+                {
+                    object.insert(
+                        "source_shape".to_string(),
+                        serde_json::Value::String(declared_shape(policy, &shape)),
+                    );
+                }
+            }
+        }
+        resolved.push(entry);
+    }
+    GuardRejection {
+        graph: rejection.graph,
+        message: rejection.message,
+        details: serde_json::Value::Array(resolved),
+    }
 }
 
 /// Name an object-model violation by its typed code (MEDULLA-TYPED-PACKS-R650.4).
@@ -914,7 +958,7 @@ fn check_native_write_gated(
     IcvPolicyRegistry::new()
         .with(Some(graph_name), icv_policy)
         .check_graph(Some(graph_name), &base, &additions, &removals)
-        .map_err(object_model_refusal)
+        .map_err(|rejection| object_model_refusal(&resolve_source_shapes(&icv_policy, rejection)))
 }
 
 fn registered_native_shape_policy(core: &GraphCore) -> Option<()> {

@@ -1145,6 +1145,14 @@ The row corrects `CONFLICT` to `IDEMPOTENCY_CONFLICT`, the code main returns for
 It drops `RUN_ADMISSION_UNAVAILABLE` from replay, because replay never reads the admission record of R028.4.1.
 The older-build store is written at test time by the previous patch binary of R070.2. No store file is committed.
 
+### 2026-12-14 — R079
+
+Amendment, 2026-12-14. MEDULLA-DURABLE-KERNEL-R079 scopes the as-of window to the branch that carries it.
+`execute_dag_with` derived one plan-wide pin from every `AS OF` stage of the DAG and ran every node under it, while the traced (`PROFILE`/`RETURN`) hook applied the original unpinned context — so one program answered by profile differently than by run.
+The served R009 fixture exposed it: its claims leg carries `VALID AS OF 30 d` while its mentioning leg traverses `:mentions` edges written with engine-time stamps; the plan-wide pin windowed the mentioning leg's traversal too and emptied it in the run path only.
+Each node now runs under the merge of its parents' pins and its own `AS OF` (topological order, the later parent or op winning an axis as `AsOfPin::of_ops` does); a caller-set `PlanCtx` pin still overrides plan-wide; the flat pipeline keeps its plan-wide pin; the traced hook receives the same per-node context the run path applies, so `PROFILE` and the run agree by construction.
+The row carries the rule.
+
 ### North star
 
 One engine, medulla, holds all facts. There is no second database and no sync. External stores are virtual-graph sources reached through connectors.

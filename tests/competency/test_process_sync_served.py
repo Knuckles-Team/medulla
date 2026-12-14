@@ -23,13 +23,13 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "connector_competency"))
 
-from conftest import TEST_TENANT, request_context
+from conftest import TEST_AGENT_ID, TEST_SIGNER_KEY, TEST_TENANT, request_context
 from fixture_source import FixtureSource
 from host_read import HostFetchRefused, completed_read
 from test_contract_kinds_served import OPERATION
 
 import medulla.decision_client as dc
-from medulla.client import MedullaClient
+from medulla.client import MedullaClient, SyncMedullaClient
 
 GRAPH = "__commons__"
 CONNECTION = "urn:eg:fixture:process-sync:process-engine"
@@ -53,17 +53,46 @@ AUTHORITY = (FIXTURES / "process_sync" / "authority.ttl").read_text()
 # The native-graph system_of_record row for the synced class: SourceSync
 # refuses a class with no system_of_record row (MEDULLA-SRC-AUTH-R012.6,
 # SYNC_NO_SYSTEM_OF_RECORD), and the shared fixture declares only the
-# federated secondary — the in-crate harness appends the same row
-# (connector_pack_served/process_sync.rs).
+# federated secondary — the in-crate harness appends a row of the same role
+# (connector_pack_served/process_sync.rs). The row conforms to the served
+# shapes: every SourceAuthority names exactly one authorityMapping
+# (vg:SourceAuthorityShape), a ProcessModel/DecisionLogic row names one
+# core:processSourceSystem (vg:ProcessSourceAuthorityShape, R701.10), and no
+# two sources claim one class at an equal rank — the federated rows above are
+# rank 1, so this native row is rank 2. The canonical shape is the crate's own
+# NATIVE_ROW (crates/medulla-rdf/tests/source_sync.rs).
 SYSTEM_OF_RECORD = """
 @prefix vg: <https://knuckles-team.github.io/ontology/virtual-graph#> .
 @prefix kg: <https://knuckles-team.github.io/ontology/core#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix ex: <urn:eg:fixture:process-sync:> .
+# The native graph is a source in its own right: its own contract and mapping
+# back the system_of_record row, the crate's canonical shape (NATIVE_ROW and
+# its fixture, crates/medulla-rdf/tests/source_sync.rs) — the row's mapping
+# must belong to a contract discovered from the row's own authoritativeSource.
+vg:NativeGraph a vg:SourceConnection ;
+    vg:sourceKind "sparql" ; vg:endpointRef ex:ep-native ;
+    vg:declaredCapability "read" .
+ex:ep-native vg:url "https://native.example.invalid/sparql" .
+ex:native-contract a vg:MetadataContract ; vg:contractSource vg:NativeGraph ;
+    vg:schemaVersion "1" ;
+    vg:contentDigest
+        "sha256:0000000000000000000000000000000000000000000000000000000000000000" ;
+    vg:discoveredEntity "process-definition" ;
+    vg:discoveredField "process-definition.id", "process-definition.name" .
+ex:native-process-models a vg:VirtualMapping ; vg:mapsContract ex:native-contract ;
+    vg:mapsOntologyClass kg:ProcessModel ; vg:mapsEntity "process-definition" ;
+    vg:keyField "process-definition.id" ; vg:approved true ;
+    vg:hasPredicateFieldPair ex:native-process-model-name .
+ex:native-process-model-name a vg:PredicateFieldPair ;
+    vg:predicate rdfs:label ; vg:field "process-definition.name" .
 ex:process-model-sor a vg:SourceAuthority ;
     vg:authoritativeSource vg:NativeGraph ;
-    vg:authorityFor kg:ProcessModel ; vg:authorityRank 1 ;
+    vg:authorityFor kg:ProcessModel ; vg:authorityMapping ex:native-process-models ;
+    vg:authorityRank 2 ;
     vg:authorityContract "virtual-graph" ;
-    vg:recordRole "system_of_record" .
+    vg:recordRole "system_of_record" ;
+    kg:processSourceSystem "bpmn20" .
 """
 INVOICE = (
     EXCHANGE_FIXTURES / "process_equivalence" / "invoice-approval.bpmn"
@@ -77,15 +106,37 @@ ARIS_CONNECTION = (
 ARIS_AUTHORITY = (FIXTURES / "process_sync" / "aris_authority.ttl").read_text()
 # The same native-graph system_of_record row in the ARIS fixture's own
 # namespaces (its ex: is the source-record namespace, not the urn fixture one).
+# Shape-conformant like the row above: the native graph's own contract and
+# mapping back the row (the fixture's mapping belongs to the MCP contract),
+# the ARIS federated row is rank 2, so this native row keeps rank 1 (no
+# equal-rank claim on the class).
 ARIS_SYSTEM_OF_RECORD = """
 @prefix vg: <https://knuckles-team.github.io/ontology/virtual-graph#> .
 @prefix : <https://knuckles-team.github.io/ontology/core#> .
 @prefix ex: <https://knuckles-team.github.io/ontology/source-record/process-sync#> .
+vg:NativeGraph a vg:SourceConnection ;
+    vg:sourceKind "sparql" ; vg:endpointRef ex:aris-ep-native ;
+    vg:declaredCapability "read" .
+ex:aris-ep-native vg:url "https://native.example.invalid/sparql" .
+ex:aris-native-contract a vg:MetadataContract ; vg:contractSource vg:NativeGraph ;
+    vg:schemaVersion "1" ;
+    vg:contentDigest
+        "sha256:0000000000000000000000000000000000000000000000000000000000000000" ;
+    vg:discoveredEntity "Model" ; vg:discoveredField "Model.guid" .
+ex:aris-native-process-models a vg:VirtualMapping ;
+    vg:mapsContract ex:aris-native-contract ;
+    vg:mapsOntologyClass :ProcessModel ; vg:mapsEntity "Model" ;
+    vg:keyField "Model.guid" ; vg:approved true ;
+    vg:hasPredicateFieldPair ex:aris-native-key .
+ex:aris-native-key a vg:PredicateFieldPair ; vg:predicate ex:modelGuid ;
+    vg:field "Model.guid" .
 ex:aris-process-model-sor a vg:SourceAuthority ;
     vg:authoritativeSource vg:NativeGraph ;
-    vg:authorityFor :ProcessModel ; vg:authorityRank 1 ;
+    vg:authorityFor :ProcessModel ; vg:authorityMapping ex:aris-native-process-models ;
+    vg:authorityRank 1 ;
     vg:authorityContract "virtual-graph" ;
-    vg:recordRole "system_of_record" .
+    vg:recordRole "system_of_record" ;
+    :processSourceSystem "aris_epc" .
 """
 ARIS_DEPLOY_OPERATION = "aris_import_canonical_workflow"
 ARIS_NOT_CONFIGURED = "ARIS_NOT_CONFIGURED"
@@ -121,6 +172,43 @@ async def _connect() -> MedullaClient:
     )
 
 
+#: The write-back queue's two-person rule: the principal that queued a change
+#: set never approves it (MEDULLA-DECISION-ENGINE-R615.6), and the journeys
+#: queue as the suite identity. Approval is a Govern act
+#: (``admin:decision-head``), which a non-System identity holds only through
+#: an RBAC Admin grant (the pack importer's mechanism), so each journey
+#: registers a distinct approver through the System identity before it
+#: approves. The queueing caller keeps the release.
+def _register_approver(tag: str) -> str:
+    approver_agent_id = f"process-sync-approver-{tag}"
+    system = SyncMedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(),
+    )
+    try:
+        approver_role = "suite:process-sync-approver"
+        system.rbac.add_role(approver_role)
+        system.rbac.add_grant(approver_role, "All", "Admin", "Allow")
+        system.consensus.register_identity(
+            approver_agent_id,
+            "Agent",
+            [],
+            [approver_role],
+            signer_id=TEST_AGENT_ID,
+            signer_key=TEST_SIGNER_KEY,
+        )
+    finally:
+        system.close()
+    return approver_agent_id
+
+
+async def _connect_approver(agent_id: str) -> MedullaClient:
+    return await MedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(agent_id=agent_id),
+    )
+
+
 async def _read_and_sync(
     client: MedullaClient,
     tmp: Path,
@@ -153,6 +241,7 @@ async def _read_and_sync(
 async def _journey(tmp: Path) -> dict[str, Any]:
     tag = uuid.uuid4().hex[:8]
     scope = f"urn:model:sync-{tag}"
+    approver_agent_id = _register_approver(tag)
     client = await _connect()
     try:
         await client._send(
@@ -178,6 +267,15 @@ async def _journey(tmp: Path) -> dict[str, Any]:
             scope,
         )
         model_iri = f"{scope}:bpmn20:invoice"
+        # The deploy path exports the stored model in its document format,
+        # and the document import is what writes that property (the sync
+        # adapter's model node carries syncSystem, not format). The contract
+        # re-imports the invoice as its next version before deploying it
+        # (MEDULLA-CQ-ORCH-R703.7): the pre-edit import stands in for the
+        # synced original, so the digest comparison below stays honest.
+        await client.graph.process_document_import(
+            {"format": "bpmn20", "document": INVOICE.encode()}, model_iri, 1
+        )
         before = await client.graph.process_model_deploy(model_iri, CONNECTION)
 
         # Edit the invoice model: import its next version, then deploy it.
@@ -185,19 +283,27 @@ async def _journey(tmp: Path) -> dict[str, Any]:
             'name="Check invoice"', 'name="Check invoice (edited)"'
         ).encode()
         await client.graph.process_document_import(
-            {"format": "bpmn20", "document": edited}, model_iri, 1
+            {"format": "bpmn20", "document": edited}, model_iri, 2
         )
         deployed = await client.graph.process_model_deploy(model_iri, CONNECTION)
 
         decision = dc.DecisionClient(client=client)
+        approver = await _connect_approver(approver_agent_id)
+        try:
+            second = dc.DecisionClient(client=approver)
 
-        async def send(computation: dict[str, Any]) -> Any:
-            return await decision.log(dc.writeback_op(TEST_TENANT, computation))
+            async def send(computation: dict[str, Any]) -> Any:
+                return await decision.log(dc.writeback_op(TEST_TENANT, computation))
 
-        queue_id = deployed["queue_id"]
-        proposal_id = deployed["queued"][0]
-        approved = await send(dc.writeback_approve(queue_id, proposal_id))
-        released = await send(dc.writeback_release(queue_id))
+            async def send_second(computation: dict[str, Any]) -> Any:
+                return await second.log(dc.writeback_op(TEST_TENANT, computation))
+
+            queue_id = deployed["queue_id"]
+            proposal_id = deployed["queued"][0]
+            approved = await send_second(dc.writeback_approve(queue_id, proposal_id))
+            released = await send(dc.writeback_release(queue_id))
+        finally:
+            await approver.close()
         return {
             "first": first,
             "before": before,
@@ -266,6 +372,7 @@ async def _attach_aris(client: MedullaClient, tag: str) -> None:
 async def _aris_journey(tmp: Path) -> dict[str, Any]:
     tag = uuid.uuid4().hex[:8]
     scope = f"urn:model:aris-{tag}"
+    approver_agent_id = _register_approver(tag)
     client = await _connect()
     try:
         await _attach_aris(client, tag)
@@ -307,13 +414,25 @@ async def _aris_journey(tmp: Path) -> dict[str, Any]:
         )
 
         decision = dc.DecisionClient(client=client)
+        # The two-person rule: the sync that queued the proposal never
+        # approves it, so the registered approver does while the queueing
+        # caller releases (MEDULLA-DECISION-ENGINE-R615.6).
+        approver = await _connect_approver(approver_agent_id)
+        try:
+            second_decision = dc.DecisionClient(client=approver)
 
-        async def send(computation: dict[str, Any]) -> Any:
-            return await decision.log(dc.writeback_op(TEST_TENANT, computation))
+            async def send(computation: dict[str, Any]) -> Any:
+                return await decision.log(dc.writeback_op(TEST_TENANT, computation))
 
-        queue_id = second["queue_id"]
-        await send(dc.writeback_approve(queue_id, second["queued"][0]))
-        released = await send(dc.writeback_release(queue_id))
+            queue_id = second["queue_id"]
+            await second_decision.log(
+                dc.writeback_op(
+                    TEST_TENANT, dc.writeback_approve(queue_id, second["queued"][0])
+                )
+            )
+            released = await send(dc.writeback_release(queue_id))
+        finally:
+            await approver.close()
         return {
             "first": first,
             "second": second,

@@ -63,6 +63,10 @@ TEST_SIGNER_ALLOWED_ROLES = [
     # Row authority of the restricted source reads (R003.17.1): the action name.
     "source:quarantine:read",
     "source:transcript:read",
+    # MEDULLA-IDENTITY-R700.6: the graph-ownership rollback fixture's second
+    # principal holds one extra role beyond commons-access; the assertion
+    # tracks the prior set exactly, so the signer may grant it.
+    "extra",
 ]
 
 

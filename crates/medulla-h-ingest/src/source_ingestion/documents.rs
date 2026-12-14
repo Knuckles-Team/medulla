@@ -248,12 +248,11 @@ pub fn read_quarantine(
     if batch_id.trim().is_empty() || batch_id.len() > 256 {
         return Err("INVALID_ARGUMENT: batch_id must be 1..=256 bytes".to_string());
     }
-    let node_id = quarantine_node_id(
-        verified.tenant(),
-        connector.as_str(),
-        stream.as_str(),
-        batch_id,
-    )?;
+    // The quarantine node is keyed by the canonical tenant scope the write path derives
+    // (MEDULLA-INGEST-WORKER-R003.17.1): `quarantine_prepared` builds it under
+    // `scope.tenant_scope`, so a read keyed on the raw verified tenant never finds it.
+    let tenant_scope = medulla_types::tenant_identity::tenant_scope_of(verified.tenant().trim());
+    let node_id = quarantine_node_id(&tenant_scope, connector.as_str(), stream.as_str(), batch_id)?;
     let absent = Ok(QuarantineReadView { quarantine: None });
     if !visible(&node_id) {
         return absent;
@@ -1687,17 +1686,16 @@ mod tests {
         assert_eq!(stored["source_digest"], digest.to_hex());
         assert_eq!(stored["replay"], "replayable");
         assert_eq!(stored["mapping_revision"], "3");
-        // No cursor, feature, blob or lineage moves; the marker chains from its
-        // current digest and both governed objects carry a policy.
+        // No cursor, feature, blob or lineage moves; the content version names
+        // the quarantine node itself (its first version), never the stream
+        // marker, and both governed objects carry a policy (R003.10.1).
         assert!(envelope.cursor.is_none());
         assert!(envelope.features.is_empty());
         assert!(envelope.blobs.is_empty());
         assert!(envelope.lineage.is_empty());
         assert_eq!(envelope.policies.len(), 2);
-        assert_eq!(
-            envelope.content_version.previous_digest.as_deref(),
-            Some(PRIOR_DIGEST)
-        );
+        assert_eq!(envelope.content_version.object_id, *node_id);
+        assert_eq!(envelope.content_version.previous_digest, None);
         // No accepted projection, and the prior accepted checkpoint is kept.
         assert!(prepared.raw_admissions.is_empty());
         assert!(prepared.mappings.is_empty());

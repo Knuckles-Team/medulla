@@ -1302,9 +1302,21 @@ Order: R733, then R734 and R735 in parallel.
 
 ### Amendments
 
+### 2026-12-14
+
+- `MEDULLA-FEDERATED-QUERY-R720.2` is amended: `CONFIDENCE`'s threshold judges the row's OWN stored confidence (`BeliefGraph::priors`, 1.0 when the row carries no stored prior), while the score column stays the propagated posterior. Reason: the served R009 fixture selects claims at `CONFIDENCE 0.8` whose stored confidence is 0.99, but each selected claim carries two `SUPPORTS` edges and (in the decay program) a `CONTRADICTS` edge; propagating first and thresholding by the propagated posterior puts the posterior below the fixture's threshold for every evidenced claim, so the fixture is unsatisfiable under propagated-threshold semantics and the selection empties. The propagated posterior stays the score column (the R720.1/E2 contract and `confidence_op_ranks_by_propagated_belief` are unchanged); the L2 `confidence_asof_decay` fixture carries no edges, so stored equals propagated there and its thresholds pass either way.
+- `MEDULLA-FEDERATED-QUERY-R737` is amended: a query with no `RETURN` answers through the one typed channel — the served rows carry the numeric columns the stages wrote, the shape the `GROUP` answer already takes, on both the linear and the DAG run paths. Reason: `CLUSTER BY EMBEDDING` writes `cluster_id` and `centroid_distance` into the RowSet's value channels (R720.3), but the no-`RETURN` run paths answered with an empty column list and an empty channel table, so the served row carried `{}` where the fixture asserts both channels. A plan whose stages wrote no numeric column still answers with no channels.
+
 ### 2026-12-13
 
 - `MEDULLA-FEDERATED-QUERY-R706.7` is corrected at its served test and at its loader argument. Reason: `MEDULLA-IDENTITY-R727` (owner decision 2026-11-21) holds one deployment to the one `MEDULLA_TENANT` tenant and refuses every foreign-tenant context `AUTH_TENANT_MISMATCH` at the door, so the served proof cannot carry two verified tenants against one engine; `test_cross_tenant_policy_not_applied` now proves the served isolation the deployment gives — the loader reads the queried graph's own snapshot, so a policy binds only that graph's reads, and a foreign-tenant context is refused before any read. The row's outcome (the loader never reads another tenant's records) stands at the kernel level: `belongs_to` still compares the owner property, and the read chokepoint still hides other tenants' rows. The loader call sites additionally resolve the tenant as the verified carrier's scope — the spelling every gateway-written record carries (`MEDULLA-FEDERATED-QUERY-R078.3`) — instead of the graph name, without which no stored policy record ever matched and no mask applied to a served read.
+
+### 2026-12-14
+
+- `MEDULLA-FEDERATED-QUERY-R706.7` is completed at its third served call site. The carrier-tenant resolution of 2026-12-13 reached `handle_uql` and `try_handle_sparql`, but `sql_read.rs::handle_sql_read` still passed the graph name to `load_policy_set`: `belongs_to` refused every gateway-written record, the policy set loaded empty, and the served SQL read answered the raw column — the R706.3/R706.4 proof `test_masked_column_over_sql_returns_masked_value` read `[REDACTED]` never. The SQL call site now resolves the tenant exactly the two others do.
+- `MEDULLA-FEDERATED-QUERY-R706.10`'s `POLICY_RECORD_INVALID` is declared on the query methods that load the policy set (`Uql`, `UnifiedQuery`). The code has been in `ServerErrorCode` since the row landed, but the method contracts did not list it, so the response boundary masked the refusal as INTERNAL.
+- `MEDULLA-FEDERATED-QUERY-R039.1.6`'s `EMBEDDING_UNAVAILABLE` is declared on `UnifiedQuery`: the pinned encoder's unknown-token refusal is typed at its source, but the method contract did not list the code and the boundary masked it.
+- `MEDULLA-FEDERATED-QUERY-R039.1.7`: the declaration's different-space and width-mismatch refusals now carry the registered code `EMBEDDING_SPACE_INCOMPATIBLE`, and `DeclareEmbeddingSpace`'s method contract declares it beside `EMBEDDING_SPACE_INVALID` (the row's invalid-space code, typed since `EmbeddingSpaceRef::validate`). The row's refusal list gains `EMBEDDING_SPACE_INCOMPATIBLE`; its outcome is unchanged — the refusal names both digests and replaces nothing.
 
 ### 2026-11-20
 

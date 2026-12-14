@@ -157,6 +157,28 @@ commit message trailers. MEDULLA-SDLC reads the typed fields, never the message 
 
 ### Amendments
 
+#### 2026-12-14: the accept walk reads a commit that carries no changeset as no changeset
+
+- `MEDULLA-BRANCH-MERGE-R002`'s one commit chain carries three payloads: a
+  branch write's mutation (`Method`), a merge publication (`MergePublication`)
+  and a source changeset (`Changeset`). The served chain view decoded every
+  commit payload as a `Changeset`, so the first `SubmitChangeset` after a
+  `BranchWrite` refused with the serde text `unknown field 'method'` — an
+  unclassified engine refusal (`cause-88b531dc`) — and nothing landed
+  (`tests/test_branch_landing_gate.py`, `tests/test_branch_merge_publish.py::
+  test_fast_forward_target_reads_source_data`). The chain view now discriminates
+  the payload: a `Changeset` decodes to the changeset; a `Method` or a
+  `MergePublication` — commits that carry no changeset, per the row above — is
+  `None`, and every walk (the `accept` walk, the history-row rebuild, the
+  checkpoint count) stops there, as the 2026-12-14 entry below already assumed
+  ("every chain walk stops at a parent that carries no changeset either way");
+  a payload that is none of the three stays a store error. The record shape,
+  the ids and the refusals are unchanged. Known limit, recorded here so no row
+  grows around it silently: a changeset below a changeset-less commit is not
+  reachable as a `base_head` (the walk stops above it); walking through a
+  mutation commit needs the commit's parents inside the append transaction,
+  which the chain view does not carry, and is future work under `MEDULLA-SCM-R002`.
+
 #### 2026-12-14: the first changeset of a branch chains from the empty base
 
 - `MEDULLA-SCM-R006` step 1 reads the expected base as `changeset.parents.first()` and the empty string "when the changeset has no parent". A branch created by `MEDULLA-BRANCH-MERGE-R001` carries a creation head (`<graph>@<base version>`, a registry head no changeset and no commit row ever carries), and `accept` stamps `parents: vec![head]` for every changeset including the branch's first — so the served first changeset met the no-generation repository's synthetic empty base (`base_revision: ""`) as a mismatch and was refused `INDEX_BASE_MISMATCH` with nothing indexed (`tests/test_scm_code_graph.py`, first land). The record shape is unchanged (MEDULLA-SCM-R010: `parents` stays the registry head the changeset extends, and every chain walk stops at a parent that carries no changeset either way). The handler now reads the history seq row — the small row `append_with` writes atomically with the changeset — before re-indexing: seq 1 names the branch's first changeset, and the index sees that changeset's chain view (`parents` cleared), because the creation head is not a member of the changeset chain. The gap gate stays: a changeset that follows a failed index write carries a changeset-carrying parent and still meets the empty base as a mismatch; a stray base against a stored generation still refuses.

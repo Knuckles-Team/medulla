@@ -7,7 +7,9 @@
 //!
 //! - unchanged on both sides stays on the target without row copy;
 //! - changed on one side is adopted;
-//! - changed on both sides becomes a conflict for R005's `ConflictRecord`.
+//! - changed on both sides becomes a conflict for R005's `ConflictRecord` —
+//!   unless both sides made the identical change, which converges: it reads
+//!   as unchanged, publishes nothing and records no conflict.
 //!
 //! Every entity whose version differs from the base passes schema, constraint
 //! and ABox validation through the authority of
@@ -84,7 +86,9 @@ pub struct MergePlan {
     pub adopted_from_source: BTreeMap<EntityIdentity, Option<EntityVersion>>,
     /// One-sided changes held on the target: already there, no row copy.
     pub held_on_target: BTreeMap<EntityIdentity, EntityVersion>,
-    /// Unchanged on both sides: stays on the target without row copy.
+    /// Unchanged on both sides: stays on the target without row copy. A
+    /// change both sides made identically (a re-merge of an already-published
+    /// write) converges here too: the target's row is that change.
     pub unchanged: Vec<EntityIdentity>,
     /// Changed on both sides: R005 raises a `ConflictRecord` per identity.
     pub conflicts: Vec<EntityIdentity>,
@@ -152,10 +156,11 @@ impl std::error::Error for MergeAdoptionRefusal {}
 ///
 /// Outcomes per entity: unchanged on both sides stays on the target without
 /// row copy; changed on one side is adopted (from the source, or held on the
-/// target); changed on both sides becomes a conflict for R005. Every claimed
-/// entity must pass [`SchemaRepairActivation::checked_for_activation`]; one
-/// failure refuses the whole merge with [`MergeAdoptionRefusal`] and
-/// publishes nothing.
+/// target); changed on both sides becomes a conflict for R005 — unless the
+/// two sides made the identical change, which converges (unchanged, no row
+/// copy, no conflict). Every claimed entity must pass
+/// [`SchemaRepairActivation::checked_for_activation`]; one failure refuses the
+/// whole merge with [`MergeAdoptionRefusal`] and publishes nothing.
 pub fn merge_entities(
     base: &EntitySnapshot,
     source: &EntitySnapshot,
@@ -187,6 +192,13 @@ pub fn merge_entities(
                     target_v.cloned().expect("changed implies present"),
                 );
                 claimed.insert(identity.clone());
+            }
+            (true, true) if source_v == target_v => {
+                // Both sides made the identical change — a re-merge of a
+                // write the target already holds: the target's row is that
+                // change, so nothing publishes and nothing conflicts
+                // (specs/branch-merge/plan.md, 2026-12-14).
+                plan.unchanged.push(identity.clone());
             }
             (true, true) => plan.conflicts.push(identity.clone()),
         }
@@ -344,6 +356,21 @@ mod tests {
         // The conflict keeps the target's row until R005 resolves it.
         assert_eq!(
             plan.published_target(&target_rename).get(&person42),
+            Some(&version(&[("name", "Ada Lovelace")])),
+        );
+
+        // Identical on both sides (a re-merge of a write the target already
+        // holds): the change converges — no conflict, no adoption, and the
+        // target keeps its row. No gate is claimed.
+        let converged =
+            EntitySnapshot::from([(person42.clone(), version(&[("name", "Ada Lovelace")]))]);
+        let plan = merge_entities(&base, &converged, &converged, &ValidationGates::new())
+            .expect("an identical both-sides change converges without a conflict");
+        assert!(plan.conflicts.is_empty());
+        assert!(plan.adopted_from_source.is_empty());
+        assert!(plan.held_on_target.is_empty());
+        assert_eq!(
+            plan.published_target(&converged).get(&person42),
             Some(&version(&[("name", "Ada Lovelace")])),
         );
 

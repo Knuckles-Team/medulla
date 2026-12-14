@@ -102,8 +102,12 @@ fn recheck(
     let held = store
         .skill_admission(&request.tenant_id, &request.component_id, revision)?
         .ok_or_else(|| {
+            // The held admission's revision is unknown to the store: the code
+            // the AgentComponent contract already declares for "no such
+            // revision", so the refusal is not masked as INTERNAL
+            // (MEDULLA-TYPED-PACKS-R100.101).
             format!(
-                "no skill admission of {} at revision {revision}",
+                "COMPONENT_REVISION_UNKNOWN: no skill admission of {} at revision {revision}",
                 request.component_id
             )
         })?;

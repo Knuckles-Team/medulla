@@ -22,7 +22,10 @@ CORE_DOCUMENT = "https://knuckles-team.github.io/ontology/core"
 MODULE_TO_CORE = {
     f"{KG}BusinessProcess": BFO_ENTITY,
     f"{KG}AgentRole": f"{KG}Role",
-    f"{INFRA}Host": f"{KG}System",
+    # The infrastructure module's host classes retired onto kg:Machine
+    # (8796de4220/16b3b00eb3); BladeServer is the module class that names a
+    # core parent today.
+    f"{INFRA}BladeServer": f"{KG}Machine",
     f"{KG}TRMStandard": f"{KG}Policy",
     f"{KG}Hook": f"{KG}Framework",
 }

@@ -40,18 +40,25 @@ POLICY_ID = (
 def tenant_tool_ids(client: Any) -> list[str]:
     """Every ``tool`` component id of the test tenant, one search page at a
     time. A page may be empty and still carry a cursor, so the loop ends on
-    the cursor, not on the page."""
+    the cursor, not on the page.
+
+    The search fields ride the op's boxed ``request`` (``AgentComponentOp::
+    Search { request }``, internally tagged, unknown fields refused): the
+    client pre-validates every frame through the engine's own decoder, so a
+    flat frame is refused before it is sent.
+    """
     ids: list[str] = []
     cursor: str | None = None
     while True:
-        op: dict[str, Any] = {
-            "op": "search",
+        request: dict[str, Any] = {
             "tenant_id": TEST_TENANT,
             "kinds": ["tool"],
         }
         if cursor is not None:
-            op["cursor"] = cursor
-        page = client._send("AgentComponent", {"op": op})
+            request["cursor"] = cursor
+        page = client._send(
+            "AgentComponent", {"op": {"op": "search", "request": request}}
+        )
         ids.extend(entry["component_id"] for entry in page["entries"])
         cursor = page["next_cursor"]
         if cursor is None:

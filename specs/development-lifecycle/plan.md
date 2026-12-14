@@ -361,6 +361,24 @@ Obsolete paths: no hand-run status file is truth, and no spec file is written ou
 
 ### Amendments
 
+### 2026-12-14: the served defect facades address the repository graph
+
+The Python client's `file_defect`/`transition_defect`/`get_defect` facades
+(MEDULLA-SDLC-R003.3 to R003.5) sent their requests with no graph, so the
+engine's sdlc plane — which routes by the wire graph, unlike the SCM methods
+that self-route by the request's `repo` — filed the defect book in the
+client's default graph (`__commons__`) while every caller read it back from
+the repository graph named by `repo`: the served tests of R003.3 to R003.6
+(`tests/test_sdlc_defect_served.py`) saw an empty graph (`KeyError: 'rows'`
+on the raw Uql answer, `None` on the node read) although the receipt named
+the node. Probe-proven on the cycle engine: the same `FileDefect` sent with
+the repository graph reads back through `GetNodeProperties`, `Uql` and
+`GetDefect`. The facades now route by `request["repo"]` — their documented
+contract, "the defects of a repository" — and the tests read the externally
+tagged Uql answer (`{"Rows": {...}}`, the shape `test_uql_budget_client`
+pins) instead of indexing a flat `rows` key. The engine's routing is
+unchanged.
+
 ### 2026-12-13: the R021 slice plan was overtaken by the crate split; the guard test tracks the split
 
 - `MEDULLA-CONTRACT-R077.3` split every crate over the size cap along real module seams and landed on main. The R021.3 to R021.6 destination lists are superseded by the crates that hold the modules today; `tests/test_types_slices.py` (the guard `MEDULLA-SDLC-R021.2` names) now holds the post-split map: `acl` lives in `medulla-identity-core-types` (R021.4's destination was split further); the harness/session metrics family lives in `medulla-mutation-types-harness-metrics`; the statistical and policy families live in `medulla-decision-statistical-types` and `medulla-decision-policy-types`; the source/attached-catalog family lives in `medulla-catalog-source-types`; `meeting_transcript` lives in `medulla-source-types-machine`. The finance and ingestion slices grew past their R021.6 lists (`finance_order`, `finance_receipt`, `competency_check`, `ontology_sample`) and sit over the `medulla-types-contract` surface the split created. The stay-set test stays `xfail(strict=True)`: `medulla-types` still holds the 50 modules of its reason list, and five of the planned stay-set modules left it with the contract surface.
@@ -376,6 +394,11 @@ Obsolete paths: no hand-run status file is truth, and no spec file is written ou
 ### 2026-12-13: proposal evidence cites the stored readback, not the sent properties
 
 - `MEDULLA-SDLC-R017.3` evidence resolution digests the STORED node blob. The router's `resolve_evidence` reads the cited node through `GetNodeProperties` and digests what `observe` sees there, which carries the writer stamps the write chokepoint adds (`tenant`, `_owner_id`; MEDULLA-IDENTITY-R727.1). The digest is therefore over the stored properties, key-sorted at every depth (pinned by `MEDULLA-REPO-INGEST-R002.100`). A cite built from the properties the writer merely sent never matches: it lacks the stamps. The served journey fixtures of R017.3-R017.8, R016.2 and the landing fixture's `cited_fact` had this defect and refused every cited proposal with `PROPOSAL_EVIDENCE_DIGEST_MISMATCH`; each cited site now reads the node back (`GetNodeProperties`) and digests the readback, the same pattern the verdict cite of R017.7 already used. No engine change: the engine was spec-correct.
+
+### 2026-12-14: the report's refusals are registered, and the research fixture binds the request graph
+
+- `MEDULLA-SDLC-R014.13` names its two refusals, `REPORT_READ_ONLY` and `SPEC_REPORT_INVALID`, and `spec_intelligence.rs` types both, but neither code was in `ServerErrorCode`, so the wire carried them as unclassified INTERNAL refusals and the served proof (`test_report_never_writes`) could not see them. Both codes are now registered and declared on `UnifiedQuery`, the method the report rides. The row's behavior is unchanged.
+- `MEDULLA-SDLC-R016.3` and `R016.5`'s served proof builds its `research_web` work item in a fixture that hardcoded the context graph to `__commons__`. The engine binds the work item's `RequestContext` to the verified envelope before the command can be proposed (the R763 family: every scope is derived from the authenticated envelope), so the submit refused on the client whose envelope targets the ingest graph. The fixture now names the graph the client's envelope targets; the engine's binding is unchanged and correct.
 
 ## Cross-repo seams
 
