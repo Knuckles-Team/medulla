@@ -71,6 +71,11 @@ test = [
     # MEDULLA-ENGINE-PARITY-R019.3: seeds the outside PostgreSQL table of the federated
     # join pushdown test (`tests/test_external_source_boundary.py`).
     "psycopg[binary]>=3.2",
+    # MEDULLA-UNIFIED-DATA-PLANE-R038.3.6, MEDULLA-CQ-CONN-R067.5: the `pg_source` and
+    # `outside_postgres_dsn` fixtures run a PostgreSQL 16 server from this wheel under
+    # their own temp dir (`tests/_postgres_server.py`); the build hosts have no container
+    # runtime.
+    "pixeltable-pgserver>=0.7.2",
 ]
 owl = [
     "pyoxigraph>=0.5.11",

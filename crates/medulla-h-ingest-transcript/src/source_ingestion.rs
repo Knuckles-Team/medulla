@@ -1047,7 +1047,7 @@ struct RelationshipReconciliation {
 }
 
 #[cfg(all(feature = "redb", feature = "blob"))]
-#[derive(serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SourceRelationshipMarker {
     #[serde(rename = "type")]
@@ -1057,7 +1057,29 @@ struct SourceRelationshipMarker {
     target_id: String,
     relation_reference: String,
     raw_digest: Digest256,
+    /// The owner and tenant the commit chokepoint stamps on every node it creates
+    /// (MEDULLA-IDENTITY-R760.6). Read, never written, and never part of the marker's
+    /// identity: the stamp is the engine's.
+    #[serde(default, rename = "_owner_id", skip_serializing)]
+    _stamped_owner: Option<String>,
+    #[serde(default, rename = "tenant", skip_serializing)]
+    _stamped_tenant: Option<String>,
 }
+
+#[cfg(all(feature = "redb", feature = "blob"))]
+impl PartialEq for SourceRelationshipMarker {
+    fn eq(&self, other: &Self) -> bool {
+        self.node_type == other.node_type
+            && self.relationship_id == other.relationship_id
+            && self.source_id == other.source_id
+            && self.target_id == other.target_id
+            && self.relation_reference == other.relation_reference
+            && self.raw_digest == other.raw_digest
+    }
+}
+
+#[cfg(all(feature = "redb", feature = "blob"))]
+impl Eq for SourceRelationshipMarker {}
 
 /// Plan the batch's withdrawals against the stream's stored live-set marker.
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -1657,6 +1679,8 @@ pub fn admit_relationships(
             target_id: target_id.clone(),
             relation_reference: relationship.relation_reference.clone(),
             raw_digest,
+            _stamped_owner: None,
+            _stamped_tenant: None,
         };
         let prior = persistence
             .read_node_blocking(graph_fname, &marker_id)?

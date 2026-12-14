@@ -2869,3 +2869,24 @@ async def send_agent_component_admit_skill_upgrade(
         idempotency_key=idempotency_key,
     )
     return SkillAdmission.model_validate(payload)
+
+
+send_schema_drift_get = contract_sender("SchemaDriftGet", "MethodSchemaDriftGetParams")
+send_schema_drift_list = contract_sender(
+    "SchemaDriftList", "MethodSchemaDriftListParams"
+)
+send_schema_repair_approve = contract_sender(
+    "SchemaRepairApprove", "MethodSchemaRepairApproveParams"
+)
+send_schema_repair_propose = contract_sender(
+    "SchemaRepairPropose", "MethodSchemaRepairProposeParams"
+)
+send_retention_cleanup_run = contract_sender(
+    "RetentionCleanupRun", "MethodRetentionCleanupRunParams"
+)
+send_landing_policy_put = contract_sender(
+    "LandingPolicyPut", "MethodLandingPolicyPutParams"
+)
+send_config_layers = contract_sender("ConfigLayers", "MethodConfigLayersParams")
+send_project_mode_get = contract_sender("ProjectModeGet", "MethodProjectModeGetParams")
+send_project_mode_set = contract_sender("ProjectModeSet", "MethodProjectModeSetParams")
