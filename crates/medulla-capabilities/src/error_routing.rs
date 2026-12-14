@@ -2366,7 +2366,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "IncidentRelatedClaims",
         &["TENANT_SCOPE_REQUIRED", "INCIDENT_NOT_FOUND"],
     ),
-    // MEDULLA-DECISION-ENGINE-R801.4/R801.8: the usage ledger's refusals.
+    // MEDULLA-DECISION-ENGINE-R801.4/R801.7/R801.8: the usage ledger's refusals.
+    // R801.7's served read refuses a forged cross-tenant cursor with
+    // USAGE_BAD_CURSOR before any read; the contract must declare it or the
+    // method boundary masks the refusal as INTERNAL.
     (
         "Usage",
         &[
@@ -2375,6 +2378,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "USAGE_CACHED_EXCEEDS_INPUT",
             "USAGE_BATCH_TOO_LARGE",
             "USAGE_BAD_DIGEST",
+            "USAGE_BAD_CURSOR",
             "USAGE_STORE_FAILED",
             "PRICE_WINDOW_OVERLAP",
             "PARAMETER_INVALID",
