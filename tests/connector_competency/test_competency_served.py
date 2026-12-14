@@ -33,7 +33,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _sparql_solutions import solution_values
-from audit import registration_nodes, stored_nodes
+from audit import edit_bookkeeping_nodes, registration_nodes, stored_nodes
 from cases import RECORDINGS_DIR, Case, load_cases
 from conftest import request_context, tenant_request_context
 from fixture_source import FixtureSource
@@ -445,8 +445,9 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
     added = set(after) - set(before)
     assert set(before) <= set(after), "the journey removed no stored node"
     if case.kind == "single":
-        # Only the registration metadata: the served read stores no row of
-        # the source (MEDULLA-CQ-CONN-R067.9).
+        # Only the registration metadata and the engine's ontology-edit
+        # bookkeeping: the served read stores no row of the source
+        # (MEDULLA-CQ-CONN-R067.9).
         registration_nodes(clean_graph, sorted(added))
     else:
         registration_nodes(clean_graph, sorted(registration))
@@ -456,10 +457,13 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
             for stream, record_id in pair
         }
         expected = registration | artifacts | entities
-        assert added == expected, (
+        # The term check's vocabulary attachments add the engine's
+        # ontology-edit bookkeeping beside the measured phases (R067.9).
+        bookkeeping = set(edit_bookkeeping_nodes(clean_graph, sorted(added)))
+        assert added == expected | bookkeeping, (
             case.id,
-            sorted(added - expected),
-            sorted(expected - added),
+            sorted(added - expected - bookkeeping),
+            sorted(expected | bookkeeping - added),
         )
 
 
