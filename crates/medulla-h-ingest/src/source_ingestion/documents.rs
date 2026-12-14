@@ -248,12 +248,11 @@ pub fn read_quarantine(
     if batch_id.trim().is_empty() || batch_id.len() > 256 {
         return Err("INVALID_ARGUMENT: batch_id must be 1..=256 bytes".to_string());
     }
-    let node_id = quarantine_node_id(
-        verified.tenant(),
-        connector.as_str(),
-        stream.as_str(),
-        batch_id,
-    )?;
+    // The quarantine node is keyed by the canonical tenant scope the write path derives
+    // (MEDULLA-INGEST-WORKER-R003.17.1): `quarantine_prepared` builds it under
+    // `scope.tenant_scope`, so a read keyed on the raw verified tenant never finds it.
+    let tenant_scope = medulla_types::tenant_identity::tenant_scope_of(verified.tenant().trim());
+    let node_id = quarantine_node_id(&tenant_scope, connector.as_str(), stream.as_str(), batch_id)?;
     let absent = Ok(QuarantineReadView { quarantine: None });
     if !visible(&node_id) {
         return absent;
