@@ -111,6 +111,7 @@ def _named_in(node: object, path: str = "") -> list[str]:
 
 
 # spec: MEDULLA-CONTRACT-R064
+# spec: MEDULLA-CONTRACT-R064.1
 def test_no_workspace_manifest_names_a_date_time_crate() -> None:
     offenders: list[str] = []
     for manifest in _manifests():
