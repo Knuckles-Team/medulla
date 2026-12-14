@@ -18,7 +18,7 @@ use medulla_ingestion_types::{
 use medulla_query_types::asr_wire::AsrTranscription;
 #[cfg(feature = "quantum")]
 use medulla_query_types::quantum::{
-    QuantumExpectationResult, QuantumQaoaResult, QuantumRankResult,
+    QuantumBackendListResult, QuantumExpectationResult, QuantumQaoaResult, QuantumRankResult,
 };
 use medulla_query_types::telemetry_derive::TelemetryDeriveReceipt;
 use medulla_query_types::wire::DiscoverResult;
@@ -258,6 +258,8 @@ method_results! {
     QuantumOptimizeQaoa(Quantum / "optimize_qaoa") => Json<QuantumQaoaResult>;
     #[cfg(feature = "quantum")]
     QuantumExpectation(Quantum / "expectation") => Json<QuantumExpectationResult>;
+    #[cfg(feature = "quantum")]
+    QuantumBackendList(Quantum / "list_backends") => Json<QuantumBackendListResult>;
     #[cfg(feature = "asr-native")]
     AsrTranscribeFile(Asr / "TranscribeFile") => Json<AsrTranscription>;
 }

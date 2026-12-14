@@ -3628,8 +3628,10 @@ class AsrClient:
 class QuantumClient:
     """Q8 (CONCEPT:MEDULLA-KG.compute.quantum-agent-api) — the agent-facing quantum
     control plane: ``Method::Quantum { op }`` over a registered
-    ``medulla_quantum_core::backend::QuantumBackend`` (today ``medulla-quantum-sim``'s
-    ``sv-cpu``/``stabilizer``).
+    ``medulla_quantum_core::backend::QuantumBackend`` — ``medulla-quantum-sim``'s
+    ``sv-cpu``/``stabilizer``, plus (when the engine build carries the hardware
+    features) each hardware provider whose credential environment set is
+    complete, which ``list_backends`` reports.
 
     The agent never sees qubits. Each method takes a plain problem statement
     (candidates and weights, a Max-Cut instance, or a ``QuantumProgram`` in the
@@ -3646,8 +3648,10 @@ class QuantumClient:
 
     ``backend_id`` is the R5 escape hatch on every op: ``None`` (the default)
     lets the planner choose via rules R0-R4 and is the only path needing no
-    hardware quota check; naming a backend is always honoured, if registered,
-    and always audited.
+    hardware quota check; naming a backend is always honoured, if registered
+    (``list_backends`` reports what is registered), and always audited. A run
+    may target a hardware backend ONLY through its registered id — naming an
+    unregistered id is refused with ``INVALID_ARGUMENT`` naming the id.
 
     Example::
 
@@ -3656,8 +3660,8 @@ class QuantumClient:
             shots=1024,
             seed=7,
         )
-        ordering = result["ranked"]
-        assert result["audit"]  # planner decision trail (Q9)
+        ordering = result["ranked_candidates"]
+        assert result["planner"]["audit_trail"]  # planner decision trail (Q9)
     """
 
     def __init__(self, client: MedullaClient) -> None:
@@ -3684,12 +3688,11 @@ class QuantumClient:
                 self._client,
                 {
                     "op": {
-                        "Rank": {
-                            "candidates": candidates,
-                            "shots": shots,
-                            "seed": seed,
-                            "backend_id": backend_id,
-                        }
+                        "operation": "rank",
+                        "candidates": candidates,
+                        "shots": shots,
+                        "seed": seed,
+                        "backend_id": backend_id,
                     }
                 },
             )
@@ -3714,6 +3717,7 @@ class QuantumClient:
         server-side when omitted.
         """
         op: dict[str, Any] = {
+            "operation": "optimize_qaoa",
             "nodes": nodes,
             "edges": edges,
             "shots": shots,
@@ -3722,11 +3726,7 @@ class QuantumClient:
         }
         if p_layers is not None:
             op["p_layers"] = p_layers
-        return (
-            await _gen.ingestion.send_quantum(
-                self._client, {"op": {"OptimizeQaoa": op}}
-            )
-        ).payload
+        return (await _gen.ingestion.send_quantum(self._client, {"op": op})).payload
 
     async def expectation(
         self,
@@ -3751,15 +3751,34 @@ class QuantumClient:
                 self._client,
                 {
                     "op": {
-                        "Expectation": {
-                            "program": program,
-                            "observable_qubits": observable_qubits,
-                            "shots": shots,
-                            "seed": seed,
-                            "backend_id": backend_id,
-                        }
+                        "operation": "expectation",
+                        "program": program,
+                        "observable_qubits": observable_qubits,
+                        "shots": shots,
+                        "seed": seed,
+                        "backend_id": backend_id,
                     }
                 },
+            )
+        ).payload
+
+    async def list_backends(self) -> dict[str, Any]:
+        """List every backend registered for quantum runs.
+
+        Returns ``{"operation": "list_backends", "backends": [...]}`` — each
+        entry carries the backend id a run may name (the R5 override), its
+        family, its provider (``local`` for the built-in simulators, the
+        provider name for a registered hardware backend), its exactness
+        verdict, and its remaining rolling-window quota (``None`` for the
+        simulators and for a provider budget not yet configured). No credential
+        value or other secret appears in a listing. When the engine's
+        credential-gated hardware registration holds a partial-credential
+        refusal, this call surfaces that refusal unchanged (``INVALID_ARGUMENT``
+        naming the missing credential variables).
+        """
+        return (
+            await _gen.ingestion.send_quantum(
+                self._client, {"op": {"operation": "list_backends"}}
             )
         ).payload
 

@@ -27192,6 +27192,23 @@ class PublishRunCheckpointRequest(BaseModel):
     worker_id: str
 
 
+class QuantumBackendEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    backend_id: str
+    exact_capable: bool
+    family: str
+    provider: str
+    remaining_quota: QuantumQuotaRemaining | None = None
+
+
+class QuantumBackendListResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    backends: list[QuantumBackendEntry]
+    operation: QuantumOperationKind
+
+
 class QuantumExpectationResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -27246,8 +27263,17 @@ class QuantumOpExpectation(BaseModel):
     shots: Annotated[int, Field(ge=0)] | None = None
 
 
+class QuantumOpListBackends(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    operation: Literal["list_backends"]
+
+
 QuantumOp = Annotated[
-    QuantumOpRank | QuantumOpOptimizeQaoa | QuantumOpExpectation,
+    QuantumOpRank
+    | QuantumOpOptimizeQaoa
+    | QuantumOpExpectation
+    | QuantumOpListBackends,
     Field(discriminator="operation"),
 ]
 
@@ -27256,6 +27282,7 @@ class QuantumOperationKind(str, Enum):
     RANK = "rank"
     OPTIMIZE_QAOA = "optimize_qaoa"
     EXPECTATION = "expectation"
+    LIST_BACKENDS = "list_backends"
 
 
 class QuantumPlannerAuditEntry(BaseModel):
@@ -27303,6 +27330,17 @@ class QuantumQaoaResult(BaseModel):
     shots: Annotated[int, Field(ge=0)] | None = None
     variational_optimizer: str
     wall_time_ms: Annotated[int, Field(ge=0)]
+
+
+class QuantumQuotaRemaining(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    limit: Annotated[int, Field(ge=0)]
+    remaining: Annotated[int, Field(ge=0)]
+    tracker: str
+    unit: str
+    used: Annotated[int, Field(ge=0)]
+    window_seconds: Annotated[int, Field(ge=0)]
 
 
 class QuantumRankCandidate(BaseModel):
@@ -53421,9 +53459,12 @@ __all__ = [
     "PublishRunCheckpointRequest",
     "QuantScaleTag",
     "QuantisedValue",
+    "QuantumBackendEntry",
+    "QuantumBackendListResult",
     "QuantumExpectationResult",
     "QuantumOp",
     "QuantumOpExpectation",
+    "QuantumOpListBackends",
     "QuantumOpOptimizeQaoa",
     "QuantumOpRank",
     "QuantumOperationKind",
@@ -53431,6 +53472,7 @@ __all__ = [
     "QuantumPlannerReport",
     "QuantumQaoaEdge",
     "QuantumQaoaResult",
+    "QuantumQuotaRemaining",
     "QuantumRankCandidate",
     "QuantumRankResult",
     "QuantumRankedCandidate",

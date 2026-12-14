@@ -94,9 +94,10 @@ use medulla_quantum_core::result::{Outcome, QuantumResult};
 use medulla_quantum_sim::stabilizer::StabilizerSimulator;
 use medulla_quantum_sim::statevector::StateVectorSimulator;
 use medulla_query_types::quantum::{
-    QuantumExpectationResult, QuantumOp, QuantumOperationKind, QuantumPlannerAuditEntry,
-    QuantumPlannerReport, QuantumQaoaEdge, QuantumQaoaResult, QuantumRankCandidate,
-    QuantumRankResult, QuantumRankedCandidate, QuantumRunMetadata,
+    QuantumBackendEntry, QuantumBackendListResult, QuantumExpectationResult, QuantumOp,
+    QuantumOperationKind, QuantumPlannerAuditEntry, QuantumPlannerReport, QuantumQaoaEdge,
+    QuantumQaoaResult, QuantumQuotaRemaining, QuantumRankCandidate, QuantumRankResult,
+    QuantumRankedCandidate, QuantumRunMetadata,
 };
 
 use medulla_protocol_types_result_contract::support_04::Response;
@@ -117,9 +118,23 @@ mod hardware {
 
     use medulla_quantum_core::backend::QuantumBackend;
     use medulla_quantum_hardware::credentials::EnvCredentials;
-    use medulla_quantum_hardware::registration::{self, PartialCredentials, RegisteredBackend};
+    use medulla_quantum_hardware::registration::{
+        self, PartialCredentials, QuotaSnapshot, RegisteredBackend,
+    };
+    use medulla_query_types::quantum::{QuantumBackendEntry, QuantumQuotaRemaining};
 
     static CACHED: OnceLock<Result<Vec<RegisteredBackend>, PartialCredentials>> = OnceLock::new();
+
+    fn cached() -> &'static Result<Vec<RegisteredBackend>, PartialCredentials> {
+        CACHED.get_or_init(|| registration::probe(&EnvCredentials))
+    }
+
+    /// The refusal detail the wire sees: the declared `INVALID_ARGUMENT` code
+    /// plus the probe's message naming the missing credential variables —
+    /// never their values.
+    fn wire_error(partial: &PartialCredentials) -> String {
+        format!("INVALID_ARGUMENT: {partial}")
+    }
 
     /// The runnable registered hardware backends, or the wire-facing refusal
     /// detail when a provider's credential environment set is PARTIAL: the
@@ -127,26 +142,61 @@ mod hardware {
     /// surfaces the same `INVALID_ARGUMENT` naming the missing credential
     /// variables — never their values.
     pub fn backends() -> Result<Vec<Arc<dyn QuantumBackend>>, String> {
-        let cached = CACHED.get_or_init(|| registration::probe(&EnvCredentials));
-        match cached {
+        match cached() {
             Ok(registrations) => Ok(registrations
                 .iter()
                 .map(|registered| Arc::clone(&registered.backend))
                 .collect()),
-            Err(partial) => Err(format!("INVALID_ARGUMENT: {partial}")),
+            Err(partial) => Err(wire_error(partial)),
+        }
+    }
+
+    /// The `list_backends` entries for the registered hardware backends (R011):
+    /// id, family, provider, exactness and the registration-time quota
+    /// snapshot — no credential value. A cached refusal surfaces unchanged.
+    pub fn entries() -> Result<Vec<QuantumBackendEntry>, String> {
+        match cached() {
+            Ok(registrations) => Ok(registrations
+                .iter()
+                .map(|registered| QuantumBackendEntry {
+                    backend_id: registered.backend_id.clone(),
+                    family: super::serde_name(registered.family)
+                        .expect("a backend family serializes to a string"),
+                    provider: registered.provider.to_string(),
+                    exact_capable: registered.exact_capable,
+                    remaining_quota: registered.quota.map(|quota| quota_remaining(&quota)),
+                })
+                .collect()),
+            Err(partial) => Err(wire_error(partial)),
+        }
+    }
+
+    fn quota_remaining(quota: &QuotaSnapshot) -> QuantumQuotaRemaining {
+        QuantumQuotaRemaining {
+            tracker: quota.tracker.to_string(),
+            unit: quota.unit.to_string(),
+            used: quota.used,
+            limit: quota.limit,
+            remaining: quota.remaining,
+            window_seconds: quota.window_seconds,
         }
     }
 }
 
 /// No `quantum-hardware` feature: no provider can ever register, so there is no
-/// probe, no cached refusal, and no hardware backend to run.
+/// probe, no cached refusal, and no hardware backend to run or list.
 #[cfg(not(feature = "quantum-hardware"))]
 mod hardware {
     use std::sync::Arc;
 
     use medulla_quantum_core::backend::QuantumBackend;
+    use medulla_query_types::quantum::QuantumBackendEntry;
 
     pub fn backends() -> Result<Vec<Arc<dyn QuantumBackend>>, String> {
+        Ok(Vec::new())
+    }
+
+    pub fn entries() -> Result<Vec<QuantumBackendEntry>, String> {
         Ok(Vec::new())
     }
 }
@@ -203,6 +253,10 @@ pub async fn handle(req_id: u64, op: QuantumOp) -> Response {
             req_id,
             handle_expectation(program, observable_qubits, shots, seed, backend_id)
                 .and_then(ResultPayload::of::<results::QuantumExpectation>),
+        ),
+        QuantumOp::ListBackends {} => Response::ok(
+            req_id,
+            handle_list_backends().and_then(ResultPayload::of::<results::QuantumBackendList>),
         ),
     }
 }
@@ -775,4 +829,34 @@ fn handle_expectation(
         expectation_value: value,
         stderr,
     })
+}
+
+/// `list_backends` (MEDULLA-QUANTUM-WISDOM-R011): every backend registered for
+/// quantum runs — the two local simulators first, then each hardware provider
+/// R004's cached registration holds. A pure local read of the cached registry:
+/// nothing runs, no planner decision is made, and no credential value appears —
+/// each entry is id/family/provider/exactness/remaining-quota only. When the
+/// registration cache holds a partial-credential refusal, this surfaces it
+/// unchanged (the declared `INVALID_ARGUMENT` naming the missing variables).
+fn handle_list_backends() -> Result<QuantumBackendListResult, String> {
+    let sv = StateVectorSimulator::new();
+    let stab = StabilizerSimulator::new();
+    let mut backends = vec![local_entry(&sv), local_entry(&stab)];
+    backends.extend(hardware::entries()?);
+    Ok(QuantumBackendListResult {
+        operation: QuantumOperationKind::ListBackends,
+        backends,
+    })
+}
+
+/// The listing entry for one local simulator: provider `local`, no quota budget
+/// (the simulators are free and effectively unlimited — see the module doc).
+fn local_entry(backend: &dyn QuantumBackend) -> QuantumBackendEntry {
+    QuantumBackendEntry {
+        backend_id: backend.backend_id().0.clone(),
+        family: serde_name(backend.family()).expect("a backend family serializes to a string"),
+        provider: "local".to_string(),
+        exact_capable: backend.capabilities().is_exact_capable,
+        remaining_quota: None,
+    }
 }

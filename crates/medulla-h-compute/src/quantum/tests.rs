@@ -70,3 +70,58 @@ async fn an_unregistered_backend_override_is_refused_as_invalid_argument() {
     );
     assert!(response.result.is_none());
 }
+
+// spec: MEDULLA-QUANTUM-WISDOM-R011
+#[tokio::test]
+async fn list_backends_lists_the_registered_backends() {
+    // R011: the served read answers with every registered backend — the two
+    // local simulators first — each with id, family, provider, exactness and
+    // remaining quota (null for the simulators, which declare no budget). A
+    // pure local read of the cached registry: no run, no planner decision.
+    let response = handle(43, QuantumOp::ListBackends {}).await;
+
+    assert_eq!(response.id, 43);
+    assert_eq!(
+        response.error, None,
+        "a listing never fails on a clean host"
+    );
+    let Some(ResultPayload::Json(value)) = response.result else {
+        panic!("the listing must return its typed result");
+    };
+    let listing: QuantumBackendListResult = serde_json::from_value(value).unwrap();
+
+    assert_eq!(listing.operation, QuantumOperationKind::ListBackends);
+    let ids: Vec<&str> = listing
+        .backends
+        .iter()
+        .map(|b| b.backend_id.as_str())
+        .collect();
+    assert!(
+        ids.starts_with(&["sv-cpu", "stabilizer"]),
+        "the local simulators lead the listing: {ids:?}"
+    );
+    for entry in &listing.backends {
+        assert!(!entry.backend_id.is_empty());
+        assert!(!entry.family.is_empty());
+        assert!(!entry.provider.is_empty());
+    }
+    for simulator in &listing.backends[..2] {
+        assert_eq!(simulator.provider, "local");
+        assert_eq!(
+            simulator.remaining_quota, None,
+            "the simulators declare no budget: {:?}",
+            simulator
+        );
+    }
+    // Hardware entries (when a provider feature is compiled in AND its
+    // credential set is complete) carry their provider name and a quota
+    // snapshot or null; no entry ever carries a credential value — the wire
+    // shape has no field one could hide a secret in.
+    for hardware in &listing.backends[2..] {
+        assert_ne!(hardware.provider, "local");
+        assert!(
+            !hardware.exact_capable,
+            "the Hardware family is never exact"
+        );
+    }
+}

@@ -148,6 +148,17 @@ pub enum QuantumOp {
         #[serde(default)]
         backend_id: Option<String>,
     },
+    /// List every backend this engine has registered for quantum runs — the
+    /// local simulators plus each hardware provider whose credential
+    /// environment set was complete at registration (MEDULLA-QUANTUM-WISDOM-R004
+    /// / R011). A pure local read of the cached registry: no run, no circuit, no
+    /// planner decision, and NO credential value or other secret — each entry
+    /// carries the backend id a run may name, its family, its provider, its
+    /// exactness verdict and its remaining rolling-window quota (null when the
+    /// backend declares no budget). When the registration cache holds a
+    /// partial-credential refusal, this operation surfaces that refusal
+    /// unchanged.
+    ListBackends {},
 }
 
 /// Which [`QuantumOp`] produced a result.
@@ -158,6 +169,7 @@ pub enum QuantumOperationKind {
     Rank,
     OptimizeQaoa,
     Expectation,
+    ListBackends,
 }
 
 /// The run metadata every quantum result carries unconditionally (the Q9 observability
@@ -255,4 +267,52 @@ pub struct QuantumExpectationResult {
     /// Sample-mean estimate of the Z-parity observable.
     pub expectation_value: f64,
     pub stderr: f64,
+}
+
+/// One backend's remaining rolling-window budget as reported by
+/// [`QuantumOp::ListBackends`] — the registration-time snapshot the quota
+/// tracker holds. Purely operational numbers; no credential value appears
+/// here or anywhere in the listing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct QuantumQuotaRemaining {
+    /// The quota tracker's provider label (e.g. `ibm-quantum-open-plan`).
+    pub tracker: String,
+    /// What the budget counts in (e.g. `qpu-seconds`).
+    pub unit: String,
+    pub used: u64,
+    pub limit: u64,
+    pub remaining: u64,
+    /// The rolling window's length in seconds.
+    pub window_seconds: u64,
+}
+
+/// One registered backend as [`QuantumOp::ListBackends`] reports it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct QuantumBackendEntry {
+    /// The backend id a run may name to target it (planner R5 override).
+    pub backend_id: String,
+    /// The execution family, as its `snake_case` name.
+    pub family: String,
+    /// The provider that owns the backend (`local` for the built-in
+    /// simulators, the provider name for a registered hardware backend).
+    pub provider: String,
+    /// The backend's exactness verdict — never restated as a fact about any
+    /// result: a run's own `exact` flag travels with that run's metadata.
+    pub exact_capable: bool,
+    /// The remaining rolling-window budget; `null` for a backend that
+    /// declares no budget (the local simulators, or a provider budget not
+    /// yet configured).
+    pub remaining_quota: Option<QuantumQuotaRemaining>,
+}
+
+/// Result of [`QuantumOp::ListBackends`]: every backend registered for
+/// quantum runs, in a stable order (local simulators first, then registered
+/// hardware providers). No run metadata: a listing runs nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct QuantumBackendListResult {
+    pub operation: QuantumOperationKind,
+    pub backends: Vec<QuantumBackendEntry>,
 }
