@@ -13,7 +13,7 @@ import uuid
 
 import msgpack
 import pytest
-from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
+from conftest import TEST_TENANT, register_commons_agents, request_context
 
 from medulla.client import MedullaClient
 from medulla.generated.index_repository import IndexRepositoryScope
@@ -205,13 +205,24 @@ def _journey_files() -> list[tuple[str, bytes]]:
 async def _land_journey_tree(client, graph: str, files) -> str:
     """Land the tree and one changeset that cites the first 1,000 rows through
     ``SubmitChangeset``, then ingest the same tree through ``IndexRepository``.
-    Returns the id of the changeset."""
+    Returns the id of the changeset.
+
+    A person lands the tree: a spec edit by the loop (a service or agent principal)
+    must deliver an approved proposal (MEDULLA-SDLC-R017.4), and this journey is
+    about the status of what a person landed."""
+    person = f"person-{uuid.uuid4().hex[:8]}"
+    register_commons_agents(person, graph=graph)
+    lander = await MedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(agent_id=person, principal=person),
+        timeout=120,
+    )
     await client._send(
         "SetPathGrant",
         {
             "request": {
                 "repo": graph,
-                "principal": TEST_AGENT_ID,
+                "principal": person,
                 "prefix": "",
                 "read": True,
                 "write": True,
@@ -221,7 +232,7 @@ async def _land_journey_tree(client, graph: str, files) -> str:
     cited = ", ".join(_row_ids()[:LANDED_ROWS])
     paths = []
     for path, data in files:
-        digest = await client.blob.store(data)
+        digest = await lander.blob.store(data)
         paths.append(
             {
                 "path": path,
@@ -234,25 +245,28 @@ async def _land_journey_tree(client, graph: str, files) -> str:
     # The changeset chain is the branch commit chain (MEDULLA-BRANCH-MERGE-
     # R002); the trunk ``main`` is not a branch row and refuses writes.
     branch = f"feature/sdlc-status-{uuid.uuid4().hex[:8]}"
-    await client._send(
-        "CreateBranch",
-        {"tenant": TEST_TENANT, "graph": graph, "name": branch},
-    )
-    receipt = await client._send(
-        "SubmitChangeset",
-        {
-            "request": {
-                "repo": graph,
-                "branch": branch,
-                "base_head": None,
-                "message": f"feat: the journey rows\n\nSpec: {cited}",
-                "paths": paths,
-                "trailers": None,
-                "run_trace_id": None,
-            }
-        },
-        idempotency_key=f"{graph}-journey",
-    )
+    try:
+        await lander._send(
+            "CreateBranch",
+            {"tenant": TEST_TENANT, "graph": graph, "name": branch},
+        )
+        receipt = await lander._send(
+            "SubmitChangeset",
+            {
+                "request": {
+                    "repo": graph,
+                    "branch": branch,
+                    "base_head": None,
+                    "message": f"feat: the journey rows\n\nSpec: {cited}",
+                    "paths": paths,
+                    "trailers": None,
+                    "run_trace_id": None,
+                }
+            },
+            idempotency_key=f"{graph}-journey",
+        )
+    finally:
+        await lander.close()
     scope = IndexRepositoryScope.model_validate(
         {
             "repository_id": graph,

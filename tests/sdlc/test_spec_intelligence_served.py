@@ -21,7 +21,7 @@ from pathlib import Path
 
 import msgpack
 import pytest
-from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
+from conftest import TEST_TENANT, register_commons_agents, request_context
 
 from medulla.client import MedullaClient
 from medulla.generated.index_repository import IndexRepositoryScope
@@ -247,13 +247,13 @@ def _pack(root: Path, head: str, have: str | None = None) -> bytes:
     return _git(root, "pack-objects", "--revs", "--stdout", stdin=revs.encode())
 
 
-async def _grant(client: MedullaClient, graph: str) -> None:
+async def _grant(client: MedullaClient, graph: str, person: str) -> None:
     await client._send(
         "SetPathGrant",
         {
             "request": {
                 "repo": graph,
-                "principal": TEST_AGENT_ID,
+                "principal": person,
                 "prefix": "",
                 "read": True,
                 "write": True,
@@ -337,21 +337,32 @@ async def _journey(workdir: Path) -> None:
         verified_context=request_context(),
         timeout=300,
     )
+    lander = None
     try:
         await client.tenants.create(graph, "Global")
-        await _grant(client, graph)
+        # A person lands the repositories: a spec edit by the loop (a service or agent
+        # principal) must deliver an approved proposal (MEDULLA-SDLC-R017.4), and this
+        # journey is about ingesting what a person landed.
+        person = f"person-{uuid.uuid4().hex[:8]}"
+        register_commons_agents(person, graph=graph)
+        await _grant(client, graph, person)
+        lander = await MedullaClient.connect(
+            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+            verified_context=request_context(agent_id=person, principal=person),
+            timeout=300,
+        )
         repositories: dict[str, tuple[Path, str, str]] = {}
         for name in ("a", "b", "c"):
             root = workdir / name
             root.mkdir()
             head = _build_repository(root, name)
             branch = f"repo-{name}"
-            await client._send(
+            await lander._send(
                 "CreateBranch",
                 {"tenant": TEST_TENANT, "graph": graph, "name": branch},
             )
             first = await _import_history(
-                client, graph, branch, head, _pack(root, head)
+                lander, graph, branch, head, _pack(root, head)
             )
             assert first["imported"] == 2
             repositories[name] = (root, branch, first["branch_head"])
@@ -359,8 +370,8 @@ async def _journey(workdir: Path) -> None:
         # One native changeset on repository c cites C-R001: the row lands with no git
         # commit behind it.
         root, branch, branch_head = repositories["c"]
-        blob = await client.blob.store(b"def serve():\n    return 3\n")
-        native = await client._send(
+        blob = await lander.blob.store(b"def serve():\n    return 3\n")
+        native = await lander._send(
             "SubmitChangeset",
             {
                 "request": {
@@ -421,12 +432,14 @@ async def _journey(workdir: Path) -> None:
         new_head = _git(root, "rev-parse", "HEAD").decode().strip()
         previous = _git(root, "rev-parse", "HEAD~1").decode().strip()
         second = await _import_history(
-            client, graph, branch, new_head, _pack(root, new_head, previous)
+            lander, graph, branch, new_head, _pack(root, new_head, previous)
         )
         await _index(client, graph, "a", branch, root, new_head)
         after = [c for c in await _ids(client, graph, "Changeset") if ":a:" in c]
         return_values = (commits, tests, depends, report, second, before, after)
     finally:
+        if lander is not None:
+            await lander.close()
         await client.tenants.delete(graph)
         await client.close()
 
