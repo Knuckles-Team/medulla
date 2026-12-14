@@ -59,3 +59,19 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
 - [ ] T053 [US6] MEDULLA-CQ-XSRC-R019 Serve showcase question UC-Q8 (sensor enclosure and board) with its checks and gated actions
 - [ ] T054 [US6] MEDULLA-CQ-XSRC-R020 Serve the land-development flagship UC-Q9 with its checks and gated actions
 - [ ] T055 [US6] MEDULLA-CQ-XSRC-R011.1 The served report's abstentions are typed verdicts, each named by kind and class
+- [ ] T056 [US6] MEDULLA-CQ-XSRC-R021 Incident-to-timeline link: derive `timelineChannel` over the shared `incident` key.
+- [ ] T057 [US6] MEDULLA-CQ-XSRC-R022 Service-to-SLO link: derive `observesService` over the shared `service` key.
+- [ ] T058 [US6] MEDULLA-CQ-XSRC-R023 Workload inventory link: derive `sameHost` over the shared `host` key.
+- [ ] T059 [US6] MEDULLA-CQ-XSRC-R024 Commitment-to-service link: derive `coversService` over the shared `service` key.
+- [ ] T060 [US6] MEDULLA-CQ-XSRC-R025 Code-to-data link: derive `readsData` over the shared `table` key.
+- [ ] T061 [US6] MEDULLA-CQ-XSRC-R026 Network edge link: derive `sameHostname` over the shared `hostname` key.
+- [ ] T062 [US6] MEDULLA-CQ-XSRC-R027 Process-to-instance link: derive `loadsProcess` over the shared `process` key.
+- [ ] T063 [US6] MEDULLA-CQ-XSRC-R028 Control-to-evidence link: derive `evidencesControl` over the shared `control` key.
+- [ ] T064 [US6] MEDULLA-CQ-XSRC-R029 Identity alias emission: derive `aliasOf` over the shared `person` key.
+- [ ] T065 [US6] MEDULLA-CQ-XSRC-R030 Secret-to-repository reference: derive `securesRepository` over the shared `repository` key.
+- [ ] T066 [US6] MEDULLA-CQ-XSRC-R031 Media-item link: derive `sameMediaItem` over the shared `media` key.
+- [ ] T067 [US6] MEDULLA-CQ-XSRC-R032 Robot-device link: derive `sameDevice` over the shared `device` key.
+- [ ] T068 [US6] MEDULLA-CQ-XSRC-R033 Citation-to-capture link: derive `citesCapture` over the shared `url` key.
+- [ ] T069 [US6] MEDULLA-CQ-XSRC-R034 Identity-to-workload link: derive `protectedByApp` over the shared `app` key.
+- [ ] T070 [US6] MEDULLA-CQ-XSRC-R035 Table-to-stream link: derive `tracksTable` over the shared `table` key.
+- [ ] T071 [US6] MEDULLA-CQ-XSRC-R036 Recipe-to-nutrient link: derive `requiresNutrient` over the shared `nutrient` key.
