@@ -133,7 +133,12 @@ def test_node_records_deciding_rule(clean_graph) -> None:
         assert row["classifiedByRule"] == rule, path
         assert row["path"] == path
         body = dict(_FOLDER)[path]
-        assert row["blob_digest"] == "sha256:" + hashlib.sha256(body).hexdigest()
+        # The classified node's blob_digest is the engine's bare 64-hex digest
+        # (digest_of in spec_projection.rs; the engine's own projection test
+        # refuses any "sha256:" prefix — one digest format). The scoped
+        # file_versions input above carries the git-style prefixed form the
+        # IndexRepository wire asks for; the two are different surfaces.
+        assert row["blob_digest"] == hashlib.sha256(body).hexdigest()
 
 
 # Verifies MEDULLA-ORCH-VOCAB-R012.4: Refusal, an unknown file is not guessed.
