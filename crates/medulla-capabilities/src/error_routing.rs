@@ -396,6 +396,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "UnifiedQuery",
         &[
             // MEDULLA-FEDERATED-QUERY-R706.4: a policy names a tag with no registered marking.
+            // MEDULLA-FEDERATED-QUERY-R706.7: a policy record with a missing or unknown field.
+            "POLICY_RECORD_INVALID",
             "POLICY_TAG_UNKNOWN",
             // MEDULLA-FEDERATED-QUERY-R706.10: a shape policy that cannot be read or evaluated,
             // and a result node a `refuse` shape policy rejects.
@@ -412,6 +414,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-FEDERATED-QUERY-R040.1.7: the served retrieval request refusals.
             "EMBEDDING_SPACE_INCOMPATIBLE",
             "QUERY_ENCODER_UNAVAILABLE",
+            // MEDULLA-FEDERATED-QUERY-R040.1.7: a query token no encoder of the pair knows.
+            "EMBEDDING_UNAVAILABLE",
+            // MEDULLA-SDLC-R014.13: a spec report that carries a plan or fails validation.
+            "REPORT_READ_ONLY",
+            "SPEC_REPORT_INVALID",
             "CONSTRAINT_INVALID",
             "GRAPH_REVISION_STALE",
             "CONSTRAINT_UNEVALUABLE",
@@ -1428,6 +1435,18 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "PROFILE_TOO_LARGE",
             // MEDULLA-INGEST-WORKER-R002.7.
             "PROPOSAL_NOT_ADMITTED",
+            // MEDULLA-INGEST-WORKER-R904.4: the container tree refusals, and the governance,
+            // row-version and sweep refusals of `IngestRefusal` that a batch meets.
+            "ATOM_PROVENANCE_MISSING",
+            "ROW_VERSION_INVALID",
+            "SOURCE_CONTAINER_CYCLE",
+            "SOURCE_CONTAINER_TOO_DEEP",
+            "SOURCE_GOVERNANCE_CONFLICT",
+            "SOURCE_GOVERNANCE_INVALID",
+            "SOURCE_GROUP_TOO_LARGE",
+            "SOURCE_MASS_DELETE_GUARD",
+            "SOURCE_RECORD_UNKNOWN",
+            "SOURCE_RETENTION_MISSING",
             // MEDULLA-INGEST-WORKER-R921.5, R002.14: the Ontology batch and staging refusals.
             "EXTRACTION_PROVENANCE_MISSING",
             "ONTOLOGY_NOT_ADMITTED",
@@ -2207,6 +2226,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "Uql",
         &[
             // MEDULLA-FEDERATED-QUERY-R706.4: a policy names a tag with no registered marking.
+            // MEDULLA-FEDERATED-QUERY-R706.7: a policy record with a missing or unknown field.
+            "POLICY_RECORD_INVALID",
             "POLICY_TAG_UNKNOWN",
             // MEDULLA-FEDERATED-QUERY-R706.10: a shape policy that cannot be read or evaluated,
             // and a result node a `refuse` shape policy rejects.
@@ -2826,6 +2847,29 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     ("Uql", &["INDEXLESS_BUDGET_EXHAUSTED"]),
     // MEDULLA-FEDERATED-QUERY-R032.100: the `PROPAGATE ... RISK HISTORY` refusals.
     ("Uql", &["HISTORY_DATASET_UNAVAILABLE", "HISTORY_MALFORMED"]),
+    // MEDULLA-UNIFIED-DATA-PLANE-R038.5.3 / MEDULLA-FEDERATED-QUERY-R073.3: a foreign branch
+    // whose source cannot be reached refuses a UQL statement as it does a unified query.
+    ("Uql", &["SOURCE_UNREACHABLE"]),
+    // MEDULLA-ORCH-VOCAB-R800.1: a publish whose base revision is not the head's, and the
+    // engine body store refusing to hold a component body.
+    (
+        "AgentComponent",
+        &["COMPONENT_BODY_UNAVAILABLE", "STALE_AGENT_LIBRARY_REVISION"],
+    ),
+    // MEDULLA-FEDERATED-QUERY-R039.1.7: a declared space the store refuses to take.
+    ("DeclareEmbeddingSpace", &["EMBEDDING_SPACE_INVALID"]),
+    // MEDULLA-DECISION-ENGINE-R617.9: a claim write naming a participant the caller cannot see.
+    ("Claims", &["PARTICIPANT_NOT_VISIBLE"]),
+    // MEDULLA-DECISION-ENGINE-R651.9: `resolve_scope_ref` serves every memory read that names a
+    // scope, so a recall narrowed by a scope meets its three refusals.
+    (
+        "MemoryRecall",
+        &[
+            "SCOPE_NOT_FOUND",
+            "SCOPE_NOT_VISIBLE",
+            "SCOPE_SESSION_LIMIT",
+        ],
+    ),
     (
         "AuditAppend",
         &[
@@ -3201,6 +3245,20 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
                 .iter()
                 .copied(),
         );
+    }
+    if id == "AgentAssemble" {
+        // MEDULLA-ORCH-VOCAB-R800.4: a prompt that renders a template with a fault.
+        codes.extend(typed_codes(
+            medulla_work_types_orchestration::orchestration::definitions::DefinitionRefusal::ALL,
+            medulla_work_types_orchestration::orchestration::definitions::DefinitionRefusal::as_str,
+        ));
+    }
+    if id == "RetrievalRound" {
+        // MEDULLA-FEDERATED-QUERY-R736.4: the evidence forest's closed refusal codes.
+        codes.extend(typed_codes(
+            medulla_result_types::evidence_forest::ForestErrorCode::ALL,
+            medulla_result_types::evidence_forest::ForestErrorCode::as_str,
+        ));
     }
     if id == "Solve" {
         codes.extend(typed_codes(SolveErrorCode::ALL, SolveErrorCode::as_str));
