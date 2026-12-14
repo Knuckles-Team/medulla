@@ -66,7 +66,10 @@ except ModuleNotFoundError:  # package-root import
 
 AUTH_SECRET = "test-medulla-secret"
 NODE_OWNER = "usr:mode-writer"
-ADMIN_PASSWORD = "mode-admin-passphrase-01"
+# The password policy refuses a candidate that contains the account's own name
+# (password_policy.rs::check_password), so it must not contain "admin"; it is
+# 16+ characters per R003.8 and off the bundled breached list.
+ADMIN_PASSWORD = "mode-warden-passphrase-01"
 
 
 def _send(client, op):
@@ -86,6 +89,11 @@ def _connect(scopes):
 @pytest.mark.spec("MEDULLA-IDENTITY-R003.7")
 def test_non_admin_cannot_transition():
     reader = _connect(["identity:read"])
+    # `ConfigOp::Get` is a broker op (OpAuthority::Broker: the mode config is
+    # read only under identity:authenticate), so the unchanged-configuration
+    # proof reads through a client holding that scope; the transition refusal
+    # itself stays the read-scope principal's own.
+    config = _connect(["identity:read", "identity:authenticate"])
     transition = IdentityOpConfigTransition(
         family="config",
         op="transition",
@@ -98,10 +106,10 @@ def test_non_admin_cannot_transition():
 
     # The refusal changed nothing: the identity configuration reads as it did.
     get = IdentityOpConfigGet(family="config", op="get")
-    before = _send(reader, get)
+    before = _send(config, get)
     with pytest.raises((EngineResponseError, RuntimeError)):
         _send(reader, transition)
-    assert _send(reader, get) == before
+    assert _send(config, get) == before
 
 
 @contextlib.contextmanager
