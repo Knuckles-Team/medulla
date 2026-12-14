@@ -708,10 +708,14 @@ def _materialisation_journey(
     # Either way the engine stores no source row: the cache is not the record.
     stored = stored_nodes(clean_graph)
     assert [row for row in stored if "item-1" in str(row)] == [], stored
-    # Only node ids new since the journey began count; the watermark is one node.
+    # Node ids new since the journey began count: the watermark is the
+    # journey's own node, and the journey's own RegisterForeignSource
+    # writes its MetadataContract node (MEDULLA-UNIFIED-DATA-PLANE-
+    # R038.2.1) — registration metadata, not a row of the source
+    # (MEDULLA-CQ-CONN-R067.9, the 8426f4dbbf allowance).
     subjects = set(stored) - set(before)
-    assert subjects <= {f"eg:foreign-source:{MAT_SOURCE}"}, (
-        "only the watermark node may be stored"
+    registration_nodes(
+        clean_graph, sorted(subjects - {f"eg:foreign-source:{MAT_SOURCE}"})
     )
     return first, second
 
