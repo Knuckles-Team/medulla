@@ -36,13 +36,19 @@ pub(super) fn run(
     warnings: Vec<String>,
 ) -> Result<UqlResult, String> {
     let columns = returned_channels(&node_ops(nodes));
-    let (rows, table) = if columns.is_empty() {
+    let (rows, table, columns) = if columns.is_empty() {
         let rows = medulla_exec::dag_exec::execute_dag(&medulla_uql::to_plan_dag(nodes), ctx)?;
         ctx.budget.check_result(rows.len())?;
-        (rows, ChannelTable::new())
+        // A no-`RETURN` answer carries the numeric columns the stages wrote
+        // (MEDULLA-FEDERATED-QUERY-R737, amendment 2026-12-14) — the GROUP
+        // answer's shape, read straight off the RowSet. A plan whose stages
+        // wrote no numeric column still answers with no channels.
+        let columns = rows.numeric_columns();
+        let table = rows.numeric_values();
+        (rows, table, columns)
     } else {
         let trace = traced(nodes, ctx)?;
-        (trace.rows, trace.table)
+        (trace.rows, trace.table, columns)
     };
     Ok(UqlResult::Rows {
         rows: rows_of(&rows, &columns, &table),

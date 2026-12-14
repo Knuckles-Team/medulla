@@ -241,8 +241,15 @@ fn run(plan: &Plan, ctx: &PlanCtx, warnings: Vec<String>) -> Result<UqlResult, S
     }
     if columns.is_empty() && !has_risk_history(&plan.ops) {
         let rows = medulla_exec::exec::execute(plan, ctx)?;
+        // A no-`RETURN` answer carries the numeric columns the stages wrote
+        // (MEDULLA-FEDERATED-QUERY-R737, amendment 2026-12-14): the GROUP
+        // answer's shape on the fast path — the typed channel's numeric cells,
+        // read straight off the RowSet. A plan whose stages wrote no numeric
+        // column still answers with no channels.
+        let columns = rows.numeric_columns();
+        let table = rows.numeric_values();
         return Ok(UqlResult::Rows {
-            rows: rows_of(&rows, &columns, &ChannelTable::new()),
+            rows: rows_of(&rows, &columns, &table),
             columns,
             warnings,
             snapshot_revision: 0,
