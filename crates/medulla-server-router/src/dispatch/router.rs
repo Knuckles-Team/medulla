@@ -27,9 +27,15 @@ use medulla_server_router_arms_request_boundary::dispatch::request_boundary::{
     dispatch_boxed, DispatchAuthority,
 };
 use medulla_server_router_arms_request_boundary::dispatch::router::{
-    bookmark_binding, git_export_pack, graph_source, import_git_history, memory_change, read_tree,
-    revert_changeset, set_path_grant, share, source_ingest, submit_changeset,
+    git_export_pack, import_git_history, memory_change, read_tree, revert_changeset,
+    set_path_grant, source_ingest, submit_changeset,
 };
+#[cfg(all(feature = "ann-redb", feature = "query"))]
+use medulla_server_router_arms_request_boundary::dispatch::router::{
+    bookmark_binding, graph_source,
+};
+#[cfg(feature = "security")]
+use medulla_server_router_arms_request_boundary::dispatch::router::share;
 use std::sync::OnceLock;
 
 mod control_plane;
