@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
+from _postgres_server import provisioned_postgres
 
 from medulla.client import SyncMedullaClient
 
@@ -879,16 +880,23 @@ def small_frame_engine(tmp_path):
         yield engine
 
 
+@pytest.fixture(scope="session")
+def _provisioned_postgres():
+    """One PostgreSQL server per test process, provisioned from the ``test`` extra's
+    wheel with no container runtime (`tests/_postgres_server.py`)."""
+    with provisioned_postgres() as server:
+        yield server
+
+
 @pytest.fixture
-def outside_postgres_dsn() -> str:
+def outside_postgres_dsn(request) -> str:
     """The DSN of the outside PostgreSQL server the test environment provides
-    (MEDULLA-ENGINE-PARITY-R019.3). An unset variable fails the test, never skips it."""
+    (MEDULLA-ENGINE-PARITY-R019.3): the one `MEDULLA_TEST_POSTGRES_DSN` names, else the
+    server this process provisions under its own temp dir. Never a skip."""
     dsn = os.environ.get("MEDULLA_TEST_POSTGRES_DSN")
-    assert dsn, (
-        "MEDULLA_TEST_POSTGRES_DSN is unset: the L4 job must declare a "
-        "PostgreSQL service and export its DSN"
-    )
-    return dsn
+    if dsn:
+        return dsn
+    return request.getfixturevalue("_provisioned_postgres").dsn
 
 
 @pytest.fixture
