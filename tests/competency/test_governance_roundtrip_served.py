@@ -40,8 +40,12 @@ STEPS: list[dict[str, Any]] = [
     {"kind": "join", "gate": "and", "label": "Checks complete"},
     {"kind": "end", "label": "Decision recorded"},
 ]
+# The engine's AnnexEntry always carries its schema_version on the wire
+# (PROCESS_IMPORT_SCHEMA_VERSION, no skip_serializing): a same-source export
+# round-trips the field (MEDULLA-CQ-ORCH-R701.6).
 ANNEX = [
     {
+        "schema_version": 1,
         "construct": "epc-attachment",
         "element_id": "attachment-1",
         "label": "Policy document",
@@ -60,9 +64,14 @@ def _workflow() -> dict[str, Any]:
         {"source": f"s{n}", "target": f"s{n + 1}", "default": False}
         for n in range(1, len(steps))
     ]
-    digest = hashlib.sha256(
-        _canonical_json({"schema": SCHEMA, "steps": steps, "flows": flows}).encode()
-    ).hexdigest()
+    # One digest form engine-wide: `sha256:<hex>` (the import reader accepts only
+    # that form, and the compile and export writers store it).
+    digest = (
+        "sha256:"
+        + hashlib.sha256(
+            _canonical_json({"schema": SCHEMA, "steps": steps, "flows": flows}).encode()
+        ).hexdigest()
+    )
     return {
         "schema": SCHEMA,
         "schema_version": 1,

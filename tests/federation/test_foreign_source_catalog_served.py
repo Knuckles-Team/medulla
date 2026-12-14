@@ -30,6 +30,10 @@ def _client(agent: str) -> Any:
 
 def _call(client: Any, method: str, params: dict[str, Any], *, write: bool = False):
     key = f"{method}-{uuid.uuid4().hex}" if write else None
+    # A struct method variant's frame always carries the params field, empty
+    # when the caller passed nothing: the wire enum is internally tagged and the
+    # typed decoder requires the field. ListForeignSources {} (R765's list)
+    # rides as an explicit empty object; a unit variant omits it.
     result = client._send(method, params, None, idempotency_key=key)
     if isinstance(result, (bytes, bytearray)):
         result = msgpack.unpackb(result, raw=False)

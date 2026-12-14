@@ -1,6 +1,6 @@
 """MEDULLA-DECISION-ENGINE-R902: a commit appends one decision observer event.
 
-The decision is sealed by a served `Decide` (`TaskPlan`) and committed through
+The decision is sealed by a served `Decide` and committed through
 `DecisionLog`. The tenant observer log then holds exactly one `decision` event for
 it: its subject is the record, its state is `committed` or `abstained`, and its
 attributes name the decision, the option count and the policy, with no option text.
@@ -18,14 +18,14 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "decide"))
 
-from _decision_resident_fixture import publish, schema_body
+from _decision_resident_fixture import publish
+from conftest import TEST_TENANT
 from sdlc.test_task_dispatch_served import (  # noqa: F401
-    _decide,
-    _edge,
-    _node,
     authenticated_plan_client,
 )
 
+from medulla import decision_client as dc
+from medulla import decision_stat as ds
 from medulla.decision_client import commit_op
 
 pytestmark = pytest.mark.no_engine  # The test owns its authenticated engine.
@@ -46,23 +46,24 @@ def test_a_commit_appends_one_decision_event(authenticated_plan_client) -> None:
     client = authenticated_plan_client
     try:
         suffix = uuid.uuid4().hex[:8]
-        repo, row = f"repo-{suffix}", "DEMO-R001"
-        requirement = f"requirement:{repo}:{row}"
-        plan = f"plansection:{repo}:specs/a/plan.md#{row}"
-        _node(client, requirement, {"type": "Requirement", "text": f"Serve {row}."})
-        _node(
+        # A `route` question over one declared option. The observer feed watches
+        # the commit, not the question kind; the route record is the committable
+        # kind the L1 proof commits — a task plan is the one evaluate-only record
+        # the commit path refuses (its score replay does not exist, R902's commit
+        # contract).
+        pin = publish(
             client,
-            plan,
-            {
-                "type": "PlanSection",
-                "title": "Plan",
-                "start_line": "3",
-                "text": "Plan.",
-            },
+            "observer-schema-" + suffix,
+            "feature_schema",
+            ds.feature_schema_body([ds.feature("score", ds.number("score"))]),
         )
-        _edge(client, plan, requirement, "covers")
-        pin = publish(client, "observer-schema-" + suffix, "feed_schema", schema_body())
-        record = _decide(client, pin, repo, row)
+        request = dc.decide_request(
+            TEST_TENANT,
+            (f"q:r902-{suffix}", "route", "ordinary"),
+            dc.declared([dc.DeclaredOption("observer-option", numbers={"score": 0})]),
+            pin,
+        )
+        record = client._send("Decide", {"request": request})["records"][0]
 
         before = client.events.list(kinds=["decision"])
         baseline = max((e["seq"] for e in before["events"]), default=0)
