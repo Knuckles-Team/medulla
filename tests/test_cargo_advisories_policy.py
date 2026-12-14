@@ -61,7 +61,20 @@ def test_cargo_deny_advisories_pass_without_new_ignores() -> None:
     if probe is None or probe.returncode != 0:
         pytest.skip("cargo-deny is unavailable here; this gate runs on a build host")
     proc = subprocess.run(
-        ["cargo", "deny", "--all-features", "check", "advisories"],
+        # The repository config is not at the workspace root: without
+        # --config, cargo-deny falls back to its default config, the
+        # accepted ignores in .config/deny.toml never load, and every
+        # matched advisory hard-fails (MEDULLA-CONTRACT-R065.6). This is
+        # the path the cargo-deny-advisories hook itself audits with.
+        [
+            "cargo",
+            "deny",
+            "--config",
+            str(ROOT / ".config" / "deny.toml"),
+            "--all-features",
+            "check",
+            "advisories",
+        ],
         cwd=ROOT,
         capture_output=True,
         text=True,

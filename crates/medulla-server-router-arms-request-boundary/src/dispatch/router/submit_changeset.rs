@@ -53,9 +53,25 @@ mod served {
         }
 
         fn changeset_at(&self, commit_id: &str) -> Result<Option<Changeset>, String> {
-            (self.read)(commit_id)?
-                .map(|bytes| decode_changeset(&bytes))
-                .transpose()
+            let Some(bytes) = (self.read)(commit_id)? else {
+                return Ok(None);
+            };
+            if let Ok(changeset) = decode_changeset(&bytes) {
+                return Ok(Some(changeset));
+            }
+            // MEDULLA-BRANCH-MERGE-R002's one chain also carries a branch
+            // write's mutation and a merge publication; neither is a
+            // changeset, so a walk stops at them instead of reading the
+            // payload as one (specs/source-changesets/plan.md, 2026-12-14).
+            if rmp_serde::from_slice::<medulla_protocol_types::protocol::Method>(&bytes).is_ok()
+                || rmp_serde::from_slice::<medulla_mutation_types::branch::MergePublication>(&bytes)
+                    .is_ok()
+            {
+                return Ok(None);
+            }
+            Err(format!(
+                "branch commit {commit_id} carries a payload that is no changeset, branch write or merge publication"
+            ))
         }
     }
 

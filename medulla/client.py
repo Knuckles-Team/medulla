@@ -20936,7 +20936,9 @@ class MedullaClient:
         ``outcome`` (``created``, ``absorbed`` or ``reopened``), ``status`` and
         ``symptoms``.
         """
-        result = await self._send("FileDefect", {"request": request}, None)
+        result = await self._send(
+            "FileDefect", {"request": request}, request.get("repo")
+        )
         if not isinstance(result, dict):
             raise TypeError("FileDefect returned a non-object result")
         return result
@@ -20951,7 +20953,9 @@ class MedullaClient:
         changeset is refused ``DEFECT_UNVERIFIED``. The receipt names ``node_id``,
         ``from`` and ``to``.
         """
-        result = await self._send("TransitionDefect", {"request": request}, None)
+        result = await self._send(
+            "TransitionDefect", {"request": request}, request.get("repo")
+        )
         if not isinstance(result, dict):
             raise TypeError("TransitionDefect returned a non-object result")
         return result
@@ -20963,7 +20967,9 @@ class MedullaClient:
         ``fix_changeset`` and the stored ``defect``; each symptom lists its ``intake``,
         ``source_record_id``, ``observed_at`` and ``text``.
         """
-        result = await self._send("GetDefect", {"request": request}, None)
+        result = await self._send(
+            "GetDefect", {"request": request}, request.get("repo")
+        )
         if not isinstance(result, dict):
             raise TypeError("GetDefect returned a non-object result")
         return result
