@@ -214,3 +214,39 @@ fn a_profile_over_its_limits_refuses() {
     let refusal = draft_from_profile("d", &dangling, provenance()).unwrap_err();
     assert_eq!(refusal.code(), "PROFILE_DANGLING_CLASS");
 }
+
+/// Every refusal variant's wire code is in `IngestRefusal::CODES`, the list the served
+/// refusal registry reads (MEDULLA-INGEST-WORKER-R904.4).
+#[test]
+fn every_ingest_refusal_code_is_registered() {
+    use medulla_ingestion_types::source_governance::Classification;
+    let all = [
+        IngestRefusal::GovernanceConflict {
+            classification: Classification::Public,
+            access_public: false,
+        },
+        IngestRefusal::RetentionMissing,
+        IngestRefusal::GovernanceInvalid(String::new()),
+        IngestRefusal::RowVersionInvalid(String::new()),
+        IngestRefusal::RecordUnknown(String::new()),
+        IngestRefusal::GroupTooLarge { members: 0 },
+        IngestRefusal::MassDeleteGuard {
+            missing: 0,
+            held: 0,
+        },
+        IngestRefusal::ContainerCycle(String::new()),
+        IngestRefusal::ContainerTooDeep(String::new()),
+        IngestRefusal::ProposalNotAdmitted(ProposalCheck::Coverage),
+        IngestRefusal::AtomProvenanceMissing(String::new()),
+        IngestRefusal::ProfileTooLarge(0),
+        IngestRefusal::ProfileDanglingClass {
+            property: String::new(),
+            class: String::new(),
+        },
+        IngestRefusal::OntologyHierarchyCycle(String::new()),
+    ];
+    assert_eq!(all.len(), IngestRefusal::CODES.len());
+    for refusal in &all {
+        assert!(IngestRefusal::CODES.contains(&refusal.code().as_str()));
+    }
+}

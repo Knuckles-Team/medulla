@@ -628,7 +628,6 @@ pub async fn lock_graph_for_lowering(graph_name: &str) -> GraphWriteGuard {
 }
 
 /// Apply an engine-lowered envelope whose version was read under `held`.
-#[cfg(not(all(feature = "ast", feature = "redb")))]
 pub async fn apply_lowered_change_envelope(
     ctx: GraphOpRouting<'_>,
     held: GraphWriteGuard,

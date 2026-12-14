@@ -753,7 +753,7 @@ def _provision_declared_types(graph, tag: str) -> dict[str, tuple[int, bool]]:
     now_ms = int(time.time() * 1000)
     for cell_id, resource_class, capacity in (
         ("downtime:cpu", "cpu", 1_000_000),
-        ("downtime:memory", "memory", 1 << 32),
+        ("downtime:memory", "memory", 1 << 29),
     ):
         graph.capacity_leases.update_cell(
             {

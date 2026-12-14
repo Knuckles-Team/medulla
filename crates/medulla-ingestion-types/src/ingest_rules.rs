@@ -68,6 +68,26 @@ pub enum IngestRefusal {
 }
 
 impl IngestRefusal {
+    /// Every stable wire code this vocabulary can carry, one per variant. The refusal-code
+    /// registry reads it so a served ingest refusal keeps its code instead of reaching the
+    /// caller as an unclassified `INTERNAL` (MEDULLA-OBSERVE-R001.3).
+    pub const CODES: &'static [&'static str] = &[
+        "SOURCE_GOVERNANCE_CONFLICT",
+        "SOURCE_RETENTION_MISSING",
+        "SOURCE_GOVERNANCE_INVALID",
+        "ROW_VERSION_INVALID",
+        "SOURCE_RECORD_UNKNOWN",
+        "SOURCE_GROUP_TOO_LARGE",
+        "SOURCE_MASS_DELETE_GUARD",
+        "SOURCE_CONTAINER_CYCLE",
+        "SOURCE_CONTAINER_TOO_DEEP",
+        "PROPOSAL_NOT_ADMITTED",
+        "ATOM_PROVENANCE_MISSING",
+        "PROFILE_TOO_LARGE",
+        "PROFILE_DANGLING_CLASS",
+        "ONTOLOGY_HIERARCHY_CYCLE",
+    ];
+
     /// The stable wire code, the text before the first colon of the message.
     pub fn code(&self) -> String {
         let text = self.to_string();
