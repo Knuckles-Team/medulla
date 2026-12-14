@@ -24,6 +24,7 @@ use {
     medulla_decision_program_types::decision::task_plan::attach_critical_chain,
     medulla_decision_program_types::decision::task_plan::attach_horizons,
     medulla_decision_program_types::decision::task_plan::decompose_task,
+    medulla_decision_program_types::decision::task_plan::without_derived,
     medulla_decision_program_types::decision::task_plan::CriticalPathKnobs,
     medulla_decision_program_types::decision::task_plan::DecomposeKnobs,
     medulla_decision_program_types::decision::task_plan::HorizonKnobs,
@@ -491,7 +492,13 @@ pub fn check_skill_binding(
     if let Some(name) = skill_binding_stale(&stored, &document, &capability, &types) {
         return Err(skill_binding_stale_error(&format!("{name} differs")));
     }
-    let plan_digest = Digest256::sha256(plan.plan_digest.as_bytes());
+    // The served plan carries the engine-derived horizons (and chain), whose
+    // digest versioning (v2) can never equal the base plan digest the
+    // document compiled (v1 — compile_skill attaches no derived parts), so
+    // the comparison reads the derived-stripped plan: the same reading
+    // current_plan.rs uses for served versus derived (specs/repository-index-
+    // and-ingestion/plan.md, 2026-12-14).
+    let plan_digest = Digest256::sha256(without_derived(plan).plan_digest.as_bytes());
     if stored
         .get("plan_digest")
         .and_then(serde_json::Value::as_str)
@@ -575,13 +582,7 @@ pub fn task_plan(
     // carries the row and its repository, the graph it reads through, and the
     // digest and body the engine filled in before this family ran. A partial
     // carrier is refused.
-    let named = |name: &str| {
-        request
-            .params
-            .iter()
-            .filter(|p| p.name == name)
-            .count()
-    };
+    let named = |name: &str| request.params.iter().filter(|p| p.name == name).count();
     let context = usize::from(
         named(ROW_PARAM) == 1
             && named(REPO_PARAM) == 1

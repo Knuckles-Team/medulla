@@ -216,6 +216,25 @@ Code reads enter through `Method::CodeContext`, `Method::CodeNavigation` and `Me
 
 ### Amendments
 
+### 2026-12-14 — The binding's plan digest compares derived-stripped (MEDULLA-REPO-INGEST-R002.1.3)
+
+`check_skill_binding` compared `Digest256::sha256(plan.plan_digest.as_bytes())`
+of the SERVED plan against the node's stored `plan_digest`. The served plan
+rides through `attach_critical_chain` and `attach_horizons`
+(`stat_task_plan.rs::task_plan`), and `attach_horizons` always re-stamps
+`plan_digest` over the attached horizons (the v2 reading of
+`compute_plan_digest`). The node's stored digest comes from `compile_skill`,
+which digests the `plan_explicit_tasks` base plan with no derived parts (the
+v1 reading) — the two can never be equal, so every fresh binding refused
+`SKILL_BINDING_STALE: plan_digest differs` and
+`tests/test_skill_plan_served.py::test_changed_document_marks_binding_stale`
+never reached its fresh-pin assertion (rig-proven on the cycle engine). The
+comparison now reads `without_derived(plan).plan_digest` — the same
+served-versus-derived reading `medulla-decision-outcome-types`'
+`current_plan.rs` uses ("`without_derived` recomputes the digest of the
+stripped plan"). The staleness rule, the refusal codes and the write side are
+unchanged; the R002.1.3 row carries the clarified comparison.
+
 ### 2026-12-13 — The receipt's owner stamp rides the security feature (MEDULLA-REPO-INGEST-R002.100)
 
 R002.100 writes the `:ReadbackReceipt` node owned (`_owner_id`) by the reading
