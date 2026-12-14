@@ -1900,12 +1900,6 @@ async fn spawn_memory_and_lifecycle_sweeps(
     txn_ttl_secs: u64,
 ) {
     spawn_memory_sweeps(state, host_capacity).await;
-    // The paper intake schedule registers at boot (MEDULLA-REPO-INGEST-R006.6): this runs
-    // before `serve_transports` accepts a request. Left to the first periodic pass the
-    // registration landed minutes into a running engine and advanced the commons version
-    // under whatever guarded write had planned on it.
-    #[cfg(feature = "jobs")]
-    server_startup::paper_intake_register_tick(state.clone()).await;
     spawn_lifecycle_sweeps(state, txn_ttl_secs);
 }
 
@@ -2089,6 +2083,11 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
     // Registers the six-hourly `paper_intake` schedule in the commons graph; the pass is idempotent.
     #[cfg(feature = "jobs")]
     {
+        // The registration is part of boot (MEDULLA-REPO-INGEST-R006.6): it commits to the
+        // commons graph before the engine serves its first request. Left to the first
+        // periodic pass it landed minutes into a running engine and advanced the commons
+        // version under whatever guarded write had planned on it.
+        server_startup::paper_intake_register_tick(state.clone()).await;
         let intake_state = state.clone();
         spawn_periodic_sweep(300, "paper_intake_register", move || {
             server_startup::paper_intake_register_tick(intake_state.clone())
