@@ -832,6 +832,9 @@ impl ServedPlanLegs {
         plan: &medulla_query_types::wire::Plan,
         foreign_execution: Option<&medulla_catalog_types::foreign_read::ForeignReadExecutionRef>,
         foreign_executions: &[medulla_catalog_types::foreign_read::ForeignReadExecutionRef],
+        same_as: Option<
+            Arc<medulla_catalog_source_types::entity_link_proposal::SameAsComponents>,
+        >,
     ) -> Result<Self, String> {
         #[cfg(not(feature = "tsdb"))]
         let _ = graph_name;
@@ -839,6 +842,8 @@ impl ServedPlanLegs {
         let _ = state;
         #[cfg(not(any(feature = "tsdb", feature = "federation", feature = "decide")))]
         let _ = (read_authority, plan, foreign_execution, foreign_executions);
+        #[cfg(not(feature = "federation"))]
+        let _ = &same_as;
         #[cfg(feature = "federation")]
         let foreign_leg = served_foreign_leg(
             state,
@@ -846,6 +851,7 @@ impl ServedPlanLegs {
             read_authority,
             foreign_execution,
             foreign_executions,
+            same_as,
         )
         .await?;
         Ok(Self {
@@ -1100,6 +1106,10 @@ impl QueryHandlerCtx<'_> {
         foreign_execution: Option<&medulla_catalog_types::foreign_read::ForeignReadExecutionRef>,
         foreign_executions: &[medulla_catalog_types::foreign_read::ForeignReadExecutionRef],
     ) -> Result<ServedPlanLegs, Response> {
+        // MEDULLA-CQ-XSRC-R004.5: the approved `owl:sameAs` components are read once, from
+        // one snapshot of the queried graph, and only for a host-driven foreign read.
+        let same_as = (!foreign_executions.is_empty())
+            .then(|| Arc::new(super::entity_link::approved_same_as_components(self.core)));
         ServedPlanLegs::resolve(
             self.state,
             self.graph_name,
@@ -1107,6 +1117,7 @@ impl QueryHandlerCtx<'_> {
             plan,
             foreign_execution,
             foreign_executions,
+            same_as,
         )
         .await
         .map(|legs| {

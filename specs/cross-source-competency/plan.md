@@ -118,7 +118,7 @@ Question, then the Arbora intent tool (Arbora repository), then the Medulla hand
 - Alternative rejected: naming connectors in the query. It fails the exit gate (the served swap test `MEDULLA-SRC-AUTH-R009.4`).
 - Entity resolution quality for vendor names is unproven; approval gating bounds the risk.
 
-**D7. Approved links are graph edges; the join is a traversal (`MEDULLA-CQ-XSRC-R004.5`).** `ApproveEntityLink` is the only writer of an attached-record `owl:sameAs` edge, and a UQL `TRAVERSE -[:`owl:sameAs`]-` is the one cross-source join over it. `foreign_scan` keeps its id-equality join; node ids carry the application, so that join never pairs two applications. No proposal store exists, so no answer lists unapproved candidates.
+**D7. Approved links are graph edges; the join is a traversal (`MEDULLA-CQ-XSRC-R004.5`).** `ApproveEntityLink` is the only writer of an attached-record `owl:sameAs` edge, and a UQL `TRAVERSE -[:`owl:sameAs`]-` is the one cross-source join over it. `foreign_scan` keeps its id-equality join; node ids carry the application, so that join never pairs two applications. A host-driven multi-source foreign read joins through the same edges: the served foreign leg gives each row the canonical id of its approved `owl:sameAs` component (smallest node id of `<source>:<row id>`, read once from one snapshot), so the `JOIN` intersect pairs exactly the approved links. No proposal store exists, so no answer lists unapproved candidates.
 
 **D8. The authority premise is not copied into the fragment trace (`MEDULLA-CQ-XSRC-R005.6` retired).** Source selection is served by `Method::SourceCoverage` and `Method::CrossSourceQuestion`; a foreign fragment reads the named source and records mapping digest and pushed request fields only.
 

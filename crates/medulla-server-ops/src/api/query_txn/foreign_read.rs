@@ -35,6 +35,9 @@ pub struct ForeignBindingContext<'a> {
     pub catalog: &'a ForeignSourceCatalog,
     pub store: &'a dyn SourceApprovalStore,
     pub isolation: &'a IsolationLayer,
+    /// MEDULLA-CQ-XSRC-R004.5: the approved `owl:sameAs` components of one graph snapshot,
+    /// read once per query. Rows of a multi-execution bind carry their canonical id.
+    pub same_as: Option<Arc<medulla_catalog_source_types::entity_link_proposal::SameAsComponents>>,
 }
 
 const MAX_SESSIONS: usize = 1_024;
@@ -262,6 +265,7 @@ impl ForeignReadSessions {
             .ok_or_else(|| "FOREIGN_READ_NOT_FOUND: execution handle is unknown".to_string())?;
         Ok(Arc::new(PageBackedSource {
             record: Arc::downgrade(&record),
+            canonical: None,
         }))
     }
 
@@ -510,6 +514,7 @@ impl ForeignReadSessions {
         let approval = record.approval.clone();
         let page_source = Arc::new(PageBackedSource {
             record: Arc::downgrade(&record_handle),
+            canonical: None,
         });
         drop(record);
         catalog.bind_registered_for(
@@ -576,6 +581,9 @@ impl ForeignReadSessions {
             let driver: medulla_federation_engine::federation::SharedForeignSource =
                 Arc::new(PageBackedSource {
                     record: Arc::downgrade(handle),
+                    canonical: binding.same_as.clone().map(|components| {
+                        (record.source_name.clone(), components)
+                    }),
                 });
             sources.push((record.approval.clone(), record.source_name.clone(), driver));
         }
@@ -737,6 +745,23 @@ fn scalar_cell_text(value: &serde_json::Value) -> Option<String> {
 /// beside the provenance (MEDULLA-FEDERATED-QUERY-R722.5).
 struct PageBackedSource {
     record: Weak<Mutex<SessionRecord>>,
+    /// The source name and the components that canonicalize its row ids; `None` keeps each
+    /// row id as the host supplied it.
+    canonical: Option<(
+        String,
+        Arc<medulla_catalog_source_types::entity_link_proposal::SameAsComponents>,
+    )>,
+}
+
+impl PageBackedSource {
+    /// The id a row carries in the answer: its component's canonical node id when the
+    /// bind is canonicalized (MEDULLA-CQ-XSRC-R004.5), the host's id otherwise.
+    fn row_id(&self, id: &str) -> String {
+        match &self.canonical {
+            Some((source, components)) => components.canonical_row_id(source, id),
+            None => id.to_string(),
+        }
+    }
 }
 
 impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
@@ -784,10 +809,10 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
                     ));
                 }
             }
-            texts.insert(row.id.clone(), channels);
+            texts.insert(self.row_id(&row.id), channels);
         }
         Ok(medulla_exec_incremental::rowset::RowSet::from_rows(
-            record.rows.iter().map(|row| (row.id.clone(), row.score)),
+            record.rows.iter().map(|row| (self.row_id(&row.id), row.score)),
         )
         .with_texts(texts))
     }
@@ -856,7 +881,7 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
                     }
                 }
                 Ok(medulla_federation_engine::federation_opt::ForeignRow {
-                    id: row.id.clone(),
+                    id: self.row_id(&row.id),
                     score: row.score,
                     columns,
                 })

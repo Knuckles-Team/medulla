@@ -93,6 +93,84 @@ impl EntityRef {
     }
 }
 
+/// The relationship name of an approved link edge.
+pub const SAME_AS_RELATIONSHIP: &str = "owl:sameAs";
+
+/// Whether the property object of an edge is an APPROVED `owl:sameAs` link: the
+/// relationship is `owl:sameAs` and a non-blank approver is recorded. A proposal is
+/// never stored as an edge, and an edge without an approver is not a link.
+pub fn is_approved_same_as(props: &serde_json::Map<String, serde_json::Value>) -> bool {
+    props.get("relationship").and_then(|v| v.as_str()) == Some(SAME_AS_RELATIONSHIP)
+        && props
+            .get("approved_by")
+            .and_then(|v| v.as_str())
+            .is_some_and(|approver| !approver.trim().is_empty())
+}
+
+/// The connected components of the approved `owl:sameAs` edges, read once from one
+/// graph snapshot (MEDULLA-CQ-XSRC-R004.5). The canonical id of a node is the smallest
+/// node id of its component; a node in no component is its own canonical id.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SameAsComponents {
+    canonical: std::collections::HashMap<String, String>,
+}
+
+impl SameAsComponents {
+    /// Build the components from the endpoints of the approved edges.
+    pub fn from_edges<'a>(edges: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        let mut index: std::collections::HashMap<&'a str, usize> = Default::default();
+        let mut names: Vec<&'a str> = Vec::new();
+        let mut parent: Vec<usize> = Vec::new();
+        fn find(parent: &mut [usize], mut x: usize) -> usize {
+            while parent[x] != x {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
+            x
+        }
+        for (a, b) in edges {
+            let mut slot = |name: &'a str| {
+                *index.entry(name).or_insert_with(|| {
+                    names.push(name);
+                    parent.push(parent.len());
+                    parent.len() - 1
+                })
+            };
+            let (ia, ib) = (slot(a), slot(b));
+            let (ra, rb) = (find(&mut parent, ia), find(&mut parent, ib));
+            if ra != rb {
+                parent[ra] = rb;
+            }
+        }
+        let mut smallest: std::collections::HashMap<usize, &'a str> = Default::default();
+        for i in 0..names.len() {
+            let root = find(&mut parent, i);
+            let slot = smallest.entry(root).or_insert(names[i]);
+            if names[i] < *slot {
+                *slot = names[i];
+            }
+        }
+        let canonical = (0..names.len())
+            .map(|i| {
+                let root = find(&mut parent, i);
+                (names[i].to_string(), smallest[&root].to_string())
+            })
+            .collect();
+        Self { canonical }
+    }
+
+    /// The canonical node id of `node_id`.
+    pub fn canonical<'a>(&'a self, node_id: &'a str) -> &'a str {
+        self.canonical.get(node_id).map_or(node_id, String::as_str)
+    }
+
+    /// The canonical id of the record `row_id` of the source `source`: the component of
+    /// its node `<source>:<row id>`.
+    pub fn canonical_row_id(&self, source: &str, row_id: &str) -> String {
+        self.canonical(&format!("{source}:{row_id}")).to_string()
+    }
+}
+
 /// A Fellegi-Sunter-style classification of a candidate pair.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -387,5 +465,49 @@ mod tests {
         let back: AttachedApplication = serde_json::from_str("\"container_manager\"").unwrap();
         assert_eq!(back, app("container_manager"));
         assert!(serde_json::from_str::<AttachedApplication>("\"Bad Name\"").is_err());
+    }
+
+    // spec: MEDULLA-CQ-XSRC-R004.5
+    #[test]
+    fn approved_links_canonicalize_row_ids_to_the_smallest_node() {
+        let edges = [("caddy:c1", "dns:d1"), ("dns:d1", "uptime:u1"), ("a:x", "b:y")];
+        let components = SameAsComponents::from_edges(edges);
+        // A linked pair joins on one id.
+        assert_eq!(components.canonical_row_id("a", "x"), "a:x");
+        assert_eq!(components.canonical_row_id("b", "y"), "a:x");
+        // A three-way component, whatever the edge order, shares its smallest id.
+        for (source, id) in [("caddy", "c1"), ("dns", "d1"), ("uptime", "u1")] {
+            assert_eq!(components.canonical_row_id(source, id), "caddy:c1");
+        }
+        let reversed = SameAsComponents::from_edges(edges.iter().rev().map(|(a, b)| (*b, *a)));
+        assert_eq!(reversed, components);
+        // An unlinked row keeps its own node id and joins nothing else.
+        assert_eq!(components.canonical_row_id("caddy", "c2"), "caddy:c2");
+        assert_ne!(
+            components.canonical_row_id("caddy", "c2"),
+            components.canonical_row_id("dns", "d2")
+        );
+    }
+
+    // spec: MEDULLA-CQ-XSRC-R004.5
+    #[test]
+    fn only_an_approved_same_as_edge_is_a_link() {
+        let props = |value: serde_json::Value| value.as_object().cloned().unwrap();
+        assert!(is_approved_same_as(&props(serde_json::json!({
+            "relationship": "owl:sameAs", "approved_by": "ops@local"
+        }))));
+        // A proposal (no approver, or a blank one) is not a link.
+        assert!(!is_approved_same_as(&props(serde_json::json!({
+            "relationship": "owl:sameAs"
+        }))));
+        assert!(!is_approved_same_as(&props(serde_json::json!({
+            "relationship": "owl:sameAs", "approved_by": "  "
+        }))));
+        assert!(!is_approved_same_as(&props(serde_json::json!({
+            "relationship": "knows", "approved_by": "ops@local"
+        }))));
+        // With no approved edge every id is its own canonical id.
+        let none = SameAsComponents::from_edges(std::iter::empty());
+        assert_eq!(none.canonical_row_id("a", "x"), "a:x");
     }
 }

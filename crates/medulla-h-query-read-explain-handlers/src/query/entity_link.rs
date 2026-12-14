@@ -92,6 +92,22 @@ fn rebuild(
     })
 }
 
+/// The components of the approved `owl:sameAs` edges of one snapshot of the graph
+/// (MEDULLA-CQ-XSRC-R004.5). An edge counts only when `is_approved_same_as` holds for its
+/// properties; an edge whose blob does not decode is not a link.
+pub fn approved_same_as_components(
+    core: &GraphCore,
+) -> medulla_catalog_source_types::entity_link_proposal::SameAsComponents {
+    use medulla_catalog_source_types::entity_link_proposal::{
+        is_approved_same_as, SameAsComponents,
+    };
+    let edges = core.get_edges_arc();
+    SameAsComponents::from_edges(edges.iter().filter_map(|(source, target, blob)| {
+        let props = medulla_types::msgpack::decode_property_object(blob.as_slice()).ok()?;
+        is_approved_same_as(&props).then_some((source.as_str(), target.as_str()))
+    }))
+}
+
 pub fn handle_approve(ctx: &QueryHandlerCtx<'_>, left: EntityRef, right: EntityRef) -> Response {
     use medulla_protocol_types::result_contract::query as results;
     let req_id = ctx.req_id;
