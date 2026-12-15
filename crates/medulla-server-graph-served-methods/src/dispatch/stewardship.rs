@@ -583,7 +583,7 @@ async fn move_request(
     extra: Properties,
 ) -> Result<ChangeRequest, String> {
     let next = transition(stored.request.state, to).map_err(invalid)?;
-    let mut request = stored.request.clone();
+    let mut request: ChangeRequest = stored.request.clone();
     request.state = next;
     let mut conditions = Properties::new();
     conditions.insert("state".into(), state_name(stored.request.state).into());
