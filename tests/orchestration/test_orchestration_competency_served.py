@@ -595,7 +595,9 @@ def test_composed_answer_cross_tenant_abstains(clean_graph, tmp_path) -> None:
     # tenant: a fresh deployment holds none of the seed, and every part
     # abstains for want of rows (the engine's own L3 proof for a task
     # without rows).
-    with second_tenant_engine(tmp_path / "composed-other", other) as other_engine:
+    # The engine's socket lives under this directory, and a Unix socket path must be shorter
+    # than SUN_LEN (108): the pytest temp directory of this test is already long.
+    with second_tenant_engine(tmp_path / "o", other) as other_engine:
         foreign = SyncMedullaClient.connect(
             socket_path=other_engine.socket_path,
             verified_context=tenant_request_context(other),
