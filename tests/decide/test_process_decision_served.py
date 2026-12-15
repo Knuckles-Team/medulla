@@ -138,21 +138,21 @@ async def _journey(schema: dict[str, Any], model_iri: str) -> None:
         facts = [premise["fact"] for premise in table["records"][0]["premises"]]
         assert "input:tier=gold" in facts, facts
 
-        # The exclusive branch of a committed plan cites the table.
+        # The exclusive branch of a plan cites the table. A task plan is
+        # evaluate-only (R134.111.5): it is never logged, so the branch question
+        # carries it, and the record cites its digest.
         planned = await decider.decide(
             task_plan_request(
                 TEST_TENANT, "pd.plan", _plan_proposal(decision_iri), schema
             )
         )
-        plan_record = planned["records"][0]
-        plan_digest = plan_record["answer"]["value"]["plan_digest"]
-        await decider.log(dc.commit_op(plan_record))
+        plan = planned["records"][0]["answer"]["value"]
         for tier, taken, default in (("gold", "x", "false"), ("bronze", "y", "true")):
             branch = await decider.decide(
                 ask(
                     "branch_select",
                     {
-                        "plan_digest": plan_digest,
+                        "plan": plan,
                         "branch_task_id": "fork",
                         "inputs": _tier(tier),
                     },
@@ -163,6 +163,8 @@ async def _journey(schema: dict[str, Any], model_iri: str) -> None:
                 f"taken:{taken}",
                 f"default:{default}",
             ]
+            facts = [p["fact"] for p in branch["records"][0]["premises"]]
+            assert f"plan_digest={plan['plan_digest']}" in facts, facts
     finally:
         await client.close()
 
