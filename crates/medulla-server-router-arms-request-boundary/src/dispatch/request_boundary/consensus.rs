@@ -100,7 +100,11 @@ pub async fn route_consensus_before_gateway(
         ));
     }
 
+    // The batch envelope coordinator (`ApplyChangeEnvelopes`) fans out by itself: it groups the
+    // envelopes by graph and proposes each group through `dispatch_graph_op`, so it is not
+    // answered here (MEDULLA-ORCH-VOCAB-R801.6: a draft batch compiles to it).
     if !medulla_kernel::kernel::dispatch_support::is_replicated_apply()
+        && !matches!(req.method, Method::ApplyChangeEnvelopes { .. })
         && matches!(
             medulla_server_mutation::mutation::cluster_mutation_route(&req.method),
             medulla_server_mutation::mutation::ClusterMutationRoute::ConsensusFanout
