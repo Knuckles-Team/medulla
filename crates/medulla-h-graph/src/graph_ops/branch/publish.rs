@@ -881,6 +881,32 @@ pub async fn plan_trunk_merge(
         source_head: head.clone(),
         target_head: head.clone(),
     };
+    // MEDULLA-BRANCH-MERGE-R007: `main`'s own chain is held in the registry under the trunk
+    // name from the first merge on. A source whose head `main` already holds has landed: the
+    // merge adds nothing, and its rows are not compared with `main`'s again.
+    let trunk = trunk_target(state, verified, graph)
+        .await
+        .map_err(|error| match error {
+            super::BranchTargetError::Refused(refusal) => PublishError::Refused(refusal.code()),
+            super::BranchTargetError::Store(detail) => PublishError::Failed(detail),
+        })?;
+    let landed = load_chain(&trunk)
+        .await
+        .map_err(PublishError::Failed)?
+        .iter()
+        .any(|(held, _)| held.id == head);
+    if landed {
+        return Ok(MergeStep::Done(Box::new(BranchMergeReceipt {
+            outcome: MergeOutcome::UpToDate,
+            merge_base: classified.merge_base,
+            source_head: head.clone(),
+            target_head: head,
+            merged_parent: None,
+            commit: None,
+            conflicts: Vec::new(),
+            replayed: false,
+        })));
+    }
     let mut operations = source_state
         .trunk_operations()
         .map_err(PublishError::Failed)?;
@@ -910,15 +936,6 @@ pub async fn plan_trunk_merge(
         }
         operations = trunk_batch(operations, &touched, &plan, &conflicts);
     }
-    // MEDULLA-BRANCH-MERGE-R007: a merge into `main` carries the source's changesets too, so
-    // they are reachable on `main` (MEDULLA-SDLC-R015.4). `main`'s own chain is held in the
-    // registry under the trunk name from the first such merge on.
-    let trunk = trunk_target(state, verified, graph)
-        .await
-        .map_err(|error| match error {
-            super::BranchTargetError::Refused(refusal) => PublishError::Refused(refusal.code()),
-            super::BranchTargetError::Store(detail) => PublishError::Failed(detail),
-        })?;
     plan_trunk_landing(
         trunk,
         TrunkLanding {

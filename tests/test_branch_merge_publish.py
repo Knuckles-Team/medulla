@@ -204,9 +204,10 @@ async def _fast_forward_scenario(graph: str) -> None:
         }
 
         # Before: the target reads none of the source's data or history.
-        assert not await client._send(
-            "HasNode", {"node_id": node}, graph=graph_of_target
-        )
+        # The target's data graph is created by the merge that fills it, so before the
+        # merge it does not exist: reading it refuses as an unknown graph.
+        with pytest.raises(Exception, match="not found"):
+            await client._send("HasNode", {"node_id": node}, graph=graph_of_target)
         try:
             before = await client._send("ReadPathHistory", history)
         except Exception:
