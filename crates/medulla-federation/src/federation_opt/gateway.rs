@@ -130,10 +130,26 @@ impl ConnectorRowSource for HttpConnectorGateway {
     }
 
     fn web_capability(&self, server: &str, tool: &str) -> Option<WebSearchCapability> {
-        let reply = self
-            .post(&json!({"op": "web_capability", "server": server, "tool": tool}))
-            .ok()?;
-        serde_json::from_value(reply.get("capability")?.clone()).ok()
+        let reply = match self.post(&json!({"op": "web_capability", "server": server, "tool": tool})) {
+            Ok(reply) => reply,
+            Err(error) => {
+                tracing::debug!(target: "medulla::gateway", server, tool, %error, "web capability request failed");
+                return None;
+            }
+        };
+        let capability = reply.get("capability").cloned();
+        let parsed = capability
+            .clone()
+            .and_then(|value| serde_json::from_value(value).ok());
+        tracing::debug!(
+            target: "medulla::gateway",
+            server,
+            tool,
+            answered = capability.is_some_and(|value| !value.is_null()),
+            decoded = parsed.is_some(),
+            "web capability answer"
+        );
+        parsed
     }
 
     fn raw_call(&self, request: &RawToolCall) -> Result<RawToolAnswer, String> {
