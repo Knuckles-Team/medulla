@@ -596,6 +596,11 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "ann")]
     medulla_server_graph::semantic_activation::cancel_all_builds();
 
+    // The job store lives in a process-wide slot that is never dropped: close it so
+    // `jobs.redb` is marked clean (MEDULLA-DURABLE-KERNEL-R006.7).
+    #[cfg(feature = "jobs")]
+    medulla_jobs::store::close_process_job_store();
+
     // Close the Agent Library so it writes its clean-shutdown marker and the next
     // boot skips its O(rows) recovery scan (BUG-009).
     #[cfg(feature = "redb")]
