@@ -347,10 +347,15 @@ SPARQL = (
     "cp:digest ?digest . ?t :requiresCapability ?need . "
     "<urn:task:incident-triage> :requiresCapability ?need }"
 )
+CORE = "https://knuckles-team.github.io/ontology/core#"
+TASK = "<urn:task:incident-triage>"
+# UQL has no variable-bound joins: the prompts of the tasks that share a required
+# capability with the task are one traversal chain, each predicate a quoted IRI.
 UQL = (
-    "MATCH (p:PromptCandidate)-[:systemPromptFor]->(t:Task)-[:requiresCapability]->(c)"
-    "<-[:requiresCapability]-(y:Task) |> WHERE y.id = $task "
-    "|> RETURN p.id, p.connector, p.digest"
+    f"MATCH () WHERE id = '{TASK}' "
+    f"|> TRAVERSE -[:`{CORE}requiresCapability`]-> "
+    f"|> TRAVERSE <-[:`{CORE}requiresCapability`]- "
+    f"|> TRAVERSE <-[:`{CORE}systemPromptFor`]-"
 )
 
 
@@ -362,13 +367,19 @@ async def test_system_prompt_query_lists_candidates_for_a_task() -> None:
     client = packs.client
     try:
         sparql_rows = solution_values(await client.rdf.sparql(SPARQL))
-        uql = await client.query.uql(UQL, {"task": "urn:task:incident-triage"})
+        uql = await client.query.uql(UQL)
+        assert uql["kind"] == "rows", uql
         sparql_set = {
             (row["prompt"], row["connector"], row["digest"]) for row in sparql_rows
         }
-        uql_set = {
-            (row["p.id"], row["p.connector"], row["p.digest"]) for row in uql["rows"]
-        }
+        uql_set = set()
+        for row in uql["rows"]:
+            props = await client.nodes.properties(row["id"])
+
+            def cell(suffix: str, props: dict[str, Any] = props) -> Any:
+                return next(v for k, v in props.items() if k.endswith(suffix))
+
+            uql_set.add((row["id"].strip("<>"), cell("#ofConnector"), cell("#digest")))
         assert sparql_set == uql_set
         assert {prompt for prompt, _, _ in sparql_set} == {packs.prompt_a}, sparql_set
     finally:
