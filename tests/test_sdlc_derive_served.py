@@ -18,6 +18,7 @@ import pytest
 from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
 
 from medulla.client import MedullaClient
+from medulla.generated.graph import send_get_successors
 
 MODE = 0o100644
 
@@ -131,7 +132,11 @@ def test_accept_writes_derived_edges(start_medulla_server) -> None:
             assert str(node["seq"]) == "1"
             assert node["repo"] == graph
             # spec: MEDULLA-SDLC-R001.3
-            assert requirement in await client.nodes.successors(node_id)
+            # The derived edges live in the repository graph: the read routes
+            # to it, not to the client's default graph.
+            assert requirement in await send_get_successors(
+                client, {"node_id": node_id}, graph
+            )
             # A replay under the same key derives again and changes nothing.
             again = await client._send(
                 "SubmitChangeset",
@@ -158,7 +163,9 @@ def test_accept_writes_derived_edges(start_medulla_server) -> None:
                 idempotency_key="d1",
             )
             assert again["replayed"] is True
-            assert requirement in await client.nodes.successors(node_id)
+            assert requirement in await send_get_successors(
+                client, {"node_id": node_id}, graph
+            )
         finally:
             await client.close()
 
@@ -248,7 +255,7 @@ def test_fifty_path_changeset_derives_expected_edge_count(start_medulla_server) 
                 "d50",
             )
             node_id = f"commit:{receipt['changeset']['id']}"
-            successors = await client.nodes.successors(node_id)
+            successors = await send_get_successors(client, {"node_id": node_id}, graph)
             # Each cited requirement is one `citesRequirement` edge, and each indexed
             # symbol whose span changed is one `changes` edge (a new file changes it
             # all).
