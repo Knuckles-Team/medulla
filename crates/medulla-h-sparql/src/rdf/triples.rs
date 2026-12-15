@@ -79,7 +79,9 @@ pub(super) async fn handle_add_triples(
         if typed {
             return Response::err(req_id, rej.message);
         }
-        return Response::err(req_id, format!("AddTriples rejected: {rej}"));
+        // The guard's own refusal carries no code of its own, so it leaves under the
+        // request-level one: an untyped message is masked as an unclassified refusal.
+        return Response::err(req_id, format!("INVALID_ARGUMENT: AddTriples rejected: {rej}"));
     }
 
     // Record the named-graph marker linking this RDF dataset to its registry graph.
