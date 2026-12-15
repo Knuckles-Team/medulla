@@ -2828,6 +2828,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "RegisterIdentity",
         &["IDENTITY_STORE_MANAGED", "IDENTITY_STORE_NAMESPACE"],
     ),
+    // MEDULLA-DECISION-ENGINE-R036.103: a checked policy or identity save derived from an
+    // authority revision that is no longer current.
+    ("RegisterIdentity", &["RBAC_STALE_REVISION"]),
+    ("RbacAdmin", &["RBAC_STALE_REVISION"]),
+    ("Identity", &["RBAC_STALE_REVISION"]),
     // `RbacAdmin` also serves the ownership apply and rollback (MEDULLA-IDENTITY-R700.4): a
     // store-managed principal in a plan meets the managed fence, and the three ownership
     // refusals are its own.

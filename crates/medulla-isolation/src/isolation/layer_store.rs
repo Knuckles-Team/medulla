@@ -157,7 +157,14 @@ impl IsolationLayer {
                 &identities,
                 self.identity_bootstrap,
             )
-            .map_err(|error| format!("identity/RBAC policy save failed: {error}"))?;
+            .map_err(|error| match error {
+                // A stale preimage is a typed refusal: its code leads the message so the
+                // served boundary classifies it (RBAC_STALE_REVISION) instead of INTERNAL.
+                stale @ crate::rbac_persist::RbacPersistError::StaleRevision { .. } => {
+                    stale.to_string()
+                }
+                other => format!("identity/RBAC policy save failed: {other}"),
+            })?;
         self.persist_revision = committed_revision;
         Ok(())
     }

@@ -180,6 +180,21 @@ fn store_error(error: medulla_isolation::rbac_persist::RbacPersistError) -> Stri
     error.to_string()
 }
 
+/// Run one durable write of the policy store that moves its authority revision without changing
+/// the policy or the identities (a data product, an access request), and re-align the layer's
+/// checked-save revision to it, both under the one write lock every RBAC writer takes. A
+/// revision bump outside this lock would stale the next `RbacAdmin` or `RegisterIdentity` save
+/// (MEDULLA-DECISION-ENGINE-R036.103: the layer adopts the revision after each such write).
+async fn commit_authority_write<T>(
+    state: &Arc<RwLock<ServerState>>,
+    write: impl FnOnce() -> Result<T, medulla_isolation::rbac_persist::RbacPersistError>,
+) -> Result<T, String> {
+    let mut guard = state.write().await;
+    let written = write().map_err(store_error)?;
+    guard.isolation.adopt_reservation_revision()?;
+    Ok(written)
+}
+
 async fn register(
     state: &Arc<RwLock<ServerState>>,
     req: &DispatchHeader,
@@ -242,9 +257,7 @@ async fn register(
         )
         .await?;
     }
-    store
-        .put_data_product(tenant, &product, &contract)
-        .map_err(store_error)?;
+    commit_authority_write(state, || store.put_data_product(tenant, &product, &contract)).await?;
     Ok(DataProductRegistered {
         product: product.id,
         version: product.version,
@@ -298,9 +311,7 @@ async fn open(
             )));
         }
     }
-    store
-        .put_access_request(tenant, &request)
-        .map_err(store_error)?;
+    commit_authority_write(state, || store.put_access_request(tenant, &request)).await?;
     Ok(request)
 }
 
@@ -513,8 +524,6 @@ async fn decide(
         request.grant_ref = Some(format!("share:{}:{}", product.id, principal));
     }
     request.state = next_state;
-    store
-        .put_access_request(tenant, &request)
-        .map_err(store_error)?;
+    commit_authority_write(state, || store.put_access_request(tenant, &request)).await?;
     Ok(request)
 }

@@ -463,3 +463,34 @@ fn admin_access_refreshes_revoked_grants_and_identities_in_memory_and_redb() {
     drop(reopened);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+// spec: MEDULLA-DECISION-ENGINE-R036.103
+#[test]
+fn a_revision_moved_outside_the_layer_refuses_typed_until_the_layer_adopts_it() {
+    let dir = directory("moved-revision");
+    let store = Arc::new(test_support::open_test_store(&dir).unwrap());
+    let mut layer = IsolationLayer::with_policy_store(store.clone()).unwrap();
+    // A reservation and its release move the durable revision without touching the policy.
+    let revision = store.authority_snapshot().unwrap().revision();
+    store.reserve(revision, "txn-moved").unwrap();
+    store
+        .release(
+            "txn-moved",
+            Some(medulla_types::reservation_machine::ReservationEvent::Commit),
+        )
+        .unwrap();
+    // The refusal carries its declared code first, so the served boundary classifies it.
+    let refused = layer.try_add_role(Role::new("after-bump")).unwrap_err();
+    assert!(refused.starts_with("RBAC_STALE_REVISION: "), "{refused}");
+    assert!(
+        !layer.rbac().roles().any(|role| role.name == "after-bump"),
+        "a refused save leaves no role"
+    );
+    // The one path that moved the revision re-aligns the layer; the next save then commits.
+    layer.adopt_reservation_revision().unwrap();
+    layer.try_add_role(Role::new("after-adopt")).unwrap();
+    assert!(layer.rbac().roles().any(|role| role.name == "after-adopt"));
+    drop(layer);
+    drop(store);
+    std::fs::remove_dir_all(dir).unwrap();
+}
