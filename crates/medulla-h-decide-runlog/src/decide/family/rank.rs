@@ -74,9 +74,9 @@ impl DecisionRefusal for RankRefusal {
     }
 }
 
-/// Candidate text naming the code options may tie on; the option id when absent.
+/// Candidate text naming the code options may tie on; one shared code when absent.
 const CODE_KEY: &str = "rank.code";
-/// Candidate number separating options that share a code; zero when absent.
+/// Candidate number separating options that share a code; the head's score when absent.
 const ITEM_SCORE_KEY: &str = "rank.item_score";
 /// The evidence class every ranked option carries: its score is a head reading.
 const EVIDENCE_CLASS: &str = "claim";
@@ -115,11 +115,14 @@ fn candidates(request: Option<&DecideRequest>, scores: &[ScoredOption]) -> Vec<R
                 code: option
                     .and_then(|o| o.texts.iter().find(|t| t.key == CODE_KEY))
                     .map(|t| t.text.clone())
-                    .unwrap_or_else(|| scored.option_id.clone()),
+                    // No declared code: the options share one, so a calibration plateau (equal
+                    // calibrated scores) is separated by the head's own score and never by the
+                    // order of the option ids.
+                    .unwrap_or_default(),
                 tie_break_score: option
                     .and_then(|o| o.numbers.iter().find(|n| n.key == ITEM_SCORE_KEY))
                     .map(|n| q32_to_f64(n.q32))
-                    .unwrap_or(0.0),
+                    .unwrap_or_else(|| q32_to_f64(scored.score.value)),
                 evidence_class: EVIDENCE_CLASS.to_string(),
             }
         })
