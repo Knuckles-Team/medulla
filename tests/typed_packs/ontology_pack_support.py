@@ -203,8 +203,13 @@ async def import_entries(
     # provisioned pack-admin importer the binding names; the caller's client is
     # used only for its engine and graph binding, which the importer client
     # mirrors (a test may run its own spawned engine).
+    # A spawned engine authenticates with its own secret; the importer speaks with the
+    # caller's, the way the caller's own client does.
+    secret = getattr(client, "_auth_secret", "") or None
     importer = await pack_admin_client(
-        socket_path=client._socket_path, graph_name=client._graph_name
+        socket_path=client._socket_path,
+        graph_name=client._graph_name,
+        **({"auth_secret": secret} if secret else {}),
     )
     try:
         await _bind(importer, connector, IMPORTER)

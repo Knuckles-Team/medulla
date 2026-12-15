@@ -72,7 +72,7 @@ async def pack_admin_client(
     the connector's binding names (MEDULLA-TYPED-PACKS-R074.1/R074.2).
     ``socket_path`` targets an engine other than the session one (a test's own
     spawned engine); the default is the session engine's socket."""
-    provision_pack_admin_agent(socket_path)
+    provision_pack_admin_agent(socket_path, connect_kwargs.get("auth_secret"))
     return await MedullaClient.connect(
         socket_path=socket_path or os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(agent_id=PACK_ADMIN_AGENT),
