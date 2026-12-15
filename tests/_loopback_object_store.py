@@ -346,11 +346,14 @@ def spawn_object_store_engine(
     root: str,
     *,
     expect_exit: bool = False,
+    reopened: bool = False,
 ) -> Iterator[SyncMedullaClient | tuple[int, str]]:
     """Start an engine whose durable store is the object-store root `root`.
 
     Yields a client, or with `expect_exit=True` waits for the process to exit and yields
-    `(returncode, log_text)`.
+    `(returncode, log_text)`. `reopened=True` starts the engine over a persist
+    directory a previous engine already bootstrapped: its system identity exists, so
+    the launcher does not bootstrap it again (the gate admits only the first one).
     """
 
     runtime_dir = Path(runtime_dir)
@@ -408,19 +411,20 @@ def spawn_object_store_engine(
         # identity exists; the session fixture bootstraps it the same way
         # right after its own wait_for_server, and these `no_engine` tests
         # never run that fixture, so the launcher does it per engine.
-        bootstrap = SyncMedullaClient.connect(
-            socket_path=socket_path,
-            auth_secret=AUTH_SECRET,
-            verified_context=bootstrap_context(),
-        )
-        try:
-            bootstrap.consensus.bootstrap_system_identity(
-                agent_id=TEST_AGENT_ID,
-                signer_id=TEST_AGENT_ID,
-                signer_key=TEST_SIGNER_KEY,
+        if not reopened:
+            bootstrap = SyncMedullaClient.connect(
+                socket_path=socket_path,
+                auth_secret=AUTH_SECRET,
+                verified_context=bootstrap_context(),
             )
-        finally:
-            bootstrap.close()
+            try:
+                bootstrap.consensus.bootstrap_system_identity(
+                    agent_id=TEST_AGENT_ID,
+                    signer_id=TEST_AGENT_ID,
+                    signer_key=TEST_SIGNER_KEY,
+                )
+            finally:
+                bootstrap.close()
         client = SyncMedullaClient.connect(
             socket_path=socket_path,
             auth_secret=AUTH_SECRET,
