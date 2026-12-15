@@ -18,7 +18,7 @@ import json
 import sys
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "typed_packs"))
 
@@ -89,16 +89,26 @@ async def test_non_canonical_prompt_is_refused_with_field_path() -> None:
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 CAPABILITY_A = "eg:capability/analysis/classify"
 CAPABILITY_B = "eg:capability/analysis/compare"
-PROMPT_A = "mcp:prompt-pack-a/prompt/triage-system"
-PROMPT_B = "mcp:prompt-pack-b/prompt/billing-system"
+PACK_A = "prompt-pack-a"
+PACK_B = "prompt-pack-b"
 KINDS = {
     "prompt": PackEntryKind.PROMPT,
     "tool": PackEntryKind.TOOL,
 }
 
 
-def _entries(fixture: str) -> tuple[str, list[ConnectorPackEntryContent]]:
-    pack = json.loads((FIXTURES / fixture).read_text())
+def _entries(
+    fixture: str, renames: dict[str, str]
+) -> tuple[str, list[ConnectorPackEntryContent]]:
+    """One fixture pack, its connector renamed per test.
+
+    A connector's pack head is engine-wide, so a first import under a name an
+    earlier test already imported is refused PACK_HEAD_CONFLICT: every test
+    imports its own connector names."""
+    text = (FIXTURES / fixture).read_text()
+    for name, renamed in renames.items():
+        text = text.replace(name, renamed)
+    pack = json.loads(text)
     entries = []
     for entry in pack["entries"]:
         annotations = dict(entry["annotations"])
@@ -110,6 +120,10 @@ def _entries(fixture: str) -> tuple[str, list[ConnectorPackEntryContent]]:
                 name=entry["name"],
                 media_type=entry["media_type"],
                 body=json.dumps(entry["body"], sort_keys=True).encode(),
+                # A tool entry declares its input schema (the pack contract).
+                input_schema=(
+                    b'{"type":"object"}' if entry["kind"] == "tool" else None
+                ),
                 annotations=PackAnnotations(
                     **annotations,
                     prompt_role=PackPromptRole(role) if role else None,
@@ -119,9 +133,9 @@ def _entries(fixture: str) -> tuple[str, list[ConnectorPackEntryContent]]:
     return pack["connector"], entries
 
 
-def _base_pack() -> tuple[str, list[ConnectorPackEntryContent]]:
+def _base_pack(suffix: str) -> tuple[str, list[ConnectorPackEntryContent]]:
     """The model, skill and ontology a runnable agent needs."""
-    connector = "prompt-base"
+    connector = f"prompt-base-{suffix}"
 
     def entry(
         kind: PackEntryKind,
@@ -178,7 +192,15 @@ def _base_pack() -> tuple[str, list[ConnectorPackEntryContent]]:
     ]
 
 
-async def _graph_with_both_packs() -> Any:
+class _Packs(NamedTuple):
+    client: Any
+    prompt_a: str
+    prompt_b: str
+    connector_a: str
+    connector_b: str
+
+
+async def _graph_with_both_packs() -> _Packs:
     suffix = uuid.uuid4().hex[:8]
     graph = f"prompt-candidates-{suffix}"
     admin = await connect()
@@ -187,14 +209,22 @@ async def _graph_with_both_packs() -> Any:
     finally:
         await admin.close()
     client = await connect(graph)
-    packs = [_base_pack()] + [
-        _entries(fixture) for fixture in ("prompt_pack_a.json", "prompt_pack_b.json")
+    renames = {PACK_A: f"{PACK_A}-{suffix}", PACK_B: f"{PACK_B}-{suffix}"}
+    packs = [_base_pack(suffix)] + [
+        _entries(fixture, renames)
+        for fixture in ("prompt_pack_a.json", "prompt_pack_b.json")
     ]
     for connector, entries in packs:
         imported = await import_entries(client, connector, entries)
         assert imported["result"] == "imported", imported
         await attach_pack(client, connector)
-    return client
+    return _Packs(
+        client,
+        f"mcp:{renames[PACK_A]}/prompt/triage-system",
+        f"mcp:{renames[PACK_B]}/prompt/billing-system",
+        renames[PACK_A],
+        renames[PACK_B],
+    )
 
 
 def _request(capability: str) -> dict[str, Any]:
@@ -218,13 +248,14 @@ async def _assemble(client: Any, capability: str) -> dict[str, Any]:
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R814.3")
 @pytest.mark.asyncio
 async def test_assemble_reads_candidates_from_imported_pack() -> None:
-    client = await _graph_with_both_packs()
+    packs = await _graph_with_both_packs()
+    client = packs.client
     try:
         answer = await _assemble(client, CAPABILITY_A)
         agent = answer["agents"][0]
-        assert agent["system_prompt"]["component_id"] == PROMPT_A, agent
+        assert agent["system_prompt"]["component_id"] == packs.prompt_a, agent
         other = await _assemble(client, CAPABILITY_B)
-        assert other["agents"][0]["system_prompt"]["component_id"] == PROMPT_B
+        assert other["agents"][0]["system_prompt"]["component_id"] == packs.prompt_b
     finally:
         await client.close()
 
@@ -233,16 +264,17 @@ async def test_assemble_reads_candidates_from_imported_pack() -> None:
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R814.5")
 @pytest.mark.asyncio
 async def test_record_names_prompt_connector_digest_and_capability() -> None:
-    client = await _graph_with_both_packs()
+    packs = await _graph_with_both_packs()
+    client = packs.client
     try:
         answer = await _assemble(client, CAPABILITY_A)
         facts = {premise["fact"] for premise in answer["record"]["premises"]}
-        assert f"prompt_component_id={PROMPT_A}" in facts, facts
-        assert "connector=prompt-pack-a" in facts, facts
+        assert f"prompt_component_id={packs.prompt_a}" in facts, facts
+        assert f"connector={packs.connector_a}" in facts, facts
         assert f"covered_capability={CAPABILITY_A}" in facts, facts
         assert any(fact.startswith("digest=") for fact in facts), facts
         assert any(fact.startswith("prompt_score_q32=") for fact in facts), facts
-        assert not any("prompt-pack-b" in fact for fact in facts), facts
+        assert not any(packs.connector_b in fact for fact in facts), facts
     finally:
         await client.close()
 
@@ -251,11 +283,12 @@ async def test_record_names_prompt_connector_digest_and_capability() -> None:
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R814.6")
 @pytest.mark.asyncio
 async def test_dynamic_agent_gets_the_matching_connector_system_prompt() -> None:
-    client = await _graph_with_both_packs()
+    packs = await _graph_with_both_packs()
+    client = packs.client
     try:
         for capability, expected in (
-            (CAPABILITY_A, PROMPT_A),
-            (CAPABILITY_B, PROMPT_B),
+            (CAPABILITY_A, packs.prompt_a),
+            (CAPABILITY_B, packs.prompt_b),
         ):
             answer = await _assemble(client, capability)
             assert answer["record"]["outcome"]["outcome"] == "solved", answer["record"]
@@ -283,7 +316,8 @@ UQL = (
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R814.7")
 @pytest.mark.asyncio
 async def test_system_prompt_query_lists_candidates_for_a_task() -> None:
-    client = await _graph_with_both_packs()
+    packs = await _graph_with_both_packs()
+    client = packs.client
     try:
         sparql_rows = solution_values(await client.rdf.sparql(SPARQL))
         uql = await client.query.uql(UQL, {"task": "urn:task:incident-triage"})
@@ -294,6 +328,6 @@ async def test_system_prompt_query_lists_candidates_for_a_task() -> None:
             (row["p.id"], row["p.connector"], row["p.digest"]) for row in uql["rows"]
         }
         assert sparql_set == uql_set
-        assert {prompt for prompt, _, _ in sparql_set} == {PROMPT_A}, sparql_set
+        assert {prompt for prompt, _, _ in sparql_set} == {packs.prompt_a}, sparql_set
     finally:
         await client.close()
