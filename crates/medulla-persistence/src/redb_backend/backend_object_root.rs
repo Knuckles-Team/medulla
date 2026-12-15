@@ -19,18 +19,14 @@ impl RedbBackend {
     /// the restore and before the backend is shared.
     #[cfg(feature = "object-store")]
     pub fn attach_object_store(&mut self, backend: Arc<ObjectStoreBackend>) -> Result<(), String> {
-        crate::object_store_backend::attach_shard_publishers(
-            backend,
-            self.shards.iter().map(|writer| {
-                (
-                    writer.shard.clone(),
-                    #[cfg(feature = "security")]
-                    writer.cipher.clone(),
-                    #[cfg(not(feature = "security"))]
-                    (),
-                )
-            }),
-        )
+        #[cfg(feature = "security")]
+        let publishers = self
+            .shards
+            .iter()
+            .map(|writer| (writer.shard.clone(), writer.cipher.clone()));
+        #[cfg(not(feature = "security"))]
+        let publishers = self.shards.iter().map(|writer| (writer.shard.clone(), ()));
+        crate::object_store_backend::attach_shard_publishers(backend, publishers)
     }
 
     /// The id of the key that seals this store's values; `None` with at-rest
