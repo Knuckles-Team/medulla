@@ -44,7 +44,7 @@ pub use lifecycle::{
     WorkOfferPutRequest, WorkOfferRecorded,
 };
 pub use list::{GapListRequest, GapPage};
-pub use offer::{work_offer_utility_rate, BlastRadius, WorkOffer, WorkOfferView};
+pub use offer::{work_offer_utility_rate, BlastRadius, WorkOffer, WorkOfferStage, WorkOfferView};
 
 /// `node_type` of a canonical Gap row.
 pub const GAP_NODE_TYPE: &str = "Gap";

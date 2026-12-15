@@ -8,8 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::gap::{GapEvidence, GapView};
 use super::gap_machine::GapEvent;
 use super::offer::{
-    work_offer_utility_rate, WorkOffer, WorkOfferView, DEFAULT_COST_FLOOR_MICROUNITS,
-    WORK_OFFER_UTILITY_RATE_STAGE,
+    work_offer_utility_rate, WorkOffer, WorkOfferStage, WorkOfferView, DEFAULT_COST_FLOOR_MICROUNITS,
 };
 use super::{bounded, evidence_digest, GapStatus, MAX_MARKET_REF_BYTES};
 use crate::work_item_read::WorkItemStatus;
@@ -378,7 +377,7 @@ impl GapView {
             work_item_id: self.work_item_id.clone(),
             offer: request.offer.clone(),
             utility_rate,
-            stage: WORK_OFFER_UTILITY_RATE_STAGE.to_string(),
+            stage: WorkOfferStage::UtilityRateV1,
             offered_at_ms: now_ms,
         });
         self.updated_at_ms = now_ms;
