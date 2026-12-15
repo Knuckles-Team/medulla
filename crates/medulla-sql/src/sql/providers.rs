@@ -154,6 +154,43 @@ pub(crate) fn infer_nodes(view: &GraphView) -> Result<(SchemaRef, RecordBatch), 
     Ok((schema, batch))
 }
 
+/// `nodes` with one all-null column for every name in `absent` that no node holds
+/// (MEDULLA-UQL: a predicate on a property no node holds keeps no rows; the validity of a
+/// query does not depend on the data present). It is a `Utf8` column, the type an
+/// all-null inferred property already has, so the predicate plans and the three-valued logic answers.
+pub(crate) fn with_null_columns(
+    nodes: (SchemaRef, RecordBatch),
+    absent: &[String],
+) -> Result<(SchemaRef, RecordBatch), String> {
+    let (schema, batch) = nodes;
+    let missing: Vec<&String> = absent
+        .iter()
+        .filter(|name| !is_reserved_column(name) && schema.column_with_name(name).is_none())
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    if missing.is_empty() {
+        return Ok((schema, batch));
+    }
+    let keep = schema.fields().len() - 1;
+    let mut fields: Vec<Field> = schema.fields()[..keep]
+        .iter()
+        .map(|field| field.as_ref().clone())
+        .collect();
+    let mut columns: Vec<ArrayRef> = batch.columns()[..keep].to_vec();
+    for name in missing {
+        fields.push(Field::new(name, DataType::Utf8, true));
+        columns.push(Arc::new(arrow::array::StringArray::new_null(
+            batch.num_rows(),
+        )));
+    }
+    fields.push(schema.field(keep).clone());
+    columns.push(batch.column(keep).clone());
+    let widened: SchemaRef = Arc::new(Schema::new(fields));
+    let batch = RecordBatch::try_new(Arc::clone(&widened), columns).map_err(|e| e.to_string())?;
+    Ok((widened, batch))
+}
+
 /// Build one inferred property column. Looking the property up on every decoded node is
 /// the same for each inferred kind; only how the JSON value is appended differs.
 fn build_property_column<B: arrow::array::builder::ArrayBuilder>(

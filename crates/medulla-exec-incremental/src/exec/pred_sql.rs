@@ -103,6 +103,32 @@ pub fn where_clause(preds: &[Pred]) -> Result<String, String> {
     Ok(clauses.join(" AND "))
 }
 
+/// The property names `preds` compare, in order, once each: the columns the compiled
+/// `WHERE` reads from the `nodes` table.
+pub fn referenced_properties(preds: &[Pred]) -> Vec<String> {
+    fn walk(p: &Pred, out: &mut Vec<String>) {
+        match p {
+            Pred::Eq { prop, .. }
+            | Pred::GtNum { prop, .. }
+            | Pred::LtNum { prop, .. }
+            | Pred::Cmp { prop, .. }
+            | Pred::In { prop, .. }
+            | Pred::Between { prop, .. }
+            | Pred::IsNull { prop } => {
+                if !out.contains(prop) {
+                    out.push(prop.clone());
+                }
+            }
+            Pred::And { preds } | Pred::Or { preds } => preds.iter().for_each(|p| walk(p, out)),
+            Pred::Not { pred } => walk(pred, out),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    preds.iter().for_each(|p| walk(p, &mut out));
+    out
+}
+
 fn connective(preds: &[Pred], word: &str, empty: &str, at: Position) -> Result<String, String> {
     if preds.len() > MAX_FILTER_PREDICATES {
         return Err("filter predicate count exceeds its safety bound".into());
@@ -185,6 +211,27 @@ mod tests {
         }])
         .unwrap();
         assert_eq!(clause, "\"name\"\" OR 1=1 --\" = 'x'' OR ''1''=''1'");
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R021
+    #[test]
+    fn referenced_properties_names_each_compared_property_once() {
+        let tree = Pred::And {
+            preds: vec![
+                Pred::Eq {
+                    prop: "a".into(),
+                    value: "x".into(),
+                },
+                Pred::Not {
+                    pred: Box::new(Pred::IsNull { prop: "b".into() }),
+                },
+                Pred::GtNum {
+                    prop: "a".into(),
+                    n: 1.0,
+                },
+            ],
+        };
+        assert_eq!(referenced_properties(&[tree]), ["a", "b"]);
     }
 
     #[test]

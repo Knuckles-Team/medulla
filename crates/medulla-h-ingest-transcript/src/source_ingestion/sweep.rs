@@ -134,6 +134,39 @@ fn illegal_transition(refused: TransitionRefused) -> String {
     format!("SOURCE_ENUMERATION_TRANSITION_ILLEGAL: {refused}")
 }
 
+/// The page map of a staged run on the wire: the page number is the map key as decimal text,
+/// since the envelope validator reads every AddNode material as MessagePack JSON and a JSON
+/// object key is text (MEDULLA-INGEST-WORKER-R903.3).
+mod page_keys {
+    use std::collections::BTreeMap;
+
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S: Serializer>(
+        pages: &BTreeMap<u32, String>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        pages
+            .iter()
+            .map(|(page, hex)| (page.to_string(), hex))
+            .collect::<BTreeMap<_, _>>()
+            .serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<BTreeMap<u32, String>, D::Error> {
+        BTreeMap::<String, String>::deserialize(deserializer)?
+            .into_iter()
+            .map(|(page, hex)| {
+                page.parse::<u32>()
+                    .map(|number| (number, hex))
+                    .map_err(serde::de::Error::custom)
+            })
+            .collect()
+    }
+}
+
 /// The durable record of one run: sorted identifier digests per page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StagedRun {
@@ -151,6 +184,7 @@ pub struct StagedRun {
     /// Page number to the hex of that page's sorted 32-byte identifier digests.
     /// Hex, never raw bytes: the envelope validator decodes every AddNode
     /// material as MessagePack JSON, which cannot carry non-UTF-8 bytes.
+    #[serde(with = "page_keys")]
     pub pages: BTreeMap<u32, String>,
     /// The page number of the run's last page, once it has arrived.
     pub last_page: Option<u32>,
@@ -810,6 +844,27 @@ mod tests {
             error.starts_with("SOURCE_ENUMERATION_DIGEST_MISMATCH"),
             "{error}"
         );
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R903.3
+    #[test]
+    fn a_staged_run_round_trips_as_messagepack_json_material() {
+        let run = StagedRun {
+            node_type: RUN_NODE_TYPE.into(),
+            connector: "c".into(),
+            stream: "s".into(),
+            run_id: "r".into(),
+            state: ENUMERATION_RUN_MACHINE.initial,
+            pages: BTreeMap::from([(0, "ab".into()), (10, "cd".into())]),
+            last_page: Some(10),
+            complete: true,
+            ids_digest: None,
+        };
+        let bytes = rmp_serde::to_vec_named(&run).unwrap();
+        // The envelope validator's read of the material.
+        let as_json: serde_json::Value = rmp_serde::from_slice(&bytes).unwrap();
+        assert_eq!(as_json["pages"]["10"], "cd");
+        assert_eq!(rmp_serde::from_slice::<StagedRun>(&bytes).unwrap(), run);
     }
 
     // spec: MEDULLA-INGEST-WORKER-R912.1

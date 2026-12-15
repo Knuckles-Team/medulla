@@ -384,7 +384,7 @@ impl VerifiedRequestContext {
         if has("kg:admin") {
             return true;
         }
-        if coarse_kg_admin_only(action) {
+        if coarse_kg_admin_only(action) || explicit_scope_only(action) {
             return false;
         }
         if mutates {
@@ -1045,6 +1045,13 @@ pub fn coarse_kg_admin_only(action: &str) -> bool {
         || action.starts_with("observe:")
 }
 
+/// Actions the aggregate `kg:read` and `kg:write` grants never cover: they read governed source
+/// material (ontology samples and slices, transcripts, code explanations), so a caller holds the
+/// action's own scope or `kg:admin` (MEDULLA-INGEST-WORKER-R913.3, default deny).
+pub fn explicit_scope_only(action: &str) -> bool {
+    action == "source:read"
+}
+
 /// Deployment policy used to turn signed v2 claims into a trusted context.
 /// The explicit constructor is intentionally test/adapter friendly; production
 /// builds resolve the same fields from environment configuration.
@@ -1079,5 +1086,33 @@ impl RequestContextPolicy {
             expected_tenant: "tenant-shared".to_string(),
             expected_policy_version: "policy-test".to_string(),
         }
+    }
+}
+
+#[cfg(test)]
+mod explicit_scope_tests {
+    use super::VerifiedRequestContext;
+
+    // spec: MEDULLA-INGEST-WORKER-R913.3
+    #[test]
+    fn the_aggregate_scopes_do_not_cover_source_read() {
+        let aggregate = VerifiedRequestContext::verified_for_test_with_scopes(
+            "a",
+            "tenant-a",
+            &["kg:read", "kg:write"],
+        );
+        assert!(!aggregate.allows_method("source:read", false));
+        assert!(!aggregate.allows_method("source:read", true));
+        // Another read action is still covered by kg:read.
+        assert!(aggregate.allows_method("graph:read", false));
+        let own = VerifiedRequestContext::verified_for_test_with_scopes(
+            "a",
+            "tenant-a",
+            &["kg:read", "source:read"],
+        );
+        assert!(own.allows_method("source:read", false));
+        let admin =
+            VerifiedRequestContext::verified_for_test_with_scopes("a", "tenant-a", &["kg:admin"]);
+        assert!(admin.allows_method("source:read", false));
     }
 }

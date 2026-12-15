@@ -194,3 +194,51 @@ fn count_and_select_id_succeed_with_colliding_id_property() {
     .expect("SELECT id query must not fail with a duplicate-field schema error");
     assert_eq!(sel.rows.len(), 1);
 }
+
+/// MEDULLA-FEDERATED-QUERY-R021: a predicate on a property no node holds plans and keeps
+/// no rows; the null column does not hide a property that is present.
+#[test]
+fn an_absent_property_is_a_null_column_and_keeps_no_rows() {
+    let core = GraphCore::new();
+    for (id, team) in [("a", "blue"), ("b", "red")] {
+        core.add_node(
+            id.into(),
+            rmp_serde::to_vec_named(&json!({"team": team})).unwrap(),
+        );
+    }
+    let snap = core.analysis_snapshot();
+    let absent = ["source_stream".to_string(), "team".to_string()];
+    let run = |sql: &str| {
+        crate::sql::exec_sql_with_absent_properties(
+            &snap,
+            sql,
+            &crate::sql::CancellationToken::new(),
+            &absent,
+        )
+        .expect("a query over an absent property plans")
+    };
+    assert_eq!(
+        run("SELECT id FROM nodes WHERE \"source_stream\" = 'x'")
+            .rows
+            .len(),
+        0
+    );
+    assert_eq!(
+        run("SELECT id FROM nodes WHERE \"source_stream\" > 3")
+            .rows
+            .len(),
+        0
+    );
+    assert_eq!(
+        run("SELECT id FROM nodes WHERE \"source_stream\" IS NULL")
+            .rows
+            .len(),
+        2
+    );
+    assert_eq!(
+        run("SELECT id FROM nodes WHERE \"team\" = 'blue'")
+            .rows
+            .len(),
+        1
+    );
+}

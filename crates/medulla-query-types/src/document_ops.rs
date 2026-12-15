@@ -24,8 +24,6 @@ pub struct DocumentDeleteReceipt {
     pub plan_digest: String,
     pub nodes_deleted: u64,
     pub edges_deleted: u64,
-    /// Vector and lexical entries still draining after commit.
-    pub index_pending: u64,
     /// The post-apply scan of the cascade neighbourhood (MEDULLA-UNIFIED-DATA-PLANE-R651.6).
     pub orphan_report: DocumentOrphanReport,
 }

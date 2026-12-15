@@ -178,6 +178,74 @@ fn measure_sql(
     })
 }
 
+/// The one statement that measures every SQL rule of a claim over their shared target in a
+/// single scan: `rows_checked` once, then one `COUNT(*) FILTER (WHERE <predicate>)` per rule
+/// in order (MEDULLA-UNIFIED-DATA-PLANE-R762.6). The predicates are the ones `compile_rule`
+/// already checked as single row predicates.
+fn batch_statement(target: &str, predicates: &[&str]) -> String {
+    let passed: Vec<String> = predicates
+        .iter()
+        .enumerate()
+        .map(|(index, predicate)| {
+            format!(
+                "COUNT(*) FILTER (WHERE {}) AS rows_passed_{index}",
+                predicate.trim()
+            )
+        })
+        .collect();
+    format!(
+        "SELECT COUNT(*) AS rows_checked, {} FROM {target}",
+        passed.join(", ")
+    )
+}
+
+/// The measurement of every rule of one batch row: the shared `rows_checked` and each rule's
+/// `rows_passed`.
+fn batch_measurements(row: &[Value], rules: usize) -> Result<Vec<Measurement>, String> {
+    let count = |index: usize| -> Result<u64, String> {
+        row.get(index)
+            .and_then(|value| {
+                value
+                    .as_u64()
+                    .or_else(|| value.as_i64().map(|v| v.max(0) as u64))
+                    .or_else(|| value.as_str().and_then(|text| text.parse().ok()))
+            })
+            .ok_or_else(|| "the quality statement returned no count".to_string())
+    };
+    let checked = count(0)?;
+    (1..=rules)
+        .map(|index| {
+            let passed = count(index)?.min(checked);
+            Ok(Measurement::Rows {
+                checked,
+                failed: checked - passed,
+            })
+        })
+        .collect()
+}
+
+/// Measure every SQL rule of the claim with one scan of the target. `None` when the batch
+/// cannot run (one rule's predicate does not plan): the rules are then measured one by one, so
+/// a bad rule is reported unscored alone.
+#[cfg(feature = "query")]
+fn measure_sql_batch(
+    view: &medulla_graph_core::graph::GraphView,
+    store: &medulla_table_store::tables::TableStore,
+    target: &str,
+    predicates: &[&str],
+) -> Option<Vec<Measurement>> {
+    if predicates.is_empty() {
+        return Some(Vec::new());
+    }
+    let result = medulla_sql::sql::exec_sql_typed_with_tables(
+        view,
+        store,
+        &batch_statement(target, predicates),
+    )
+    .ok()?;
+    batch_measurements(result.rows.first()?, predicates.len()).ok()
+}
+
 /// The source partition a freshness rule reads: the whole-source cursor.
 const FRESHNESS_PARTITION: &str = "";
 
@@ -431,12 +499,31 @@ fn evaluate_rules(
     };
     let mut scored = Vec::with_capacity(rules.len());
     let mut unscored = Vec::new();
+    // One scan measures every SQL rule of the claim (they share the claim's target).
+    let sql_rules: Vec<&StoredRule> = rules
+        .iter()
+        .filter(|stored| matches!(compile_rule(&stored.rule), Ok(CompiledRule::Sql { .. })))
+        .collect();
+    let predicates: Vec<&str> = sql_rules
+        .iter()
+        .map(|stored| stored.rule.expression.trim())
+        .collect();
+    let mut batched: std::collections::HashMap<&str, Measurement> =
+        std::collections::HashMap::new();
+    if let Some(measurements) = measure_sql_batch(&view, &store, &target.target, &predicates) {
+        for (stored, measurement) in sql_rules.iter().zip(measurements) {
+            batched.insert(stored.rule.id.as_str(), measurement);
+        }
+    }
     for stored in rules {
         let outcome = compile_rule(&stored.rule)
             .map_err(|refusal| refusal.to_string())
             .and_then(|compiled| {
-                measure(&inputs, &compiled)
-                    .map(|measurement| evaluate_rule(&stored.rule, &compiled, measurement, at))
+                match batched.remove(stored.rule.id.as_str()) {
+                    Some(measurement) => Ok(measurement),
+                    None => measure(&inputs, &compiled),
+                }
+                .map(|measurement| evaluate_rule(&stored.rule, &compiled, measurement, at))
             });
         match outcome {
             Ok(evaluation) => scored.push(evaluation),
@@ -1080,6 +1167,31 @@ mod tests {
         medulla_catalog_source_types::quality::QualityDimension,
         medulla_catalog_source_types::quality::QualitySeverity,
     };
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R762.6
+    #[test]
+    fn a_hundred_sql_rules_are_one_statement_that_scans_the_target_once() {
+        let predicates: Vec<String> = (0..100).map(|n| format!("v >= {n}")).collect();
+        let refs: Vec<&str> = predicates.iter().map(String::as_str).collect();
+        let statement = batch_statement("q100", &refs);
+        // The dataset is read by exactly one scan: one FROM for all hundred rules.
+        assert_eq!(statement.matches(" FROM ").count(), 1);
+        assert_eq!(statement.matches("COUNT(*) FILTER (WHERE").count(), 100);
+        assert!(statement.starts_with("SELECT COUNT(*) AS rows_checked, "));
+        assert!(statement.ends_with(" FROM q100"));
+        // The row of that scan yields one measurement per rule.
+        let mut row = vec![serde_json::json!(1000)];
+        row.extend((0..100).map(|n| serde_json::json!(1000 - n)));
+        let measured = batch_measurements(&row, 100).unwrap();
+        assert_eq!(measured.len(), 100);
+        assert!(matches!(
+            measured[7],
+            Measurement::Rows {
+                checked: 1000,
+                failed: 7
+            }
+        ));
+    }
 
     fn target() -> QualityTarget {
         QualityTarget {

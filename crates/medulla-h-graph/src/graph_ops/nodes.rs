@@ -165,7 +165,12 @@ fn handle_get_node_properties(
         Some(props) => Some(props),
         None => match raw_core.get_node_properties_checked(node_id) {
             Ok(props) => props.filter(|props| {
-                read_authority.can_see_node(props, raw_core.is_schema_node(node_id))
+                // MEDULLA-IDENTITY-R706: a governed source record is decided by the source gate
+                // alone, as the bulk projection decides it; the point read takes the same gate.
+                match read_authority.source_gate_allows(props, raw_core) {
+                    Some(allowed) => allowed,
+                    None => read_authority.can_see_node(props, raw_core.is_schema_node(node_id)),
+                }
             }),
             Err(error) => return durable_read_unavailable(req_id, &error),
         },

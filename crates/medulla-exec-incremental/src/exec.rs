@@ -55,7 +55,7 @@ pub use decisions::DecisionSource;
 pub use derive::derive_op;
 #[cfg(feature = "timeseries")]
 pub use motif::motif_op;
-pub use pred_sql::{sql_literal, where_clause};
+pub use pred_sql::{referenced_properties, sql_literal, where_clause};
 #[cfg(feature = "timeseries")]
 pub use skill::skill_op;
 #[cfg(feature = "timeseries")]

@@ -722,7 +722,9 @@ async fn prepare_extension_batch(
                     .is_some_and(|node| {
                         node.get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
                             .and_then(serde_json::Value::as_str)
-                            == Some(ctx.tenant_scope)
+                            .is_some_and(|stamp| {
+                                medulla_types::tenant_identity::same_tenant(stamp, ctx.tenant_scope)
+                            })
                     });
                 if !held {
                     return Err(format!(

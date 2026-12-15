@@ -599,10 +599,7 @@ async fn route_staging(
         &target.sample_id,
     ));
     if !sample.is_some_and(|sample| {
-        sample
-            .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
-            .and_then(serde_json::Value::as_str)
-            == Some(ctx.tenant_scope)
+        super::ontology_modelling::sample_in_tenant(&sample, ctx.tenant_scope)
     }) {
         return refuse(
             ServerErrorCode::SampleUnknown,
@@ -917,6 +914,16 @@ async fn route_source_ingestion_request(
                 text,
             )
             .await,
+        ),
+        // MEDULLA-INGEST-WORKER-R910.4: a page whose expected previous checkpoint is not the
+        // position the stream holds is a stale content version; the cursor refusal of the
+        // shared store check stays the code of every other caller.
+        (Some(text), _) if text.contains("STALE_CURSOR:") => Response::err(
+            ctx.req_id,
+            format!(
+                "STALE_CONTENT_VERSION: object '{}' expected previous checkpoint does not match ({text})",
+                prepared.envelope.content_version.object_id
+            ),
         ),
         _ => response,
     };
