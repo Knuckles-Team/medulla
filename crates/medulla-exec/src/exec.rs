@@ -30,6 +30,7 @@ use medulla_exec_incremental::exec::pin_admits;
 use medulla_exec_incremental::exec::rank_op;
 #[cfg(feature = "owl")]
 use medulla_exec_incremental::exec::reason;
+use medulla_exec_incremental::exec::referenced_properties;
 #[cfg(feature = "timeseries")]
 use medulla_exec_incremental::exec::skill_op;
 use medulla_exec_incremental::exec::sql_literal;
@@ -2645,8 +2646,14 @@ fn sql_filter_ids(
 
     // `exec_sql` builds its own current-thread runtime to drive DataFusion's async
     // collect (safe to call inside spawn_blocking, exactly as the Sql handler does).
-    let result =
-        medulla_sql::sql::exec_sql(view, &sql, &medulla_sql::sql::CancellationToken::new())?;
+    // A predicate on a property no node holds has no column in the inferred schema: it gets a
+    // null one, so the query plans and answers from three-valued logic (MEDULLA-FEDERATED-QUERY-R021).
+    let result = medulla_sql::sql::exec_sql_with_absent_properties(
+        view,
+        &sql,
+        &medulla_sql::sql::CancellationToken::new(),
+        &referenced_properties(preds),
+    )?;
     // `result.rows[i]` is a MessagePack-encoded `Vec<serde_json::Value>` aligned to
     // `result.columns` (here a single `id` column). Decode the id cell of each row.
     let mut out = Vec::with_capacity(result.rows.len());

@@ -166,6 +166,26 @@ pub fn exec_sql(
     )
 }
 
+/// As [`exec_sql`], with an all-null `nodes` column for each name in `absent_properties` that
+/// no node holds: a predicate over a property nothing carries answers from SQL's
+/// three-valued logic (no rows for a comparison) instead of refusing to plan.
+pub fn exec_sql_with_absent_properties(
+    view: &GraphView,
+    sql: &str,
+    cancel: &CancellationToken,
+    absent_properties: &[String],
+) -> Result<QueryResult, String> {
+    let nodes = super::providers::with_null_columns(infer_nodes(view)?, absent_properties)?;
+    run(
+        view,
+        nodes,
+        Vec::new(),
+        StoreCatalog::default(),
+        sql,
+        cancel,
+    )
+}
+
 /// Run read-only `sql` over a set of pre-built in-memory Arrow tables — NO graph. Anything
 /// but ONE read statement is refused with `READ_ONLY_SQL` before DataFusion sees it
 /// ([`super::read_only::require_single_read`], EH-387)
