@@ -110,8 +110,7 @@ fn collect(pattern: &GraphPattern, edges: &mut Vec<Edge>) -> Bound<()> {
         }
         GraphPattern::Join { left, right }
         | GraphPattern::Union { left, right }
-        | GraphPattern::Minus { left, right }
-        | GraphPattern::Lateral { left, right } => {
+        | GraphPattern::Minus { left, right } => {
             collect(left, edges)?;
             collect(right, edges)
         }
