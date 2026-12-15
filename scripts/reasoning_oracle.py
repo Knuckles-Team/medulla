@@ -649,6 +649,7 @@ MODEL_SOURCES = (
     "models/wire_round_trip.lean",
     "wire.lean",
     "models/schema_evolution.lean",
+    "models/shape_validation.lean",
     "models.lean",
 )
 
@@ -1911,6 +1912,310 @@ def check_schema_evolution_case(case: dict[str, Any]) -> str:
             f"{int(case['verdict'])}, compatibility holds {holds}"
         )
     return case["detail"]
+
+
+# ── The shape-validation battery (MEDULLA-FEDERATED-QUERY-R757.6) ────────────
+
+_CC_MIN_COUNT = "http://www.w3.org/ns/shacl#MinCountConstraintComponent"
+_CC_MAX_COUNT = "http://www.w3.org/ns/shacl#MaxCountConstraintComponent"
+_CC_HAS_VALUE = "http://www.w3.org/ns/shacl#HasValueConstraintComponent"
+_CC_IN = "http://www.w3.org/ns/shacl#InConstraintComponent"
+
+
+def _shape_oleans_built() -> bool:
+    lib = FORMAL_DIR / ".lake" / "build" / "lib" / "lean"
+    return all(
+        (lib / f"{root}.olean").exists()
+        for root in ("queries", "models/shape_validation")
+    )
+
+
+def _shape_opt(tok: str) -> str | None:
+    return None if tok == "-" else tok
+
+
+def _shape_triples(field: str) -> list[tuple[str, str, str]]:
+    if not field:
+        return []
+    out = []
+    for triple in field.split(";"):
+        subject, predicate, obj = triple.split(",")
+        out.append((subject, predicate, obj))
+    return out
+
+
+def _shape_violations(
+    field: str,
+) -> list[tuple[str, str, str, str | None]]:
+    if not field:
+        return []
+    out = []
+    for violation in field.split(";"):
+        focus, shape, component, value = violation.split(",")
+        out.append((focus, shape, component, _shape_opt(value)))
+    return out
+
+
+def _shape_shacl_shapes(field: str) -> list[dict[str, Any]]:
+    if not field:
+        return []
+    out = []
+    for shape in field.split(";"):
+        name, focus, path, min_count, max_count, has_value, allowed = shape.split(",")
+        out.append(
+            {
+                "shape": name,
+                "focus": focus,
+                "path": _shape_opt(path),
+                "minCount": None if min_count == "-" else int(min_count),
+                "maxCount": None if max_count == "-" else int(max_count),
+                "hasValue": _shape_opt(has_value),
+                "allowed": None if allowed == "-" else allowed.split("+"),
+            }
+        )
+    return out
+
+
+def _shape_shex_shape(field: str) -> dict[str, Any]:
+    closed, extra, constraints = field.split(",", 2)
+    parsed = []
+    if constraints:
+        for constraint in constraints.split(";"):
+            pred, values, min_count, max_count = constraint.split(",")
+            parsed.append(
+                {
+                    "pred": pred,
+                    "values": None if values == "-" else values.split("+"),
+                    "min": int(min_count),
+                    "max": None if max_count == "-" else int(max_count),
+                }
+            )
+    return {
+        "closed": closed == "1",
+        "extra": [] if extra == "-" else extra.split("+"),
+        "constraints": parsed,
+    }
+
+
+def _shape_entries(field: str) -> list[tuple[str, str]]:
+    if not field:
+        return []
+    out: list[tuple[str, str]] = []
+    for entry in field.split(";"):
+        node, label = entry.split(",")
+        out.append((node, label))
+    return out
+
+
+def _ref_shacl_declared(
+    shapes: list[dict[str, Any]],
+    graph: list[tuple[str, str, str]],
+) -> tuple[list[tuple[str, str, str, str | None]], bool]:
+    """The standard's declared SHACL violations for the fragment — the
+    independent reference: a node shape's value set is the focus itself,
+    a property shape's is its path's objects; the four components in the
+    engine's evaluation order (min, max, hasValue set-level, then in per
+    value node), shapes in input order. `conforms` derived: no results."""
+    out: list[tuple[str, str, str, str | None]] = []
+    for s in shapes:
+        if s["path"] is None:
+            values = [s["focus"]]
+        else:
+            values = [
+                o for (sub, p, o) in graph if sub == s["focus"] and p == s["path"]
+            ]
+        if s["minCount"] is not None and len(values) < s["minCount"]:
+            out.append((s["focus"], s["shape"], _CC_MIN_COUNT, None))
+        if s["maxCount"] is not None and s["maxCount"] < len(values):
+            out.append((s["focus"], s["shape"], _CC_MAX_COUNT, None))
+        if s["hasValue"] is not None and s["hasValue"] not in values:
+            out.append((s["focus"], s["shape"], _CC_HAS_VALUE, None))
+        if s["allowed"] is not None:
+            for x in values:
+                if x not in s["allowed"]:
+                    out.append((s["focus"], s["shape"], _CC_IN, x))
+    return out, not out
+
+
+def _ref_shex_declared(
+    shape: dict[str, Any],
+    graph: list[tuple[str, str, str]],
+    entries: list[tuple[str, str]],
+) -> tuple[list[bool], bool]:
+    """The standard's declared ShEx verdicts — the independent reference:
+    per entry, every constraint's eligible-arc count within its bounds,
+    and — ONLY for a closed shape — every arc either in the shape's extra
+    predicate list or eligible for some constraint (the engine's
+    `match_shape` closed gate). Refuses when the constraint predicates are
+    not distinct: the model's exactness theorem carries that precondition,
+    and without it the reference does not claim exactness."""
+    preds = [c["pred"] for c in shape["constraints"]]
+    if len(set(preds)) != len(preds):
+        raise FormalCheckFailed(
+            "ShEx shape has non-distinct constraint predicates: the "
+            "declared side is exact only under predicatesDistinct"
+        )
+    verdicts: list[bool] = []
+    for node, _label in entries:
+        arcs = [(p, o) for (sub, p, o) in graph if sub == node]
+        ok = True
+        for c in shape["constraints"]:
+            eligible = [
+                (p, o)
+                for (p, o) in arcs
+                if p == c["pred"] and (c["values"] is None or o in c["values"])
+            ]
+            n = len(eligible)
+            if not (c["min"] <= n and (c["max"] is None or n <= c["max"])):
+                ok = False
+        if ok and shape["closed"]:
+            for p, o in arcs:
+                covered = any(
+                    c["pred"] == p and (c["values"] is None or o in c["values"])
+                    for c in shape["constraints"]
+                )
+                if p not in shape["extra"] and not covered:
+                    ok = False
+        verdicts.append(ok)
+    return verdicts, all(verdicts)
+
+
+def _parse_shape_case(line: str, kind: str, planted: bool) -> dict[str, Any]:
+    name, verdict, holds, detail = line.split("\t")
+    return {
+        "name": name,
+        "kind": kind,
+        "planted": planted,
+        "verdict": verdict == "1",
+        "holds": holds == "1",
+        "detail": detail,
+    }
+
+
+def run_shape_validation_model(
+    *, build_if_missing: bool = False, timeout: int = 900
+) -> dict[str, list[dict[str, Any]]]:
+    """Run the shape-validation model's battery driver and return its
+    engine and planted sections (every case tagged `shacl`/`shex`). The
+    toolchain is the pinned one only (MEDULLA-FORMAL-VERIFICATION-R001.1);
+    the model runs from the built artifacts, never re-proved."""
+    lake = _lake_cmd()
+    if lake is None:
+        raise RuntimeError(
+            "pinned Lean toolchain not available: `lake` is not on PATH "
+            "and ELAN_HOME is unset"
+        )
+    if not _shape_oleans_built():
+        if not build_if_missing:
+            raise RuntimeError(
+                "model artifacts not built: run `lake build` in formal/ first"
+            )
+        subprocess.run(
+            [lake, "build", "queries"],
+            cwd=FORMAL_DIR,
+            check=True,
+            timeout=timeout,
+        )
+    proc = subprocess.run(
+        [lake, "env", "lean", "oracle/run_shape_validation.lean"],
+        cwd=FORMAL_DIR,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            "Lean shape-validation driver failed "
+            f"(exit {proc.returncode}):\n{proc.stderr}"
+        )
+    sections: dict[str, list[dict[str, Any]]] = {"engine": [], "planted": []}
+    current: tuple[str, str] | None = None
+    for line in proc.stdout.splitlines():
+        if line == "#engine-shacl":
+            current = ("engine", "shacl")
+        elif line == "#engine-shex":
+            current = ("engine", "shex")
+        elif line == "#planted-shacl":
+            current = ("planted", "shacl")
+        elif line == "#planted-shex":
+            current = ("planted", "shex")
+        elif current is None:
+            raise FormalCheckFailed(
+                f"shape-validation driver output before the first section: {line!r}"
+            )
+        else:
+            section, kind = current
+            sections[section].append(
+                _parse_shape_case(line, kind, section == "planted")
+            )
+    if not sections["engine"] or not sections["planted"]:
+        raise FormalCheckFailed(
+            "shape-validation driver reported an empty battery section"
+        )
+    return sections
+
+
+def check_shape_validation_case(case: dict[str, Any]) -> str:
+    """The row's check (MEDULLA-FEDERATED-QUERY-R757.6): a case is accepted
+    exactly when the model's checker accepts the committed report, the
+    driver's ground truth holds (the engine pipeline equals the committed
+    declared set, conforms derived), AND the independent reference
+    computation agrees with the declared side. Anything else is refused
+    with FORMAL_CHECK_FAILED — a planted invented or missed violation is
+    never waved through, and a declared set the standard does not define is
+    never blessed."""
+    if not (case["verdict"] and case["holds"]):
+        raise FormalCheckFailed(
+            f"shape-validation case {case['name']!r} refused: model verdict "
+            f"{int(case['verdict'])}, ground truth holds {int(case['holds'])}"
+        )
+    detail = case["detail"]
+    if case["kind"] == "shacl":
+        rep_conforms, rep_field, decl_field, shapes_field, graph_field = detail.split(
+            "|", 4
+        )
+        reported = _shape_violations(rep_field)
+        declared = _shape_violations(decl_field)
+        reference, conforms = _ref_shacl_declared(
+            _shape_shacl_shapes(shapes_field), _shape_triples(graph_field)
+        )
+        if declared != reference:
+            raise FormalCheckFailed(
+                f"shape-validation case {case['name']!r}: the declared SHACL "
+                "violations are not what the standard defines"
+            )
+        if reported != declared or (rep_conforms == "1") != conforms:
+            raise FormalCheckFailed(
+                f"shape-validation case {case['name']!r}: the reported report "
+                "is not exactly the declared set with conforms derived"
+            )
+    else:
+        (
+            rep_conforms,
+            rep_field,
+            decl_field,
+            shape_field,
+            graph_field,
+            entries_field,
+        ) = detail.split("|", 5)
+        rep_verdicts = [v == "1" for v in rep_field.split(";")] if rep_field else []
+        decl_verdicts = [v == "1" for v in decl_field.split(";")] if decl_field else []
+        shex_reference, conforms = _ref_shex_declared(
+            _shape_shex_shape(shape_field),
+            _shape_triples(graph_field),
+            _shape_entries(entries_field),
+        )
+        if decl_verdicts != shex_reference:
+            raise FormalCheckFailed(
+                f"shape-validation case {case['name']!r}: the declared ShEx "
+                "verdicts are not what the standard defines"
+            )
+        if rep_verdicts != decl_verdicts or (rep_conforms == "1") != conforms:
+            raise FormalCheckFailed(
+                f"shape-validation case {case['name']!r}: the reported report "
+                "is not exactly the declared verdicts with conforms derived"
+            )
+    return detail
 
 
 # ── Answer comparison ────────────────────────────────────────────────────────

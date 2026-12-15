@@ -23,7 +23,14 @@
   executing the original — the engine's openCypher → SPARQL SELECT
   compile is referenced as data, and the planted translation errors are
   refused by the model's checker.
+
+* `models/shape_validation.lean` — `fq/shacl_shex_validation_semantics`
+  (R757.6): the SHACL and ShEx validators report exactly the violations
+  the standards define — the engines' report pipelines and the declared
+  shape semantics are both referenced as data, and the planted invented
+  or missed violations are refused by the model's checkers.
 -/
 
 import models.query_rewrites
 import models.query_translation
+import models.shape_validation
