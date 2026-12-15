@@ -1068,3 +1068,10 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1062 [US4] MEDULLA-DECISION-ENGINE-R805.14 A promotion record seals a typed verdict, champion and challenger
 - [ ] T1063 [US6] MEDULLA-DECISION-ENGINE-R824.1 The Python profile mirrors the capacity proposal shapes
 - [ ] T1053 MEDULLA-DECISION-ENGINE-R903 A named run plan is a decision: the `RunPlan` question, its family and the catalog entries.
+- [ ] T1071 MEDULLA-DECISION-ENGINE-R905.1 The `SpeechForMe` question kind: directed or ambient from the compiled policy.
+- [ ] T1072 MEDULLA-DECISION-ENGINE-R905.2 The `StepDone` question kind: done, continue or retry from the compiled policy.
+- [ ] T1073 MEDULLA-DECISION-ENGINE-R905.3 The `Risky` question kind: the required action under the tenant risk policy.
+- [ ] T1074 MEDULLA-DECISION-ENGINE-R905.4 The `PlanStale` question kind: fresh or stale from the frame digests.
+- [ ] T1075 MEDULLA-DECISION-ENGINE-R905.5 The tenant risk policy entry and its newest-revision rule.
+- [ ] T1076 MEDULLA-DECISION-ENGINE-R905.6 The compiled policy cache pinned to the policy revision.
+- [ ] T1077 MEDULLA-DECISION-ENGINE-R905.7 The nightly cached-decision budget group `decide/computer_use`.

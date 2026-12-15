@@ -1637,3 +1637,57 @@ A run request may name a plan, and the plan it selects (instructions and tool na
 
 - Author: the ecosystem-fixes lane
 - Reviewer: pending
+
+## Computer-use bounded decisions (R905)
+
+### Sources
+
+- The reference behaviour is the MIT-licensed open-source macOS app freefall: https://github.com/walidboulanouar/freefall — its README, docs and timing sources were read in full; this section cites it here only, and no row names it. The rows take from it: the bounded per-step judgments a computer-use loop makes (is this utterance for the agent, is this step done, does this action need the user, is the plan stale) answered locally and fast, with only plan-level work reaching a model.
+- The engine's own precedent rows: R038 (the advisory pre-tool risk score, evaluate-only), R903 (the named run plan as a decision, the newest-revision tenant catalog pattern), R038.2 and R038.3 (new `QuestionKind` families registered in `family::for_kind`), R178.1 (the nightly benchmark groups) and R179.1 (the knob registry; policy knobs are `Fixed`).
+- The owner requirement (lane task, 2026-12-14): the bounded decisions (speech-for-me, step-done, risky, plan-stale) are Decide question kinds with a risk policy; screen and voice history is stored as agent memory (children R650.7 to R650.9 of the media-vocabulary family); the bounded decisions are answered in-process from a compiled, cached policy and only plan-level questions go to the planner model; budget for a cached decision.
+
+### Grounding
+
+- `QuestionKind` enum: `crates/medulla-decision-statistical-types/src/decision/statistical/question_kind.rs:10` (the `PreToolRisk` variant of R038 at :25).
+- Family registry: `family::for_kind` at `crates/medulla-h-decide/src/decide/family/registry.rs:104`; the admission families of R038.2 and R038.3 live in `crates/medulla-h-decide-runlog/src/decide/family/` (`tool_action_admission.rs`, `held_item_admission.rs`).
+- Served path: `Method::Decide` arm at `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:112` → `handle_decide` at `crates/medulla-h-decide/src/decide/stat_decide.rs:60`.
+- Answers: `FamilyAnswer` at `crates/medulla-decision-types/src/decision/statistical/outcome.rs`; the wire shape precedent is R038.4's `tool_action_admission` answer.
+- Bench harness: `benches/decide_budgets.rs` with the nightly workflow `.github/workflows/nightly-decide-budgets.yml` (R178.1); the budget-row precedent is R128.13.1.2 (p95 50 ms for a codec path, p95 1 ms for the refusal path).
+- Cross-repo seams (named on both sides): the meristem run loop asks these questions per step and per utterance (its research.md names this family), the axil desktop client enforces the `confirm` answer as its confirmation dialog, and the arbora door serves admission around them; those sibling rows are filed on this lane's branches.
+
+### Assumptions
+
+- A-20: The four budgets (p95 5 ms and p99 10 ms per cached verdict) are proposals derived from the engine's own nightly budget precedents (R128.13.1.2) and from the owner's 25 ms command-line-to-dispatch budget: the engine's share must stay well under it, leaving room for the loop and the dispatch. Status: decided D-20. Decision: file the numbers as bench thresholds now; the owner may adjust by row edit; the nightly group fails above the filed number.
+- A-21: The four bounded kinds cover the hot decisions of the voice-screen loop; a new bounded question is a new question kind row, not a widening of these. Status: decided D-21. Decision: keep one kind per decision; the rollup names the set.
+- A-22: The risk policy is tenant data with a newest-revision rule, the same shape as R903's run-plan catalog. Status: decided D-22. Decision: one `RiskPolicyEntry` node per revision; no global default policy — a tenant without one gets `RISK_POLICY_UNKNOWN`.
+- A-23: "In-process" means the served `Decide` call answers from the pinned compilation inside the engine process; the hosts call the served method, they do not link the kernel. Status: decided D-23. Decision: the bench measures the served path in-process, as R178.1's groups do.
+
+### Gap sweep
+
+- crud: R905.5 (one tenant-scoped entry per revision); the cache (R905.6) is engine state, not stored data.
+- consumers: the meristem run loop and the axil desktop client apply the answers (sibling rows on this lane's branches); the R905.7 bench reads the kinds.
+- config: no new knob; the class map and the staleness thresholds ride the stored policy entry, and any engine knob joins the R179.1 registry as `Fixed`.
+- docs: the family quickstart names the bench command.
+- observability: R905.7's model-call counter is the boundary proof; the six clocks stay with the meristem loop rows.
+- security-privacy: the questions carry digests and typed facts, never frame pixels or utterance text; the policy is tenant-scoped (R176.3).
+- performance: R905.7 (the filed bounds).
+- deploy: n/a: library and served-path code inside the engine.
+- non-goals: n/a: the engine stores no session, runs no action and gates nothing itself; `Decide` stays evaluate-only (AD-4).
+
+### Contradictions
+
+- same-repo: none found for R905; the evaluate-only guarantee (AD-4) holds because every answer is advice the host applies, and R038's advisory score is unchanged beside the new `Risky` kind.
+- cross-repo-index: none found with pipelines-hook spec-id-index; the sibling rows are named on both sides in the prose and in this section.
+- constitution: none found; the family follows the registered-question pattern of R038.2.
+- ecosystem-boundaries: none found; decisions in the engine, application in the hosts, the door in arbora.
+
+### Alternatives
+
+- Routing the four kinds through a small local model. Rejected for the first filing: the owner requirement is a compiled, cached policy in-process; a model call adds latency the 25 ms dispatch budget cannot spare. A model-backed head may replace the compiled policy later behind the same question kinds (A-20 keeps the numbers owner-reviewable).
+- A second risk verdict inside the meristem loop. Rejected: a second judge would drift from the tenant policy; the loop applies the engine's answer.
+- Storing the plan and observing staleness engine-side. Rejected: the engine holds no session; the loop presents the digests and the engine compares them.
+
+### Review
+
+- Author: the voice-screen-specs lane
+- Reviewer: independent review lane (spec-review), review before merge

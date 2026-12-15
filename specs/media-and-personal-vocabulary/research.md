@@ -90,3 +90,55 @@
 - R-3: MEDULLA-MEDIA-VOCAB-R650.3 trigger claimed a memory-call derivation commit, which the code does not do. Closed by: decided D-6
 - R-4: Checked refusal codes of R001.100.2, R001.101.2 to .7, R002.5.x, R650.4, R655 and R657 against code tables and emit sites. All are real and reachable. Closed by: MEDULLA-MEDIA-VOCAB-R001.101.2
 - R-5: Checked failure-mode cells for R001.102.2, R001.102.4, R657.1 and R657.2, and the authz n/a reasons. The stale-generation race check exists at `bookmark.rs` after the probe. Closed by: MEDULLA-MEDIA-VOCAB-R001.102.4
+
+## Screen and voice session facts (R650.7 to R650.9)
+
+### Sources
+
+- The reference behaviour is the MIT-licensed open-source macOS app freefall: https://github.com/walidboulanouar/freefall — its README, docs and timing sources were read in full; this section cites it here only, and no row names it. The rows take from it: a computer-use session's screen frames and voice utterances are the agent's own history, kept per session so a later session can recall what the user showed and said.
+- The engine's own precedent rows: R650 (multimodal memory over the blob substrate), R650.1 to R650.6 (the model, behavior, wiring, refusals, evidence and hot-path proof this family extends), R651.1 (the `MemoryRecord`), R654 (transcript segment times) and the memory kinds `SessionNote` and `ConversationTurn` in `crates/medulla-work-types/src/memory.rs:558`.
+- The owner requirement (lane task, 2026-12-14): store screen and voice history as agent memory, extending the existing video/audio rows of this family.
+
+### Grounding
+
+- `MemoryRecord`: `crates/medulla-work-types/src/memory.rs:629`, with `session_id: Option<ResourceId>` at :638; the kinds `SessionNote` and `ConversationTurn` at :558.
+- The remember method: `Method::MemoryRemember` at `crates/medulla-protocol-types/src/protocol/method/method_11.rs:939`; the surface at `crates/medulla-h-graph-gateway/src/graph_ops/memory_surface.rs`.
+- The vocabulary: `:MediaDerivation` and `:derivationKind` at `crates/medulla-core/ontology/media-v1.ttl:1285` and :1291; the vocabulary tests at `crates/medulla-core/tests/media_vocab_a.rs`.
+- The served reads: `Method::Uql` at `crates/medulla-h-query/src/query/dispatch.rs:402`.
+- Cross-repo seams (named on both sides): the producers are the meristem run loop and the axil desktop client, which submit each session fact through the served remember path; those sibling rows are filed on this lane's branches. The medulla decision engine asks the bounded questions of its R905 family over the same sessions.
+
+### Assumptions
+
+- A-6: The frame image and the utterance audio stay raw blobs under the R650 size and type limits; no new limit is filed for session facts. Status: decided D-7. Decision: reuse R650.4's codes and limits.
+- A-7: The session link is the existing `session_id` field; the hosts mint the session's `ResourceId` and keep it for the session's life. Status: decided D-8. Decision: no new session vocabulary in this family.
+- A-8: The screen reading is a derivation of the frame blob, the same shape as a transcript of an utterance. Status: decided D-9. Decision: add `screen_reading` to `:derivationKind` instead of reusing `caption`.
+
+### Gap sweep
+
+- crud: R650.8 (the remember path stores); no new table or method.
+- consumers: the hosts recall through the served reads (R650.9); the decision engine's R905 family asks over the same sessions.
+- config: no new knob; the blob limits are R650.4's.
+- docs: the family quickstart names the proofs.
+- observability: n/a: the stored record is the fact.
+- security-privacy: frames and utterances are the user's own session media, tenant-scoped like every memory; the read is `kg:read`.
+- performance: n/a: the write path is R650.6's proven hot path.
+- deploy: n/a: engine code.
+- non-goals: n/a: no session store, no recall method, no frame indexing beyond the blob.
+
+### Contradictions
+
+- same-repo: none found; the rollup rule (no `MediaRemember` or `MediaRecall`) holds — the facts ride the one remember and recall path.
+- cross-repo-index: none found with pipelines-hook spec-id-index; the sibling rows are named on both sides in the prose and in this section.
+- constitution: none found.
+- ecosystem-boundaries: none found; the hosts produce, the engine stores.
+
+### Alternatives
+
+- A new `SessionFact` method beside `MemoryRemember`. Rejected: R650's rollup names one remember path; a second method would be a second predicate over the same store.
+- Storing frames engine-side as a dedicated screen store. Rejected: the blob substrate already stores them once with digest dedup; a second store is sprawl.
+- Reusing the `caption` derivation kind for screen readings. Rejected: `caption` names a description of a picture for people; `screen_reading` names what the agent read from the frame, and the two would blur in recall.
+
+### Review
+
+- Author: the voice-screen-specs lane
+- Reviewer: independent review lane (spec-review), review before merge

@@ -133,3 +133,6 @@ Tasks mirror the leaf rows of requirements.md, producer first: vocabulary, shape
 - [ ] T126 [US7] MEDULLA-MEDIA-VOCAB-R001.102.5 Search by query text
 - [ ] T127 [US7] MEDULLA-MEDIA-VOCAB-R001.103 Code explanations are served as one stored read
 - [ ] T128 [US7] MEDULLA-MEDIA-VOCAB-R001.104 Design skill sequences are served per executor
+- [ ] T130 [US7] MEDULLA-MEDIA-VOCAB-R650.7 Session facts reuse the memory model
+- [ ] T131 [US7] MEDULLA-MEDIA-VOCAB-R650.8 Session facts are written through the one remember path
+- [ ] T132 [US7] MEDULLA-MEDIA-VOCAB-R650.9 Session facts read back scoped to their session
