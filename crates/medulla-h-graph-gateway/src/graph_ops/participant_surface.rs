@@ -498,7 +498,7 @@ fn stored_participants(core: &GraphCore, tenant_scope: &str) -> Vec<(String, Par
     nodes
         .into_iter()
         .filter_map(|id| {
-            read_participant(core, &id, tenant_scope).map(|participant| (id, participant))
+            read_participant(core, &id, &tenant_scope).map(|participant| (id, participant))
         })
         .collect()
 }
