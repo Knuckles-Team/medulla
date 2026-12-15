@@ -1555,6 +1555,7 @@ fn seal(
         evidence_streams: sealing.request.evidence_streams.clone(),
         graph_rows: bounded(sealing.candidates.graph_rows.clone())?,
         declared_options: declared_numbers(&sealing.request),
+        observation_windows: bounded(sealing.ctx.observation_windows.map(<[_]>::to_vec).unwrap_or_default())?,
     };
     let inputs_digest = digest_text(
         STATISTICAL_INPUTS_DOMAIN,

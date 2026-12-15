@@ -467,6 +467,20 @@ pub(super) async fn serve(
         }
         _ => Vec::new(),
     };
+    // A committed `run_adjustment` answer replays over the windows and the clock it sealed
+    // (MEDULLA-DECISION-ENGINE-R158.3): nothing is re-read from the graph or the present.
+    let replay_windows = match &op {
+        DecisionLogOp::Commit { record, .. }
+            if record.question.kind
+                == medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind::RunAdjustment =>
+        {
+            Some((
+                record.inputs.shortlist.now_ms,
+                record.inputs.observation_windows.as_slice().to_vec(),
+            ))
+        }
+        _ => None,
+    };
     let observer_event = commit_event(&op);
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let started = Instant::now();
@@ -474,13 +488,13 @@ pub(super) async fn serve(
         let ctx = ExecutionContext {
             store: store.as_ref(),
             tenant_id: &reader.tenant_id,
-            now_ms,
+            now_ms: replay_windows.as_ref().map_or(now_ms, |(sealed, _)| *sealed),
             server_secret: secret.as_bytes(),
             matched: &[],
             designation: None,
             reader: None,
             assistant_profile: None,
-            observation_windows: None,
+            observation_windows: replay_windows.as_ref().map(|(_, windows)| windows.as_slice()),
             type_digest: None,
             recommend_catalog: None,
             defect_triage: replay_triage.as_ref(),
