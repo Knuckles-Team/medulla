@@ -50,3 +50,19 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
 - [ ] T044 [US6] MEDULLA-CQ-XSRC-R011 Serve the supply-chain impact report as a Medulla method
 - [ ] T045 [US6] MEDULLA-CQ-XSRC-R012.1 Cross-connector join with a provenance record per fact
 - [ ] T046 [US6] MEDULLA-CQ-XSRC-R012.2 An unreadable source is excluded and named in coverage
+- [ ] T049 [US1] MEDULLA-CQ-XSRC-R013 Declare the link-keys module: LinkKey and CdcConnector classes, hasLinkKey, referencesLinkKey, the ten reference relationships, the two inverse helpers, the key shape, the non-optional registration and the catalog import
+- [ ] T050 [US1] MEDULLA-CQ-XSRC-R014 Declare `timelineChannel` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-1, contract incident-timeline-link)
+- [ ] T051 [US1] MEDULLA-CQ-XSRC-R015 Declare `observesService` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-2, contract service-slo-link)
+- [ ] T052 [US1] MEDULLA-CQ-XSRC-R016 Declare `sameHost` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-3, contract workload-inventory-link)
+- [ ] T053 [US1] MEDULLA-CQ-XSRC-R017 Declare `readsData` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-5, contract code-data-link)
+- [ ] T054 [US1] MEDULLA-CQ-XSRC-R018 Declare `sameHostname` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-6, contract network-edge-link)
+- [ ] T055 [US1] MEDULLA-CQ-XSRC-R019 Declare `loadsProcess` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-7, contract process-instance-link)
+- [ ] T056 [US1] MEDULLA-CQ-XSRC-R020 Declare `evidencesControl` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-8, contract control-evidence-link)
+- [ ] T057 [US1] MEDULLA-CQ-XSRC-R021 Declare `securesRepository` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-10, contract secret-repo-reference)
+- [ ] T058 [US1] MEDULLA-CQ-XSRC-R022 Declare `sameMediaItem` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-11, contract media-library-link)
+- [ ] T059 [US1] MEDULLA-CQ-XSRC-R023 Declare `sameDevice` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-12, contract robot-device-link)
+- [ ] T060 [US1] MEDULLA-CQ-XSRC-R024 Declare `citesCapture` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-13, contract source-citation-link)
+- [ ] T061 [US1] MEDULLA-CQ-XSRC-R025 Declare `protectedByApp` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-14, contract workload-identity-link)
+- [ ] T062 [US1] MEDULLA-CQ-XSRC-R026 Declare `tracksTable` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-15, contract cdc-table-link)
+- [ ] T063 [US1] MEDULLA-CQ-XSRC-R027 Add the coversService and aliasOf chain axioms; document the requiresNutrient no-chain deviation (ledger M-4, M-9, M-16)
+- [ ] T064 [US1] MEDULLA-CQ-XSRC-R028 Add the census test over the pinned scion-sdk contract property list (Python and Rust)
