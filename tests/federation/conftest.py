@@ -3,14 +3,13 @@
 ``pg_source`` is a disposable PostgreSQL server the served engine reads as an external
 SQL source (MEDULLA-UNIFIED-DATA-PLANE-R038.3.6). It is provisioned without a container
 runtime from the ``test`` extra's PostgreSQL wheel (`tests/_postgres_server.py`, which
-names its loopback endpoint in the engine's outbound allow-list at import time). The
-other loopback endpoints are named here, at collection time.
+names its loopback endpoint). The loopback endpoints and knobs the engine needs are the
+environment of the engine these modules start (`engine_env`), not of this process.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import socket
 import threading
 import time
@@ -21,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _postgres_server import PostgresServer, provisioned_postgres
+from _postgres_server import PostgresServer, allowed_endpoint, provisioned_postgres
 
 
 def _free_port() -> int:
@@ -35,20 +34,28 @@ GATEWAY_PORT = _free_port()
 DEAD_PORT = _free_port()
 # The recorded Hive metastore the metastore-source tests stand up (hms_recorded.py).
 HMS_PORT = _free_port()
-os.environ["MEDULLA_FEDERATION_ALLOW"] = ",".join(
-    part
-    for part in (
-        os.environ.get("MEDULLA_FEDERATION_ALLOW", ""),
-        f"127.0.0.1:{GATEWAY_PORT}",
-        f"127.0.0.1:{DEAD_PORT}",
-        f"127.0.0.1:{HMS_PORT}",
-    )
-    if part
-)
 # The served engine reaches connector tools through the fleet gateway; the tests stand a
 # loopback gateway on this port. The web cache TTL is two seconds so a test crosses it.
-os.environ["MEDULLA_CONNECTOR_GATEWAY_URL"] = f"http://127.0.0.1:{GATEWAY_PORT}/gateway"
-os.environ["MEDULLA_FEDERATION_WEB_CACHE_TTL_S"] = "2"
+# The environment belongs to the engine these modules start (`engine_env`, see
+# `dedicated_engine`), never to this process's os.environ.
+ENGINE_ENV = {
+    "MEDULLA_FEDERATION_ALLOW": ",".join(
+        f"127.0.0.1:{port}" for port in (GATEWAY_PORT, DEAD_PORT, HMS_PORT)
+    ),
+    "MEDULLA_CONNECTOR_GATEWAY_URL": f"http://127.0.0.1:{GATEWAY_PORT}/gateway",
+    "MEDULLA_FEDERATION_WEB_CACHE_TTL_S": "2",
+}
+
+
+@pytest.fixture(scope="module")
+def engine_env() -> dict[str, str]:
+    return _with_postgres_allow(ENGINE_ENV)
+
+
+def _with_postgres_allow(env: dict[str, str]) -> dict[str, str]:
+    """The engine environment with the PostgreSQL source's loopback port allowed."""
+    allow = [*env["MEDULLA_FEDERATION_ALLOW"].split(","), allowed_endpoint()]
+    return {**env, "MEDULLA_FEDERATION_ALLOW": ",".join(allow)}
 
 
 @pytest.fixture(scope="session")

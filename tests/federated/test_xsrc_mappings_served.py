@@ -10,13 +10,11 @@ engine holds no connector client of its own.
 from __future__ import annotations
 
 import json
-import os
 import socket
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
 
 import pytest
 
@@ -33,21 +31,19 @@ def _free_port() -> int:
         return int(probe.getsockname()[1])
 
 
-# The served engine reads the gateway URL and the outbound allow-list from the
-# environment of the server process, which the session fixture starts from this
-# process's environment, so the loopback endpoint is named here, at collection
-# time, unless a sibling module already named it.
-if "MEDULLA_CONNECTOR_GATEWAY_URL" not in os.environ:
-    _PORT = _free_port()
-    os.environ["MEDULLA_CONNECTOR_GATEWAY_URL"] = f"http://127.0.0.1:{_PORT}/gateway"
-    os.environ["MEDULLA_FEDERATION_ALLOW"] = ",".join(
-        part
-        for part in (
-            os.environ.get("MEDULLA_FEDERATION_ALLOW", ""),
-            f"127.0.0.1:{_PORT}",
-        )
-        if part
-    )
+# The served engine reads the gateway URL and the outbound allow-list from its own
+# environment: this module starts that engine (`engine_env`, see `dedicated_engine`),
+# so the loopback endpoint is never named on this process.
+_PORT = _free_port()
+_GATEWAY_URL = f"http://127.0.0.1:{_PORT}/gateway"
+
+
+@pytest.fixture(scope="module")
+def engine_env() -> dict[str, str]:
+    return {
+        "MEDULLA_CONNECTOR_GATEWAY_URL": _GATEWAY_URL,
+        "MEDULLA_FEDERATION_ALLOW": f"127.0.0.1:{_PORT}",
+    }
 
 
 def _recording_for(server: str, tool: str) -> dict | None:
@@ -59,8 +55,7 @@ def _recording_for(server: str, tool: str) -> dict | None:
 
 @pytest.fixture(scope="module")
 def recorded_gateway() -> Iterator[None]:
-    port = urlparse(os.environ["MEDULLA_CONNECTOR_GATEWAY_URL"]).port
-    assert port is not None, "MEDULLA_CONNECTOR_GATEWAY_URL names no port"
+    port = _PORT
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:

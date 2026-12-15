@@ -27,17 +27,14 @@ def _free_port() -> int:
         return int(probe.getsockname()[1])
 
 
-# The served engine's outbound allow-list is read from the process environment at start,
-# so the loopback source named here is allowed before the session engine starts.
+# The served engine's outbound allow-list is read from its environment at start: this
+# module's engine names the loopback source (see `dedicated_engine`).
 _PG_PORT = _free_port()
-os.environ["MEDULLA_FEDERATION_ALLOW"] = ",".join(
-    part
-    for part in (
-        os.environ.get("MEDULLA_FEDERATION_ALLOW", ""),
-        f"127.0.0.1:{_PG_PORT}",
-    )
-    if part
-)
+
+
+@pytest.fixture(scope="module")
+def engine_env() -> dict[str, str]:
+    return {"MEDULLA_FEDERATION_ALLOW": f"127.0.0.1:{_PG_PORT}"}
 
 
 def _client() -> Any:

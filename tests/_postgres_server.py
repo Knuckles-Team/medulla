@@ -40,16 +40,11 @@ def _free_port() -> int:
 PG_PORT = _free_port()
 
 
-def allow_in_federation_environment(port: int) -> None:
-    """Name ``127.0.0.1:<port>`` in the engine's outbound allow-list (idempotent)."""
-    entry = f"127.0.0.1:{port}"
-    parts = [p for p in os.environ.get("MEDULLA_FEDERATION_ALLOW", "").split(",") if p]
-    if entry not in parts:
-        parts.append(entry)
-    os.environ["MEDULLA_FEDERATION_ALLOW"] = ",".join(parts)
-
-
-allow_in_federation_environment(PG_PORT)
+def allowed_endpoint() -> str:
+    """The loopback endpoint an engine must name in its outbound allow-list to read this
+    server. Engines are given it through their own environment, never through the
+    environment of the test process."""
+    return f"127.0.0.1:{PG_PORT}"
 
 
 def _install_bin() -> Path:

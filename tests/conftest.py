@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
-from _postgres_server import provisioned_postgres
+from _postgres_server import allowed_endpoint, provisioned_postgres
 
 from medulla.client import SyncMedullaClient
 
@@ -696,6 +696,12 @@ def start_medulla_server(request, tmp_path_factory):
     # The change feed keeps 4096 events per graph (knob `cdc.ring_events`), so the
     # served change-feed tests can push a cursor out of the window with a bounded
     # number of commits (MEDULLA-ENGINE-PARITY-R015.1).
+    # The disposable PostgreSQL source is a loopback endpoint the engine may dial.
+    server_env["MEDULLA_FEDERATION_ALLOW"] = ",".join(
+        part
+        for part in (os.environ.get("MEDULLA_FEDERATION_ALLOW", ""), allowed_endpoint())
+        if part
+    )
     server_env.setdefault("MEDULLA_CDC_RING_EVENTS", "4096")
     server_env.setdefault(
         "MEDULLA_ENCRYPTION_KEY",
@@ -873,6 +879,60 @@ def second_tenant_engine(shared_dir, tenant: str):
         finally:
             bootstrap.close()
         yield engine
+
+
+@pytest.fixture(scope="module", autouse=True)
+def dedicated_engine(request, tmp_path_factory):
+    """A module that needs its own engine environment gets its own engine.
+
+    A module names the environment its engine needs (a connector gateway, outbound
+    allow-list entries, tuned knobs) by defining a module-scoped ``engine_env`` fixture
+    that returns a dict. The suite then starts one engine with that environment for the
+    module and points ``GRAPH_SERVICE_SOCKET`` at it for the module's duration only. The
+    shared session engine never sees the variables, so what a test observes cannot
+    depend on which modules a worker collected or ran first. A module with no
+    ``engine_env`` uses the session engine unchanged.
+    """
+    try:
+        env = request.getfixturevalue("engine_env")
+    except pytest.FixtureLookupError:
+        yield None
+        return
+    request.getfixturevalue("start_medulla_server")
+    shared = tmp_path_factory.mktemp("dedicated-engine")
+    defaults = {
+        "MEDULLA_CDC_RING_EVENTS": "4096",
+        "MEDULLA_RETRIEVAL_RERANKER_MODEL": "builtin:lexical-overlap",
+        "MEDULLA_UQL_TEXT_EMBEDDER": "hash",
+        "MEDULLA_EMBEDDING_ENCODER_DIR": str(
+            Path(__file__).resolve().parent / "retrieval" / "fixtures" / "encoders"
+        ),
+    }
+    process, socket_path, log_path = _start_engine(
+        shared, "dedicated", {**defaults, **env}
+    )
+    try:
+        wait_for_server(
+            process, socket_path, name="dedicated engine", log_path=log_path
+        )
+        bootstrap = SyncMedullaClient.connect(
+            socket_path=socket_path,
+            auth_secret="test-medulla-secret",
+            verified_context=bootstrap_context(),
+        )
+        try:
+            bootstrap.consensus.bootstrap_system_identity(
+                agent_id=TEST_AGENT_ID,
+                signer_id=TEST_AGENT_ID,
+                signer_key=TEST_SIGNER_KEY,
+            )
+        finally:
+            bootstrap.close()
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setenv("GRAPH_SERVICE_SOCKET", socket_path)
+            yield process
+    finally:
+        stop_server(process, name="dedicated engine", log_path=log_path)
 
 
 @pytest.fixture
