@@ -20985,7 +20985,11 @@ class MedullaClient:
         refuses
         ``LANDING_GATE_BLOCKED``.
         """
-        result = await self._send("LandingPolicyPut", {"request": request}, None)
+        result = await self._send(
+            "LandingPolicyPut",
+            {"request": request},
+            (request.get("policy") or {}).get("repo"),
+        )
         if not isinstance(result, dict):
             raise TypeError("LandingPolicyPut returned a non-object result")
         return result
