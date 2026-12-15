@@ -1068,12 +1068,15 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         ],
     ),
     // MEDULLA-DECISION-ENGINE-R141.104: a consolidation is gated by an admit receipt.
+    // MEDULLA-DECISION-ENGINE-R651.7: a promotion group below the support threshold is
+    // refused after the gate.
     (
         "Consolidate",
         &[
             "MEMORY_RECEIPT_NOT_ADMIT",
             "MEMORY_RECEIPT_REQUIRED",
             "MEMORY_RECEIPT_STALE",
+            "MEMORY_SUPPORT_BELOW_THRESHOLD",
         ],
     ),
     // MEDULLA-INGEST-WORKER-R002.15: the modelling refusals, all before any write.
