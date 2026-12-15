@@ -7,5 +7,7 @@ mod edges_source;
 mod group_stage;
 #[path = "order_skip_stage.rs"]
 mod order_skip_stage;
+#[path = "quoted_predicate_chain.rs"]
+mod quoted_predicate_chain;
 #[path = "union_and_window.rs"]
 mod union_and_window;

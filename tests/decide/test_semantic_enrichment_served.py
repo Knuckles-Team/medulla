@@ -559,7 +559,13 @@ def test_fit_topics_then_classify_journey(clean_graph):
     assert props["type"] == "Topic" and props["floor_bp"] == floors["topic:fit-a"]
     assert _counts(clean_graph)[0] == before[0] + 2
 
-    # The held-out vector classifies into its topic, above the stored floor.
+    # The held-out vector classifies into its topic, above the stored floor. The split
+    # sets ``topic:fit-a:ex1`` and ``:ex4`` aside, and the floor is the lowest of their
+    # confidences, so the document carries the vector of ``ex1``; the seed document
+    # holds a training example, below that floor by construction.
+    clean_graph._send(
+        "AddEmbedding", {"node_id": "doc:1", "embedding": [1.0, 0.0, 0.0, 0.05]}
+    )
     classified = _call(
         clean_graph,
         {
