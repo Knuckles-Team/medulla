@@ -466,7 +466,12 @@ mod served {
                     ]
                     .iter()
                     .filter_map(|key| row.get(*key).and_then(Value::as_str))
-                    .all(|found| found == tenant);
+                    // The engine stamps the tenant's scope form on every node; compare scopes,
+                    // so the raw tenant id and its `carrier-tenant:` form are one tenant.
+                    .all(|found| {
+                        medulla_types::tenant_identity::tenant_scope_of(found)
+                            == medulla_types::tenant_identity::tenant_scope_of(tenant)
+                    });
                     let owned = owner.is_none_or(|owner| {
                         ["_owner", "_owner_id"]
                             .iter()
@@ -511,6 +516,8 @@ mod served {
         let mut accepted: Vec<SkillInvocation> = Vec::new();
         let mut seen: BTreeSet<String> = BTreeSet::new();
         let mut repeated = 0u64;
+        // Finding a run's trace scans the graph: each run's ownership is resolved once.
+        let mut owned_runs: BTreeMap<String, bool> = BTreeMap::new();
         for event in events {
             let mut row: SkillInvocation = serde_json::from_value(event).map_err(|error| {
                 let text = error.to_string();
@@ -549,10 +556,12 @@ mod served {
                 ));
             }
             if let Some(own) = &person {
-                if index
-                    .run_trace_owned_by(tenant, &row.run_id, verified.agent_id())
-                    .is_none()
-                {
+                let owned = *owned_runs.entry(row.run_id.clone()).or_insert_with(|| {
+                    index
+                        .run_trace_owned_by(tenant, &row.run_id, verified.agent_id())
+                        .is_some()
+                });
+                if !owned {
                     return Err(refuse(
                         TELEMETRY_SESSION_UNKNOWN,
                         format!("{} is not a session of the caller", row.run_id),
@@ -589,11 +598,16 @@ mod served {
             .map_err(invalid_parameter)?
             .to_hex();
         let mut operations = Vec::new();
+        // Finding a run's trace scans the graph: resolve each run once, not once per invocation.
+        let mut traces: BTreeMap<&str, Option<String>> = BTreeMap::new();
         for row in &accepted {
             let node = super::invocation_node_id(tenant, &row.invocation_id);
             operations.push(json!({"op": "upsert_node", "id": node, "properties": to_row(row)}));
-            if let Some(trace) = index.run_trace_of(tenant, &row.run_id) {
-                operations.push(edge_operation(&node, &trace, OBSERVED_IN, &receipt));
+            let found = traces
+                .entry(row.run_id.as_str())
+                .or_insert_with(|| index.run_trace_of(tenant, &row.run_id));
+            if let Some(trace) = found.as_ref() {
+                operations.push(edge_operation(&node, trace, OBSERVED_IN, &receipt));
             }
         }
         Ok(PlannedWrite {
@@ -629,11 +643,18 @@ mod served {
         limit: usize,
         cursor: Option<&str>,
     ) -> Result<TracesAnswer, String> {
-        let mut ended: BTreeMap<String, u64> = BTreeMap::new();
+        // The latest end of every run the skill was invoked in. Many invocations share a run,
+        // and finding a run's trace scans the graph, so each run is resolved once.
+        let mut run_end: BTreeMap<String, u64> = BTreeMap::new();
         for row in index.invocations(tenant, Some(skill_ref), None, None) {
-            if let Some(trace) = index.run_trace_of(tenant, &row.run_id) {
+            let slot = run_end.entry(row.run_id.clone()).or_insert(0);
+            *slot = (*slot).max(row.ended_ms);
+        }
+        let mut ended: BTreeMap<String, u64> = BTreeMap::new();
+        for (run_id, end) in &run_end {
+            if let Some(trace) = index.run_trace_of(tenant, run_id) {
                 let slot = ended.entry(trace).or_insert(0);
-                *slot = (*slot).max(row.ended_ms);
+                *slot = (*slot).max(*end);
             }
         }
         let mut scores: BTreeMap<String, Vec<String>> = BTreeMap::new();
