@@ -548,3 +548,109 @@ fn jobs_upgrade_creates_empty_dead_letter_table() {
     drop(database);
     StorageKernel::open_owner::<JobsOwner>(&path, identity(), None).unwrap();
 }
+
+// spec: MEDULLA-IDENTITY-R765.6
+#[test]
+fn the_owner_upgrade_records_every_tenant_graph_once_and_is_a_no_op_on_the_second_run() {
+    use medulla_persistence_ops::store_upgrade::record_tenant_graph_owners;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
+    use medulla_store::redb_store::shard::Shard;
+    use medulla_store::redb_store::store_read::{
+        decode_meta_record, write_graph_meta_with_incarnation, GraphMetaRecord,
+    };
+    use medulla_store::redb_store::{sanitize, GRAPH_META};
+    use redb::ReadableTable;
+    use std::collections::HashMap;
+
+    /// The store of a deployment that predates the recorded ownership: every
+    /// graph_meta row as the engine's own durable writer left it, without an
+    /// owner field.
+    fn plant_store(path: &Path, graphs: &[(&str, GraphType, &str)]) {
+        let shard = Shard::open(path).unwrap();
+        for (name, graph_type, incarnation) in graphs {
+            write_graph_meta_with_incarnation(
+                &shard,
+                &sanitize(name),
+                name,
+                *graph_type,
+                incarnation,
+            )
+            .unwrap();
+        }
+    }
+
+    fn rows_of(path: &Path) -> HashMap<String, GraphMetaRecord> {
+        let shard = Shard::open(path).unwrap();
+        let control = shard.control_read().unwrap();
+        let catalog = control.open_owner_table(GRAPH_META).unwrap();
+        let mut rows = HashMap::new();
+        for row in catalog.iter().unwrap() {
+            let (key, value) = row.unwrap();
+            let record = decode_meta_record(key.value(), value.value()).unwrap();
+            rows.insert(record.name.clone(), record);
+        }
+        rows
+    }
+
+    let directory = private_local_tempdir();
+    let path = directory.path().join("graph-0.redb");
+    // The canonical `tenant__<slug>__<base>` forms of two tenants — the
+    // packaged-default base and the literal `"default"` — plus one graph that
+    // is not a tenant graph at all and must be left as it is.
+    let planted = [
+        (
+            "tenant__acme__default",
+            GraphType::Agent,
+            "incarnation:acme",
+        ),
+        (
+            "tenant__bravo____commons__",
+            GraphType::Agent,
+            "incarnation:bravo",
+        ),
+        ("plain-graph", GraphType::Global, "incarnation:plain"),
+    ];
+    plant_store(&path, &planted);
+
+    // The upgrade records every existing tenant graph from its canonical
+    // name, once: the two tenant graphs are rewritten with their owning
+    // tenant, the non-tenant graph is not.
+    assert_eq!(record_tenant_graph_owners(&path).unwrap(), 2);
+    let rows = rows_of(&path);
+    let acme = rows.get("tenant__acme__default").unwrap();
+    assert_eq!(acme.graph_type, GraphType::Tenant);
+    assert_eq!(acme.owner.as_deref(), Some("acme"));
+    assert_eq!(
+        acme.incarnation_id, "incarnation:acme",
+        "the row's durable identity is preserved"
+    );
+    let bravo = rows.get("tenant__bravo____commons__").unwrap();
+    assert_eq!(bravo.graph_type, GraphType::Tenant);
+    assert_eq!(bravo.owner.as_deref(), Some("bravo"));
+    let plain = rows.get("plain-graph").unwrap();
+    assert_eq!(plain.graph_type, GraphType::Global);
+    assert_eq!(plain.owner, None, "a non-tenant graph keeps its record");
+
+    // The second run is a no-op: every entry already records its owning
+    // tenant, so the store is left byte-identical.
+    let before = file_digest(&path);
+    assert_eq!(record_tenant_graph_owners(&path).unwrap(), 0);
+    assert_eq!(file_digest(&path), before, "the second run writes nothing");
+
+    // A name that claims the tenant prefix without a canonical form refuses
+    // the step rather than guessing an owning tenant: the store keeps its
+    // records byte-identical.
+    let corrupt = directory.path().join("graph-corrupt.redb");
+    plant_store(
+        &corrupt,
+        &[("tenant__broken", GraphType::Agent, "incarnation:broken")],
+    );
+    let before = file_digest(&corrupt);
+    let error = record_tenant_graph_owners(&corrupt).unwrap_err();
+    assert!(error.contains("tenant__broken"), "{error}");
+    assert_eq!(
+        file_digest(&corrupt),
+        before,
+        "a refused step writes nothing"
+    );
+}
