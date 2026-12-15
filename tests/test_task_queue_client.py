@@ -32,9 +32,19 @@ def test_enqueue_claim_ack_round_trip_against_a_served_engine(clean_graph) -> No
     )
     assert isinstance(queued, models.TaskEnqueued)
 
+    # The tenant's queue is shared with every other test of the session engine, and a
+    # claim is not scoped to a queue (INGEST-WORKER-R002.5): claim until this test's own
+    # task arrives, acknowledging every other task, as the ingest queue tests do.
     claimed = clean_graph.task_queue.claim(
         worker_id=worker, grant_id="grant-r073", lease_ms=60_000
     )
+    while isinstance(claimed, models.ClaimedTask) and claimed.task_id != queued.task_id:
+        clean_graph.task_queue.ack(
+            task_id=claimed.task_id, worker_id=worker, outcome="Succeeded"
+        )
+        claimed = clean_graph.task_queue.claim(
+            worker_id=worker, grant_id="grant-r073", lease_ms=60_000
+        )
     assert isinstance(claimed, models.ClaimedTask)
     assert claimed.task_id == queued.task_id
     assert claimed.queue == queue
