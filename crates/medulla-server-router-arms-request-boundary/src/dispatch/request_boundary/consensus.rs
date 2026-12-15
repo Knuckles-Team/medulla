@@ -100,7 +100,11 @@ pub async fn route_consensus_before_gateway(
         ));
     }
 
+    // `ApplyChangeEnvelopes` is fan-out shaped, but its own coordinator
+    // (`dispatch_change_envelopes`) places and replicates each envelope; it has no
+    // arm below and must reach it, not the routing error.
     if !medulla_kernel::kernel::dispatch_support::is_replicated_apply()
+        && !matches!(req.method, Method::ApplyChangeEnvelopes { .. })
         && matches!(
             medulla_server_mutation::mutation::cluster_mutation_route(&req.method),
             medulla_server_mutation::mutation::ClusterMutationRoute::ConsensusFanout
