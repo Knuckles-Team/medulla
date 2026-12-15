@@ -18,9 +18,9 @@ pub(super) struct CommitSlice {
     /// The graph version the write-set was planned on; the commit refuses when the graph has
     /// moved (MEDULLA-FEDERATED-QUERY-R749.1). `None` commits on whatever version is current.
     expected_version: Option<u64>,
-    /// The verified tenant scope that owns the child commit; `None` owns it by the graph's name,
-    /// which an absolute-IRI graph name cannot be (MEDULLA-FEDERATED-QUERY-R750).
-    tenant: Option<String>,
+    /// The verified tenant scope that owns the child commit. Ownership is never inferred from
+    /// the graph name, which an absolute-IRI graph name cannot be (MEDULLA-FEDERATED-QUERY-R750).
+    tenant: String,
 }
 
 /// One graph's write-set of a coordinated commit, with the version it was planned on.
@@ -89,7 +89,7 @@ pub(super) async fn commit_multi_graph(
                 graph_name,
                 methods,
                 expected_version: None,
-                tenant: None,
+                tenant: txn.tenant_scope.clone(),
             });
         }
     }
@@ -103,7 +103,7 @@ pub async fn commit_coordinated_graph_methods_with_nonce(
     caller: Option<&str>,
     coordinator_id: &str,
     graph_methods: Vec<CoordinatedGraphWrite>,
-    tenant_scope: Option<&str>,
+    tenant_scope: &str,
     attempt_nonce: Option<Nonce>,
 ) -> Response {
     let mut slices = Vec::with_capacity(graph_methods.len());
@@ -144,7 +144,7 @@ pub async fn commit_coordinated_graph_methods_with_nonce(
                 graph_name,
                 methods,
                 expected_version,
-                tenant: tenant_scope.map(str::to_string),
+                tenant: tenant_scope.to_string(),
             });
         }
     }
@@ -360,7 +360,7 @@ async fn apply_authorized_slices(
                     medulla_server_mutation::mutation_batch::CommitOrigin {
                         request_id: req_id,
                         principal: Some(principal),
-                        tenant: slice.tenant.as_deref(),
+                        tenant: Some(slice.tenant.as_str()),
                     },
                     &slice.graph_name,
                     &child_id,

@@ -850,7 +850,7 @@ async fn try_sparql_forward_commit(
         Some(coord.verified_actor),
         coord.parent_id,
         sparql_forward_methods(&forward_plan),
-        Some(tenant_scope.as_str()),
+        tenant_scope.as_str(),
         coord.verified_context.attempt_nonce(),
     )
     .await;
@@ -976,7 +976,7 @@ async fn apply_sparql_rollback(
         Some(coord.verified_actor),
         coord.compensation_id,
         rollback_methods,
-        Some(tenant_scope.as_str()),
+        tenant_scope.as_str(),
         coord.verified_context.attempt_nonce(),
     )
     .await;
