@@ -525,7 +525,7 @@ impl ObjectStoreBackend {
                     record.result_msgpack.as_deref(),
                     record.committed_at_ms,
                     *audited,
-                    origin_method.as_deref(),
+                    medulla_kernel::same_as_guard::approval_origin(origin_method.as_deref()),
                 )
                 .await?;
             }

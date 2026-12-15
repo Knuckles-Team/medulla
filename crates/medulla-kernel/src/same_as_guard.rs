@@ -36,6 +36,13 @@ fn is_same_as(properties_msgpack: &[u8]) -> bool {
 /// durable row applier, which judges every other origin exactly as a direct write is.
 pub const APPROVAL_ORIGIN_METHOD: &str = "ApproveEntityLink";
 
+/// The static origin a published commit's stored origin name stands for. The guard reads an
+/// origin only to compare it with [`APPROVAL_ORIGIN_METHOD`], so a replayed commit keeps its
+/// approval origin and every other name means what it meant live: not the approval.
+pub fn approval_origin(name: Option<&str>) -> Option<&'static str> {
+    (name == Some(APPROVAL_ORIGIN_METHOD)).then_some(APPROVAL_ORIGIN_METHOD)
+}
+
 /// The origin method of a staged commit when the commit is the approval's own: `Some`
 /// only for `Method::ApproveEntityLink`. Every other method, and a commit whose origin
 /// is unknown, carries `None`.
@@ -105,6 +112,18 @@ mod tests {
             target_id: "b".into(),
             properties_msgpack: msgpack(serde_json::json!({"relationship": relationship})),
         }
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R030.4
+    #[test]
+    fn a_replayed_commit_keeps_only_the_approval_origin() {
+        let stored = String::from(APPROVAL_ORIGIN_METHOD);
+        assert_eq!(approval_origin(Some(&stored)), Some(APPROVAL_ORIGIN_METHOD));
+        assert_eq!(approval_origin(Some("CypherQuery")), None);
+        assert_eq!(approval_origin(None), None);
+        let edge = add_edge("owl:sameAs");
+        assert!(refuse_unapproved_same_as_write_from(&edge, approval_origin(Some(&stored))).is_ok());
+        assert!(refuse_unapproved_same_as_write_from(&edge, approval_origin(Some("CypherQuery"))).is_err());
     }
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R030.4
