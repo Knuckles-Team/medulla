@@ -1063,20 +1063,40 @@ pub fn ontology_inputs(
     })
 }
 
-/// The focus reader of admission over `core`: the held triples one hop around the named nodes and
-/// the stored entailments among them (MEDULLA-INGEST-WORKER-R921.3).
+/// The focus reader of admission over `core`: the held triples within `radius` hops of the named
+/// nodes and the stored entailments among them (MEDULLA-INGEST-WORKER-R921.3). The radius is the
+/// one the policy's shapes reach, from the same function the native write guard uses
+/// (MEDULLA-TYPED-PACKS-R051.2); an unbounded policy reads the whole graph.
 pub fn focus_reader(
     core: &medulla_graph_core::graph::GraphCore,
     iris: &[String],
+    radius: medulla_shacl::radius::FocusRadius,
 ) -> Result<ontology_admission::FocusRead, String> {
-    let nodes: Vec<String> = iris.iter().map(|iri| format!("<{iri}>")).collect();
-    let triples = medulla_rdf::mapping::export_focus_triples(core, &nodes)?;
+    let seeds: Vec<String> = iris.iter().map(|iri| format!("<{iri}>")).collect();
+    let (triples, nodes) = match radius {
+        medulla_shacl::radius::FocusRadius::Bounded(hops) => {
+            let nodes = medulla_rdf::mapping::expand_focus(core, &seeds, hops);
+            (medulla_rdf::mapping::export_focus_triples(core, &nodes)?, nodes)
+        }
+        medulla_shacl::radius::FocusRadius::Unbounded => (
+            medulla_rdf::mapping::export_triples(core, "")?,
+            core.get_nodes().into_iter().map(|(id, _)| id).collect(),
+        ),
+    };
     let mut base = medulla_rdf::oxrdf::Graph::new();
     for triple in &triples {
         base.insert(triple);
     }
     let inferred = medulla_server_api::icv_guard::entailed_triples_for(core, &nodes, &base, &[]);
     Ok(ontology_admission::FocusRead { base, inferred })
+}
+
+/// The focus radius of the policy admission validates against; with no policy nothing is
+/// validated, and the named nodes' own triples are all that is read.
+pub fn admission_radius(policy: Option<&medulla_shacl::policy::IcvPolicy>) -> medulla_shacl::radius::FocusRadius {
+    policy.map_or(medulla_shacl::radius::FocusRadius::Bounded(1), |policy| {
+        medulla_shacl::radius::focus_radius(&policy.shapes)
+    })
 }
 
 /// What an `Ontology` batch is admitted against (MEDULLA-INGEST-WORKER-R921.4).

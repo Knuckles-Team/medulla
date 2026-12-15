@@ -217,7 +217,7 @@ pub use serialization::to_jsonld;
 #[cfg(feature = "rdf-xml")]
 pub use serialization::to_rdfxml;
 pub use serialization::{
-    export_focus_triples, export_triples, export_view_triples, is_rdf_term, to_nquads, to_ntriples,
+    expand_focus, export_focus_triples, export_triples, export_view_triples, is_rdf_term, to_nquads, to_ntriples,
     to_trig, to_turtle,
 };
 

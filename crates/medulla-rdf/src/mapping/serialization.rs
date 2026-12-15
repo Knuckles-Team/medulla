@@ -22,6 +22,34 @@ pub fn export_triples(core: &GraphCore, graph_name: &str) -> Result<Vec<Triple>,
     Ok(out)
 }
 
+/// `seeds` (each an RDF node id, `<iri>`) and every node within `radius` hops of them, following
+/// edges in either direction: the nodes whose triples a write with that reach must read
+/// (MEDULLA-TYPED-PACKS-R051.2). Its cost follows the neighbourhood, never the graph.
+pub fn expand_focus(core: &GraphCore, seeds: &[String], radius: usize) -> Vec<String> {
+    let mut seen: std::collections::BTreeSet<String> = seeds.iter().cloned().collect();
+    let mut frontier: Vec<String> = seeds.to_vec();
+    for _ in 0..radius {
+        let mut next = Vec::new();
+        for id in &frontier {
+            let around = core
+                .get_successors(id)
+                .unwrap_or_default()
+                .into_iter()
+                .chain(core.get_predecessors(id).unwrap_or_default());
+            for other in around {
+                if seen.insert(other.clone()) {
+                    next.push(other);
+                }
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        frontier = next;
+    }
+    seen.into_iter().collect()
+}
+
 /// The triples that touch `focus` (each an RDF node id, `<iri>`): the literal and type triples of
 /// each focus node, every edge leaving it and every edge entering it. This is [`export_triples`]
 /// restricted to the neighbourhood a write reads, so its cost follows the batch, not the graph

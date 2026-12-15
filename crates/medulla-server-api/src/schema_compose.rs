@@ -45,6 +45,8 @@ pub struct ComposedSchema {
     pub ontology: Vec<Triple>,
     /// Whether the full-ABox tableau already accepted `ontology`.
     pub(crate) abox_consistent: parking_lot::Mutex<bool>,
+    /// How far a write reaches under these shapes, decided once per compiled entry.
+    pub(crate) focus_radius: OnceLock<medulla_shacl::radius::FocusRadius>,
 }
 
 impl ComposedSchema {
@@ -52,6 +54,14 @@ impl ComposedSchema {
     /// the next entering-schema check of the same sources is a memo hit.
     pub fn abox_verified(&self) -> bool {
         *self.abox_consistent.lock()
+    }
+
+    /// The focus radius of the composed shapes (MEDULLA-TYPED-PACKS-R051.2), computed on
+    /// first use and kept with the compiled entry, so a write never recomputes it.
+    pub fn focus_radius(&self) -> medulla_shacl::radius::FocusRadius {
+        *self
+            .focus_radius
+            .get_or_init(|| medulla_shacl::radius::focus_radius(&self.shapes))
     }
 }
 
@@ -136,6 +146,7 @@ pub(super) fn compose_validated_sources(
         shapes: shape_graph,
         ontology,
         abox_consistent: parking_lot::Mutex::new(false),
+        focus_radius: OnceLock::new(),
     })
 }
 

@@ -872,26 +872,47 @@ pub fn check_before_write(
     removals: &[Triple],
     entailments: EntailmentFreshness,
 ) -> Result<(), GuardRejection> {
-    // The write reads the one-hop neighbourhood of the nodes it names, not the graph
-    // (MEDULLA-TYPED-PACKS-R051.2): a constraint a write can newly violate sits on a node
-    // it touches or on one linked to it.
-    let focus = write_focus(additions, removals);
-    let exported = medulla_rdf::mapping::export_focus_triples(core, &focus).map_err(|error| GuardRejection {
+    // The write reads the neighbourhood its policy can reach from the nodes it names, and the
+    // whole graph when the policy reaches without bound (MEDULLA-TYPED-PACKS-R051.2). A
+    // policy that cannot be composed has no radius: the guard below refuses it as it always did.
+    let radius = match compiled_radius(core) {
+        Ok(radius) => radius,
+        Err(_) => medulla_shacl::radius::FocusRadius::Unbounded,
+    };
+    let read_error = |error: String| GuardRejection {
         graph: Some(graph_name.to_string()),
         message: format!(
             "MEDULLA-KG.ontology.rdf-update-guard: could not read the base graph to evaluate ICV: {error}"
         ),
         details: serde_json::Value::Null,
-    })?;
+    };
+    let (exported, focus) = match radius {
+        medulla_shacl::radius::FocusRadius::Bounded(hops) => {
+            let focus = medulla_rdf::mapping::expand_focus(
+                core,
+                &write_focus(additions, removals),
+                hops,
+            );
+            let exported = medulla_rdf::mapping::export_focus_triples(core, &focus)
+                .map_err(read_error)?;
+            (exported, Some(focus))
+        }
+        medulla_shacl::radius::FocusRadius::Unbounded => (
+            medulla_rdf::mapping::export_triples(core, graph_name).map_err(read_error)?,
+            None,
+        ),
+    };
     guard_metric_terms(core.as_ref(), &exported, additions)?;
     let mut base = Graph::new();
     for triple in &exported {
         base.insert(triple);
     }
-    CoreIcvGuard::single(core.as_ref())
-        .with_entailments(Some(graph_name), entailments)
-        .with_focus(focus)
-        .check_graph(Some(graph_name), &base, additions, removals)
+    let guard = CoreIcvGuard::single(core.as_ref()).with_entailments(Some(graph_name), entailments);
+    let guard = match focus {
+        Some(focus) => guard.with_focus(focus),
+        None => guard,
+    };
+    guard.check_graph(Some(graph_name), &base, additions, removals)
 }
 
 /// The node ids (`<iri>` / `_:label`) a write names as subject or object.
@@ -1022,6 +1043,14 @@ fn registered_native_shape_policy(core: &GraphCore) -> Option<()> {
     core.schema_sources().has_shapes().then_some(())
 }
 
+/// The focus radius of the graph's composed shapes, kept on the compiled entry.
+pub fn compiled_radius(
+    core: &GraphCore,
+) -> Result<medulla_shacl::radius::FocusRadius, String> {
+    let sources = core.schema_sources();
+    Ok(crate::schema_compose::validate_and_compose(&sources)?.focus_radius())
+}
+
 fn compiled_policy(core: &GraphCore) -> Result<IcvPolicy, String> {
     let sources = core.schema_sources();
     let composed = crate::schema_compose::validate_and_compose(&sources)?;
@@ -1071,7 +1100,13 @@ ex:PersonShape a sh:NodeShape ;
                 "http://example.org/manager",
                 "http://example.org/m1",
             )];
-            let focus = write_focus(&batch, &[]);
+            let one_hop = medulla_shacl::radius::focus_radius(
+                &medulla_shacl::graph_from_turtle(&format!("{PREFIXES}{SHAPES}")).unwrap(),
+            );
+            let medulla_shacl::radius::FocusRadius::Bounded(hops) = one_hop else {
+                panic!("a direct-path policy has a radius");
+            };
+            let focus = medulla_rdf::mapping::expand_focus(&core, &write_focus(&batch, &[]), hops);
             medulla_rdf::mapping::export_focus_triples(&core, &focus)
                 .unwrap()
                 .len()
@@ -1083,6 +1118,70 @@ ex:PersonShape a sh:NodeShape ;
                 &[]
             ),
             vec!["<http://example.org/a>".to_string(), "<http://example.org/b>".to_string()]
+        );
+    }
+
+    const TWO_HOP_SHAPES: &str = r#"
+ex:PersonShape a sh:NodeShape ;
+    sh:targetClass ex:Person ;
+    sh:property [ sh:path ( ex:manager ex:dept ) ; sh:maxCount 1 ] .
+"#;
+
+    fn load(core: &GraphCore, triples: Vec<Triple>) {
+        let mut iris = medulla_rdf::mapping::IriStore::default();
+        medulla_rdf::mapping::load_triples(core, &mut iris, "graph", triples).unwrap();
+    }
+
+    /// MEDULLA-TYPED-PACKS-R051.2: the radius is the policy's, so a constraint that
+    /// reaches two hops is still enforced when the write lands at the far end.
+    #[test]
+    fn a_two_hop_constraint_is_refused_for_a_write_at_its_far_end() {
+        let rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+        let core = Arc::new(GraphCore::new());
+        configure(
+            core.as_ref(),
+            "graph",
+            Some("graph"),
+            "enforce",
+            &format!("{PREFIXES}{TWO_HOP_SHAPES}"),
+        )
+        .unwrap();
+        load(
+            &core,
+            vec![
+                triple("http://example.org/a", rdf_type, "http://example.org/Person"),
+                triple("http://example.org/a", "http://example.org/manager", "http://example.org/m1"),
+                triple("http://example.org/m1", "http://example.org/dept", "http://example.org/d1"),
+            ],
+        );
+        let second_dept = [triple(
+            "http://example.org/m1",
+            "http://example.org/dept",
+            "http://example.org/d2",
+        )];
+        let error = check(&core, "graph", &second_dept).unwrap_err();
+        assert!(error.details.to_string().contains("witness"), "{error:?}");
+    }
+
+    /// MEDULLA-TYPED-PACKS-R051.2: a policy with an unbounded path has no radius, so the
+    /// graph keeps the full check.
+    #[test]
+    fn an_unbounded_path_policy_keeps_the_full_graph_check() {
+        let core = Arc::new(GraphCore::new());
+        configure(
+            core.as_ref(),
+            "graph",
+            Some("graph"),
+            "enforce",
+            &format!(
+                "{PREFIXES}ex:PersonShape a sh:NodeShape ; sh:targetClass ex:Person ; \
+                 sh:property [ sh:path [ sh:oneOrMorePath ex:manager ] ; sh:maxCount 1 ] ."
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            compiled_radius(core.as_ref()).unwrap(),
+            medulla_shacl::radius::FocusRadius::Unbounded
         );
     }
 
