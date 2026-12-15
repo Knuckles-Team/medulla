@@ -99,7 +99,7 @@ pub fn emit_query_event(feed: &ObserverFeed, tenant: &str, call: &QueryCall, res
         ObserverDraft {
             kind: ObserverKind::Query,
             subject: None,
-            state: Some(state.to_string()),
+            outcome: Some(state.to_string()),
             refusal: None,
             attrs,
         },

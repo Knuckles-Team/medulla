@@ -14,8 +14,9 @@ use medulla_query_types::wire::Op;
 /// One remote fragment of the current query, as the UQL stage report shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ForeignFragmentReport {
-    /// The stage label (`REMOTE <source> strategy=… `).
-    pub stage: String,
+    /// The report's label (`REMOTE <source> strategy=… `); free text of one row's
+    /// run, never a lifecycle state, so it is a label and not a machine.
+    pub label: String,
     /// The learned row estimate, `0.0` when none.
     pub estimated_rows: f64,
     /// Rows the plan kept from the fragment.

@@ -728,7 +728,7 @@ pub struct DeliveryFeedbackReceipt {
 #[serde(deny_unknown_fields)]
 pub struct DeliveryAnswer {
     pub delivery: Delivery,
-    pub stage: String,
+    pub stage: DeliveryStage,
 }
 
 /// `DeliveryStatus` and `DeliveryStop` name one delivery.
@@ -775,7 +775,7 @@ pub struct DeliveryListEntry {
     pub id: String,
     pub repo: String,
     pub slice_root: String,
-    pub stage: String,
+    pub stage: DeliveryStage,
     pub ended: Option<DeliveryOutcome>,
 }
 

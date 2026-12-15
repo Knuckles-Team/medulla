@@ -52,7 +52,7 @@ pub fn report_of(
                 });
             blockers.push(Blocker {
                 graph: row.graph.clone(),
-                state: row.state.stored().to_string(),
+                state_text: row.state.stored().to_string(),
                 reason_code: reason_code
                     .clone()
                     .unwrap_or_else(|| row.state.stored().to_ascii_uppercase()),
@@ -62,7 +62,7 @@ pub fn report_of(
         }
         graphs.push(GraphReadiness {
             graph: row.graph,
-            state: row.state.stored().to_string(),
+            state_text: row.state.stored().to_string(),
             reason_code,
             since_unix_ms: row.since_unix_ms,
         });

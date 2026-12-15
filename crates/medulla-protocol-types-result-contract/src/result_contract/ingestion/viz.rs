@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 
 use medulla_query_types::viz::VizFormat;
+#[cfg(feature = "viz")]
+use medulla_types::capability_machine::CapabilityStatusKind;
 
 #[cfg(feature = "viz")]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -18,7 +20,7 @@ pub struct VizCapabilityEntry {
     pub mark: String,
     pub surface: String,
     pub level: String,
-    pub status: String,
+    pub status: CapabilityStatusKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_wave: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -94,7 +96,7 @@ mod tests {
             mark: "line".to_string(),
             surface: "static_export".to_string(),
             level: "full".to_string(),
-            status: "shipped".to_string(),
+            status: CapabilityStatusKind::Shipped,
             target_wave: None,
             notes: None,
         };
@@ -123,7 +125,7 @@ mod tests {
             mark: "line".to_string(),
             surface: "static_export".to_string(),
             level: "full".to_string(),
-            status: "planned".to_string(),
+            status: CapabilityStatusKind::Planned,
             target_wave: Some("V2".to_string()),
             notes: Some("planned support".to_string()),
         };

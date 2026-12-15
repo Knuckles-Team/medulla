@@ -284,8 +284,11 @@ pub struct CurationAdmitted {
     pub proposal_id: String,
     /// The id of the revision the proposal was recorded as.
     pub revision_id: String,
-    /// The stage the revision stands at.
-    pub stage: String,
+    /// The stage the revision stands at, as its stored text. The wire key
+    /// stays `stage` (MEDULLA-CONTRACT-R063): the stage machine lives in a
+    /// crate above this one, so the answer renders its text.
+    #[serde(rename = "stage")]
+    pub revision_stage: String,
     /// The receipt id every node and edge of the proposal shares.
     pub receipt_id: String,
 }
@@ -308,8 +311,10 @@ pub struct FlagStateRow {
 pub struct CurationStatus {
     /// The proposal id.
     pub proposal_id: String,
-    /// The stage of its revision.
-    pub stage: String,
+    /// The stage of its revision, as its stored text; the wire key stays
+    /// `stage` (MEDULLA-CONTRACT-R063), for the reason on [`CurationAdmitted`].
+    #[serde(rename = "stage")]
+    pub revision_stage: String,
     /// The addressed flags and their states after this read.
     pub flags: Vec<FlagStateRow>,
     /// The flags this read moved to `Curated`.

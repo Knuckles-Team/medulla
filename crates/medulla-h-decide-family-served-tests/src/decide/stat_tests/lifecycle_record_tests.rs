@@ -19,7 +19,7 @@ use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_
 fn run(phase: &str, commit: &str, result: ScenarioResult) -> ScenarioRun {
     ScenarioRun {
         schema_version: 1,
-        phase: phase.to_string(),
+        phase_name: phase.to_string(),
         scenario_id: "scenario:journey".to_string(),
         commit: commit.to_string(),
         branch: "main".to_string(),
@@ -105,7 +105,7 @@ async fn an_incomplete_scenario_run_refuses_and_stores_nothing() {
     let h = Harness::new().await;
     for edit in [
         |r: &mut ScenarioRun| r.commit = " ".to_string(),
-        |r: &mut ScenarioRun| r.phase = String::new(),
+        |r: &mut ScenarioRun| r.phase_name = String::new(),
         |r: &mut ScenarioRun| r.scenario_id = String::new(),
     ] {
         let mut record = run("phase-1", "c1", ScenarioResult::Passed);

@@ -275,7 +275,7 @@ async fn propose_records_an_evaluated_revision() {
     .await
     .expect("admitted");
     let answer: CurationAdmitted = reply(&admitted);
-    assert_eq!(answer.stage, "evaluated");
+    assert_eq!(answer.revision_stage, "evaluated");
     let store = h.state.write().await.ensure_agent_library().unwrap();
     let rows = store
         .decision_artifacts_with_prefix(TENANT, "revision:", 100)
@@ -482,7 +482,7 @@ async fn adoption_closes_the_addressed_flags() {
         .unwrap();
     let closing = run(&h, &who, status("p1")).await.expect("status");
     let state: CurationStatus = reply(&closing);
-    assert_eq!(state.stage, "champion");
+    assert_eq!(state.revision_stage, "champion");
     assert_eq!(state.adopted.len(), 2);
     assert!(closing.operations.iter().any(|op| {
         op["op"] == "upsert_edge"

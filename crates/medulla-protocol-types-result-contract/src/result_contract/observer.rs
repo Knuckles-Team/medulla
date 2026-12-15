@@ -83,8 +83,11 @@ pub struct ObserverDraft {
     pub kind: ObserverKind,
     #[serde(default)]
     pub subject: Option<String>,
-    #[serde(default)]
-    pub state: Option<String>,
+    /// The producer's outcome token. The wire key stays `state`
+    /// (MEDULLA-CONTRACT-R063): the token is an open annotation of one append,
+    /// never a lifecycle of the log, so the field is named for what it is.
+    #[serde(default, rename = "state")]
+    pub outcome: Option<String>,
     #[serde(default)]
     pub refusal: Option<String>,
     #[serde(default)]
@@ -99,7 +102,10 @@ pub struct ObserverEvent {
     pub kind: ObserverKind,
     pub at_ms: u64,
     pub subject: Option<String>,
-    pub state: Option<String>,
+    /// The producer's outcome token; the stored key stays `state`
+    /// (MEDULLA-CONTRACT-R063), for the reason on [`ObserverDraft`].
+    #[serde(rename = "state")]
+    pub outcome: Option<String>,
     pub refusal: Option<String>,
     pub attrs: BTreeMap<String, String>,
 }
@@ -135,7 +141,7 @@ impl ObserverDraft {
                 ));
             }
         }
-        for (name, value) in [("state", &self.state), ("refusal", &self.refusal)] {
+        for (name, value) in [("state", &self.outcome), ("refusal", &self.refusal)] {
             if value.as_deref().is_some_and(|token| !is_token(token)) {
                 return Err(format!(
                     "INVALID_ARGUMENT: observer {name} must match ^[a-z][a-z0-9_]{{0,31}}$"

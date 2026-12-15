@@ -143,7 +143,7 @@ impl Fault {
 pub(super) struct CandidateNode {
     repo: String,
     path: String,
-    status: String,
+    status: CandidateStatus,
     reason: String,
     rule_id: String,
     scope: String,
@@ -155,6 +155,26 @@ pub(super) struct CandidateNode {
     start_line: u32,
     end_line: u32,
     grammar_revision: u32,
+}
+
+/// The status a candidate node carries in the graph: the ingester writes
+/// `proposed` for an active clause and `inactive` for one it could not parse
+/// or read as ambiguous. Any stored text but `proposed` reads as inactive,
+/// which is what the review refuses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum CandidateStatus {
+    Proposed,
+    Inactive,
+}
+
+impl CandidateStatus {
+    fn from_stored(text: &str) -> Self {
+        if text == "proposed" {
+            Self::Proposed
+        } else {
+            Self::Inactive
+        }
+    }
 }
 
 fn text(properties: &Map<String, Value>, name: &str) -> String {
@@ -179,7 +199,7 @@ impl CandidateNode {
         Some(Self {
             repo: text(properties, "repo"),
             path: text(properties, "path"),
-            status: text(properties, "status"),
+            status: CandidateStatus::from_stored(&text(properties, "status")),
             reason: text(properties, "reason"),
             rule_id: text(properties, "rule_id"),
             scope: text(properties, "scope"),
@@ -256,7 +276,10 @@ pub(super) fn judge(
             ),
         ));
     }
-    if let Some(node) = reviewed.iter().find(|node| node.status != "proposed") {
+    if let Some(node) = reviewed
+        .iter()
+        .find(|node| node.status != CandidateStatus::Proposed)
+    {
         return Err(Fault::new(
             POLICY_CLAUSE_UNSUPPORTED,
             format!(
@@ -758,7 +781,7 @@ mod tests {
         CandidateNode {
             repo: "org/repo".into(),
             path: "constitution.md".into(),
-            status: status.into(),
+            status: CandidateStatus::from_stored(status),
             reason: if status == "proposed" {
                 String::new()
             } else {

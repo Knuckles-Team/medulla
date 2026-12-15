@@ -42,7 +42,7 @@ def test_the_three_methods_return_documented_models() -> None:
     client, _ = _client({"status": "Stale", "source_graph_version": 7})
     status = asyncio.run(client.query.materialization_status("m-1"))
     assert isinstance(status, MaterializationStatusResult)
-    assert status.status == "Stale" and status.source_graph_version == 7
+    assert status.outcome == "Stale" and status.source_graph_version == 7
 
     client, engine = _client(BUNDLE)
     bundle = asyncio.run(client.query.explain_provenance_by_ids(["a"]))

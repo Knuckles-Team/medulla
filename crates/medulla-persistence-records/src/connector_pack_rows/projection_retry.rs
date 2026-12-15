@@ -19,7 +19,8 @@ use medulla_types_contract::transition_refused::{
 use serde::{Deserialize, Serialize};
 
 /// Where one head record's projection stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ProjectionPhase {
     /// Queued on the import outbox; not yet attempted.
     Pending,
@@ -171,14 +172,15 @@ pub struct PackProjectionRetry {
     pub next_attempt_ms: u64,
     /// The last refusal code.
     pub code: String,
-    /// `retrying` or `failed`.
-    pub phase: String,
+    /// Where the retry stands: `retrying` while attempts remain, `failed` once
+    /// they do not.
+    pub phase: ProjectionPhase,
 }
 
 impl PackProjectionRetry {
     /// Whether the state is the recorded terminal failure.
     pub fn is_terminal(&self) -> bool {
-        self.phase == ProjectionPhase::Failed.stored()
+        self.phase == ProjectionPhase::Failed
     }
 }
 
@@ -223,7 +225,7 @@ pub fn next_retry(
         attempt,
         next_attempt_ms: now_ms.saturating_add(delay),
         code: code.to_string(),
-        phase: to.stored().to_string(),
+        phase: to,
     })
 }
 

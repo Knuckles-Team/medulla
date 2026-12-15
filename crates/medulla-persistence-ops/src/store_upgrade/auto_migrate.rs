@@ -205,7 +205,13 @@ pub(super) fn migrate_with(
     let staging = Staging::new(&data_dir, &options);
     for (index, store) in pending.iter().enumerate() {
         let report = migrate_store(store, &staging)?;
-        journal.stores[index].state = JournalState::Upgraded;
+        // The upgraded store replaces its journal row whole: a journal entry is
+        // a record written once per fact, never a field mutated in place.
+        let upgraded = JournalEntry {
+            file: journal.stores[index].file.clone(),
+            state: JournalState::Upgraded,
+        };
+        journal.stores[index] = upgraded;
         journal.write(&journal_path).map_err(failed)?;
         let flow = after_store(&report);
         migration.stores.push(report);

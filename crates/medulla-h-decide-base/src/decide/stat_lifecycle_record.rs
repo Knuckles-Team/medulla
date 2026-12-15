@@ -151,7 +151,7 @@ pub fn read(
 }
 
 fn matches_query(run: &ScenarioRun, query: &LifecycleRecordQuery) -> bool {
-    query.phase.as_ref().is_none_or(|phase| &run.phase == phase)
+    query.phase.as_ref().is_none_or(|phase| &run.phase_name == phase)
         && query
             .branch
             .as_ref()

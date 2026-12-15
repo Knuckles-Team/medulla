@@ -58,6 +58,9 @@ use medulla_table_catalog::PropertyGraphCatalogRecord;
 use medulla_table_catalog::SqlName;
 use medulla_tables::index::SecondaryIndexSpec;
 use medulla_tables::schema::{StoredFunction, TableSchema};
+use medulla_types_contract::transition_refused::{
+    transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
+};
 
 use super::catalog_constraints::{check_expr_sql, constraint_rows, ConstraintKind, ConstraintRow};
 
@@ -1165,6 +1168,104 @@ fn shaped_empty_pg_catalog() -> Vec<(&'static str, Vec<(&'static str, DataType)>
     ]
 }
 
+/// What a session is doing, rendered as `pg_stat_activity.state` does. The
+/// catalog's `pg_stat_activity` rows carry it (MEDULLA-CONTRACT-R063): the
+/// three words are the closed vocabulary of a backend session, so the row
+/// types the word instead of carrying it as an open string.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActivityState {
+    Idle,
+    Active,
+    IdleInTransaction,
+}
+
+impl ActivityState {
+    /// The `pg_stat_activity.state` text of this state.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Active => "active",
+            Self::IdleInTransaction => "idle in transaction",
+        }
+    }
+
+    /// The state this state moves to under `event`: the guard fact is whether the
+    /// session is inside a transaction, which picks the idle the statement ends in.
+    /// The typed refusal names the machine, the state and the event.
+    pub fn apply(
+        self,
+        event: ActivityEvent,
+        in_transaction: bool,
+    ) -> Result<ActivityState, TransitionRefused> {
+        transition(&ACTIVITY_MACHINE, self, event, |guard| guard == in_transaction)
+    }
+}
+
+impl MachineState for ActivityState {
+    fn stored(self) -> &'static str {
+        self.as_str()
+    }
+}
+
+/// The statement event of a session: it starts or ends one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActivityEvent {
+    StatementStart,
+    StatementEnd,
+}
+
+impl MachineEvent for ActivityEvent {
+    fn name(self) -> &'static str {
+        match self {
+            Self::StatementStart => "statement_start",
+            Self::StatementEnd => "statement_end",
+        }
+    }
+}
+
+/// The `pg_stat_activity` session lifecycle (MEDULLA-DURABLE-KERNEL-R035.3.2):
+/// a session is idle, active while its statement runs, or idle in transaction.
+/// The guard fact is whether the session is inside a transaction: the two
+/// statement-end edges split on it, every other edge is unguarded.
+pub const ACTIVITY_MACHINE: MachineDef<ActivityState, ActivityEvent, bool> = MachineDef {
+    name: "activity_session",
+    states: &[ActivityState::Idle, ActivityState::Active, ActivityState::IdleInTransaction],
+    initial: ActivityState::Idle,
+    terminals: &[],
+    events: &[ActivityEvent::StatementStart, ActivityEvent::StatementEnd],
+    guards: &[false, true],
+    edges: &[
+        Edge {
+            id: "AS01",
+            from: ActivityState::Idle,
+            event: ActivityEvent::StatementStart,
+            guard: None,
+            to: ActivityState::Active,
+        },
+        Edge {
+            id: "AS02",
+            from: ActivityState::IdleInTransaction,
+            event: ActivityEvent::StatementStart,
+            guard: None,
+            to: ActivityState::Active,
+        },
+        Edge {
+            id: "AS03",
+            from: ActivityState::Active,
+            event: ActivityEvent::StatementEnd,
+            guard: Some(false),
+            to: ActivityState::Idle,
+        },
+        Edge {
+            id: "AS04",
+            from: ActivityState::Active,
+            event: ActivityEvent::StatementEnd,
+            guard: Some(true),
+            to: ActivityState::IdleInTransaction,
+        },
+    ],
+};
+
 /// One backend session as the catalog's `pg_stat_activity` and `pg_stat_database`
 /// views see it (MEDULLA-DURABLE-KERNEL-R035.3.1). The caller supplies the rows,
 /// already filtered to what the caller may see; this crate does no authorization.
@@ -1176,8 +1277,8 @@ pub struct PgStatActivityRow {
     pub principal: String,
     /// The graph the session is bound to: `datname`.
     pub graph: String,
-    /// `idle`, `active` or `idle in transaction`.
-    pub state: &'static str,
+    /// What the session is doing: `idle`, `active` or `idle in transaction`.
+    pub state: ActivityState,
     /// Unix milliseconds of the current statement's start: `backend_start`.
     pub query_start_ms: i64,
     pub query: String,
@@ -1304,7 +1405,7 @@ fn pg_stat_activity_batch(
                 starts.iter().map(String::as_str).collect::<Vec<_>>(),
             )),
             Arc::new(StringArray::from(
-                sessions.iter().map(|r| r.state).collect::<Vec<_>>(),
+                sessions.iter().map(|r| r.state.as_str()).collect::<Vec<_>>(),
             )),
             Arc::new(StringArray::from(
                 sessions
@@ -3120,7 +3221,7 @@ mod tests {
     use medulla_graph_core::graph::GraphView;
     use medulla_table_store::tables::TableStore;
 
-    fn session(pid: i32, graph: &str, principal: &str, state: &'static str) -> PgStatActivityRow {
+    fn session(pid: i32, graph: &str, principal: &str, state: ActivityState) -> PgStatActivityRow {
         PgStatActivityRow {
             pid,
             tenant: "tenant-a".to_string(),
@@ -3130,6 +3231,53 @@ mod tests {
             query_start_ms: 1_700_000_000_123,
             query: format!("SELECT {pid}"),
         }
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.3.2
+    #[test]
+    fn statement_start_from_idle_reaches_active() {
+        assert_eq!(
+            ActivityState::Idle.apply(ActivityEvent::StatementStart, false).unwrap(),
+            ActivityState::Active
+        );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.3.2
+    #[test]
+    fn statement_start_from_idle_in_transaction_reaches_active() {
+        assert_eq!(
+            ActivityState::IdleInTransaction.apply(ActivityEvent::StatementStart, true).unwrap(),
+            ActivityState::Active
+        );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.3.2
+    #[test]
+    fn statement_end_from_active_returns_to_idle_outside_a_transaction() {
+        assert_eq!(
+            ActivityState::Active.apply(ActivityEvent::StatementEnd, false).unwrap(),
+            ActivityState::Idle
+        );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.3.2
+    #[test]
+    fn statement_end_from_active_returns_to_idle_in_transaction() {
+        assert_eq!(
+            ActivityState::Active.apply(ActivityEvent::StatementEnd, true).unwrap(),
+            ActivityState::IdleInTransaction
+        );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R035.3.2
+    #[test]
+    fn statement_end_from_idle_is_refused() {
+        // A session that never began a statement has no StatementEnd edge out of
+        // Idle: the typed refusal names the machine, the state and the event.
+        let refused = ActivityState::Idle.apply(ActivityEvent::StatementEnd, false).unwrap_err();
+        assert_eq!(refused.machine, "activity_session");
+        assert_eq!(refused.from, "idle");
+        assert_eq!(refused.event, "statement_end");
     }
 
     fn rows(
@@ -3153,8 +3301,8 @@ mod tests {
     fn stat_views_answer_supplied_sessions_and_refuse_writes() {
         let (store, _path) = TableStore::open_temp().unwrap();
         let sessions = [
-            session(101, "g1", "principal-a", "active"),
-            session(102, "g2", "principal-b", "idle"),
+            session(101, "g1", "principal-a", ActivityState::Active),
+            session(102, "g2", "principal-b", ActivityState::Idle),
         ];
 
         let activity = rows(

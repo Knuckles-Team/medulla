@@ -383,7 +383,7 @@ pub async fn handle_recompute_materialization(
                 id: medulla_epistemic::projection_identity(&derived_id),
                 depends_on: Vec::new(),
                 generating_activity: None,
-                status: medulla_protocol_types_result_contract::support_03::RECOMPUTE_QUEUED_STATUS
+                outcome: medulla_protocol_types_result_contract::support_03::RECOMPUTE_QUEUED_STATUS
                     .to_string(),
                 source_graph_version: target_graph_version,
                 fence_epoch: 0,
@@ -443,7 +443,7 @@ pub async fn handle_recompute_materialization(
             id: materialization.materialization_ref,
             depends_on: materialization.dependency_refs,
             generating_activity: materialization.generator_ref,
-            status: materialization.status.result_text().to_string(),
+            outcome: materialization.status.result_text().to_string(),
             source_graph_version: materialization.source_graph_version,
             fence_epoch,
             projection_pending: false,
@@ -475,7 +475,7 @@ pub async fn handle_materialization_status(
             Err(error) => return Ok(Response::err(req_id, error)),
         };
     let result = medulla_protocol_types_result_contract::support_03::MaterializationStatusResult {
-        status: status.map(|status| status.result_text().to_string()),
+        outcome: status.map(|status| status.result_text().to_string()),
         source_graph_version,
     };
     Ok(result_response::<query_results::MaterializationStatus>(

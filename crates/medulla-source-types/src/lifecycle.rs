@@ -2002,7 +2002,11 @@ fn scenario_run_default_branch() -> String {
 pub struct ScenarioRun {
     #[serde(default = "scenario_run_schema_version")]
     pub schema_version: u16,
-    pub phase: String,
+    /// The name of the phase this run gates. The wire key stays `phase`
+    /// (MEDULLA-CONTRACT-R063): the value names a phase, it is never a state
+    /// of one, so the field carries the name as what it is.
+    #[serde(rename = "phase")]
+    pub phase_name: String,
     pub scenario_id: String,
     pub commit: String,
     #[serde(default = "scenario_run_default_branch")]
@@ -2023,7 +2027,7 @@ impl ScenarioRun {
     pub fn normalized(mut self) -> Result<Self, LifecycleRefusal> {
         let blank = |text: &str| text.trim().is_empty();
         let missing: Vec<&str> = [
-            ("phase", blank(&self.phase)),
+            ("phase", blank(&self.phase_name)),
             ("scenario_id", blank(&self.scenario_id)),
             ("commit", blank(&self.commit)),
             ("branch", blank(&self.branch)),
@@ -2058,7 +2062,7 @@ impl ScenarioRun {
             &sha256_hex(
                 format!(
                     "{}\n{}\n{}\n{}",
-                    self.phase, self.scenario_id, self.commit, self.branch
+                    self.phase_name, self.scenario_id, self.commit, self.branch
                 )
                 .as_bytes()
             )[..32]
