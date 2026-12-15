@@ -388,7 +388,7 @@ pub mod worker {
     }
 
     /// One sweep over the deployment tenant's entry stream, in claim order.
-    /// Returns whether it claimed any row, so an idle worker backs off.
+    /// Returns whether it settled any row, so an idle or failing worker backs off.
     pub async fn sweep(
         state: &Arc<RwLock<ServerState>>,
         subscribed: &AtomicBool,
@@ -439,19 +439,20 @@ pub mod worker {
                 outcome.dead_lettered.len() as u64,
             );
         }
-        let claimed = outcome.claims.len();
+        let mut settled = 0usize;
         for lease in outcome.claims {
             // One row's failure never ends the sweep. An unresolved lease
             // expires and the row is redelivered under the outbox's bounded
             // attempts; the stored offset keeps the retry idempotent.
             match project(state, &store, &tenant, &lease, stream).await {
                 Ok(reason) => {
-                    if let Err(error) = resolve(&store, &tenant, lease, reason, stream).await {
-                        tracing::warn!(
+                    match resolve(&store, &tenant, lease, reason, stream).await {
+                        Ok(()) => settled += 1,
+                        Err(error) => tracing::warn!(
                             code = "AGENT_LIBRARY_PROJECTION_SETTLE_FAILED",
                             %error,
                             "agent library projection: one row could not be resolved"
-                        );
+                        ),
                     }
                 }
                 Err(error) => tracing::warn!(
@@ -461,7 +462,15 @@ pub mod worker {
                 ),
             }
         }
-        Ok(claimed > 0)
+        // Progress is a settled row. A sweep whose every claim failed reports none, so the
+        // worker takes its idle back-off instead of spinning on the failing row.
+        Ok(made_progress(settled))
+    }
+
+    /// A sweep made progress only when it settled a row: a claim whose every row failed
+    /// leaves them on their lease, and the worker must back off, never spin on them.
+    pub(super) fn made_progress(settled: usize) -> bool {
+        settled > 0
     }
 
     /// `orchestration_limits.projection_batch` of the policy in force: the
@@ -560,7 +569,9 @@ pub mod worker {
         #[cfg(feature = "security")]
         if !anonymous {
             medulla_server_api_knob_config::service_grant::ServiceGraphGrant {
-                actor: &format!("service:{PROJECTION_SERVICE}"),
+                // The row commits as its performing actor (R790.3), so that actor, not the
+                // service host, is the principal whose Read and Write on the graph are checked.
+                actor: &originator,
                 role_prefix: PROJECTION_SERVICE,
                 unbootstrapped: "AGENT_LIBRARY_PROJECTION_POLICY_UNBOOTSTRAPPED",
             }
@@ -825,6 +836,15 @@ mod tests {
     };
     use medulla_protocol_types::protocol::Method;
     use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[cfg(feature = "redb")]
+    #[test]
+    fn a_sweep_whose_every_claimed_row_failed_reports_no_progress() {
+        // Five rows claimed, none settled: the worker takes its idle back-off between sweeps.
+        assert!(!worker::made_progress(0));
+        assert!(worker::made_progress(1));
+    }
 
     fn pin(component_id: &str, kind: AgentComponentKind) -> ComponentDependency {
         ComponentDependency {
