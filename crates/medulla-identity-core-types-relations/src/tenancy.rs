@@ -138,14 +138,12 @@ pub struct AccessibleGraphs {
 
 const TENANT_GRAPH_PREFIX: &str = "tenant__";
 
-/// The graph a tenant owns.
+/// The graph a tenant owns: the storage key built FROM the tenant's recorded id.
+/// MEDULLA-IDENTITY-R765.2 keeps this id-to-name direction — the name is a
+/// storage key, never an ownership record; no code reads an owner back out of
+/// a graph name (the census of `no_graph_name_parsing` pins it).
 pub fn tenant_graph(tenant: &TenantId) -> String {
     format!("{TENANT_GRAPH_PREFIX}{}", tenant.as_str())
-}
-
-/// The tenant a graph named by [`tenant_graph`] belongs to; `None` for any other graph name.
-pub fn graph_tenant(graph: &str) -> Option<&str> {
-    graph.strip_prefix(TENANT_GRAPH_PREFIX)
 }
 
 /// Parent links and which tenants share their graph with descendants.
@@ -182,6 +180,20 @@ impl TenantTree {
             out.push(parent);
             cursor = self.parents.get(parent);
         }
+        out
+    }
+
+    /// The tenants `tenant` may read: its own, then each sharing ancestor
+    /// nearest first — the tree's RECORDED tenant ids. This is the reach in the
+    /// tenant direction (MEDULLA-IDENTITY-R765.2): built from recorded ids and
+    /// never from a graph name; the commons carry no tenant.
+    pub fn reachable_tenants(&self, tenant: &TenantId) -> Vec<&TenantId> {
+        let mut out = vec![tenant];
+        out.extend(
+            self.ancestors(tenant)
+                .into_iter()
+                .filter(|ancestor| self.shared.contains(*ancestor)),
+        );
         out
     }
 
@@ -501,6 +513,63 @@ mod tests {
         assert_eq!(
             scope_predicate(&[], &tenant("team")).unwrap_err().code(),
             "QUERY_UNSCOPABLE"
+        );
+    }
+
+    /// MEDULLA-IDENTITY-R765.2: the tenant reach is built from the tree's
+    /// recorded tenant ids — its own and its sharing ancestors, nearest first —
+    /// and never from a graph name. A graph name is a storage key: a name that
+    /// merely looks like a tenant's graph adds nothing to the reach, and the
+    /// accessible graphs keep their link semantics on the same recorded ids.
+    // spec: MEDULLA-IDENTITY-R765.2
+    #[test]
+    fn the_recorded_owner_decides_the_tenant_reach_without_a_name() {
+        let mut tree = TenantTree::default();
+        tree.link(TenantParent::new("team", "dept").unwrap())
+            .unwrap();
+        tree.link(TenantParent::new("dept", "corp").unwrap())
+            .unwrap();
+        // A tenant alone reaches only its own recorded id.
+        assert_eq!(
+            tree.reachable_tenants(&tenant("team")),
+            vec![&tenant("team")]
+        );
+        // Sharing ancestors enter, nearest first — and only once shared.
+        tree.share(tenant("dept"));
+        assert_eq!(
+            tree.reachable_tenants(&tenant("team")),
+            vec![&tenant("team"), &tenant("dept")]
+        );
+        tree.share(tenant("corp"));
+        assert_eq!(
+            tree.reachable_tenants(&tenant("team")),
+            vec![&tenant("team"), &tenant("dept"), &tenant("corp")]
+        );
+        // Direction: a parent never reaches a child's recorded id.
+        assert_eq!(
+            tree.reachable_tenants(&tenant("corp")),
+            vec![&tenant("corp")]
+        );
+        // The reach carries recorded ids and nothing a graph name could add:
+        // a node graphed under a name that merely spells like another tenant's
+        // is not readable, and the recorded reach is what admits the read.
+        let accessible = tree.accessible_graphs(&tenant("team"));
+        let nodes = [
+            secured("own", "tenant__team", None),
+            secured("shared", "tenant__corp", Some("internal")),
+            secured("ghost", "tenant__ghost", None),
+        ];
+        let held: BTreeSet<Marking> = [marking("internal")].into();
+        let (seen, audit) = secured_read(&actor("usr:bob"), &accessible, &held, &nodes);
+        let ids: Vec<&str> = seen.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(ids, ["own", "shared"]);
+        assert_eq!(audit.tenant, tenant("team"));
+        assert!(
+            !tree
+                .reachable_tenants(&tenant("team"))
+                .iter()
+                .any(|id| id.as_str() == "ghost"),
+            "a graph name never widens the recorded reach"
         );
     }
 }

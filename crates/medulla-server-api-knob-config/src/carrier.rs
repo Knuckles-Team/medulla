@@ -375,7 +375,8 @@ pub struct GraphReadAuthority {
     /// resolved from the same stored tenant-tree rows for a point read as for a list.
     #[cfg(feature = "security")]
     source: Arc<std::sync::OnceLock<Arc<GraphCore>>>,
-    /// The graphs the reader's tenant may read, resolved once per request.
+    /// The tenants the reader's reach carries, resolved once per request from
+    /// the stored tenant tree's recorded ids (MEDULLA-IDENTITY-R765.1/.2).
     #[cfg(feature = "security")]
     reach: Arc<std::sync::OnceLock<std::collections::BTreeSet<String>>>,
 }
@@ -424,9 +425,10 @@ impl GraphReadAuthority {
         let _ = self.source.set(Arc::clone(core));
     }
 
-    /// The tenants the reader may read besides its own, as canonical tenant scopes: its
-    /// sharing ancestors from the stored tenant tree. This is the reach the plan scope carries,
-    /// the same set `filter_view` and a point read resolve.
+    /// The tenants the reader may read besides its own, as canonical tenant
+    /// scopes: its sharing ancestors from the stored tenant tree, recorded
+    /// tenant ids only (MEDULLA-IDENTITY-R765.1/.2). This is the reach the plan
+    /// scope carries, the same set `filter_view` and a point read resolve.
     #[cfg(feature = "security")]
     pub fn tenant_reach_scopes(&self) -> Vec<String> {
         let Some(carrier) = self.carrier.as_ref() else {
@@ -442,7 +444,7 @@ impl GraphReadAuthority {
         let own = carrier.log_owner().0;
         reach
             .iter()
-            .filter_map(|graph| medulla_identity_core_types_relations::tenancy::graph_tenant(graph))
+            .map(|tenant| tenant.as_str())
             .filter(|tenant| !medulla_types::tenant_identity::same_tenant(tenant, own))
             .map(medulla_types::tenant_identity::tenant_scope_of)
             .collect()
