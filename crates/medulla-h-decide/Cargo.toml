@@ -82,6 +82,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
 medulla-h-decide-learning-stat-adapter = { path = "../medulla-h-decide-learning-stat-adapter" }
+medulla-observe = { path = "../medulla-observe" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 

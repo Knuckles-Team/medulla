@@ -65,7 +65,7 @@ const BLOCKING_TASK: &str = "capability feed";
 
 /// Start the singleton feed worker.
 pub fn spawn(state: Arc<RwLock<medulla_server_api::state::ServerState>>) {
-    tokio::spawn(run(state));
+    medulla_observe::lifecycle::spawn_until_stopped(run(state));
 }
 
 async fn run(state: Arc<RwLock<medulla_server_api::state::ServerState>>) {

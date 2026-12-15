@@ -580,6 +580,17 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
     };
     server_startup::serve_transports(transports, &state, &shutdown).await?;
 
+    // The accept loop has exited: stop every background loop and wait for them to end before
+    // the durable writer is flushed, so none enqueues work behind its shutdown or fails against
+    // it (MEDULLA-DURABLE-KERNEL-R006.7).
+    medulla_observe::lifecycle::stop();
+    if !medulla_observe::lifecycle::quiesce(std::time::Duration::from_secs(10)).await {
+        tracing::warn!(
+            code = "BACKGROUND_LOOPS_NOT_STOPPED",
+            "background loops still run after the stop; the durable writer flushes without them"
+        );
+    }
+
     // Stop any index build still training so shutdown does not wait for it
     // (MEDULLA-CLUSTER-R011.4).
     #[cfg(feature = "ann")]
@@ -982,7 +993,7 @@ where
     if interval_ms == 0 {
         return;
     }
-    tokio::spawn(async move {
+    medulla_observe::lifecycle::spawn_until_stopped(async move {
         let mut ticker = tokio::time::interval(std::time::Duration::from_millis(interval_ms));
         wait_for_periodic_tick(&mut ticker).await; // consume the immediate first tick
         loop {
@@ -1836,7 +1847,7 @@ async fn spawn_reasoning_cascade_and_ann_sweep(
     #[cfg(feature = "ann")]
     {
         let sweep_state = state.clone();
-        tokio::spawn(async move {
+        medulla_observe::lifecycle::spawn_until_stopped(async move {
             let mut ticker = tokio::time::interval(std::time::Duration::from_secs(30));
             ticker.tick().await; // consume the immediate first tick
             loop {
@@ -1880,7 +1891,7 @@ async fn spawn_reasoning_cascade_and_ann_sweep(
         let half_life = decay_half_life;
         let floor = decay_floor;
         let prune = decay_floor > 0.0;
-        tokio::spawn(async move {
+        medulla_observe::lifecycle::spawn_until_stopped(async move {
             let mut ticker = tokio::time::interval(std::time::Duration::from_secs(interval));
             ticker.tick().await; // consume the immediate first tick
             loop {

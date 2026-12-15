@@ -46,7 +46,7 @@ pub fn spawn(state: Arc<RwLock<ServerState>>) {
         feature = "blob",
         not(feature = "raft")
     ))]
-    tokio::spawn(worker::run(state));
+    medulla_observe::lifecycle::spawn_until_stopped(worker::run(state));
     #[cfg(not(all(
         feature = "redb",
         feature = "ast",

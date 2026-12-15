@@ -6,7 +6,8 @@
 //! `Failed(TASK_PANICKED)` and the panic location. Inside the job, [`progress`] reports to the
 //! job's handle without the handle in scope.
 //!
-//! This is the one place the engine calls `tokio::spawn` for a registered background job.
+//! This is the one place the engine calls `tokio::spawn` for a registered background job. A job
+//! ends, finished `Cancelled`, when the server's lifecycle token stops ([`crate::lifecycle`]).
 
 use std::cell::RefCell;
 use std::future::Future;
@@ -155,17 +156,30 @@ where
     handle.set_origin_request(context.origin_request);
     // The one bare spawn for a registered job: every other spawn site calls this helper. The
     // whole job, its end included, runs inside the inherited span.
+    // The job ends when the server's lifecycle token stops (MEDULLA-DURABLE-KERNEL-R006.7): the
+    // server stops it before it flushes the durable writer, and the job's row finishes
+    // `Cancelled`.
+    let lifecycle = crate::lifecycle::global();
+    let claim = lifecycle.enter();
     tokio::spawn(
         async move {
+            let _claim = claim;
             let result = CURRENT_NAME
                 .scope(
                     name,
-                    CURRENT.scope(reporter, AssertUnwindSafe(future).catch_unwind()),
+                    CURRENT.scope(reporter, async {
+                        tokio::select! {
+                            biased;
+                            () = lifecycle.stopped() => None,
+                            result = AssertUnwindSafe(future).catch_unwind() => Some(result),
+                        }
+                    }),
                 )
                 .await;
             let outcome = match result {
-                Ok(output) => output.into_outcome(),
-                Err(_) => Outcome::Failed(TaskFailure::Panicked {
+                None => Outcome::Cancelled,
+                Some(Ok(output)) => output.into_outcome(),
+                Some(Err(_)) => Outcome::Failed(TaskFailure::Panicked {
                     location: take_panic_location(),
                 }),
             };

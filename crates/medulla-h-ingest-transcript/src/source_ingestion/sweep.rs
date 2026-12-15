@@ -643,7 +643,7 @@ fn sweep_batch_id(plan: &StoredPlan, now_ms: u64) -> Result<String, String> {
 /// Start the periodic sweep. The interval is read from the registry each round,
 /// so a change of `ingest.reconcile_sweep_interval_s` applies at the next wait.
 pub fn spawn_reconcile_sweep(state: Arc<RwLock<ServerState>>) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
+    medulla_observe::lifecycle::spawn_until_stopped(async move {
         loop {
             let interval = medulla_server_api_knob_config::knob_config::knobs()
                 .ingest_reconcile_sweep_interval_s;
