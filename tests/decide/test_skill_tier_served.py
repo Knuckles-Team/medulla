@@ -344,6 +344,7 @@ async def _journey(prefix: str) -> dict[str, Any]:
             TEST_TENANT, f"tier-load-{prefix}", question, schema
         )
         loaded = (await decisions.decide(request))["records"][0]
+        assert "answer" in loaded, loaded["outcome"]
         out["tiered"] = [
             (entry["skill_ref"], entry.get("tier"))
             for entry in loaded["answer"]["value"]["tiered_skills"]
