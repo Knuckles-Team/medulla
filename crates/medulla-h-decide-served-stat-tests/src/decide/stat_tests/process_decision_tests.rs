@@ -152,8 +152,8 @@ fn abstention(record: &StatisticalDecisionRecord) -> String {
     format!("{:?}", record.outcome)
 }
 
-/// A sealed plan whose exclusive branch `fork` takes `x` when the table holds, else `y`.
-async fn seal_branch_plan(h: &Harness) -> String {
+/// A plan whose exclusive branch `fork` takes `x` when the table holds, else `y`.
+async fn seal_branch_plan(h: &Harness) -> serde_json::Value {
     let (pin, _) = publish_route_schema(h);
     let none = serde_json::json!({});
     let proposal = serde_json::json!({
@@ -175,43 +175,26 @@ async fn seal_branch_plan(h: &Harness) -> String {
     });
     let batch = decide(h, request_with(&pin, proposal)).await.unwrap();
     let record = batch.records.as_slice()[0].clone();
-    let digest = record.task_plan().unwrap().plan_digest.clone();
-    // A task plan is evaluate-only: `DecisionLog.commit` refuses it, so the fixture stores the
-    // sealed plan's log entry directly, as a plan sealed earlier would stand.
-    use medulla_decision_run_types::decision::statistical::log::{
-        DecisionLogEntry, EntryInputs, RecordVisibility, DECISION_LOG_SCHEMA_VERSION,
-    };
-    let entry = DecisionLogEntry {
-        schema_version: DECISION_LOG_SCHEMA_VERSION,
-        record: Box::new(record.clone()),
-        committed_by:
-            medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::principal_of(
-                "decider",
-            ),
-        committed_at_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
-        visibility: RecordVisibility::Tenant,
-        inputs: EntryInputs::Inline,
-        approval: None,
-    };
-    h.store
-        .put_decision_artifacts(
-            TENANT,
-            &[(
-                medulla_persistence_records::decision_jobs::record_key(&record.record_id),
-                medulla_persistence_records::decision_jobs::encode_artifact(&entry).unwrap(),
-            )],
-        )
-        .unwrap();
-    digest
+    // A task plan is evaluate-only (R134.111.5) and never logged: the branch question carries it.
+    serde_json::to_value(record.task_plan().unwrap()).unwrap()
 }
 
-fn branch_request(schema: &ComponentDependency, plan_digest: &str, tier: &str) -> DecideRequest {
+fn branch_request(schema: &ComponentDependency, plan: &serde_json::Value, tier: &str) -> DecideRequest {
+    branch_request_of(schema, plan, "fork", tier)
+}
+
+fn branch_request_of(
+    schema: &ComponentDependency,
+    plan: &serde_json::Value,
+    task: &str,
+    tier: &str,
+) -> DecideRequest {
     request(
         schema,
         QuestionKind::BranchSelect,
         serde_json::json!({
-            "plan_digest": plan_digest,
-            "branch_task_id": "fork",
+            "plan": plan,
+            "branch_task_id": task,
             "inputs": {"tier": {"type": "string", "value": tier}},
         }),
     )
@@ -233,15 +216,15 @@ async fn decide_routes_table_and_branch() {
     assert!(chosen.contains(&"rule:r0".to_string()), "{chosen:?}");
     assert!(chosen.iter().any(|option| option.starts_with("outputs:")));
 
-    let digest = seal_branch_plan(&h).await;
-    let taken = decide(&h, branch_request(&pins.0, &digest, "gold"))
+    let plan = seal_branch_plan(&h).await;
+    let taken = decide(&h, branch_request(&pins.0, &plan, "gold"))
         .await
         .unwrap();
     assert_eq!(
         options(&taken.records.as_slice()[0]),
         vec!["taken:x".to_string(), "default:false".to_string()]
     );
-    let defaulted = decide(&h, branch_request(&pins.0, &digest, "bronze"))
+    let defaulted = decide(&h, branch_request(&pins.0, &plan, "bronze"))
         .await
         .unwrap();
     assert_eq!(
@@ -272,11 +255,20 @@ async fn decision_refusals_name_the_rule() {
         text.contains("DMN_INPUT_MISSING") && text.contains("tier"),
         "{text}"
     );
-    // An unknown plan digest.
-    let batch = decide(&h, branch_request(&pins.0, "sha256:none", "gold"))
+    // A step of the plan that holds no branch.
+    let plan = seal_branch_plan(&h).await;
+    let batch = decide(&h, branch_request_of(&pins.0, &plan, "start", "gold"))
         .await
         .unwrap();
     assert!(abstention(&batch.records.as_slice()[0]).contains("PLAN_UNKNOWN"));
+    // A body altered under its digest is refused, never evaluated.
+    let mut altered = plan.clone();
+    altered["max_steps"] = serde_json::json!(9);
+    let refused = decide(&h, branch_request(&pins.0, &altered, "gold")).await;
+    assert!(
+        format!("{:?}", refused.err()).contains("digest of its body"),
+        "an altered plan is refused"
+    );
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R180.6
@@ -302,8 +294,8 @@ async fn premises_cite_rules_and_inputs() {
         .filter(|p| p.fact.starts_with("dmn:rule="))
         .all(|p| p.class == PremiseClass::Observation));
 
-    let digest = seal_branch_plan(&h).await;
-    let branch = decide(&h, branch_request(&pins.0, &digest, "gold"))
+    let plan = seal_branch_plan(&h).await;
+    let branch = decide(&h, branch_request(&pins.0, &plan, "gold"))
         .await
         .unwrap();
     let facts: Vec<String> = branch.records.as_slice()[0]
@@ -314,5 +306,9 @@ async fn premises_cite_rules_and_inputs() {
     assert!(
         facts.contains(&"branch:task=fork;taken=x;default=false".to_string()),
         "{facts:?}"
+    );
+    assert!(
+        facts.contains(&format!("plan_digest={}", plan["plan_digest"].as_str().unwrap())),
+        "the record cites the plan's digest: {facts:?}"
     );
 }

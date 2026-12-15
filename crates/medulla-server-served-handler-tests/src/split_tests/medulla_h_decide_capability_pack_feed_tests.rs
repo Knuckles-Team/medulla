@@ -661,3 +661,63 @@ async fn withdrawn_pack_tool_leaves_the_tool_index() {
     );
     assert!(next_revision > revision, "{next_revision} > {revision}");
 }
+
+// proves R172.7.2: a new active generation re-seats a pinned tenant index
+// spec: MEDULLA-DECISION-ENGINE-R172.7.2
+#[tokio::test]
+async fn an_active_generation_re_seats_a_pinned_index() {
+    use medulla_decision_policy_types::decision::capability_designation::{
+        CapabilityRecord, EntityKind,
+    };
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let served = Served::new();
+    let version = served.declare_generation().await;
+    served.bind().await;
+    served.import(build_pack()).await;
+    let tenant = TenantId::new(TENANT).unwrap();
+    let index = shared_capability_index(&*served.state.read().await);
+
+    // The tenant's index is pinned to the space of the generation before this one.
+    let stale = OpaqueId::new("stale-tool".to_string()).unwrap();
+    index
+        .upsert(
+            CapabilityRecord {
+                tenant_id: Some(tenant.clone()),
+                entity_id: stale.clone(),
+                entity_kind: EntityKind::Tool,
+                capabilities: Default::default(),
+                ontology_type: None,
+                policy_tags: Default::default(),
+                swappable_with: Default::default(),
+                embedding_version: "previous-generation".to_string(),
+                dim: 3,
+                record_revision: 1,
+                applies_to: Default::default(),
+                executes: Default::default(),
+                pack: None,
+            },
+            vec![1.0, 0.0, 0.0],
+        )
+        .unwrap();
+    assert_eq!(
+        index
+            .shard(Some(&tenant))
+            .unwrap()
+            .snapshot()
+            .pin()
+            .unwrap()
+            .embedding_version,
+        "previous-generation"
+    );
+
+    // The feed proceeds: the shard is re-seated on the active generation, so no row
+    // defers on the old pin, and what the library holds is indexed in the new space.
+    served.feed(TENANT).await;
+    let held = index.shard(Some(&tenant)).unwrap().snapshot();
+    assert_eq!(held.pin().unwrap().embedding_version, version);
+    assert!(held.record(&tool_id("a")).is_some(), "the pack tool is indexed");
+    assert!(
+        held.record(&stale).is_none(),
+        "a record of the previous space is not carried into the new one"
+    );
+}

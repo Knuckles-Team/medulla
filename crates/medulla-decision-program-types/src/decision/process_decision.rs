@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use medulla_types_contract::refusal_code::RefusalCode;
 
+use super::task_plan::TaskPlan;
+
 /// One typed value of a decision input or output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
@@ -45,13 +47,16 @@ pub struct DecisionTableRequest {
     pub inputs: BTreeMap<String, DmnValue>,
 }
 
-/// Select the taken arms of the branch step `branch_task_id` of the sealed plan
-/// `plan_digest`.
+/// Select the taken arms of the branch step `branch_task_id` of `plan`.
+///
+/// A task plan is evaluate-only (MEDULLA-DECISION-ENGINE-R134.111.5) and is never
+/// logged, so the question carries the plan itself. Its `plan_digest` must be the
+/// digest of its own body; the record cites that digest, so the choice replays.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct BranchSelectRequest {
-    pub plan_digest: String,
+    pub plan: TaskPlan,
     pub branch_task_id: String,
     pub inputs: BTreeMap<String, DmnValue>,
 }
@@ -90,7 +95,8 @@ pub const DMN_EXPRESSION_UNSUPPORTED: RefusalCode = RefusalCode::new("DMN_EXPRES
 pub const DMN_INPUT_MISSING: RefusalCode = RefusalCode::new("DMN_INPUT_MISSING");
 /// Abstention: no arm held and the branch has no default arm.
 pub const BRANCH_NO_ARM: RefusalCode = RefusalCode::new("BRANCH_NO_ARM");
-/// Abstention: no sealed plan carries the requested plan digest.
+/// Abstention: the plan does not hold the requested branch step, or its digest is not the
+/// digest of its own body.
 pub const PLAN_UNKNOWN: RefusalCode = RefusalCode::new("PLAN_UNKNOWN");
 
 /// The refusal table of the `decision_table_eval` and `branch_select` families.
@@ -142,8 +148,16 @@ mod tests {
             "{json}"
         );
 
+        let proposal: crate::decision::task_plan::TaskPlanProposal =
+            serde_json::from_value(serde_json::json!({
+                "tasks": [{"task_id": "t1", "prompt": "do t1", "depends_on": []}],
+                "output_task_id": "t1",
+                "max_concurrency": 1,
+                "max_steps": 2
+            }))
+            .unwrap();
         let branch = BranchSelectRequest {
-            plan_digest: "sha256:ab".into(),
+            plan: crate::decision::task_plan::plan_explicit_tasks(&proposal).unwrap(),
             branch_task_id: "t1".into(),
             inputs: inputs(),
         };
@@ -180,7 +194,7 @@ mod tests {
         )
         .is_err());
         assert!(serde_json::from_str::<BranchSelectRequest>(
-            r#"{"plan_digest":"d","branch_task_id":"t","inputs":{},"extra":1}"#
+            r#"{"plan":{},"branch_task_id":"t","inputs":{},"extra":1}"#
         )
         .is_err());
         assert!(serde_json::from_str::<BranchVerdict>(

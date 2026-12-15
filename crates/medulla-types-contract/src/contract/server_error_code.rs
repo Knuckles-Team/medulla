@@ -1261,6 +1261,7 @@ closed_error_codes! {
         InvalidConfidence => "INVALID_CONFIDENCE",
         InvalidIdentifier => "INVALID_IDENTIFIER",
         TaxonomyEmpty => "TAXONOMY_EMPTY",
+        TopicExamplesTooFew => "TOPIC_EXAMPLES_TOO_FEW",
         ProjectionRuleUnknownTaxonomy => "PROJECTION_RULE_UNKNOWN_TAXONOMY",
         KnobOutOfBounds => "KNOB_OUT_OF_BOUNDS",
         VectorDimensionMismatch => "VECTOR_DIMENSION_MISMATCH",

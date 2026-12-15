@@ -178,6 +178,9 @@ pub async fn sweep(
             return Ok(false);
         }
     };
+    // A generation that activated since the shard was pinned: rebuild the shard in the active
+    // space before any row is claimed, so no row defers on the old pin.
+    progressed |= reseat(state, &store, tenant, embedder, &generation).await?;
     if !subscribed.load(Ordering::Acquire) {
         // Once per process, before the streams resume: the subscription is
         // idempotent, so a load that fails runs again on the next sweep.
@@ -235,6 +238,110 @@ pub async fn sweep(
     Ok(progressed)
 }
 
+/// Every published tool and skill of `tenant`, with the entity kind the index files it under.
+async fn published_components(
+    store: &Arc<AgentLibraryStore>,
+    tenant: &str,
+) -> Result<Vec<(AgentComponentEntry, EntityKind)>, String> {
+    let knobs = DesignationKnobs::from_policy(&DecisionPolicy::engine_default());
+    let max_rows = knobs.max_records_per_shard;
+    let (blocking_store, owned_tenant) = (Arc::clone(store), tenant.to_string());
+    let components = medulla_server_api::api::dispatch_support::blocking_task(
+        BLOCKING_TASK,
+        move || blocking_store.component_heads_with_prefix(&owned_tenant, "", max_rows),
+    )
+    .await?;
+    Ok(components
+        .into_iter()
+        .filter(|component| component.lifecycle == AgentLibraryLifecycle::Published)
+        .filter_map(|component| entity_kind(component.kind).map(|kind| (component, kind)))
+        .collect())
+}
+
+/// Re-seat the tenant's shard on the active generation.
+///
+/// A shard is pinned to the embedding space of its first record. When a new commons generation
+/// activates, every record the shard holds is in the previous space, so a row embedded in the
+/// new one would be refused `DESIGNATION_EMBEDDING_VERSION_MISMATCH` and deferred for ever.
+/// The feed therefore rebuilds the shard in the active space before it claims any row: each
+/// published component is re-embedded, and what the surface rows added to its record (applied
+/// classes, executed classes, pack origin) carries over. Returns whether a re-seat ran.
+async fn reseat(
+    state: &Arc<RwLock<medulla_server_api::state::ServerState>>,
+    store: &Arc<AgentLibraryStore>,
+    tenant: &str,
+    embedder: &Arc<dyn Reembedder>,
+    generation: &(String, u16),
+) -> Result<bool, String> {
+    let index = shared_capability_index(&*state.read().await);
+    let Ok(tenant_id) = TenantId::new(tenant) else {
+        return Ok(false);
+    };
+    let Some(shard) = index.shard(Some(&tenant_id)) else {
+        return Ok(false);
+    };
+    let held = shard.snapshot();
+    let stale = held
+        .pin()
+        .is_some_and(|pin| pin.embedding_version != generation.0 || pin.dim != generation.1);
+    if !stale {
+        return Ok(false);
+    }
+    let published = published_components(store, tenant).await?;
+    let generation = generation.clone();
+    let reseated_from = held.pin().map(|pin| pin.embedding_version.clone());
+    let embedder = Arc::clone(embedder);
+    tokio::task::spawn_blocking(move || {
+        let texts: Vec<String> = published
+            .iter()
+            .map(|(component, _)| embedding_text(component))
+            .collect();
+        let vectors = if texts.is_empty() {
+            Vec::new()
+        } else {
+            embedder.embed(&texts)?
+        };
+        if vectors.len() != published.len() {
+            return Err("EMBEDDING_UNAVAILABLE: the embedder returned another number of vectors".to_string());
+        }
+        let mut records = Vec::with_capacity(published.len());
+        for ((component, kind), vector) in published.iter().zip(vectors) {
+            if vector.len() != usize::from(generation.1) {
+                return Err(format!(
+                    "EMBEDDING_UNAVAILABLE: the embedder returned {} dimensions; the active generation has {}",
+                    vector.len(),
+                    generation.1
+                ));
+            }
+            let Ok(mut record) = record_of(component, *kind, &generation) else {
+                continue;
+            };
+            if let Some(old) = held.record(&record.entity_id) {
+                record.ontology_type = old.ontology_type.clone();
+                record.swappable_with = old.swappable_with.clone();
+                record.applies_to = old.applies_to.clone();
+                record.executes = old.executes.clone();
+                record.pack = old.pack.clone();
+            }
+            records.push((record, vector));
+        }
+        let count = records.len();
+        shard
+            .reindex(records)
+            .map_err(|refusal| format!("{}: {refusal:?}", refusal.code()))?;
+        tracing::debug!(
+            target: "medulla::designation",
+            from = ?reseated_from,
+            to = %generation.0,
+            records = count,
+            "capability index re-seated on the active embedding generation"
+        );
+        Ok(true)
+    })
+    .await
+    .map_err(|error| format!("capability feed re-seat task failed: {error}"))?
+}
+
 /// Load every published tool and skill of `tenant` into the resident index
 /// once per process, before the feed resumes its streams.
 ///
@@ -251,16 +358,8 @@ async fn hydrate(
     embedder: &Arc<dyn Reembedder>,
     generation: &(String, u16),
 ) -> Result<(), String> {
-    let knobs = DesignationKnobs::from_policy(&DecisionPolicy::engine_default());
-    let max_rows = knobs.max_records_per_shard;
-    let (blocking_store, owned_tenant) = (Arc::clone(store), tenant.to_string());
-    let components = match medulla_server_api::api::dispatch_support::blocking_task(
-        BLOCKING_TASK,
-        move || blocking_store.component_heads_with_prefix(&owned_tenant, "", max_rows),
-    )
-    .await
-    {
-        Ok(components) => components,
+    let published = match published_components(store, tenant).await {
+        Ok(published) => published,
         Err(error) => {
             // More components than one shard holds: the index could not
             // hold them either; the streams still keep it current.
@@ -268,11 +367,6 @@ async fn hydrate(
             return Ok(());
         }
     };
-    let published: Vec<(AgentComponentEntry, EntityKind)> = components
-        .into_iter()
-        .filter(|component| component.lifecycle == AgentLibraryLifecycle::Published)
-        .filter_map(|component| entity_kind(component.kind).map(|kind| (component, kind)))
-        .collect();
     if published.is_empty() {
         return Ok(());
     }

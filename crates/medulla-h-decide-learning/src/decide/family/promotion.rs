@@ -235,7 +235,32 @@ fn resolve(
         graph,
         policy,
     };
-    match held_out_evidence(&sources, subject, receipt) {
+    let resolved = held_out_evidence(&sources, subject, receipt);
+    match &resolved {
+        Ok(evidence) => tracing::debug!(
+            target: "medulla::promotion",
+            subject = %subject.pointer_key(),
+            receipt,
+            has_graph = graph.is_some(),
+            delta_ppm = evidence.delta_ppm,
+            "held-out evidence resolved"
+        ),
+        Err(EvidenceError::Refused(code)) => tracing::debug!(
+            target: "medulla::promotion",
+            subject = %subject.pointer_key(),
+            receipt,
+            has_graph = graph.is_some(),
+            refusal = ?code,
+            "held-out evidence refused"
+        ),
+        Err(EvidenceError::Store(_)) => tracing::debug!(
+            target: "medulla::promotion",
+            subject = %subject.pointer_key(),
+            receipt,
+            "held-out evidence store error"
+        ),
+    }
+    match resolved {
         Ok(evidence) => Ok(Ok(evidence)),
         Err(EvidenceError::Refused(code)) => Ok(Err(PromotionRefusal(
             code,
@@ -476,7 +501,15 @@ fn promote(
         "champion_at_decision={}",
         state.target().unwrap_or("none")
     ));
-    match subject_gate(&ask.subject, &evidence, policy) {
+    let gate = subject_gate(&ask.subject, &evidence, policy);
+    tracing::debug!(
+        target: "medulla::promotion",
+        subject = %ask.subject.pointer_key(),
+        delta_ppm = evidence.delta_ppm,
+        gate = ?gate,
+        "promotion gate outcome"
+    );
+    match gate {
         PromotionGate::Promote => decided(ask, "promote", facts, Some(&ask.option), state.target()),
         PromotionGate::Hold { reason } => {
             facts.push(format!("hold_reason={reason}"));

@@ -95,6 +95,10 @@ fn nodes_of<T: serde::de::DeserializeOwned>(
                 return None;
             }
             row.remove("type");
+            // The engine stamps `tenant` and `_owner_id` on every node a verified writer
+            // creates (MEDULLA-IDENTITY-R760.6); the record structs refuse unknown fields.
+            row.remove("tenant");
+            row.remove("_owner_id");
             let owner = row.remove("tenant_id");
             if owner
                 .as_ref()

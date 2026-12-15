@@ -38,6 +38,7 @@ use {
     medulla_decision_program_types::decision::task_plan::BranchCondition,
     medulla_decision_program_types::decision::task_plan::BranchKind,
     medulla_decision_program_types::decision::task_plan::BranchSpec,
+    medulla_decision_program_types::decision::task_plan::{compute_plan_digest, TaskPlan},
 };
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
@@ -57,7 +58,6 @@ use {
     medulla_decision_stats_records::decision::dmn_eval::DmnTable,
 };
 
-use medulla_h_decide_base::decide::stat_log_reader::visible_entries;
 use medulla_h_decide_base::decide::SharedState;
 use {
     medulla_h_decide_base::decide::stat_executor::Executed,
@@ -356,46 +356,35 @@ fn table_answer(view: Option<&GraphView>, request: &DecideRequest) -> Result<Exe
     Ok(executed)
 }
 
-/// The branch step `branch_task_id` of the sealed plan whose digest is `plan_digest`.
-fn sealed_branch(
-    ctx: &ExecutionContext,
-    plan_digest: &str,
-    branch_task_id: &str,
-) -> Result<Option<BranchSpec>, String> {
-    let Some(reader) = ctx.reader else {
-        return Ok(None);
-    };
-    for entry in visible_entries(ctx.store, reader)? {
-        let Some(plan) = entry.record.task_plan() else {
-            continue;
-        };
-        if plan.plan_digest != plan_digest {
-            continue;
-        }
-        return Ok(plan
-            .tasks
-            .iter()
-            .find(|task| task.task_id == branch_task_id)
-            .and_then(|task| task.branch.clone()));
+/// The branch step `branch_task_id` of the plan the question carries. The plan's digest must be
+/// the digest of its own body, so a caller cannot cite a digest for a body it altered.
+fn plan_branch(plan: &TaskPlan, branch_task_id: &str) -> Result<Option<BranchSpec>, String> {
+    if compute_plan_digest(plan) != plan.plan_digest {
+        return Err(invalid(
+            "the plan's digest is not the digest of its body",
+        ));
     }
-    Ok(None)
+    Ok(plan
+        .tasks
+        .iter()
+        .find(|task| task.task_id == branch_task_id)
+        .and_then(|task| task.branch.clone()))
 }
 
 fn branch_answer(
-    ctx: &ExecutionContext,
     view: Option<&GraphView>,
     request: &DecideRequest,
 ) -> Result<Executed, String> {
     let ask: BranchSelectRequest = json_param(request, PARAM_REQUEST)?;
     let kind = QuestionKind::BranchSelect;
-    let Some(branch) = sealed_branch(ctx, &ask.plan_digest, &ask.branch_task_id)? else {
+    let Some(branch) = plan_branch(&ask.plan, &ask.branch_task_id)? else {
         return Ok(abstained(
             kind,
             &Abstention(
                 PLAN_UNKNOWN,
                 format!(
-                    "no sealed plan `{}` holds the branch step `{}`",
-                    ask.plan_digest, ask.branch_task_id
+                    "plan `{}` holds no branch step `{}`",
+                    ask.plan.plan_digest, ask.branch_task_id
                 ),
             ),
         ));
@@ -437,17 +426,25 @@ fn branch_answer(
         .collect();
     options.push(format!("default:{}", verdict.used_default));
     let mut executed = advisory(options)?;
-    let mut premises = vec![FamilyPremise {
-        subject: "process_decision.branch".into(),
-        fact: format!(
-            "branch:task={};taken={};default={}",
-            ask.branch_task_id,
-            verdict.taken_task_ids.join(","),
-            verdict.used_default
-        ),
-        class: PremiseClass::Observation,
-        source: FamilyPremiseSource::Observation(ask.plan_digest.clone()),
-    }];
+    let mut premises = vec![
+        FamilyPremise {
+            subject: "process_decision.plan".into(),
+            fact: format!("plan_digest={}", ask.plan.plan_digest),
+            class: PremiseClass::Observation,
+            source: FamilyPremiseSource::Observation(ask.plan.plan_digest.clone()),
+        },
+        FamilyPremise {
+            subject: "process_decision.branch".into(),
+            fact: format!(
+                "branch:task={};taken={};default={}",
+                ask.branch_task_id,
+                verdict.taken_task_ids.join(","),
+                verdict.used_default
+            ),
+            class: PremiseClass::Observation,
+            source: FamilyPremiseSource::Observation(ask.plan.plan_digest.clone()),
+        },
+    ];
     premises.extend(input_premises(&ask.inputs));
     executed.family_premises = premises;
     Ok(executed)
@@ -470,7 +467,7 @@ impl DecisionFamily for ProcessDecisionFamily {
         graph_view: Option<&GraphView>,
     ) -> Option<Result<Executed, String>> {
         Some(match request.question.kind {
-            QuestionKind::BranchSelect => branch_answer(ctx, graph_view, request),
+            QuestionKind::BranchSelect => branch_answer(graph_view, request),
             _ => table_answer(graph_view, request),
         })
     }

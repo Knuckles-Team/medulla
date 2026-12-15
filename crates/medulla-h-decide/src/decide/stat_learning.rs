@@ -415,6 +415,7 @@ impl Serving<'_> {
     fn refresh_drift(&self, logical: &str, plan_digest: &str) -> Result<LearningRecorded, String> {
         let tenant = self.ctx.tenant_id;
         let graph = self.graph(0)?;
+        tracing::debug!(target: "medulla::drift", graph = logical, plan_digest, "drift refresh begins");
         // The receipt is a graph node committed in the batch of the shard pointers
         // (MEDULLA-DECISION-ENGINE-R174.8.4), so a recorded receipt is read from the graph.
         if let Some(blob) = graph
@@ -485,9 +486,12 @@ impl Serving<'_> {
         let batch = (medulla_server_api_knob_config::knob_config::knobs().generation_batch_nodes
             as usize)
             .max(1);
+        tracing::debug!(target: "medulla::drift", graph = logical, nodes = nodes.len(), batch, "drift refresh re-embeds");
         for chunk in nodes.chunks(batch) {
             let texts: Vec<String> = chunk.iter().map(|(id, _)| graph.node_text(id)).collect();
+            let embedding_started = std::time::Instant::now();
             let vectors = embedder.embed(&texts)?;
+            tracing::debug!(target: "medulla::drift", graph = logical, texts = texts.len(), elapsed_ms = embedding_started.elapsed().as_millis() as u64, "drift refresh batch embedded");
             if vectors.len() != chunk.len() {
                 return Err(invalid_parameter(
                     "the embedder returned a vector count other than the batch's",
@@ -952,13 +956,16 @@ async fn acquire_drift_lease(
         token_budget: None,
         queue_ttl_ms: None,
     };
-    persistence
+    tracing::debug!(target: "medulla::drift", graph = logical, cell, refreshing = refreshing.is_some(), "drift lease requested");
+    let started = std::time::Instant::now();
+    let committed = persistence
         .commit_capacity_lease(
             &medulla_kernel::persist::sanitize(logical),
             Method::AcquireCapacity { request: acquire },
         )
-        .await
-        .map_err(|error| format!("CAPACITY_UNAVAILABLE: {error}"))?;
+        .await;
+    tracing::debug!(target: "medulla::drift", graph = logical, elapsed_ms = started.elapsed().as_millis() as u64, granted = committed.is_ok(), "drift lease answered");
+    committed.map_err(|error| format!("CAPACITY_UNAVAILABLE: {error}"))?;
     Ok(lease_id)
 }
 
