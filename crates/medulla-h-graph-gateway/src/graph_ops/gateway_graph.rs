@@ -1307,6 +1307,94 @@ mod graph_schema_reasoning_tests {
             .iter()
             .any(|(child, parent)| child == "PART_OF" && parent == "DEPENDS_ON"));
     }
+
+    // spec: MEDULLA-CQ-XSRC-R016
+    #[test]
+    fn link_key_chains_join_two_connector_records() {
+        let core = GraphCore::new();
+        let input = datalog_input_from_graph_schema(&core).unwrap();
+
+        // The committed default schema projects the link-key chains through the
+        // native relationship label: the peer chain, the anchor-to-reference
+        // chain and one dual-role chain. Cloned so the reasoning call below can
+        // consume `input` while this projection view stays alive.
+        let chains = input.property_chains.clone();
+        let projected = |roles: &[&str], sup: &str| {
+            chains.iter().any(|(chain, head)| {
+                head.as_str() == sup
+                    && chain.len() == roles.len()
+                    && chain
+                        .iter()
+                        .zip(roles)
+                        .all(|(got, want)| got.as_str() == *want)
+            })
+        };
+        assert!(projected(&["HAS_LINK_KEY", "LINK_KEY_RECORD"], "SAME_HOST"));
+        assert!(projected(
+            &["HAS_LINK_KEY", "TIMELINE_RECORD"],
+            "TIMELINE_CHANNEL"
+        ));
+        assert!(projected(
+            &["OBSERVES_SERVICE", "LINK_KEY_RECORD"],
+            "OBSERVES_SERVICE"
+        ));
+
+        // Two connector records and the key node they share: both emit
+        // HAS_LINK_KEY to the same key id; the two records are unconnected to
+        // each other, so the chain must materialize in both directions.
+        let blob = |json: serde_json::Value| rmp_serde::to_vec_named(&json).unwrap();
+        let key_node = "linkkey:workload-inventory-link:host-1";
+        core.add_node(
+            "record:connector-a".into(),
+            blob(serde_json::json!({"type": "Workload"})),
+        );
+        core.add_node(
+            "record:connector-b".into(),
+            blob(serde_json::json!({"type": "Workload"})),
+        );
+        core.add_node(
+            key_node.into(),
+            blob(serde_json::json!({"type": "LinkKey"})),
+        );
+        for record in ["record:connector-a", "record:connector-b"] {
+            core.add_edge(
+                record.into(),
+                key_node.into(),
+                blob(serde_json::json!({"relationship": "HAS_LINK_KEY"})),
+            )
+            .unwrap();
+        }
+
+        let (digests, rows) = collect_datalog_inferences(&core, input).unwrap();
+        assert!(
+            !digests.is_empty(),
+            "the committed schema identity is bound"
+        );
+        let joined = |from: &str, to: &str| {
+            rows.iter().any(|row| {
+                row.get("subject").map(String::as_str) == Some(from)
+                    && row.get("predicate").map(String::as_str) == Some("SAME_HOST")
+                    && row.get("object").map(String::as_str) == Some(to)
+                    && row.get("materialized").map(String::as_str) == Some("true")
+            })
+        };
+        assert!(joined("record:connector-a", "record:connector-b"));
+        assert!(joined("record:connector-b", "record:connector-a"));
+
+        // The inverse edges materialized before the chain pass, and the derived
+        // edges carry the inference stamps.
+        assert!(rows.iter().any(|row| {
+            row.get("predicate").map(String::as_str) == Some("LINK_KEY_RECORD")
+                && row.get("materialized").map(String::as_str) == Some("true")
+        }));
+        let stored = medulla_types::msgpack::decode_property_value(
+            &core.get_edge_properties("record:connector-a", "record:connector-b")[0],
+        )
+        .unwrap();
+        assert_eq!(stored["relationship"].as_str(), Some("SAME_HOST"));
+        assert_eq!(stored["inferred"], serde_json::json!(true));
+        assert_eq!(stored["inference_rule"].as_str(), Some("RL-propertyChain"));
+    }
 }
 
 #[cfg(test)]
