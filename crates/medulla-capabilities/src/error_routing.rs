@@ -573,6 +573,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "STEP_ORDER_CYCLE",
             // MEDULLA-ORCH-VOCAB-R005.100: a stale step input schema.
             "SHIELD_SCHEMA_STALE",
+            // MEDULLA-ORCH-VOCAB-R800.4: an assembly whose definition or template inputs
+            // are unusable (`definitions_read`, `assemble`).
+            "ASSEMBLY_INPUTS_INVALID",
         ],
     ),
     // MEDULLA-PLACEMENT-R750.753: the job store's typed refusals
