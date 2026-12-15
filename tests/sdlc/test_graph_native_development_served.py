@@ -20,7 +20,12 @@ import uuid
 from pathlib import Path
 
 import pytest
-from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
+from conftest import (
+    TEST_AGENT_ID,
+    TEST_TENANT,
+    register_commons_agents,
+    request_context,
+)
 
 from medulla.client import MedullaClient
 
@@ -91,9 +96,9 @@ def test_spec_rows_become_requirement_nodes_with_edges() -> None:
 
     # spec: MEDULLA-SDLC-R012.2
     assert nodes == {
-        "DEMO-R001": ("demo", "Base.", "VERIFIED"),
-        "DEMO-R002": ("demo", "Second.", "SPECIFIED"),
-        "DEMO-R003": ("demo", "Third.", "SPECIFIED"),
+        "DEMO-R001": ("demo", "Base", "VERIFIED"),
+        "DEMO-R002": ("demo", "Second", "SPECIFIED"),
+        "DEMO-R003": ("demo", "Third", "SPECIFIED"),
     }
     assert ("DEMO-R002", "dependsOn", "requirement:demo:DEMO-R001") in edges
     assert ("DEMO-R003", "dependsOn", "requirement:demo:DEMO-R002") in edges
@@ -253,6 +258,12 @@ async def _bound_changeset(graph: str) -> None:
             },
         )
         digest = await client.blob.store(b"bound")
+        # The trunk `main` is not a branch row and refuses writes: a changeset lands
+        # on a branch (MEDULLA-BRANCH-MERGE-R002).
+        branch = "feature/bound"
+        await client._send(
+            "CreateBranch", {"tenant": TEST_TENANT, "graph": graph, "name": branch}
+        )
 
         async def submit(message: str, base_head: str | None, key: str):
             return await client._send(
@@ -260,7 +271,7 @@ async def _bound_changeset(graph: str) -> None:
                 {
                     "request": {
                         "repo": graph,
-                        "branch": "main",
+                        "branch": branch,
                         "base_head": base_head,
                         "message": message,
                         "paths": [
@@ -304,6 +315,10 @@ async def _concurrent_row_edits(graph: str) -> None:
     )
     path = "specs/demo/requirements.md"
     base_text = b"| `D-R1` | one |\n| `D-R2` | two |\n"
+    # The person is registered before the graph exists, so no graph-creation write
+    # races the policy save.
+    person = f"person-{uuid.uuid4().hex[:8]}"
+    register_commons_agents(person, graph=graph)
     try:
         await client.tenants.create(graph, "Global")
         await client._send(
@@ -319,14 +334,39 @@ async def _concurrent_row_edits(graph: str) -> None:
             },
         )
 
+        # A person edits the rows: a spec edit by the loop (a service or agent
+        # principal) must deliver an approved proposal (MEDULLA-SDLC-R017.4).
+        await client._send(
+            "SetPathGrant",
+            {
+                "request": {
+                    "repo": graph,
+                    "principal": person,
+                    "prefix": "",
+                    "read": True,
+                    "write": True,
+                }
+            },
+        )
+        editor = await MedullaClient.connect(
+            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+            verified_context=request_context(agent_id=person, principal=person),
+            timeout=30,
+        )
+        # The trunk `main` is not a branch row and refuses writes.
+        branch = "feature/rows"
+        await editor._send(
+            "CreateBranch", {"tenant": TEST_TENANT, "graph": graph, "name": branch}
+        )
+
         async def submit(text: bytes, op: str, base_head: str | None, key: str):
-            digest = await client.blob.store(text)
-            return await client._send(
+            digest = await editor.blob.store(text)
+            return await editor._send(
                 "SubmitChangeset",
                 {
                     "request": {
                         "repo": graph,
-                        "branch": "main",
+                        "branch": branch,
                         "base_head": base_head,
                         "message": f"feat: {key}\n\nSpec: MEDULLA-SDLC-R012.6",
                         "paths": [
@@ -367,6 +407,7 @@ async def _concurrent_row_edits(graph: str) -> None:
             "other-row",
         )
         assert other["branch_head"]
+        await editor.close()
         await client.tenants.delete(graph)
     finally:
         await client.close()

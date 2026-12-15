@@ -90,7 +90,9 @@ def test_bundle_completes_when_rows_delivered_and_scenario_passed():
     assert not journey["passed"]["replayed"] and journey["repeat"]["replayed"]
     assert journey["repeat"]["record_id"] == journey["passed"]["record_id"]
     assert len(journey["refusals"]) == 2
-    assert all("SCENARIO_RUN_INCOMPLETE" in text for text in journey["refusals"])
+    assert all("SCENARIO_RUN_INCOMPLETE" in text for text in journey["refusals"]), (
+        journey["refusals"]
+    )
     runs = journey["found"]["scenario_runs"]
     assert [stored["run"]["commit"] for stored in runs] == ["commit-b", "commit-a"]
     # The latest run of the phase on main passed: the bundle rule's second half holds.

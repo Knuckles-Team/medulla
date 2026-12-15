@@ -202,7 +202,7 @@ def _journey_files() -> list[tuple[str, bytes]]:
     return [(SPEC_PATH, spec.encode()), (TEST_PATH, tests.encode())]
 
 
-async def _land_journey_tree(client, graph: str, files) -> str:
+async def _land_journey_tree(client, graph: str, files, person: str) -> str:
     """Land the tree and one changeset that cites the first 1,000 rows through
     ``SubmitChangeset``, then ingest the same tree through ``IndexRepository``.
     Returns the id of the changeset.
@@ -210,8 +210,6 @@ async def _land_journey_tree(client, graph: str, files) -> str:
     A person lands the tree: a spec edit by the loop (a service or agent principal)
     must deliver an approved proposal (MEDULLA-SDLC-R017.4), and this journey is
     about the status of what a person landed."""
-    person = f"person-{uuid.uuid4().hex[:8]}"
-    register_commons_agents(person, graph=graph)
     lander = await MedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(agent_id=person, principal=person),
@@ -299,10 +297,16 @@ async def _journey(body):
         verified_context=request_context(),
         timeout=120,
     )
+    # The person is registered before the graph exists, so no graph-creation write
+    # races the policy save.
+    person = f"person-{uuid.uuid4().hex[:8]}"
+    register_commons_agents(person, graph=graph)
     try:
         await client.tenants.create(graph, "Global")
         try:
-            changeset = await _land_journey_tree(client, graph, _journey_files())
+            changeset = await _land_journey_tree(
+                client, graph, _journey_files(), person
+            )
             return await body(client, graph, changeset)
         finally:
             await client.tenants.delete(graph)

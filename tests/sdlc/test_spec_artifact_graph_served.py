@@ -129,7 +129,9 @@ _FILES = [
 
 
 def _rows(client: Any, label: str) -> list[dict[str, Any]]:
-    return client.query.uql(f"MATCH (n:{label}) RETURN n")["rows"]
+    """The nodes of one label, as ``{"id": ...}`` rows (the keyset label scan; UQL
+    has no ``(n:Label)`` variable form)."""
+    return [{"id": node_id} for node_id, _ in client.nodes.list_by_label(label, 0)]
 
 
 @pytest.mark.spec("MEDULLA-SDLC-R014.8")

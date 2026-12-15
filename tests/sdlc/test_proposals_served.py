@@ -20,7 +20,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _landing_fixture import LandingRepo, add_node, cited_fact, content_digest
-from conftest import TEST_AGENT_ID, request_context
+from conftest import TEST_AGENT_ID, register_commons_agents, request_context
 
 GRAPH = "__commons__"
 
@@ -318,6 +318,9 @@ async def test_proposal_lands_only_through_changeset_and_gates(
     graph = f"proposal-landing-{suffix}"
     repo = None
     try:
+        # The loop reads the repository graph's proposals through its own identity,
+        # registered before the graph exists so no creation write races the policy save.
+        register_commons_agents(LOOP_AGENT, graph=graph)
         repo = await LandingRepo.create(person, graph, LOOP_AGENT)
         await person._send(
             "ProjectModeSet",
@@ -468,6 +471,9 @@ async def test_goal_drives_typed_proposal_to_pull_request(start_medulla_server) 
     graph = f"goal-journey-{suffix}"
     repo = None
     try:
+        # The loop reads the repository graph's proposals through its own identity,
+        # registered before the graph exists so no creation write races the policy save.
+        register_commons_agents(LOOP_AGENT, graph=graph)
         repo = await LandingRepo.create(person, graph, LOOP_AGENT)
         approval = {
             "approver": "owner",

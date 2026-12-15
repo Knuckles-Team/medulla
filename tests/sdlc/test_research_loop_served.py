@@ -224,7 +224,9 @@ async def _research_next(client, graph: str, unknowns: list[dict], budget: int) 
         dc.DeclaredOption(
             row["unknown_id"],
             numbers={
-                "cost": 250_000 << 32,
+                # Q32 units, not micro-units: 250,000 micro-units is a quarter of one
+                # unit, so one read costs exactly the 250,000 budget.
+                "cost": (250_000 << 32) // 1_000_000,
                 "depth": 0,
                 "gain": 1_000_000 << 32,
                 "p_useful": 1 << 32,

@@ -339,12 +339,13 @@ async def _journey(workdir: Path) -> None:
     )
     lander = None
     try:
-        await client.tenants.create(graph, "Global")
         # A person lands the repositories: a spec edit by the loop (a service or agent
         # principal) must deliver an approved proposal (MEDULLA-SDLC-R017.4), and this
-        # journey is about ingesting what a person landed.
+        # journey is about ingesting what a person landed. The person is registered
+        # before the graph exists, so no graph-creation write races the policy save.
         person = f"person-{uuid.uuid4().hex[:8]}"
         register_commons_agents(person, graph=graph)
+        await client.tenants.create(graph, "Global")
         await _grant(client, graph, person)
         lander = await MedullaClient.connect(
             socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
