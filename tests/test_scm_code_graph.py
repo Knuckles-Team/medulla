@@ -70,12 +70,8 @@ async def _symbols_by_file(client: MedullaClient, graph: str) -> dict[str, set[s
     return by_file
 
 
-async def _properties(
-    client: MedullaClient, graph: str, node_id: str
-) -> dict | None:
-    raw = (
-        await send_get_node_properties(client, {"node_id": node_id}, graph)
-    ).payload
+async def _properties(client: MedullaClient, graph: str, node_id: str) -> dict | None:
+    raw = (await send_get_node_properties(client, {"node_id": node_id}, graph)).payload
     if raw is None:
         return None
     if isinstance(raw, bytes):
