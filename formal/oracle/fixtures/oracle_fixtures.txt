@@ -1,0 +1,2962 @@
+# medulla reasoning differential-oracle fixtures, format v1.
+# GENERATED FILE - regenerate with:
+#   python3 scripts/reasoning_oracle.py generate --write
+# Both oracle sides consume these lines; the bound tests regenerate
+# and byte-compare. Do not edit by hand.
+
+FIXTURE gen_00 100000
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a0>
+RULE gen0_0: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.5
+RULE gen0_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 1
+RULE gen0_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 1
+RULE gen0_3: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.5
+
+FIXTURE gen_01 100000
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p0>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a0>
+RULE gen1_0: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.75
+RULE gen1_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+RULE gen1_2: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.25
+RULE gen1_3: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.75
+
+FIXTURE gen_02 100000
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a1>
+RULE gen2_0: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 1
+RULE gen2_1: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.75
+RULE gen2_2: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 1
+
+FIXTURE gen_03 100000
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+RULE gen3_0: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 1
+RULE gen3_1: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+RULE gen3_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 1
+
+FIXTURE gen_04 100000
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+RULE gen4_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 1
+RULE gen4_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.25
+RULE gen4_2: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 1
+RULE gen4_3: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.75
+
+FIXTURE gen_05 100000
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+RULE gen5_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.5
+RULE gen5_1: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 1
+
+FIXTURE gen_06 100000
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p0>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a2>
+RULE gen6_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 1
+RULE gen6_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+
+FIXTURE gen_07 100000
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p5>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+RULE gen7_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 1
+RULE gen7_1: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.25
+
+FIXTURE gen_08 100000
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+RULE gen8_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 0.5
+RULE gen8_1: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.5
+
+FIXTURE gen_09 100000
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p0>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a4>
+RULE gen9_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.5
+RULE gen9_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.5
+RULE gen9_2: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.75
+RULE gen9_3: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 1
+
+FIXTURE gen_10 100000
+FACT <http://ex.org/prop/p4>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a3>
+RULE gen10_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 1
+RULE gen10_1: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.75
+
+FIXTURE gen_11 100000
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a1>
+RULE gen11_0: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.75
+RULE gen11_1: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 0.5
+RULE gen11_2: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.25
+
+FIXTURE gen_12 100000
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p0>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+RULE gen12_0: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.25
+RULE gen12_1: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.25
+RULE gen12_2: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.25
+RULE gen12_3: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 0.75
+
+FIXTURE gen_13 100000
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a2>
+RULE gen13_0: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 0.25
+RULE gen13_1: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 1
+RULE gen13_2: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.5
+
+FIXTURE gen_14 100000
+FACT <http://ex.org/prop/p5>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a3>
+RULE gen14_0: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.25
+RULE gen14_1: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 1
+
+FIXTURE gen_15 100000
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p0>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a3>
+RULE gen15_0: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.25
+RULE gen15_1: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.25
+
+FIXTURE gen_16 100000
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p2>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+RULE gen16_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.5
+RULE gen16_1: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.25
+
+FIXTURE gen_17 100000
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a2>
+RULE gen17_0: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 1
+RULE gen17_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.75
+RULE gen17_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+RULE gen17_3: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.25
+
+FIXTURE gen_18 100000
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p0>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p4>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+RULE gen18_0: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 0.75
+RULE gen18_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.5
+
+FIXTURE gen_19 100000
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p5>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a3>
+RULE gen19_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 1
+RULE gen19_1: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 1
+RULE gen19_2: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.25
+RULE gen19_3: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.25
+
+FIXTURE gen_20 100000
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p5>|0.5|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+RULE gen20_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 1
+RULE gen20_1: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 0.75
+RULE gen20_2: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.5
+RULE gen20_3: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.5
+
+FIXTURE gen_21 100000
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p0>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p2>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p5>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+RULE gen21_0: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 0.5
+RULE gen21_1: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 0.5
+RULE gen21_2: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 1
+RULE gen21_3: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.25
+
+FIXTURE gen_22 100000
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a1>
+RULE gen22_0: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 1
+RULE gen22_1: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.5
+RULE gen22_2: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 0.25
+
+FIXTURE gen_23 100000
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a4>
+RULE gen23_0: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 1
+RULE gen23_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.25
+
+FIXTURE gen_24 100000
+FACT <http://ex.org/prop/p2>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a0>
+RULE gen24_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.25
+RULE gen24_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.75
+
+FIXTURE gen_25 100000
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+RULE gen25_0: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.25
+RULE gen25_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 1
+RULE gen25_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.75
+RULE gen25_3: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 0.25
+
+FIXTURE gen_26 100000
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p5>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+RULE gen26_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.75
+RULE gen26_1: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 0.25
+RULE gen26_2: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 0.25
+
+FIXTURE gen_27 100000
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a4>
+RULE gen27_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.25
+RULE gen27_1: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 1
+RULE gen27_2: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.75
+RULE gen27_3: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 0.75
+
+FIXTURE gen_28 100000
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p2>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p5>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+RULE gen28_0: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 1
+RULE gen28_1: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 1
+RULE gen28_2: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.75
+
+FIXTURE gen_29 100000
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p0>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a0>
+RULE gen29_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p4>(?x,?y) @ 0.75
+RULE gen29_1: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.75
+RULE gen29_2: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.25
+RULE gen29_3: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.25
+
+FIXTURE gen_30 100000
+FACT <http://ex.org/prop/p1>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p2>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+RULE gen30_0: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.5
+RULE gen30_1: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.75
+RULE gen30_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+RULE gen30_3: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.75
+
+FIXTURE gen_31 100000
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a4>
+RULE gen31_0: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.75
+RULE gen31_1: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p4>(?x,?y) @ 0.5
+RULE gen31_2: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.75
+
+FIXTURE gen_32 100000
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+RULE gen32_0: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 0.75
+RULE gen32_1: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 0.25
+RULE gen32_2: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.5
+
+FIXTURE gen_33 100000
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p0>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+RULE gen33_0: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.5
+RULE gen33_1: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 1
+RULE gen33_2: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.75
+
+FIXTURE gen_34 100000
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p5>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p0>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a4>
+RULE gen34_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.75
+RULE gen34_1: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 1
+RULE gen34_2: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.75
+
+FIXTURE gen_35 100000
+FACT <http://ex.org/prop/p5>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a4>
+RULE gen35_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 0.25
+RULE gen35_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 1
+RULE gen35_2: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.75
+RULE gen35_3: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 1
+
+FIXTURE gen_36 100000
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p5>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a1>
+RULE gen36_0: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 1
+RULE gen36_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.5
+
+FIXTURE gen_37 100000
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p0>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a1>
+RULE gen37_0: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.25
+RULE gen37_1: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.25
+RULE gen37_2: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 0.75
+
+FIXTURE gen_38 100000
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a2>
+RULE gen38_0: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 0.75
+RULE gen38_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.25
+RULE gen38_2: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 1
+RULE gen38_3: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.75
+
+FIXTURE gen_39 100000
+FACT <http://ex.org/prop/p1>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a4>
+RULE gen39_0: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.25
+RULE gen39_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.75
+RULE gen39_2: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.5
+RULE gen39_3: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.75
+
+FIXTURE gen_40 100000
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+RULE gen40_0: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.75
+RULE gen40_1: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.25
+RULE gen40_2: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.25
+
+FIXTURE gen_41 100000
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+RULE gen41_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 1
+RULE gen41_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.25
+RULE gen41_2: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.25
+
+FIXTURE gen_42 100000
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p1>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a4>
+RULE gen42_0: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.75
+RULE gen42_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.75
+
+FIXTURE gen_43 100000
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p4>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a1>
+RULE gen43_0: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+RULE gen43_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.25
+
+FIXTURE gen_44 100000
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p2>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+RULE gen44_0: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.5
+RULE gen44_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.75
+RULE gen44_2: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 1
+
+FIXTURE gen_45 100000
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+RULE gen45_0: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 0.25
+RULE gen45_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.5
+RULE gen45_2: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p4>(?x,?y) @ 0.75
+RULE gen45_3: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.25
+
+FIXTURE gen_46 100000
+FACT <http://ex.org/prop/p0>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+RULE gen46_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.5
+RULE gen46_1: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?x,?y) @ 1
+
+FIXTURE gen_47 100000
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a4>
+RULE gen47_0: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.25
+RULE gen47_1: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.75
+
+FIXTURE gen_48 100000
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p4>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+RULE gen48_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p4>(?x,?y) @ 0.75
+RULE gen48_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 0.75
+
+FIXTURE gen_49 100000
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a4>
+RULE gen49_0: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.5
+RULE gen49_1: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 0.75
+RULE gen49_2: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.25
+RULE gen49_3: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.75
+
+FIXTURE gen_50 100000
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p4>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+RULE gen50_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.5
+RULE gen50_1: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.25
+RULE gen50_2: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.5
+
+FIXTURE gen_51 100000
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p4>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE gen51_0: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p4>(?x,?y) @ 0.25
+RULE gen51_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 1
+
+FIXTURE gen_52 100000
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p5>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a0>
+RULE gen52_0: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 0.25
+RULE gen52_1: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.25
+
+FIXTURE gen_53 100000
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p1>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+RULE gen53_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 0.75
+RULE gen53_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.75
+
+FIXTURE gen_54 100000
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE gen54_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.5
+RULE gen54_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.25
+
+FIXTURE gen_55 100000
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p0>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a1>
+RULE gen55_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p4>(?x,?y) @ 0.25
+RULE gen55_1: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 1
+
+FIXTURE gen_56 100000
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+RULE gen56_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 1
+RULE gen56_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 1
+RULE gen56_2: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.5
+
+FIXTURE gen_57 100000
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p2>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a3>
+RULE gen57_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 1
+RULE gen57_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p4>(?x,?y) @ 0.25
+RULE gen57_2: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 0.5
+RULE gen57_3: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 0.5
+
+FIXTURE gen_58 100000
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p0>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p4>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a2>
+RULE gen58_0: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.5
+RULE gen58_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 0.25
+
+FIXTURE gen_59 100000
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p5>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a0>
+RULE gen59_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 1
+RULE gen59_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.75
+
+FIXTURE gen_60 100000
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+RULE gen60_0: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 0.5
+RULE gen60_1: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.5
+RULE gen60_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.25
+
+FIXTURE gen_61 100000
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a1>
+RULE gen61_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.25
+RULE gen61_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.25
+RULE gen61_2: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.25
+
+FIXTURE gen_62 100000
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a2>
+RULE gen62_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 1
+RULE gen62_1: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.75
+
+FIXTURE gen_63 100000
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+RULE gen63_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.25
+RULE gen63_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.75
+
+FIXTURE gen_64 100000
+FACT <http://ex.org/prop/p1>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a3>
+RULE gen64_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.25
+RULE gen64_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.75
+RULE gen64_2: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.5
+
+FIXTURE gen_65 100000
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p2>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a2>
+RULE gen65_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.25
+RULE gen65_1: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 1
+RULE gen65_2: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 0.75
+
+FIXTURE gen_66 100000
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a2>
+RULE gen66_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.25
+RULE gen66_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.5
+
+FIXTURE gen_67 100000
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a0>
+RULE gen67_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 1
+RULE gen67_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 0.75
+RULE gen67_2: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.25
+
+FIXTURE gen_68 100000
+FACT <http://ex.org/prop/p4>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p0>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a3>
+RULE gen68_0: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 1
+RULE gen68_1: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 0.5
+RULE gen68_2: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 0.5
+RULE gen68_3: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.75
+
+FIXTURE gen_69 100000
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+RULE gen69_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 1
+RULE gen69_1: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 0.75
+RULE gen69_2: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 0.5
+
+FIXTURE gen_70 100000
+FACT <http://ex.org/prop/p5>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p0>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a0>
+RULE gen70_0: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.5
+RULE gen70_1: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.5
+RULE gen70_2: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.75
+
+FIXTURE gen_71 100000
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a4>
+RULE gen71_0: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.75
+RULE gen71_1: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.75
+
+FIXTURE gen_72 100000
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a0>
+RULE gen72_0: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.5
+RULE gen72_1: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 1
+RULE gen72_2: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.5
+RULE gen72_3: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 0.25
+
+FIXTURE gen_73 100000
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a4>
+RULE gen73_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 0.5
+RULE gen73_1: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.25
+
+FIXTURE gen_74 100000
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p4>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+RULE gen74_0: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.75
+RULE gen74_1: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.25
+RULE gen74_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.75
+
+FIXTURE gen_75 100000
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p2>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a2>
+RULE gen75_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.75
+RULE gen75_1: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.5
+RULE gen75_2: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 0.75
+RULE gen75_3: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 1
+
+FIXTURE gen_76 100000
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a2>
+RULE gen76_0: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 1
+RULE gen76_1: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.25
+RULE gen76_2: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.5
+RULE gen76_3: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 0.75
+
+FIXTURE gen_77 100000
+FACT <http://ex.org/prop/p5>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a2>
+RULE gen77_0: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 0.5
+RULE gen77_1: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.25
+
+FIXTURE gen_78 100000
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a3>
+RULE gen78_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 1
+RULE gen78_1: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 0.5
+RULE gen78_2: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 0.5
+
+FIXTURE gen_79 100000
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p5>|0.5|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a4>
+RULE gen79_0: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.75
+RULE gen79_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.75
+RULE gen79_2: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 0.25
+RULE gen79_3: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 0.5
+
+FIXTURE gen_80 100000
+FACT <http://ex.org/prop/p5>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a3>
+RULE gen80_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.25
+RULE gen80_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.75
+RULE gen80_2: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.75
+RULE gen80_3: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.75
+
+FIXTURE gen_81 100000
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a2>
+RULE gen81_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.5
+RULE gen81_1: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.75
+RULE gen81_2: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 1
+RULE gen81_3: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.25
+
+FIXTURE gen_82 100000
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+RULE gen82_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.75
+RULE gen82_1: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 1
+
+FIXTURE gen_83 100000
+FACT <http://ex.org/prop/p4>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a2>
+RULE gen83_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 0.75
+RULE gen83_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.75
+RULE gen83_2: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 0.5
+
+FIXTURE gen_84 100000
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a1>
+RULE gen84_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 0.25
+RULE gen84_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.5
+RULE gen84_2: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 0.75
+RULE gen84_3: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.5
+
+FIXTURE gen_85 100000
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a0>
+RULE gen85_0: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.25
+RULE gen85_1: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.75
+RULE gen85_2: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 0.5
+
+FIXTURE gen_86 100000
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p5>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a0>
+RULE gen86_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.25
+RULE gen86_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 1
+RULE gen86_2: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.25
+
+FIXTURE gen_87 100000
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p0>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a4>
+RULE gen87_0: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 0.5
+RULE gen87_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 0.5
+RULE gen87_2: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 1
+RULE gen87_3: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.5
+
+FIXTURE gen_88 100000
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a3>
+RULE gen88_0: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.75
+RULE gen88_1: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.75
+RULE gen88_2: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 0.5
+
+FIXTURE gen_89 100000
+FACT <http://ex.org/prop/p4>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a0>
+RULE gen89_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 1
+RULE gen89_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.5
+RULE gen89_2: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 1
+RULE gen89_3: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 0.75
+
+FIXTURE gen_90 100000
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+RULE gen90_0: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 0.25
+RULE gen90_1: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.5
+RULE gen90_2: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 1
+
+FIXTURE gen_91 100000
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a4>
+RULE gen91_0: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.5
+RULE gen91_1: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 0.25
+RULE gen91_2: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 1
+
+FIXTURE gen_92 100000
+FACT <http://ex.org/prop/p5>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p4>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p4>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+RULE gen92_0: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.75
+RULE gen92_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.25
+
+FIXTURE gen_93 100000
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p0>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+RULE gen93_0: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.75
+RULE gen93_1: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.75
+RULE gen93_2: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 1
+RULE gen93_3: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 0.5
+
+FIXTURE gen_94 100000
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+RULE gen94_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 1
+RULE gen94_1: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.75
+
+FIXTURE gen_95 100000
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p5>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p1>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a2>
+RULE gen95_0: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.75
+RULE gen95_1: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 0.25
+RULE gen95_2: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 0.25
+RULE gen95_3: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 1
+
+FIXTURE gen_96 100000
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p4>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE gen96_0: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 1
+RULE gen96_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 1
+RULE gen96_2: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.25
+
+FIXTURE gen_97 100000
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+RULE gen97_0: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 1
+RULE gen97_1: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 1
+RULE gen97_2: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.5
+
+FIXTURE gen_98 100000
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a0>
+RULE gen98_0: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 0.5
+RULE gen98_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p4>(?x,?y) @ 1
+RULE gen98_2: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.5
+
+FIXTURE gen_99 100000
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE gen99_0: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 0.25
+RULE gen99_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.25
+
+FIXTURE gen_100 100000
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a4>
+RULE gen100_0: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.25
+RULE gen100_1: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.25
+
+FIXTURE gen_101 100000
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+RULE gen101_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.75
+RULE gen101_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 0.25
+RULE gen101_2: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 0.75
+
+FIXTURE gen_102 100000
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p4>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a4>
+RULE gen102_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 1
+RULE gen102_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 1
+RULE gen102_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.25
+
+FIXTURE gen_103 100000
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+RULE gen103_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 0.75
+RULE gen103_1: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.75
+
+FIXTURE gen_104 100000
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a2>
+RULE gen104_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.25
+RULE gen104_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.75
+RULE gen104_2: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p4>(?x,?y) @ 0.75
+
+FIXTURE gen_105 100000
+FACT <http://ex.org/prop/p0>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+RULE gen105_0: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 1
+RULE gen105_1: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?x,?y) @ 1
+RULE gen105_2: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 0.5
+
+FIXTURE gen_106 100000
+FACT <http://ex.org/prop/p4>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p1>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a4>
+RULE gen106_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.25
+RULE gen106_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 0.75
+RULE gen106_2: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.5
+RULE gen106_3: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.5
+
+FIXTURE gen_107 100000
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p5>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a4>
+RULE gen107_0: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.25
+RULE gen107_1: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.75
+
+FIXTURE gen_108 100000
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+RULE gen108_0: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.75
+RULE gen108_1: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 1
+RULE gen108_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 1
+
+FIXTURE gen_109 100000
+FACT <http://ex.org/prop/p0>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a3>
+RULE gen109_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 0.5
+RULE gen109_1: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.5
+RULE gen109_2: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 0.75
+RULE gen109_3: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.75
+
+FIXTURE gen_110 100000
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+RULE gen110_0: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 0.25
+RULE gen110_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.75
+
+FIXTURE gen_111 100000
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+RULE gen111_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.25
+RULE gen111_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.5
+RULE gen111_2: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.75
+RULE gen111_3: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.75
+
+FIXTURE gen_112 100000
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p5>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+RULE gen112_0: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.75
+RULE gen112_1: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 1
+
+FIXTURE gen_113 100000
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+RULE gen113_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 0.5
+RULE gen113_1: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 1
+RULE gen113_2: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.5
+
+FIXTURE gen_114 100000
+FACT <http://ex.org/prop/p5>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p5>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+RULE gen114_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.5
+RULE gen114_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.5
+RULE gen114_2: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.25
+
+FIXTURE gen_115 100000
+FACT <http://ex.org/prop/p0>|0.5|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a2>
+RULE gen115_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 0.5
+RULE gen115_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 0.5
+
+FIXTURE gen_116 100000
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+RULE gen116_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p4>(?x,?y) @ 0.75
+RULE gen116_1: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.25
+RULE gen116_2: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.5
+RULE gen116_3: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 1
+
+FIXTURE gen_117 100000
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a0>
+RULE gen117_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 0.75
+RULE gen117_1: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+RULE gen117_2: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 1
+
+FIXTURE gen_118 100000
+FACT <http://ex.org/prop/p0>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p5>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a0>
+RULE gen118_0: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 0.75
+RULE gen118_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 1
+
+FIXTURE gen_119 100000
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a1>
+RULE gen119_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.5
+RULE gen119_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.75
+
+FIXTURE gen_120 100000
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+RULE gen120_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 0.25
+RULE gen120_1: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.75
+RULE gen120_2: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.75
+RULE gen120_3: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 1
+
+FIXTURE gen_121 100000
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a4>
+RULE gen121_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 0.25
+RULE gen121_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.75
+RULE gen121_2: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.75
+RULE gen121_3: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.5
+
+FIXTURE gen_122 100000
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+RULE gen122_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.25
+RULE gen122_1: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 0.75
+RULE gen122_2: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.5
+
+FIXTURE gen_123 100000
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a2>
+RULE gen123_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.25
+RULE gen123_1: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.5
+
+FIXTURE gen_124 100000
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+RULE gen124_0: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.75
+RULE gen124_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.25
+RULE gen124_2: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 1
+RULE gen124_3: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 0.25
+
+FIXTURE gen_125 100000
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p5>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p0>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+RULE gen125_0: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 0.25
+RULE gen125_1: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 0.25
+
+FIXTURE gen_126 100000
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+RULE gen126_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.25
+RULE gen126_1: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.25
+
+FIXTURE gen_127 100000
+FACT <http://ex.org/prop/p5>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p4>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+RULE gen127_0: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 0.75
+RULE gen127_1: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.75
+
+FIXTURE gen_128 100000
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a1>
+RULE gen128_0: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 1
+RULE gen128_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+RULE gen128_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.25
+
+FIXTURE gen_129 100000
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a1>
+RULE gen129_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 0.75
+RULE gen129_1: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.75
+
+FIXTURE gen_130 100000
+FACT <http://ex.org/prop/p5>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p4>|0.5|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+RULE gen130_0: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+RULE gen130_1: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.25
+
+FIXTURE gen_131 100000
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p5>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a4>
+RULE gen131_0: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.75
+RULE gen131_1: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.5
+
+FIXTURE gen_132 100000
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p1>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+RULE gen132_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+RULE gen132_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 1
+
+FIXTURE gen_133 100000
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p0>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+RULE gen133_0: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 0.75
+RULE gen133_1: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 1
+RULE gen133_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 1
+RULE gen133_3: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 0.75
+
+FIXTURE gen_134 100000
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a1>
+RULE gen134_0: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 1
+RULE gen134_1: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.75
+
+FIXTURE gen_135 100000
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p4>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+RULE gen135_0: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.75
+RULE gen135_1: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 1
+RULE gen135_2: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.25
+
+FIXTURE gen_136 100000
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a3>
+RULE gen136_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.5
+RULE gen136_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 1
+RULE gen136_2: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.25
+
+FIXTURE gen_137 100000
+FACT <http://ex.org/prop/p0>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p2>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+RULE gen137_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.5
+RULE gen137_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.25
+
+FIXTURE gen_138 100000
+FACT <http://ex.org/prop/p5>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p0>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+RULE gen138_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.25
+RULE gen138_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.25
+RULE gen138_2: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.25
+
+FIXTURE gen_139 100000
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+RULE gen139_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.75
+RULE gen139_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.75
+RULE gen139_2: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 0.5
+
+FIXTURE gen_140 100000
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p5>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a0>
+RULE gen140_0: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.75
+RULE gen140_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.5
+RULE gen140_2: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+RULE gen140_3: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.75
+
+FIXTURE gen_141 100000
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a3>
+RULE gen141_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.25
+RULE gen141_1: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.25
+
+FIXTURE gen_142 100000
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a1>
+RULE gen142_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 1
+RULE gen142_1: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.75
+
+FIXTURE gen_143 100000
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p4>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a2>
+RULE gen143_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 0.25
+RULE gen143_1: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 0.75
+RULE gen143_2: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 1
+
+FIXTURE gen_144 100000
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p5>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a2>
+RULE gen144_0: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.25
+RULE gen144_1: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.25
+RULE gen144_2: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.5
+
+FIXTURE gen_145 100000
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p1>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+RULE gen145_0: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.75
+RULE gen145_1: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.5
+RULE gen145_2: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+
+FIXTURE gen_146 100000
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a2>
+RULE gen146_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.75
+RULE gen146_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.25
+RULE gen146_2: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 1
+
+FIXTURE gen_147 100000
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+RULE gen147_0: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 1
+RULE gen147_1: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 0.25
+RULE gen147_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 1
+RULE gen147_3: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.5
+
+FIXTURE gen_148 100000
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a3>
+RULE gen148_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 1
+RULE gen148_1: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 1
+
+FIXTURE gen_149 100000
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a3>
+RULE gen149_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.25
+RULE gen149_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.5
+RULE gen149_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.5
+RULE gen149_3: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 1
+
+FIXTURE gen_150 100000
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a3>
+RULE gen150_0: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.75
+RULE gen150_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.75
+
+FIXTURE gen_151 100000
+FACT <http://ex.org/prop/p0>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a1>
+RULE gen151_0: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 0.75
+RULE gen151_1: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 1
+RULE gen151_2: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.5
+RULE gen151_3: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.75
+
+FIXTURE gen_152 100000
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+RULE gen152_0: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.5
+RULE gen152_1: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 0.75
+RULE gen152_2: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 0.5
+
+FIXTURE gen_153 100000
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a0>
+RULE gen153_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 1
+RULE gen153_1: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 1
+RULE gen153_2: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 1
+
+FIXTURE gen_154 100000
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+RULE gen154_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 1
+RULE gen154_1: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.5
+RULE gen154_2: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 0.75
+RULE gen154_3: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 1
+
+FIXTURE gen_155 100000
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a3>
+RULE gen155_0: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.5
+RULE gen155_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.25
+RULE gen155_2: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 1
+
+FIXTURE gen_156 100000
+FACT <http://ex.org/prop/p4>|0.5|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a2>
+RULE gen156_0: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 1
+RULE gen156_1: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.25
+RULE gen156_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 1
+
+FIXTURE gen_157 100000
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+RULE gen157_0: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 1
+RULE gen157_1: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 0.25
+
+FIXTURE gen_158 100000
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a2>
+RULE gen158_0: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 0.75
+RULE gen158_1: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.5
+
+FIXTURE gen_159 100000
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p5>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+RULE gen159_0: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.75
+RULE gen159_1: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.25
+RULE gen159_2: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.75
+RULE gen159_3: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.5
+
+FIXTURE gen_160 100000
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a3>
+RULE gen160_0: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+RULE gen160_1: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 1
+RULE gen160_2: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.5
+
+FIXTURE gen_161 100000
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+RULE gen161_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 0.75
+RULE gen161_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 1
+
+FIXTURE gen_162 100000
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a4>
+RULE gen162_0: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 1
+RULE gen162_1: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.75
+RULE gen162_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.75
+
+FIXTURE gen_163 100000
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a3>
+RULE gen163_0: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.75
+RULE gen163_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.75
+
+FIXTURE gen_164 100000
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p5>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+RULE gen164_0: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?x,?y) @ 0.25
+RULE gen164_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.25
+RULE gen164_2: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.5
+
+FIXTURE gen_165 100000
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+RULE gen165_0: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 1
+RULE gen165_1: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.25
+RULE gen165_2: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 0.25
+RULE gen165_3: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.75
+
+FIXTURE gen_166 100000
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a0>
+RULE gen166_0: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p2>(?x,?z) @ 0.25
+RULE gen166_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 0.25
+RULE gen166_2: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 0.25
+
+FIXTURE gen_167 100000
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+RULE gen167_0: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 1
+RULE gen167_1: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 0.75
+RULE gen167_2: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.25
+
+FIXTURE gen_168 100000
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE gen168_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 1
+RULE gen168_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.5
+RULE gen168_2: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.75
+
+FIXTURE gen_169 100000
+FACT <http://ex.org/prop/p1>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a2>
+RULE gen169_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 1
+RULE gen169_1: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.25
+RULE gen169_2: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.75
+RULE gen169_3: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.25
+
+FIXTURE gen_170 100000
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a3>
+RULE gen170_0: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.75
+RULE gen170_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.25
+RULE gen170_2: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.75
+
+FIXTURE gen_171 100000
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p5>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+RULE gen171_0: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.75
+RULE gen171_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 0.5
+RULE gen171_2: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.25
+
+FIXTURE gen_172 100000
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p4>|0.75|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a1>
+RULE gen172_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 1
+RULE gen172_1: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 1
+RULE gen172_2: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 0.5
+
+FIXTURE gen_173 100000
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a4>
+RULE gen173_0: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 0.5
+RULE gen173_1: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 1
+RULE gen173_2: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.25
+RULE gen173_3: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p2>(?x,?y) @ 1
+
+FIXTURE gen_174 100000
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+RULE gen174_0: <http://ex.org/prop/p5>(?x,?y),<http://ex.org/prop/p5>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.75
+RULE gen174_1: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 0.25
+
+FIXTURE gen_175 100000
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a2>
+RULE gen175_0: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.5
+RULE gen175_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 0.75
+RULE gen175_2: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 0.75
+
+FIXTURE gen_176 100000
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p5>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+RULE gen176_0: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 1
+RULE gen176_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p4>(?x,?y) @ 0.5
+RULE gen176_2: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.75
+
+FIXTURE gen_177 100000
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a4>
+RULE gen177_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p4>(?x,?y) @ 0.25
+RULE gen177_1: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 0.75
+RULE gen177_2: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.75
+
+FIXTURE gen_178 100000
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p3>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a2>
+RULE gen178_0: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.75
+RULE gen178_1: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.5
+RULE gen178_2: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.5
+
+FIXTURE gen_179 100000
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p3>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+RULE gen179_0: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.5
+RULE gen179_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 1
+RULE gen179_2: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 1
+RULE gen179_3: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 0.25
+
+FIXTURE gen_180 100000
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a0>
+RULE gen180_0: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p3>(?x,?z) @ 0.5
+RULE gen180_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.75
+RULE gen180_2: <http://ex.org/prop/p3>(?x,?y),<http://ex.org/prop/p3>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.25
+
+FIXTURE gen_181 100000
+FACT <http://ex.org/prop/p2>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p5>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p5>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a3>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+RULE gen181_0: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 0.25
+RULE gen181_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.75
+RULE gen181_2: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 0.25
+RULE gen181_3: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 0.5
+
+FIXTURE gen_182 100000
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p5>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p0>|0.75|<http://ex.org/ind/a2>,<http://ex.org/ind/a0>
+RULE gen182_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 1
+RULE gen182_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 1
+
+FIXTURE gen_183 100000
+FACT <http://ex.org/prop/p5>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a4>
+RULE gen183_0: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p5>(?x,?y) @ 1
+RULE gen183_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 0.75
+
+FIXTURE gen_184 100000
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a0>
+RULE gen184_0: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 1
+RULE gen184_1: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 0.5
+
+FIXTURE gen_185 100000
+FACT <http://ex.org/prop/p4>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p6>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a2>
+RULE gen185_0: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p3>(?x,?y) @ 1
+RULE gen185_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.5
+RULE gen185_2: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.75
+RULE gen185_3: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.25
+
+FIXTURE gen_186 100000
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+RULE gen186_0: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.25
+RULE gen186_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+RULE gen186_2: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.25
+RULE gen186_3: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.25
+
+FIXTURE gen_187 100000
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a0>
+RULE gen187_0: <http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/prop/p6>(?y,?x) @ 0.5
+RULE gen187_1: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 1
+RULE gen187_2: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p0>(?x,?y) @ 0.25
+
+FIXTURE gen_188 100000
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p0>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+RULE gen188_0: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 1
+RULE gen188_1: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 1
+
+FIXTURE gen_189 100000
+FACT <http://ex.org/class/C0>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a0>
+RULE gen189_0: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 1
+RULE gen189_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 1
+RULE gen189_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.75
+
+FIXTURE gen_190 100000
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a4>
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+RULE gen190_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.75
+RULE gen190_1: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.5
+
+FIXTURE gen_191 100000
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a3>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a3>
+FACT <http://ex.org/class/C2>|0.25|<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a3>
+RULE gen191_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.75
+RULE gen191_1: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p1>(?x,?z) @ 0.5
+RULE gen191_2: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 0.5
+
+FIXTURE gen_192 100000
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p3>|0.75|<http://ex.org/ind/a4>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p4>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+RULE gen192_0: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 1
+RULE gen192_1: <http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/prop/p1>(?y,?x) @ 0.75
+RULE gen192_2: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p4>(?y,?x) @ 1
+
+FIXTURE gen_193 100000
+FACT <http://ex.org/class/C0>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p1>|0.25|<http://ex.org/ind/a4>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p0>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p1>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a2>
+RULE gen193_0: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.5
+RULE gen193_1: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p6>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.25
+
+FIXTURE gen_194 100000
+FACT <http://ex.org/prop/p2>|0.75|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p5>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|0.25|<http://ex.org/ind/a0>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.5|<http://ex.org/ind/a1>
+RULE gen194_0: <http://ex.org/prop/p6>(?x,?y),<http://ex.org/prop/p6>(?y,?z) -> <http://ex.org/prop/p6>(?x,?z) @ 1
+RULE gen194_1: <http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/prop/p6>(?x,?y) @ 0.75
+RULE gen194_2: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 0.5
+
+FIXTURE gen_195 100000
+FACT <http://ex.org/class/C1>|0.25|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a1>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+RULE gen195_0: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.5
+RULE gen195_1: <http://ex.org/prop/p1>(?x,?y),<http://ex.org/prop/p1>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.5
+RULE gen195_2: <http://ex.org/prop/p2>(?x,?y) -> <http://ex.org/prop/p2>(?y,?x) @ 0.75
+
+FIXTURE gen_196 100000
+FACT <http://ex.org/class/C0>|0.75|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a4>,<http://ex.org/ind/a1>
+FACT <http://ex.org/class/C2>|0.5|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p4>|0.5|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p5>|0.5|<http://ex.org/ind/a3>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+RULE gen196_0: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p5>(?y,?x) @ 0.5
+RULE gen196_1: <http://ex.org/prop/p0>(?x,?y),<http://ex.org/prop/p0>(?y,?z) -> <http://ex.org/prop/p4>(?x,?z) @ 0.25
+RULE gen196_2: <http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/prop/p0>(?y,?x) @ 0.75
+
+FIXTURE gen_197 100000
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p1>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p6>|0.5|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a4>
+RULE gen197_0: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.75
+RULE gen197_1: <http://ex.org/prop/p3>(?x,?y) -> <http://ex.org/prop/p3>(?y,?x) @ 0.25
+RULE gen197_2: <http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/prop/p1>(?x,?y) @ 0.75
+RULE gen197_3: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p0>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.5
+
+FIXTURE gen_198 100000
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p1>|0.5|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p2>|0.5|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p4>|0.25|<http://ex.org/ind/a3>,<http://ex.org/ind/a3>
+RULE gen198_0: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p5>(?x,?y) -> <http://ex.org/class/C1>(?y) @ 0.5
+RULE gen198_1: <http://ex.org/prop/p4>(?x,?y),<http://ex.org/prop/p4>(?y,?z) -> <http://ex.org/prop/p0>(?x,?z) @ 0.5
+RULE gen198_2: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p1>(?x,?y) -> <http://ex.org/class/C2>(?y) @ 0.5
+RULE gen198_3: <http://ex.org/class/C1>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.5
+
+FIXTURE gen_199 100000
+FACT <http://ex.org/class/C2>|0.75|<http://ex.org/ind/a4>
+FACT <http://ex.org/prop/p5>|0.25|<http://ex.org/ind/a2>,<http://ex.org/ind/a2>
+FACT <http://ex.org/class/C1>|0.75|<http://ex.org/ind/a0>
+RULE gen199_0: <http://ex.org/class/C0>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 1
+RULE gen199_1: <http://ex.org/prop/p2>(?x,?y),<http://ex.org/prop/p2>(?y,?z) -> <http://ex.org/prop/p5>(?x,?z) @ 0.75
+RULE gen199_2: <http://ex.org/class/C2>(?x),<http://ex.org/prop/p4>(?x,?y) -> <http://ex.org/class/C0>(?y) @ 0.25
+
+FIXTURE exh_facts_00 100000
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_01 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_02 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_03 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_04 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_05 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_06 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_07 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_08 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_09 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_10 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_11 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_12 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_13 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_14 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_15 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_16 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_17 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_18 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_19 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_20 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_21 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_22 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_23 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_24 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_25 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_26 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_27 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_28 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_29 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_30 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_31 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_32 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_33 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_34 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_35 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_36 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_37 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_38 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_39 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_40 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_41 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_42 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_43 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_44 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_45 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_46 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_47 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_48 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_49 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_50 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_51 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_52 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_53 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_54 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_55 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_56 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_57 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_58 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_59 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_60 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_61 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_62 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_facts_63 100000
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a1>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_00 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+
+FIXTURE exh_prog_01 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+
+FIXTURE exh_prog_02 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+
+FIXTURE exh_prog_03 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+
+FIXTURE exh_prog_04 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+
+FIXTURE exh_prog_05 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_06 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+
+FIXTURE exh_prog_07 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+
+FIXTURE exh_prog_08 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+
+FIXTURE exh_prog_09 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+
+FIXTURE exh_prog_10 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_11 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+
+FIXTURE exh_prog_12 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+
+FIXTURE exh_prog_13 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+
+FIXTURE exh_prog_14 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_15 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+
+FIXTURE exh_prog_16 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+
+FIXTURE exh_prog_17 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_18 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+
+FIXTURE exh_prog_19 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_20 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_21 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+
+FIXTURE exh_prog_22 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+
+FIXTURE exh_prog_23 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+
+FIXTURE exh_prog_24 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_25 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+
+FIXTURE exh_prog_26 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+
+FIXTURE exh_prog_27 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_28 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+
+FIXTURE exh_prog_29 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_30 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_copy: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?x,?y) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_31 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+
+FIXTURE exh_prog_32 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+
+FIXTURE exh_prog_33 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_34 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+
+FIXTURE exh_prog_35 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_36 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_flip: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/q>(?y,?x) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_37 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+
+FIXTURE exh_prog_38 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_39 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_refl: <http://ex.org/prop/p>(?x,?y) -> <http://ex.org/prop/p>(?y,?x) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE exh_prog_40 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C>|1|<http://ex.org/ind/a0>
+RULE exh_comp: <http://ex.org/prop/p>(?x,?y),<http://ex.org/prop/p>(?y,?z) -> <http://ex.org/prop/p>(?x,?z) @ 1
+RULE exh_prop: <http://ex.org/class/C>(?x),<http://ex.org/prop/p>(?x,?y) -> <http://ex.org/class/C>(?y) @ 1
+RULE exh_clss: <http://ex.org/class/C>(?x) -> <http://ex.org/class/D>(?x) @ 1
+
+FIXTURE hand_transitive 100000
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a2>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a2>,<http://ex.org/ind/a3>
+FACT <http://ex.org/prop/p>|1|<http://ex.org/ind/a3>,<http://ex.org/ind/a4>
+RULE anc: p(?x,?y),p(?y,?z) -> anc(?x,?z) @ 1
+
+FIXTURE hand_max_merge 100000
+FACT t|1|<http://ex.org/ind/a0>
+RULE m1: t(?x) -> u(?x) @ 0.5
+RULE m2: t(?x) -> u(?x) @ 0.75
+
+FIXTURE hand_filter 100000
+FACT age|1|<http://ex.org/ind/a0>,25
+FACT age|1|<http://ex.org/ind/a1>,17
+RULE adult: age(?p,?a),swrlb:greaterThanOrEqual(?a,18) -> Adult(?p) @ 1
+RULE twentyfive: age(?p,?a),swrlb:equal(?a,25) -> young(?p) @ 1
+
+FIXTURE hand_producer 100000
+FACT score|1|<http://ex.org/ind/a0>,7
+RULE next: score(?p,?n),swrlb:add(?m,?n,1) -> next(?p,?m) @ 1
+
+FIXTURE hand_string_ops 100000
+FACT <http://ex.org/prop/name>|1|<http://ex.org/ind/a0>,alice
+RULE greet: name(?p,"alice"),swrlb:startsWith(?p,"al") -> hi(?p) @ 1
+RULE lenn: name(?p,"alice"),swrlb:stringLength(?n,"alice") -> nlen(?p,?n) @ 1
+
+FIXTURE hand_bare_vs_iri 100000
+FACT <http://ex.org/prop/parent>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+RULE bare: parent(?x,?y) -> kin(?x,?y) @ 1
+
+FIXTURE hand_multi_head 100000
+FACT t|1|<http://ex.org/ind/a0>
+RULE two: t(?x) -> u(?x),v(?x) @ 0.5
+
+FIXTURE owl_rl_full 100000
+FACT <http://ex.org/class/C0>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/class/C1>|1|<http://ex.org/ind/a0>
+FACT <http://ex.org/prop/p0>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p2>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p3>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p4>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a0>,<http://ex.org/ind/a1>
+FACT <http://ex.org/prop/p6>|1|<http://ex.org/ind/a1>,<http://ex.org/ind/a2>
+SUBCLASS 0.75|<http://ex.org/class/C0>,<http://ex.org/class/C1>|<http://ex.org/class/C2>
+SUBPROP 1|<http://ex.org/prop/p0>|<http://ex.org/prop/p1>|oracle-subprop
+DOMAIN <http://ex.org/prop/p2>|<http://ex.org/class/C0>
+RANGE <http://ex.org/prop/p2>|<http://ex.org/class/C1>
+SYMMETRIC <http://ex.org/prop/p3>
+INVERSE <http://ex.org/prop/p4>|<http://ex.org/prop/p5>
+CHAIN 1|<http://ex.org/prop/p6>|<http://ex.org/prop/p6>|<http://ex.org/prop/p6>|oracle-transitive

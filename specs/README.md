@@ -130,6 +130,7 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 - [`MEDULLA-CQ-XSRC`](cross-source-competency/spec.md) — cross-source competency: supply chain to services, sources chosen by the ontology
 - [`MEDULLA-FEDERATED-QUERY`](federated-query-and-reasoning/spec.md) — federated query and reasoning contract.
 - [`MEDULLA-FINANCE-PRIMITIVES`](finance-primitives/spec.md) — native financial data and calculation primitives.
+- [`MEDULLA-FORMAL-VERIFICATION`](formal-verification/spec.md) — formal verification of engine models: Lean models bound to the code by content hash, differential oracles and trace validation.
 - [`MEDULLA-CQ-CONN`](connector-competency/spec.md) — per-connector competency questions.
 - [`MEDULLA-CQ-ORCH`](orchestration-competency/spec.md) — ontology-driven orchestration competency questions.
 - [`MEDULLA-CQ-DOC`](document-competency/spec.md) — document ingestion competency questions on a public-domain corpus.
@@ -157,4 +158,3 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 
 - [MEDULLA-QUANTUM-WISDOM — Quantum wisdom layer](quantum-wisdom/spec.md)
 - [MEDULLA-VIDEO — Repo onboarding video](repo-onboarding-video/spec.md)
-- [MEDULLA-FORMAL-VERIFICATION — Formal verification of engine models](formal-verification/spec.md)
