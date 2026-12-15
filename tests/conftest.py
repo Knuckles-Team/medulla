@@ -165,7 +165,9 @@ _provisioned_pack_admins: set[str] = set()
 
 
 def provision_pack_admin_agent(
-    socket_path: str | None = None, auth_secret: str | None = None
+    socket_path: str | None = None,
+    auth_secret: str | None = None,
+    tenant: str | None = None,
 ) -> str:
     """Provision the connector-pack importer identity the served tests speak as.
 
@@ -177,7 +179,8 @@ def provision_pack_admin_agent(
     This helper registers ``PACK_ADMIN_AGENT`` with the ``pack-admin`` role and
     a role carrying that Admin grant, so served connector-pack tests bind and
     import as a provisioned pack administrator. Idempotent per engine: the
-    session engine lives for one pytest worker, and the set is per process.
+    session engine lives for one pytest worker, and the set is per process. ``tenant``
+    names the deployment's own tenant for an engine deployed under another one.
     """
     socket_path = socket_path or os.environ["GRAPH_SERVICE_SOCKET"]
     if socket_path in _provisioned_pack_admins:
@@ -185,7 +188,9 @@ def provision_pack_admin_agent(
     system = SyncMedullaClient.connect(
         socket_path=socket_path,
         auth_secret=auth_secret,
-        verified_context=request_context(),
+        verified_context=(
+            tenant_request_context(tenant) if tenant else request_context()
+        ),
     )
     try:
         system.rbac.add_role(PACK_ADMIN_CAP_ROLE)

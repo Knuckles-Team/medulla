@@ -206,8 +206,10 @@ async def import_entries(
     # A spawned engine authenticates with its own secret; the importer speaks with the
     # caller's, the way the caller's own client does.
     secret = getattr(client, "_auth_secret", "") or None
+    caller_context = client._verified_context
     importer = await pack_admin_client(
         socket_path=client._socket_path,
+        tenant=caller_context.get("tenant") if caller_context else None,
         graph_name=client._graph_name,
         **({"auth_secret": secret} if secret else {}),
     )
