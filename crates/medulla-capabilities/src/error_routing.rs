@@ -583,6 +583,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-PLACEMENT-R001.12 and MEDULLA-ORCH-VOCAB-R800.3: an empty or
             // co-named template_key, and a prompt slot outside the assembled agents.
             "ASSEMBLY_INPUTS_INVALID",
+            // MEDULLA-ORCH-VOCAB-R800.4: an assembly whose definition or template inputs
+            // are unusable (`definitions_read`, `assemble`).
+            "ASSEMBLY_INPUTS_INVALID",
         ],
     ),
     // MEDULLA-PLACEMENT-R750.753: the job store's typed refusals

@@ -101,6 +101,10 @@ def restartable_engine(
     )
     env.update(HOME=str(tmp_path), MEDULLA_ENCRYPTION_KEY="designation-test-key")
     env.update(extra_env or {})
+    # The tracing filter of the run reaches this engine too: its log is where a restart
+    # journey's debug targets (medulla::discover, medulla::drift) are read.
+    if os.environ.get("RUST_LOG"):
+        env["RUST_LOG"] = os.environ["RUST_LOG"]
     log = tmp_path / f"{run}.log"
     process = spawn_server(
         [str(Path(binary).resolve()), "--socket-path", socket], env=env, log_path=log

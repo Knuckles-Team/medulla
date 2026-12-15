@@ -72,12 +72,15 @@ def _knob_fact(record: dict[str, Any]) -> str:
     return next(f for f in facts if f.startswith(f"knob:{KNOB}="))
 
 
-def _promote(client: Any, schema: dict[str, Any], target: str) -> str:
-    """Promote ``target`` as the champion of the knob set; the record id."""
+def _promote(client: Any, schema: dict[str, Any], target: str, baseline: str) -> str:
+    """Promote ``target`` as the champion of the knob set; the record id.
+
+    A promotion is decided against a baseline revision the evaluation scored: the gate
+    abstains ``PROMOTION_NO_BASELINE`` without one."""
     evaluation: dict[str, Any] = {
         "subject": SUBJECT,
         "revision_ref": target,
-        "champion_revision_ref": None,
+        "champion_revision_ref": baseline,
         # The wire type is Digest256: exactly 64 lowercase hex characters, no
         # scheme prefix — a prefixed value fails the typed request decode.
         "evaluation_set_digest": "10" * 32,
@@ -155,7 +158,9 @@ def test_promote_and_roll_back_a_knob(authenticated_plan_client):  # noqa: F811
         assert default_fact != f"knob:{KNOB}=0.400000"
 
         # Promote the base revision, then the challenger that carries the knob.
-        record_id = _promote(client, schema, first["content_digest"])
+        record_id = _promote(
+            client, schema, first["content_digest"], second["content_digest"]
+        )
         moved = _move(
             client,
             {
@@ -167,7 +172,9 @@ def test_promote_and_roll_back_a_knob(authenticated_plan_client):  # noqa: F811
         assert moved["recorded"] == "pointer", moved
         assert _knob_fact(_route(client, schema)) == default_fact
 
-        record_id = _promote(client, schema, second["content_digest"])
+        record_id = _promote(
+            client, schema, second["content_digest"], first["content_digest"]
+        )
         moved = _move(
             client,
             {
