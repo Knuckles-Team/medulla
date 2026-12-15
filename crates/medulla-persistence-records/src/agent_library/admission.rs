@@ -19,7 +19,7 @@ use medulla_storage::{
     AGENT_COMPONENT_HEADS, AGENT_COMPONENT_REVISIONS, DECISION_ARTIFACTS, DECISION_RETRY_ALLOWANCES,
 };
 use medulla_types::reservation_machine::{
-    ReservationEvent as AdmissionEvent, ReservationState as AdmissionState, RESERVATION_MACHINE,
+    ReservationEvent, ReservationState, RESERVATION_MACHINE,
 };
 use redb::ReadableTable;
 use serde::{Deserialize, Serialize};
@@ -100,7 +100,16 @@ pub struct AdmissionRow {
     /// The sealed intent.
     pub intent: AdmissionIntent,
     /// The machine state.
-    pub state: AdmissionState,
+    pub state: ReservationState,
+}
+
+/// The first record of an admission: its state is the machine's initial state, so
+/// the construction belongs to `ReservationMachine`, not to the store.
+fn admission_row(intent: AdmissionIntent) -> AdmissionRow {
+    AdmissionRow {
+        intent,
+        state: RESERVATION_MACHINE.initial,
+    }
 }
 
 fn admission_key(txn_id: &str) -> String {
@@ -214,7 +223,7 @@ impl AgentLibraryStore {
         &self,
         tenant_id: &str,
         intent: &AdmissionIntent,
-    ) -> Result<AdmissionState, String> {
+    ) -> Result<ReservationState, String> {
         let mut outcome = None;
         self.maintain_control_rows(tenant_id, "admission_reserve", |owner| {
             let mut tables = owner.open_table(DECISION_ARTIFACTS)?;
@@ -227,7 +236,7 @@ impl AgentLibraryStore {
                         intent.txn_id
                     ));
                 }
-                if row.state == AdmissionState::Aborted {
+                if row.state == ReservationState::Aborted {
                     return Err(format!(
                         "{ADMISSION_ABORTED}: txn '{}' was aborted; start a new txn",
                         intent.txn_id
@@ -241,7 +250,7 @@ impl AgentLibraryStore {
                 let live = read_row(&tables, tenant_id, &admission_key(&holder))?
                     .map(|bytes| decode_artifact::<AdmissionRow>(&bytes, "admission"))
                     .transpose()?
-                    .is_some_and(|row| row.state == AdmissionState::Reserved);
+                    .is_some_and(|row| row.state == ReservationState::Reserved);
                 if live {
                     return Err(format!(
                         "{ADMISSION_WRITE_BLOCKED}: write key '{}' is held by txn '{holder}'",
@@ -293,10 +302,7 @@ impl AgentLibraryStore {
                 &write_key_row(&intent.write_key),
                 &encode_artifact(&intent.txn_id)?,
             )?;
-            let row = AdmissionRow {
-                intent: intent.clone(),
-                state: RESERVATION_MACHINE.initial,
-            };
+            let row = admission_row(intent.clone());
             put_row(&mut tables, tenant_id, &key, &encode_artifact(&row)?)?;
             outcome = Some(row.state);
             Ok(())
@@ -306,13 +312,13 @@ impl AgentLibraryStore {
 
     /// Apply the coordinator decision `event` to the reservation `txn_id` and
     /// release its fences. A repeat of the decision already applied replays;
-    /// the opposite decision is refused by `AdmissionMachine`.
+    /// the opposite decision is refused by `ReservationMachine`.
     pub fn resolve_admission(
         &self,
         tenant_id: &str,
         txn_id: &str,
-        event: AdmissionEvent,
-    ) -> Result<AdmissionState, String> {
+        event: ReservationEvent,
+    ) -> Result<ReservationState, String> {
         let mut outcome = None;
         self.maintain_control_rows(tenant_id, "admission_resolve", |owner| {
             let mut tables = owner.open_table(DECISION_ARTIFACTS)?;
@@ -329,7 +335,7 @@ impl AgentLibraryStore {
             }
             row.state = row
                 .state
-                .resolve(event)
+                .apply(event)
                 .map_err(|refused| refused.to_string())?;
             for head in &row.intent.component_heads {
                 let mut holders = fence_holders(&tables, tenant_id, &head.component_id)?;
@@ -348,7 +354,7 @@ impl AgentLibraryStore {
             // this transaction in the same owner transaction that releases the reservation, so
             // the abort and the allowance are one durable step and a replay of the resolution
             // (the recovery path) finds both already applied.
-            if event == AdmissionEvent::Abort {
+            if event == ReservationEvent::Abort {
                 if let Some(staged) = read_row(&tables, tenant_id, &abort_allowance_key(txn_id))? {
                     let denied: String = decode_artifact(&staged, "admission abort allowance")?;
                     let mut allowances = owner.open_table(DECISION_RETRY_ALLOWANCES)?;
@@ -389,7 +395,7 @@ impl AgentLibraryStore {
             // A committed reservation refuses with the machine's typed transition error; an
             // aborted one (the resolution already ran) applies the allowance at once.
             row.state
-                .resolve(AdmissionEvent::Abort)
+                .resolve(ReservationEvent::Abort)
                 .map_err(|refused| refused.to_string())?;
             put_row(
                 &mut tables,
@@ -397,7 +403,7 @@ impl AgentLibraryStore {
                 &abort_allowance_key(txn_id),
                 &encode_artifact(&denied_decision_id.to_string())?,
             )?;
-            if row.state == AdmissionState::Aborted {
+            if row.state == ReservationState::Aborted {
                 let mut allowances = owner.open_table(DECISION_RETRY_ALLOWANCES)?;
                 super::super::decision_retry_allowance::issue_in_table(
                     &mut allowances,
