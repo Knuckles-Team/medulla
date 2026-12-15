@@ -221,6 +221,10 @@ pub struct CoreIcvGuard<'a> {
     /// default graph). A graph whose policy asks for inferences and that has no entry here is
     /// refused: the freshness is read by the caller, never assumed.
     entailments: HashMap<String, EntailmentFreshness>,
+    /// The nodes (`<iri>` / `_:label`) a write touches, when the caller handed the guard only
+    /// their one-hop neighbourhood as `base`: entailments then come from those nodes alone,
+    /// so the check costs the batch, never the graph (MEDULLA-TYPED-PACKS-R051.2).
+    focus: Option<Vec<String>>,
 }
 
 /// Whether the graph's materialized entailments may be read by a commit-time check
@@ -239,7 +243,15 @@ impl<'a> CoreIcvGuard<'a> {
         Self {
             authority: PolicyAuthority::Single(core),
             entailments: HashMap::new(),
+            focus: None,
         }
+    }
+
+    /// The same guard reading entailments from `focus` alone; `base` is then the
+    /// neighbourhood of those nodes, not the graph.
+    pub fn with_focus(mut self, focus: Vec<String>) -> Self {
+        self.focus = Some(focus);
+        self
     }
 
     /// The same guard with the resolved freshness of `graph`'s entailments
@@ -258,6 +270,7 @@ impl<'a> CoreIcvGuard<'a> {
         Self {
             authority: PolicyAuthority::Routed(graphs),
             entailments: HashMap::new(),
+            focus: None,
         }
     }
 
@@ -324,7 +337,17 @@ impl WriteGuard for CoreIcvGuard<'_> {
         };
         let stale = freshness == Some(EntailmentFreshness::Stale);
         let entailed = if wants_inferences && !stale {
-            entailed_triples(core, base, &checked, removals)
+            match &self.focus {
+                Some(focus) => entailed_over(
+                    focus.iter().filter_map(|id| {
+                        core.get_node_properties(id).map(|blob| (id.clone(), blob))
+                    }),
+                    base,
+                    &checked,
+                    removals,
+                ),
+                None => entailed_triples(core, base, &checked, removals),
+            }
         } else {
             Vec::new()
         };
@@ -849,15 +872,17 @@ pub fn check_before_write(
     removals: &[Triple],
     entailments: EntailmentFreshness,
 ) -> Result<(), GuardRejection> {
-    let exported =
-        medulla_rdf::mapping::export_triples(core, graph_name).map_err(|error| GuardRejection {
-            graph: Some(graph_name.to_string()),
-            message: format!(
-                "MEDULLA-KG.ontology.rdf-update-guard: could not read the base graph to evaluate ICV: {error}"
-            ),
-            details: serde_json::Value::Null,
-        })?;
-    // MEDULLA-TYPED-PACKS-R108.11: a metric formula names only glossary terms that exist.
+    // The write reads the one-hop neighbourhood of the nodes it names, not the graph
+    // (MEDULLA-TYPED-PACKS-R051.2): a constraint a write can newly violate sits on a node
+    // it touches or on one linked to it.
+    let focus = write_focus(additions, removals);
+    let exported = medulla_rdf::mapping::export_focus_triples(core, &focus).map_err(|error| GuardRejection {
+        graph: Some(graph_name.to_string()),
+        message: format!(
+            "MEDULLA-KG.ontology.rdf-update-guard: could not read the base graph to evaluate ICV: {error}"
+        ),
+        details: serde_json::Value::Null,
+    })?;
     guard_metric_terms(core.as_ref(), &exported, additions)?;
     let mut base = Graph::new();
     for triple in &exported {
@@ -865,7 +890,29 @@ pub fn check_before_write(
     }
     CoreIcvGuard::single(core.as_ref())
         .with_entailments(Some(graph_name), entailments)
+        .with_focus(focus)
         .check_graph(Some(graph_name), &base, additions, removals)
+}
+
+/// The node ids (`<iri>` / `_:label`) a write names as subject or object.
+fn write_focus(additions: &[Triple], removals: &[Triple]) -> Vec<String> {
+    let mut focus = std::collections::BTreeSet::new();
+    for triple in additions.iter().chain(removals) {
+        match &triple.subject {
+            NamedOrBlankNode::NamedNode(node) => focus.insert(format!("<{}>", node.as_str())),
+            NamedOrBlankNode::BlankNode(node) => focus.insert(format!("_:{}", node.as_str())),
+        };
+        match &triple.object {
+            Term::NamedNode(node) => {
+                focus.insert(format!("<{}>", node.as_str()));
+            }
+            Term::BlankNode(node) => {
+                focus.insert(format!("_:{}", node.as_str()));
+            }
+            _ => {}
+        }
+    }
+    focus.into_iter().collect()
 }
 
 /// Process-wide native-write gate (CONCEPT:W4.13), cached for the life of the
@@ -1002,6 +1049,41 @@ ex:PersonShape a sh:NodeShape ;
             NamedNode::new_unchecked(p),
             NamedNode::new_unchecked(o),
         )
+    }
+
+    /// MEDULLA-TYPED-PACKS-R051.2: what a write reads is its own neighbourhood. The
+    /// triples handed to the guard as the base are the same for a graph of ten nodes and
+    /// a graph of a thousand, so the Nth equal batch costs what the first did.
+    #[test]
+    fn a_write_reads_its_neighbourhood_not_the_graph() {
+        let rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+        let person = "http://example.org/Person";
+        let focus_reads = |unrelated: usize| {
+            let core = Arc::new(GraphCore::new());
+            let mut iris = medulla_rdf::mapping::IriStore::default();
+            let existing: Vec<Triple> = (0..unrelated)
+                .map(|n| triple(&format!("http://example.org/other{n}"), rdf_type, person))
+                .chain([triple("http://example.org/a", rdf_type, person)])
+                .collect();
+            medulla_rdf::mapping::load_triples(&core, &mut iris, "g", existing).unwrap();
+            let batch = [triple(
+                "http://example.org/a",
+                "http://example.org/manager",
+                "http://example.org/m1",
+            )];
+            let focus = write_focus(&batch, &[]);
+            medulla_rdf::mapping::export_focus_triples(&core, &focus)
+                .unwrap()
+                .len()
+        };
+        assert_eq!(focus_reads(10), focus_reads(1000));
+        assert_eq!(
+            write_focus(
+                &[triple("http://example.org/a", "http://example.org/p", "http://example.org/b")],
+                &[]
+            ),
+            vec!["<http://example.org/a>".to_string(), "<http://example.org/b>".to_string()]
+        );
     }
 
     fn check(
