@@ -80,7 +80,9 @@ pub async fn prepare(
     ctx: PrepareContext<'_>,
     request: SourceIngestionRequest,
 ) -> Result<PreparedSourceIngestion, String> {
-    authorize_ingestion(&ctx)?;
+    // The prepare executor holds the one chain's admission token across the
+    // batch preparation it runs (MEDULLA-IDENTITY-R764.3).
+    let _ingest_admission = authorize_ingestion(&ctx).await?;
     let batch = request.as_batch();
     admit_kind(batch.kind)?;
     require_provenance(batch)?;

@@ -22,8 +22,11 @@ use std::sync::OnceLock;
 use medulla_work_types_orchestration::control_lease::ControlLeaseKindPolicy;
 
 use super::HandleContext;
+use medulla_isolation::isolation::IsolationLayer;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_auth::access::served_admission::admit_served_method;
+use medulla_server_auth::access::served_admission::ServedMethodAdmission;
 
 const POLICY_ENV: &str = "MEDULLA_CONTROL_LEASE_KIND_POLICY_JSON";
 
@@ -84,37 +87,52 @@ async fn check(
     ctx: &HandleContext<'_>,
     policy: &ControlLeaseKindPolicy,
     target: LeaseTarget<'_>,
-) -> Result<(), String> {
+) -> Result<Option<ServedMethodAdmission>, String> {
     let kind = match target {
         LeaseTarget::Kind(kind) => Some(kind.to_owned()),
         LeaseTarget::Stored { tenant, lease_id } => stored_kind(ctx, tenant, lease_id).await?,
     };
-    check_resolved_kind(ctx.verified_context, policy, kind.as_deref())
+    check_resolved_kind(
+        &ctx.isolation,
+        ctx.verified_context,
+        policy,
+        kind.as_deref(),
+    )
 }
 
 fn check_resolved_kind(
+    isolation: &IsolationLayer,
     verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     policy: &ControlLeaseKindPolicy,
     kind: Option<&str>,
-) -> Result<(), String> {
+) -> Result<Option<ServedMethodAdmission>, String> {
     // Never dispatch after an absent lookup: an issue could race that read and
     // create a kind for which this caller has not been authorized.
     let kind = kind.ok_or("ACCESS_DENIED: control lease target unavailable before transition")?;
-    require_pending_work_authority(kind, verified)?;
-    policy.require(verified.agent_id(), kind)
+    let admission = require_pending_work_authority(isolation, kind, verified)?;
+    policy.require(verified.agent_id(), kind)?;
+    Ok(admission)
 }
 
-/// A pending-call lease also mutates a WorkItem; lease-write alone is insufficient.
+/// A pending-call lease also mutates a WorkItem; lease-write alone is
+/// insufficient. This seam's path does not reach `dispatch_inner`, so the
+/// write admits through the one chain (MEDULLA-IDENTITY-R764.3): the chain's
+/// typed refusal is the only decision, the chain records the refusal exactly
+/// as the protocol path does, and the handler holds the admission token the
+/// chain minted across the commit. A non-pending-call kind admits no token.
 fn require_pending_work_authority(
+    isolation: &IsolationLayer,
     kind: &str,
     verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
-) -> Result<(), String> {
-    if kind == medulla_work_types_orchestration::control_lease::PENDING_CALL_KIND
-        && !verified.allows_method("work:write", true)
-    {
-        return Err("ACCESS_DENIED: pending-call storage requires work:write authority".into());
+) -> Result<Option<ServedMethodAdmission>, String> {
+    if kind == medulla_work_types_orchestration::control_lease::PENDING_CALL_KIND {
+        let admission =
+            admit_served_method(isolation, verified, "work:write", true).map_err(|_| {
+                "ACCESS_DENIED: pending-call storage requires work:write authority".to_string()
+            })?;
+        return Ok(Some(admission));
     }
-    Ok(())
+    Ok(None)
 }
 
 /// The paired storage primitive has no served authority composition yet.
@@ -139,27 +157,32 @@ fn refuse_paired_plan(req_id: u64, method: &Method) -> Option<Response> {
     })
 }
 
-/// `Some(refusal)` when the verified principal may not write this lease.
+/// `Err(refusal)` when the verified principal may not write this lease;
+/// `Ok(admission)` carries the one chain's token for a pending-call kind
+/// (MEDULLA-IDENTITY-R764.3), which the handler holds across the commit.
 pub(super) async fn refuse_unpermitted_lease_kind(
     ctx: &HandleContext<'_>,
     method: &Method,
-) -> Option<Response> {
+) -> Result<Option<ServedMethodAdmission>, Response> {
     if matches!(method, Method::IssueHostStartGrant { .. }) {
-        if let Some(refusal) =
-            refusal_response(ctx.req_id, require_host_start_issuer(ctx.verified_context))
-        {
-            return Some(refusal);
+        if let Err(denied) = require_host_start_issuer(ctx.verified_context) {
+            return Err(denied_response(ctx.req_id, denied));
         }
     }
     if let Some(refusal) = refuse_paired_plan(ctx.req_id, method) {
-        return Some(refusal);
+        return Err(refusal);
     }
-    let target = lease_target(method)?;
+    let Some(target) = lease_target(method) else {
+        return Ok(None);
+    };
     let outcome = match policy() {
         Ok(policy) => check(ctx, policy, target).await,
         Err(error) => Err(format!("ACCESS_DENIED: {error}")),
     };
-    refusal_response(ctx.req_id, outcome)
+    match outcome {
+        Ok(admission) => Ok(admission),
+        Err(denied) => Err(denied_response(ctx.req_id, denied)),
+    }
 }
 
 // A generic aggregate, wildcard, or lease-writing grant cannot mint issuer records.
@@ -177,11 +200,9 @@ fn require_host_start_issuer(
     Ok(())
 }
 
-fn refusal_response(req_id: u64, outcome: Result<(), String>) -> Option<Response> {
-    outcome.err().map(|denied| {
-        medulla_kernel::metrics::process().access_denied();
-        Response::err(req_id, denied)
-    })
+fn denied_response(req_id: u64, denied: String) -> Response {
+    medulla_kernel::metrics::process().access_denied();
+    Response::err(req_id, denied)
 }
 
 #[cfg(test)]
@@ -223,42 +244,117 @@ mod tests {
     // spec: MEDULLA-DURABLE-KERNEL-R039.3
     #[test]
     fn lease_write_alone_cannot_change_pending_work_item_state() {
+        use medulla_isolation::isolation::IsolationLayer;
         use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
         use medulla_work_types_orchestration::control_lease::PENDING_CALL_KIND;
+        let isolation = IsolationLayer::new();
         let lease_only = VerifiedRequestContext::verified_for_test_with_scopes(
             "worker-a",
             "tenant-a",
             &["lease:write"],
         );
-        assert!(super::require_pending_work_authority(PENDING_CALL_KIND, &lease_only).is_err());
-        assert!(super::require_pending_work_authority("browser.control", &lease_only).is_ok());
+        assert!(
+            super::require_pending_work_authority(&isolation, PENDING_CALL_KIND, &lease_only)
+                .is_err()
+        );
+        assert!(
+            super::require_pending_work_authority(&isolation, "browser.control", &lease_only)
+                .is_ok()
+        );
         let both = VerifiedRequestContext::verified_for_test_with_scopes(
             "worker-a",
             "tenant-a",
             &["lease:write", "work:write"],
         );
-        assert!(super::require_pending_work_authority(PENDING_CALL_KIND, &both).is_ok());
+        assert!(
+            super::require_pending_work_authority(&isolation, PENDING_CALL_KIND, &both).is_ok()
+        );
+    }
+
+    // spec: MEDULLA-IDENTITY-R764.3
+    #[test]
+    fn the_pending_call_seam_refuses_through_the_one_chain() {
+        use medulla_isolation::isolation::IsolationLayer;
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+        use medulla_work_types_orchestration::control_lease::PENDING_CALL_KIND;
+        let isolation = IsolationLayer::new();
+        // A caller holding no authority at all: the shape a surface's refusal
+        // test drives the chain with.
+        let scopeless =
+            VerifiedRequestContext::verified_for_test_with_scopes("worker-a", "tenant-a", &[]);
+
+        // The pending-call lease write refuses through the one chain with the
+        // seam's wire text.
+        let error =
+            super::require_pending_work_authority(&isolation, PENDING_CALL_KIND, &scopeless)
+                .expect_err("a caller holding no work:write authority is refused");
+        assert_eq!(
+            error,
+            "ACCESS_DENIED: pending-call storage requires work:write authority"
+        );
+
+        // The chain's typed reason for the same caller and method is the
+        // protocol path's ledger-step text, verbatim.
+        let refusal = medulla_server_auth::access::served_admission::admit_served_method(
+            &isolation,
+            &scopeless,
+            "work:write",
+            true,
+        )
+        .unwrap_err();
+        assert_eq!(
+            refusal.message("work:write"),
+            "ACCESS_DENIED: verified request context lacks required scope 'work:write'"
+        );
+
+        // A holder of the scope is admitted: the seam's executor holds the
+        // admission token the chain minted across the commit.
+        let holder = VerifiedRequestContext::verified_for_test_with_scopes(
+            "worker-a",
+            "tenant-a",
+            &["work:write"],
+        );
+        let admission =
+            super::require_pending_work_authority(&isolation, PENDING_CALL_KIND, &holder)
+                .expect("the chain admits the scope holder")
+                .expect("the pending-call kind mints the chain's token");
+        assert_eq!(admission.action(), "work:write");
+        assert!(admission.mutates());
+        // A non-pending-call kind admits no token: the chain is not consulted.
+        assert!(
+            super::require_pending_work_authority(&isolation, "browser.control", &scopeless)
+                .expect("a non-pending-call kind is not refused by this seam")
+                .is_none()
+        );
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R039.3
     #[test]
     fn absent_lookup_returns_a_terminal_refusal_before_any_later_registration() {
+        use medulla_isolation::isolation::IsolationLayer;
         use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
         use medulla_work_types_orchestration::control_lease::{
             ControlLeaseKindPolicy, PENDING_CALL_KIND,
         };
+        let isolation = IsolationLayer::new();
         let verified = VerifiedRequestContext::verified_for_test_with_scopes(
             "worker-a",
             "tenant-a",
             &["lease:write", "work:write"],
         );
         let policy = ControlLeaseKindPolicy::default();
-        let absent = super::check_resolved_kind(&verified, &policy, None);
-        let stop_dispatch = super::refusal_response(1, absent);
+        let absent = super::check_resolved_kind(&isolation, &verified, &policy, None);
+        let stop_dispatch = absent.err().map(|denied| super::denied_response(1, denied));
         // This is the handler's terminal-response boundary, not a concurrent
         // storage test: a later lookup cannot replace the already made refusal.
         assert!(stop_dispatch.is_some());
-        assert!(super::check_resolved_kind(&verified, &policy, Some(PENDING_CALL_KIND)).is_ok());
+        assert!(super::check_resolved_kind(
+            &isolation,
+            &verified,
+            &policy,
+            Some(PENDING_CALL_KIND)
+        )
+        .is_ok());
         assert!(stop_dispatch.is_some());
     }
     // spec: MEDULLA-DURABLE-KERNEL-R039.4, MEDULLA-DURABLE-KERNEL-R039.4.1

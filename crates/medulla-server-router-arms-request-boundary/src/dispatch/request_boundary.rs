@@ -1,4 +1,5 @@
 use crate::dispatch::*;
+use medulla_server_auth::access::served_admission::stamp_bus_identity;
 #[cfg(feature = "raft")]
 use medulla_server_consensus::dispatch::consensus::propose_native_mutation;
 #[cfg(feature = "raft")]
@@ -20,22 +21,12 @@ pub mod delegated_actor;
 pub mod method_errors;
 pub mod saga;
 
-pub use authorization::{
-    check_agent_run_delegation, check_scope_and_admin_authority, check_submit_work_item_context,
-    DispatchAuthority,
-};
-
-impl DispatchAuthority {
-    pub const fn state_machine_authorized(self) -> bool {
-        self.state_machine_authorized
-    }
-
-    pub const fn identity_bootstrap(self) -> bool {
-        self.identity_bootstrap
-    }
-}
+pub use authorization::{check_agent_run_delegation, check_submit_work_item_context};
 #[cfg(feature = "raft")]
 pub use consensus::{check_cluster_placement_before_consensus, route_consensus_before_gateway};
+pub use medulla_server_auth::access::served_admission::{
+    check_scope_and_admin_authority, DispatchAuthority,
+};
 pub use saga::{begin_session_control_saga, finalize_dispatch_response};
 
 pub fn append_native_resource_ops(ops: &mut Vec<&'static str>, available: bool) {
@@ -293,7 +284,7 @@ pub async fn dispatch_preamble_checks(
     // MEDULLA-DURABLE-KERNEL-R095.1002: a bus write names the verified tenant
     // and principal, never the request fields; a replica applies the stamp.
     if !state_machine_authorized {
-        authorization::stamp_bus_identity(&mut req.method, verified_context);
+        stamp_bus_identity(&mut req.method, verified_context);
     }
     let method_policy = medulla_capabilities::policy(&req.method);
     let action = method_policy.authz_action;
@@ -309,15 +300,21 @@ pub async fn dispatch_preamble_checks(
     // a heavy reservation or overwrite shared physical-host accounting merely by
     // carrying a WorkItem-shaped request.  Replicated apply already carries a
     // verified native authority and bypasses the external gate here.
-    check_scope_and_admin_authority(
-        state,
-        &req,
-        verified_context,
-        authority,
-        action,
-        method_policy.mutates,
-    )
-    .await?;
+    // The one chain runs here (MEDULLA-IDENTITY-R764.3): its home is the
+    // server-auth access module, so every serving surface admits through the
+    // same code; the isolation layer it records denials on and checks admin
+    // capability with is the shared state's, under the timed read.
+    {
+        let state = timed_read(state).await;
+        check_scope_and_admin_authority(
+            &state.isolation,
+            &req,
+            verified_context,
+            authority,
+            action,
+            method_policy.mutates,
+        )?;
+    }
 
     // Engine-internal methods (e.g. EH-346's `PolicyEvolutionStore`) are
     // dispatched by the engine to itself; a caller may never name one. The

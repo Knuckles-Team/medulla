@@ -180,9 +180,12 @@ pub async fn execute_request(session: &WireSession, line: &str) -> String {
         },
         trace_id: None,
     };
-    if let Err(error) = session.authenticate_request(&signed).await {
-        return wire_error_json(&error);
-    }
+    // The statement executor holds the one chain's admission token across the
+    // statement it runs (MEDULLA-IDENTITY-R764.3).
+    let _admission = match session.authenticate_request(&signed).await {
+        Ok(admission) => admission,
+        Err(error) => return wire_error_json(&error),
+    };
 
     match translate_sqlite_sql(&request.sql) {
         // A PRAGMA is an authenticated no-op acknowledgement.
@@ -428,6 +431,87 @@ mod tests {
     #[cfg(feature = "redb")]
     fn response(line: &str) -> serde_json::Value {
         serde_json::from_str(line).expect("SQLite wire response is JSON")
+    }
+
+    #[tokio::test]
+    async fn the_sql_carrier_refuses_a_caller_holding_neither_sql_scope() {
+        // spec: MEDULLA-IDENTITY-R764.3
+        // The SQL carrier's signed-request gate admits through the one chain:
+        // a caller holding neither the SQL read nor the SQL write scope is
+        // refused with SQLSTATE 42501, exactly as the protocol path would
+        // refuse the same caller, and the chain has recorded the refusal.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let state = test_state();
+        let session = test_session(&state);
+        session.resolve_startup(None, Some("__commons__".to_string()));
+
+        // A context holding no scope at all: the shape a surface's refusal
+        // test drives the chain with.
+        let context = medulla_identity_core_types::acl::RequestContextClaims {
+            principal: "service:sql-test".to_string(),
+            tenant: "tenant-shared".to_string(),
+            audience: "medulla-test".to_string(),
+            agent_id: "service:sql-test".to_string(),
+            roles: vec!["test".to_string()],
+            scopes: Vec::new(),
+            policy_version: "policy-test".to_string(),
+            delegation: Vec::new(),
+            node: None,
+            priority: None,
+            delegation_id: None,
+        };
+        let mut signed = Request {
+            id: 1,
+            graph: "__commons__".to_string(),
+            auth_token: String::new(),
+            agent_id: Some("service:sql-test".to_string()),
+            method: Method::Sql {
+                query: "SELECT 1".to_string(),
+                params_msgpack: Vec::new(),
+            },
+            trace_id: None,
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        signed.auth_token = medulla_server_auth::auth::compute_verified_envelope_token(
+            "test-sqlite-wire-secret",
+            &signed,
+            &medulla_server_auth::auth::VerifiedEnvelopeParams {
+                context: &context,
+                timestamp: now,
+                nonce: "sql-no-scope",
+                idempotency_key: "sql-no-scope",
+            },
+        );
+
+        let error = session.authenticate_request(&signed).await.unwrap_err();
+        assert_eq!(error.code, "42501");
+        assert_eq!(
+            error.message,
+            "verified request context lacks required scope 'query:sql'"
+        );
+
+        // The chain's typed reason for the same caller and method is the
+        // protocol path's ledger-step text, verbatim — the surface's wire
+        // refusal is that same reason carried on SQLSTATE 42501.
+        let verified =
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::from_verified_claims(
+                context.clone(),
+                "sql-no-scope".to_string(),
+            );
+        let refusal = medulla_server_auth::access::served_admission::admit_served_method(
+            &state.read().await.isolation,
+            &verified,
+            "query:sql",
+            true,
+        )
+        .unwrap_err();
+        assert_eq!(
+            refusal.message("query:sql"),
+            "ACCESS_DENIED: verified request context lacks required scope 'query:sql'"
+        );
     }
 
     #[tokio::test]

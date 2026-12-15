@@ -45,6 +45,8 @@ use medulla_types_contract::contract::Digest256;
 use tokio::sync::RwLock;
 
 #[cfg(all(feature = "redb", feature = "blob"))]
+use medulla_isolation::isolation::IsolationLayer;
+#[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(all(feature = "blob", feature = "redb"))]
@@ -53,6 +55,10 @@ use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
+#[cfg(all(feature = "redb", feature = "blob"))]
+use medulla_server_auth::access::served_admission::admit_served_method;
+#[cfg(all(feature = "redb", feature = "blob"))]
+use medulla_server_auth::access::served_admission::ServedMethodAdmission;
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_h_ingest_source::source_ingestion::{facts, governance, permissions, row_version};
@@ -201,15 +207,24 @@ pub async fn status(
     graph_name: &str,
     tenant_scope: &str,
     verified: &VerifiedRequestContext,
+    isolation: &IsolationLayer,
     persistence: &Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
     request: medulla_source_types_machine::source_ingestion::SourceIngestStatusRequest,
 ) -> Response {
-    if !verified.allows_method("source:ingest", false) {
-        return Response::err(
-            request_id,
-            "ACCESS_DENIED: source ingestion status requires source:ingest",
-        );
-    }
+    // This surface's path does not reach `dispatch_inner`, so the status read
+    // admits through the one chain (MEDULLA-IDENTITY-R764.3): the chain's
+    // typed refusal is the only decision, the chain records the refusal exactly
+    // as the protocol path does, and the executor — this read — holds the
+    // admission token the chain minted.
+    let _admission = match admit_served_method(isolation, verified, "source:ingest", false) {
+        Ok(admission) => admission,
+        Err(_) => {
+            return Response::err(
+                request_id,
+                "ACCESS_DENIED: source ingestion status requires source:ingest",
+            )
+        }
+    };
     let marker_id = match source_marker_id_for(tenant_scope, &request.connector, &request.stream) {
         Ok(marker_id) => marker_id,
         Err(error) => return Response::err(request_id, error),
@@ -750,14 +765,18 @@ pub fn admitted_embedding_set(
     )
 }
 
-/// Refuse a caller that does not hold `source:ingest`.
+/// Refuse a caller that does not hold `source:ingest`. The batch write admits
+/// through the one chain (MEDULLA-IDENTITY-R764.3): this surface's path does
+/// not reach `dispatch_inner`, so the chain's typed refusal is the only
+/// decision, the chain records the refusal exactly as the protocol path does,
+/// and the prepare executor holds the admission token the chain minted.
 #[cfg(all(feature = "redb", feature = "blob"))]
-pub fn authorize_ingestion(ctx: &PrepareContext<'_>) -> Result<(), String> {
-    if ctx.verified.allows_method("source:ingest", true) {
-        Ok(())
-    } else {
-        Err("ACCESS_DENIED: source ingestion requires source:ingest".into())
-    }
+pub async fn authorize_ingestion(
+    ctx: &PrepareContext<'_>,
+) -> Result<ServedMethodAdmission, String> {
+    let isolation = { ctx.state.read().await.isolation.clone() };
+    admit_served_method(&isolation, ctx.verified, "source:ingest", true)
+        .map_err(|_| "ACCESS_DENIED: source ingestion requires source:ingest".to_string())
 }
 
 /// Refuse an empty authoritative live set unless the caller holds `source:reconcile-empty`.
@@ -4236,5 +4255,71 @@ mod admit_kind_tests {
         // MEDULLA-INGEST-WORKER-R701.3 admits `facts` through `facts::admit_facts`, so the
         // refusal of the kind that R002.1.6 named no longer applies.
         assert!(admit_kind(SourceBatchKind::Facts).is_ok());
+    }
+}
+
+#[cfg(all(test, feature = "redb", feature = "blob"))]
+mod ingest_authorization_tests {
+    // spec: MEDULLA-IDENTITY-R764.3
+    use super::*;
+    use medulla_server_api::state::ServerState;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use std::sync::Arc;
+
+    /// The HTTP ingest seams admit through the one chain: the batch prepare
+    /// write (`authorize_ingestion`) and the status read (`status`) do not
+    /// reach `dispatch_inner`, so the chain's typed refusal is the only
+    /// decision and the prepare executor holds the admission token the chain
+    /// minted. A caller holding no `source:ingest` scope is refused exactly as
+    /// the protocol path would refuse the same caller.
+    #[tokio::test]
+    async fn the_ingest_surface_refuses_a_caller_holding_no_source_ingest_scope() {
+        let state = Arc::new(RwLock::new(ServerState::new_for_test(
+            "ingest-scope-test",
+            ServerState::test_isolation("ingest-scope-test"),
+        )));
+        // A context holding no scope at all: the shape a surface's refusal
+        // test drives the chain with.
+        let verified = VerifiedRequestContext::verified_for_test_with_scopes(
+            "source-ingest-scopeless",
+            "tenant-shared",
+            &[],
+        );
+        let context = PrepareContext {
+            state: &state,
+            request_id: 1,
+            graph_name: "r764",
+            tenant_scope: "tenant-shared",
+            verified: &verified,
+            graph_version: 0,
+            placement_epoch: 0,
+            fencing_token: None,
+            schema_sources: Arc::new(medulla_graph_schema_sources::GraphSchemaSources::default()),
+            core: Arc::new(medulla_graph_core::graph::GraphCore::new()),
+            subclass_closure: None,
+        };
+
+        // The prepare write refuses through the chain with the surface's wire
+        // text.
+        let error = authorize_ingestion(&context).await.unwrap_err();
+        assert_eq!(
+            error,
+            "ACCESS_DENIED: source ingestion requires source:ingest"
+        );
+
+        // The chain's typed reason for the same caller and method is the
+        // protocol path's ledger-step text, verbatim.
+        let isolation = { state.read().await.isolation.clone() };
+        let refusal = medulla_server_auth::access::served_admission::admit_served_method(
+            &isolation,
+            &verified,
+            "source:ingest",
+            true,
+        )
+        .unwrap_err();
+        assert_eq!(
+            refusal.message("source:ingest"),
+            "ACCESS_DENIED: verified request context lacks required scope 'source:ingest'"
+        );
     }
 }

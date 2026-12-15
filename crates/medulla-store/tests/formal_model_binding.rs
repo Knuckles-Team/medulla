@@ -49,7 +49,7 @@ fn declared_machines() -> Vec<(&'static str, StatechartDef)> {
     ]
 }
 
-fn manifest_entry(manifest: &serde_json::Value, name: &str) -> &serde_json::Value {
+fn manifest_entry<'a>(manifest: &'a serde_json::Value, name: &str) -> &'a serde_json::Value {
     let machines = manifest["machines"].as_array().expect("machines array");
     machines
         .iter()

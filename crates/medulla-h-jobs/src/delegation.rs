@@ -39,6 +39,13 @@ use serde_json::json;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 #[cfg(feature = "redb")]
+use medulla_isolation::isolation::IsolationLayer;
+#[cfg(feature = "redb")]
+use medulla_server_auth::access::served_admission::admit_served_method;
+#[cfg(feature = "redb")]
+use medulla_server_auth::access::served_admission::ServedMethodAdmission;
+
+#[cfg(feature = "redb")]
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 #[cfg(feature = "redb")]
@@ -246,6 +253,12 @@ mod tests {
         )
     }
 
+    /// The isolation layer the one served-method admission chain (MEDULLA-
+    /// IDENTITY-R764.3) records denials on and checks admin capability with.
+    fn isolation() -> IsolationLayer {
+        IsolationLayer::new()
+    }
+
     #[test]
     fn embedded_provenance_matches_only_its_authority_origin() {
         let anonymous = VerifiedRequestContext::anonymous_local(None);
@@ -281,6 +294,7 @@ mod tests {
         let bound = bind_request(
             request("tenant:1", &entry),
             &verified(),
+            &isolation(),
             &RetainedTarget::Agent(Box::new(entry.clone())),
             "tenant:1",
         )
@@ -325,6 +339,7 @@ mod tests {
             let error = bind_request(
                 request,
                 &verified(),
+                &isolation(),
                 &RetainedTarget::Agent(Box::new(entry.clone())),
                 "tenant:1",
             )
@@ -339,6 +354,7 @@ mod tests {
         let bound = bind_request(
             request("tenant:1", &entry),
             &verified(),
+            &isolation(),
             &RetainedTarget::Agent(Box::new(entry.clone())),
             "tenant:1",
         )
@@ -359,11 +375,28 @@ mod tests {
         let error = bind_request(
             request,
             &caller,
+            &isolation(),
             &RetainedTarget::Agent(Box::new(entry.clone())),
             "tenant:1",
         )
         .unwrap_err();
         assert!(error.contains("work:delegate"), "{error}");
+
+        // spec: MEDULLA-IDENTITY-R764.3 — the seam's refusal IS the one
+        // chain's refusal: the chain's typed reason for the same caller and
+        // method is the protocol path's ledger-step text, verbatim, and the
+        // seam carries it as its own wire text.
+        let refusal = medulla_server_auth::access::served_admission::admit_served_method(
+            &isolation(),
+            &caller,
+            "work:delegate",
+            true,
+        )
+        .unwrap_err();
+        assert_eq!(
+            refusal.message("work:delegate"),
+            "ACCESS_DENIED: verified request context lacks required scope 'work:delegate'"
+        );
     }
 
     #[test]
@@ -372,6 +405,7 @@ mod tests {
         let error = bind_request(
             request("tenant:other", &entry),
             &verified(),
+            &isolation(),
             &RetainedTarget::Agent(Box::new(entry.clone())),
             "tenant:other",
         )
@@ -387,6 +421,7 @@ mod tests {
         let error = bind_request(
             request("tenant:1", &entry),
             &verified(),
+            &isolation(),
             &RetainedTarget::Agent(Box::new(retained.clone())),
             "tenant:1",
         )
@@ -402,6 +437,7 @@ mod tests {
         let error = bind_request(
             request,
             &verified(),
+            &isolation(),
             &RetainedTarget::Agent(Box::new(entry.clone())),
             "tenant:1",
         )
@@ -417,6 +453,7 @@ mod tests {
         let error = bind_request(
             request,
             &verified(),
+            &isolation(),
             &RetainedTarget::Agent(Box::new(retired.clone())),
             "tenant:1",
         )
@@ -430,6 +467,7 @@ mod tests {
         let bound = bind_request(
             request("tenant:1", &entry),
             &verified(),
+            &isolation(),
             &RetainedTarget::Agent(Box::new(entry.clone())),
             "tenant:1",
         )
@@ -461,6 +499,7 @@ mod tests {
         let bound = bind_request(
             request("tenant:1", &entry),
             &verified(),
+            &isolation(),
             &RetainedTarget::Agent(Box::new(entry.clone())),
             "tenant:1",
         )
@@ -581,6 +620,7 @@ mod tests {
         let bound = bind_request(
             graph_request(&graph),
             &graph_verified(),
+            &isolation(),
             &RetainedTarget::Graph(Box::new(graph.clone())),
             "tenant-a",
         )
@@ -627,6 +667,7 @@ mod tests {
         let error = bind_request(
             request,
             &graph_verified(),
+            &isolation(),
             &RetainedTarget::Graph(Box::new(graph.clone())),
             "tenant-a",
         )
@@ -655,6 +696,7 @@ mod tests {
         let error = bind_request(
             wrong_digest,
             &graph_verified(),
+            &isolation(),
             &RetainedTarget::Graph(Box::new(graph.clone())),
             "tenant-a",
         )
@@ -669,6 +711,7 @@ mod tests {
         let error = bind_request(
             wrong_capability,
             &graph_verified(),
+            &isolation(),
             &RetainedTarget::Graph(Box::new(graph.clone())),
             "tenant-a",
         )
@@ -683,6 +726,7 @@ mod tests {
         let error = bind_request(
             graph_request(&graph),
             &graph_verified(),
+            &isolation(),
             &RetainedTarget::Agent(Box::new(entry)),
             "tenant-a",
         )
@@ -728,6 +772,7 @@ mod tests {
         let bound = bind_request(
             request("tenant:1", &entry),
             &verified(),
+            &isolation(),
             &RetainedTarget::Agent(Box::new(entry.clone())),
             "tenant:1",
         )

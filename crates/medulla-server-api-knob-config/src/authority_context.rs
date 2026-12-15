@@ -59,6 +59,23 @@ enum AuthorityOrigin {
     SandboxTenant,
 }
 
+/// The typed refusal of the one method-gate decision
+/// ([`VerifiedRequestContext::gate_served_method`], MEDULLA-IDENTITY-R764.3).
+/// The variants are the policy model's deny reasons
+/// (`formal/models/identity_policy.lean`, `Formal.Policy`): every refusal
+/// names why the gate said no, so a serving surface maps a refusal to its own
+/// error shape without re-deciding the verdict.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MethodGateRefusal {
+    /// The action is admin-classified ([`coarse_kg_admin_only`]) and the
+    /// caller's scopes do not clear it.
+    AdminOnlyAction,
+    /// The method mutates and the caller holds no `kg:write` aggregate.
+    WriteNotHeld,
+    /// The method reads and the caller holds no `kg:read`/`kg:write` aggregate.
+    ReadNotHeld,
+}
+
 impl VerifiedRequestContext {
     pub fn is_authenticated(&self) -> bool {
         self.origin == AuthorityOrigin::Verified
@@ -394,6 +411,37 @@ impl VerifiedRequestContext {
             // the same graph. This does not widen it into another write domain.
             has("kg:read") || has("kg:write")
         }
+    }
+
+    /// The one method-gate decision, in its typed form
+    /// (MEDULLA-IDENTITY-R764.3): the dispatch chokepoint's policy filter is
+    /// the only evaluator of "may this principal call this method", and every
+    /// serving surface whose path does not reach `dispatch_inner` — the
+    /// GraphQL subscription surface, the HTTP ingest and jobs seams, the Bolt
+    /// and SQL-carrier wire surfaces — asks this gate and nowhere else. The
+    /// verdict is exactly [`Self::allows_method`]; a refusal names the policy
+    /// model's typed deny reason ([`MethodGateRefusal`]), so a surface maps a
+    /// refusal without re-deciding. The generator refuses any `allows_method`
+    /// call site outside the chokepoint, so this gate is the only decision a
+    /// serving surface can make.
+    pub fn gate_served_method(&self, action: &str, mutates: bool) -> Result<(), MethodGateRefusal> {
+        if self.allows_method(action, mutates) {
+            return Ok(());
+        }
+        // Name the refusal the decision made. On a refusal these branches
+        // partition exactly the cascade's deny steps: an admin-classified
+        // action the caller's scopes do not clear is AdminOnlyAction; a
+        // mutating method the caller holds no write aggregate for is
+        // WriteNotHeld; everything else refused here is a read with no read
+        // aggregate, ReadNotHeld. The verdict itself was already made by
+        // `allows_method` — these checks only name it.
+        if !self.allows_action(action) && coarse_kg_admin_only(action) {
+            return Err(MethodGateRefusal::AdminOnlyAction);
+        }
+        if mutates {
+            return Err(MethodGateRefusal::WriteNotHeld);
+        }
+        Err(MethodGateRefusal::ReadNotHeld)
     }
 
     #[allow(dead_code)]
@@ -935,6 +983,67 @@ mod catalog_partition_tests {
         assert!(first
             .tenant_local_catalog_partition_digest("invalid/name")
             .is_err());
+    }
+}
+
+#[cfg(test)]
+mod gate_decision_tests {
+    use super::{MethodGateRefusal, VerifiedRequestContext};
+    use medulla_identity_core_types::acl::RequestContextClaims;
+
+    fn context_with(scopes: &[&str]) -> VerifiedRequestContext {
+        VerifiedRequestContext::from_verified_claims(
+            RequestContextClaims {
+                principal: "agent:gate".to_string(),
+                tenant: "tenant-shared".to_string(),
+                agent_id: "agent:gate".to_string(),
+                scopes: scopes.iter().map(|scope| (*scope).to_string()).collect(),
+                ..Default::default()
+            },
+            "gate-decision-test".to_string(),
+        )
+    }
+
+    // spec: MEDULLA-IDENTITY-R764.3
+    #[test]
+    fn the_typed_gate_is_the_one_decision_and_names_every_refusal() {
+        // A context holding nothing is refused a read with the read reason
+        // and a write with the write reason.
+        let bare = context_with(&[]);
+        assert_eq!(
+            bare.gate_served_method("node:read", false),
+            Err(MethodGateRefusal::ReadNotHeld)
+        );
+        assert_eq!(
+            bare.gate_served_method("node:write", true),
+            Err(MethodGateRefusal::WriteNotHeld)
+        );
+        // An admin-classified action is refused with the admin reason even
+        // when a read aggregate would clear a plain read.
+        let reader = context_with(&["kg:read"]);
+        assert!(reader.gate_served_method("node:read", false).is_ok());
+        assert_eq!(
+            reader.gate_served_method("admin:cluster-read", false),
+            Err(MethodGateRefusal::AdminOnlyAction)
+        );
+        // The gate's verdict is exactly the method gate's verdict: a write
+        // aggregate clears a write; the admin reason still precedes it.
+        let writer = context_with(&["kg:write"]);
+        assert!(writer.gate_served_method("node:write", true).is_ok());
+        assert_eq!(
+            writer.gate_served_method("admin:cluster-read", true),
+            Err(MethodGateRefusal::AdminOnlyAction)
+        );
+        assert_eq!(
+            writer.gate_served_method("node:read", false).is_ok(),
+            writer.allows_method("node:read", false)
+        );
+        // The admin aggregate clears everything the cascade allows.
+        let admin = context_with(&["kg:admin"]);
+        assert!(admin.gate_served_method("node:write", true).is_ok());
+        assert!(admin
+            .gate_served_method("admin:cluster-read", false)
+            .is_ok());
     }
 }
 

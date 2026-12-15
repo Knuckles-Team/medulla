@@ -82,6 +82,10 @@ async fn route_native_lifecycle_ops(
     let persistence = ctx.persistence;
     #[cfg(feature = "redb")]
     let agent_library = ctx.state.read().await.agent_library();
+    // The work-item handler receives the isolation layer for its own served
+    // admission chain run (MEDULLA-IDENTITY-R764.3); the layer is copied from
+    // the server state under a short lock.
+    let isolation = { ctx.state.read().await.isolation.clone() };
     #[cfg(feature = "raft")]
     let routed_raft = ctx.routed_raft;
 
@@ -198,6 +202,7 @@ async fn route_native_lifecycle_ops(
             graph_name,
             caller,
             verified_context,
+            isolation,
             core,
             persistence,
             #[cfg(feature = "raft")]
@@ -223,6 +228,11 @@ pub async fn route_native_store_ops(
     let verified_context = ctx.verified_context;
     let core = ctx.core;
     let persistence = ctx.persistence;
+    // The work-item handler receives the isolation layer for its own served
+    // admission chain run (MEDULLA-IDENTITY-R764.3); the layer is copied from
+    // the server state under a short lock, before `ctx` is handed to the
+    // native routes below.
+    let isolation = { ctx.state.read().await.isolation.clone() };
     #[cfg(feature = "raft")]
     let routed_raft = ctx.routed_raft;
     let method = match hop(|| super::web_ingest::route_web_ingest(ctx, method)).await {
@@ -271,6 +281,7 @@ pub async fn route_native_store_ops(
                 graph_name,
                 caller,
                 verified_context,
+                isolation,
                 core,
                 persistence,
                 #[cfg(feature = "raft")]
@@ -825,11 +836,16 @@ async fn route_source_ingestion_status(
             "source ingestion status requires durable persistence",
         );
     };
+    // Copy the immutable isolation inputs while holding state; the status read
+    // runs after the state lock is released (the surface's admission is the one
+    // chain, MEDULLA-IDENTITY-R764.3).
+    let isolation = { ctx.state.read().await.isolation.clone() };
     medulla_h_ingest_transcript::source_ingestion::status(
         ctx.req_id,
         ctx.graph_name,
         ctx.tenant_scope,
         ctx.verified_context,
+        &isolation,
         persistence,
         request,
     )

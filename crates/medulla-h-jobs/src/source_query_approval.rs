@@ -63,11 +63,16 @@ pub async fn try_handle(ctx: HandleContext<'_>, method: Method) -> Result<Respon
         request,
         source_approval,
     };
+    // The work-item handler receives the isolation layer for its own served
+    // admission chain run (MEDULLA-IDENTITY-R764.3); the layer is copied from
+    // the server state under a short lock.
+    let isolation = { ctx.state.read().await.isolation.clone() };
     let work_item_ctx = crate::work_item::HandleContext {
         req_id: ctx.req_id,
         graph_name: ctx.graph_name,
         caller: ctx.caller,
         verified_context: ctx.verified_context,
+        isolation,
         core: ctx.core,
         persistence: ctx.persistence,
         #[cfg(feature = "raft")]
