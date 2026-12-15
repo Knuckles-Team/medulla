@@ -648,6 +648,7 @@ MODEL_SOURCES = (
     "incremental.lean",
     "models/wire_round_trip.lean",
     "wire.lean",
+    "models/schema_evolution.lean",
     "models.lean",
 )
 
@@ -1814,6 +1815,100 @@ def check_wire_case(case: dict[str, Any]) -> str:
         raise FormalCheckFailed(
             f"wire case {case['name']!r} refused: model verdict "
             f"{int(case['verdict'])}, round-trip holds {holds}"
+        )
+    return case["detail"]
+
+
+# ── The schema-evolution battery (MEDULLA-CONTRACT-R081.2) ──────────────────
+
+
+def _schema_oleans_built() -> bool:
+    lib = FORMAL_DIR / ".lake" / "build" / "lib" / "lean"
+    return all(
+        (lib / f"{root}.olean").exists() for root in ("wire", "models/schema_evolution")
+    )
+
+
+def _parse_schema_case(line: str, kind: str) -> dict[str, Any]:
+    name, verdict, holds, detail = line.split("\t")
+    return {
+        "name": name,
+        "kind": kind,
+        "verdict": verdict == "1",
+        "holds": holds == "1",
+        "detail": detail,
+    }
+
+
+def run_schema_evolution_model(
+    *, build_if_missing: bool = False, timeout: int = 900
+) -> dict[str, list[dict[str, Any]]]:
+    """Run the schema-evolution model's battery driver and return its
+    engine, malformed and planted sections. The toolchain is the pinned one
+    only (MEDULLA-FORMAL-VERIFICATION-R001.1); the model runs from the built
+    artifacts, never re-proved."""
+    lake = _lake_cmd()
+    if lake is None:
+        raise RuntimeError(
+            "pinned Lean toolchain not available: `lake` is not on PATH "
+            "and ELAN_HOME is unset"
+        )
+    if not _schema_oleans_built():
+        if not build_if_missing:
+            raise RuntimeError(
+                "model artifacts not built: run `lake build` in formal/ first"
+            )
+        subprocess.run([lake, "build"], cwd=FORMAL_DIR, check=True, timeout=timeout)
+    proc = subprocess.run(
+        [lake, "env", "lean", "oracle/run_schema_evolution.lean"],
+        cwd=FORMAL_DIR,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            "Lean schema-evolution driver failed "
+            f"(exit {proc.returncode}):\n{proc.stderr}"
+        )
+    sections: dict[str, list[dict[str, Any]]] = {
+        "engine": [],
+        "malformed": [],
+        "planted": [],
+    }
+    current: str | None = None
+    for line in proc.stdout.splitlines():
+        if line == "#engine":
+            current = "engine"
+        elif line == "#malformed":
+            current = "malformed"
+        elif line == "#planted":
+            current = "planted"
+        elif current is None:
+            raise FormalCheckFailed(
+                f"schema-evolution driver output before the first section: {line!r}"
+            )
+        else:
+            sections[current].append(_parse_schema_case(line, current))
+    if not sections["engine"] or not sections["planted"]:
+        raise FormalCheckFailed(
+            "schema-evolution driver reported an empty battery section"
+        )
+    return sections
+
+
+def check_schema_evolution_case(case: dict[str, Any]) -> str:
+    """The row's check (MEDULLA-CONTRACT-R081.2): a case is accepted exactly
+    when the compatibility claim holds for it AND the model's reported
+    verdict is honest about it. Anything else is refused with
+    FORMAL_CHECK_FAILED — a planted evolution is never waved through, and a
+    payload missing a core field is never accepted as readable."""
+    holds = case["holds"]
+    honest = case["verdict"] == holds
+    if not (holds and honest):
+        raise FormalCheckFailed(
+            f"schema-evolution case {case['name']!r} refused: model verdict "
+            f"{int(case['verdict'])}, compatibility holds {holds}"
         )
     return case["detail"]
 
