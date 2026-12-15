@@ -20,7 +20,7 @@ voice model and the hosting rule live in pipelines (PIPE-PAGES-R071).
 - **Target Platform**: the repository's release assets and the repository's test suite.
 - **Project Type**: documentation and onboarding asset inside an existing repository.
 - **Performance Goals**: none beyond the suite's; the render cost is the production skill's concern.
-- **Constraints**: narration stays inside 60-120 s and the sentence ceilings of SC-002; no private content in public surfaces.
+- **Constraints**: narration stays inside 60-120 s and the sentence ceilings the success criteria of the spec name; no private content in public surfaces.
 - **Scale/Scope**: one video per repository release line.
 
 ## Constitution Check
