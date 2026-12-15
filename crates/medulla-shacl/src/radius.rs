@@ -124,10 +124,22 @@ fn shape_depth(shapes: &Graph, shape: &NamedOrBlankNode, visiting: &mut BTreeSet
 }
 
 fn shape_reach(shapes: &Graph, shape: &NamedOrBlankNode, visiting: &mut BTreeSet<String>) -> Reach {
-    for sparql in ["sparql", "select", "ask", "SPARQLConstraint"] {
-        if !objects(shapes, shape, &sh(sparql)).is_empty() {
-            return Err("a SPARQL-based constraint");
+    // A SPARQL-based target or validator reads without a path we can follow.
+    for direct in ["select", "ask", "target"] {
+        if !objects(shapes, shape, &sh(direct)).is_empty() {
+            return Err("a SPARQL-based target");
         }
+    }
+    // A SPARQL constraint reads what its patterns reach from `$this`.
+    let mut sparql_reach = 0usize;
+    for constraint in objects(shapes, shape, &sh("sparql")) {
+        let described = crate::shapes::ShapesGraph::new(shapes)
+            .parse_sparql_constraint(&constraint)
+            .ok_or("a SPARQL constraint without a sh:select")?;
+        sparql_reach = sparql_reach.max(crate::sparql::reach::select_reach(
+            &described.select,
+            &described.prefixes,
+        )?);
     }
     // The path this shape walks from its focus node, then whatever is checked at the
     // end of it: nested property shapes and shapes applied to the value nodes.
@@ -151,7 +163,7 @@ fn shape_reach(shapes: &Graph, shape: &NamedOrBlankNode, visiting: &mut BTreeSet
             }
         }
     }
-    let mut depth = own.checked_add(inner).ok_or(MALFORMED)?;
+    let mut depth = own.checked_add(inner).ok_or(MALFORMED)?.max(sparql_reach);
     for comparison in ["equals", "disjoint", "lessThan", "lessThanOrEquals"] {
         if !objects(shapes, shape, &sh(comparison)).is_empty() {
             depth = depth.max(1);
@@ -160,18 +172,32 @@ fn shape_reach(shapes: &Graph, shape: &NamedOrBlankNode, visiting: &mut BTreeSet
     Ok(depth)
 }
 
-/// The focus radius of a shapes graph and, when it has none, the shape and reason that made it so.
+/// The focus radius of a shapes graph and, when it has none, every shape and reason that made it so.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RadiusReport {
     pub radius: FocusRadius,
-    /// For an unbounded radius: the shape (IRI, or its blank-node label) and why.
-    pub unbounded_by: Option<(String, &'static str)>,
+    /// Every shape (IRI, or blank-node label) with no bound, and why. Empty when bounded.
+    pub unbounded_by: Vec<(String, &'static str)>,
 }
 
-/// [`focus_radius`] with the evidence behind an unbounded answer.
+fn shape_name(subject: &NamedOrBlankNode) -> String {
+    match subject {
+        NamedOrBlankNode::NamedNode(node) => node.as_str().to_string(),
+        NamedOrBlankNode::BlankNode(node) => format!("_:{}", node.as_str()),
+    }
+}
+
+/// The hops one named shape reaches from its focus node; `Err` names why it has no bound.
+pub fn shape_reach_of(shapes: &Graph, iri: &str) -> Result<usize, &'static str> {
+    let node = NamedNode::new(iri).map_err(|_| MALFORMED)?;
+    shape_depth(shapes, &NamedOrBlankNode::NamedNode(node), &mut BTreeSet::new())
+}
+
+/// [`focus_radius`] with the evidence behind an unbounded answer: every shape that has no bound.
 pub fn focus_radius_report(shapes: &Graph) -> RadiusReport {
     let mut subjects: BTreeSet<String> = BTreeSet::new();
     let mut widest = 0usize;
+    let mut unbounded_by = Vec::new();
     for triple in shapes.iter() {
         if !triple.predicate.as_str().starts_with(SH) {
             continue;
@@ -182,22 +208,16 @@ pub fn focus_radius_report(shapes: &Graph) -> RadiusReport {
         }
         match shape_depth(shapes, &subject, &mut BTreeSet::new()) {
             Ok(reach) => widest = widest.max(reach),
-            Err(reason) => {
-                let name = match &subject {
-                    NamedOrBlankNode::NamedNode(node) => node.as_str().to_string(),
-                    NamedOrBlankNode::BlankNode(node) => format!("_:{}", node.as_str()),
-                };
-                return RadiusReport {
-                    radius: FocusRadius::Unbounded,
-                    unbounded_by: Some((name, reason)),
-                };
-            }
+            Err(reason) => unbounded_by.push((shape_name(&subject), reason)),
         }
     }
-    RadiusReport {
-        radius: FocusRadius::Bounded(2 * (widest + 1) - 1),
-        unbounded_by: None,
-    }
+    unbounded_by.sort();
+    let radius = if unbounded_by.is_empty() {
+        FocusRadius::Bounded(2 * (widest + 1) - 1)
+    } else {
+        FocusRadius::Unbounded
+    };
+    RadiusReport { radius, unbounded_by }
 }
 
 /// The focus radius of a shapes graph: the widest reach of any of its shapes.
@@ -244,13 +264,25 @@ mod tests {
     }
 
     #[test]
+    fn a_sparql_constraint_reaches_as_far_as_its_patterns() {
+        let one = radius(
+            "ex:S a sh:NodeShape ; sh:sparql [ sh:select \"SELECT $this WHERE { $this <http://example.org/p> ?o . FILTER (?o > 1) }\" ] .",
+        );
+        let two = radius(
+            "ex:S a sh:NodeShape ; sh:sparql [ sh:select \"SELECT $this WHERE { $this <http://example.org/p> ?a . ?a <http://example.org/q> ?b }\" ] .",
+        );
+        assert_eq!(one, FocusRadius::Bounded(3));
+        assert_eq!(two, FocusRadius::Bounded(5));
+    }
+
+    #[test]
     fn an_unbounded_path_or_a_sparql_constraint_has_no_radius() {
         assert_eq!(
             radius("ex:S a sh:NodeShape ; sh:property [ sh:path [ sh:oneOrMorePath ex:a ] ; sh:minCount 1 ] ."),
             FocusRadius::Unbounded
         );
         assert_eq!(
-            radius("ex:S a sh:NodeShape ; sh:sparql [ sh:select \"SELECT $this WHERE { $this ?p ?o }\" ] ."),
+            radius("ex:S a sh:NodeShape ; sh:sparql [ sh:select \"SELECT $this WHERE { $this ?p ?o . ?x ?q ?y }\" ] ."),
             FocusRadius::Unbounded
         );
     }
@@ -260,13 +292,45 @@ mod tests {
         let shapes = graph_from_turtle(
             "@prefix sh: <http://www.w3.org/ns/shacl#> .\n@prefix ex: <http://example.org/> .\n\
              ex:Deep a sh:NodeShape ; sh:property [ sh:path [ sh:oneOrMorePath ex:a ] ; sh:minCount 1 ] .\n\
-             ex:Query a sh:NodeShape ; sh:sparql [ sh:select \"SELECT $this WHERE { $this ?p ?o }\" ] .",
+             ex:Query a sh:NodeShape ; sh:sparql [ sh:select \"SELECT $this WHERE { $this ?p ?o . ?x ?q ?y }\" ] .",
         )
         .unwrap();
         let report = focus_radius_report(&shapes);
         assert_eq!(report.radius, FocusRadius::Unbounded);
-        let (shape, reason) = report.unbounded_by.unwrap();
-        assert!(shape.starts_with("_:") || shape.ends_with("Deep") || shape.ends_with("Query"));
-        assert!(matches!(reason, "oneOrMorePath" | "a SPARQL-based constraint"));
+        let named: Vec<(&str, &str)> = report
+            .unbounded_by
+            .iter()
+            .filter(|(shape, _)| !shape.starts_with("_:"))
+            .map(|(shape, reason)| (shape.as_str(), *reason))
+            .collect();
+        assert_eq!(
+            named,
+            vec![
+                ("http://example.org/Deep", "oneOrMorePath"),
+                ("http://example.org/Query", "a pattern that does not connect to $this"),
+            ]
+        );
+    }
+
+    /// The core shapes that were SPARQL-bound read only what their patterns reach from `$this`.
+    #[test]
+    fn the_core_sparql_shapes_have_a_bounded_reach() {
+        let core = "https://knuckles-team.github.io/ontology/core#";
+        let files: [(&str, &str, usize); 6] = [
+            (include_str!("../../medulla-core/ontology/business_ops-v1.shapes.ttl"), "ApprovalRuleShape", 1),
+            (include_str!("../../medulla-core/ontology/state-machines-v1.shapes.ttl"), "CurrentStateShape", 2),
+            (include_str!("../../medulla-core/ontology/machine-v1.shapes.ttl"), "MachineComponentOwnerShape", 1),
+            (include_str!("../../medulla-core/ontology/orchestration-v1.shapes.ttl"), "MeasuredModelFactShape", 1),
+            (include_str!("../../medulla-core/ontology/business_ops-v1.shapes.ttl"), "RefundShape", 2),
+            (include_str!("../../medulla-core/ontology/orchestration-v1.shapes.ttl"), "RunTraceCompletedShape", 1),
+        ];
+        for (document, shape, expected) in files {
+            let shapes = graph_from_turtle(document).unwrap();
+            assert_eq!(
+                shape_reach_of(&shapes, &format!("{core}{shape}")),
+                Ok(expected),
+                "{shape}"
+            );
+        }
     }
 }

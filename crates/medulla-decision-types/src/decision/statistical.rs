@@ -374,6 +374,15 @@ pub struct StatisticalInputs {
     #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]
     pub evidence_streams:
         BoundedVec<medulla_decision_policy_types::decision::evidence_stream::EvidenceStreamRef, 16>,
+    /// The caller's declared models of a `run_adjustment` decision with their numbers (tier,
+    /// cost weight). The family concludes from those numbers alone, so replay reads them from
+    /// here and never re-derives them from current state (MEDULLA-DECISION-ENGINE-R158.3);
+    /// omitted for every other question, so their record bytes and digests are unchanged.
+    #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]
+    pub declared_options: BoundedVec<
+        medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,
+        64,
+    >,
     /// The graph rows a graph-sourced decision read, with the class each row's
     /// typed label gives it (MEDULLA-DECISION-ENGINE-R121.2); omitted when none.
     #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]

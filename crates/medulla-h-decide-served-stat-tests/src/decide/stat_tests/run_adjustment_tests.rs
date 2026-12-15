@@ -509,3 +509,41 @@ async fn adjustment_evidence_binds() {
         .iter()
         .any(|p| p.fact == "knob:width.error_hi=0.020000"));
 }
+
+// spec: MEDULLA-DECISION-ENGINE-R158.3
+#[tokio::test]
+async fn a_replay_reads_the_declared_tiers_from_the_sealed_inputs() {
+    let h = harness().await;
+    let (pin, _) = publish_route_schema(&h);
+    seed(&h, "noisy", 20, 5).await;
+    let batch = decide(&h, adjustment(&pin, "noisy", "m1", 4))
+        .await
+        .unwrap();
+    let record = &batch.records.as_slice()[0];
+
+    // The sealed inputs carry each model with its tier, so a replay needs nothing else.
+    let sealed: Vec<(String, i64)> = record
+        .inputs
+        .declared_options
+        .iter()
+        .map(|option| {
+            let tier = option.numbers.iter().find(|n| n.key == "tier").unwrap();
+            (option.option_id.clone(), tier.q32 >> 32)
+        })
+        .collect();
+    assert_eq!(
+        sealed,
+        [("m1".into(), 1), ("m2".into(), 2), ("m3".into(), 3)]
+    );
+
+    // The request a replay rebuilds from the record alone declares the same models, each
+    // with its tier.
+    let replayed = medulla_h_decide_learning::decide::stat_replay::replay_request(record);
+    let CandidateSource::Declared { options } = &replayed.candidates else {
+        panic!("a replayed run_adjustment declares its models")
+    };
+    assert_eq!(options.as_slice(), record.inputs.declared_options.as_slice());
+    assert!(options
+        .iter()
+        .all(|option| option.numbers.iter().any(|n| n.key == "tier")));
+}

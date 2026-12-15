@@ -1110,6 +1110,13 @@ impl JobStore {
         Ok(job)
     }
 
+    /// Close `jobs.redb` now: release its handle and write the clean-shutdown marker (`StorageKernel::close`).
+    /// Every later read or write of this store is refused.
+    /// Idempotent.
+    pub fn close(&self) {
+        self.kernel.close();
+    }
+
     pub fn checkpoint_fenced(
         &self,
         job_id: &str,
@@ -3360,9 +3367,22 @@ fn record_routing(job: &mut AnalyticsJob, evidence: &RoutingEvidence) {
 pub fn process_job_store(
     open: impl FnOnce() -> std::result::Result<std::sync::Arc<JobStore>, String>,
 ) -> std::result::Result<std::sync::Arc<JobStore>, String> {
-    static STORE: std::sync::OnceLock<std::result::Result<std::sync::Arc<JobStore>, String>> =
-        std::sync::OnceLock::new();
-    STORE.get_or_init(open).clone()
+    PROCESS_STORE.get_or_init(open).clone()
+}
+
+static PROCESS_STORE: std::sync::OnceLock<
+    std::result::Result<std::sync::Arc<JobStore>, String>,
+> = std::sync::OnceLock::new();
+
+/// Close the process job store if this process opened one, so `jobs.redb` is released and
+/// its clean-shutdown marker is written (MEDULLA-DURABLE-KERNEL-R006.7). The slot above lives
+/// for the whole process and is never dropped, so without this call the file would stay
+/// flagged as unclean after a graceful stop and a copy of the store would need a repair
+/// that the offline tools refuse. Idempotent; a no-op when no job store was opened.
+pub fn close_process_job_store() {
+    if let Some(Ok(store)) = PROCESS_STORE.get() {
+        store.close();
+    }
 }
 
 // MEDULLA-CQ-ORCH-R811.3: the cutover proofs live beside the other crate tests and read the
@@ -4760,5 +4780,19 @@ mod tests {
         // forced, would collapse to the same tick window as a no-op.
         assert!(store.due_intents(1_000).unwrap().is_empty());
         assert!(!store.record_intent_tick("cold_offload", 1_000).unwrap());
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R006.7
+    #[test]
+    fn a_closed_job_store_leaves_its_file_marked_clean_and_refuses_later_use() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_dev_store_in_dir(dir.path()).unwrap();
+        let marker = dir.path().join("jobs.redb.clean");
+        assert!(!marker.exists(), "an open store has no clean marker");
+        // The store is still held (as the process slot holds it), and close marks the file.
+        store.close();
+        assert!(marker.exists(), "close writes the clean-shutdown marker");
+        assert!(store.due_intents(1_000).is_err(), "a closed store refuses reads");
+        store.close();
     }
 }

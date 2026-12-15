@@ -1053,21 +1053,31 @@ pub fn compiled_radius(
     let sources = core.schema_sources();
     let composed = crate::schema_compose::validate_and_compose(&sources)?;
     let digest = sources.composed_digest().to_hex();
-    Ok(composed.focus_radius_noting(|report| match &report.unbounded_by {
-        Some((shape, reason)) => tracing::info!(
+    Ok(composed.focus_radius_noting(|report| {
+        if report.unbounded_by.is_empty() {
+            tracing::info!(
+                graph = graph_name,
+                digest = &digest[..12],
+                radius = ?report.radius,
+                "write guard focus radius"
+            );
+            return;
+        }
+        // Every shape that has no bound, so one run names the whole next fix.
+        let offenders = report
+            .unbounded_by
+            .iter()
+            .map(|(shape, reason)| format!("{shape} ({reason})"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        tracing::info!(
             graph = graph_name,
             digest = &digest[..12],
             radius = "Unbounded",
-            shape = shape.as_str(),
-            reason = *reason,
+            unbounded_shapes = report.unbounded_by.len(),
+            offenders = offenders.as_str(),
             "write guard focus radius"
-        ),
-        None => tracing::info!(
-            graph = graph_name,
-            digest = &digest[..12],
-            radius = ?report.radius,
-            "write guard focus radius"
-        ),
+        );
     }))
 }
 

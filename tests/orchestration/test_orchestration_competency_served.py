@@ -42,7 +42,7 @@ from medulla import decision_client as dc
 from medulla.client import EngineResponseError, SyncMedullaClient
 from medulla.generated.connector_pack import PackAnnotations, PackEntryKind, PackHeadRef
 from tests.federation.conftest import pg_source  # noqa: F401  (a fixture)
-from tests.federation.test_plan_evolution_served import (
+from tests.federation.test_plan_evolution_served import (  # noqa: F401  (engine_env is a fixture)
     _explain_baseline,
     _explain_kept,
     _kept_digest,
@@ -50,6 +50,7 @@ from tests.federation.test_plan_evolution_served import (
     _provision_downtime,
     _register_table,
     _seed_locals,
+    engine_env,
 )
 
 PACKS = Path(__file__).parent / "fixtures" / "q11" / "packs"
@@ -594,7 +595,9 @@ def test_composed_answer_cross_tenant_abstains(clean_graph, tmp_path) -> None:
     # tenant: a fresh deployment holds none of the seed, and every part
     # abstains for want of rows (the engine's own L3 proof for a task
     # without rows).
-    with second_tenant_engine(tmp_path / "composed-other", other) as other_engine:
+    # The engine's socket lives under this directory, and a Unix socket path must be shorter
+    # than SUN_LEN (108): the pytest temp directory of this test is already long.
+    with second_tenant_engine(tmp_path / "o", other) as other_engine:
         foreign = SyncMedullaClient.connect(
             socket_path=other_engine.socket_path,
             verified_context=tenant_request_context(other),
@@ -796,6 +799,9 @@ def test_q11_downtime_next(clean_graph) -> None:
     tag = uuid.uuid4().hex[:8]
     types = _provision_declared_types(clean_graph, tag)
     mine = {iri for iri in types}
+    # A tick that ran while the types were still being written saw some of them without their
+    # budgets, preconditions or capacity cells; only a tick after the last write counts.
+    provisioned_at_ms = int(time.time() * 1000)
 
     # The served read is empty until a tick records a selection, and then the answer
     # names the premise: nothing has been decided yet.
@@ -809,6 +815,8 @@ def test_q11_downtime_next(clean_graph) -> None:
     while time.monotonic() < deadline:
         page = clean_graph.work_items.downtime_selections(limit=20)
         for candidate in page["selections"]:
+            if candidate["at_ms"] < provisioned_at_ms:
+                continue
             # The engine answers each job type under the downtime-work namespace.
             entries = {
                 item["iri"].removeprefix(_DW)
