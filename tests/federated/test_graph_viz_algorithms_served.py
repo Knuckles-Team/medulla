@@ -13,7 +13,7 @@ import os
 import uuid
 
 import pytest
-from conftest import request_context, tenant_request_context
+from conftest import TEST_AGENT_ID, TEST_SIGNER_KEY, request_context
 
 from medulla.client import MedullaClient
 from medulla.generated.models import (
@@ -98,7 +98,27 @@ def test_python_client_marshals_node_ids_and_decodes_the_typed_views() -> None:
 def test_a_hidden_node_answers_byte_identically_to_an_unknown_one() -> None:
     async def exercise() -> None:
         graph, owner = await _owner_graph()
-        foreign = await _connect(graph, tenant_request_context("tenant:foreign"))
+        # The deployment-binding boundary refuses a caller of another tenant before
+        # any read (AUTH_TENANT_MISMATCH), so the caller that cannot see the owner's
+        # rows is a second principal of the same tenant, granted the graph's Read and
+        # no share of the rows.
+        outsider = f"service:viz-outsider-{uuid.uuid4().hex[:8]}"
+        role = f"suite:viz-reader-{uuid.uuid4().hex[:8]}"
+        admin = await _connect("__commons__", request_context())
+        try:
+            await admin.rbac.add_role(role)
+            await admin.rbac.add_grant(role, {"Graph": graph}, "Read")
+            await admin.consensus.register_identity(
+                outsider,
+                "Agent",
+                [],
+                [role],
+                signer_id=TEST_AGENT_ID,
+                signer_key=TEST_SIGNER_KEY,
+            )
+        finally:
+            await admin.close()
+        foreign = await _connect(graph, request_context(agent_id=outsider))
         try:
             hidden = ["a", "b"]
             unknown = [
