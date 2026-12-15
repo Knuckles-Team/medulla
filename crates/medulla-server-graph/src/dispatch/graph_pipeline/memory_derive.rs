@@ -110,8 +110,7 @@ pub(crate) async fn enqueue_derivations(request: EnqueueRequest<'_>) -> DeriveOu
     let mut outcome = DeriveOutcome::default();
     // Memory records, derive payloads and the queue all key on the verified tenant's carrier
     // scope (MEDULLA-DECISION-ENGINE-R154.1), the key the memory surface stores a turn under.
-    let tenant =
-        medulla_types::tenant_identity::tenant_scope_of(request.verified_context.tenant());
+    let tenant = medulla_types::tenant_identity::tenant_scope_of(request.verified_context.tenant());
     let (core, persist_dir) = {
         let current = request.state.read().await;
         (

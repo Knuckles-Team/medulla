@@ -2920,6 +2920,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         &[
             "AUDIT_CLASS_REQUIRED",
             "AUDIT_CLASS_UNKNOWN",
+            "AUDIT_FIELDS_INVALID",
             "AUDIT_IDEMPOTENCY_CONFLICT",
             "AUDIT_RESERVATION_MISMATCH",
             "AUDIT_RESERVATION_REQUIRED",

@@ -7,9 +7,15 @@ The unbounded ``GetNodes`` full-graph dump is refused once the graph exceeds the
 ``RESULT_TOO_LARGE`` error (NOT a gigabyte payload, NOT a dropped connection),
 which the Python client surfaces as a catchable :class:`ResultTooLargeError`.
 
-This spins up a DEDICATED server with a low cap (2) on its own socket so the
-threshold is reachable with a handful of nodes — the session-wide server in
-``conftest.py`` keeps the production default (50_000).
+This spins up a DEDICATED server with a low cap on its own socket so the
+threshold is reachable — the session-wide server in ``conftest.py`` keeps the
+production default (50_000). The cap must sit ABOVE the graph-creation
+materialization of MEDULLA-TYPED-PACKS-R108.3 (a created graph carries the
+catalog nodes of its own record — asset, ontology and named-graph markers plus
+the seeded catalog stored queries), so the cap is a value comfortably above
+that baseline rather than a bare handful; both tests count the engine-
+materialized baseline with the cap-UNAFFECTED bounded read and assert the exact
+boundary against it.
 """
 
 from __future__ import annotations
@@ -31,7 +37,9 @@ from conftest import (
 from medulla.client import ResultTooLargeError, SyncMedullaClient
 
 _SECRET = "test-medulla-secret"
-_CAP = 2
+# Comfortably above the R108.3 graph-creation materialization (currently 11
+# catalog nodes per graph) so an almost-empty graph is still "under the cap".
+_CAP = 64
 
 
 @pytest.fixture(scope="module")
@@ -121,6 +129,12 @@ def capped_server(tmp_path_factory: pytest.TempPathFactory):
         proc.wait()
 
 
+def _bounded_node_ids(client: SyncMedullaClient) -> set[str]:
+    """Every node id of the request graph, through the cap-UNAFFECTED bounded
+    read: an empty label means no label filter and limit 0 means no cap."""
+    return {node_id for node_id, _ in client.nodes.list_by_label("", 0)}
+
+
 def test_under_cap_returns_data(capped_server: str) -> None:
     client = SyncMedullaClient.connect(
         socket_path=capped_server,
@@ -129,10 +143,14 @@ def test_under_cap_returns_data(capped_server: str) -> None:
         verified_context=request_context(),
     )
     client.tenants.create("guard:under")
+    before = _bounded_node_ids(client)
     client.nodes.add("a", {"type": "X"})
-    client.nodes.add("b", {"type": "X"})  # exactly at the cap (2) — still allowed
+    client.nodes.add("b", {"type": "X"})
+    # The test's premise: the graph — engine-materialized baseline included —
+    # is under the cap with the two written nodes.
+    assert len(before) + 2 <= _CAP, (len(before), _CAP)
     nodes = client.nodes.list()
-    assert len(nodes) == 2
+    assert {node_id for node_id, _ in nodes} == before | {"a", "b"}
 
 
 def test_over_cap_raises_result_too_large(capped_server: str) -> None:
@@ -143,9 +161,18 @@ def test_over_cap_raises_result_too_large(capped_server: str) -> None:
         verified_context=request_context(),
     )
     client.tenants.create("guard:over")
-    for i in range(_CAP + 1):  # one past the cap
+    before = _bounded_node_ids(client)
+    # Fill the graph to EXACTLY the cap over the engine-materialized baseline;
+    # a dump at exactly the cap is still allowed (the guard refuses > cap).
+    fill = _CAP - len(before)
+    assert fill > 0, (len(before), _CAP)
+    for i in range(fill):
         client.nodes.add(f"n{i}", {"type": "X"})
+    assert len(_bounded_node_ids(client)) == _CAP
+    client.nodes.list()
 
+    # One past the cap: the typed, catchable refusal.
+    client.nodes.add("over", {"type": "X"})
     with pytest.raises(ResultTooLargeError) as excinfo:
         client.nodes.list()
     msg = str(excinfo.value)
@@ -153,5 +180,5 @@ def test_over_cap_raises_result_too_large(capped_server: str) -> None:
     assert "get_nodes_by_label" in msg
 
     # The bounded read is UNAFFECTED — it still returns data over the cap.
-    bounded = client.nodes.list_by_label("X", 10)
-    assert len(bounded) == _CAP + 1
+    bounded = client.nodes.list_by_label("X", fill + 1)
+    assert len(bounded) == fill + 1

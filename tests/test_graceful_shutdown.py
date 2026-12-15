@@ -43,6 +43,14 @@ from medulla.client import SyncMedullaClient
 RUST_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 AUTH_SECRET = "test-graceful-shutdown-secret"
 
+# These tests are self-contained: each launches its OWN server on a private
+# socket + persist dir (MEDULLA-CONTRACT-R083.4: "a test that truly needs a
+# fresh process keeps one"). Without the marker conftest pulls the shared
+# session engine into every selection of this file, and on a loaded host the
+# engine's store opens (tens of seconds per shard) race both the session
+# fixture's own startup budget and the tests' server-launch budgets.
+pytestmark = pytest.mark.no_engine
+
 
 def _build_full() -> str | None:
     # Prefer the shared `MEDULLA_TEST_BINARY` (see conftest.py's
@@ -100,24 +108,20 @@ def _launch(
     raise RuntimeError("server did not bind its socket in time")
 
 
-def _bootstrap(socket_path: str) -> SyncMedullaClient:
-    """Bootstrap the system identity and return the bootstrap connection, still open.
-
-    The idle watcher counts connections, so the caller keeps this one open for
-    the whole setup: a loaded host that takes longer than the idle window between
-    the bootstrap and the working client's connect must not look idle.
-    """
+def _bootstrap(socket_path: str) -> None:
     client = SyncMedullaClient.connect(
         socket_path=socket_path,
         auth_secret=AUTH_SECRET,
         verified_context=bootstrap_context(),
     )
-    client.consensus.bootstrap_system_identity(
-        agent_id=TEST_AGENT_ID,
-        signer_id=TEST_AGENT_ID,
-        signer_key=TEST_SIGNER_KEY,
-    )
-    return client
+    try:
+        client.consensus.bootstrap_system_identity(
+            agent_id=TEST_AGENT_ID,
+            signer_id=TEST_AGENT_ID,
+            signer_key=TEST_SIGNER_KEY,
+        )
+    finally:
+        client.close()
 
 
 @pytest.mark.concept("CONCEPT:MEDULLA-KG.backend.tiny-shared")
@@ -137,19 +141,35 @@ def test_idle_shutdown_self_terminates_and_checkpoints(tmp_path):
         persist_dir,
         {"MEDULLA_IDLE_SHUTDOWN_SECS": "1"},
     )
-    bootstrap = _bootstrap(socket_path)
+    # MEDULLA-DURABLE-KERNEL-R006.6 regression: the idle watcher used to count
+    # "zero active connections" from spawn — which precedes the listener bind —
+    # so an engine whose first client arrived after a slow startup under load
+    # self-terminated before it ever served, and the next client met a closed
+    # connection. The spawn-measured window (~2x the grace) is long past: the
+    # engine must still be alive and listening before its first client.
+    time.sleep(3.0)
+    assert proc.poll() is None, "idle-shutdown engine died before its first client"
+    assert os.path.exists(socket_path), "idle-shutdown engine unbound its socket"
     try:
-        # Connect, write an acked durable node, then disconnect.
+        # The write connection opens FIRST and stays live across the bootstrap
+        # hop. The idle watcher fires only once the active-connection count has
+        # been 0 for the whole grace window, and on a loaded host the bootstrap
+        # connect/disconnect alone can spend that window: the grace expires in
+        # the gap, the server self-terminates, and the next request meets a
+        # closed connection. A live connection holds the watcher's timer
+        # cancelled for the whole sequence, so the grace is only ever measured
+        # from this test's own final disconnect.
         client = SyncMedullaClient.connect(
             socket_path=socket_path,
             graph_name="idle:test",
             auth_secret=AUTH_SECRET,
             verified_context=request_context(),
         )
+        _bootstrap(socket_path)
+        # Write an acked durable node, then disconnect.
         client.tenants.create("idle:test")
         client.nodes.add("survivor", {"type": "Node"})
         client.close()
-        bootstrap.close()
 
         # Immediately after disconnect the 1s idle timer has NOT yet elapsed, so the
         # daemon must still be alive (a connection during the grace period resets it).
@@ -202,7 +222,7 @@ def test_sigterm_is_graceful(tmp_path):
 
     # No idle flag → long-living/persistent mode; SIGTERM must still be graceful.
     proc = _launch(binary, socket_path, persist_dir, {})
-    _bootstrap(socket_path).close()
+    _bootstrap(socket_path)
     try:
         client = SyncMedullaClient.connect(
             socket_path=socket_path,

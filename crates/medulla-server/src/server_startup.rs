@@ -1960,19 +1960,17 @@ mod sweep_lane_tests {
             .core
             .clone();
         let fname = medulla_kernel::persist::sanitize(GRAPH);
-        let before = medulla_server_api::batch_compile::authoritative_graph_version(
-            &backend, &fname, &core,
-        )
-        .await
-        .expect("the authoritative read");
+        let before =
+            medulla_server_api::batch_compile::authoritative_graph_version(&backend, &fname, &core)
+                .await
+                .expect("the authoritative read");
         for _ in 0..3 {
             capacity_sweep_tick(Arc::clone(&shared)).await;
         }
-        let after = medulla_server_api::batch_compile::authoritative_graph_version(
-            &backend, &fname, &core,
-        )
-        .await
-        .expect("the authoritative read");
+        let after =
+            medulla_server_api::batch_compile::authoritative_graph_version(&backend, &fname, &core)
+                .await
+                .expect("the authoritative read");
         assert_eq!(after, before, "an idle sweep advanced the scope");
         assert_eq!(core.version(), after);
     }

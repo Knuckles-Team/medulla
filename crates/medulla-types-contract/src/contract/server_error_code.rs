@@ -63,6 +63,7 @@ closed_error_codes! {
         AttributionWeightsInvalid => "ATTRIBUTION_WEIGHTS_INVALID",
         AuditClassRequired => "AUDIT_CLASS_REQUIRED",
         AuditClassUnknown => "AUDIT_CLASS_UNKNOWN",
+        AuditFieldsInvalid => "AUDIT_FIELDS_INVALID",
         AuditIdempotencyConflict => "AUDIT_IDEMPOTENCY_CONFLICT",
         AuditReservationMismatch => "AUDIT_RESERVATION_MISMATCH",
         AuditReservationRequired => "AUDIT_RESERVATION_REQUIRED",

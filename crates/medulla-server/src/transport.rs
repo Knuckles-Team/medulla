@@ -73,6 +73,12 @@ pub struct ShutdownCoordinator {
     /// to the top of the loop (where it reads `requested`) without waiting for a new
     /// connection. The latch — not this edge — is the source of truth.
     notify: Notify,
+    /// Set once a connection has been accepted (MEDULLA-DURABLE-KERNEL-R006.6).
+    /// The documented lifecycle (docs/engine_modes.md) enters the idle watch only
+    /// from Serving — "refcount reaches 0" — so the idle watcher's countdown starts
+    /// only once this stands: a never-served engine has no last client disconnect
+    /// to be idle after, and must not self-terminate before its first client.
+    served: AtomicBool,
 }
 
 impl ShutdownCoordinator {
@@ -83,6 +89,14 @@ impl ShutdownCoordinator {
     /// Current number of in-flight connections (the reference count).
     pub fn active_connections(&self) -> usize {
         self.active.load(Ordering::SeqCst)
+    }
+
+    /// True once the engine has accepted at least one connection
+    /// (MEDULLA-DURABLE-KERNEL-R006.6): the idle watcher's grace countdown is
+    /// meaningful only after the engine has served, so a slow startup under
+    /// host load can never kill it before its first client.
+    pub fn has_served(&self) -> bool {
+        self.served.load(Ordering::SeqCst)
     }
 
     /// True once shutdown has been triggered (latched).
@@ -115,6 +129,10 @@ struct ConnGuard {
 impl ConnGuard {
     fn new(coord: Arc<ShutdownCoordinator>) -> Self {
         coord.active.fetch_add(1, Ordering::SeqCst);
+        // MEDULLA-DURABLE-KERNEL-R006.6: the accept itself is the record that
+        // the engine has served — set here, at the accept, so no poll can miss
+        // a connection that came and went between polls.
+        coord.served.store(true, Ordering::SeqCst);
         Self { coord }
     }
 }
@@ -130,10 +148,13 @@ impl Drop for ConnGuard {
 /// daemon self-terminates a grace period after its last client disconnects, the
 /// auto-bundled-engine mode agent-utilities' EngineResolver opts into by passing
 /// `--idle-shutdown-secs`). A connection arriving DURING the grace period resets
-/// the timer (the watcher re-observes a non-zero count and re-arms). Only spawned
-/// when `idle_secs > 0`; absent/0 ⇒ no watcher, the engine runs forever
-/// (long-living/persistent mode). The watcher polls once a second, so a
-/// 1-second idle window is honored without busy-polling.
+/// the timer (the watcher re-observes a non-zero count and re-arms). The countdown
+/// only ever starts after the engine has served at least one connection
+/// (MEDULLA-DURABLE-KERNEL-R006.6): a never-served engine has no last client
+/// disconnect, so a slow startup under host load can never kill it before its
+/// first client. Only spawned when `idle_secs > 0`; absent/0 ⇒ no watcher, the
+/// engine runs forever (long-living/persistent mode). The watcher polls once a
+/// second, so a 1-second idle window is honored without busy-polling.
 pub async fn run_idle_watcher(coord: Arc<ShutdownCoordinator>, idle_secs: u64) {
     let idle = std::time::Duration::from_secs(idle_secs);
     // Poll once a second: fine-grained enough to honor a 1s idle window, coarse
@@ -148,6 +169,14 @@ pub async fn run_idle_watcher(coord: Arc<ShutdownCoordinator>, idle_secs: u64) {
         let active = coord.active_connections();
         if active > 0 {
             // A connection is live → cancel any pending idle timer.
+            idle_since = None;
+            continue;
+        }
+        if !coord.has_served() {
+            // MEDULLA-DURABLE-KERNEL-R006.6: the engine has never accepted a
+            // connection — there is no last disconnect the grace could run
+            // from, so the countdown does not start. The engine serves its
+            // first client whenever it arrives, however late.
             idle_since = None;
             continue;
         }

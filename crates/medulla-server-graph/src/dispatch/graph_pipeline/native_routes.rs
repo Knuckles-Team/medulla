@@ -1012,9 +1012,7 @@ async fn remember_thread_of(
         medulla_protocol_types_result_contract::support_04::GraphType,
         Option<String>,
     ) = match ctx.gateway_authz_ctx.as_ref() {
-        Some((isolation, graph_type, owner)) => {
-            (isolation.clone(), *graph_type, owner.clone())
-        }
+        Some((isolation, graph_type, owner)) => (isolation.clone(), *graph_type, owner.clone()),
         None => {
             let s = timed_read(ctx.state).await;
             let entry = s
@@ -1348,7 +1346,12 @@ async fn route_graph_audit_and_modality(
             let status = match medulla_store::redb_store::audit_status::AuditStatus::parse(&status)
             {
                 Ok(status) => status,
-                Err(error) => return Ok(Response::err(ctx.req_id, error)),
+                Err(error) => {
+                    return Ok(Response::err(
+                        ctx.req_id,
+                        medulla_store::redb_store::audit_error_on_wire(error),
+                    ))
+                }
             };
             // MEDULLA-IDENTITY-R744: a request acting under an agent-run delegation records the
             // host that signed it beside the principal it acts for, whatever the caller sent.
