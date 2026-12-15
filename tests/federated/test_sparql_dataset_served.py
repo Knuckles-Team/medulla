@@ -141,3 +141,34 @@ async def test_a_join_across_three_graphs_answers_from_one_snapshot() -> None:
         assert str(denied.value).split(":")[0] == str(unknown.value).split(":")[0]
     finally:
         await limited.close()
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R750")
+@pytest.mark.asyncio
+async def test_a_staged_transaction_over_two_absolute_iri_graphs_commits() -> None:
+    """Verifies MEDULLA-FEDERATED-QUERY-R750.
+
+    One staged transaction writes a node into each of two graphs named by absolute IRI.
+    Its child commits are owned by the caller's verified tenant, never by the graph
+    name, so the commit lands and the caller reads both nodes back."""
+    run = uuid.uuid4().hex[:8]
+    first, second = f"{EX}g/{run}/txn-a", f"{EX}g/{run}/txn-b"
+    await _write(first, f'<{EX}seed-{run}> <{EX}label> "a" .')
+    await _write(second, f'<{EX}seed-{run}> <{EX}label> "b" .')
+    client = await _connect(first)
+    try:
+        txn = await client.txn.begin(graph=first)
+        await client.txn.add_node(txn, f"n-a-{run}", {"kind": "Probe"}, graph=first)
+        await client.txn.add_node(txn, f"n-b-{run}", {"kind": "Probe"}, graph=second)
+        assert await client.txn.commit(txn, idempotency_key=f"iri-txn-{run}")
+    finally:
+        await client.close()
+    for graph, node in ((first, f"n-a-{run}"), (second, f"n-b-{run}")):
+        reader = await _connect(graph)
+        try:
+            found = await reader.graph.get_subgraph([node])
+        finally:
+            await reader.close()
+        assert [row["id"] for row in found["nodes"]] == [node], (
+            f"{node} must be readable in {graph} after the commit"
+        )

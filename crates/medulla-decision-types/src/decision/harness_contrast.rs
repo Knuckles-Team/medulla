@@ -1156,6 +1156,7 @@ mod tests {
             harness_contrast: Some(decision.clone()),
             evidence_streams: Default::default(),
             declared_options: Default::default(),
+            observation_windows: Default::default(),
         };
         let inputs_digest = digest_text(INPUTS_DOMAIN, &(question.clone(), &inputs));
         let outcome = match &decision.adopted_version_ref {

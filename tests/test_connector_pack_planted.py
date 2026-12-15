@@ -63,7 +63,7 @@ OTHER_IMPORTER = "service:other-importer"
 
 
 async def pack_admin_client(
-    socket_path: str | None = None, **connect_kwargs: Any
+    socket_path: str | None = None, tenant: str | None = None, **connect_kwargs: Any
 ) -> MedullaClient:
     """A client speaking as the provisioned pack-admin importer agent.
 
@@ -71,11 +71,15 @@ async def pack_admin_client(
     must be a registered identity holding ``pack-admin`` and must be the agent
     the connector's binding names (MEDULLA-TYPED-PACKS-R074.1/R074.2).
     ``socket_path`` targets an engine other than the session one (a test's own
-    spawned engine); the default is the session engine's socket."""
-    provision_pack_admin_agent(socket_path, connect_kwargs.get("auth_secret"))
+    spawned engine); the default is the session engine's socket. ``tenant`` is the
+    tenant that engine is deployed under, when it is not the suite's own."""
+    provision_pack_admin_agent(socket_path, connect_kwargs.get("auth_secret"), tenant)
+    context = request_context(agent_id=PACK_ADMIN_AGENT)
+    if tenant:
+        context["tenant"] = tenant
     return await MedullaClient.connect(
         socket_path=socket_path or os.environ["GRAPH_SERVICE_SOCKET"],
-        verified_context=request_context(agent_id=PACK_ADMIN_AGENT),
+        verified_context=context,
         **connect_kwargs,
     )
 

@@ -344,6 +344,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED",
             // MEDULLA-FEDERATED-QUERY-R749.1: a guarded update whose graph moved after planning.
             "SPARQL_UPDATE_BASE_STALE",
+            // A write whose attempt nonce an earlier envelope consumed (replay protection).
+            "REPLAY_NONCE_CONSUMED",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R753.1: a stored graph above the validation triple bound.
@@ -580,11 +582,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "STEP_ORDER_CYCLE",
             // MEDULLA-ORCH-VOCAB-R005.100: a stale step input schema.
             "SHIELD_SCHEMA_STALE",
-            // MEDULLA-PLACEMENT-R001.12 and MEDULLA-ORCH-VOCAB-R800.3: an empty or
-            // co-named template_key, and a prompt slot outside the assembled agents.
-            "ASSEMBLY_INPUTS_INVALID",
-            // MEDULLA-ORCH-VOCAB-R800.4: an assembly whose definition or template inputs
-            // are unusable (`definitions_read`, `assemble`).
+            // MEDULLA-PLACEMENT-R001.12, MEDULLA-ORCH-VOCAB-R800.3, R800.4 and
+            // MEDULLA-DECISION-ENGINE-R036: an empty or co-named template_key, a prompt slot
+            // outside the assembled agents, or unusable definition or template inputs.
             "ASSEMBLY_INPUTS_INVALID",
         ],
     ),

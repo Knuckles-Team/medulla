@@ -675,6 +675,15 @@ async fn create_missing_sparql_graphs(
     Ok(created)
 }
 
+/// The verified tenant scope that owns the child commits of one coordinated update: an
+/// absolute-IRI graph name is not a tenant identifier (MEDULLA-FEDERATED-QUERY-R750).
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn sparql_tenant_scope(coord: &SparqlUpdateCoordination<'_>) -> Result<String, Box<Response>> {
+    medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(coord.verified_context)
+        .map(|carrier| carrier.tenant_scope().to_string())
+        .map_err(|error| Box::new(Response::err(coord.req_id, error)))
+}
+
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 fn sparql_forward_methods(
     plan: &SparqlRecoveryPlan,
@@ -831,12 +840,17 @@ async fn try_sparql_forward_commit(
         Ok(rebased) => rebased,
         Err(response) => return SparqlForwardOutcome::Settled(response),
     };
+    let tenant_scope = match sparql_tenant_scope(coord) {
+        Ok(scope) => scope,
+        Err(response) => return SparqlForwardOutcome::Settled(response),
+    };
     let forward = medulla_h_txn::txn::commit_coordinated_graph_methods_with_nonce(
         coord.state,
         coord.req_id,
         Some(coord.verified_actor),
         coord.parent_id,
         sparql_forward_methods(&forward_plan),
+        tenant_scope.as_str(),
         coord.verified_context.attempt_nonce(),
     )
     .await;
@@ -955,12 +969,14 @@ async fn apply_sparql_rollback(
     if rollback_methods.is_empty() {
         return Ok(());
     }
+    let tenant_scope = sparql_tenant_scope(coord)?;
     let rollback = medulla_h_txn::txn::commit_coordinated_graph_methods_with_nonce(
         coord.state,
         coord.req_id,
         Some(coord.verified_actor),
         coord.compensation_id,
         rollback_methods,
+        tenant_scope.as_str(),
         coord.verified_context.attempt_nonce(),
     )
     .await;

@@ -383,6 +383,11 @@ pub struct StatisticalInputs {
         medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,
         64,
     >,
+    /// The observation windows a `run_adjustment` decision read, before its selection by age,
+    /// so replay concludes from the record and never re-reads the graph
+    /// (MEDULLA-DECISION-ENGINE-R158.3); omitted for every other question.
+    #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]
+    pub observation_windows: BoundedVec<medulla_work_types::run_observation::RunObservationWindow, 256>,
     /// The graph rows a graph-sourced decision read, with the class each row's
     /// typed label gives it (MEDULLA-DECISION-ENGINE-R121.2); omitted when none.
     #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]

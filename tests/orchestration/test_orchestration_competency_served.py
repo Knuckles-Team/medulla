@@ -834,9 +834,15 @@ def test_q11_downtime_next(clean_graph) -> None:
     )
 
     # The selection is chosen in priority order and the false precondition is skipped.
-    chosen = [item["iri"] for item in record["chosen"] if item["iri"] in mine]
+    chosen = [
+        iri
+        for iri in (item["iri"].removeprefix(_DW) for item in record["chosen"])
+        if iri in mine
+    ]
     assert chosen == [f"dw:q11-{tag}-high", f"dw:q11-{tag}-low"], record
-    skipped = {item["iri"]: item["reason"] for item in record["skipped"]}
+    skipped = {
+        item["iri"].removeprefix(_DW): item["reason"] for item in record["skipped"]
+    }
     assert skipped[f"dw:q11-{tag}-blocked"] == "precondition_false", record
 
     # The question reads the same facts with Sparql: rows of job type, priority, budget

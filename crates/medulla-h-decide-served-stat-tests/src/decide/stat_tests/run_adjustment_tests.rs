@@ -536,6 +536,9 @@ async fn a_replay_reads_the_declared_tiers_from_the_sealed_inputs() {
         [("m1".into(), 1), ("m2".into(), 2), ("m3".into(), 3)]
     );
 
+    // The windows it concluded from are sealed too, so a replay never re-reads the graph.
+    assert_eq!(record.inputs.observation_windows.len(), 20);
+
     // The request a replay rebuilds from the record alone declares the same models, each
     // with its tier.
     let replayed = medulla_h_decide_learning::decide::stat_replay::replay_request(record);
