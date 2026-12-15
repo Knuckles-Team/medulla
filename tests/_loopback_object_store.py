@@ -34,7 +34,7 @@ from conftest import (
     wait_for_server,
 )
 
-from medulla.client import EngineResponseError, SyncMedullaClient
+from medulla.client import SyncMedullaClient
 
 BUCKET = "medulla-test"
 ENDPOINT_VARIABLE = "MEDULLA_TEST_OBJECT_ENDPOINT"
@@ -419,13 +419,6 @@ def spawn_object_store_engine(
                 signer_id=TEST_AGENT_ID,
                 signer_key=TEST_SIGNER_KEY,
             )
-        except EngineResponseError as error:
-            # The bootstrap gate admits only the FIRST identity (it is
-            # `security:bootstrap`, and a second registration needs `security:admin`).
-            # An engine reopened over a store a previous engine bootstrapped therefore
-            # has its identity already, which is the state this call exists to reach.
-            if "security:admin" not in str(error):
-                raise
         finally:
             bootstrap.close()
         client = SyncMedullaClient.connect(
