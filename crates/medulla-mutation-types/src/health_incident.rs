@@ -249,6 +249,28 @@ mod tests {
         );
     }
 
+    // spec: MEDULLA-ORCH-VOCAB-R815.5
+    #[test]
+    fn open_acknowledge_moves_an_incident_to_acknowledged() {
+        let mut book = IncidentBook::default();
+        let id = book.ingest(&anomaly("svc:a", 0)).unwrap();
+        book.set_status(id, IncidentStatus::Acknowledged).unwrap();
+        assert_eq!(
+            book.get(id).unwrap().status,
+            IncidentStatus::Acknowledged
+        );
+    }
+
+    // spec: MEDULLA-ORCH-VOCAB-R815.5
+    #[test]
+    fn acknowledged_resolve_moves_an_incident_to_resolved() {
+        let mut book = IncidentBook::default();
+        let id = book.ingest(&anomaly("svc:a", 0)).unwrap();
+        book.set_status(id, IncidentStatus::Acknowledged).unwrap();
+        book.set_status(id, IncidentStatus::Resolved).unwrap();
+        assert_eq!(book.get(id).unwrap().status, IncidentStatus::Resolved);
+    }
+
     // spec: MEDULLA-DURABLE-KERNEL-R852.4
     #[test]
     fn out_of_order_status_and_resourceless_anomaly_are_refused() {
