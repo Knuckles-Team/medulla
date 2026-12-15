@@ -63,3 +63,4 @@ One task per leaf row of `requirements.md`, producer first within each user stor
 - [ ] T054 [US5] MEDULLA-ENGINE-PARITY-R021.2 SqlFormEntry/SqlFormState state machine: route 1 census findings through SqlFormState::apply
 - [ ] T055 [US5] MEDULLA-ENGINE-PARITY-R021.3 StatechartInstance/StatechartInstanceStatus state machine: route 1 census findings through StatechartInstanceStatus::apply
 - [ ] T056 [US2] MEDULLA-ENGINE-PARITY-R009.4 Graph grant: a non-owner reads a property graph only with the graph grant and every base-relation grant
+- [ ] T058 [US3] MEDULLA-ENGINE-PARITY-R022 Store declared-dimension vector cells as packed fixed-width f32 runs beside `Cell::Vector`; prove read-back equality, the unchanged dimension refusal at write, and that rows stored in the older per-row form still read.

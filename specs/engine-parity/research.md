@@ -141,6 +141,25 @@ Decision: replay decides "already in the bundle" by batch id, and rebases each r
 - R-2: R014.1 named `fn matview_column_type`, which does not exist; `matview_result_schema` maps types through `PgColType::stored_column_type`. Closed by: MEDULLA-ENGINE-PARITY-R014.1
 - R-3: R014.1 Shape placed `__sql_matviews__` only in the owner registry; the store opens `MATVIEWS` of the table catalog layout. Closed by: MEDULLA-ENGINE-PARITY-R014.1
 - R-4: R016.4 cited R016.2 for upgrade, which does not cover the manifest field; expiry also runs after a failed pass. Closed by: MEDULLA-ENGINE-PARITY-R016.4
+## Gap analysis — columnar-format lessons
+
+The 2026-12-15 lane read six lessons from a former maintainer's write-up about an open columnar machine-learning data format and checked each against what this repository does. Verdicts: already met (with a citation), partly met (the met part and the missing part), or missing. A row was filed only where a caller of this engine reaches the gap; the full analysis with the source records lives beside the vector-index spec that owns the index rows.
+
+- L1 — a complete columnar type system: PARTLY MET, no row. The engine keeps a deliberately closed internal cell type set (`ColumnType` at `crates/medulla-tables/src/schema.rs:64`; the comment at `:91` states the set is deliberately small) and a tensor dtype set (`DType` at `crates/medulla-tensor/src/tensor.rs:14`), and interoperates through the official Arrow crate at the boundaries (root `Cargo.toml` `arrow = 58.4`; fixed-size-list wire values in the SQL UDF surface; Parquet I/O at `crates/medulla-lake/src/parquet_io.rs`). No caller experiences a defect.
+- L2 — official arrow-rs and DataFusion, not forks: ALREADY MET, no row. Root `Cargo.toml` pins `arrow = 58.4` and `datafusion = 54` from crates.io; `vendor/zstd-parent-patches` are byte-identical registry snapshots recorded in `.config/third-party-sources.toml`, used as a private security remediation, not forks.
+- L3 — a disk-persisted, IVF-first vector index: PARTLY MET, row filed in the vector-index-quality family. The durable side exists (quantized codes load without rebuild, `crates/medulla-ann/src/durable_codes.rs:35` and `:53`); the missing part is the build decomposition (the encode step runs on the unbounded global rayon pool, `crates/medulla-ann/src/ivfpq.rs:264`).
+- L4 — the index is part of the versioned table format: PARTLY MET, no row. Coverage records exist (`built_epoch`, `max_rowid` and delta at `crates/medulla-table-store/src/tables/ann_authority/generation.rs:48` to `:56`; status staleness and lag at `crates/medulla-table-store/src/tables/ann_authority.rs:348` to `:368`), correctness is kept by re-scoring current cells, and the graph-index lifecycle row `MEDULLA-FEDERATED-QUERY-R009` governs safe fallback. No served surface composes a versioned read with an index-backed vector search today (UQL has no vector operator, `crates/medulla-uql/src/grammar.rs`).
+- L5 — fixed-size lists as one physical column: PARTLY MET, row filed in this family. Vector cells are first-class (`ColumnType::Vector(dim)` at `crates/medulla-tables/src/schema.rs:64`; the write-time dimension check at `:1877`) but stored per row inside the msgpack row blob (`Cell::Vector(Vec<f32>)` at `:1750`; `decode_stored` at `crates/medulla-table-catalog/src/layout.rs:121`), so every ANN probe and rebuild pays a per-row decode. Filed as `MEDULLA-ENGINE-PARITY-R022`.
+- L6 — column-level evolution without rewrite: ALREADY MET, no row. `SchemaMigrationOperation::AddColumn` adds the column to the shape and pushes it positionally (`crates/medulla-tables/src/migration.rs:133` and `:213`); the lake tier has `evolve_add_column` (`crates/medulla-lake/src/schema.rs:181`); an embedding binding does one bounded backfill on enable and nothing re-embeds afterwards (`crates/medulla-table-catalog/src/embedding_binding.rs:346`).
+
+Sources — the lane's five records, cited here only:
+
+- https://lance.org/format/table/schema/
+- https://lance.org/format/index/vector/
+- https://lance.org/format/index/
+- https://www.lancedb.com/blog/columnar-file-readers-in-depth-structural-encoding
+- https://www.lancedb.com/blog/how-lancedb-accelerates-vector-search-at-10-billion-scale
+
 ## Grounding
 
 - Entry point: `crates/medulla-wire/src/pgwire/mod.rs:1089` (`do_query`, simple protocol) and `:1920` (extended protocol) serve every outside SQL tool.
@@ -157,6 +176,10 @@ Decision: replay decides "already in the bundle" by batch id, and rebases each r
 - Knobs: `crates/medulla-server-api-knob-config/src/knob_config.rs` (`tables.trigger_depth_max`) and `:1143` (`archive.retain_s`).
 - Contract: `contracts/arbora-wire-logins.md:1` names `MEDULLA-ENGINE-PARITY-R007.4` and `ARBORA-OPS-R858.1`.
 - Existing rows: `MEDULLA-DURABLE-KERNEL-R035`, `MEDULLA-DURABLE-KERNEL-R099`, `MEDULLA-FEDERATED-QUERY-R706`, `MEDULLA-UNIFIED-DATA-PLANE-R013`.
+- Caller: `Cell::coerce` (`crates/medulla-tables/src/schema.rs:1845`) routes a vector value to `coerce_vector` (`:1877`), the one dimension check at write.
+- Data store: the stored row is decoded by `decode_stored` (`crates/medulla-table-catalog/src/layout.rs:121`); `Cell::Vector(Vec<f32>)` is the per-row form (`crates/medulla-tables/src/schema.rs:1750`).
+- Caller: the ANN probe reads vector cells through the owner table's row reader (`crates/medulla-table-store/src/tables/ann_authority/serve.rs:64`); the embedding backfill materializes the same cells (`crates/medulla-table-catalog/src/embedding_binding.rs:346`).
+- Existing row: `MEDULLA-ENGINE-PARITY-R022` (this family's vector storage row).
 - Cross-repo row: `ARBORA-OPS-R858.1` issues outside client identities through `MEDULLA-ENGINE-PARITY-R007.4`.
 
 ## Assumptions
@@ -167,6 +190,8 @@ Decision: replay decides "already in the bundle" by batch id, and rebases each r
 - A-4: The capability report states restore to a target. Status: decided D-2. Decision: `pitr` turns true in the change that completes `MEDULLA-ENGINE-PARITY-R016.2`.
 - A-5: The object archive has one name. Status: decided D-3. Decision: the variable `MEDULLA_ARCHIVE_BACKEND` names it.
 - A-6: Test names marked planned may already exist. Status: decided D-4. Decision: the generator computes status, and the markers stay as written.
+- A-7: The dimension of a vector column is declared at the column and checked at write. Status: resolved-by-fact `crates/medulla-tables/src/schema.rs:1877` (`coerce_vector`). Decision: `R022` reuses that check as the one refusal point and adds no second one.
+- A-8: Stored rows predate any packed form and must stay readable. Status: decided D-6. Decision: the row reader accepts both the older per-row array form and the packed-run form, so no store upgrade is forced.
 
 ## Gap sweep
 
@@ -176,7 +201,7 @@ Decision: replay decides "already in the bundle" by batch id, and rebases each r
 - docs: MEDULLA-ENGINE-PARITY-R009.1
 - observability: MEDULLA-ENGINE-PARITY-R001.2
 - security-privacy: MEDULLA-ENGINE-PARITY-R007.2
-- performance: MEDULLA-ENGINE-PARITY-R005.1
+- performance: MEDULLA-ENGINE-PARITY-R005.1, MEDULLA-ENGINE-PARITY-R022
 - deploy: n/a: the rows change the engine library and its server binary only, and add no service
 - non-goals: n/a: spec.md Scope lists the non-goals, and the retired rows record them
 
@@ -198,6 +223,7 @@ Decision: replay decides "already in the bundle" by batch id, and rebases each r
 - D-3: `--archive` names the bundle directory of `MEDULLA-DURABLE-KERNEL-R007.1`, not the object archive.
 - D-4: The status markers stay as written, because status is computed.
 - D-5: `MEDULLA-ENGINE-PARITY-R007.4` does not list `IDENTITY_ILLEGAL_TRANSITION`. The revoke path returns early for a revoked record, so `WireLoginRecord::apply` cannot refuse there.
+- D-6: `MEDULLA-ENGINE-PARITY-R022` keeps one vector cell type (`Cell::Vector`); the packed fixed-width run is only the stored form, and the row reader accepts both the older per-row form and the packed form, so no store upgrade is forced.
 
 ## Alternatives
 
@@ -205,6 +231,8 @@ Decision: replay decides "already in the bundle" by batch id, and rebases each r
 - A separate table for named sequences. Rejected: it needs a storage layout change and an offline upgrade.
 - A second change-feed method for table rows. Rejected: `ReadGraphChanges` already serves the feed.
 - Replay with an unversioned expectation. Rejected: it drops the check that the archive preserves.
+- A separate vector-column storage beside the row blob for `MEDULLA-ENGINE-PARITY-R022`. Rejected: the row reader would need a second path, and the ANN probe already reads through the owner table's row reader.
+- Forcing a store upgrade to the packed form. Rejected: it would refuse every store written before the encoding for no served gain; the reader accepts both forms instead.
 
 ## Review
 
@@ -223,3 +251,4 @@ Decision: replay decides "already in the bundle" by batch id, and rebases each r
 - R-11: C-1 to C-3 match the code. `backup_replay.rs:219` refuses native records, `pitr` is false, and `--archive` names the bundle directory. Closed by: MEDULLA-ENGINE-PARITY-R016.2
 - R-12: New prose named a storage library, a query engine and a codec. Generic terms replace them. Closed by: MEDULLA-ENGINE-PARITY-R001.1
 - R-13: The R016.2 outcome had 21 words. The sentence is shorter now. Closed by: MEDULLA-ENGINE-PARITY-R016.2
+- Note: the 2026-12-15 lane ran without a second agent (the lane forbids parallel sessions), so the readiness gate (`PIPELINES_READINESS_BLOCKING=1 pipelines-hook spec`) stands in for an independent review of the `R022` items; every citation added for `R022` was re-checked against the cited line.
