@@ -3,7 +3,7 @@
 ## Grounding
 
 - Existing row: none -- this is a new family; the nearest neighbours are the privacy surfaces of `MEDULLA-CONTRACT-R003` (the suite that scans these files) and the hosting rule of `PIPE-PAGES-R071` (pipelines, the only owner of the render and the hosting).
-- Caller: the video release procedure in pipelines `reference/video-hosting.md`; the README embed and the digest record are this repository's side.
+- Caller: PIPE-PAGES-R071 (`reference/video-hosting.md` in pipelines), the video release procedure this family's hosting row consumes; the README embed and the digest record are this repository's side.
 
 ## Assumptions
 
