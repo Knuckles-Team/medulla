@@ -202,7 +202,7 @@ def _base_pack(suffix: str) -> tuple[str, list[ConnectorPackEntryContent]]:
 
 
 async def _provision_run_scope(client: Any, graph: str) -> None:
-    """Store the caller's ``:RunScopePolicy`` naming every tool of the tenant.
+    """Store the caller's ``:RunScopePolicy`` naming the tenant's candidate components.
 
     ``AgentAssemble`` admits the candidate tools against the caller's stored run-scope
     bound (MEDULLA-IDENTITY-R008.1); a principal with none gets the empty bound and
@@ -211,7 +211,10 @@ async def _provision_run_scope(client: Any, graph: str) -> None:
     tools: list[str] = []
     cursor: str | None = None
     while True:
-        request: dict[str, Any] = {"tenant_id": TEST_TENANT, "kinds": ["tool"]}
+        request: dict[str, Any] = {
+            "tenant_id": TEST_TENANT,
+            "kinds": ["tool", "model_profile", "system_prompt", "skill"],
+        }
         if cursor is not None:
             request["cursor"] = cursor
         page = await client._send(
