@@ -918,6 +918,16 @@ async fn route_source_ingestion_request(
             )
             .await,
         ),
+        // MEDULLA-INGEST-WORKER-R910.4: a page whose expected previous checkpoint is not the
+        // position the stream holds is a stale content version; the cursor refusal of the
+        // shared store check stays the code of every other caller.
+        (Some(text), _) if text.contains("STALE_CURSOR:") => Response::err(
+            ctx.req_id,
+            format!(
+                "STALE_CONTENT_VERSION: object '{}' expected previous checkpoint does not match ({text})",
+                prepared.envelope.content_version.object_id
+            ),
+        ),
         _ => response,
     };
     // The receipt of an `Ontology` batch counts the entailments of the nodes it wrote
