@@ -3247,6 +3247,9 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
     if matches!(
         id,
         "Uql" | "NlQuery" | "NlQueryExplain" | "NlQueryPlan" | "KnowledgeStream"
+            // MEDULLA-FEDERATED-QUERY-R708.2: a stored query runs its UQL text, so the
+            // parser's typed codes (a score channel this build lacks) reach its caller.
+            | "StoredQueryCall"
     ) {
         codes.extend(typed_codes(UqlCode::ALL, UqlCode::as_str));
     }

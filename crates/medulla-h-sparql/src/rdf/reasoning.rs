@@ -92,6 +92,14 @@ pub(super) async fn handle_run_rules(request: RunRulesRequest<'_>) -> Response {
     };
     #[cfg(not(feature = "security"))]
     let snap = Arc::new(core.analysis_snapshot());
+    tracing::debug!(
+        target: "medulla::rules",
+        rules = rules.len(),
+        ontology_bytes = ontology_ttl.len(),
+        max_steps = ?max_steps,
+        graph_version = core.version(),
+        "run_rules took its view and starts the fixpoint"
+    );
     let req = medulla_reasoner_datalog::rules::RuleReasonRequest {
         ontology_ttl,
         rules,
@@ -114,6 +122,14 @@ pub(super) async fn handle_run_rules(request: RunRulesRequest<'_>) -> Response {
     .await
     {
         Ok(Ok(response)) => {
+            tracing::debug!(
+                target: "medulla::rules",
+                steps = response.steps,
+                rules_fired = response.rules_fired,
+                complete = response.complete,
+                facts = response.facts.len(),
+                "run_rules fixpoint finished"
+            );
             span.record("steps", response.steps);
             span.record("rules_fired", response.rules_fired);
             span.record("complete", response.complete);

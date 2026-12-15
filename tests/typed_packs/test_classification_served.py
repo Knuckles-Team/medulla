@@ -14,9 +14,9 @@ from typing import Any
 
 import msgpack
 import pytest
-from conftest import request_context
+from conftest import TEST_AGENT_ID, TEST_SIGNER_KEY, request_context
 
-from medulla.client import SyncMedullaClient
+from medulla.client import EngineResponseError, SyncMedullaClient
 
 STEWARD = "steward"
 
@@ -178,8 +178,25 @@ def test_missing_evidence_illegal_state_and_unknown_marking_refuse(served) -> No
     # assignments of the asset (MEDULLA-TYPED-PACKS-R802.3): a caller the
     # assignments do not govern is refused — and it must be a caller of its
     # own, not the fixture's steward principal under test roles.
+    # The reviewer is a member of the graph (graph-level Read) without the steward
+    # role, so the steward check, not the graph's read gate, is what answers.
+    role = "classification-readers"
+    try:
+        client.rbac.add_role(role)
+    except EngineResponseError:
+        pass  # another case on this engine already created it
+    client.rbac.add_grant(role, {"Graph": graph}, "Read")
+    client.consensus.register_identity(
+        "plain-reviewer",
+        "Agent",
+        ["team:test"],
+        [role],
+        signer_id=TEST_AGENT_ID,
+        signer_key=TEST_SIGNER_KEY,
+    )
     plain = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        graph_name=graph,
         verified_context=request_context(agent_id="plain-reviewer", roles=["test"]),
     )
     try:
