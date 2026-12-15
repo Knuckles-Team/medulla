@@ -249,6 +249,8 @@ fn a_return_alias_outside_a_join_of_scanned_sources_is_refused() {
 }
 
 // spec: MEDULLA-FEDERATED-QUERY-R758.3
+// `to_plan_dag` is the `query` feature's lowering of a DAG to the executor's plan.
+#[cfg(feature = "query")]
 #[test]
 fn a_return_alias_names_the_derived_column_of_a_join_side() {
     for (head, column, derived) in [
