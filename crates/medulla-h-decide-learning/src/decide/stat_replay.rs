@@ -346,6 +346,11 @@ fn declared_options_of(
     64,
 > {
     use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
+    // A decision that concluded from its declared options' numbers sealed them: replay
+    // reads those, never a reconstruction (MEDULLA-DECISION-ENGINE-R158.3).
+    if !record.inputs.declared_options.is_empty() {
+        return record.inputs.declared_options.clone();
+    }
     // An advisory answer names the options it scored. A conclusion a later stage withheld
     // (a limit breach, a poisoned entry) scored none, so the options it declared are the
     // candidates its sealed inputs name.

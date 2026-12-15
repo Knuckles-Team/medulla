@@ -1061,6 +1061,23 @@ fn feature_matrix(
     })
 }
 
+/// The declared models a `run_adjustment` decision concluded from, with their numbers, so its
+/// replay needs nothing but the record (MEDULLA-DECISION-ENGINE-R158.3). Empty for every
+/// other question.
+fn declared_numbers(
+    request: &medulla_decision_types::decision::statistical::DecideRequest,
+) -> BoundedVec<medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption, 64>
+{
+    match &request.candidates {
+        CandidateSource::Declared { options }
+            if request.question.kind == QuestionKind::RunAdjustment =>
+        {
+            options.clone()
+        }
+        _ => BoundedVec::default(),
+    }
+}
+
 fn exploration(sealing: &Sealing, executed: &Executed) -> Option<ExplorationRecord> {
     if matches!(
         sealing.request.question.kind,
@@ -1531,6 +1548,7 @@ fn seal(
         belief_slices: bounded(sealing.slices.inputs.clone())?,
         evidence_streams: sealing.request.evidence_streams.clone(),
         graph_rows: bounded(sealing.candidates.graph_rows.clone())?,
+        declared_options: declared_numbers(&sealing.request),
     };
     let inputs_digest = digest_text(
         STATISTICAL_INPUTS_DOMAIN,
