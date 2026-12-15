@@ -45,7 +45,7 @@ def _trace(
             {
                 "index": index,
                 "kind": "tool_call",
-                "action_ref": f"tool:t{index}",
+                "action_ref": f"billing/t{index}",
                 "outcome": "ok",
                 "arguments": [
                     {"name": "title", "value": "weekly"},

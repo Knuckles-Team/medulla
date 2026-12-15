@@ -75,7 +75,7 @@ def _schema_body() -> dict[str, Any]:
 
 
 def _catalog_dataset(body: dict[str, Any]) -> dict[str, Any]:
-    """400 items over three candidates; only the rarity feature carries signal."""
+    """400 items over three candidates; every lexical feature carries the match."""
     ids = ["cand-0", "cand-1", "cand-2"]
     rarity = FEATURES.index("term_rarity_weighted_overlap")
     items = []
@@ -86,15 +86,20 @@ def _catalog_dataset(body: dict[str, Any]) -> dict[str, Any]:
             values[c * len(FEATURES) + rarity] = (
                 Q32 * (10 + i % 10) if c == gold else Q32 * (i % 4)
             )
-        # The head refuses a row outside the range it was fitted on, so every
-        # other feature spans the range a real catalog row can take (cosine and
-        # overlap values lie inside [-20, 20]). The value is the same for the
-        # three candidates of an item, so a listwise head learns no weight for
-        # it: the rarity feature stays the only one that carries signal.
-        for f in range(len(FEATURES)):
-            if f != rarity:
-                for c in range(3):
+        # A lexical feature of a real catalog row rises with the match, so the
+        # gold candidate carries the high value on every lexical feature, like
+        # the rarity feature. The head refuses a row outside the range it was
+        # fitted on, so the semantic feature (a hash embedder's noise on this
+        # served engine) spans the range a cosine can take, identically for the
+        # three candidates of an item: a listwise head learns no weight for it.
+        for f, name in enumerate(FEATURES):
+            for c in range(3):
+                if name == "semantic_similarity":
                     values[c * len(FEATURES) + f] = Q32 * (i % 41 - 20)
+                elif f != rarity:
+                    values[c * len(FEATURES) + f] = (
+                        Q32 * (10 + i % 10) if c == gold else Q32 * (i % 4)
+                    )
         items.append(
             dict(
                 item_id=f"gold-{i:04}",

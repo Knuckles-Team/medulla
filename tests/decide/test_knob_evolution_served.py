@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 from _decision_resident_fixture import publication, publish, schema_body
+from _harness_envelope import graph_name
 from conftest import TEST_TENANT
 
 from decide.test_ranked_decide_served import _advisory_policy_body
@@ -108,6 +109,8 @@ def _promote(client: Any, schema: dict[str, Any], target: str) -> str:
         schema,
         params=[
             dc.param("mode", "text", "promote"),
+            # The graph that holds the evaluation's receipt node (R805.9).
+            dc.param("graph", "text", graph_name(client)),
             dc.param("receipt_digest", "text", receipt["record_id"]),
             dc.param("subject", "text", json.dumps(SUBJECT)),
         ],
