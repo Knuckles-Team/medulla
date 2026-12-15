@@ -492,14 +492,12 @@ def test_hit_components_listed(start_medulla_server) -> None:
                 "<urn:medulla:asset:table:nodes> a cat:DataResource ; "
                 'skos:prefLabel "nodes" ; cat:flag "owner_missing" ; '
                 "cp:ofConnector <urn:medulla:connector:nodes> ; "
-                'cp:digest "ef00000000000000000000000000000000'
-                '00000000000000000000000000000000" ; '
+                f'cp:digest "ef{"0" * 62}" ; '
                 "cp:servesClass <urn:medulla:class:nodes> .\n"
                 "<urn:medulla:asset:table:unused> a cat:DataResource ; "
                 'skos:prefLabel "nodes archive" ; cat:flag "owner_missing" ; '
                 "cp:ofConnector <urn:medulla:connector:nodes> ; "
-                'cp:digest "ab00000000000000000000000000000000'
-                '00000000000000000000000000000000" ; '
+                f'cp:digest "ab{"0" * 62}" ; '
                 "cp:servesClass <urn:medulla:class:nodes> .\n"
             )
         )
@@ -665,6 +663,10 @@ def test_search_over_ten_thousand_assets(start_medulla_server) -> None:
         assert len(first) == _PAGE
         scores = [float(row["score"]) for row in first]
         assert scores == sorted(scores, reverse=True)
+        # Equal scores are ordered by asset IRI ascending: a tie has one order.
+        for earlier, later in zip(first, first[1:], strict=False):
+            if earlier["score"] == later["score"]:
+                assert earlier["asset"] < later["asset"]
         assert scores[0] > scores[-1]
         best = {row["asset"].strip("<>") for row in first[:10]}
         assert all(int(asset.rsplit(":", 1)[1]) % 50 == 0 for asset in best)
