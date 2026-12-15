@@ -8,6 +8,7 @@ statement and targets (rows or competency questions); each target gets a
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -21,6 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _landing_fixture import LandingRepo, add_node, cited_fact, content_digest
 from conftest import TEST_AGENT_ID, register_commons_agents, request_context
+
+from medulla.generated.index_repository import IndexRepositoryScope
 
 GRAPH = "__commons__"
 
@@ -600,6 +603,37 @@ async def test_goal_drives_typed_proposal_to_pull_request(start_medulla_server) 
             run_trace_id=run,
         )
         assert merged["outcome"] == "fast_forward"
+
+        # The repository graph ingests main: the landed changeset becomes a node that
+        # cites the row it names (MEDULLA-SDLC-R014.3).
+        spec = (
+            "# Requirements\n\n| ID | Requirement |\n|----|----|\n"
+            f"| `{row}` | **Row.** The demo row. |\n"
+        ).encode()
+        await person.graph.index_repository(
+            [("specs/demo/requirements.md", spec)],
+            scope=IndexRepositoryScope.model_validate(
+                {
+                    "repository_id": graph,
+                    "commits": [],
+                    "refs": [
+                        {
+                            "ref_name": "refs/heads/main",
+                            "revision_id": "e" * 40,
+                            "status": "live",
+                        }
+                    ],
+                    "file_versions": [
+                        {
+                            "ref_name": "refs/heads/main",
+                            "path": "specs/demo/requirements.md",
+                            "blob_digest": "sha256:" + hashlib.sha256(spec).hexdigest(),
+                        }
+                    ],
+                }
+            ),
+            graph=graph,
+        )
 
         # The goal reads its progress: the landed changeset cites the targeted row.
         progress = await person.spec_question(

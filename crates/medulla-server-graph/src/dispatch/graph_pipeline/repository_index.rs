@@ -102,7 +102,7 @@ async fn branch_changesets(
         medulla_persistence_auxiliary_stores::branch_registry_store::shared_branch_registry(&guard)?
     };
     let reference = medulla_mutation_types::branch::BranchRef {
-        tenant: ctx.tenant_scope.to_string(),
+        tenant: ctx.verified_context.tenant().to_string(),
         graph: ctx.graph_name.to_string(),
         name: branch.to_string(),
     };
