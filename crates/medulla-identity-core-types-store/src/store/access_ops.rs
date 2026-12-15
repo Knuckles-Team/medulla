@@ -1,6 +1,6 @@
 //! Roles, groups, bindings, identity providers and subject links.
 
-use super::{link_key, ApplyContext, IdentityStore};
+use super::{is_tenant_role, link_key, ApplyContext, IdentityStore};
 use medulla_identity_core_types::identity::access::{
     GroupRecord, IdpConfig, IdpKind, MappingRule, RoleRecord,
 };
@@ -178,6 +178,23 @@ impl IdentityStore {
         &mut self,
         request: &UserRoleChange,
     ) -> Result<IdentityReply, IdentityRefusal> {
+        if is_tenant_role(&request.role_id) && matches!(request.change, BindingChange::Add) {
+            // MEDULLA-IDENTITY-R765.4: the engine's tenant role is issued
+            // with its membership. Binding a principal to a tenant role
+            // creates the role with exactly the engine-issued authority —
+            // the commons Read exception grant of MEDULLA-IDENTITY-R006 —
+            // and never imports anything else: a role that collides with
+            // any other authority refuses, an inactive principal is not
+            // authorized, and a repeated issuance is a no-op on the exact
+            // grant. Graph creation provisions nothing (the chokepoint's
+            // tenant-role leg decides tenant graphs, MEDULLA-IDENTITY-R765.3).
+            self.bind_graph_role(
+                &request.principal_id,
+                request.role_id.clone(),
+                super::tenant::engine_tenant_grants(),
+            )?;
+            return Ok(IdentityReply::Done { changed: true });
+        }
         if !self.roles.contains_key(&request.role_id) {
             return Err(IdentityRefusal::NotFound);
         }

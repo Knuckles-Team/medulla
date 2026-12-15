@@ -58,8 +58,9 @@ fn other(tenant: &str) -> &'static str {
 }
 
 /// One served state holding the control graph and one tenant-role principal per tenant. The
-/// tenant role is the one the engine provisions for a tenant's graphs: it reads and writes that
-/// tenant's graphs and reads the commons, and holds no grant on the control graph.
+/// tenant role is the engine's issued membership authority (MEDULLA-IDENTITY-R765.4): the
+/// caller holds it, so the R763 per-row tenant rule admits the five tenant-scoped WorkItem
+/// calls on the control graph and the row rules decide them. No grant is written anywhere.
 async fn served() -> test_support::SharedState {
     let state = test_support::durable_state(SECRET, common::current_isolation());
     {
@@ -68,9 +69,6 @@ async fn served() -> test_support::SharedState {
             .create_graph(CONTROL_GRAPH, GraphType::Commons, None)
             .expect("create the control graph");
         for tenant in [TENANT_A, TENANT_B] {
-            s.isolation
-                .provision_tenant_graph_access(&format!("tenant__{tenant}__default"), None)
-                .expect("provision the tenant role");
             s.isolation.register_agent(AgentIdentity {
                 agent_id: principal(tenant),
                 role: AgentRole::Agent,

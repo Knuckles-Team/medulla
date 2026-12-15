@@ -6,16 +6,37 @@ fn tenant_access(layer: &IsolationLayer) -> bool {
     layer.check_access(
         "usr:alice",
         TENANT_GRAPH,
-        GraphType::Agent,
-        None,
+        GraphType::Tenant,
+        Some("homelab"),
         AccessLevel::Write,
     )
 }
 
+/// MEDULLA-IDENTITY-R765.4: tenant membership is issued by binding the
+/// principal to the engine's tenant role. The store creates the role with
+/// exactly the engine-issued authority — the commons Read exception of
+/// MEDULLA-IDENTITY-R006 — and the binding with it; graph creation provisions
+/// nothing and no other grant is written.
+fn issue_membership(
+    layer: &mut IsolationLayer,
+    principal: &str,
+    role_id: &str,
+) -> Result<IdentityReply, IdentityStoreError> {
+    apply(
+        layer,
+        IdentityOp::Access(AccessOp::ChangeUserRole {
+            request: UserRoleChange {
+                principal_id: principal.to_string(),
+                role_id: role_id.to_string(),
+                change: BindingChange::Add,
+            },
+        }),
+        &stamp(IDENTITY_ADMIN_SCOPE),
+    )
+}
+
 fn provision(layer: &mut IsolationLayer) {
-    layer
-        .provision_tenant_graph_access(TENANT_GRAPH, Some("usr:alice"))
-        .unwrap();
+    issue_membership(layer, "usr:alice", "tenant:homelab").unwrap();
 }
 
 fn refresh(layer: &mut IsolationLayer) {
@@ -33,12 +54,10 @@ fn admin_then_refresh(layer: &mut IsolationLayer, op: IdentityOp) {
     refresh(layer);
 }
 
-/// Alice has no tenant access, and provisioning cannot restore it.
+/// Alice has no tenant access, and membership issuance cannot restore it.
 fn assert_tenant_closed(layer: &mut IsolationLayer) {
     assert!(!tenant_access(layer));
-    assert!(layer
-        .provision_tenant_graph_access(TENANT_GRAPH, Some("usr:alice"))
-        .is_err());
+    assert!(issue_membership(layer, "usr:alice", "tenant:homelab").is_err());
 }
 
 /// The saved image, after checking that the saved identity of `principal`
@@ -129,9 +148,7 @@ fn conflicting_tenant_role_cannot_smuggle_scopes_into_a_creator() {
     )
     .unwrap();
     let before = serde_json::to_string(layer.rbac()).unwrap();
-    assert!(layer
-        .provision_tenant_graph_access(TENANT_GRAPH, Some("usr:alice"))
-        .is_err());
+    assert!(issue_membership(&mut layer, "usr:alice", "tenant:homelab").is_err());
     assert_eq!(serde_json::to_string(layer.rbac()).unwrap(), before);
     assert!(!tenant_access(&layer));
 }
@@ -143,9 +160,7 @@ fn failed_managed_tenant_save_rolls_back_binding_and_projection() {
     let before = serde_json::to_string(layer.rbac()).unwrap();
     let identity = layer.get_identity("usr:alice").unwrap().clone();
     layer.persist = Some(Arc::new(FailingStore));
-    assert!(layer
-        .provision_tenant_graph_access(TENANT_GRAPH, Some("usr:alice"))
-        .is_err());
+    assert!(issue_membership(&mut layer, "usr:alice", "tenant:homelab").is_err());
     assert_eq!(serde_json::to_string(layer.rbac()).unwrap(), before);
     assert_eq!(
         serde_json::to_value(layer.get_identity("usr:alice").unwrap()).unwrap(),
@@ -251,9 +266,11 @@ fn tenant_role_removal_does_not_reappear_on_unrelated_identity_writes() {
 }
 
 #[test]
-fn revoked_tenant_grants_are_not_recreated_or_overwritten_by_provisioning() {
+fn revoked_tenant_grants_are_not_recreated_or_overwritten_by_membership() {
     let mut layer = seeded();
     provision(&mut layer);
+    // The membership issued the commons Read exception with the role
+    // (MEDULLA-IDENTITY-R006). An administrator revokes it.
     admin_then_refresh(
         &mut layer,
         IdentityOp::Access(AccessOp::UpsertRole {
@@ -266,8 +283,67 @@ fn revoked_tenant_grants_are_not_recreated_or_overwritten_by_provisioning() {
             },
         }),
     );
-    assert_tenant_closed(&mut layer);
-    assert!(!tenant_access(&layer));
+    // The revoked grant stays revoked: re-issuing membership refuses rather
+    // than recreating or overwriting it — the role no longer holds exactly
+    // the engine-issued authority.
+    assert!(issue_membership(&mut layer, "usr:alice", "tenant:homelab").is_err());
+    let (policy, _) = saved_principal(&layer, "usr:alice");
+    assert!(
+        !policy
+            .grants()
+            .iter()
+            .any(|grant| grant.role == "idm:tenant:homelab"),
+        "the revoked grant is not recreated or overwritten"
+    );
+    // The tenant graph access is the ROLE's: revoking the exception grant
+    // does not close it — revoking the membership does (the revocation test
+    // above). MEDULLA-IDENTITY-R765.3.
+    assert!(tenant_access(&layer));
+}
+
+// spec: MEDULLA-IDENTITY-R006
+#[test]
+fn membership_issuance_records_the_commons_read_exception() {
+    let mut layer = seeded();
+    // MEDULLA-IDENTITY-R765.4: the commons Read is the exception grant issued
+    // with the tenant membership role — graph creation provisions nothing,
+    // and the membership is the one issuance that records it.
+    provision(&mut layer);
+    refresh(&mut layer);
+    let (policy, alice) = saved_principal(&layer, "usr:alice");
+    assert!(alice.roles.contains(&"idm:tenant:homelab".to_string()));
+    let held: Vec<_> = policy
+        .grants()
+        .iter()
+        .filter(|grant| grant.role == "idm:tenant:homelab")
+        .cloned()
+        .collect();
+    assert_eq!(
+        held.len(),
+        1,
+        "the membership issued exactly one grant: the commons Read exception"
+    );
+    assert_eq!(
+        held[0].resource,
+        ResourceSelector::Graph("__commons__".to_string())
+    );
+    assert_eq!(held[0].action, RbacAction::Read);
+    assert_eq!(held[0].effect, GrantEffect::Allow);
+    // The member reads the shared commons and never writes it.
+    assert!(layer.check_access(
+        "usr:alice",
+        "__commons__",
+        GraphType::Commons,
+        None,
+        AccessLevel::Read
+    ));
+    assert!(!layer.check_access(
+        "usr:alice",
+        "__commons__",
+        GraphType::Commons,
+        None,
+        AccessLevel::Write
+    ));
 }
 
 #[test]
@@ -292,22 +368,20 @@ fn managed_service_tenant_binding_survives_projection_and_persistence() {
         &stamp(IDENTITY_ADMIN_SCOPE),
     )
     .unwrap();
-    layer
-        .provision_tenant_graph_access(TENANT_GRAPH, Some(SERVICE))
-        .unwrap();
+    issue_membership(&mut layer, SERVICE, "tenant:homelab").unwrap();
     refresh(&mut layer);
     assert!(layer.check_access(
         SERVICE,
         TENANT_GRAPH,
-        GraphType::Agent,
-        None,
+        GraphType::Tenant,
+        Some("homelab"),
         AccessLevel::Write,
     ));
     assert!(!layer.check_access(
         SERVICE,
         "tenant__other__default",
-        GraphType::Agent,
-        None,
+        GraphType::Tenant,
+        Some("other"),
         AccessLevel::Write,
     ));
     let (policy, service) = saved_principal(&layer, SERVICE);
@@ -317,13 +391,18 @@ fn managed_service_tenant_binding_survives_projection_and_persistence() {
     assert!(store.resolve(SERVICE, &Registry).unwrap().scopes.is_empty());
 }
 
-fn assert_named_tenant_access(layer: &IsolationLayer, graph: &str, expected: bool) {
+fn assert_named_tenant_access(
+    layer: &IsolationLayer,
+    graph: &str,
+    owner: Option<&str>,
+    expected: bool,
+) {
     assert_eq!(
         layer.check_access(
             "usr:alice",
             graph,
-            GraphType::Agent,
-            None,
+            GraphType::Tenant,
+            owner,
             AccessLevel::Write
         ),
         expected,
@@ -334,16 +413,19 @@ fn assert_named_tenant_access(layer: &IsolationLayer, graph: &str, expected: boo
 fn check_encoded_tenant_role(slug: &str, role_id: &str) {
     let mut layer = seeded();
     let graph = format!("tenant__{slug}__default");
-    layer
-        .provision_tenant_graph_access(&graph, Some("usr:alice"))
-        .unwrap();
+    issue_membership(&mut layer, "usr:alice", role_id).unwrap();
     refresh(&mut layer);
-    assert_named_tenant_access(&layer, &graph, true);
-    assert_named_tenant_access(&layer, &format!("tenant__{slug}-other__default"), false);
-    assert_named_tenant_access(&layer, "tenant__acme__default", false);
+    assert_named_tenant_access(&layer, &graph, Some(slug), true);
+    assert_named_tenant_access(
+        &layer,
+        &format!("tenant__{slug}-other__default"),
+        Some(&format!("{slug}-other")),
+        false,
+    );
+    assert_named_tenant_access(&layer, "tenant__acme__default", Some("acme"), false);
     let (policy, alice) = saved_principal(&layer, "usr:alice");
     assert!(alice.roles.contains(&format!("idm:{role_id}")));
-    assert_exact_saved_tenant_grants(policy.identity_store(), slug, role_id);
+    assert_exact_saved_tenant_grants(policy.identity_store(), role_id);
     apply(
         &mut layer,
         IdentityOp::Access(AccessOp::ChangeUserRole {
@@ -357,11 +439,9 @@ fn check_encoded_tenant_role(slug: &str, role_id: &str) {
     )
     .unwrap();
     refresh(&mut layer);
-    assert_named_tenant_access(&layer, &graph, false);
-    layer
-        .provision_tenant_graph_access(&graph, Some("usr:alice"))
-        .unwrap();
-    assert_named_tenant_access(&layer, &graph, true);
+    assert_named_tenant_access(&layer, &graph, Some(slug), false);
+    issue_membership(&mut layer, "usr:alice", role_id).unwrap();
+    assert_named_tenant_access(&layer, &graph, Some(slug), true);
     apply(
         &mut layer,
         IdentityOp::Access(AccessOp::RemoveRole {
@@ -373,7 +453,7 @@ fn check_encoded_tenant_role(slug: &str, role_id: &str) {
     )
     .unwrap();
     refresh(&mut layer);
-    assert_named_tenant_access(&layer, &graph, false);
+    assert_named_tenant_access(&layer, &graph, Some(slug), false);
 }
 
 #[test]
@@ -406,11 +486,10 @@ fn hashed_tenant_namespace_cannot_alias_a_preserved_tenant_role() {
         "tenant-sha256:37036cd8f9746d335038eca92f8a73ae5f1bca4779a1e55e5812e37743b2f5bf";
     let mut layer = seeded();
     let ordinary_graph = format!("tenant__{HASHED_ROLE}__default");
-    for graph in ["tenant__Acme__default", ordinary_graph.as_str()] {
-        layer
-            .provision_tenant_graph_access(graph, Some("usr:alice"))
-            .unwrap();
-    }
+    // The tenant `Acme` and the tenant literally named `tenant-sha256:…`
+    // issue two distinct engine roles; neither aliases the other.
+    issue_membership(&mut layer, "usr:alice", HASHED_ROLE).unwrap();
+    issue_membership(&mut layer, "usr:alice", &format!("tenant:{HASHED_ROLE}")).unwrap();
     refresh(&mut layer);
     let roles = &layer.get_identity("usr:alice").unwrap().roles;
     assert!(roles.contains(&format!("idm:{HASHED_ROLE}")));
@@ -426,22 +505,31 @@ fn hashed_tenant_namespace_cannot_alias_a_preserved_tenant_role() {
     )
     .unwrap();
     refresh(&mut layer);
-    assert_named_tenant_access(&layer, "tenant__Acme__default", false);
-    assert_named_tenant_access(&layer, &ordinary_graph, true);
+    assert_named_tenant_access(&layer, "tenant__Acme__default", Some("Acme"), false);
+    assert_named_tenant_access(&layer, &ordinary_graph, Some(HASHED_ROLE), true);
 }
 
-fn assert_exact_saved_tenant_grants(store: &IdentityStore, slug: &str, role_id: &str) {
+/// MEDULLA-IDENTITY-R765.4 / MEDULLA-IDENTITY-R006: the membership issued
+/// exactly the engine-issued authority — the commons Read exception — and
+/// nothing else: no tenant pattern grant, no write, no second graph grant.
+fn assert_exact_saved_tenant_grants(store: &IdentityStore, role_id: &str) {
     let saved_projection = store.rbac_projection();
-    for action in [RbacAction::Read, RbacAction::Write] {
-        assert!(saved_projection
-            .grants
-            .contains(&medulla_identity_core_types::acl::Grant {
-                role: format!("idm:{role_id}"),
-                resource: ResourceSelector::Pattern(format!("tenant__{slug}__*")),
-                action,
-                effect: GrantEffect::Allow,
-            }));
-    }
+    let held: Vec<_> = saved_projection
+        .grants
+        .iter()
+        .filter(|grant| grant.role == format!("idm:{role_id}"))
+        .collect();
+    assert_eq!(
+        held.len(),
+        1,
+        "the membership issued exactly the commons Read exception"
+    );
+    assert_eq!(
+        held[0].resource,
+        ResourceSelector::Graph("__commons__".to_string())
+    );
+    assert_eq!(held[0].action, RbacAction::Read);
+    assert_eq!(held[0].effect, GrantEffect::Allow);
 }
 
 const STAGING_GRAPH: &str = "sample:0123456789abcdef:fedcba9876543210";

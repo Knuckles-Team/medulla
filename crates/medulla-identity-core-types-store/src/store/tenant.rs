@@ -10,24 +10,24 @@ use medulla_identity_core_types::identity::requests_admin::RoleGraphGrant;
 use medulla_identity_core_types::identity::{IdentityRefusal, MAX_ROLES};
 use medulla_identity_core_types::{acl::GrantEffect, acl::RbacAction, acl::ResourceSelector};
 
-impl IdentityStore {
-    /// Bind an active managed creator to the tenant role after graph creation.
-    /// The caller must establish the tenant from the engine's graph naming
-    /// contract. Existing roles must have exactly the engine-issued authority;
-    /// a name collision never imports additional scopes or graph permissions.
-    ///
-    /// Revoke through identity role/grant or user-binding operations. A later
-    /// identity update never recreates a removed grant or binding.
-    pub fn provision_tenant_graph_access(
-        &mut self,
-        principal: &str,
-        tenant: &str,
-    ) -> Result<(), IdentityRefusal> {
-        let role_id = tenant_role_id(tenant);
-        let grants = read_write_grants(ResourceSelector::Pattern(format!("tenant__{tenant}__*")));
-        self.bind_graph_role(principal, role_id, grants)
-    }
+/// MEDULLA-IDENTITY-R765.4 / MEDULLA-IDENTITY-R006: the engine-issued
+/// authority of the one tenant role — the commons Read exception grant
+/// issued with the tenant membership role, and nothing else. A tenant graph
+/// is read and written through the chokepoint's tenant-role leg
+/// (MEDULLA-IDENTITY-R765.3); per-graph grants exist only for the
+/// tenant-tree shared links ([`IdentityStore::provision_exact_graph_access`])
+/// and the explicit elevations.
+pub(super) fn engine_tenant_grants() -> Vec<RoleGraphGrant> {
+    vec![RoleGraphGrant {
+        resource: ResourceSelector::Graph(
+            medulla_identity_core_types_relations::tenancy::COMMONS_GRAPH.to_string(),
+        ),
+        action: RbacAction::Read,
+        effect: GrantEffect::Allow,
+    }]
+}
 
+impl IdentityStore {
     /// Bind an active managed principal to a role that reads and writes exactly `graph`, never a
     /// pattern. The engine uses it for an internal graph it creates on the principal's behalf
     /// whose name carries no tenant (the staging graph of a sample extraction,
@@ -43,7 +43,13 @@ impl IdentityStore {
         self.bind_graph_role(principal, role_id, grants)
     }
 
-    fn bind_graph_role(
+    /// Bind `principal` to `role_id` holding exactly `grants`. An existing
+    /// role must hold exactly the engine-issued authority: a builtin role, a
+    /// role with scopes, or a role whose grants differ refuses with
+    /// [`IdentityRefusal::Collision`] and imports nothing — a name collision
+    /// never smuggles authority into a binding. A repeated bind of the exact
+    /// authority is a no-op on the grant set.
+    pub(super) fn bind_graph_role(
         &mut self,
         principal: &str,
         role_id: String,

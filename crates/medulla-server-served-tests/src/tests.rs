@@ -2808,40 +2808,53 @@ async fn test_create_graph_records_caller_as_owner() {
     assert_denied(&resp);
 }
 
+// spec: MEDULLA-IDENTITY-R765.4
 #[cfg(all(feature = "redb", feature = "security"))]
 #[tokio::test]
-async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal() {
+async fn test_a_tenant_member_reaches_a_tenant_graph_with_no_grant_of_their_own() {
     // Reads the ambient encryption env at its durable open, so the env must hold
     // still for this whole body. READ guard: it excludes only a key MUTATOR, never
     // another opener. See `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    // P0 root-cause regression test: `tenant__homelab____commons__` was
-    // durably unreadable/unwritable by every ordinary principal because
-    // CreateGraph never provisioned an RBAC grant for anyone
-    // (`plans/au-medulla-program/HANDOFF-2026-07-22.md` §7-8). This proves the
-    // fix end-to-end through the REAL dispatch entrypoint (not just the
-    // isolation.rs unit tests): creating a tenant graph must make it
-    // reachable for a SEPARATE registered principal that merely carries
-    // the tenant's role — the exact "N webui end-users share one tenant"
-    // shape the live incident hit — with no manual grant ever issued.
+    // MEDULLA-IDENTITY-R765.1/.3/.4: the recorded owner decides the tenant
+    // graph. `tenant__homelab____commons__` used to be durably unreadable by
+    // every ordinary principal because CreateGraph provisioned nothing and no
+    // owner was recorded (`plans/au-medulla-program/HANDOFF-2026-07-22.md`
+    // §7-8); the creation-time grant provisioning that patched it is REMOVED.
+    // Creation now records the caller's verified tenant as the owning tenant,
+    // and the access chokepoint decides the graph by the caller's role in it.
+    // This proves the "N webui end-users share one tenant" shape end-to-end
+    // through the REAL dispatch entrypoint: a SEPARATE registered principal
+    // that merely holds the engine's tenant role reads and writes a graph
+    // created by a DIFFERENT identity, with no grant ever issued to it.
     let state = multi_tenant_state().await;
+
+    // The harness's verified tenant, and the engine's tenant role of the
+    // graph's recorded owner: the owner a tenant graph records is the carrier's
+    // tenant scope of the caller's verified tenant (MEDULLA-IDENTITY-R765.1),
+    // and the engine's one role for an identifier tenant is `tenant:<id>`
+    // (MEDULLA-IDENTITY-R765.3). The scope is lowercase/digits/`:`/`-` within
+    // the identifier byte cap, so the two compose verbatim.
+    let owner_scope = medulla_types::tenant_identity::tenant_scope_of("tenant-shared");
+    let member_role = format!("tenant:{owner_scope}");
 
     // A distinct principal, registered ahead of time (mirrors Tier-1
     // Keycloak provisioning already having run for this end-user), that
-    // carries ONLY the tenant role — never the graph's creator, and never
-    // System.
+    // carries ONLY the engine's tenant role — never the graph's creator, and
+    // never System.
     {
         let mut s = state.write().await;
         s.isolation.register_agent(AgentIdentity {
             agent_id: "webui-end-user".to_string(),
             role: AgentRole::Agent,
             teams: vec![],
-            roles: vec!["tenant:acme".to_string()],
+            roles: vec![member_role.clone()],
         });
     }
 
     // A DIFFERENT identity (the tenant's provisioning/bootstrap actor)
-    // creates the tenant's graph.
+    // creates the tenant's graph. The recorded owner is the caller's verified
+    // tenant — the carrier's scope of it.
     let resp = dispatch_on_heap(
         &state,
         request(
@@ -2849,8 +2862,8 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
             "__commons__",
             Some("worker1"),
             Method::CreateGraph {
-                graph_name: "tenant__acme____commons__".to_string(),
-                graph_type: GraphType::Agent,
+                graph_name: "tenant__shared__default".to_string(),
+                graph_type: GraphType::Tenant,
             },
         ),
     )
@@ -2858,13 +2871,14 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
     assert_ok(&resp);
 
     // The end-user who never created anything, and was never individually
-    // granted anything, can now read AND write it — purely because it
-    // carries the auto-provisioned `tenant:acme` role.
+    // granted anything, can now read AND write it — purely because it holds
+    // the engine's tenant role in the graph's recorded owning tenant. No
+    // per-graph grant exists anywhere.
     let resp = dispatch_on_heap(
         &state,
         request(
             2,
-            "tenant__acme____commons__",
+            "tenant__shared__default",
             Some("webui-end-user"),
             Method::GetNodes,
         ),
@@ -2875,7 +2889,7 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
         &state,
         request(
             3,
-            "tenant__acme____commons__",
+            "tenant__shared__default",
             Some("webui-end-user"),
             add_node("n1"),
         ),
@@ -2884,8 +2898,8 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
     assert_ok(&resp);
 
     // A SIBLING graph of the SAME tenant, created afterward by yet a THIRD
-    // identity, is covered by the SAME tenant-wide grant the FIRST
-    // CreateGraph provisioned -- no second manual grant needed.
+    // identity, is decided by the SAME recorded owner — no second grant and
+    // no second issuance needed.
     let resp = dispatch_on_heap(
         &state,
         request(
@@ -2893,8 +2907,8 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
             "__commons__",
             Some("worker2"),
             Method::CreateGraph {
-                graph_name: "tenant__acme__default".to_string(),
-                graph_type: GraphType::Agent,
+                graph_name: "tenant__shared__sibling".to_string(),
+                graph_type: GraphType::Tenant,
             },
         ),
     )
@@ -2904,7 +2918,7 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
         &state,
         request(
             5,
-            "tenant__acme__default",
+            "tenant__shared__sibling",
             Some("webui-end-user"),
             Method::GetNodes,
         ),
@@ -2912,7 +2926,8 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
     .await;
     assert_ok(&resp);
 
-    // A principal from a DIFFERENT tenant is still denied.
+    // A principal from a DIFFERENT tenant is still denied: it holds a
+    // different tenant role, and the recorded owner decides the graph.
     {
         let mut s = state.write().await;
         s.isolation.register_agent(AgentIdentity {
@@ -2926,7 +2941,7 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
         &state,
         request(
             6,
-            "tenant__acme____commons__",
+            "tenant__shared__default",
             Some("other-tenant-user"),
             Method::GetNodes,
         ),
