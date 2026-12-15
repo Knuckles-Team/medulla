@@ -1070,12 +1070,15 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         ],
     ),
     // MEDULLA-DECISION-ENGINE-R141.104: a consolidation is gated by an admit receipt.
+    // MEDULLA-DECISION-ENGINE-R651.7: a promotion group below the support threshold is
+    // refused after the gate.
     (
         "Consolidate",
         &[
             "MEMORY_RECEIPT_NOT_ADMIT",
             "MEMORY_RECEIPT_REQUIRED",
             "MEMORY_RECEIPT_STALE",
+            "MEMORY_SUPPORT_BELOW_THRESHOLD",
         ],
     ),
     // MEDULLA-INGEST-WORKER-R002.15: the modelling refusals, all before any write.
@@ -2827,6 +2830,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "RegisterIdentity",
         &["IDENTITY_STORE_MANAGED", "IDENTITY_STORE_NAMESPACE"],
     ),
+    // MEDULLA-DECISION-ENGINE-R036.103: a checked policy or identity save derived from an
+    // authority revision that is no longer current.
+    ("RegisterIdentity", &["RBAC_STALE_REVISION"]),
+    ("RbacAdmin", &["RBAC_STALE_REVISION"]),
+    ("Identity", &["RBAC_STALE_REVISION"]),
     // `RbacAdmin` also serves the ownership apply and rollback (MEDULLA-IDENTITY-R700.4): a
     // store-managed principal in a plan meets the managed fence, and the three ownership
     // refusals are its own.
@@ -2854,6 +2862,12 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "USAGE_CURSOR_INVALID",
             "USAGE_CURSOR_STALE",
             "USAGE_QUERY_INVALID",
+            // MEDULLA-ORCH-VOCAB-R004.6.3: the descendant gap query's taxonomy and cursor
+            // refusals.
+            "GAP_CURSOR_INVALID",
+            "GAP_TAXONOMY_STALE",
+            // MEDULLA-ORCH-VOCAB-R009.101.1: the session search's stale cursor.
+            "SESSION_CURSOR_STALE",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R733: the GROUP stage refusals.

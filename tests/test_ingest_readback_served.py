@@ -49,6 +49,17 @@ def _framed(domain: bytes, fields: list[bytes]) -> str:
     return hasher.hexdigest()
 
 
+def _receipt_digest(stored: dict) -> str:
+    """The engine's digest of a receipt: its own fields, not the writer's stamps.
+
+    The hydration run binds `observe(receipt_properties)`: the receipt's own fields.
+    The stored node also carries the `tenant` and `_owner_id` the engine stamps on every
+    node a verified writer creates (MEDULLA-IDENTITY-R760.6).
+    """
+    own = {k: v for k, v in stored.items() if k not in ("tenant", "_owner_id")}
+    return _content_digest(own)
+
+
 def _content_digest(properties: dict) -> str:
     compact = json.dumps(
         properties, sort_keys=True, separators=(",", ":"), ensure_ascii=False
@@ -224,13 +235,13 @@ async def test_hydration_run_binds_workflow_and_readback():
                 plan.encode(),
                 output.encode(),
                 receipt["write_receipt_digest"].encode(),
-                _content_digest(receipt_properties).encode(),
+                _receipt_digest(receipt_properties).encode(),
             ],
         )
         run = reader.nodes.properties("hydration-run:" + run_hex)
         assert run["type"] == "HydrationRun"
         assert run["workflow_id"] == workflow
-        assert run["readback_receipt_digest"] == _content_digest(receipt_properties)
+        assert run["readback_receipt_digest"] == _receipt_digest(receipt_properties)
         after_bind = reader.nodes.count()
 
         with pytest.raises(EngineResponseError, match="HYDRATION_BINDING_MISMATCH"):

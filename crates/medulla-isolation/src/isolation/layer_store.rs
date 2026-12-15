@@ -16,9 +16,6 @@ impl IsolationLayer {
             identity_bootstrap: crate::rbac_persist::IdentityBootstrapState::Pending,
             #[cfg(feature = "security")]
             persist_revision: 0,
-            // The memory store has no durable image to adopt a revision from.
-            #[cfg(feature = "security")]
-            persisted_image: (String::new(), String::new()),
             #[cfg(feature = "security")]
             persist: Some(std::sync::Arc::new(
                 crate::rbac_persist::MemoryRbacStore::new(),
@@ -59,10 +56,6 @@ impl IsolationLayer {
     ) -> Result<Self, crate::rbac_persist::RbacPersistError> {
         let snapshot = store.authority_snapshot()?;
         let persist_revision = snapshot.revision();
-        let persisted_image = (
-            snapshot.policy_digest().to_string(),
-            snapshot.identity_digest().to_string(),
-        );
         let rbac = snapshot.policy().clone();
         let identities = snapshot.identities().clone();
         let identity_bootstrap = snapshot.bootstrap();
@@ -79,7 +72,6 @@ impl IsolationLayer {
             rbac,
             identity_bootstrap,
             persist_revision,
-            persisted_image,
             persist: Some(store),
             denials: Default::default(),
             #[cfg(feature = "security")]
@@ -158,40 +150,22 @@ impl IsolationLayer {
             .persist
             .as_ref()
             .ok_or_else(|| "identity/RBAC policy store is not bound".to_string())?;
-        let mut saved = store.compare_and_save(
-            self.persist_revision,
-            &self.rbac,
-            &identities,
-            self.identity_bootstrap,
-        );
-        if let Err(crate::rbac_persist::RbacPersistError::StaleRevision { .. }) = &saved {
-            // A data product, an access request, a profile grant or a reservation moves the
-            // durable revision without changing the policy or the identities. When the stored
-            // image is still the one this layer last persisted, adopt its revision and save once
-            // more; any other stale revision is a real concurrent change and stays refused.
-            let current = store
-                .authority_snapshot()
-                .map_err(|error| format!("identity/RBAC policy save failed: {error}"))?;
-            if current.policy_digest() == self.persisted_image.0
-                && current.identity_digest() == self.persisted_image.1
-            {
-                saved = store.compare_and_save(
-                    current.revision(),
-                    &self.rbac,
-                    &identities,
-                    self.identity_bootstrap,
-                );
-            }
-        }
-        let committed_revision =
-            saved.map_err(|error| format!("identity/RBAC policy save failed: {error}"))?;
+        let committed_revision = store
+            .compare_and_save(
+                self.persist_revision,
+                &self.rbac,
+                &identities,
+                self.identity_bootstrap,
+            )
+            .map_err(|error| match error {
+                // A stale preimage is a typed refusal: its code leads the message so the
+                // served boundary classifies it (RBAC_STALE_REVISION) instead of INTERNAL.
+                stale @ crate::rbac_persist::RbacPersistError::StaleRevision { .. } => {
+                    stale.to_string()
+                }
+                other => format!("identity/RBAC policy save failed: {other}"),
+            })?;
         self.persist_revision = committed_revision;
-        self.persisted_image = (
-            crate::rbac_persist::authority_policy_digest(&self.rbac)
-                .map_err(|error| error.to_string())?,
-            crate::rbac_persist::authority_identity_digest(&identities)
-                .map_err(|error| error.to_string())?,
-        );
         Ok(())
     }
 }
