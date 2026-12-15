@@ -115,12 +115,6 @@ pub struct IsolationLayer {
     /// Revision of this layer's complete preimage; clones keep their own copy.
     #[cfg(feature = "security")]
     persist_revision: u64,
-    /// The `(policy, identity)` digests of the durable image this layer last read or wrote. A
-    /// durable revision that moved while these still name the stored image changed no policy or
-    /// identity (a data product, an access request, a profile grant or a reservation), so the
-    /// layer adopts it instead of refusing its next save as stale.
-    #[cfg(feature = "security")]
-    persisted_image: (String, String),
     /// RBAC/identity persistence handle
     /// (CONCEPT:MEDULLA-KG.compute.durable-rbac-identity-persistence). Current layers always
     /// carry a store: embedded layers use the atomic memory store and served layers
