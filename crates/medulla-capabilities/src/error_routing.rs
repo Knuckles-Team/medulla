@@ -2855,6 +2855,12 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "USAGE_CURSOR_INVALID",
             "USAGE_CURSOR_STALE",
             "USAGE_QUERY_INVALID",
+            // MEDULLA-ORCH-VOCAB-R004.6.3: the descendant gap query's taxonomy and cursor
+            // refusals.
+            "GAP_CURSOR_INVALID",
+            "GAP_TAXONOMY_STALE",
+            // MEDULLA-ORCH-VOCAB-R009.101.1: the session search's stale cursor.
+            "SESSION_CURSOR_STALE",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R733: the GROUP stage refusals.
