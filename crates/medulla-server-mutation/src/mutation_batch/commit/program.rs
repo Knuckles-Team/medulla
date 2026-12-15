@@ -140,7 +140,7 @@ pub async fn commit_program_promotion(
                 request_id,
                 principal,
             },
-            crate::mutation_batch::SYSTEM_TENANT,
+            super::SYSTEM_TENANT,
             graph,
             batch_id,
             methods,
