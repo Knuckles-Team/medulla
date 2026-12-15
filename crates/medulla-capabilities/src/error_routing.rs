@@ -340,6 +340,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED",
             // MEDULLA-FEDERATED-QUERY-R749.1: a guarded update whose graph moved after planning.
             "SPARQL_UPDATE_BASE_STALE",
+            // A write whose attempt nonce an earlier envelope consumed (replay protection).
+            "REPLAY_NONCE_CONSUMED",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R753.1: a stored graph above the validation triple bound.
@@ -573,6 +575,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "STEP_ORDER_CYCLE",
             // MEDULLA-ORCH-VOCAB-R005.100: a stale step input schema.
             "SHIELD_SCHEMA_STALE",
+            // MEDULLA-DECISION-ENGINE-R036: an assembly input the request names is missing or
+            // malformed (`definitions_read`, `assemble`).
+            "ASSEMBLY_INPUTS_INVALID",
         ],
     ),
     // MEDULLA-PLACEMENT-R750.753: the job store's typed refusals
@@ -880,8 +885,14 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-CQ-XSRC-R011.
     (
         "SupplyChainImpact",
-        &["CQ_CLASS_UNKNOWN", "CQ_XSRC_ITEM_WITHOUT_SOURCE"],
+        &[
+            "CQ_CLASS_UNKNOWN",
+            "CQ_XSRC_ITEM_WITHOUT_SOURCE",
+            "PARAMETER_INVALID",
+        ],
     ),
+    // MEDULLA-FEDERATED-QUERY-R743: a stored query that names a channel its UQL does not know.
+    ("StoredQueryCall", &["UQL_UNKNOWN_CHANNEL"]),
     // MEDULLA-REPO-INGEST-R002.100.
     (
         "VerifyIngestReadback",
