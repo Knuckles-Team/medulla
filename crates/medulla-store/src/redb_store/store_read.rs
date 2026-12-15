@@ -600,6 +600,7 @@ pub fn encode_meta_with_incarnation(
         incarnation_id,
         &medulla_graph_schema_sources::GraphSchemaSources::default(),
         None,
+        None,
     )
 }
 
@@ -609,6 +610,7 @@ pub fn encode_meta_record(
     incarnation_id: &str,
     schema_sources: &medulla_graph_schema_sources::GraphSchemaSources,
     importing: Option<&str>,
+    owner: Option<&str>,
 ) -> Result<Vec<u8>, String> {
     if name.trim().is_empty() || incarnation_id.trim().is_empty() {
         return Err("graph metadata identity fields must not be empty".to_string());
@@ -621,6 +623,11 @@ pub fn encode_meta_record(
         incarnation_id: incarnation_id.to_string(),
         schema_sources: std::sync::Arc::new(schema_sources.clone()),
         importing: importing.map(str::to_string),
+        // MEDULLA-IDENTITY-R765.1: the owning tenant of a tenant graph, as
+        // recorded at creation or by the one upgrade step of R765.6. A row
+        // without the field decodes as `None`: no owner recorded, and the
+        // access chokepoint refuses rather than deriving one from the name.
+        owner: owner.map(str::to_string),
     })
     .map_err(|error| format!("encode graph metadata: {error}"))
 }
@@ -715,6 +722,12 @@ pub struct GraphMetaRecord {
     /// Absent once the import is `ready`; a row without the field decodes as not importing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub importing: Option<String>,
+    /// The owning tenant recorded at creation (MEDULLA-IDENTITY-R765.1): the
+    /// id half of the registry entry's (kind, id) owner record, written for a
+    /// `GraphType::Tenant` graph at creation and by the one upgrade step of
+    /// MEDULLA-IDENTITY-R765.6. A row without the field decodes as `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -727,6 +740,8 @@ pub struct GraphMetaRecordCurrent {
     pub schema_sources: std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub importing: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -769,6 +784,7 @@ impl<'de> serde::Deserialize<'de> for GraphMetaRecord {
                     incarnation_id: value.incarnation_id,
                     schema_sources,
                     importing: value.importing,
+                    owner: value.owner,
                 })
             }
             GraphMetaRecordWire::V2(value) if value.schema_version == 2 => Ok(Self {
@@ -781,6 +797,7 @@ impl<'de> serde::Deserialize<'de> for GraphMetaRecord {
                 )
                 .map_err(D::Error::custom)?,
                 importing: None,
+                owner: None,
             }),
             GraphMetaRecordWire::Current(value) => Err(D::Error::custom(format!(
                 "{}: unsupported graph metadata schema version {}",
@@ -876,6 +893,7 @@ pub fn decode_legacy_meta_record(graph: &str, blob: &[u8]) -> Option<GraphMetaRe
             medulla_graph_schema_sources::GraphSchemaSources::default(),
         ),
         importing: None,
+        owner: None,
     })
     .inspect(|_| {
         tracing::info!(

@@ -638,6 +638,7 @@ mod keyset_page_tests {
             "incarnation:test:current",
             &sources,
             None,
+            None,
         )
         .unwrap();
         let decoded = decode_meta_record("graph", &encoded).unwrap();
@@ -805,12 +806,24 @@ pub fn read_all_dumps(shard: &Shard, crypto: DurableCrypto<'_>) -> Result<Vec<Gr
 /// `read_all_dumps`'s full per-graph rehydrate. Each returned graph materializes its
 /// `GraphCore` lazily on first access via the registry's `GraphMaterializer` seam (which
 /// reuses [`read_graph_dump`] to fetch the SAME durable rows this scan skipped).
+///
+/// The fifth element is the recorded owning tenant of a tenant graph
+/// (MEDULLA-IDENTITY-R765.1): the catalog load registers it into the registry
+/// entry, so a restart never re-derives an owner from a graph name.
 pub fn read_all_graph_meta(
     shard: &Shard,
-) -> Result<Vec<(String, String, GraphType, String)>, String> {
+) -> Result<Vec<(String, String, GraphType, String, Option<String>)>, String> {
     Ok(read_graph_catalog(shard)?
         .into_iter()
-        .map(|(fname, record)| (fname, record.name, record.graph_type, record.incarnation_id))
+        .map(|(fname, record)| {
+            (
+                fname,
+                record.name,
+                record.graph_type,
+                record.incarnation_id,
+                record.owner,
+            )
+        })
         .collect())
 }
 
@@ -843,6 +856,7 @@ pub fn set_graph_importing(
         &record.incarnation_id,
         record.schema_sources.as_ref(),
         importing,
+        record.owner.as_deref(),
     )?;
     commit_catalog_rows(
         shard,
@@ -943,6 +957,7 @@ pub fn upgrade_legacy_graph_meta(shard: &Shard) -> Result<usize, String> {
                 &record.incarnation_id,
                 record.schema_sources.as_ref(),
                 record.importing.as_deref(),
+                record.owner.as_deref(),
             )?;
             stale.push((key, encoded));
         }
@@ -1012,6 +1027,7 @@ mod graph_meta_migration_tests {
             incarnation_id: incarnation_id.to_string(),
             schema_sources: std::sync::Arc::new(sources),
             importing: None,
+            owner: None,
         })
         .unwrap()
     }
@@ -1194,7 +1210,7 @@ mod graph_meta_migration_tests {
         }
         let rows = read_all_graph_meta(&shard).unwrap();
         assert_eq!(rows.len(), 3);
-        let mut names: Vec<_> = rows.into_iter().map(|(_, n, _, _)| n).collect();
+        let mut names: Vec<_> = rows.into_iter().map(|(_, n, _, _, _)| n).collect();
         names.sort();
         assert_eq!(names, vec!["alpha", "beta", "gamma"]);
     }

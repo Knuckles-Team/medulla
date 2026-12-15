@@ -147,15 +147,16 @@ impl RedbBackend {
                 .ok_or_else(|| "redb writer thread is gone".to_string())?;
             tasks.push(move || read_all_graph_meta(&shard));
         }
-        let rows: Vec<(String, String, GraphType, String)> = join_blocking_in_order(tasks)
-            .await?
-            .into_iter()
-            .flatten()
-            .collect();
+        let rows: Vec<(String, String, GraphType, String, Option<String>)> =
+            join_blocking_in_order(tasks)
+                .await?
+                .into_iter()
+                .flatten()
+                .collect();
 
         let count = rows.len();
-        if let Some((_, name, graph_type, incarnation_id)) =
-            rows.iter().find(|(_, name, _, _)| name == "__commons__")
+        if let Some((_, name, graph_type, incarnation_id, _)) =
+            rows.iter().find(|(_, name, _, _, _)| name == "__commons__")
         {
             let mut s = state.write().await;
             s.registry.reconcile_bootstrap_catalog_entry(
@@ -166,11 +167,14 @@ impl RedbBackend {
             );
         }
         let s = state.read().await;
-        for (_fname, name, graph_type, incarnation_id) in rows {
+        // MEDULLA-IDENTITY-R765.1: the durable row's recorded owning tenant
+        // loads into the registry entry, so a restart never re-derives an
+        // owner from a graph name.
+        for (_fname, name, graph_type, incarnation_id, owner) in rows {
             s.registry.register_catalog_only_with_incarnation(
                 &name,
                 graph_type,
-                None,
+                owner,
                 incarnation_id,
             );
         }

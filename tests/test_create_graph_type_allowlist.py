@@ -1,6 +1,7 @@
 """U-96/U-98: `MultiTenantClient.create`'s `graph_type` must be validated
-against the engine's closed `GraphType` wire enum (`crates/medulla-types/src/
-protocol.rs`: `Agent | Team | Global | Commons`) BEFORE any request is sent.
+against the engine's closed `GraphType` wire enum (`crates/medulla-
+protocol-types-result-contract/src/support_04.rs`: `Agent | Team | Tenant |
+Global | Commons`) BEFORE any request is sent.
 
 Before this fix, a semantic content label like `"Ontology"` (the live
 defect) was sent over the wire, failed to deserialize server-side, and the
@@ -54,10 +55,13 @@ def _client() -> MedullaClient:
     )
 
 
+# spec: MEDULLA-IDENTITY-R765.1
 def test_valid_graph_types_match_the_closed_wire_enum() -> None:
     # Pin the exact set so a future server-side enum change is caught here
-    # too, not just by the round-trip proof below.
-    assert VALID_GRAPH_TYPES == {"Agent", "Team", "Global", "Commons"}
+    # too, not just by the round-trip proof below. `Tenant` joined the closed
+    # set with MEDULLA-IDENTITY-R765.1: a tenant graph is a graph kind, not
+    # a semantic content label.
+    assert VALID_GRAPH_TYPES == {"Agent", "Team", "Tenant", "Global", "Commons"}
 
 
 @pytest.mark.asyncio
@@ -103,7 +107,7 @@ async def test_unsupported_graph_type_raises_before_any_send(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("graph_type", ["", "agent", "GLOBAL", "Tenant", "Commons "])
+@pytest.mark.parametrize("graph_type", ["", "agent", "GLOBAL", "tenant", "Commons "])
 async def test_case_and_near_miss_variants_are_also_rejected(
     graph_type: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

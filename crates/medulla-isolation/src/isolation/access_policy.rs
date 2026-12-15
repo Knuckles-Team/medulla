@@ -218,6 +218,13 @@ impl IsolationLayer {
         let allowed = match query.graph_type {
             GraphType::Commons => true,
             GraphType::Global => query.access == AccessLevel::Read,
+            GraphType::Tenant => {
+                // MEDULLA-IDENTITY-R765.3 decides tenant graphs by the caller's
+                // role in the owning tenant, which only exists under the
+                // security feature's policy store. Without it there is no
+                // recorded role to decide on, so a tenant graph denies.
+                false
+            }
             GraphType::Agent => {
                 query.graph_owner == Some(query.agent_id)
                     || query

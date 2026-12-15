@@ -3712,7 +3712,7 @@ fn delete_graph_with_active_native_hold_is_atomic_and_recreate_is_clean() {
     .unwrap()
     .is_none());
     let meta = read_all_graph_meta(&shard).unwrap();
-    assert!(meta.iter().any(|(graph, _, _, incarnation)| {
+    assert!(meta.iter().any(|(graph, _, _, incarnation, _)| {
         graph == "graph-a" && incarnation == &recreate.batch_id
     }));
     assert!(read_reservation(&shard, &request.reservation_id).is_none());

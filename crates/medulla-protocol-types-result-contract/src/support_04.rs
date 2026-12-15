@@ -30,6 +30,10 @@ pub struct RankByProvenanceResult {
 pub enum GraphType {
     Agent,
     Team,
+    /// A graph owned by a tenant (MEDULLA-IDENTITY-R765.1): its registry
+    /// entry records the owning tenant in `owner`, written at creation from
+    /// the caller's verified tenant and never re-derived from a name.
+    Tenant,
     Global,
     Commons,
 }

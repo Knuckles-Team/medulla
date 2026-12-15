@@ -224,12 +224,17 @@ fn apply_checkpoint_dump(
         .map_err(|e| e.to_string())?;
     drop(tables);
 
-    // A restore keeps the import marker the row already carries: a graph still being imported
-    // stays hidden through a checkpoint (MEDULLA-DURABLE-KERNEL-R877.3).
+    // A restore keeps the import marker and the recorded owner the row already
+    // carries: a graph still being imported stays hidden through a checkpoint
+    // (MEDULLA-DURABLE-KERNEL-R877.3), and a tenant graph's recorded owning
+    // tenant (MEDULLA-IDENTITY-R765.1) survives it.
     let mut catalog = write.control().open_table(GRAPH_META)?;
-    let importing = match catalog.get(graph).map_err(|e| e.to_string())? {
-        Some(existing) => decode_meta_record(graph, existing.value())?.importing,
-        None => None,
+    let (importing, owner) = match catalog.get(graph).map_err(|e| e.to_string())? {
+        Some(existing) => {
+            let record = decode_meta_record(graph, existing.value())?;
+            (record.importing, record.owner)
+        }
+        None => (None, None),
     };
     let encoded = encode_meta_record(
         &dump.name,
@@ -237,6 +242,7 @@ fn apply_checkpoint_dump(
         &dump.incarnation_id,
         dump.schema_sources.as_ref(),
         importing.as_deref(),
+        owner.as_deref(),
     )?;
     catalog
         .insert(graph, encoded.as_slice())

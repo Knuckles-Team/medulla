@@ -9391,9 +9391,10 @@ class ChannelsClient:
         )
 
 
-#: The engine's closed `GraphType` wire enum (`crates/medulla-types/src/protocol.rs`
-#: `pub enum GraphType { Agent, Team, Global, Commons }`). Pinned against that
-#: exact set by `tests/test_create_graph_type_allowlist.py`.
+#: The engine's closed `GraphType` wire enum
+#: (`crates/medulla-protocol-types-result-contract/src/support_04.rs`
+#: `pub enum GraphType { Agent, Team, Tenant, Global, Commons }`). Pinned
+#: against that exact set by `tests/test_create_graph_type_allowlist.py`.
 #:
 #: U-96/U-98: a semantic content label (e.g. `"Ontology"`) is NOT a member of
 #: this closed enum. Before this allowlist, an unsupported value was sent over
@@ -9404,7 +9405,7 @@ class ChannelsClient:
 #: before `_send`, turns that multi-minute timeout into an immediate,
 #: unambiguous `ValueError` and guarantees no request is ever transmitted for
 #: an unsupported type.
-VALID_GRAPH_TYPES = frozenset({"Agent", "Team", "Global", "Commons"})
+VALID_GRAPH_TYPES = frozenset({"Agent", "Team", "Tenant", "Global", "Commons"})
 
 
 class MultiTenantClient:

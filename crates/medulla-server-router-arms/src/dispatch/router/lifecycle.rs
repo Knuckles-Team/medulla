@@ -226,6 +226,24 @@ async fn create_declared_graph(
         principal,
         importing,
     } = request;
+    // MEDULLA-IDENTITY-R765.1: a tenant graph records the caller's verified
+    // tenant as its owning tenant in the registry entry, written here at the
+    // incarnation commit. A create that holds no verified tenant refuses
+    // before anything commits: an owner is never derived from a graph name, a
+    // write signal or a grant. Any other graph keeps the creator as its owner,
+    // which is what peer-deny / manager-access checks resolve against.
+    let owner =
+        if graph_type == medulla_protocol_types_result_contract::support_04::GraphType::Tenant {
+            if tenant_scope.trim().is_empty() {
+                return Response::err(
+                req_id,
+                "ACCESS_DENIED: a tenant graph is created by a caller holding a verified tenant",
+            );
+            }
+            Some(tenant_scope.to_string())
+        } else {
+            req_agent_id.clone()
+        };
     // Lifecycle shares the same per-graph serialization lane as ordinary
     // MutationBatch/txn writes.  The durable identity must land before the
     // registry publishes this incarnation.
@@ -360,12 +378,13 @@ async fn create_declared_graph(
         );
         // `s`: &mut ServerState via RwLockWriteGuard's DerefMut
     }
-    // The creator (when identified) becomes the graph owner, which is
-    // what peer-deny / manager-access checks resolve against.
+    // The recorded owner: the verified tenant for a tenant graph
+    // (MEDULLA-IDENTITY-R765.1), the creator otherwise. Peer-deny /
+    // manager-access checks resolve non-tenant graphs against it.
     match s.registry.create_graph_with_incarnation(
         &graph_name,
         graph_type,
-        req_agent_id.clone(),
+        owner,
         incarnation_id,
         committed_version,
     ) {
