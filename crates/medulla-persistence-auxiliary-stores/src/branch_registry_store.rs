@@ -330,7 +330,12 @@ impl BranchRegistry {
                 break;
             }
             let row = decode(value.value())?;
-            if !row.deleted && row.tenant == tenant && row.graph == graph {
+            // The trunk's changeset chain is not a branch (MEDULLA-BRANCH-MERGE-R007).
+            if !row.deleted
+                && row.tenant == tenant
+                && row.graph == graph
+                && row.name != medulla_mutation_types::branch::RESERVED_BRANCH_NAME
+            {
                 branches.push(row);
             }
         }

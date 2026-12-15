@@ -8,7 +8,8 @@
 //! context, then the registry transaction writes the history rows, the commit
 //! rows and the head move under the merge's replay key. A merge whose registry
 //! write failed is retried by running it again. A merge into `main` writes the
-//! base graph and has no registry half.
+//! base graph, and its registry half moves the changeset chain of `main` when the source carries
+//! changesets `main` lacks.
 
 use super::*;
 

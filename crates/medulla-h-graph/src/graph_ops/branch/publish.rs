@@ -34,7 +34,9 @@ use super::merge::{
     merge_entities, EntityIdentity, EntitySnapshot, EntityVersion, MergePlan, ValidationGates,
 };
 use super::time_travel::{fold_chain, fold_to_commit, load_chain, ChainEntry, VersionState};
-use super::{payload_digest, resolve_target, MergeClassification, MergeClassifyError};
+use super::{
+    payload_digest, resolve_target, trunk_target, MergeClassification, MergeClassifyError,
+};
 
 /// Why a publication wrote nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -291,6 +293,9 @@ pub struct MergeApplyPlan {
     /// The conflict records of a merge into `main`, which has no commit payload to carry them;
     /// empty for every other merge.
     trunk_conflicts: Vec<ConflictRecord>,
+    /// A merge into `main`: `operations` land in the base graph, which already exists, and the
+    /// registry half (when the merge carries changesets) advances `main`'s changeset chain.
+    trunk: bool,
 }
 
 /// What `publish_merge` answers: a receipt that needs no write, or a plan.
@@ -371,7 +376,7 @@ impl MergeApplyPlan {
                 .apply_graph(
                     &self.target_graph,
                     &self.operations,
-                    self.registry.is_some(),
+                    self.registry.is_some() && !self.trunk,
                 )
                 .await
                 .map_err(MergeCommitError::Graph)?;
@@ -409,7 +414,7 @@ impl MergeApplyPlan {
                 source_head: self.classified.source_head.clone(),
                 target_head: self.classified.source_head.clone(),
                 merged_parent: Some(self.classified.source_head),
-                commit: None,
+                commit: appended.map(|appended| appended.commit),
                 conflicts: self.trunk_conflicts,
                 replayed: false,
             });
@@ -485,6 +490,7 @@ async fn plan_fast_forward(
         classified: classified.clone(),
         publication: None,
         trunk_conflicts: Vec::new(),
+        trunk: false,
     })
 }
 
@@ -643,6 +649,7 @@ pub async fn publish_merge(
         classified: classified.clone(),
         publication: Some(publication),
         trunk_conflicts: Vec::new(),
+        trunk: false,
     })))
 }
 
@@ -850,7 +857,73 @@ pub async fn plan_trunk_merge(
         }
         operations = trunk_batch(operations, &touched, &plan, &conflicts);
     }
-    if operations.is_empty() {
+    // MEDULLA-BRANCH-MERGE-R007: a merge into `main` carries the source's changesets too, so
+    // they are reachable on `main` (MEDULLA-SDLC-R015.4). `main`'s own chain is held in the
+    // registry under the trunk name from the first such merge on.
+    let trunk = trunk_target(state, verified, graph)
+        .await
+        .map_err(|error| match error {
+            super::BranchTargetError::Refused(refusal) => PublishError::Refused(refusal.code()),
+            super::BranchTargetError::Store(detail) => PublishError::Failed(detail),
+        })?;
+    plan_trunk_landing(
+        trunk,
+        TrunkLanding {
+            tenant,
+            graph,
+            actor: verified.principal(),
+            source,
+            source_branch: &source_branch,
+            source_chain: &source_chain,
+            head,
+            classified,
+            operations,
+            conflicts,
+        },
+    )
+    .await
+}
+
+/// What a merge into `main` has worked out before it decides what to write.
+struct TrunkLanding<'a> {
+    tenant: String,
+    graph: &'a str,
+    actor: &'a str,
+    source: BranchRef,
+    source_branch: &'a super::BranchTarget,
+    source_chain: &'a [ChainEntry],
+    head: String,
+    classified: MergeClassification,
+    operations: Vec<serde_json::Value>,
+    conflicts: Vec<ConflictRecord>,
+}
+
+/// Decide what a merge into `main` writes (MEDULLA-BRANCH-MERGE-R007). The source's net graph
+/// operations land in the base graph; its changesets land on `main`'s chain in the registry.
+/// `up_to_date` only when the source adds neither; `fast_forward` when `main`'s chain is an
+/// ancestor of the source's; a two-parent merge when both moved.
+async fn plan_trunk_landing(
+    trunk: super::BranchTarget,
+    landing: TrunkLanding<'_>,
+) -> Result<MergeStep, PublishError> {
+    let TrunkLanding {
+        tenant,
+        graph,
+        actor,
+        source,
+        source_branch,
+        source_chain,
+        head,
+        classified,
+        operations,
+        conflicts,
+    } = landing;
+    let trunk_chain = load_chain(&trunk).await.map_err(PublishError::Failed)?;
+    let missing = source_chain
+        .iter()
+        .filter(|(commit, _)| !trunk_chain.iter().any(|(held, _)| held.id == commit.id))
+        .count();
+    if operations.is_empty() && missing == 0 {
         let outcome = if conflicts.is_empty() {
             MergeOutcome::UpToDate
         } else {
@@ -867,15 +940,113 @@ pub async fn plan_trunk_merge(
             replayed: false,
         })));
     }
+    if missing == 0 {
+        return Ok(MergeStep::Apply(Box::new(MergeApplyPlan {
+            tenant,
+            source,
+            target_graph: graph.to_string(),
+            operations,
+            registry: None,
+            classified,
+            publication: None,
+            trunk_conflicts: conflicts,
+            trunk: true,
+        })));
+    }
+    let main_head = trunk
+        .read_blocking(|registry, reference| registry.get(reference))
+        .await
+        .and_then(|row| row)
+        .map_err(PublishError::Failed)?
+        .map(|row| row.head_commit)
+        .ok_or_else(|| PublishError::Failed("the trunk row is missing".to_string()))?;
+    let classified = MergeClassification {
+        target_head: main_head.clone(),
+        ..classified
+    };
+    let history_rows = source_branch
+        .read_blocking(|registry, reference| {
+            registry.history_scan_rev(reference, "", "\u{10FFFF}", usize::MAX)
+        })
+        .await
+        .and_then(|rows| rows)
+        .map_err(PublishError::Failed)?;
+    // `main` moved on its own when it holds a commit the source does not: the pair is merged
+    // with a two-parent commit; otherwise `main` moves to the source head.
+    let main_is_behind = trunk_chain.is_empty()
+        || source_chain
+            .iter()
+            .any(|(commit, _)| commit.id == main_head);
+    if main_is_behind {
+        return Ok(MergeStep::Apply(Box::new(MergeApplyPlan {
+            tenant,
+            source,
+            target_graph: graph.to_string(),
+            operations,
+            registry: Some(RegistryStep {
+                target: trunk,
+                expected_target_head: main_head,
+                write: MergeWrite {
+                    head_move: MergeHeadMove::FastForward,
+                    history_rows,
+                },
+            }),
+            classified,
+            publication: None,
+            trunk_conflicts: conflicts,
+            trunk: true,
+        })));
+    }
+    let publication = MergePublication {
+        merge_base: classified.merge_base.clone(),
+        source_head: classified.source_head.clone(),
+        target_head: main_head.clone(),
+        changes: Vec::new(),
+        conflicts: conflicts.clone(),
+    };
+    let replay_key = merge_replay_key(&head, &main_head, &classified.merge_base);
+    if let Some(commit) = trunk
+        .replayed(&replay_key)
+        .await
+        .map_err(PublishError::Failed)?
+    {
+        return Ok(MergeStep::Done(Box::new(receipt_of(
+            commit,
+            &publication,
+            true,
+        ))));
+    }
+    let payload = rmp_serde::to_vec_named(&publication)
+        .map_err(|error| PublishError::Failed(error.to_string()))?;
+    let engine_version = source_chain
+        .last()
+        .map(|(commit, _)| commit.engine_version)
+        .unwrap_or(0);
+    let input = BranchCommitInput {
+        batch_id: replay_key.clone(),
+        engine_version,
+        manifest_digest: payload_digest(&payload),
+        actor: actor.to_string(),
+        created_at_ms: now_ms(),
+        payload: Some(payload),
+    };
     Ok(MergeStep::Apply(Box::new(MergeApplyPlan {
         tenant,
         source,
         target_graph: graph.to_string(),
         operations,
-        registry: None,
+        registry: Some(RegistryStep {
+            target: trunk,
+            expected_target_head: main_head,
+            write: MergeWrite {
+                head_move: MergeHeadMove::Merge { replay_key, input },
+                history_rows,
+            },
+        }),
         classified,
-        publication: None,
-        trunk_conflicts: conflicts,
+        publication: Some(publication),
+        trunk_conflicts: Vec::new(),
+        trunk: true,
     })))
 }
 
@@ -1062,6 +1233,7 @@ mod tests {
             },
             publication: Some(publication),
             trunk_conflicts: Vec::new(),
+            trunk: false,
         };
         let effects = FlakyEffects {
             graph: Mutex::new(BTreeMap::new()),
@@ -1103,6 +1275,167 @@ mod tests {
             .unwrap();
         assert!(replayed.replayed);
         assert_eq!(replayed.commit.id, commit.id);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// The trunk `main` of graph `g`: a registry row with the empty chain `g@0` as its head.
+    fn trunk_of(registry: &Arc<BranchRegistry>) -> super::super::BranchTarget {
+        let reference = BranchRef {
+            tenant: TENANT.into(),
+            graph: "g".into(),
+            name: "main".into(),
+        };
+        registry
+            .create(&Branch {
+                tenant: TENANT.into(),
+                graph: "g".into(),
+                name: "main".into(),
+                base_version: 0,
+                head_commit: "g@0".into(),
+                created_by: "agent".into(),
+                created_at: 1,
+                deleted: false,
+            })
+            .unwrap();
+        super::super::BranchTarget {
+            reference,
+            target_graph: "g".into(),
+            registry: Arc::clone(registry),
+        }
+    }
+
+    /// What a merge of `name` into `main` plans, the source's net graph operations being none:
+    /// a branch that carries changesets and no graph rows.
+    async fn land(
+        registry: &Arc<BranchRegistry>,
+        trunk: &super::super::BranchTarget,
+        name: &str,
+    ) -> MergeStep {
+        let reference = BranchRef {
+            tenant: TENANT.into(),
+            graph: "g".into(),
+            name: name.into(),
+        };
+        let source_branch = super::super::BranchTarget {
+            reference: reference.clone(),
+            target_graph: format!("g--{name}"),
+            registry: Arc::clone(registry),
+        };
+        let chain = load_chain(&source_branch).await.unwrap();
+        let head = registry
+            .merge_view(&reference, TENANT)
+            .unwrap()
+            .unwrap()
+            .head;
+        plan_trunk_landing(
+            trunk.clone(),
+            TrunkLanding {
+                tenant: TENANT.into(),
+                graph: "g",
+                actor: "agent",
+                source: reference,
+                source_branch: &source_branch,
+                source_chain: &chain,
+                head: head.clone(),
+                classified: MergeClassification {
+                    outcome: MergeOutcome::FastForward,
+                    merge_base: "g@1".into(),
+                    source_head: head.clone(),
+                    target_head: head,
+                },
+                operations: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        )
+        .await
+        .unwrap()
+    }
+
+    fn quiet_effects() -> FlakyEffects {
+        FlakyEffects {
+            graph: Mutex::new(BTreeMap::new()),
+            applies: AtomicUsize::new(0),
+            fail_publish_once: AtomicBool::new(false),
+        }
+    }
+
+    // spec: MEDULLA-BRANCH-MERGE-R007
+    // spec: MEDULLA-SDLC-R015.4
+    #[tokio::test]
+    async fn a_merge_into_main_fast_forwards_the_trunk_chain_to_the_source_changesets() {
+        let dir = std::env::temp_dir().join(format!("trunk-ff-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let registry = Arc::new(BranchRegistry::open(dir.to_str().unwrap()).unwrap());
+        let source = branch(&registry, "feature/a");
+        let trunk = trunk_of(&registry);
+        let source_head = registry.merge_view(&source, TENANT).unwrap().unwrap().head;
+        let MergeStep::Apply(plan) = land(&registry, &trunk, "feature/a").await else {
+            panic!("a branch with changesets is a landing, not a no-op");
+        };
+        let receipt = plan.commit(&quiet_effects()).await.unwrap();
+        assert_eq!(receipt.outcome, MergeOutcome::FastForward);
+        // The changeset is reachable on main: its head is the source head.
+        let head = registry
+            .merge_view(&trunk.reference, TENANT)
+            .unwrap()
+            .unwrap()
+            .head;
+        assert_eq!(head, source_head);
+        assert_eq!(registry.chain(&trunk.reference).unwrap().len(), 1);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    // spec: MEDULLA-BRANCH-MERGE-R007
+    // spec: MEDULLA-SDLC-R015.4
+    #[tokio::test]
+    async fn a_merge_into_main_that_adds_nothing_is_up_to_date() {
+        let dir = std::env::temp_dir().join(format!("trunk-utd-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let registry = Arc::new(BranchRegistry::open(dir.to_str().unwrap()).unwrap());
+        branch(&registry, "feature/a");
+        let trunk = trunk_of(&registry);
+        let MergeStep::Apply(plan) = land(&registry, &trunk, "feature/a").await else {
+            panic!("the first landing writes");
+        };
+        plan.commit(&quiet_effects()).await.unwrap();
+        // The same branch again adds no graph operation and no changeset.
+        let MergeStep::Done(receipt) = land(&registry, &trunk, "feature/a").await else {
+            panic!("a repeat writes nothing");
+        };
+        assert_eq!(receipt.outcome, MergeOutcome::UpToDate);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    // spec: MEDULLA-BRANCH-MERGE-R007
+    // spec: MEDULLA-SDLC-R015.4
+    #[tokio::test]
+    async fn a_merge_into_main_after_main_moved_is_a_two_parent_merge() {
+        let dir = std::env::temp_dir().join(format!("trunk-merge-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let registry = Arc::new(BranchRegistry::open(dir.to_str().unwrap()).unwrap());
+        let first = branch(&registry, "feature/a");
+        let second = branch(&registry, "feature/b");
+        let trunk = trunk_of(&registry);
+        let heads = |reference: &BranchRef| {
+            registry
+                .merge_view(reference, TENANT)
+                .unwrap()
+                .unwrap()
+                .head
+        };
+        let MergeStep::Apply(plan) = land(&registry, &trunk, "feature/a").await else {
+            panic!("the first landing writes");
+        };
+        plan.commit(&quiet_effects()).await.unwrap();
+        // `feature/b` was cut before `feature/a` landed: main holds a commit it lacks.
+        let MergeStep::Apply(plan) = land(&registry, &trunk, "feature/b").await else {
+            panic!("the second landing writes");
+        };
+        let receipt = plan.commit(&quiet_effects()).await.unwrap();
+        assert_eq!(receipt.outcome, MergeOutcome::Merged);
+        let commit = receipt.commit.expect("the merge commit");
+        assert_eq!(commit.parents, vec![heads(&first), heads(&second)]);
+        assert_eq!(heads(&trunk.reference), commit.id);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

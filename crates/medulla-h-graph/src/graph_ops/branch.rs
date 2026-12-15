@@ -434,6 +434,92 @@ pub async fn resolve_target(
     })
 }
 
+/// The trunk `main` as a read target (MEDULLA-BRANCH-MERGE-R007, MEDULLA-SDLC-R015.4): the
+/// changeset chain the merges into the base graph carried onto it. `main` has such a chain only
+/// once a merge landed on it; before that it is `BRANCH_UNKNOWN`, as it is for a write.
+pub async fn resolve_read_target(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &VerifiedRequestContext,
+    reference: BranchRef,
+) -> Result<BranchTarget, BranchTargetError> {
+    if reference.name != RESERVED_BRANCH_NAME {
+        return resolve_target(state, verified, reference).await;
+    }
+    if reference.tenant != verified.tenant() {
+        return Err(BranchTargetError::Refused(
+            BranchMutationRefusal::BranchTenantDenied,
+        ));
+    }
+    let registry = {
+        let s = state.read().await;
+        shared_branch_registry(&s).map_err(BranchTargetError::Store)?
+    };
+    let lookup = {
+        let (registry, reference) = (Arc::clone(&registry), reference.clone());
+        let tenant = verified.tenant().to_string();
+        tokio::task::spawn_blocking(move || registry.resolve_live(&reference, &tenant))
+            .await
+            .map_err(|error| BranchTargetError::Store(error.to_string()))?
+            .map_err(BranchTargetError::Store)?
+    };
+    lookup.map_err(BranchTargetError::Refused)?;
+    Ok(BranchTarget {
+        target_graph: reference.graph.clone(),
+        reference,
+        registry,
+    })
+}
+
+/// The trunk `main` as the target of a merge: its registry row is made on the first merge that
+/// lands on it, with the empty chain `<graph>@0` as its head, and its data graph is the base
+/// graph itself (MEDULLA-BRANCH-MERGE-R007).
+pub async fn trunk_target(
+    state: &Arc<RwLock<ServerState>>,
+    verified: &VerifiedRequestContext,
+    graph: &str,
+) -> Result<BranchTarget, BranchTargetError> {
+    let registry = {
+        let s = state.read().await;
+        shared_branch_registry(&s).map_err(BranchTargetError::Store)?
+    };
+    let reference = BranchRef {
+        tenant: verified.tenant().to_string(),
+        graph: graph.to_string(),
+        name: RESERVED_BRANCH_NAME.to_string(),
+    };
+    let row = medulla_mutation_types::branch::Branch {
+        tenant: reference.tenant.clone(),
+        graph: graph.to_string(),
+        name: RESERVED_BRANCH_NAME.to_string(),
+        base_version: 0,
+        head_commit: format!("{graph}@0"),
+        created_by: verified.principal().to_string(),
+        created_at: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_millis() as u64)
+            .unwrap_or(0),
+        deleted: false,
+    };
+    let made = {
+        let registry = Arc::clone(&registry);
+        tokio::task::spawn_blocking(move || registry.create(&row))
+            .await
+            .map_err(|error| BranchTargetError::Store(error.to_string()))?
+    };
+    match made {
+        Ok(()) | Err(BranchCreateError::Refused(ServerErrorCode::BranchExists)) => {}
+        Err(BranchCreateError::Refused(code)) => {
+            return Err(BranchTargetError::Store(code.as_str().to_string()))
+        }
+        Err(BranchCreateError::Store(detail)) => return Err(BranchTargetError::Store(detail)),
+    }
+    Ok(BranchTarget {
+        target_graph: graph.to_string(),
+        reference,
+        registry,
+    })
+}
+
 impl BranchTarget {
     /// The commit a prior attempt with `batch_id` already appended.
     pub async fn replayed(
