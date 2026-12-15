@@ -123,6 +123,15 @@ A principal with graph write can therefore change or remove a node it cannot rea
 - Row write guard: `crates/medulla-server-mutation/src/mutation/row_write_guard.rs:22` (`refuse_row_writes`) of `MEDULLA-IDENTITY-R760.5`.
 - Job authority: `crates/medulla-h-jobs-executor-quality/src/jobs/executor_claim.rs` calls `job_authority::gate` for `MEDULLA-IDENTITY-R761.1`.
 - Cross-repo rows: `ARBORA-IDENTITY-R004.10.1` consumes `MEDULLA-IDENTITY-R003.9`, and `ARBORA-IDENTITY-R014.1` calls the served transition of `MEDULLA-IDENTITY-R003.7`.
+- Tenant graph type: `crates/medulla-protocol-types-result-contract/src/support_04.rs:30` (`GraphType` holds Agent, Team, Global and Commons; no Tenant variant).
+- Graph registry owner: `crates/medulla-core/src/registry.rs:56` (the entry `owner` field) and `:632` (`create_graph_with_incarnation`), served from `crates/medulla-server-router-arms/src/dispatch/router/lifecycle.rs:165` (`create_graph`), whose post-create P0 grant block at `:375` calls `provision_created_tenant_access` and only `tracing::warn!`s its failure.
+- Name parser one: `crates/medulla-identity-core-types-relations/src/tenancy.rs:147` (`graph_tenant` strips the `tenant__` prefix; `tenant_graph` builds it at `:142`); the consumers `crates/medulla-server-api-knob-config/src/read_scope.rs:329` (`tenant_admits`) and `crates/medulla-server-api-knob-config/src/carrier.rs:445` (`tenant_reach_scopes`).
+- Name parser two: `crates/medulla-isolation/src/isolation.rs:158` (`tenant_slug_from_graph_name` expects `tenant__<slug>__<base>`), used by `IsolationLayer::provision_tenant_graph_access` at `crates/medulla-isolation/src/isolation/policy_admin.rs:74`.
+- Creation-time provisioning: `crates/medulla-identity-core-types-store/src/store/tenant.rs:21` (`provision_tenant_graph_access`, creator-only), `:36` (`provision_exact_graph_access`, the exception writer that stays) and `:113` (`tenant_role_id`).
+- Access chokepoint: `crates/medulla-server-graph/src/dispatch/graph_pipeline/graph_access.rs:209` (`check_graph_op_access`, `GraphEntryFacts` at `:183`) over `IsolationLayer::check_access` and `access_basis` at `crates/medulla-isolation/src/isolation/access_policy.rs:100` and `:122`.
+- Service graph grants: `crates/medulla-server-api-knob-config/src/service_grant.rs:21` (`ServiceGraphGrant`), used by the CDC impact watch, the namespace migration, the agent library projection, the schedule tick and the lake lineage — the writers `MEDULLA-IDENTITY-R762` and `MEDULLA-IDENTITY-R765.4` remove.
+- Tenant tree: `crates/medulla-identity-core-types-relations/src/tenancy.rs:151` (`TenantTree` links and shares) and `:189` (`accessible_graphs`: own graph, sharing ancestors and commons).
+- Upgrade machinery: `crates/medulla-storage/src/owner/offline_upgrade.rs:157` (`OFFLINE_STORE_UPGRADES`), `crates/medulla-persistence-ops/src/store_upgrade/auto_migrate.rs:145` (`migrate_on_open`) and `crates/medulla-persistence-ops/src/store_upgrade.rs` (`store-upgrade apply`).
 
 ## Assumptions
 
@@ -146,7 +155,7 @@ A principal with graph write can therefore change or remove a node it cannot rea
 
 ## Contradictions
 
-- same-repo: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-12, C-13, C-14
+- same-repo: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-12, C-13, C-14, C-15
 - cross-repo-index: C-10
 - constitution: C-11
 - ecosystem-boundaries: none found. The engine keeps facts, policy tables and scope registration. Arbora reads them through served methods
@@ -164,6 +173,7 @@ A principal with graph write can therefore change or remove a node it cannot rea
 - C-13: `MEDULLA-IDENTITY-R723` named every served node write. `admit_node_write` gates `AddNode` and `CreateNodeIfAbsent` only (`crates/medulla-server-api-knob-config/src/client_session.rs`). Resolution: resolved `MEDULLA-IDENTITY-R723` names the two methods, and D-8 records the gap
 - C-14: `MEDULLA-IDENTITY-R704.2` to `R704.6` named the deny reasons as refusals. The served method answers them in an ok reply (`crates/medulla-capabilities/src/domains/security.rs:25`). Resolution: decided D-4; the clauses name the wire codes only
 - C-11: Constitution article R-III asks every row for two budgets and a benchmark. Most rows of this spec state none. Resolution: decided D-7; the hot-path rows carry the budgets
+- C-15: `MEDULLA-IDENTITY-R764.1` proves that no operation of one tenant observes another tenant's state, but the tenant tree shares a parent tenant's graph with its child tenants, so a child tenant does observe shared parent state. Resolution: decided D-12; the theorem speaks of unauthorised observation, and a tenant-tree shared link is an authorised exception decided at the chokepoint (`MEDULLA-IDENTITY-R765.3`, `MEDULLA-IDENTITY-R765.4`).
 
 ## Decisions
 
@@ -178,6 +188,7 @@ A principal with graph write can therefore change or remove a node it cannot rea
 - D-10: The row guards of `MEDULLA-IDENTITY-R760.4` and `MEDULLA-IDENTITY-R760.5` judge the serving projection before the write transaction. A concurrent key change can land between the check and the apply. The specified durable re-judgment of `MEDULLA-IDENTITY-R760.4` closes this race. The visibility rule takes the same re-judgment in that change.
 - D-11: An admin-capability holder is a privileged writer for both row guards. This matches the privileged caller of `MEDULLA-IDENTITY-R760.4`. The code is the contract, and the exemption list of `MEDULLA-IDENTITY-R760.5` is historical.
 - D-7: The latency and memory budgets of this spec live in its hot-path rows (`MEDULLA-IDENTITY-R003.2`, `MEDULLA-IDENTITY-R023.6`, `MEDULLA-IDENTITY-R610.6`). A per-row budget for each control-plane row is a separate amendment, not a readiness edit.
+- D-12: Tenant graph ownership is recorded, not inferred: the owner decision of 2026-12-15 records the owning tenant as a (kind, id) pair in the graph registry entry at creation, removes both graph-name parsers, decides access at the one access chokepoint by the caller's role in the owning tenant (reader, writer, admin), keeps per-graph grants for the tenant-tree shared links and the explicit elevations only, gives a job exactly its originator's rights, cuts over hard with one upgrade step that records every existing owner from the canonical name once, and never lets an explicit RBAC Deny be overridden by a tenant role or a share. It retires `MEDULLA-IDENTITY-R700` and its children, and `MEDULLA-IDENTITY-R765` specifies it.
 
 ## Alternatives
 
@@ -186,6 +197,7 @@ A principal with graph write can therefore change or remove a node it cannot rea
 - A steward service identity that writes approvals. Rejected: the row filter already decides visibility, and a fixed actor hides the real caller.
 - A distinct refusal for a hidden row. Rejected: the code reveals that the row exists.
 - Fixed service actors for background jobs. Rejected: the job must carry its originator's authority, re-checked at execution.
+- Ownership inferred from graph names and write signals, applied as reversible per-graph grants. Rejected: the owner decision of 2026-12-15 (D-12) records the owning tenant in the graph registry instead; a name can be renamed and a signal can be stale, and a per-graph grant for every member duplicates the tenant role the chokepoint already decides.
 
 ## Review
 
