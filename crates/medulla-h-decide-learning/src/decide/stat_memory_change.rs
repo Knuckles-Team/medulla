@@ -236,10 +236,13 @@ pub async fn consolidate_candidate(
     let candidate_digest = format!("sha256:{}", hex::encode(Sha256::digest(bytes)));
     let core =
         medulla_h_decide_base::decide::topology_read::graph_core(state, graph, verified).await?;
+    // A semantic node a consolidation created is revision 1 even though no snapshot
+    // head names it, so a receipt taken before the node existed (revision 0) is stale.
+    let created = core.get_node_properties(&record_id).is_some();
     let head_revision = DocId::new(record_id.clone())
         .ok()
         .and_then(|doc| medulla_graph_core::memory_snapshot::load_head(&core, &doc))
-        .map_or(0, |head| head.revision);
+        .map_or(u64::from(created), |head| head.revision);
     Ok(MemoryChangeCandidate {
         record_id,
         candidate_digest,

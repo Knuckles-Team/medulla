@@ -4,6 +4,8 @@ policy and the dataset, and a receipt never changes memory."""
 
 from __future__ import annotations
 
+import hashlib
+
 import pytest
 from _memory_receipts import (
     benchmark,
@@ -22,7 +24,32 @@ def test_real_decision_eval_binds_memory_candidate_and_metrics(clean_graph):
     client = clean_graph
     policy_ref, digest = pin_policy(client)
     sync(client, "req-1", None, "first")
-    sync(client, "req-2", 1, "second")
+    # A change to existing content is gated (R863): the second revision names the
+    # rewrite and benchmark receipts that admit it, bound to its content digest and
+    # to the head revision it replaces.
+    active = {"revision": 1, "digest": hashlib.sha256(b"first").hexdigest()}
+    candidate = {"revision": 2, "digest": hashlib.sha256(b"second").hexdigest()}
+    seed = proposal(policy_ref, digest, "rw-seed", 20)
+    seed["active"], seed["candidate"] = active, candidate
+    rewrite = submit(client, dc.memory_rewrite_op(seed))["state"]["output"]
+    assert rewrite["evaluation"]["verdict"] == "admit", rewrite
+    seed_benchmark = submit(
+        client,
+        dc.memory_benchmark_op(
+            benchmark(policy_ref, "bm-seed", True, baseline=active, candidate=candidate)
+        ),
+    )["state"]["output"]
+    assert seed_benchmark["receipt"]["verdict"] == "admit", seed_benchmark
+    sync(
+        client,
+        "req-2",
+        1,
+        "second",
+        [
+            rewrite["evaluation"]["receipt_digest"],
+            seed_benchmark["receipt"]["receipt_digest"],
+        ],
+    )
     before = read(client)
 
     admit = submit(

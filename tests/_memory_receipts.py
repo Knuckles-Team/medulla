@@ -68,7 +68,11 @@ def pin_policy(client: Any) -> tuple[dict[str, Any], str]:
 
 
 def sync(
-    client: Any, request_id: str, expected: int | None, content: str
+    client: Any,
+    request_id: str,
+    expected: int | None,
+    content: str,
+    receipts: list[str] | None = None,
 ) -> dict[str, Any]:
     return client._send(
         "SyncMemorySnapshot",
@@ -76,6 +80,7 @@ def sync(
             "request": {
                 "request_id": request_id,
                 "doc_id": DOC,
+                "admit_receipt_digests": list(receipts or []),
                 "action": {
                     "action": "submit",
                     "expected_revision": expected,
