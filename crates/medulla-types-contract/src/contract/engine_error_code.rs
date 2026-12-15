@@ -19,6 +19,9 @@ closed_error_codes! {
         AuthExpired => "AUTH_EXPIRED",
         AuthBadSignature => "AUTH_BAD_SIGNATURE",
         AuthUnknownPrincipal => "AUTH_UNKNOWN_PRINCIPAL",
+        /// A sandbox tenant admission reached an engine whose auth mode is not `none`
+        /// (MEDULLA-IDENTITY-R003.9).
+        AuthModeNotNone => "AUTH_MODE_NOT_NONE",
         NodeMismatch => "NODE_MISMATCH",
         EngineInternalMethod => "ENGINE_INTERNAL_METHOD",
         CarrierInnerMethodRefused => "CARRIER_INNER_METHOD_REFUSED",
