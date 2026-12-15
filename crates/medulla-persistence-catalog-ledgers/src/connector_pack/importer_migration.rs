@@ -22,7 +22,7 @@ use medulla_types_contract::contract::ResourceId;
 
 use super::{ConnectorPackBindingRow, ConnectorPackImporter};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_persistence_records::agent_row::try_decode;
+use medulla_persistence_records::agent_row::try_decode_pack as try_decode;
 use medulla_persistence_records::connector_pack_rows::admitted::{
     PackWriteEffects, PackWriteIdentity,
 };

@@ -34,6 +34,21 @@ const MAX_AGENT_ROW_BYTES: usize = 16 * 1024 * 1024;
 /// Most MessagePack items one agent-hierarchy row may contain.
 const MAX_AGENT_ROW_ITEMS: usize = 200_000;
 
+/// Most bytes one connector-pack row may occupy. A pack has no entry cap (MEDULLA-TYPED-PACKS-R023.1:
+/// the craft-suite connector serves 9,852 tools), so its head, which carries the pack's whole
+/// index, is read under a bound sized for the largest legal pack, not for an agent row.
+const MAX_PACK_ROW_BYTES: usize = 256 * 1024 * 1024;
+/// Most MessagePack items one connector-pack row may contain.
+const MAX_PACK_ROW_ITEMS: usize = 16_000_000;
+
+/// The decode policy every connector-pack row is read under (MEDULLA-TYPED-PACKS-R023.1).
+const PACK_ROW_LIMITS: medulla_types::msgpack::MsgpackLimits =
+    medulla_types::msgpack::MsgpackLimits::new(
+        MAX_PACK_ROW_BYTES,
+        MAX_PACK_ROW_ITEMS,
+        medulla_types::msgpack::DEFAULT_MAX_DEPTH,
+    );
+
 /// The one decode policy every agent-hierarchy row is read under.
 const AGENT_ROW_LIMITS: medulla_types::msgpack::MsgpackLimits =
     medulla_types::msgpack::MsgpackLimits::new(
@@ -72,7 +87,21 @@ const MAX_DECODE_REASON_BYTES: usize = 256;
 pub(super) fn decode_with_reason<T: serde::de::DeserializeOwned>(
     bytes: &[u8],
 ) -> Result<T, String> {
-    medulla_types::msgpack::validate_single_value(bytes, AGENT_ROW_LIMITS)
+    decode_with_reason_under(bytes, AGENT_ROW_LIMITS)
+}
+
+/// [`decode_with_reason`] for a connector-pack row, under the pack bound (R023.1).
+pub(super) fn decode_pack_with_reason<T: serde::de::DeserializeOwned>(
+    bytes: &[u8],
+) -> Result<T, String> {
+    decode_with_reason_under(bytes, PACK_ROW_LIMITS)
+}
+
+fn decode_with_reason_under<T: serde::de::DeserializeOwned>(
+    bytes: &[u8],
+    limits: medulla_types::msgpack::MsgpackLimits,
+) -> Result<T, String> {
+    medulla_types::msgpack::validate_single_value(bytes, limits)
         .map_err(|_| "row is not one MessagePack value within its resource limits".to_string())?;
     rmp_serde::from_slice(bytes).map_err(|error| bounded_reason(&error.to_string()))
 }
@@ -95,6 +124,13 @@ pub fn try_decode<T: serde::de::DeserializeOwned>(
     bytes: &[u8],
 ) -> Result<T, medulla_types::msgpack::MsgpackValidationError> {
     medulla_types::msgpack::decode_bounded::<T>(bytes, AGENT_ROW_LIMITS)
+}
+
+/// [`try_decode`] for a connector-pack row, under the pack bound (MEDULLA-TYPED-PACKS-R023.1).
+pub fn try_decode_pack<T: serde::de::DeserializeOwned>(
+    bytes: &[u8],
+) -> Result<T, medulla_types::msgpack::MsgpackValidationError> {
+    medulla_types::msgpack::decode_bounded::<T>(bytes, PACK_ROW_LIMITS)
 }
 
 /// Wrap one layer's committed result as the `MutationResult` its receipt
@@ -122,4 +158,24 @@ pub(super) fn domain_result<T: serde::Serialize>(
             payload,
         },
     )
+}
+
+#[cfg(test)]
+mod pack_row_bound_tests {
+    use super::*;
+
+    // spec: MEDULLA-TYPED-PACKS-R023.1
+    #[test]
+    fn a_pack_row_past_the_agent_row_item_bound_decodes_under_the_pack_bound() {
+        // A pack has no entry cap: a head carrying a ten-thousand-entry index holds more
+        // MessagePack items than any agent row may.
+        let items: Vec<u32> = (0..(MAX_AGENT_ROW_ITEMS as u32 + 1_000)).collect();
+        let bytes = rmp_serde::to_vec(&items).expect("encode");
+        assert!(decode_with_reason::<Vec<u32>>(&bytes).is_err());
+        assert_eq!(
+            decode_pack_with_reason::<Vec<u32>>(&bytes).expect("pack bound"),
+            items
+        );
+        assert!(try_decode_pack::<Vec<u32>>(&bytes).is_ok());
+    }
 }

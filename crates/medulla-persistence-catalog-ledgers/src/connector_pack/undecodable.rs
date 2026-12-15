@@ -223,7 +223,7 @@ pub(super) fn replace_undecodable_rows(
         .get((tenant, connector))
         .map_err(|error| error.to_string())?
         .is_some_and(|row| {
-            medulla_persistence_records::agent_row::try_decode::<ConnectorPackHeadRow>(row.value())
+            medulla_persistence_records::agent_row::try_decode_pack::<ConnectorPackHeadRow>(row.value())
                 .is_err()
         });
     drop(heads);
@@ -238,7 +238,7 @@ pub(super) fn replace_undecodable_rows(
         if row_tenant != tenant || row_connector != connector {
             break;
         }
-        if medulla_persistence_records::agent_row::try_decode::<ConnectorPackMemberRow>(
+        if medulla_persistence_records::agent_row::try_decode_pack::<ConnectorPackMemberRow>(
             value.value(),
         )
         .is_err()

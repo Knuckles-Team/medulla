@@ -497,7 +497,7 @@ fn compare_head(
         // An undecodable head is replaced by this import (R041.2), so it
         // compares as absent.
         .and_then(|value| {
-            medulla_persistence_records::agent_row::try_decode::<ConnectorPackHeadRow>(
+            medulla_persistence_records::agent_row::try_decode_pack::<ConnectorPackHeadRow>(
                 value.value(),
             )
             .ok()

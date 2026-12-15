@@ -212,10 +212,10 @@ pub fn apply_holders(
 /// Decode one stored connector-pack row, refusing with the typed code that
 /// names the row and the decode reason.
 pub fn decode_stored<T: DeserializeOwned>(bytes: &[u8], what: &str) -> Result<T, String> {
-    crate::agent_row::decode_with_reason(bytes).map_err(|reason| {
+    crate::agent_row::decode_pack_with_reason(bytes).map_err(|reason| {
         // A row written in an earlier format (a different schema version) is refused by name
         // (hard cutover: MEDULLA-TYPED-PACKS-R023), never reported as a bare decode error.
-        match crate::agent_row::decode_with_reason::<StoredVersion>(bytes) {
+        match crate::agent_row::decode_pack_with_reason::<StoredVersion>(bytes) {
             Ok(StoredVersion { schema_version }) => format!(
                 "{PACK_RECORD_UNDECODABLE}: stored {what} has unsupported connector pack schema \
                  version {schema_version} (current {}): re-import the pack: {reason}",
