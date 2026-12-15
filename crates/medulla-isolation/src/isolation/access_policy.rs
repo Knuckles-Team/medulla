@@ -360,6 +360,43 @@ impl IsolationLayer {
                 .contains(id)
     }
 
+    /// The source access decision for one row held as a property blob (MEDULLA-IDENTITY-R706),
+    /// for a point read that has no view of the graph: `None` when the row is not a governed
+    /// source record, else the whole decision. `groups` builds the group member sets only when a
+    /// group reference has to expand.
+    #[cfg(feature = "security")]
+    pub fn source_gate_for_blob(
+        &self,
+        agent_id: &str,
+        blob: &[u8],
+        groups: &mut dyn FnMut() -> std::sync::Arc<medulla_graph_core::rls::SourceGroups>,
+    ) -> Option<bool> {
+        use medulla_graph_core::rls;
+        let key = rls::SOURCE_ACCESS_PUBLIC_KEY.as_bytes();
+        if !blob.windows(key.len()).any(|window| window == key) {
+            return None;
+        }
+        let access = rls::source_access(blob)?;
+        if self.is_system(agent_id) {
+            return Some(true);
+        }
+        let roles: &[String] = self
+            .agents
+            .get(agent_id)
+            .map_or(&[], |identity| identity.roles.as_slice());
+        Some(
+            rls::source_access_verdict(
+                &access,
+                agent_id,
+                roles,
+                groups,
+                access_clock_ms(),
+                rls::source_acl_stale_after_s(),
+            )
+            .allows(),
+        )
+    }
+
     /// The source access gate: a governed source record is visible only to a caller its
     /// access properties admit; group references expand through the view's `source_group`
     /// nodes. A System caller bypasses it, as it bypasses every row rule.
@@ -427,5 +464,53 @@ impl IsolationLayer {
         self.agents
             .get(agent_id)
             .is_some_and(|identity| identity.role == AgentRole::System)
+    }
+}
+
+#[cfg(all(test, feature = "security"))]
+mod source_gate_blob_tests {
+    use super::*;
+    use crate::isolation::{AgentIdentity, AgentRole};
+    use serde_json::json;
+
+    fn blob(value: serde_json::Value) -> Vec<u8> {
+        rmp_serde::to_vec_named(&value).unwrap()
+    }
+
+    fn no_groups() -> std::sync::Arc<medulla_graph_core::rls::SourceGroups> {
+        std::sync::Arc::new(medulla_graph_core::rls::SourceGroups::default())
+    }
+
+    // spec: MEDULLA-IDENTITY-R706
+    #[test]
+    fn a_point_read_applies_the_source_gate_to_a_governed_record() {
+        let mut layer = IsolationLayer::new();
+        layer.register_agent(AgentIdentity {
+            agent_id: "reader".to_string(),
+            role: AgentRole::Agent,
+            teams: vec![],
+            roles: vec!["auditor".to_string()],
+        });
+        layer.register_agent(AgentIdentity {
+            agent_id: "plain".to_string(),
+            role: AgentRole::Agent,
+            teams: vec![],
+            roles: vec![],
+        });
+        let quarantine = blob(json!({
+            "source_access_public": false,
+            "source_access_read_roles": ["auditor"],
+        }));
+        let gate =
+            |agent: &str, bytes: &[u8]| layer.source_gate_for_blob(agent, bytes, &mut no_groups);
+        // A restricted record is refused to a caller its access properties do not admit.
+        assert_eq!(gate("plain", &quarantine), Some(false));
+        assert_eq!(gate("reader", &quarantine), Some(true));
+        // A public source record is open; a row with no source access is left to the row rules.
+        assert_eq!(
+            gate("plain", &blob(json!({"source_access_public": true}))),
+            Some(true)
+        );
+        assert_eq!(gate("plain", &blob(json!({"name": "x"}))), None);
     }
 }

@@ -760,6 +760,35 @@ impl GraphReadAuthority {
         self.isolation.can_see_row(&self.actor, &vis) && self.tenant_admits_blob(properties_msgpack)
     }
 
+    /// The source access gate of one row read by point (MEDULLA-IDENTITY-R706): a governed
+    /// source record is visible only to a caller its access properties admit, decided in place
+    /// of the row rules exactly as the bulk filter decides it. `None` when the row is not a
+    /// governed source record. `core` holds the source group nodes a group reference expands
+    /// through.
+    #[cfg(feature = "security")]
+    pub fn source_gate_allows(
+        &self,
+        properties_msgpack: &[u8],
+        core: &Arc<GraphCore>,
+    ) -> Option<bool> {
+        self.isolation
+            .source_gate_for_blob(&self.actor, properties_msgpack, &mut || {
+                Arc::new(medulla_graph_core::rls::SourceGroups::from_view(
+                    &core.analysis_snapshot(),
+                ))
+            })
+    }
+
+    /// Without `security` no row is gated.
+    #[cfg(not(feature = "security"))]
+    pub fn source_gate_allows(
+        &self,
+        _properties_msgpack: &[u8],
+        _core: &Arc<GraphCore>,
+    ) -> Option<bool> {
+        None
+    }
+
     /// The tenant leg of the point-read gate, the single-row sibling of the one in
     /// [`Self::filter_view`]: a row stamped with another tenant is not readable by a
     /// non-System reader, whichever spelling of the tenant the stamp carries. An unstamped
