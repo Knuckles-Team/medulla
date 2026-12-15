@@ -38446,7 +38446,6 @@ class DocumentDeleteReceipt(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     edges_deleted: Annotated[int, Field(ge=0)]
-    index_pending: Annotated[int, Field(ge=0)]
     nodes_deleted: Annotated[int, Field(ge=0)]
     orphan_report: DocumentOrphanReport
     plan_digest: str

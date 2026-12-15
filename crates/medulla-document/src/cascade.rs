@@ -121,13 +121,13 @@ impl CascadePlan {
     }
 }
 
-/// What a committed cascade left behind; all zeros once indexes drain.
+/// What a committed cascade left behind; both counts are 0 once the delete applied. The index
+/// stages drain asynchronously and are read through `StageStatus`, not through the receipt.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OrphanReport {
     pub graph_rows_left: u64,
     pub edges_left: u64,
-    pub index_pending: u64,
 }
 
 /// Why a cascade could not be planned.
