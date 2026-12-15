@@ -20,6 +20,7 @@ from conftest import register_commons_agents, request_context
 ROOTS = ["Service", "SoftwareComponent", "Supplier", "Vulnerability"]
 
 CORE = "https://knuckles-team.github.io/ontology/core#"
+INFRA = "https://knuckles-team.github.io/ontology/infrastructure#"
 SOURCE = {"Mcp": {"server": "coverage-test-mcp", "tool": "search"}}
 PROCUREMENT = {f"{CORE}Supplier", f"{CORE}SupplyChainItem"}
 
@@ -143,16 +144,20 @@ def test_method_returns_typed_report(start_medulla_server) -> None:
             for entry in report["abstentions"]
             if entry["kind"] in source_naming_kinds
         )
-        for class_name, rank_one in (
-            ("Service", "uptime-mcp"),
-            ("SoftwareComponent", "github-mcp"),
-            ("Supplier", "erpnext-mcp"),
-            ("Vulnerability", "gitlab-mcp"),
+        # Each verdict names the class the seed's rank-1 row governs: the
+        # supply-chain classes live in core#, the Service class is defined by
+        # the infrastructure module (MEDULLA-CQ-XSRC-R003.1's own seed fixture
+        # names infra:Service too).
+        for class_iri, rank_one in (
+            (f"{INFRA}Service", "uptime-mcp"),
+            (f"{CORE}SoftwareComponent", "github-mcp"),
+            (f"{CORE}Supplier", "erpnext-mcp"),
+            (f"{CORE}Vulnerability", "gitlab-mcp"),
         ):
             assert {
                 "kind": "unconnected",
                 "source": rank_one,
-                "class": f"{CORE}{class_name}",
+                "class": class_iri,
             } in report["abstentions"], report["abstentions"]
         assert report["sources_used"] == []
 
