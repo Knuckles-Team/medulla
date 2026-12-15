@@ -95,9 +95,6 @@ fn nodes_of<T: serde::de::DeserializeOwned>(
                 return None;
             }
             row.remove("type");
-            // Engine-owned system properties (`_owner`, `_visibility`, ...) stamp a
-            // stored node but are no field of the record, which refuses unknown ones.
-            row.retain(|name, _| !name.starts_with('_'));
             let owner = row.remove("tenant_id");
             if owner
                 .as_ref()
