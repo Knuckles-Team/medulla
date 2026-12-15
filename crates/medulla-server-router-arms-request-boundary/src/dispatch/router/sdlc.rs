@@ -1770,7 +1770,19 @@ async fn record_pull_request(
     let operations = bounded(vec![
         json!({"op": "upsert_node", "id": receipt.id, "properties": properties}),
     ])?;
-    commit(state, target, operations).await
+    // The decision itself already committed under the caller's attempt nonce; the replay ledger
+    // refuses a second commit under one nonce (`REPLAY_NONCE_CONSUMED`), so the outcome record is
+    // its own attempt, derived from the caller's and stable across a retry.
+    let derived = target
+        .verified
+        .with_derived_attempt("proposal-pull-request-record");
+    let record_target = SdlcTarget {
+        graph: target.graph,
+        req_id: target.req_id,
+        caller: target.caller,
+        verified: &derived,
+    };
+    commit(state, &record_target, operations).await
 }
 
 /// `ProjectModeSet` (MEDULLA-SDLC-R012.8): read the project's stored mode (none
