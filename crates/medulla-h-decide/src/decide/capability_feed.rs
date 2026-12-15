@@ -180,7 +180,14 @@ pub async fn sweep(
     };
     // A generation that activated since the shard was pinned: rebuild the shard in the active
     // space before any row is claimed, so no row defers on the old pin.
-    progressed |= reseat(state, &store, tenant, embedder, &generation).await?;
+    // A re-seat that cannot run (an embedder that fails, a library that cannot be read) never
+    // stops the feed: the rows wait exactly as they did before, and the next sweep tries again.
+    match reseat(state, &store, tenant, embedder, &generation).await {
+        Ok(reseated) => progressed |= reseated,
+        Err(error) => {
+            tracing::warn!(code = "CAPABILITY_FEED_RESEAT_DEFERRED", %error, "capability index re-seat deferred");
+        }
+    }
     if !subscribed.load(Ordering::Acquire) {
         // Once per process, before the streams resume: the subscription is
         // idempotent, so a load that fails runs again on the next sweep.
@@ -288,6 +295,10 @@ async fn reseat(
         return Ok(false);
     }
     let published = published_components(store, tenant).await?;
+    // Nothing to re-embed: the shard keeps what it holds rather than being emptied.
+    if published.is_empty() {
+        return Ok(false);
+    }
     let generation = generation.clone();
     let reseated_from = held.pin().map(|pin| pin.embedding_version.clone());
     let embedder = Arc::clone(embedder);
