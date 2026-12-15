@@ -7,7 +7,8 @@
 //! * overlap candidates: the requirement rows and the glossary terms their `usesTerm` edges
 //!   reach are copied, with the `usesTerm` and `dependsOnRow` edges, into a throwaway graph that
 //!   `cluster_hierarchy` clusters; a cluster whose rows carry two or more repositories is one
-//!   candidate;
+//!   candidate. When the community search leaves every row alone (a small graph), the rows
+//!   group by connected component instead;
 //! * shape violations: each requirement row and its row-level edges are rendered to Turtle and
 //!   checked against the `sdd-row-shapes` source with the one SHACL validator.
 
@@ -82,6 +83,47 @@ fn rows_of(view: &GraphView) -> BTreeMap<String, Row> {
     rows
 }
 
+/// The rows grouped by connection: two rows share a group when a `usesTerm` or `dependsOnRow`
+/// edge path joins them. The groups are numbered in the order of their first row, so the
+/// numbering is stable for one snapshot.
+fn connected_components(rows: &BTreeMap<String, Row>) -> BTreeMap<u32, Vec<&Row>> {
+    fn find(parent: &mut BTreeMap<String, String>, node: &str) -> String {
+        let mut root = node.to_string();
+        while let Some(next) = parent.get(&root).filter(|next| **next != root) {
+            root = next.clone();
+        }
+        parent.insert(node.to_string(), root.clone());
+        root
+    }
+    let mut parent: BTreeMap<String, String> = BTreeMap::new();
+    for row in rows.values() {
+        parent
+            .entry(row.id.clone())
+            .or_insert_with(|| row.id.clone());
+        for (target, relationship) in &row.edges {
+            if relationship != "usesTerm" && relationship != "dependsOnRow" {
+                continue;
+            }
+            parent
+                .entry(target.clone())
+                .or_insert_with(|| target.clone());
+            let (left, right) = (find(&mut parent, &row.id), find(&mut parent, target));
+            if left != right {
+                parent.insert(left, right);
+            }
+        }
+    }
+    let mut numbered: BTreeMap<String, u32> = BTreeMap::new();
+    let mut groups: BTreeMap<u32, Vec<&Row>> = BTreeMap::new();
+    for row in rows.values() {
+        let root = find(&mut parent, &row.id);
+        let next = numbered.len() as u32;
+        let index = *numbered.entry(root).or_insert(next);
+        groups.entry(index).or_default().push(row);
+    }
+    groups
+}
+
 /// The overlap candidates: clusters of the row and term graph whose rows span repositories.
 fn overlaps(
     view: &GraphView,
@@ -139,6 +181,11 @@ fn overlaps(
         if let Some(row) = rows.get(node) {
             clusters.entry(*cluster).or_default().push(row);
         }
+    }
+    // A graph too small or sparse for the community search to coarsen leaves every row alone;
+    // a small workspace is a real graph, so its rows then group by what connects them.
+    if clusters.values().all(|members| members.len() < 2) {
+        clusters = connected_components(rows);
     }
     let mut found = Vec::new();
     for (index, members) in clusters {
@@ -363,6 +410,62 @@ mod tests {
                 .collect(),
             terms: terms.iter().map(|term| term.to_string()).collect(),
         }
+    }
+
+    // spec: MEDULLA-SDLC-R014.13
+    #[test]
+    fn rows_group_by_connection_when_the_community_search_finds_no_coarsening() {
+        let mut rows = BTreeMap::new();
+        for row in [
+            row(
+                "requirement:a:A-R001",
+                "a",
+                "SPECIFIED",
+                &[("term:Query", "usesTerm"), ("term:Id", "usesTerm")],
+                &["Id", "Query"],
+            ),
+            row(
+                "requirement:b:B-R001",
+                "b",
+                "SPECIFIED",
+                &[("term:Query", "usesTerm"), ("term:Id", "usesTerm")],
+                &["Id", "Query"],
+            ),
+            row(
+                "requirement:c:C-R001",
+                "c",
+                "SPECIFIED",
+                &[("term:Mode", "usesTerm")],
+                &["Mode"],
+            ),
+        ] {
+            rows.insert(row.id.clone(), row);
+        }
+        let groups = connected_components(&rows);
+        let named: Vec<Vec<&str>> = groups
+            .values()
+            .map(|members| members.iter().map(|row| row.row_id.as_str()).collect())
+            .collect();
+        assert_eq!(named, vec![vec!["A-R001", "B-R001"], vec!["C-R001"]]);
+    }
+
+    // spec: MEDULLA-SDLC-R014.13
+    #[test]
+    fn a_dependency_joins_rows_that_share_no_term() {
+        let mut rows = BTreeMap::new();
+        for row in [
+            row(
+                "requirement:a:A-R001",
+                "a",
+                "SPECIFIED",
+                &[("requirement:b:B-R001", "dependsOnRow")],
+                &[],
+            ),
+            row("requirement:b:B-R001", "b", "SPECIFIED", &[], &[]),
+        ] {
+            rows.insert(row.id.clone(), row);
+        }
+        assert_eq!(connected_components(&rows).len(), 1);
     }
 
     // spec: MEDULLA-SDLC-R014.13
