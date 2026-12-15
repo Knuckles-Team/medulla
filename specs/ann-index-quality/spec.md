@@ -11,7 +11,7 @@ Part: eg.query.retrieve — Retrieval
 
 ## Outcome and scope
 
-The engine already owns its vector stack: HNSW with diversity-aware neighbour selection (`select_neighbors`, `crates/medulla-ann/src/hnsw/search.rs`), quantized codes, hybrid fusion and a durable store. This spec adds two internal quality properties to that stack. First, the ANN beam and the traversal expansion stop allocating visit containers per query. Second, a detected corruption of a derived index starts a bounded, audited rebuild from authoritative state.
+The engine already owns its vector stack: HNSW with diversity-aware neighbour selection (`select_neighbors`, `crates/medulla-ann/src/hnsw/search.rs`), quantized codes, hybrid fusion and a durable store. This spec adds three internal quality properties to that stack. First, the ANN beam and the traversal expansion stop allocating visit containers per query. Second, a detected corruption of a derived index starts a bounded, audited rebuild from authoritative state. Third, the `ivfflat` generation build runs as partition-scoped tasks under a bounded build budget, so a build never competes with query workers and a failed build leaves the previous generation active.
 
 `MEDULLA-FEDERATED-QUERY` owns the retrieval contract, the index lifecycle and the reopen behaviour. This spec owns no served surface. It adds no second ANN stack, no second index registry and no checksum layer.
 
@@ -37,6 +37,16 @@ An operator wants a detected corruption of a derived index to start a bounded, a
 2. **Given** a rebuild that cannot complete, **When** it fails, **Then** the engine keeps the typed refusal and serves nothing from the corrupt generation.
 3. **Given** the persistence layer, **When** the trigger lands, **Then** the store durability setting is unchanged and no per-store checksum layer exists.
 
+### User Story 3 - A generation build stays inside its budget (Priority: P2)
+
+An operator building an `ivfflat` generation over a large snapshot wants the build to run as per-partition tasks inside a bounded pool, so query workers keep their cores and a failed build never replaces a serving generation.
+
+**Acceptance Scenarios**:
+
+1. **Given** one source snapshot, **When** two builds run, the task path and the single-pass path, **Then** the merged generations carry identical codes and postings under the fixed build seed.
+2. **Given** the bounded build pool, **When** a build runs, **Then** the pool width is the resolved training-thread count and no build task runs on the global pool query workers share.
+3. **Given** a build that cannot complete, **When** it fails, **Then** the previously active generation keeps serving reads.
+
 ### Edge Cases
 
 - Pool reuse across queries with different capacities: generation marks never leak state between queries.
@@ -47,11 +57,13 @@ An operator wants a detected corruption of a derived index to start a bounded, a
 
 - **FR-001**: the ANN beam and the traversal expansion reuse worker-scoped scratch with generation marks, with identical answers and no API change. Rows: `MEDULLA-ANN-INDEX-QUALITY-R002`.
 - **FR-002**: a detected corruption of a derived index starts a bounded, audited rebuild from authoritative state and fails closed. Rows: `MEDULLA-ANN-INDEX-QUALITY-R003`.
+- **FR-003**: the `ivfflat` generation build runs as per-partition tasks under a bounded build budget, builds identically under the fixed seed, and never replaces a serving generation with a failed build. Rows: `MEDULLA-ANN-INDEX-QUALITY-R005`.
 
 ## Success Criteria
 
 - **SC-001**: the pooled-scratch invariance and concurrency tests pass, and the bench shows zero steady-state visit-container allocations per query. Rows: `MEDULLA-ANN-INDEX-QUALITY-R002`.
 - **SC-002**: the corruption-injection test refuses the corrupt generation, rebuilds it and serves safe reads afterwards. Rows: `MEDULLA-ANN-INDEX-QUALITY-R003`.
+- **SC-003**: the task-path build produces the same generation as the single-pass build under the fixed seed, and a failed build leaves the previous generation serving. Rows: `MEDULLA-ANN-INDEX-QUALITY-R005`.
 
 ## Assumptions
 
@@ -60,4 +72,4 @@ An operator wants a detected corruption of a derived index to start a bounded, a
 
 ## Why a new spec
 
-Searched `specs/`: `federated-query-and-reasoning` owns retrieval behaviour (`R007`, `R008`, `R009`, `R039`) but states no allocation property of the hot path and no corruption trigger for derived indexes. This spec states those two internal properties and cites the retrieval rows by ID.
+Searched `specs/`: `federated-query-and-reasoning` owns retrieval behaviour (`R007`, `R008`, `R009`, `R039`) but states no allocation property of the hot path, no corruption trigger for derived indexes, and no build budget for the `ivfflat` build. This spec states those three internal properties and cites the retrieval rows by ID.
