@@ -112,14 +112,13 @@ async fn publish_row(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 0,
                 principal: Some(PRINCIPAL),
-                tenant: None,
             },
+            tenant,
             graph,
             &batch_id,
             vec![Method::BatchUpdate { operations_msgpack }],
             &ResultPayload::Bool(true),
-        )
-        .with_tenant_scope(tenant),
+        ),
     )
     .await
     .map_err(|error| format!("MEMORY_EVENT_PUBLISH_FAILED: {error}"))?;

@@ -103,6 +103,7 @@ pub async fn commit_publication_write(
             write.persistence,
             write.core,
             write.origin,
+            medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
             write.target_graph,
             write.batch_id,
             write.methods,
@@ -164,7 +165,6 @@ pub async fn publish_staged_result(
         origin: medulla_server_mutation::mutation_batch::CommitOrigin {
             request_id: 0,
             principal: Some(&job.policy.actor),
-            tenant: None,
         },
         target_graph: &target_graph,
         batch_id: &batch_id,

@@ -308,7 +308,6 @@ mod worker {
                     CommitOrigin {
                         request_id: 0,
                         principal: Some(verified.principal()),
-                        tenant: None,
                     },
                     Some(verified.idempotency_key()),
                     graph,

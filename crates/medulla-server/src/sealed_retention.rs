@@ -256,7 +256,6 @@ async fn retire(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 0,
                 principal: Some(originator),
-                tenant: None,
             },
             Some(&key),
             graph,

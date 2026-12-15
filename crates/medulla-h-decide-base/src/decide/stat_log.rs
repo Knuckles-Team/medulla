@@ -779,6 +779,8 @@ pub async fn commit_staged_link(
     link: super::run_record::StagedLink,
     what: &str,
 ) -> Result<(), String> {
+    let carrier =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
     let persistence = state.read().await.persistence.clone();
     let batch_id = medulla_server_api::batch_compile::opaque_request_key(
         what,
@@ -793,8 +795,8 @@ pub async fn commit_staged_link(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: req_id,
                 principal: Some(verified.agent_id()),
-                tenant: None,
             },
+            carrier.tenant_scope(),
             &link.graph,
             &batch_id,
             link.methods,
@@ -924,6 +926,8 @@ pub async fn commit_run_record(
     staged: super::run_record::Staged,
 ) -> Result<ResultPayload, String> {
     if let Some(link) = staged.link {
+        let carrier =
+            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
         let persistence = state.read().await.persistence.clone();
         let batch_id = medulla_server_api::batch_compile::opaque_request_key(
             "run-record",
@@ -938,8 +942,8 @@ pub async fn commit_run_record(
                 medulla_server_mutation::mutation_batch::CommitOrigin {
                     request_id: req_id,
                     principal: Some(verified.agent_id()),
-                    tenant: None,
                 },
+                carrier.tenant_scope(),
                 &link.graph,
                 &batch_id,
                 link.methods,

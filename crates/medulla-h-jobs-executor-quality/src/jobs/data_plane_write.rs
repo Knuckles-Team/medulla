@@ -91,8 +91,8 @@ pub(super) async fn commit_job_methods(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 0,
                 principal: Some(&job.policy.actor),
-                tenant: None,
             },
+            medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
             &graph,
             &batch_id,
             methods,

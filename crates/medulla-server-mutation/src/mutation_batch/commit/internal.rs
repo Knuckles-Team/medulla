@@ -43,7 +43,7 @@ pub struct InternalGraphCommitRequest<'a> {
     pub(crate) request_id: u64,
     pub(crate) principal: Option<&'a str>,
     pub(crate) graph: &'a str,
-    tenant: Option<&'a str>,
+    tenant: &'a str,
     pub(crate) batch_id: &'a str,
     pub(crate) methods: Vec<Method>,
     pub(crate) result: &'a ResultPayload,
@@ -57,6 +57,7 @@ impl<'a> InternalGraphCommitRequest<'a> {
         persistence: Option<&'a Arc<dyn PersistenceBackend>>,
         core: &'a Arc<GraphCore>,
         origin: super::CommitOrigin<'a>,
+        tenant: &'a str,
         graph: &'a str,
         batch_id: &'a str,
         methods: Vec<Method>,
@@ -73,7 +74,7 @@ impl<'a> InternalGraphCommitRequest<'a> {
             result,
             attempt_nonce: None,
             strict_promotion: false,
-            tenant: origin.tenant,
+            tenant,
             expected_source_version: None,
         }
     }
@@ -91,13 +92,6 @@ impl<'a> InternalGraphCommitRequest<'a> {
         self
     }
 
-    /// Preserve verified tenant attribution for caller-owned consensus children.
-    /// Engine-internal callers retain their existing graph-scoped default.
-    pub fn with_tenant_scope(mut self, tenant: &'a str) -> Self {
-        self.tenant = Some(tenant);
-        self
-    }
-
     #[cfg(feature = "program-optimization")]
     pub(crate) fn with_strict_promotion(mut self) -> Self {
         self.strict_promotion = true;
@@ -111,9 +105,9 @@ struct InternalGraphCommit<'a> {
     request_id: u64,
     principal: &'a str,
     graph: &'a str,
-    /// The verified tenant when the request plumbs one; `None` for an engine-internal
-    /// caller, which keeps its existing graph-scoped default at the compile consumption.
-    tenant: Option<&'a str>,
+    /// The tenant the commit belongs to: the verified tenant scope of the request, or the
+    /// reserved system tenant for engine work no tenant owns. Never the graph name.
+    tenant: &'a str,
     batch_id: &'a str,
     methods: Vec<Method>,
     result: &'a ResultPayload,
@@ -203,9 +197,7 @@ async fn replay_internal_graph(
         graph_fname,
         ..
     } = input;
-    // The replay probe must ask for the same tenant scope the fresh commit attributed
-    // the batch to: the plumbed tenant, else the engine-internal graph-scoped default.
-    let tenant = tenant.unwrap_or(graph);
+    // The replay probe asks for the same tenant scope the fresh commit attributed the batch to.
     validate_internal_replay_tenant(&record, tenant)?;
     let mut descriptor = record
         .batch
@@ -311,12 +303,11 @@ fn stage_internal_graph(
     // MEDULLA-IDENTITY-R760.6, staged residual: an internal commit applies its methods
     // to the isolated core WITHOUT the method stamp the compile chokepoint applies to
     // the batch record, so the durable image this function diffs would carry the
-    // creates unstamped. When the request plumbs its verified tenant, stamp them here
-    // with the writer the compile attributes the commit to; the created set is
-    // `staged − base`, so a base node is never retro-stamped. An engine-internal
-    // caller that plumbs no tenant keeps its existing unstamped image: the tenant leg
-    // never hides an unstamped node, while stamping the graph-name fallback would
-    // hide those rows from every tenant reader — a visibility change no row asks for.
+    // creates unstamped. When the commit belongs to a tenant, stamp them here with the
+    // writer the compile attributes the commit to; the created set is `staged − base`, so a
+    // base node is never retro-stamped. Engine work under the reserved system tenant keeps
+    // its unstamped image: the tenant leg never hides an unstamped node, while stamping the
+    // system tenant would hide those rows from every tenant reader.
     if let Some(writer) = writer {
         let base_ids: std::collections::HashSet<String> = base_snapshot_for_delta
             .nodes
@@ -401,14 +392,15 @@ async fn commit_fresh_internal_graph(
             ));
         }
     }
-    let staged_writer = tenant.map(|tenant| {
+    let staged_writer = (tenant != medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT)
+        .then_some(
         medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
             principal: Some(principal),
             tenant,
             owner:
                 medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::WithTenant,
-        }
-    });
+        },
+    );
     let (row_delta, descriptor, methods, state_msgpack) = stage_internal_graph(
         base_snapshot,
         source_version,
@@ -422,7 +414,7 @@ async fn commit_fresh_internal_graph(
         request_id,
         principal,
         graph,
-        tenant: tenant.unwrap_or(graph),
+        tenant,
         batch_id,
         methods,
         result,
@@ -710,7 +702,7 @@ pub struct StagedGraphCommitRequest<'a> {
     pub state: &'a Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     pub origin: super::CommitOrigin<'a>,
     pub graph: &'a str,
-    pub tenant: Option<&'a str>,
+    pub tenant: &'a str,
     pub batch_id: &'a str,
     pub result: &'a ResultPayload,
     pub segments: &'a dyn StagedSegmentSet,
@@ -892,7 +884,7 @@ pub async fn commit_staged_graph_delta(
         .ok_or_else(|| "a staged graph commit requires a verified principal".to_string())?;
     let _graph_guard = lock_graph(request.graph).await;
     let graph_fname = medulla_kernel::persist::sanitize(request.graph);
-    let tenant = request.tenant.unwrap_or(request.graph);
+    let tenant = request.tenant;
     let created_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let result_msgpack =
         rmp_serde::to_vec_named(request.result).map_err(|error| error.to_string())?;
@@ -1319,10 +1311,9 @@ mod tests {
             origin: super::super::CommitOrigin {
                 request_id: 1,
                 principal: Some("agent:staged-test"),
-                tenant: None,
             },
             graph: "staged-graph",
-            tenant: Some("tenant-staged"),
+            tenant: "tenant-staged",
             batch_id: "staged-batch-1",
             result: &ResultPayload::Bool(true),
             segments,

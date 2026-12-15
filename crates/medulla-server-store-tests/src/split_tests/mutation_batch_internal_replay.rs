@@ -76,8 +76,8 @@ async fn internal_replay_rejects_a_conflicting_terminal_result_after_kernel_admi
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 1,
                 principal: Some("internal-caller"),
-                tenant: None,
             },
+            medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
             "internal-result-graph",
             "internal-result-key",
             vec![method.clone()],
@@ -96,8 +96,8 @@ async fn internal_replay_rejects_a_conflicting_terminal_result_after_kernel_admi
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 2,
                 principal: Some("internal-caller"),
-                tenant: None,
             },
+            medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
             "internal-result-graph",
             "internal-result-key",
             vec![method],
@@ -108,6 +108,50 @@ async fn internal_replay_rejects_a_conflicting_terminal_result_after_kernel_admi
     .await
     .expect_err("a contradictory terminal result must not replay silently");
     assert!(error.contains("conflicting terminal result"), "{error}");
+}
+
+/// An internal commit on an absolute-IRI graph belongs to the tenant it is given, never to a
+/// tenant named after the graph (an IRI is not a tenant identifier).
+// spec: MEDULLA-FEDERATED-QUERY-R750
+#[tokio::test(flavor = "multi_thread")]
+async fn an_internal_commit_on_an_iri_graph_carries_the_given_tenant() {
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let dir = medulla_kernel::kernel::persistence::temp_dir(
+        "medulla-internal-mutation-replay",
+        "iri-graph-tenant",
+    );
+    let persistence: Arc<dyn PersistenceBackend> = Arc::new(
+        medulla_persistence::redb_backend::RedbBackend::open(
+            dir.to_string_lossy().into_owned(),
+            64,
+        )
+        .expect("open redb backend"),
+    );
+    let core = Arc::new(GraphCore::new());
+    let tenant = "carrier-tenant:0123456789abcdef";
+    let committed = commit_internal_graph_methods_with_nonce(InternalGraphCommitRequest::new(
+        Some(&persistence),
+        &core,
+        medulla_server_mutation::mutation_batch::CommitOrigin {
+            request_id: 1,
+            principal: Some("internal-caller"),
+        },
+        tenant,
+        "https://example.test/g/iri-tenant#frag%20one",
+        "iri-tenant-key",
+        vec![Method::AddNode {
+            node_id: "node-a".to_string(),
+            properties_msgpack: Vec::new(),
+        }],
+        &ResultPayload::Bool(true),
+    ))
+    .await
+    .expect("an IRI-named graph commits under the given tenant");
+    assert_eq!(
+        committed.record.committing_tenant().expect("tenant"),
+        tenant,
+        "the commit belongs to the tenant it was given"
+    );
 }
 
 #[cfg(all(feature = "redb", feature = "program-optimization"))]
@@ -484,8 +528,8 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
         medulla_server_mutation::mutation_batch::CommitOrigin {
             request_id: 900,
             principal: Some("promotion-binding-seeder"),
-            tenant: None,
         },
+        medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
         "program-graph",
         "program-binding-seed",
         vec![
@@ -600,7 +644,6 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 1,
                 principal: Some("program-worker"),
-                tenant: None,
             },
             "program-graph",
             "program-promotion-one",
@@ -621,7 +664,6 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 2,
                 principal: Some("program-worker"),
-                tenant: None,
             },
             "program-graph",
             "program-promotion-one",
@@ -728,7 +770,6 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 3,
                 principal: Some("program-worker"),
-                tenant: None,
             },
             "program-graph",
             "program-promotion-two",
@@ -791,7 +832,6 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 31,
                 principal: Some("program-worker"),
-                tenant: None,
             },
             "program-graph",
             "program-promotion-missing-binding",
@@ -835,8 +875,8 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
         medulla_server_mutation::mutation_batch::CommitOrigin {
             request_id: 901,
             principal: Some("promotion-binding-seeder"),
-            tenant: None,
         },
+        medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
         "program-graph",
         "program-binding-wrong-type",
         vec![Method::AddNode {
@@ -888,7 +928,6 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 32,
                 principal: Some("program-worker"),
-                tenant: None,
             },
             "program-graph",
             "program-promotion-wrong-binding",
@@ -928,7 +967,6 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 4,
                 principal: Some("program-worker"),
-                tenant: None,
             },
             "program-graph",
             "program-promotion-one", // The SAME operation the key was committed with above -- the real
@@ -978,7 +1016,6 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 5,
                 principal: Some("program-worker"),
-                tenant: None,
             },
             "program-graph",
             "program-promotion-three",

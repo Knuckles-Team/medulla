@@ -360,8 +360,8 @@ async fn apply_authorized_slices(
                     medulla_server_mutation::mutation_batch::CommitOrigin {
                         request_id: req_id,
                         principal: Some(principal),
-                        tenant: Some(slice.tenant.as_str()),
                     },
+                    slice.tenant.as_str(),
                     &slice.graph_name,
                     &child_id,
                     slice.methods.clone(),

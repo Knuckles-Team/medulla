@@ -306,14 +306,13 @@ async fn store_committed_child(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 3,
                 principal: Some(actor),
-                tenant: None,
             },
+            &txn.tenant_scope,
             &txn.graph,
             &child_id,
             txn.write_set.clone(),
             &ResultPayload::Bool(true),
-        )
-        .with_tenant_scope(&txn.tenant_scope),
+        ),
     )
     .await
     .unwrap();
@@ -326,14 +325,13 @@ async fn store_committed_child(
                 medulla_server_mutation::mutation_batch::CommitOrigin {
                     request_id: 4,
                     principal: Some(actor),
-                    tenant: None,
                 },
+                "foreign-tenant",
                 &txn.graph,
                 &child_id,
                 txn.write_set.clone(),
                 &ResultPayload::Bool(true),
-            )
-            .with_tenant_scope("foreign-tenant"),
+            ),
         )
         .await
         .unwrap_err();

@@ -613,14 +613,13 @@ pub async fn reconcile_sweep(state: &Arc<RwLock<ServerState>>, now_ms: u64) -> R
                     medulla_server_mutation::mutation_batch::CommitOrigin {
                         request_id: 0,
                         principal: Some("engine:reconcile-sweep"),
-                        tenant: None,
                     },
+                    &plan.tenant,
                     &graph,
                     &batch_id,
                     methods,
                     &result,
-                )
-                .with_tenant_scope(&plan.tenant),
+                ),
             )
             .await?;
             deleted += count;

@@ -139,8 +139,8 @@ pub async fn commit_program_promotion(
             crate::mutation_batch::CommitOrigin {
                 request_id,
                 principal,
-                tenant: None,
             },
+            crate::mutation_batch::SYSTEM_TENANT,
             graph,
             batch_id,
             methods,
