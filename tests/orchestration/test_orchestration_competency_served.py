@@ -42,7 +42,7 @@ from medulla import decision_client as dc
 from medulla.client import EngineResponseError, SyncMedullaClient
 from medulla.generated.connector_pack import PackAnnotations, PackEntryKind, PackHeadRef
 from tests.federation.conftest import pg_source  # noqa: F401  (a fixture)
-from tests.federation.test_plan_evolution_served import (
+from tests.federation.test_plan_evolution_served import (  # noqa: F401  (engine_env is a fixture)
     _explain_baseline,
     _explain_kept,
     _kept_digest,
@@ -50,6 +50,7 @@ from tests.federation.test_plan_evolution_served import (
     _provision_downtime,
     _register_table,
     _seed_locals,
+    engine_env,
 )
 
 PACKS = Path(__file__).parent / "fixtures" / "q11" / "packs"

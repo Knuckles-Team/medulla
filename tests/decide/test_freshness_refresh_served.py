@@ -23,7 +23,13 @@ from conftest import TEST_TENANT, request_context
 
 from medulla import decision_client as dc
 from medulla.client import MedullaClient
-from tests.federation.conftest import RECORDED, WEB_SERVER, WEB_TOOL, WebGateway
+from tests.federation.conftest import (  # noqa: F401  (engine_env is a fixture)
+    RECORDED,
+    WEB_SERVER,
+    WEB_TOOL,
+    WebGateway,
+    engine_env,
+)
 
 SOURCE = {"Mcp": {"server": WEB_SERVER, "tool": WEB_TOOL}}
 
