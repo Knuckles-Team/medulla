@@ -73,8 +73,8 @@ def _plan_proposal(decision_iri: str) -> dict[str, Any]:
                             "target_task_id": "x",
                             "condition": {"decision_iri": decision_iri},
                         },
-                        {"target_task_id": "y"},
                     ],
+                    # The default target is its own task, never also an arm.
                     "default_arm": "y",
                 },
             ),

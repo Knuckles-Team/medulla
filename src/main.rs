@@ -530,6 +530,11 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
     // runtime (MEDULLA-DURABLE-KERNEL-R101.7). Without them no downtime intent is registered and
     // every declared job type is refused as naming an unregistered intent.
     medulla_server::seams_install::install_downtime_bodies(&state);
+    // The freshness refresh serves through the tenant's registered search source; the served
+    // engine registers its federation-backed port once (MEDULLA-DECISION-ENGINE-R174.9.3.1).
+    // Only the test-support `install_seams` did, so a served refresh was refused
+    // SEARCH_SOURCE_UNREGISTERED.
+    medulla_server::seams_install::install_freshness_search_port(&*state.read().await);
 
     // Compose the ordinary process as a real local-placement server before any
     // listeners are started.  A configured Raft startup replaces this authority

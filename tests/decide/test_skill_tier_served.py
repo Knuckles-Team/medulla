@@ -33,7 +33,14 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pytest
-from _commons_generation import DIM, establish_commons_generation, publish_schema
+from _commons_generation import (
+    DIM,
+    establish_commons_generation,
+    publish_schema,
+)
+from _commons_generation import (
+    connect as commons_connect,
+)
 from conftest import TEST_AGENT_ID, TEST_SIGNER_KEY, TEST_TENANT, request_context
 
 from medulla import decision_client as dc
@@ -317,7 +324,13 @@ async def _journey(prefix: str) -> dict[str, Any]:
         # The load set of the persona: the always-on skills first.
         # A load set ranks by the job embedding (R715): the commons generation
         # names the space the embedding is read in.
-        space = await establish_commons_generation(client)
+        # The generation cycle runs on the engine's default graph, not the
+        # journey's own graph.
+        commons = await commons_connect()
+        try:
+            space = await establish_commons_generation(commons)
+        finally:
+            await commons.close()
         question = {
             "job_text": "look up an order and close the ticket",
             "job_embedding": [1.0] + [0.0] * (DIM - 1),

@@ -122,7 +122,8 @@ async def _decide(
 def _code(record: dict[str, Any]) -> str:
     outcome = record["outcome"]
     assert outcome["outcome"] == "abstained", outcome
-    return outcome["reasons"][0]["code"]
+    # An abstain reason is tagged by its snake_case variant (`limit_breach`).
+    return outcome["reasons"][0]["reason"].upper()
 
 
 # spec: MEDULLA-DECISION-ENGINE-R131.3
