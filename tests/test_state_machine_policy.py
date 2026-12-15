@@ -32,26 +32,13 @@ RENAMED_HOLDERS = {
 UNRELATED = {"JobStatus"}  # medulla-quantum-core's provider job status carries data.
 
 
-def _hook_command() -> list[str]:
-    """The shared hook: the installed `pipelines-hook`, else the pipelines repository at
-    main through uvx, as CI runs it (`pipelines` is git-only, never a package)."""
-    installed = shutil.which("pipelines-hook")
-    if installed is not None:
-        return [installed]
-    uvx = shutil.which("uvx")
-    assert uvx is not None, "pipelines-hook or uvx is required for the census"
-    return [
-        uvx,
-        "--from",
-        "git+https://github.com/Knuckles-Team/pipelines@main",
-        "pipelines-hook",
-    ]
-
-
 # spec: MEDULLA-CONTRACT-R063.1
 def test_set_once_holders_are_not_census_findings() -> None:
+    hook = shutil.which("pipelines-hook")
+    if hook is None:
+        pytest.fail("pipelines-hook is required to run the state-machine census")
     run = subprocess.run(
-        [*_hook_command(), "state-machine-census"],
+        [str(hook), "state-machine-census"],
         cwd=ROOT,
         capture_output=True,
         text=True,
