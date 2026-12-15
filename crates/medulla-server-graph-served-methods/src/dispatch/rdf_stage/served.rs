@@ -425,7 +425,7 @@ async fn commit_sealed(
             principal: Some(context.principal()),
         },
         graph,
-        tenant: Some(context.tenant()),
+        tenant: context.tenant(),
         batch_id,
         result: &payload,
         segments: &rows,
