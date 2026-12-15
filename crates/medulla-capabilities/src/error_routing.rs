@@ -572,6 +572,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "STEP_ORDER_CYCLE",
             // MEDULLA-ORCH-VOCAB-R005.100: a stale step input schema.
             "SHIELD_SCHEMA_STALE",
+            // MEDULLA-PLACEMENT-R001.12 and MEDULLA-ORCH-VOCAB-R800.3: an empty or
+            // co-named template_key, and a prompt slot outside the assembled agents.
+            "ASSEMBLY_INPUTS_INVALID",
         ],
     ),
     // MEDULLA-PLACEMENT-R750.753: the job store's typed refusals
@@ -879,7 +882,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-CQ-XSRC-R011.
     (
         "SupplyChainImpact",
-        &["CQ_CLASS_UNKNOWN", "CQ_XSRC_ITEM_WITHOUT_SOURCE"],
+        &[
+            "CQ_CLASS_UNKNOWN",
+            "CQ_XSRC_ITEM_WITHOUT_SOURCE",
+            // MEDULLA-SUPPLY-VOCAB-R005.9: a contract id that names no node the
+            // caller may read is one answer for a missing and a denied node.
+            "PARAMETER_INVALID",
+        ],
     ),
     // MEDULLA-REPO-INGEST-R002.100.
     (
