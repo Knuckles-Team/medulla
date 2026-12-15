@@ -526,6 +526,10 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
     medulla_server::rebuild_graph_source_registry(&*state.read().await)
         .map_err(std::io::Error::other)?;
     medulla_server::seams_install::install_walkthrough_seam(&*state.read().await, &state);
+    // The downtime bodies read the shared state, so they install once it is shared and inside the
+    // runtime (MEDULLA-DURABLE-KERNEL-R101.7). Without them no downtime intent is registered and
+    // every declared job type is refused as naming an unregistered intent.
+    medulla_server::seams_install::install_downtime_bodies(&state);
 
     // Compose the ordinary process as a real local-placement server before any
     // listeners are started.  A configured Raft startup replaces this authority
