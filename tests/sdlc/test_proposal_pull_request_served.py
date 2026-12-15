@@ -1,8 +1,9 @@
 """Proposal accept opens a pull request (MEDULLA-SDLC-R017.8).
 
-L4: every call goes through the running engine. The test engine has no connector
-gateway, so the `open_pull_request` call fails with the typed
-`CONNECTOR_PORT_UNAVAILABLE`: the accept still commits, the receipt carries the typed
+L4: every call goes through the running engine. The test engine has no reachable
+connector gateway, so the `open_pull_request` call fails with the typed
+`CONNECTOR_PORT_UNAVAILABLE` (or `CONNECTOR_UNREACHABLE` when the environment names a
+gateway nothing answers): the accept still commits, the receipt carries the typed
 error and the proposal records it. The caller passes only `head` and `base`; the engine
 resolves the connector server from the repository node's registered source
 connection, and a repository with none gets `SOURCE_CONNECTION_UNKNOWN` on the
@@ -133,14 +134,20 @@ async def test_accept_commits_and_a_failed_pull_request_is_a_typed_error(
         assert stored["status"] == "approved"
         assert stored["pull_request_error_code"] == "SOURCE_CONNECTION_UNKNOWN"
 
-        # With a registered connection the engine resolves the server itself; the test
-        # engine has no gateway, so the call fails with the typed port error.
+        # With a registered connection the engine resolves the server itself. The served
+        # engine inherits this process's environment (R017.8): with no gateway named the
+        # port is unavailable; with one named that nothing answers (the federation
+        # suites name theirs at collection time) the gateway is unreachable.
+        gateway_named = bool(os.environ.get("MEDULLA_CONNECTOR_GATEWAY_URL"))
+        port_error = (
+            "CONNECTOR_UNREACHABLE" if gateway_named else "CONNECTOR_PORT_UNAVAILABLE"
+        )
         project, third = await _open_proposal(client, suffix + "c")
         await _register_connection(client, project)
         receipt = await _decide(client, third, "approve", pull_request=TARGET)
         assert receipt["state"] == "approved"
         assert "pull_request" not in receipt
-        assert receipt["pull_request_error"]["code"] == "CONNECTOR_PORT_UNAVAILABLE"
+        assert receipt["pull_request_error"]["code"] == port_error
         stored = await _node(client, third)
         assert stored["status"] == "approved"
         assert stored["pull_request"] is None

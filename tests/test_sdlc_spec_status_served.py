@@ -268,6 +268,8 @@ async def _land_journey_tree(client, graph: str, files, person: str) -> str:
     scope = IndexRepositoryScope.model_validate(
         {
             "repository_id": graph,
+            # The index reads the changeset chain of the branch the rows landed on.
+            "branch": branch,
             "commits": [],
             "refs": [
                 {

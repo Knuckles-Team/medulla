@@ -325,9 +325,9 @@ async def test_proposal_lands_only_through_changeset_and_gates(
         # registered before the graph exists so no creation write races the policy save.
         register_commons_agents(LOOP_AGENT, editor_id, graph=graph)
         repo = await LandingRepo.create(person, graph, LOOP_AGENT, editor_id)
-        # The loop is an agent: its changesets name the run that produced them.
+        # The loop is an agent: it records its run, and its changesets name it.
         run = f"run-{suffix}"
-        await add_node(person, graph, run, {"kind": "run_trace"})
+        await add_node(loop, graph, run, {"kind": "run_trace"})
         editor = await _connect_as(editor_id, editor_id)
         await person._send(
             "ProjectModeSet",
@@ -493,9 +493,9 @@ async def test_goal_drives_typed_proposal_to_pull_request(start_medulla_server) 
         # registered before the graph exists so no creation write races the policy save.
         register_commons_agents(LOOP_AGENT, graph=graph)
         repo = await LandingRepo.create(person, graph, LOOP_AGENT)
-        # The loop is an agent: its changesets name the run that produced them.
+        # The loop is an agent: it records its run, and its changesets name it.
         run = f"run-{suffix}"
-        await add_node(person, graph, run, {"kind": "run_trace"})
+        await add_node(loop, graph, run, {"kind": "run_trace"})
         approval = {
             "approver": "owner",
             "approved_at_ms": 1_700_000_000_000,
