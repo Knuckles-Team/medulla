@@ -26,6 +26,7 @@ VIOLATING = f"""
 
 @pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R794")
 @pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R794.2")
+@pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R794.3")
 def test_a_record_graph_accepts_a_violating_write_and_logs_it(clean_graph) -> None:
     """Verifies MEDULLA-UNIFIED-DATA-PLANE-R794.2: record accepts and logs, enforce
     refuses, an unknown mode is INVALID_ARGUMENT."""
