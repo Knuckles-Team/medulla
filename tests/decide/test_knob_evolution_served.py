@@ -83,7 +83,8 @@ def _promote(client: Any, schema: dict[str, Any], target: str) -> str:
         "evaluation_set_digest": "10" * 32,
         "evaluator_digest": "11" * 32,
         "evaluator_kind": "annotation",
-        "held_out_trajectory_ids": [],
+        # The held-out split: ``promotion.min_cases`` (50) cases decide a promotion.
+        "held_out_trajectory_ids": [f"held-out-{n:03d}" for n in range(60)],
         "metrics": {
             "task_success_ppm": 900_000,
             "baseline_task_success_ppm": 850_000,
