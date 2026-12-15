@@ -559,7 +559,6 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
     // drains the writer's bounded in-flight tail.
     let shutdown = medulla_server::transport::ShutdownCoordinator::new();
     server_startup::spawn_shutdown_signal_handler(shutdown.clone());
-    server_startup::spawn_idle_shutdown_watcher(&shutdown, args.idle_shutdown_secs);
 
     // ── Transport ───────────────────────────────────────────────────────
     let transports = server_startup::Transports {
@@ -568,6 +567,7 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
         socket_mode,
         tcp_addr: args.tcp_addr.take(),
         tcp_tls,
+        idle_shutdown_secs: args.idle_shutdown_secs,
     };
     server_startup::serve_transports(transports, &state, &shutdown).await?;
 

@@ -963,6 +963,10 @@ pub struct Transports {
     pub socket_mode: u32,
     pub tcp_addr: Option<String>,
     pub tcp_tls: Option<crate::transport::PreparedTcpTls>,
+    /// Idle-shutdown grace in seconds (0 = never). The watcher is armed only once the
+    /// accept loop is about to serve, so a connection waiting in the listen backlog while
+    /// post-bind maintenance runs is never counted as an idle engine.
+    pub idle_shutdown_secs: u64,
 }
 
 /// Start the background workers that run once the primary listener is bound:
@@ -1124,6 +1128,7 @@ pub async fn serve_transports(
             .ok_or("TCP-only mode requires --tcp-addr")?;
         let listener = crate::transport::bind_tcp(&addr, &transports.tcp_tls).await?;
         spawn_post_bind_workers(state.clone()).await;
+    spawn_idle_shutdown_watcher(shutdown, transports.idle_shutdown_secs);
         crate::transport::serve_tcp_listener(
             listener,
             state.clone(),
@@ -1158,6 +1163,7 @@ pub async fn serve_transports(
     let listener =
         crate::transport::bind_uds(&transports.socket_path, transports.socket_mode).await?;
     spawn_post_bind_workers(state.clone()).await;
+    spawn_idle_shutdown_watcher(shutdown, transports.idle_shutdown_secs);
     crate::transport::serve_uds_listener(listener, state.clone(), shutdown.clone()).await?;
     Ok(())
 }
@@ -1182,6 +1188,7 @@ pub async fn serve_transports(
     info!("AF_UNIX unavailable; using the configured native TCP transport");
     let listener = crate::transport::bind_tcp(&addr, &transports.tcp_tls).await?;
     spawn_post_bind_workers(state.clone()).await;
+    spawn_idle_shutdown_watcher(shutdown, transports.idle_shutdown_secs);
     crate::transport::serve_tcp_listener(
         listener,
         state.clone(),
