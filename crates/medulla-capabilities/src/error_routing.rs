@@ -1569,6 +1569,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "BRANCH_PAYLOAD_UNREPLAYABLE",
             "BRANCH_TENANT_DENIED",
             "BRANCH_UNKNOWN",
+            // MEDULLA-SCM-R008: a required gate with no, a failed or a stale verdict.
+            "LANDING_GATE_BLOCKED",
             "MERGE_ACTOR_UNKNOWN",
             "MERGE_ADOPTION_INVALID",
             "MERGE_TARGET_STALE",

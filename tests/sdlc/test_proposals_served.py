@@ -316,12 +316,19 @@ async def test_proposal_lands_only_through_changeset_and_gates(
     loop = await _connect_as(LOOP_AGENT, TEST_AGENT_ID)
     suffix = uuid.uuid4().hex[:10]
     graph = f"proposal-landing-{suffix}"
+    # A person edits specs; the suite's service identity counts as the loop.
+    editor_id = f"person-{suffix}"
+    editor = None
     repo = None
     try:
         # The loop reads the repository graph's proposals through its own identity,
         # registered before the graph exists so no creation write races the policy save.
-        register_commons_agents(LOOP_AGENT, graph=graph)
-        repo = await LandingRepo.create(person, graph, LOOP_AGENT)
+        register_commons_agents(LOOP_AGENT, editor_id, graph=graph)
+        repo = await LandingRepo.create(person, graph, LOOP_AGENT, editor_id)
+        # The loop is an agent: its changesets name the run that produced them.
+        run = f"run-{suffix}"
+        await add_node(person, graph, run, {"kind": "run_trace"})
+        editor = await _connect_as(editor_id, editor_id)
         await person._send(
             "ProjectModeSet",
             {"request": {"project": graph, "mode": "development"}},
@@ -373,14 +380,21 @@ async def test_proposal_lands_only_through_changeset_and_gates(
         ):
             with pytest.raises(Exception, match="PROPOSAL_DIRECT_WRITE_REFUSED"):
                 await repo.submit(
-                    loop, "loop/direct", SPEC_PATH, spec, message + trailer
+                    loop,
+                    "loop/direct",
+                    SPEC_PATH,
+                    spec,
+                    message + trailer,
+                    run_trace_id=run,
                 )
         # A person edits the spec tree as any author does; the loop edits other
         # paths freely.
         await repo.branch("person/direct")
-        edited = await repo.submit(person, "person/direct", SPEC_PATH, spec, message)
+        edited = await repo.submit(editor, "person/direct", SPEC_PATH, spec, message)
         assert edited["changeset"]["id"]
-        await repo.submit(loop, "loop/direct", "notes.txt", b"note", message)
+        await repo.submit(
+            loop, "loop/direct", "notes.txt", b"note", message, run_trace_id=run
+        )
 
         # An approved proposal lets the loop deliver it as a changeset.
         decided = _body(
@@ -402,7 +416,9 @@ async def test_proposal_lands_only_through_changeset_and_gates(
             f"feat: edit the row\n\nSpec: MEDULLA-SDLC-R017.4\nProposal: {proposal_id}"
         )
         await repo.branch("loop/delivery")
-        receipt = await repo.submit(loop, "loop/delivery", SPEC_PATH, spec, delivery)
+        receipt = await repo.submit(
+            loop, "loop/delivery", SPEC_PATH, spec, delivery, run_trace_id=run
+        )
         assert receipt["changeset"]["author_principal"] == TEST_AGENT_ID
 
         # The change reaches main only through the gate: no verdict, no landing.
@@ -458,6 +474,8 @@ async def test_proposal_lands_only_through_changeset_and_gates(
     finally:
         if repo is not None:
             await repo.close()
+        if editor is not None:
+            await editor.close()
         await loop.close()
         await person.close()
 
@@ -475,6 +493,9 @@ async def test_goal_drives_typed_proposal_to_pull_request(start_medulla_server) 
         # registered before the graph exists so no creation write races the policy save.
         register_commons_agents(LOOP_AGENT, graph=graph)
         repo = await LandingRepo.create(person, graph, LOOP_AGENT)
+        # The loop is an agent: its changesets name the run that produced them.
+        run = f"run-{suffix}"
+        await add_node(person, graph, run, {"kind": "run_trace"})
         approval = {
             "approver": "owner",
             "approved_at_ms": 1_700_000_000_000,
@@ -513,6 +534,7 @@ async def test_goal_drives_typed_proposal_to_pull_request(start_medulla_server) 
             "src/demo.txt",
             b"first try",
             f"feat: first try\n\nSpec: {row}",
+            run_trace_id=run,
         )
         verdict = await repo.record(first, "loop/first", verdict="fail")
         with pytest.raises(Exception, match="LANDING_GATE_BLOCKED"):
@@ -575,6 +597,7 @@ async def test_goal_drives_typed_proposal_to_pull_request(start_medulla_server) 
             "specs/demo/tasks.md",
             b"- [ ] T001a first half\n- [ ] T001b second half\n",
             message,
+            run_trace_id=run,
         )
         assert merged["outcome"] == "fast_forward"
 

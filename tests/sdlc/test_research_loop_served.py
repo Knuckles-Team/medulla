@@ -280,12 +280,12 @@ async def test_only_development_and_evolving_codebases_trigger_research(
 
         # The loop submits one work item per read; a second identical submit replays it.
         now_ms = int(time.time() * 1000)
-        first = await client.work_items.submit(
-            _research_item(unknown_id, answer["rows"][0]["text"], now_ms, GRAPH)
-        )
-        again = await client.work_items.submit(
-            _research_item(unknown_id, answer["rows"][0]["text"], now_ms + 1, GRAPH)
-        )
+        # A retry is the same request: a second submit with other attempt metadata
+        # (request id, trace id, issue time) is a different operation under the one
+        # idempotency key and refuses IDEMPOTENCY_CONFLICT.
+        item = _research_item(unknown_id, answer["rows"][0]["text"], now_ms, GRAPH)
+        first = await client.work_items.submit(item)
+        again = await client.work_items.submit(item)
         assert again["work_item_id"] == first["work_item_id"]
         view = await client.work_items.get(
             tenant=TEST_TENANT, work_item_id=first["work_item_id"]

@@ -384,7 +384,10 @@ async def _journey(workdir: Path) -> None:
                         {
                             "path": "src/demo.py",
                             "op": "modify",
-                            "blob": {"digest": blob, "size": 28},
+                            "blob": {
+                                "digest": blob,
+                                "size": len(b"def serve():\n    return 3\n"),
+                            },
                             "mode": _MODE,
                             "renamed_from": None,
                         }
