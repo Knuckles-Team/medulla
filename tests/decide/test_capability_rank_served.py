@@ -86,6 +86,15 @@ def _catalog_dataset(body: dict[str, Any]) -> dict[str, Any]:
             values[c * len(FEATURES) + rarity] = (
                 Q32 * (10 + i % 10) if c == gold else Q32 * (i % 4)
             )
+        # The head refuses a row outside the range it was fitted on, so every
+        # other feature spans the range a real catalog row can take (cosine and
+        # overlap values lie inside [-20, 20]). The value is the same for the
+        # three candidates of an item, so a listwise head learns no weight for
+        # it: the rarity feature stays the only one that carries signal.
+        for f in range(len(FEATURES)):
+            if f != rarity:
+                for c in range(3):
+                    values[c * len(FEATURES) + f] = Q32 * (i % 41 - 20)
         items.append(
             dict(
                 item_id=f"gold-{i:04}",
@@ -111,6 +120,37 @@ def _catalog_dataset(body: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def _pinned_schema(client: Any, body: dict[str, Any]) -> dict[str, Any]:
+    """The pinned schema's pin: published once per tenant, read back after.
+
+    The library head is a compare-and-set on the component id, so a second
+    publish of the pinned id with expected_revision 0 is refused
+    STALE_AGENT_LIBRARY_REVISION. The body never changes, so a later call reads
+    the head the first call published.
+    """
+    try:
+        return publish(client, SCHEMA_ID, "feature_schema", body)
+    except EngineResponseError as error:
+        if "STALE_AGENT_LIBRARY_REVISION" not in str(error):
+            raise
+    current = client._send(
+        "AgentComponent",
+        {
+            "op": {
+                "op": "current",
+                "tenant_id": TEST_TENANT,
+                "component_id": SCHEMA_ID,
+            }
+        },
+    )
+    entry = current.get("component", current)
+    return {
+        "component_id": SCHEMA_ID,
+        "kind": "feature_schema",
+        "definition_digest": entry["definition_digest"],
+    }
+
+
 def _publish_all(client: Any) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """The schema, head and policy the catalog question is asked with.
 
@@ -123,7 +163,7 @@ def _publish_all(client: Any) -> tuple[dict[str, Any], dict[str, Any], dict[str,
     fit/eval jobs (their request names the pinned schema) replay idempotently.
     """
     body = _schema_body()
-    schema = publish(client, SCHEMA_ID, "feature_schema", body)
+    schema = _pinned_schema(client, body)
     data = _catalog_dataset(body)
     fit = job_requests(schema, data)
     fit["op"]["request"]["head_kind"] = "listwise_logistic"

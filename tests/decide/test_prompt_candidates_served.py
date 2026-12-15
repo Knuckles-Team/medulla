@@ -87,8 +87,8 @@ async def test_non_canonical_prompt_is_refused_with_field_path() -> None:
 
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
-CAPABILITY_A = "eg:capability/incident-triage"
-CAPABILITY_B = "eg:capability/invoice-matching"
+CAPABILITY_A = "eg:capability/analysis/classify"
+CAPABILITY_B = "eg:capability/analysis/compare"
 PROMPT_A = "mcp:prompt-pack-a/prompt/triage-system"
 PROMPT_B = "mcp:prompt-pack-b/prompt/billing-system"
 KINDS = {
@@ -170,7 +170,10 @@ def _base_pack() -> tuple[str, list[ConnectorPackEntryContent]]:
             connector,
             "agent",
             "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
-            f"<https://example.org/{connector}/Thing> a owl:Class .\n",
+            "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+            f"<https://example.org/{connector}/Thing> a owl:Class ;\n"
+            "    rdfs:subClassOf "
+            "<https://knuckles-team.github.io/ontology/core#Concept> .\n",
         ),
     ]
 
