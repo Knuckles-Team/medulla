@@ -72,9 +72,12 @@ async def test_graph_admin_configures_another_graph_and_others_are_refused() -> 
     run = uuid.uuid4().hex[:8]
     graph_a, graph_b = f"{EX}g/{run}/a", f"{EX}g/{run}/b"
 
-    # Graph B must exist before another graph's connection may configure it.
+    # Graph B must exist before another graph's connection may configure it. A
+    # connection does not create its graph, so both graphs are created first.
     seed = await _connect(graph_b)
     try:
+        await seed.tenants.create(graph_a)
+        await seed.tenants.create(graph_b)
         await seed.rdf.icv_configure(SHAPES)
     finally:
         await seed.close()

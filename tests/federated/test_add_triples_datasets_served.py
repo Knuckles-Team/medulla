@@ -79,9 +79,12 @@ async def test_nquads_and_trig_split_into_their_graphs() -> None:
     writer = f"dataset-writer-{run}"
     _grant_write(writer, [graph_a, graph_b])
 
-    # The graph the writer cannot write exists: the refusal is not a creation one.
+    # A connection does not create its graph: the three graphs are created up front.
     outsider = await _connect(graph_c)
     try:
+        for graph in (graph_a, graph_b, graph_c):
+            await outsider.tenants.create(graph)
+        # The graph the writer cannot write exists: the refusal is not a creation one.
         await outsider.rdf.icv_configure(SHAPES)
     finally:
         await outsider.close()
