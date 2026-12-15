@@ -66,6 +66,7 @@ mod tests {
     use super::*;
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R019.3.1
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R019.3
     #[test]
     fn green_entry_builds_with_fixed_adapter_label() {
         let entry = build_document_conformance_entry(

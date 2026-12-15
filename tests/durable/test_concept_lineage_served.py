@@ -200,6 +200,7 @@ def test_known_ids_and_edges_survive_restart(tmp_path):
 
 
 # spec: MEDULLA-DURABLE-KERNEL-R094.7
+# spec: MEDULLA-DURABLE-KERNEL-R094
 @pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R094.7")
 def test_lineage_cycle_is_refused(tmp_path):
     """Verifies MEDULLA-DURABLE-KERNEL-R094.7.

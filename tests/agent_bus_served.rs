@@ -281,6 +281,7 @@ async fn bus_refusals_write_nothing() {
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R095.1000
+// spec: MEDULLA-DURABLE-KERNEL-R095
 // spec: MEDULLA-DURABLE-KERNEL-R095.1004
 #[tokio::test(flavor = "multi_thread")]
 async fn roster_survives_restart() {
