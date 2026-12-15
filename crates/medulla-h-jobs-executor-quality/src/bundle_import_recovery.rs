@@ -18,7 +18,7 @@ use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_auth::access::importing;
-use medulla_types::knowledge_bundle::{ImportRecord, ImportState, IMPORT_NODE_TYPE};
+use medulla_types::knowledge_bundle::{ImportEvent, ImportRecord, ImportState, IMPORT_NODE_TYPE};
 use serde_json::Value;
 use tokio::sync::RwLock;
 
@@ -146,7 +146,8 @@ pub async fn recover_bundle_imports(
         })
         .await?;
         let operation = record
-            .with_state(ImportState::Aborted)
+            .apply(ImportEvent::Abort)
+            .map_err(|refusal| refusal.to_string())?
             .node_operation(SERVICE);
         let operations_msgpack = rmp_serde::to_vec_named(&vec![operation])
             .map_err(|error| format!("import record encoding failed: {error}"))?;

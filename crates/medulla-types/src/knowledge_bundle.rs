@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::transition_refused::{TransitionRefusalReason, TransitionRefused};
 
 /// The only bundle version this engine reads and writes.
 pub const BUNDLE_VERSION: u32 = 1;
@@ -519,6 +520,26 @@ impl ImportState {
     }
 }
 
+/// The lifecycle events of an import: `Commit` readies a record whose every target graph
+/// committed, `Abort` abandons one whose step refused or whose importer crashed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportEvent {
+    /// Every target graph committed.
+    Commit,
+    /// A step refused or the importer crashed; the graphs were deleted.
+    Abort,
+}
+
+impl ImportEvent {
+    /// The event name a refusal carries.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Commit => "commit",
+            Self::Abort => "abort",
+        }
+    }
+}
+
 /// One import as the control graph holds it: the graphs it created and its state.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -586,12 +607,26 @@ impl ImportRecord {
         Self::node_id_of(&self.import_id)
     }
 
-    /// The same import in `state`.
-    pub fn with_state(&self, state: ImportState) -> Self {
-        Self {
+    /// The same import after `event` moves it through the import machine: `Commit` readies
+    /// a record that is `importing`, `Abort` abandons it; a terminal record refuses with
+    /// `TRANSITION_REFUSED`.
+    pub fn apply(&self, event: ImportEvent) -> Result<Self, TransitionRefused> {
+        let state = match (self.state, event) {
+            (ImportState::Importing, ImportEvent::Commit) => ImportState::Ready,
+            (ImportState::Importing, ImportEvent::Abort) => ImportState::Aborted,
+            (from, event) => {
+                return Err(TransitionRefused {
+                    machine: "ImportRecord".to_string(),
+                    from: from.as_str().to_string(),
+                    event: event.name().to_string(),
+                    reason: TransitionRefusalReason::TerminalState,
+                })
+            }
+        };
+        Ok(Self {
             state,
             ..self.clone()
-        }
+        })
     }
 
     /// The `upsert_node` operation that stores this record, stamped with the writing agent.
@@ -730,10 +765,19 @@ mod tests {
         let renewed = record.renewed(2_000);
         assert!(!renewed.lease_lapsed(2_000 + IMPORT_GRACE_MS - 1));
         assert!(renewed.lease_lapsed(2_000 + IMPORT_GRACE_MS));
-        assert!(!record.with_state(ImportState::Ready).lease_lapsed(u64::MAX));
+        assert!(!record.apply(ImportEvent::Commit).unwrap().lease_lapsed(u64::MAX));
         assert!(!record
-            .with_state(ImportState::Aborted)
+            .apply(ImportEvent::Abort)
+            .unwrap()
             .lease_lapsed(u64::MAX));
+        assert!(
+            record
+                .apply(ImportEvent::Commit)
+                .unwrap()
+                .apply(ImportEvent::Abort)
+                .is_err(),
+            "a ready import is terminal"
+        );
         let other = ImportRecord::begin(
             "t",
             "principal:sha256:importer",

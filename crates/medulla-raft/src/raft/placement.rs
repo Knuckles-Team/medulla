@@ -106,6 +106,11 @@ use tokio::sync::{Mutex, MutexGuard, RwLock};
 use super::GroupId;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
+use medulla_types_contract::transition_refused::{transition, TransitionRefused};
+use partition_move::{
+    GUARD_MOVING_TO_REQUESTED_TARGET, GUARD_SOURCE_OWNS_AT_ORIGINAL_EPOCH, GUARD_TARGET_IS_MOVE_TARGET,
+    GUARD_TARGET_NOT_OWNER,
+};
 
 mod move_journal;
 mod move_stage;
@@ -216,6 +221,52 @@ pub struct PlacementEntry {
     pub group: GroupId,
     pub epoch: u64,
     pub state: PartitionState,
+}
+
+impl PlacementEntry {
+    /// The one transition function of `PartitionMoveMachine`: the entry after `mv`, or the typed
+    /// refusal. A replayed start (edge P02) returns the entry unchanged, so the caller writes
+    /// nothing.
+    pub fn apply(&self, mv: PartitionMove) -> Result<PlacementEntry, TransitionRefused> {
+        let moving_to = |target: GroupId| self.state == PartitionState::Moving { target };
+        let edge = transition(
+            &PARTITION_MOVE_MACHINE,
+            self.state.kind(),
+            mv.event(),
+            |guard| match (guard, mv) {
+                (GUARD_TARGET_NOT_OWNER, PartitionMove::StartMove { target }) => {
+                    self.group != target
+                }
+                (GUARD_TARGET_IS_MOVE_TARGET, PartitionMove::StartMove { target })
+                | (GUARD_MOVING_TO_REQUESTED_TARGET, PartitionMove::FenceCutover { target, .. }) => {
+                    moving_to(target)
+                }
+                (
+                    GUARD_SOURCE_OWNS_AT_ORIGINAL_EPOCH,
+                    PartitionMove::AbortMove {
+                        source,
+                        target,
+                        original_epoch,
+                    },
+                ) => self.group == source && self.epoch == original_epoch && moving_to(target),
+                _ => false,
+            },
+        )?;
+        let mut next = self.clone();
+        match (edge.id, mv) {
+            ("P01", PartitionMove::StartMove { target }) => {
+                next.state = PartitionState::Moving { target };
+            }
+            ("P03", PartitionMove::FenceCutover { target, epoch }) => {
+                next.group = target;
+                next.epoch = epoch;
+                next.state = PartitionState::Active;
+            }
+            ("P04", PartitionMove::AbortMove { .. }) => next.state = PartitionState::Active,
+            _ => {}
+        }
+        Ok(next)
+    }
 }
 
 /// An optimistic reservation to be completed by the placement Raft leader.
@@ -948,7 +999,7 @@ impl PlacementCatalog {
                 format!("no placement entry for tenant '{tenant}' range {range:?} — assign/split it first")
             })?;
         let moving = entry
-            .apply_move(PartitionMove::StartMove { target })
+            .apply(PartitionMove::StartMove { target })
             .map_err(|_| match entry.state {
                 PartitionState::Moving { .. } => {
                     "partition already has a move to another target".to_string()
@@ -1001,7 +1052,7 @@ impl PlacementCatalog {
                 format!("no placement entry for tenant '{tenant}' range {range:?} to cut over")
             })?;
         let cut = entry
-            .apply_move(PartitionMove::FenceCutover { target, epoch })
+            .apply(PartitionMove::FenceCutover { target, epoch })
             .map_err(|_| "partition is not moving to the requested target".to_string())?;
         Ok(PendingWrite {
             _guard: guard,
@@ -1032,7 +1083,7 @@ impl PlacementCatalog {
             .find(|entry| entry.key.range_start == range.0 && entry.key.range_end == range.1)
             .ok_or_else(|| "partition move no longer has a placement entry".to_string())?;
         let active = entry
-            .apply_move(PartitionMove::AbortMove {
+            .apply(PartitionMove::AbortMove {
                 source,
                 target,
                 original_epoch,

@@ -169,7 +169,7 @@ impl RuleState {
 
     /// Approve the rule through `QualityRuleMachine`: the approved state, or
     /// `TRANSITION_REFUSED` when the rule is not proposed.
-    pub fn approve(
+    pub fn apply(
         &self,
         approver: impl Into<String>,
     ) -> Result<Self, medulla_types_contract::transition_refused::TransitionRefused> {
@@ -221,7 +221,7 @@ impl ProposedQualityRule {
         if approver.trim().is_empty() {
             return false;
         }
-        match self.state.approve(approver) {
+        match self.state.apply(approver) {
             Ok(next) => {
                 self.state = next;
                 true
