@@ -133,6 +133,42 @@ fn rules() -> CalibratedRankRules {
     }
 }
 
+/// How many of the best-scored options a rank trace names.
+const TRACED_TOP: usize = 64;
+
+/// Debug trace of a rank decision: the pinned head's fitted weights (raw Q32 values, in
+/// feature order) and the top [`TRACED_TOP`] option scores by descending score, option id
+/// ascending on ties. Option ids and numbers only.
+fn trace_scores(pinned: &Pinned, scores: &[ScoredOption]) {
+    if !tracing::enabled!(target: "medulla::rank", tracing::Level::DEBUG) {
+        return;
+    }
+    let weights: Vec<i64> = pinned
+        .head
+        .as_ref()
+        .map(|(head, _)| head.weights.iter().map(|w| w.value).collect())
+        .unwrap_or_default();
+    let mut top: Vec<&ScoredOption> = scores.iter().collect();
+    top.sort_by(|a, b| {
+        b.score
+            .value
+            .cmp(&a.score.value)
+            .then_with(|| a.option_id.cmp(&b.option_id))
+    });
+    top.truncate(TRACED_TOP);
+    let ranked: Vec<String> = top
+        .iter()
+        .map(|s| format!("{}={}", s.option_id, s.score.value))
+        .collect();
+    tracing::debug!(
+        target: "medulla::rank",
+        options = scores.len(),
+        weights_q32 = ?weights,
+        top = ?ranked,
+        "rank scores"
+    );
+}
+
 /// The advisory scores of `outcome` with the calibrated probability of each
 /// option filled in from the head's reading, when the pinned head carries a
 /// calibration. `None` for any other outcome.
@@ -232,6 +268,7 @@ impl DecisionFamily for RankFamily {
         let Some(scores) = calibrated_scores(pinned, &executed) else {
             return Ok(executed);
         };
+        trace_scores(pinned, &scores);
         let ranking = rank_calibrated(&candidates(request, &scores), rules());
         executed.ladder.outcome = if ranking.ranked.is_empty() {
             let reasons = ranking
