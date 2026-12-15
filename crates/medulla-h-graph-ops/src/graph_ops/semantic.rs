@@ -368,6 +368,17 @@ fn discover_pass(
             store.embedded_through_version(),
         )
     };
+    tracing::debug!(
+        target: "medulla::discover",
+        graph = call.graph_name,
+        k,
+        hits = results.len(),
+        query_embedded = has_emb,
+        embedded_nodes,
+        candidate_nodes = core.node_count(),
+        index_generation,
+        "discover read the vector index"
+    );
     let mut signals = match (
         medulla_retrieval::discover_signals::discover_signals(),
         call.tenant,
