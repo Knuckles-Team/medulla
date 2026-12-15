@@ -45,8 +45,12 @@ fn as_subject(term: &Term) -> Option<NamedOrBlankNode> {
     }
 }
 
-/// The members of the RDF list headed by `head`; `None` when it is not a well-formed list.
-fn list_members(shapes: &Graph, head: &NamedOrBlankNode) -> Option<Vec<Term>> {
+type Reach = Result<usize, &'static str>;
+
+const MALFORMED: &str = "a malformed path or shape reference";
+
+/// The members of the RDF list headed by `head`.
+fn list_members(shapes: &Graph, head: &NamedOrBlankNode) -> Result<Vec<Term>, &'static str> {
     let first = NamedNode::new_unchecked(RDF_FIRST);
     let rest = NamedNode::new_unchecked(RDF_REST);
     let mut members = Vec::new();
@@ -54,26 +58,40 @@ fn list_members(shapes: &Graph, head: &NamedOrBlankNode) -> Option<Vec<Term>> {
     let mut seen = BTreeSet::new();
     loop {
         if matches!(&cursor, NamedOrBlankNode::NamedNode(node) if node.as_str() == RDF_NIL) {
-            return Some(members);
+            return Ok(members);
         }
         if !seen.insert(cursor.to_string()) {
-            return None;
+            return Err(MALFORMED);
         }
-        members.push(objects(shapes, &cursor, &first).into_iter().next()?);
-        cursor = as_subject(&objects(shapes, &cursor, &rest).into_iter().next()?)?;
+        members.push(
+            objects(shapes, &cursor, &first)
+                .into_iter()
+                .next()
+                .ok_or(MALFORMED)?,
+        );
+        let next = objects(shapes, &cursor, &rest)
+            .into_iter()
+            .next()
+            .ok_or(MALFORMED)?;
+        cursor = as_subject(&next).ok_or(MALFORMED)?;
     }
 }
 
-/// The hops a property path walks; `None` when it has no bound.
-fn path_depth(shapes: &Graph, path: &Term) -> Option<usize> {
+fn subject_of(term: &Term) -> Result<NamedOrBlankNode, &'static str> {
+    as_subject(term).ok_or(MALFORMED)
+}
+
+/// The hops a property path walks; `Err` names why it has no bound.
+fn path_depth(shapes: &Graph, path: &Term) -> Reach {
     let Term::BlankNode(_) = path else {
-        return Some(1);
+        return Ok(1);
     };
-    let node = as_subject(path)?;
-    for unbounded in ["zeroOrMorePath", "oneOrMorePath"] {
-        if !objects(shapes, &node, &sh(unbounded)).is_empty() {
-            return None;
-        }
+    let node = subject_of(path)?;
+    if !objects(shapes, &node, &sh("zeroOrMorePath")).is_empty() {
+        return Err("zeroOrMorePath");
+    }
+    if !objects(shapes, &node, &sh("oneOrMorePath")).is_empty() {
+        return Err("oneOrMorePath");
     }
     for wrapper in ["inversePath", "zeroOrOnePath"] {
         if let Some(inner) = objects(shapes, &node, &sh(wrapper)).first() {
@@ -81,44 +99,34 @@ fn path_depth(shapes: &Graph, path: &Term) -> Option<usize> {
         }
     }
     if let Some(alternatives) = objects(shapes, &node, &sh("alternativePath")).first() {
-        let members = list_members(shapes, &as_subject(alternatives)?)?;
         let mut widest = 0;
-        for member in &members {
+        for member in &list_members(shapes, &subject_of(alternatives)?)? {
             widest = widest.max(path_depth(shapes, member)?);
         }
-        return Some(widest);
+        return Ok(widest);
     }
     // A sequence: the blank node is itself the list.
-    let members = list_members(shapes, &node)?;
     let mut total = 0usize;
-    for member in &members {
-        total = total.checked_add(path_depth(shapes, member)?)?;
+    for member in &list_members(shapes, &node)? {
+        total = total.checked_add(path_depth(shapes, member)?).ok_or(MALFORMED)?;
     }
-    Some(total)
+    Ok(total)
 }
 
-/// The hops a shape reaches from its focus node; `None` when it has no bound.
-fn shape_depth(
-    shapes: &Graph,
-    shape: &NamedOrBlankNode,
-    visiting: &mut BTreeSet<String>,
-) -> Option<usize> {
+/// The hops a shape reaches from its focus node; `Err` names why it has no bound.
+fn shape_depth(shapes: &Graph, shape: &NamedOrBlankNode, visiting: &mut BTreeSet<String>) -> Reach {
     if !visiting.insert(shape.to_string()) {
-        return None;
+        return Err("a cycle of shape references");
     }
     let reach = shape_reach(shapes, shape, visiting);
     visiting.remove(&shape.to_string());
     reach
 }
 
-fn shape_reach(
-    shapes: &Graph,
-    shape: &NamedOrBlankNode,
-    visiting: &mut BTreeSet<String>,
-) -> Option<usize> {
+fn shape_reach(shapes: &Graph, shape: &NamedOrBlankNode, visiting: &mut BTreeSet<String>) -> Reach {
     for sparql in ["sparql", "select", "ask", "SPARQLConstraint"] {
         if !objects(shapes, shape, &sh(sparql)).is_empty() {
-            return None;
+            return Err("a SPARQL-based constraint");
         }
     }
     // The path this shape walks from its focus node, then whatever is checked at the
@@ -129,36 +137,39 @@ fn shape_reach(
     };
     let mut inner = 0usize;
     for property in objects(shapes, shape, &sh("property")) {
-        inner = inner.max(shape_depth(shapes, &as_subject(&property)?, visiting)?);
+        inner = inner.max(shape_depth(shapes, &subject_of(&property)?, visiting)?);
     }
     for combinator in ["node", "not", "qualifiedValueShape"] {
         for target in objects(shapes, shape, &sh(combinator)) {
-            inner = inner.max(shape_depth(shapes, &as_subject(&target)?, visiting)?);
+            inner = inner.max(shape_depth(shapes, &subject_of(&target)?, visiting)?);
         }
     }
     for combinator in ["and", "or", "xone"] {
         for list in objects(shapes, shape, &sh(combinator)) {
-            for member in list_members(shapes, &as_subject(&list)?)? {
-                inner = inner.max(shape_depth(shapes, &as_subject(&member)?, visiting)?);
+            for member in list_members(shapes, &subject_of(&list)?)? {
+                inner = inner.max(shape_depth(shapes, &subject_of(&member)?, visiting)?);
             }
         }
     }
-    let mut depth = own.checked_add(inner)?;
+    let mut depth = own.checked_add(inner).ok_or(MALFORMED)?;
     for comparison in ["equals", "disjoint", "lessThan", "lessThanOrEquals"] {
         if !objects(shapes, shape, &sh(comparison)).is_empty() {
             depth = depth.max(1);
         }
     }
-    Some(depth)
+    Ok(depth)
 }
 
-/// The focus radius of a shapes graph: the widest reach of any of its shapes.
-///
-/// A constraint that reads a value node's own data (class, node, datatype of what a path
-/// reaches) adds one hop to the path, and the triples a path walks from a focus node that is
-/// itself `depth - 1` hops from the write add that much again, so the radius is
-/// `2 * (reach + 1) - 1`.
-pub fn focus_radius(shapes: &Graph) -> FocusRadius {
+/// The focus radius of a shapes graph and, when it has none, the shape and reason that made it so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RadiusReport {
+    pub radius: FocusRadius,
+    /// For an unbounded radius: the shape (IRI, or its blank-node label) and why.
+    pub unbounded_by: Option<(String, &'static str)>,
+}
+
+/// [`focus_radius`] with the evidence behind an unbounded answer.
+pub fn focus_radius_report(shapes: &Graph) -> RadiusReport {
     let mut subjects: BTreeSet<String> = BTreeSet::new();
     let mut widest = 0usize;
     for triple in shapes.iter() {
@@ -170,11 +181,33 @@ pub fn focus_radius(shapes: &Graph) -> FocusRadius {
             continue;
         }
         match shape_depth(shapes, &subject, &mut BTreeSet::new()) {
-            Some(reach) => widest = widest.max(reach),
-            None => return FocusRadius::Unbounded,
+            Ok(reach) => widest = widest.max(reach),
+            Err(reason) => {
+                let name = match &subject {
+                    NamedOrBlankNode::NamedNode(node) => node.as_str().to_string(),
+                    NamedOrBlankNode::BlankNode(node) => format!("_:{}", node.as_str()),
+                };
+                return RadiusReport {
+                    radius: FocusRadius::Unbounded,
+                    unbounded_by: Some((name, reason)),
+                };
+            }
         }
     }
-    FocusRadius::Bounded(2 * (widest + 1) - 1)
+    RadiusReport {
+        radius: FocusRadius::Bounded(2 * (widest + 1) - 1),
+        unbounded_by: None,
+    }
+}
+
+/// The focus radius of a shapes graph: the widest reach of any of its shapes.
+///
+/// A constraint that reads a value node's own data (class, node, datatype of what a path
+/// reaches) adds one hop to the path, and the triples a path walks from a focus node that is
+/// itself `depth - 1` hops from the write add that much again, so the radius is
+/// `2 * (reach + 1) - 1`.
+pub fn focus_radius(shapes: &Graph) -> FocusRadius {
+    focus_radius_report(shapes).radius
 }
 
 #[cfg(test)]
@@ -220,5 +253,20 @@ mod tests {
             radius("ex:S a sh:NodeShape ; sh:sparql [ sh:select \"SELECT $this WHERE { $this ?p ?o }\" ] ."),
             FocusRadius::Unbounded
         );
+    }
+
+    #[test]
+    fn an_unbounded_report_names_the_shape_and_the_reason() {
+        let shapes = graph_from_turtle(
+            "@prefix sh: <http://www.w3.org/ns/shacl#> .\n@prefix ex: <http://example.org/> .\n\
+             ex:Deep a sh:NodeShape ; sh:property [ sh:path [ sh:oneOrMorePath ex:a ] ; sh:minCount 1 ] .\n\
+             ex:Query a sh:NodeShape ; sh:sparql [ sh:select \"SELECT $this WHERE { $this ?p ?o }\" ] .",
+        )
+        .unwrap();
+        let report = focus_radius_report(&shapes);
+        assert_eq!(report.radius, FocusRadius::Unbounded);
+        let (shape, reason) = report.unbounded_by.unwrap();
+        assert!(shape.starts_with("_:") || shape.ends_with("Deep") || shape.ends_with("Query"));
+        assert!(matches!(reason, "oneOrMorePath" | "a SPARQL-based constraint"));
     }
 }

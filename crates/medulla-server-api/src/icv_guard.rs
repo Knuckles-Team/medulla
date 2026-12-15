@@ -875,7 +875,7 @@ pub fn check_before_write(
     // The write reads the neighbourhood its policy can reach from the nodes it names, and the
     // whole graph when the policy reaches without bound (MEDULLA-TYPED-PACKS-R051.2). A
     // policy that cannot be composed has no radius: the guard below refuses it as it always did.
-    let radius = match compiled_radius(core) {
+    let radius = match compiled_radius(core, graph_name) {
         Ok(radius) => radius,
         Err(_) => medulla_shacl::radius::FocusRadius::Unbounded,
     };
@@ -1043,12 +1043,32 @@ fn registered_native_shape_policy(core: &GraphCore) -> Option<()> {
     core.schema_sources().has_shapes().then_some(())
 }
 
-/// The focus radius of the graph's composed shapes, kept on the compiled entry.
+/// The focus radius of the graph's composed shapes, kept on the compiled entry. The one time
+/// it is computed for a composed digest it is logged with the graph, the digest prefix and, for
+/// an unbounded policy, the shape and reason (MEDULLA-TYPED-PACKS-R051.2).
 pub fn compiled_radius(
     core: &GraphCore,
+    graph_name: &str,
 ) -> Result<medulla_shacl::radius::FocusRadius, String> {
     let sources = core.schema_sources();
-    Ok(crate::schema_compose::validate_and_compose(&sources)?.focus_radius())
+    let composed = crate::schema_compose::validate_and_compose(&sources)?;
+    let digest = sources.composed_digest().to_hex();
+    Ok(composed.focus_radius_noting(|report| match &report.unbounded_by {
+        Some((shape, reason)) => tracing::info!(
+            graph = graph_name,
+            digest = &digest[..12],
+            radius = "Unbounded",
+            shape = shape.as_str(),
+            reason = *reason,
+            "write guard focus radius"
+        ),
+        None => tracing::info!(
+            graph = graph_name,
+            digest = &digest[..12],
+            radius = ?report.radius,
+            "write guard focus radius"
+        ),
+    }))
 }
 
 fn compiled_policy(core: &GraphCore) -> Result<IcvPolicy, String> {
@@ -1180,7 +1200,7 @@ ex:PersonShape a sh:NodeShape ;
         )
         .unwrap();
         assert_eq!(
-            compiled_radius(core.as_ref()).unwrap(),
+            compiled_radius(core.as_ref(), "graph").unwrap(),
             medulla_shacl::radius::FocusRadius::Unbounded
         );
     }
