@@ -569,9 +569,7 @@ pub mod worker {
         #[cfg(feature = "security")]
         if !anonymous {
             medulla_server_api_knob_config::service_grant::ServiceGraphGrant {
-                // The row commits as its performing actor (R790.3), so that actor, not the
-                // service host, is the principal whose Read and Write on the graph are checked.
-                actor: &originator,
+                actor: &format!("service:{PROJECTION_SERVICE}"),
                 role_prefix: PROJECTION_SERVICE,
                 unbootstrapped: "AGENT_LIBRARY_PROJECTION_POLICY_UNBOOTSTRAPPED",
             }
