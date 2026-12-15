@@ -7241,7 +7241,17 @@ class EdgeClient:
         frame that would reset the connection. Use :meth:`list_page` (bounded
         by ``limit``) to paginate for large graphs.
         """
-        return await _gen.graph.send_get_edges(self._client)
+        rows = await _gen.graph.send_get_edges(self._client)
+        # The engine encodes each property blob as a MessagePack array of byte values
+        # (`Vec<u8>`); the typed result is `bytes`.
+        return [
+            (
+                source,
+                target,
+                bytes(props) if isinstance(props, list) else props,
+            )
+            for source, target, props in rows
+        ]
 
     async def list_page(
         self,
