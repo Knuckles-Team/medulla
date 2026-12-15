@@ -599,10 +599,7 @@ async fn route_staging(
         &target.sample_id,
     ));
     if !sample.is_some_and(|sample| {
-        sample
-            .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
-            .and_then(serde_json::Value::as_str)
-            == Some(ctx.tenant_scope)
+        super::ontology_modelling::sample_in_tenant(&sample, ctx.tenant_scope)
     }) {
         return refuse(
             ServerErrorCode::SampleUnknown,

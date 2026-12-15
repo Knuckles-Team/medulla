@@ -34,6 +34,16 @@ fn held(ctx: &GraphOpRouting<'_>, node_id: &str) -> Option<serde_json::Value> {
     medulla_types::msgpack::decode_property_value(&ctx.core.get_node_properties(node_id)?).ok()
 }
 
+/// Whether a stored sample belongs to `tenant_scope`: a sample is keyed per tenant, and the
+/// stamp it carries compares after `tenant_scope_of`, so the raw tenant id and its opaque scope
+/// name one tenant (MEDULLA-FEDERATED-QUERY-R078.3, MEDULLA-INGEST-WORKER-R002.15).
+pub(crate) fn sample_in_tenant(sample: &serde_json::Value, tenant_scope: &str) -> bool {
+    sample
+        .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|stamp| medulla_types::tenant_identity::same_tenant(stamp, tenant_scope))
+}
+
 fn refuse(ctx: &GraphOpRouting<'_>, code: &str, detail: impl std::fmt::Display) -> Response {
     Response::err(ctx.req_id, format!("{code}: {detail}"))
 }
@@ -173,12 +183,7 @@ pub async fn check(ctx: GraphOpRouting<'_>, request: CompetencyCheckRequest) -> 
         &ctx,
         &medulla_ingestion_types::ontology_sample::sample_node_id(&request.sample_id),
     )
-    .is_some_and(|sample| {
-        sample
-            .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
-            .and_then(serde_json::Value::as_str)
-            == Some(ctx.tenant_scope)
-    });
+    .is_some_and(|sample| sample_in_tenant(&sample, ctx.tenant_scope));
     if !sample_known {
         return refuse(
             &ctx,
@@ -321,5 +326,26 @@ pub fn explain(ctx: &GraphOpRouting<'_>, request: &ExplainFactRequest) -> Respon
             >(explanation),
         ),
         Err(refusal) => Response::err(ctx.req_id, refusal.message()),
+    }
+}
+
+#[cfg(test)]
+mod sample_tenant_tests {
+    use super::sample_in_tenant;
+    use serde_json::json;
+
+    // spec: MEDULLA-INGEST-WORKER-R002.15
+    #[test]
+    fn a_sample_is_keyed_per_tenant_whichever_spelling_it_is_stamped_with() {
+        let scope = medulla_types::tenant_identity::tenant_scope_of("tenant:a");
+        for stamp in ["tenant:a", scope.as_str()] {
+            assert!(
+                sample_in_tenant(&json!({"tenant": stamp}), &scope),
+                "{stamp}"
+            );
+        }
+        let other = medulla_types::tenant_identity::tenant_scope_of("tenant:b");
+        assert!(!sample_in_tenant(&json!({"tenant": "tenant:a"}), &other));
+        assert!(!sample_in_tenant(&json!({"name": "unstamped"}), &scope));
     }
 }
