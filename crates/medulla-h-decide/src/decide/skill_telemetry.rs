@@ -643,6 +643,40 @@ mod served {
         for (score, trace) in edges_named(view, SCORES_RUN) {
             scores.entry(trace).or_default().push(score);
         }
+        // The filtered edge list the outcome reads: which traces the skill ended, which of
+        // them a score points at, and whether the scores' rows decode to a verdict. Ids only.
+        for (trace, end) in &ended {
+            let linked = scores.get(trace).map(Vec::len).unwrap_or(0);
+            let decoded = scores
+                .get(trace)
+                .into_iter()
+                .flatten()
+                .filter(|score| {
+                    view.node_row_object(score)
+                        .and_then(|row| score_passed(&row))
+                        .is_some()
+                })
+                .count();
+            tracing::debug!(
+                target: "medulla::skill_telemetry",
+                tenant,
+                skill_ref,
+                trace = %trace,
+                ended_ms = *end,
+                linked_scores = linked,
+                scores_with_verdict = decoded,
+                "traces_by_eval trace"
+            );
+        }
+        tracing::debug!(
+            target: "medulla::skill_telemetry",
+            tenant,
+            skill_ref,
+            ended = ended.len(),
+            score_edges = scores.values().map(Vec::len).sum::<usize>(),
+            ?wanted,
+            "traces_by_eval inputs"
+        );
         let outcome_of = |trace: &str| -> EvalOutcome {
             let verdicts: Vec<bool> = scores
                 .get(trace)
