@@ -72,6 +72,19 @@ async def test_graph_admin_configures_another_graph_and_others_are_refused() -> 
     run = uuid.uuid4().hex[:8]
     graph_a, graph_b = f"{EX}g/{run}/a", f"{EX}g/{run}/b"
 
+    # Both graphs exist before any connection configures or writes them:
+    # MEDULLA-UNIFIED-DATA-PLANE-R795.1 refuses a target that does not exist,
+    # and the default identity owns the graphs it creates.
+    owner = await MedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(),
+    )
+    try:
+        await owner.tenants.create(graph_a)
+        await owner.tenants.create(graph_b)
+    finally:
+        await owner.close()
+
     # Graph B must exist before another graph's connection may configure it.
     seed = await _connect(graph_b)
     try:

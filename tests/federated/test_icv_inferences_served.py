@@ -14,6 +14,10 @@ import pytest
 from medulla.client import EngineResponseError
 
 EX = "http://example.test/"
+#: The N-Triples form of the Turtle ``a`` keyword: the write body below is sent
+#: as N-Triples, where ``a`` is not a predicate IRI (MEDULLA-UNIFIED-DATA-
+#: PLANE-R796.2's write is asserted, not parsed as Turtle).
+RDF_TYPE = "<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>"
 SHAPES = f"""
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix ex: <{EX}> .
@@ -22,7 +26,7 @@ ex:OwnerShape a sh:NodeShape ;
     sh:property [ sh:path ex:owns ; sh:class ex:Animal ] .
 """
 TBOX = f"<{EX}Dog> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <{EX}Animal> ."
-WRITE = f"<{EX}a> <{EX}owns> <{EX}rex> .\n<{EX}rex> a <{EX}Dog> ."
+WRITE = f"<{EX}a> <{EX}owns> <{EX}rex> .\n<{EX}rex> {RDF_TYPE} <{EX}Dog> ."
 
 
 @pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R796")

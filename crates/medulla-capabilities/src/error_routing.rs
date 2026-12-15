@@ -3025,6 +3025,12 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     if matches!(id, "AddTriples" | "AgentComponent") {
         codes.extend(["ASSET_CLASS_ORPHAN", "FIELD_MARKED"]);
     }
+    // MEDULLA-UNIFIED-DATA-PLANE-R794.3: the SHACL integrity guard refuses a
+    // guarded RDF write on every route that runs it; the guard's own text is
+    // the SHACL_VIOLATION detail, never an unclassified internal error.
+    if matches!(id, "AddTriples" | "RemoveTriples" | "DropNamedGraph") {
+        codes.insert("SHACL_VIOLATION");
+    }
     // MEDULLA-TYPED-PACKS-R106.4, R108.13: the catalog shape codes, the batch bound and the
     // article version rule on the RDF write route.
     if id == "AddTriples" {
