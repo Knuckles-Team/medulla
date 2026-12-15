@@ -332,6 +332,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-CONTRACT-R072.1: the opt-in replay key of a served update.
             "IDEMPOTENCY_KEY_INVALID",
             "IDEMPOTENCY_KEY_REUSED",
+            // MEDULLA-DURABLE-KERNEL-R043.101: an identical envelope (a re-sent
+            // attempt nonce) is refused REPLAY_NONCE_CONSUMED before admission,
+            // as on the lifecycle methods.
+            "REPLAY_NONCE_CONSUMED",
             // MEDULLA-DURABLE-KERNEL-R879.1, R879.4: a staged bulk commit over its knob, in a
             // clustered deployment, or on a shard that publishes its commits.
             "STAGED_COMMIT_TOO_LARGE",
