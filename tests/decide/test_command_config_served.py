@@ -95,6 +95,7 @@ def _decide(client: Any, request: dict[str, Any]) -> dict[str, Any]:
 
 
 def _config_option(record: dict[str, Any]) -> str:
+    assert record["outcome"]["outcome"] == "advisory", record["outcome"]
     options = [score["option_id"] for score in record["outcome"]["scores"]]
     assert options[0] == f"mode:{MODE_ID}", options
     (config,) = [option for option in options if option.startswith("config:")]

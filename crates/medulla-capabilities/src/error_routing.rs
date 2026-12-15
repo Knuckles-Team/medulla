@@ -938,6 +938,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "KNOB_OUT_OF_BOUNDS",
             "PROJECTION_RULE_UNKNOWN_TAXONOMY",
             "TAXONOMY_EMPTY",
+            // MEDULLA-DECISION-ENGINE-R614.2.5: a topic with too few examples to fit.
+            "TOPIC_EXAMPLES_TOO_FEW",
             "VECTOR_DIMENSION_MISMATCH",
         ],
     ),

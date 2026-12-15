@@ -100,15 +100,17 @@ async def _journey(schema: dict[str, Any], model_iri: str) -> None:
         verified_context=request_context(),
         graph_name=GRAPH,
     )
-    decision_iri = f"{model_iri}#gold"
     # ProcessDocumentImport rides the graph operations sub-client (the same
     # accessor the process-equivalence journeys use); MedullaClient itself has
     # no such method.
     importer: Any = client.graph
     try:
-        await importer.process_document_import(
+        imported = await importer.process_document_import(
             {"format": "dmn13", "document": DMN}, model_iri, 0
         )
+        # An import stores one versioned model: its element IRIs are named under
+        # the version scope `<model_iri>:v<version>`.
+        decision_iri = f"{model_iri}:v{imported['version']}#gold"
         decider = dc.DecisionClient(client=client)
 
         def ask(kind: str, body: dict[str, Any], name: str) -> dict[str, Any]:
