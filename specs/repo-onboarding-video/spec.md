@@ -1,6 +1,6 @@
 # MEDULLA-VIDEO — Repo onboarding video
 
-Owner: medulla. Cross-repo IDs: PIPE-PAGES-R068 (the renderer and the Pages wiring that consume this source).
+Owner: medulla. Cross-repo IDs: PIPE-PAGES-R071 (the video hosting rule that publishes this source as release assets).
 
 ## Delivery mapping
 
@@ -19,7 +19,7 @@ in, and its words come only from this repository's own documents.
 
 **Acceptance Scenarios**:
 
-1. **Given** the default branch carries `docs/video/script.json` and `docs/video/scene.json`, **When** a version tag deploys GitHub Pages with the video opt-in on, **Then** the site serves the rendered video and its poster under `/video/` and the narration runs between 60 and 120 seconds.
+1. **Given** the default branch carries `docs/video/script.json`, `docs/video/scene.json` and `docs/video/digest.json`, **When** the video release `video-0.1.0` is cut from the gated offline render, **Then** the release serves the video, its poster and the audit record at stable URLs, the README links them by release asset URL, the Pages deploy carries zero video bytes, and the narration runs between 60 and 120 seconds.
 
 ### Edge Cases
 
@@ -34,8 +34,9 @@ in, and its words come only from this repository's own documents.
   beat) and `docs/video/scene.json` (title and palette) as the single source of
   the narrated video; a bound test validates their shape and the documentation
   privacy suite scans both as public surfaces.
-- **FR-002** (row `MEDULLA-VIDEO-R001.2`): The repository's Pages deploy opts into the shared renderer and the
-  README links the rendered video on the site.
+- **FR-002** (row `MEDULLA-VIDEO-R001.2`): The video publishes as a release asset of the dedicated immutable
+  `video-<version>` release and the README links it by release asset URL; the scene content digest records the
+  re-render rule and the Pages deploy carries zero video bytes.
 - **FR-003** (rows `MEDULLA-VIDEO-R001.3`, `MEDULLA-VIDEO-R001.4`): Every sentence declares the scene that
   paints it, and each code scene paints the documented public symbol its narration names.
 
@@ -51,8 +52,8 @@ in, and its words come only from this repository's own documents.
 
 ## Assumptions
 
-- The offline voice model and the browser are cached by the Pages renderer,
-  which pipelines owns (PIPE-PAGES-R068); this repository owns the words, the
-  palette and the opt-in, never the encoder.
+- The offline render runs through the explainer-video production skill and the
+  hosting rule pipelines owns (PIPE-PAGES-R071); this repository owns the words, the
+  palette and the digest record, never the encoder.
 - A narration sentence states only what this repository's README, AGENTS.md or
   specs already state; the video adds no claim of its own.

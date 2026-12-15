@@ -2,23 +2,23 @@
 
 ## Grounding
 
-- Existing row: none -- this is a new family; the nearest neighbours are the privacy surfaces of `MEDULLA-CONTRACT-R003` (the suite that will scan these two files) and the renderer of `PIPE-PAGES-R068` (pipelines, the only owner of encoding).
-- Caller: `.github/workflows/pages.yml:29` (the `uses: Knuckles-Team/pipelines/.github/workflows/pages_pipeline.yml@main` call whose `with:` block gains `repo_video_enabled: true`).
+- Existing row: none -- this is a new family; the nearest neighbours are the privacy surfaces of `MEDULLA-CONTRACT-R003` (the suite that scans these files) and the hosting rule of `PIPE-PAGES-R071` (pipelines, the only owner of the render and the hosting).
+- Caller: the video release procedure in pipelines `reference/video-hosting.md`; the README embed and the digest record are this repository's side.
 
 ## Assumptions
 
-- A-1: the shared Pages renderer can consume a committed JSON source without engine code. Status: decided D-1. Decision: the renderer is pipelines' (`PIPE-PAGES-R068`), consumed by reference; this repository commits sources only.
+- A-1: the video renders fully offline without engine code. Status: decided D-1. Decision: the render is the explainer-video production skill's (offline, deterministic, gated), consumed by reference; this repository commits sources and the digest record only.
 - A-2: a narrated video is a new capability no existing medulla family owns. Status: decided D-2. Decision: a new family, because the thirty-six existing families own engine subsystems and none owns the repository's onboarding surface; extending a wire-contract family with documentation words would misplace the behaviour.
 
 ## Decisions
 
-- D-1: consume pipelines' renderer by workflow reference instead of vendoring its scripts. Reason: a vendored copy would drift from the skill and the pipeline that own encoding; the rejected alternative was copying the explainer-video scripts into this repository.
+- D-1: consume the explainer-video production skill and pipelines' hosting rule by reference instead of vendoring the render. Reason: a vendored copy would drift from the skill and the pipeline that own encoding and hosting; the rejected alternative was copying the explainer-video scripts into this repository.
 - D-2: one new family (`repo-onboarding-video`, id `MEDULLA-VIDEO`) instead of a child row in `public-engine-contract-and-release`. Reason: that family governs the published wire contract, wheel composition and hosted gates; narration words and their opt-in are not part of it, and a rollup child there would cite an owner that refuses the behaviour.
 
 ## Gap sweep
 
 - crud: n/a: the sources are static documents; the suite only reads them.
-- consumers: `MEDULLA-VIDEO-R001.2` is the caller side of the render seam; the provider renderer is owned in pipelines (see `contracts/pages-video-render.md`).
+- consumers: `MEDULLA-VIDEO-R001.2` is the caller side of the hosting seam; the provider hosting rule and the digest reference implementation are owned in pipelines (see `contracts/video-hosting.md`).
 - config: n/a: no configuration surface; the JSON shape is documented in spec.md.
 - docs: `MEDULLA-VIDEO-R001.1` covers the sources themselves; the README link is `MEDULLA-VIDEO-R001.2`.
 - observability: n/a: the render log is the pipelines job's; this repository adds no metric.
@@ -44,3 +44,7 @@
 - Author: opencode lane video-pilot (Qwen4, opencode), 2026-12-11.
 - Reviewer: none available -- the lane forbids subagents and parallel sessions, so no second reviewer ran `spec-red-team`; the readiness gate is advisory until 2026-12-15 and this gap is recorded here for the next human or agent review.
 - R-1: the hosted render cost was measured at 30 minutes of wall time and 2.3 GiB peak RSS for a 62-second video on a 24-core host, which makes per-push hosted rendering too heavy for a fleet of this size. Closed by: MEDULLA-VIDEO-R001.2 (opt-in, tag-gated deploy) and the release-asset alternative argued in the lane report for the orchestrator's decision.
+
+## Adoption of the release-asset hosting (PIPE-PAGES-R071)
+
+- D-4: The repository adopts the release-asset hosting path and drops the Pages video opt-in. Reason: the Pages artifact path (PIPE-PAGES-R068.3) re-uploads the whole artifact on every deploy, so the video weight rides every deploy forever; the release-asset path costs nothing per deploy. The scene content digest records the re-render rule: a video re-renders only when the committed scenes change. Status: decided, piloted end to end in this repository and flagged for owner review before fleet adoption. R-1's release-asset alternative is now the adopted path.

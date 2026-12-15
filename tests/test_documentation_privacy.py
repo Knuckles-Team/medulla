@@ -27,6 +27,7 @@ PUBLIC_SURFACES = (
     # JSON that the Pages deploy serves, so it is a public surface like the docs.
     "docs/video/script.json",
     "docs/video/scene.json",
+    "docs/video/digest.json",
 )
 PRIVATE_IPV4 = re.compile(
     r"\b(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|"

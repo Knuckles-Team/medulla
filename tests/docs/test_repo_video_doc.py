@@ -11,6 +11,7 @@ video cannot drift away from the repository's own words.
 # spec: MEDULLA-VIDEO-R001.4
 
 import ast
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -184,15 +185,24 @@ def test_the_video_source_is_a_privacy_surface() -> None:
     surfaces = _public_surfaces()
     assert "docs/video/script.json" in surfaces
     assert "docs/video/scene.json" in surfaces
+    assert "docs/video/digest.json" in surfaces
 
 
-def test_the_pages_deploy_opts_into_the_video_render() -> None:
-    text = PAGES.read_text(encoding="utf-8")
-    assert "pages_pipeline.yml@main" in text
-    assert "repo_video_enabled: true" in text
+def test_the_scene_content_digest_matches_the_sources() -> None:
+    record = json.loads((ROOT / "docs/video/digest.json").read_text(encoding="utf-8"))
+    digest = hashlib.sha256()
+    for name in ("script.json", "scene.json"):
+        data = json.loads((ROOT / "docs/video" / name).read_text(encoding="utf-8"))
+        digest.update(
+            json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        )
+    assert record["digest"] == digest.hexdigest()
 
 
-def test_the_readme_links_the_rendered_video() -> None:
+def test_the_readme_links_the_video_by_release_asset_url() -> None:
     text = README.read_text(encoding="utf-8")
-    assert "knuckles-team.github.io/medulla/video/poster.png" in text
-    assert "knuckles-team.github.io/medulla/video/final.mp4" in text
+    assert "github.com/Knuckles-Team/medulla/releases/download/video-" in text
+    assert "final.mp4" in text
+    assert "poster.png" in text
+    # The Pages deploy carries zero video bytes: no video render input.
+    assert "repo_video_enabled" not in PAGES.read_text(encoding="utf-8")
