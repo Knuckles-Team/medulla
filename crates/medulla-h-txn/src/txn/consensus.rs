@@ -639,15 +639,14 @@ pub async fn apply_consensus_participant_commit(
                 medulla_server_mutation::mutation_batch::CommitOrigin {
                     request_id,
                     principal: Some(&principal),
-                    tenant: None,
                 },
+                &authority.tenant_scope,
                 &plan.graph_name,
                 &child_id,
                 participant.write_set,
                 &ResultPayload::Bool(true),
             )
-            .with_attempt_nonce(authority.attempt_nonce)
-            .with_tenant_scope(&authority.tenant_scope),
+            .with_attempt_nonce(authority.attempt_nonce),
         )
         .await?;
         true

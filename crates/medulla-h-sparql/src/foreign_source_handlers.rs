@@ -135,14 +135,13 @@ async fn write_contract(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: req_id,
                 principal: target.principal,
-                tenant: None,
             },
+            target.tenant_scope,
             target.graph,
             &batch_id,
             vec![method],
             &ResultPayload::Bool(true),
-        )
-        .with_tenant_scope(target.tenant_scope),
+        ),
     )
     .await
     .map(|_| ())

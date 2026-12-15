@@ -407,8 +407,8 @@ pub async fn handle_recompute_materialization(
                 medulla_server_mutation::mutation_batch::CommitOrigin {
                     request_id: req_id,
                     principal: Some(caller),
-                    tenant: None,
                 },
+                medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
                 graph_name,
                 &batch_id,
                 vec![method],

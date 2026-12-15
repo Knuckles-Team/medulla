@@ -779,8 +779,8 @@ async fn commit(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 0,
                 principal: Some("engine:schedule-tick"),
-                tenant: None,
             },
+            medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
             graph,
             &batch_id,
             vec![Method::BatchUpdate { operations_msgpack }],

@@ -423,7 +423,6 @@ async fn commit_sealed(
         origin: CommitOrigin {
             request_id: req_id,
             principal: Some(context.principal()),
-            tenant: Some(context.tenant()),
         },
         graph,
         tenant: Some(context.tenant()),

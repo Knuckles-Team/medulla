@@ -62,7 +62,6 @@ async fn work_item_commit_waits_for_shared_graph_mutation_lane() {
             crate::mutation_batch::CommitOrigin {
                 request_id: 7,
                 principal: Some("principal:synthetic"),
-                tenant: None,
             },
             None,
             graph,
@@ -126,7 +125,6 @@ async fn authenticated_work_item_commit_carries_nonce_and_stable_key() {
                 crate::mutation_batch::CommitOrigin {
                     request_id: 17,
                     principal: Some("principal:authenticated"),
-                    tenant: None,
                 },
                 Some(stable_key),
                 graph,
@@ -153,7 +151,6 @@ async fn authenticated_work_item_commit_carries_nonce_and_stable_key() {
                 crate::mutation_batch::CommitOrigin {
                     request_id: 18,
                     principal: Some("principal:authenticated"),
-                    tenant: None,
                 },
                 Some(stable_key),
                 graph,

@@ -99,6 +99,26 @@ pub async fn serve_bundle_import(
             medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
         );
         let control = medulla_server_api_knob_config::knob_config::default_ingest_graph();
+        // MEDULLA-DURABLE-KERNEL-R877.3: a tenant that has never ingested has no control graph
+        // to hold the import record. The import creates it under the caller's tenant; a caller
+        // without the right to create a graph is refused with that refusal's own code.
+        if !state.read().await.registry.exists(control) {
+            let created = match graph_request(req, verified, "control", control) {
+                Ok(request) => {
+                    dispatch_boxed(create_graph(
+                        state,
+                        request,
+                        control.to_string(),
+                        medulla_protocol_types_result_contract::support_04::GraphType::Agent,
+                    ))
+                    .await
+                }
+                Err(denied) => return Response::err(req.id, denied),
+            };
+            if created.refusal_text().is_some() {
+                return created;
+            }
+        }
         let target = medulla_server_graph::dispatch::graph_client::GraphTarget {
             graph: control,
             req_id: req.id,
