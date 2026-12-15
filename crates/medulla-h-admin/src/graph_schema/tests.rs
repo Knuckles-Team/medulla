@@ -65,8 +65,9 @@ fn attach_list_and_detach_share_one_authoritative_source_set() {
             _ => None,
         })
         .collect();
-    // The listing reports the exact immutable catalog of 76 core sources (the state-machine vocabulary and its shapes included,
-    // and the geospatial vocabulary and its shapes, MEDULLA-GEOSPATIAL-R001/R002).
+    // The listing reports the exact immutable catalog of 78 core sources (the state-machine vocabulary and its shapes included,
+    // the geospatial vocabulary and its shapes, MEDULLA-GEOSPATIAL-R001/R002, and the
+    // link-key vocabulary and its shapes, MEDULLA-CQ-XSRC-R013 to R028).
     // Seventeen sources own both document kinds (the A2A vocabulary gained its team
     // shapes, and the identity metadata vocabulary ships with its shapes); every
     // other source owns exactly one document kind. `core:sdd@1` gained its shapes document with the
@@ -76,7 +77,7 @@ fn attach_list_and_detach_share_one_authoritative_source_set() {
     let catalog_ids: std::collections::BTreeSet<_> =
         catalog.core.keys().map(String::as_str).collect();
     assert_eq!(core_ids, catalog_ids);
-    assert_eq!(core_ids.len(), 76);
+    assert_eq!(core_ids.len(), 78);
     for anchor in [
         "core:catalog@1",
         "core:foundation@1",
@@ -91,8 +92,9 @@ fn attach_list_and_detach_share_one_authoritative_source_set() {
             .iter()
             .filter(|source| source.ontology_sha256.is_some())
             .count(),
-        // +1: the geospatial vocabulary (MEDULLA-GEOSPATIAL-R001).
-        59
+        // +1: the geospatial vocabulary (MEDULLA-GEOSPATIAL-R001); +1: the link-key
+        // vocabulary (MEDULLA-CQ-XSRC-R013 to R028).
+        60
     );
     assert_eq!(
         initial
@@ -100,8 +102,9 @@ fn attach_list_and_detach_share_one_authoritative_source_set() {
             .iter()
             .filter(|source| source.shapes_sha256.is_some())
             .count(),
-        // +1: the geospatial shapes companion (MEDULLA-GEOSPATIAL-R002).
-        34
+        // +1: the geospatial shapes companion (MEDULLA-GEOSPATIAL-R002); +1: the
+        // link-key shapes companion (MEDULLA-CQ-XSRC-R013 to R028).
+        35
     );
     for source in &initial.core_sources {
         let expected = if matches!(

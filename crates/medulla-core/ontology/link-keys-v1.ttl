@@ -1,0 +1,217 @@
+@prefix : <https://knuckles-team.github.io/ontology/core#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix bfo: <http://purl.obolibrary.org/obo/BFO_> .
+@prefix infra: <https://knuckles-team.github.io/ontology/infrastructure#> .
+@prefix placement: <https://knuckles-team.github.io/ontology/placement#> .
+@prefix cat: <https://knuckles-team.github.io/ontology/catalog#> .
+
+# Link-key vocabulary (MEDULLA-CQ-XSRC-R013 to R028). The connector link contracts
+# mint one shared key node per normalized key; every linked record reaches that node
+# with `:hasLinkKey` (anchor and peer sides) or with the contract's reference
+# relationship (reference sides). This module declares the key entity, the two
+# emission relationships, the named inverse helpers the derivation chains ride on, and
+# the thirteen derived properties the contracts join over. The module is NON-OPTIONAL:
+# it is part of the committed default schema, so a certified run resolves every
+# contract property here (unlike the optional identity-links module).
+#
+# Derivation (MEDULLA-CQ-XSRC-R013): chains are forward-only over base facts and
+# their own derived edges, and the chain pass skips blank-node elements, so both
+# inverses are NAMED properties: `:linkKeyRecord` (inverse of `:hasLinkKey`) and
+# `:timelineRecord` (inverse of `:timelineOf`). The inverse edges materialize before
+# the chain pass of the same reasoning request, so a chain of
+# (record-to-key, key-to-record) derives the record-to-record edge.
+#
+# Domain and range are blank-node `owl:unionOf` lists wherever a property has more
+# than one class or doubles as its own reference relationship; the engine keeps only
+# named-node domain and range for typing inference, so a union never mis-types a
+# record. `:requiresNutrient` keeps its own derivation in nutrition-v1 and gets no
+# link-key chain (MEDULLA-CQ-XSRC-R027).
+
+<https://knuckles-team.github.io/ontology/link-keys> a owl:Ontology ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/link-keys/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Link Keys Ontology"@en ;
+    rdfs:comment "The link-key vocabulary: the shared key entity connector link contracts mint, the emission relationships that reach it, the named inverse helpers the derivation chains ride on, and the derived properties the contracts join over."@en .
+
+# --- Foundation (MEDULLA-CQ-XSRC-R013) -------------------------------------
+
+:LinkKey a owl:Class ;
+    rdfs:label "Link Key"@en ;
+    rdfs:comment "The key entity every linked record of one link contract shares. Its id embeds the contract name and the normalized key (`linkkey:<contract>:<key>`), so two contracts never share a key id and two connectors minting the same key reach the same node."@en ;
+    rdfs:subClassOf bfo:0000031 .
+
+:hasLinkKey a owl:ObjectProperty ;
+    rdfs:label "has link key"@en ;
+    rdfs:comment "A record reaches the link key node it shares with the other records of its link contract. Emitted by anchor and peer sides of every contract."@en ;
+    rdfs:range :LinkKey .
+
+:referencesLinkKey a owl:ObjectProperty ;
+    rdfs:label "references link key"@en ;
+    rdfs:comment "Vocabulary umbrella for the reference relationships: a reference record reaches the same key node an anchor or peer record reaches with `:hasLinkKey`. The eight same-named contract relationships are declared by their own rows with union domain and range; `:timelineOf` and `:commitsService` are subproperties of this one."@en ;
+    rdfs:range :LinkKey .
+
+:linkKeyRecord a owl:ObjectProperty ;
+    rdfs:label "link key record"@en ;
+    rdfs:comment "Inverse of `:hasLinkKey`: the record a link key node is shared with. A named property, because the derivation chains skip blank-node elements."@en ;
+    owl:inverseOf :hasLinkKey .
+
+:timelineRecord a owl:ObjectProperty ;
+    rdfs:label "timeline record"@en ;
+    rdfs:comment "Inverse of `:timelineOf`: the channel-side record a timeline key node belongs to. A named property, because the derivation chains skip blank-node elements."@en ;
+    owl:inverseOf :timelineOf .
+
+:timelineOf a owl:ObjectProperty ;
+    rdfs:label "timeline of"@en ;
+    rdfs:comment "The reference relationship of the `incident-timeline-link` contract: a channel-side record reaches the incident or change key node its messages belong to."@en ;
+    rdfs:range :LinkKey ;
+    rdfs:subPropertyOf :referencesLinkKey .
+
+:commitsService a owl:ObjectProperty ;
+    rdfs:label "commits service"@en ;
+    rdfs:comment "The reference relationship of the `customer-commitment-link` contract: a commitment-side record reaches the service key node it commits to."@en ;
+    rdfs:range :LinkKey ;
+    rdfs:subPropertyOf :referencesLinkKey .
+
+:CdcConnector a owl:Class ;
+    rdfs:label "CDC Connector"@en ;
+    rdfs:comment "A change-data-capture connector record: the source system that tracks a stream of database table changes. The domain of `:tracksTable` (MEDULLA-CQ-XSRC-R026)."@en ;
+    rdfs:subClassOf :SoftwareComponent .
+
+# --- Derived properties (MEDULLA-CQ-XSRC-R014 to R026) -----------------------
+#
+# Each contract derives its property over one shared key node. Peer contracts derive
+# in both directions from the one chain; anchor-to-reference contracts derive from the
+# anchor side; reference-to-anchor contracts derive from the reference side. The
+# dual-role properties (reference relationship and derived property share a name) are
+# declared once with union domain and range, which keeps domain/range typing from
+# firing on either the record-to-key form or the derived record-to-record form.
+
+:timelineChannel a owl:ObjectProperty ;
+    rdfs:label "timeline channel"@en ;
+    rdfs:comment "Two records of the `incident-timeline-link` contract that share one incident or change key node: derived from the anchor-side record to every channel-side record sharing the key."@en ;
+    rdfs:domain [ a owl:Class ;
+        owl:unionOf ( :Incident :Change ) ] ;
+    rdfs:range [ a owl:Class ;
+        owl:unionOf ( :MessageChannel :MailingList :EmailCampaign ) ] ;
+    owl:propertyChainAxiom ( :hasLinkKey :timelineRecord ) .
+
+:observesService a owl:ObjectProperty ;
+    rdfs:label "observes service"@en ;
+    rdfs:comment "The reference relationship of the `service-slo-link` contract and its derived property: two records that share one service key node. Declared once because both forms carry the same name; the union domain names the reference-side classes and the union range names `:LinkKey` plus the record-side classes."@en ;
+    rdfs:domain [ a owl:Class ;
+        owl:unionOf ( :Monitor :Dashboard :StatusPage :Panel ) ] ;
+    rdfs:range [ a owl:Class ;
+        owl:unionOf ( :LinkKey infra:Service :BusinessService ) ] ;
+    owl:propertyChainAxiom ( :observesService :linkKeyRecord ) .
+
+:sameHost a owl:ObjectProperty ;
+    rdfs:label "same host"@en ;
+    rdfs:comment "Two records of the `workload-inventory-link` contract that share one host key node; derived in both directions."@en ;
+    rdfs:domain [ a owl:Class ;
+        owl:unionOf ( placement:Host :Machine infra:Device infra:Workload ) ] ;
+    rdfs:range [ a owl:Class ;
+        owl:unionOf ( placement:Host :Machine infra:Device infra:Workload ) ] ;
+    owl:propertyChainAxiom ( :hasLinkKey :linkKeyRecord ) .
+
+:readsData a owl:ObjectProperty ;
+    rdfs:label "reads data"@en ;
+    rdfs:comment "The reference relationship of the `code-data-link` contract and its derived property: two records that share one table key node. The domain is the code-symbol class (`:Symbol` carries the label \"Code Symbol\")."@en ;
+    rdfs:domain [ a owl:Class ;
+        owl:unionOf ( :Symbol ) ] ;
+    rdfs:range [ a owl:Class ;
+        owl:unionOf ( :LinkKey :Table :Topic :Collection ) ] ;
+    owl:propertyChainAxiom ( :readsData :linkKeyRecord ) .
+
+:sameHostname a owl:ObjectProperty ;
+    rdfs:label "same hostname"@en ;
+    rdfs:comment "Two records of the `network-edge-link` contract that share one hostname key node; derived in both directions."@en ;
+    rdfs:domain [ a owl:Class ;
+        owl:unionOf ( infra:ProxyRoute infra:DnsRecord infra:DNSRewrite infra:Tunnel ) ] ;
+    rdfs:range [ a owl:Class ;
+        owl:unionOf ( infra:ProxyRoute infra:DnsRecord infra:DNSRewrite infra:Tunnel ) ] ;
+    owl:propertyChainAxiom ( :hasLinkKey :linkKeyRecord ) .
+
+:loadsProcess a owl:ObjectProperty ;
+    rdfs:label "loads process"@en ;
+    rdfs:comment "The reference relationship of the `process-instance-link` contract and its derived property: two records that share one process key node."@en ;
+    rdfs:domain [ a owl:Class ;
+        owl:unionOf ( :CalendarEvent :Application ) ] ;
+    rdfs:range [ a owl:Class ;
+        owl:unionOf ( :LinkKey :ProcessModel ) ] ;
+    owl:propertyChainAxiom ( :loadsProcess :linkKeyRecord ) .
+
+:evidencesControl a owl:ObjectProperty ;
+    rdfs:label "evidences control"@en ;
+    rdfs:comment "The reference relationship of the `control-evidence-link` contract and its derived property: two records that share one control key node. The ledger's ComplianceIssue and Inventory classes have no core home; the union holds the core classes that exist."@en ;
+    rdfs:domain [ a owl:Class ;
+        owl:unionOf ( :Incident cat:Asset ) ] ;
+    rdfs:range [ a owl:Class ;
+        owl:unionOf ( :LinkKey :SecurityControl ) ] ;
+    owl:propertyChainAxiom ( :evidencesControl :linkKeyRecord ) .
+
+:securesRepository a owl:ObjectProperty ;
+    rdfs:label "secures repository"@en ;
+    rdfs:comment "The reference relationship of the `secret-repo-reference` contract and its derived property: two records that share one repository key node."@en ;
+    rdfs:domain [ a owl:Class ;
+        owl:unionOf ( :Credential :Alert ) ] ;
+    rdfs:range [ a owl:Class ;
+        owl:unionOf ( :LinkKey :Repository ) ] ;
+    owl:propertyChainAxiom ( :securesRepository :linkKeyRecord ) .
+
+:sameMediaItem a owl:ObjectProperty ;
+    rdfs:label "same media item"@en ;
+    rdfs:comment "Two records of the `media-library-link` contract that share one media key node; derived in both directions."@en ;
+    rdfs:domain [ a owl:Class ;
+        owl:unionOf ( :MediaItem ) ] ;
+    rdfs:range [ a owl:Class ;
+        owl:unionOf ( :MediaItem ) ] ;
+    owl:propertyChainAxiom ( :hasLinkKey :linkKeyRecord ) .
+
+:sameDevice a owl:ObjectProperty ;
+    rdfs:label "same device"@en ;
+    rdfs:comment "Two records of the `robot-device-link` contract that share one device key node; derived in both directions. The contract's peer classes are broader than Device, so the domain and range are single-member unions and the engine's named-node typing inference never fires on them."@en ;
+    rdfs:domain [ a owl:Class ;
+        owl:unionOf ( infra:Device ) ] ;
+    rdfs:range [ a owl:Class ;
+        owl:unionOf ( infra:Device ) ] ;
+    owl:propertyChainAxiom ( :hasLinkKey :linkKeyRecord ) .
+
+:citesCapture a owl:ObjectProperty ;
+    rdfs:label "cites capture"@en ;
+    rdfs:comment "The reference relationship of the `source-citation-link` contract and its derived property: two records that share one url key node. The ledger's Source class has no core home and is not declared here."@en ;
+    rdfs:domain [ a owl:Class ;
+        owl:unionOf ( :Citation :SearchHit ) ] ;
+    rdfs:range [ a owl:Class ;
+        owl:unionOf ( :LinkKey :WebCapture ) ] ;
+    owl:propertyChainAxiom ( :citesCapture :linkKeyRecord ) .
+
+:protectedByApp a owl:ObjectProperty ;
+    rdfs:label "protected by application"@en ;
+    rdfs:comment "The reference relationship of the `workload-identity-link` contract and its derived property: two records that share one identity-application key node. The ledger's Stack class has no core home, and the core finance Account is a brokerage account, not an identity account; neither is in the unions."@en ;
+    rdfs:domain [ a owl:Class ;
+        owl:unionOf ( :Deployment infra:ProxyRoute ) ] ;
+    rdfs:range [ a owl:Class ;
+        owl:unionOf ( :LinkKey :Application ) ] ;
+    owl:propertyChainAxiom ( :protectedByApp :linkKeyRecord ) .
+
+:tracksTable a owl:ObjectProperty ;
+    rdfs:label "tracks table"@en ;
+    rdfs:comment "The reference relationship of the `cdc-table-link` contract and its derived property: two records that share one table key node. The domain is the change-data-capture connector class declared above."@en ;
+    rdfs:domain [ a owl:Class ;
+        owl:unionOf ( :CdcConnector ) ] ;
+    rdfs:range [ a owl:Class ;
+        owl:unionOf ( :LinkKey :Table ) ] ;
+    owl:propertyChainAxiom ( :tracksTable :linkKeyRecord ) .
+
+# --- Chains for the three already-declared properties (MEDULLA-CQ-XSRC-R027) --
+#
+# These properties keep their existing declarations; only the chain axioms are added.
+# `:requiresNutrient` gets NO link-key chain: its declared domain and range
+# (:Organism / :Nutrient) and its own chain in nutrition-v1 stay as they are.
+
+:coversService owl:propertyChainAxiom ( :commitsService :linkKeyRecord ) .
+
+:aliasOf owl:propertyChainAxiom ( :hasLinkKey :linkKeyRecord ) .
