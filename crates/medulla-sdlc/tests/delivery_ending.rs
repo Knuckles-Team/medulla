@@ -98,3 +98,20 @@ fn a_close_waits_for_the_running_assignment_and_reports_and_stops_end() {
         Some(DeliveryOutcome::Stopped)
     );
 }
+
+// spec: MEDULLA-SDLC-R019.11
+#[test]
+fn a_close_ends_the_delivery_whose_assignment_last_reported_ready() {
+    let handed_over = delivery(
+        "running",
+        report("ready", Some("pr-1")),
+        json!([{"id": "pr-1", "state": "merged"}]),
+    );
+    let ended = end_if_done(
+        &handed_over,
+        EndTrigger::ProposalClosed(ProposalEvent::Merged),
+        5,
+    );
+    assert_eq!(ended.ended, Some(DeliveryOutcome::Merged));
+    assert_eq!(ended.assignments[0].state, AssignmentState::Ended);
+}

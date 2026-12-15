@@ -1755,17 +1755,18 @@ async fn record_pull_request(
     let mut properties = Map::new();
     properties.insert("type".into(), PROPOSAL_TYPE.into());
     properties.insert("tenant_id".into(), target.verified.tenant().into());
-    let text = |value: Option<&String>| value.map_or(Value::Null, |text| text.clone().into());
-    properties.insert("pull_request".into(), text(receipt.pull_request.as_ref()));
+    // A property holds a value or is absent: the graph stores no null, so an outcome that has
+    // no address (or no error) writes no such key rather than a null one.
     let error = receipt.pull_request_error.as_ref();
-    properties.insert(
-        "pull_request_error_code".into(),
-        text(error.map(|e| &e.code)),
-    );
-    properties.insert(
-        "pull_request_error_message".into(),
-        text(error.map(|e| &e.message)),
-    );
+    for (key, value) in [
+        ("pull_request", receipt.pull_request.as_ref()),
+        ("pull_request_error_code", error.map(|e| &e.code)),
+        ("pull_request_error_message", error.map(|e| &e.message)),
+    ] {
+        if let Some(text) = value {
+            properties.insert(key.into(), text.clone().into());
+        }
+    }
     let operations = bounded(vec![
         json!({"op": "upsert_node", "id": receipt.id, "properties": properties}),
     ])?;

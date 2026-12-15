@@ -3,7 +3,8 @@
 //! A delivery ends when none of the proposals it opened stays open: `merged` when the last
 //! close merged, else `closed`. A `ready` report without a proposal ends it `completed`, a
 //! `dropped` report `dropped`, and a stop by a person `stopped`. A close does not end it
-//! while an assignment still runs. An ended delivery keeps its `follows`, so a person's event
+//! while an assignment still runs; an assignment whose last report is `ready` is waiting on review,
+//! not running. An ended delivery keeps its `follows`, so a person's event
 //! can resume it (R019.6). The functions are pure; the served arm writes the returned
 //! delivery, assignments included, in one batch.
 
@@ -58,10 +59,16 @@ pub fn end_if_done(delivery: &Delivery, trigger: EndTrigger, now_ms: i64) -> Del
     match trigger {
         EndTrigger::Stopped => finish(delivery, DeliveryOutcome::Stopped, now_ms),
         EndTrigger::ProposalClosed(event) => {
-            let running = delivery
-                .assignments
-                .iter()
-                .any(|a| a.state == AssignmentState::Running);
+            // An assignment that last reported `ready` has handed its change to the person's
+            // review: it is waiting, not running, so the close of that review may end the
+            // delivery (the R019.15 journey ends as merged after a `ready` report).
+            let running = delivery.assignments.iter().any(|a| {
+                a.state == AssignmentState::Running
+                    && !a
+                        .report
+                        .as_ref()
+                        .is_some_and(|report| report.state == DeliveryReportState::Ready)
+            });
             let any_open = delivery
                 .proposals
                 .iter()

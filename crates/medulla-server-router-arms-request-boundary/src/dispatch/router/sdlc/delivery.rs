@@ -71,8 +71,10 @@ async fn commit_would_dispatch(
         return Err(refusal);
     }
     match response.result {
-        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value)) => {
-            serde_json::from_value(value).map_err(|error| error.to_string())
+        // `DecisionLogLifecycleRecord` answers `Raw<LifecycleRecordStored>`: the typed value
+        // serialized straight to MessagePack.
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
+            rmp_serde::from_slice(&bytes).map_err(|error| error.to_string())
         }
         _ => Err("INVALID_ARGUMENT: the decision log answered no stored record".to_string()),
     }
