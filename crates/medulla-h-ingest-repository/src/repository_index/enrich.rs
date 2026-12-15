@@ -647,7 +647,9 @@ pub fn spawn(
             .map_err(|error| error.to_string())?;
     let history = history_config(|key| std::env::var(key).ok())?;
     #[cfg(all(feature = "redb", not(feature = "raft")))]
-    tokio::spawn(worker::run(state, timeout_ms, history));
+    medulla_observe::lifecycle::spawn_until_stopped(worker::run(
+        state, timeout_ms, history,
+    ));
     #[cfg(not(all(feature = "redb", not(feature = "raft"))))]
     drop((state, timeout_ms, history));
     Ok(())

@@ -14,6 +14,7 @@
 
 pub mod chaos;
 pub mod events;
+pub mod lifecycle;
 pub mod machine;
 pub mod profile;
 pub mod progress;

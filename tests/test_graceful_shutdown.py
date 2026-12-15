@@ -271,3 +271,54 @@ def test_sigterm_is_graceful(tmp_path):
             proc2.wait()
     if os.path.exists(socket_path):
         os.remove(socket_path)
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R006.7")
+def test_sigterm_with_the_background_sweeps_running_stops_them_before_the_flush(
+    tmp_path,
+):
+    """Verifies MEDULLA-DURABLE-KERNEL-R006.7: with the background sweeps running,
+    SIGTERM exits within the bound and no sweep reaches a closed writer."""
+    binary = _build_full()
+    if binary is None:
+        pytest.skip("cargo build --features full failed in this environment")
+    assert binary is not None
+
+    socket_path = str(tmp_path / "sweeps.sock")
+    persist_dir = str(tmp_path / "persist")
+    os.makedirs(persist_dir, exist_ok=True)
+    proc = _launch(binary, socket_path, persist_dir, {})
+    _bootstrap(socket_path)
+    try:
+        client = SyncMedullaClient.connect(
+            socket_path=socket_path,
+            graph_name="sweeps:test",
+            auth_secret=AUTH_SECRET,
+            verified_context=request_context(),
+        )
+        client.tenants.create("sweeps:test")
+        for index in range(20):
+            client.nodes.add(f"n{index}", {"type": "Node"})
+        client.close()
+        # The sweeps tick every second or less: let several turns run.
+        time.sleep(3.0)
+        assert proc.poll() is None, "the engine exited before the SIGTERM"
+
+        proc.send_signal(signal.SIGTERM)
+        try:
+            output, error = proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            pytest.fail("the engine did not shut down within 10s of SIGTERM")
+        assert proc.returncode == 0, f"SIGTERM shutdown exited {proc.returncode}"
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    log = (output + error).decode(errors="replace")
+    _, _, after_signal = log.partition("Received SIGTERM")
+    assert after_signal, "the engine logged no SIGTERM"
+    for closed in ("redb writer thread is gone", "Database already open"):
+        assert closed not in after_signal, (
+            f"a background loop reached the closed writer ({closed}):\n"
+            + after_signal[:2000]
+        )

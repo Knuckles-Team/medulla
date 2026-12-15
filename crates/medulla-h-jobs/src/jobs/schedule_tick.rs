@@ -120,7 +120,7 @@ pub(super) fn ensure_schedule_tick(state: Arc<RwLock<ServerState>>) {
 /// The tick task reading time from `clock`, the one engine clock seam
 /// (`medulla_types::clock::Clock`); a pass never reads the wall clock itself.
 fn spawn_schedule_tick(state: Arc<RwLock<ServerState>>, clock: Arc<dyn Clock>) {
-    tokio::spawn(async move {
+    medulla_observe::lifecycle::spawn_until_stopped(async move {
         let host = format!("engine:{}:{}", std::process::id(), clock.now_ms());
         let mut cache = ScheduleCache::default();
         let mut last_ms = clock.now_ms();

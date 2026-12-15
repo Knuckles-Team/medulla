@@ -809,8 +809,10 @@ def test_q11_downtime_next(clean_graph) -> None:
     while time.monotonic() < deadline:
         page = clean_graph.work_items.downtime_selections(limit=20)
         for candidate in page["selections"]:
-            entries = {item["iri"] for item in candidate["chosen"]} | {
-                item["iri"] for item in candidate["skipped"]
+            # The engine answers each job type under the downtime-work namespace.
+            entries = {
+                item["iri"].removeprefix(_DW)
+                for item in candidate["chosen"] + candidate["skipped"]
             }
             if mine <= entries:
                 record = candidate

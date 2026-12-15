@@ -52,7 +52,7 @@ pub(super) fn ensure_job_workers(
         // client RPC arrives. This coordinator task is deliberately independent
         // of the pool size so remote-only deployments remain autoscalable.
         let metric_store = store.clone();
-        tokio::spawn(async move {
+        medulla_observe::lifecycle::spawn_until_stopped(async move {
             loop {
                 refresh_job_metrics(&metric_store);
                 tokio::time::sleep(Duration::from_secs(1)).await;
@@ -60,16 +60,23 @@ pub(super) fn ensure_job_workers(
         });
         super::schedule_tick::ensure_schedule_tick(state.clone());
         for slot in 0..workers {
-            tokio::spawn(worker_loop(state.clone(), store.clone(), slot, timing));
+            medulla_observe::lifecycle::spawn_until_stopped(worker_loop(
+                state.clone(),
+                store.clone(),
+                slot,
+                timing,
+            ));
         }
         // The one colocated downtime worker (MEDULLA-DURABLE-KERNEL-R101.7); a remote-only
         // deployment (zero analytics workers) runs none.
         if workers > 0 {
-            tokio::spawn(super::downtime_worker::downtime_worker_loop(
-                state.clone(),
-                store.clone(),
-                timing,
-            ));
+            medulla_observe::lifecycle::spawn_until_stopped(
+                super::downtime_worker::downtime_worker_loop(
+                    state.clone(),
+                    store.clone(),
+                    timing,
+                ),
+            );
         }
     });
 }

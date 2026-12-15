@@ -83,6 +83,7 @@ medulla-shacl = { path = "../medulla-shacl", optional = true }
 medulla-reasoner = { path = "../medulla-reasoner", optional = true }
 medulla-reasoner-datalog = { path = "../medulla-reasoner-datalog", optional = true }
 medulla-index-types = { path = "../medulla-index-types" }
+medulla-observe = { path = "../medulla-observe" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-persistence-auxiliary-stores = { path = "../medulla-persistence-auxiliary-stores" }

@@ -31,7 +31,7 @@ pub const SERVICE_ACTOR: &str = "engine:memory-snapshot";
 /// Start the consumer loop where the blob substrate and the durable outbox exist.
 pub fn spawn(state: Arc<RwLock<ServerState>>) {
     #[cfg(all(feature = "redb", feature = "blob"))]
-    tokio::spawn(worker::run(state));
+    medulla_observe::lifecycle::spawn_until_stopped(worker::run(state));
     #[cfg(not(all(feature = "redb", feature = "blob")))]
     drop(state);
 }
