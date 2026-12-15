@@ -139,6 +139,7 @@ class LandingRepo:
         message: str,
         base_head: str | None = None,
         op: str = "add",
+        run_trace_id: str | None = None,
     ) -> dict:
         digest = await client.blob.store(data)
         return {
@@ -157,7 +158,7 @@ class LandingRepo:
                     }
                 ],
                 "trailers": None,
-                "run_trace_id": None,
+                "run_trace_id": run_trace_id,
             }
         }
 
@@ -170,10 +171,15 @@ class LandingRepo:
         message: str,
         base_head: str | None = None,
         op: str = "add",
+        run_trace_id: str | None = None,
     ) -> dict:
-        """Submit one changeset through the served ``SubmitChangeset``."""
+        """Submit one changeset through the served ``SubmitChangeset``.
+
+        An agent request names the run that produced the change (``run_trace_id``,
+        a ``run_trace`` node of the graph, MEDULLA-SCM-R012).
+        """
         request = await self.submit_request(
-            client, branch, path, data, message, base_head, op
+            client, branch, path, data, message, base_head, op, run_trace_id
         )
         return await client._send(
             "SubmitChangeset", request, idempotency_key=self._key("submit")
@@ -237,10 +243,13 @@ class LandingRepo:
         data: bytes,
         message: str,
         verdict: str = "pass",
+        run_trace_id: str | None = None,
     ) -> tuple[dict, dict]:
         """Branch, submit, record the verdict, merge: the way a change reaches main."""
         await self.branch(branch)
-        receipt = await self.submit(client, branch, path, data, message)
+        receipt = await self.submit(
+            client, branch, path, data, message, run_trace_id=run_trace_id
+        )
         await self.record(receipt, branch, verdict)
         return receipt, await self.merge(branch)
 

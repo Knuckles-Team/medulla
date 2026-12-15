@@ -18,7 +18,7 @@ from medulla import decision_client as dc
 from medulla.client import MedullaClient
 
 
-def _run(phase: str, commit: str, result: str, **overrides) -> dict:
+def _run(phase: str, commit: str, result: str) -> dict:
     record = {
         "phase": phase,
         "scenario_id": "scenario:journey",
@@ -28,7 +28,6 @@ def _run(phase: str, commit: str, result: str, **overrides) -> dict:
         "requirement_ids": ["DEMO-R001.1"],
         "evidence_digests": ["sha256:" + "a" * 64],
     }
-    record.update(overrides)
     return record
 
 
@@ -62,7 +61,7 @@ async def _journey() -> dict:
                     dc.lifecycle_record_op(
                         TEST_TENANT,
                         "scenario_run",
-                        _run(phase, "commit-c", "passed", **edit),
+                        {**_run(phase, "commit-c", "passed"), **edit},
                     )
                 )
             except Exception as error:

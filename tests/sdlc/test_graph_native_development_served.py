@@ -314,7 +314,8 @@ async def _concurrent_row_edits(graph: str) -> None:
         timeout=30,
     )
     path = "specs/demo/requirements.md"
-    base_text = b"| `D-R1` | one |\n| `D-R2` | two |\n"
+    separator = b"\n\nrows are separate paragraphs\n\n"
+    base_text = b"| `D-R1` | one |" + separator + b"| `D-R2` | two |\n"
     # The person is registered before the graph exists, so no graph-creation write
     # races the policy save.
     person = f"person-{uuid.uuid4().hex[:8]}"
@@ -387,7 +388,7 @@ async def _concurrent_row_edits(graph: str) -> None:
 
         first = await submit(base_text, "add", None, "base")
         theirs = await submit(
-            b"| `D-R1` | ONE |\n| `D-R2` | two |\n",
+            b"| `D-R1` | ONE |" + separator + b"| `D-R2` | two |\n",
             "modify",
             first["branch_head"],
             "theirs",
@@ -395,13 +396,13 @@ async def _concurrent_row_edits(graph: str) -> None:
         assert theirs["branch_head"]
         with pytest.raises(Exception, match="REQUIREMENT_EDIT_CONFLICT"):
             await submit(
-                b"| `D-R1` | uno |\n| `D-R2` | two |\n",
+                b"| `D-R1` | uno |" + separator + b"| `D-R2` | two |\n",
                 "modify",
                 first["branch_head"],
                 "same-row",
             )
         other = await submit(
-            b"| `D-R1` | one |\n| `D-R2` | dos |\n",
+            b"| `D-R1` | one |" + separator + b"| `D-R2` | dos |\n",
             "modify",
             first["branch_head"],
             "other-row",
