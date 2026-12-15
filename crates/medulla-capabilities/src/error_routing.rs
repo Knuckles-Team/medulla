@@ -1573,7 +1573,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "LANDING_GATE_BLOCKED",
             "MERGE_ACTOR_UNKNOWN",
             "MERGE_ADOPTION_INVALID",
+            // MEDULLA-BRANCH-MERGE-R007: a merge into `main` that `main` also moved for.
+            "MERGE_BLOB_UNREADABLE",
             "MERGE_TARGET_STALE",
+            "REQUIREMENT_EDIT_CONFLICT",
+            "SOURCE_CONFLICT",
         ],
     ),
     // MEDULLA-BRANCH-MERGE-R002: the branch-scoped write refusals, all before any graph change.

@@ -296,6 +296,57 @@ pub struct MergeApplyPlan {
     /// A merge into `main`: `operations` land in the base graph, which already exists, and the
     /// registry half (when the merge carries changesets) advances `main`'s changeset chain.
     trunk: bool,
+    /// The commits both sides of a merge into `main` hold, for the row check of the router arm;
+    /// `None` unless `main` moved on its own.
+    divergence: Option<TrunkDivergence>,
+}
+
+/// The payloads of the commits of a merge into `main` whose two sides both moved, newest first:
+/// what only `main` holds, what only the source holds, and what both hold. The router arm reads
+/// the changesets in them, checks the row edits and seals the merge commit's changeset.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrunkDivergence {
+    pub main_only: Vec<Vec<u8>>,
+    pub source_only: Vec<Vec<u8>>,
+    pub common: Vec<Vec<u8>>,
+}
+
+impl MergeApplyPlan {
+    /// The divergence of a merge into `main` that `main` moved for, if it is one.
+    pub fn trunk_divergence(&self) -> Option<&TrunkDivergence> {
+        self.divergence.as_ref()
+    }
+
+    /// The heads a merge into `main` joins: `main`'s first, the source's second.
+    pub fn merge_parents(&self) -> (String, String) {
+        (
+            self.classified.target_head.clone(),
+            self.classified.source_head.clone(),
+        )
+    }
+
+    /// The graph and branch the merge commit belongs to: the base graph's changesets.
+    pub fn repo(&self) -> &str {
+        &self.target_graph
+    }
+
+    /// Give the two-parent commit the changeset that is its payload: the merged tree's net
+    /// changes over `main`'s first parent, so a tree read walks through it (MEDULLA-SCM-R004).
+    pub fn with_merge_payload(mut self, payload: Vec<u8>) -> Self {
+        if let Some(RegistryStep {
+            write:
+                MergeWrite {
+                    head_move: MergeHeadMove::Merge { input, .. },
+                    ..
+                },
+            ..
+        }) = self.registry.as_mut()
+        {
+            input.manifest_digest = payload_digest(&payload);
+            input.payload = Some(payload);
+        }
+        self
+    }
 }
 
 /// What `publish_merge` answers: a receipt that needs no write, or a plan.
@@ -491,6 +542,7 @@ async fn plan_fast_forward(
         publication: None,
         trunk_conflicts: Vec::new(),
         trunk: false,
+        divergence: None,
     })
 }
 
@@ -650,6 +702,7 @@ pub async fn publish_merge(
         publication: Some(publication),
         trunk_conflicts: Vec::new(),
         trunk: false,
+        divergence: None,
     })))
 }
 
@@ -951,6 +1004,7 @@ async fn plan_trunk_landing(
             publication: None,
             trunk_conflicts: conflicts,
             trunk: true,
+            divergence: None,
         })));
     }
     let main_head = trunk
@@ -995,8 +1049,37 @@ async fn plan_trunk_landing(
             publication: None,
             trunk_conflicts: conflicts,
             trunk: true,
+            divergence: None,
         })));
     }
+    let in_chain = |chain: &[ChainEntry], id: &str| chain.iter().any(|(commit, _)| commit.id == id);
+    let newest_first = |entries: Vec<&ChainEntry>| -> Vec<Vec<u8>> {
+        entries
+            .into_iter()
+            .rev()
+            .filter_map(|(_, payload)| payload.clone())
+            .collect()
+    };
+    let divergence = TrunkDivergence {
+        main_only: newest_first(
+            trunk_chain
+                .iter()
+                .filter(|(commit, _)| !in_chain(source_chain, &commit.id))
+                .collect(),
+        ),
+        source_only: newest_first(
+            source_chain
+                .iter()
+                .filter(|(commit, _)| !in_chain(&trunk_chain, &commit.id))
+                .collect(),
+        ),
+        common: newest_first(
+            trunk_chain
+                .iter()
+                .filter(|(commit, _)| in_chain(source_chain, &commit.id))
+                .collect(),
+        ),
+    };
     let publication = MergePublication {
         merge_base: classified.merge_base.clone(),
         source_head: classified.source_head.clone(),
@@ -1047,6 +1130,7 @@ async fn plan_trunk_landing(
         publication: Some(publication),
         trunk_conflicts: Vec::new(),
         trunk: true,
+        divergence: Some(divergence),
     })))
 }
 
@@ -1234,6 +1318,7 @@ mod tests {
             publication: Some(publication),
             trunk_conflicts: Vec::new(),
             trunk: false,
+            divergence: None,
         };
         let effects = FlakyEffects {
             graph: Mutex::new(BTreeMap::new()),
