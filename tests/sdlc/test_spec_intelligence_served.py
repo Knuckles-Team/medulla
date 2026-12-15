@@ -434,9 +434,10 @@ async def _journey(workdir: Path) -> None:
         (root / "src" / "demo.py").write_text("def serve():\n    return 4\n")
         _git(root, "commit", "-q", "-a", "-m", "chore: serve four", n=3)
         new_head = _git(root, "rev-parse", "HEAD").decode().strip()
-        previous = _git(root, "rev-parse", "HEAD~1").decode().strip()
+        # The pack holds the commit the branch records: the oldest new commit is diffed
+        # against it (MEDULLA-SCM-R010), so it carries the whole line.
         second = await _import_history(
-            lander, graph, branch, new_head, _pack(root, new_head, previous)
+            lander, graph, branch, new_head, _pack(root, new_head)
         )
         await _index(client, graph, "a", branch, root, new_head)
         after = [c for c in await _ids(client, graph, "Changeset") if ":a:" in c]

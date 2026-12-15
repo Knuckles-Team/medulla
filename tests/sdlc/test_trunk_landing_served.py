@@ -228,6 +228,7 @@ async def test_incremental_import_extends_the_last_imported_commit_past_a_native
         _git(root, "commit", "-q", "-m", "chore: one", n=1)
         (root / "src" / "demo.py").write_text("two\n")
         _git(root, "commit", "-q", "-a", "-m", "chore: two", n=2)
+        first_commit = _git(root, "rev-parse", "HEAD~1").decode().strip()
         second = _git(root, "rev-parse", "HEAD").decode().strip()
         first = await _import(client, graph, "repo", root, second)
         assert first["imported"] == 2
@@ -243,11 +244,12 @@ async def test_incremental_import_extends_the_last_imported_commit_past_a_native
         )
         assert native["branch_head"] != first["branch_head"]
 
-        # The next git commit imports from the last imported commit, not the head.
+        # The next git commit imports from the last imported commit, not the head. The
+        # pack holds that commit: the oldest new commit is diffed against it.
         (root / "src" / "demo.py").write_text("three\n")
         _git(root, "commit", "-q", "-a", "-m", "chore: three", n=3)
         third = _git(root, "rev-parse", "HEAD").decode().strip()
-        again = await _import(client, graph, "repo", root, third, have=second)
+        again = await _import(client, graph, "repo", root, third, have=first_commit)
         assert again["imported"] == 1
     finally:
         await client.tenants.delete(graph)
