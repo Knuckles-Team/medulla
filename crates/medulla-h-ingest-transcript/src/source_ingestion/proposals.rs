@@ -10,8 +10,8 @@
 use medulla_ingestion_types::ingest_rules::{draft_from_profile, IngestRefusal};
 use medulla_ingestion_types::ingestion_wire::InstanceProfile;
 use medulla_ingestion_types::ontology_proposal::{
-    apply_edits, score_proposal, ProposalProvenance, ProposalRevision, ProposalRevisionReceipt,
-    ProposalThresholds,
+    apply_edits, score_proposal, OntologyProposal, ProposalProvenance, ProposalRevision,
+    ProposalRevisionReceipt, ProposalThresholds,
 };
 use medulla_ingestion_types::ontology_sample::sample_node_id;
 use medulla_protocol_types::protocol::Method;
@@ -212,7 +212,7 @@ pub fn admit_proposals(
 ) -> Result<ProposalAdmission, String> {
     let mut admission = ProposalAdmission::default();
     for submission in submissions {
-        let mut proposal = submission.proposal.clone();
+        let mut proposal: OntologyProposal = submission.proposal.clone();
         // One score, judged once: the scores reported are the ones that decided.
         let score = score_proposal(&proposal, &submission.observed_terms);
         let (state, refusal, failing_check) = match score.failing_check(thresholds) {
@@ -298,7 +298,8 @@ pub fn revise_proposal(
                 )
             },
         )?;
-    let mut proposal = apply_edits(&held, &revision.edits).map_err(|error| error.to_string())?;
+    let mut proposal: OntologyProposal =
+        apply_edits(&held, &revision.edits).map_err(|error| error.to_string())?;
     let observed: Vec<String> = base
         .get("observed_terms")
         .and_then(|terms| serde_json::from_value(terms.clone()).ok())

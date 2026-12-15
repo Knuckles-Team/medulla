@@ -414,7 +414,7 @@ pub fn handle_connector_run_record(
             replayed: true,
         });
     }
-    let mut run = held.clone();
+    let mut run: ConnectorRun = held.clone();
     match input.state.ending_event() {
         // The same state again with fresh counters: only a running run reports progress.
         None if held.state == RunState::Running => {}

@@ -591,7 +591,7 @@ pub fn handle_goal_control(
         .state
         .apply(event)
         .map_err(GoalRefusal::Transition)?;
-    let mut goal = held.goal;
+    let mut goal: AgentGoal = held.goal;
     goal.state = next;
     if event == GoalEvent::Run {
         let number = held.iterations + 1;

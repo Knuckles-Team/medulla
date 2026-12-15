@@ -121,7 +121,7 @@ pub fn raise(
     };
     let Some(existing) = existing else {
         quota()?;
-        let mut created = with_derived_id(flag.clone());
+        let mut created: KnowledgeFlag = with_derived_id(flag.clone());
         created.state = FlagState::Open;
         created.raise_count = 1;
         created.reopened = false;
