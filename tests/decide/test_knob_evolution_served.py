@@ -117,7 +117,7 @@ def _promote(client: Any, schema: dict[str, Any], target: str) -> str:
     )
     record = client._send("Decide", {"request": asked})["records"][0]
     facts = [p["fact"] for p in record["premises"]]
-    assert "promotion.verdict=promote" in facts, facts
+    assert "promotion.verdict=promote" in facts, (record["outcome"], facts)
     committed = client._send("DecisionLog", {"op": dc.commit_op(record)})
     return committed["record_id"]
 

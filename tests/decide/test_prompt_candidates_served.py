@@ -130,7 +130,23 @@ def _entries(
                 ),
             )
         )
+    # Attaching a pack needs an ontology body: each pack names one class, grounded
+    # under the core concept like the base pack's.
+    entries.append(_thing_ontology(pack["connector"]))
     return pack["connector"], entries
+
+
+def _thing_ontology(connector: str) -> ConnectorPackEntryContent:
+    """A one-class ontology grounded under the core concept."""
+    return ontology_entry(
+        connector,
+        "agent",
+        "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+        "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+        f"<https://example.org/{connector}/Thing> a owl:Class ;\n"
+        "    rdfs:subClassOf "
+        "<https://knuckles-team.github.io/ontology/core#Concept> .\n",
+    )
 
 
 def _base_pack(suffix: str) -> tuple[str, list[ConnectorPackEntryContent]]:
@@ -180,15 +196,7 @@ def _base_pack(suffix: str) -> tuple[str, list[ConnectorPackEntryContent]]:
             body=b"---\nname: skill\ndescription: base pack skill\n---\n# skill\n",
             media_type="text/markdown",
         ),
-        ontology_entry(
-            connector,
-            "agent",
-            "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
-            "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
-            f"<https://example.org/{connector}/Thing> a owl:Class ;\n"
-            "    rdfs:subClassOf "
-            "<https://knuckles-team.github.io/ontology/core#Concept> .\n",
-        ),
+        _thing_ontology(connector),
     ]
 
 

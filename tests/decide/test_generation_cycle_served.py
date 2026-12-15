@@ -168,13 +168,18 @@ def test_cycle_resumes_and_activates(tmp_path: Path) -> None:
         client = await connect(shadow, engine=engine)
         try:
             decision = dc.DecisionClient(client=client)
+            # The cycle re-embeds every visible node of the shadow graph (a node
+            # with no text or name embeds its id): the 1,000 Doc nodes written
+            # plus the nodes the engine itself holds in a graph.
+            nodes = await client.nodes.count()
+            assert nodes >= NODES, nodes
             done = await decision.log(_cycle_op(logical, shadow, cell, space, None))
             assert done["cycle"]["state"] == "activated", done
-            assert done["reembedded_nodes"] == NODES, done
+            assert done["reembedded_nodes"] == nodes, done
             assert done["job_id"] == job_id, "one job per graph and model revision"
             # The restart resumed at the checkpoint: the nodes embedded before
             # it are never embedded again.
-            assert done["batches"] == -(-NODES // BATCH), done
+            assert done["batches"] == -(-nodes // BATCH), done
             read = await _space_read(decision, logical)
             assert read["active"]["graph"] == shadow, read
             assert read["active"]["space_digest"] == space, read
