@@ -311,6 +311,9 @@ pub async fn handle_gateway(
 
     match op {
         GraphSchemaOp::Attach { .. } | GraphSchemaOp::Detach { .. } => {
+            if let Err(error) = prewarm_composition(ctx.core, op).await {
+                return Response::err(ctx.req_id, error);
+            }
             let op = op.clone();
             let graph_name = ctx.graph_name.to_string();
             medulla_server_ops::api::ingest::graph::commit_gateway(ctx, plan, method, move |core| {
@@ -347,6 +350,42 @@ pub async fn handle_gateway(
     }
 }
 
+/// Compose the schema an attach or detach would install on the blocking pool,
+/// before the graph's write lane is taken (MEDULLA-TYPED-PACKS-R051.1).
+///
+/// Composition is a pure function of the sources' content identity and lands in
+/// the shared compiled cache, so the authoritative check inside the commit is a
+/// cache hit and the lane is held only for the commit itself. A refusal here is
+/// the refusal the commit would give for the same sources; when the graph's
+/// sources change in between, the commit recomputes, so correctness never
+/// depends on this warm-up.
+async fn prewarm_composition(
+    core: &Arc<GraphCore>,
+    op: &medulla_catalog_types::graph_schema::GraphSchemaOp,
+) -> Result<(), String> {
+    use medulla_catalog_types::graph_schema::GraphSchemaOp;
+    op.validate()?;
+    let mut sources = (*core.schema_sources()).clone();
+    match op {
+        GraphSchemaOp::Attach { source_id, .. } => {
+            sources.attach_dynamic(source_id.clone(), admin_source(op)?)?;
+        }
+        GraphSchemaOp::Detach { source_id, .. } => {
+            sources.detach_dynamic(source_id);
+        }
+        _ => return Ok(()),
+    }
+    let entering = matches!(op, GraphSchemaOp::Attach { .. });
+    medulla_server_api::api::dispatch_support::blocking_task("schema composition", move || {
+        if entering {
+            medulla_server_api::schema_compose::validate_entering_schema(&sources).map(drop)
+        } else {
+            medulla_server_api::schema_compose::validate_and_compose(&sources).map(drop)
+        }
+    })
+    .await
+}
+
 /// R804.3: serve `DiffOntology`. It reads the staged graph and returns the
 /// diff and impact; it installs and writes nothing.
 async fn handle_diff_gateway(
@@ -356,17 +395,16 @@ async fn handle_diff_gateway(
     method: &Method,
     op: &medulla_catalog_types::graph_schema::GraphSchemaOp,
 ) -> Response {
-    let op = op.clone();
-    let tenant = tenant_id.to_string();
-    let graph_name = ctx.graph_name.to_string();
-    medulla_server_ops::api::ingest::graph::commit_gateway(ctx, plan, method, move |core| {
-        ontology_diff_serve::diff_ontology(core, &graph_name, &tenant, &op).and_then(
+    // A diff writes nothing, so it reads the live graph and never takes the
+    // graph's write lane (MEDULLA-TYPED-PACKS-R051.1).
+    let _ = (plan, method);
+    medulla_server_ops::api::ingest::graph::read_gateway(ctx.req_id, ctx.core, |core| {
+        ontology_diff_serve::diff_ontology(core, ctx.graph_name, tenant_id, op).and_then(
             ResultPayload::of::<
                 medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema,
             >,
         )
     })
-    .await
 }
 
 /// R103.3: route `ImportOntology` / `WithdrawOntology` through the gateway with
