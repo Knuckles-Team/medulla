@@ -405,6 +405,12 @@ async fn coverage_answer(
     .await
     .map_err(PartFault::NoSource)?;
     match &coverage.coverage {
+        // A coverage that names no capability rests on no row (`ORCH_PART_EMPTY`): the tenant holds
+        // nothing to cover from, and an answer part carries at least one premise
+        // (MEDULLA-CQ-ORCH-R008.5).
+        CapabilityCoverageOutcome::Covered { capabilities } if capabilities.is_empty() => {
+            Err(PartFault::Empty)
+        }
         CapabilityCoverageOutcome::Covered { capabilities } => Ok(ExecutionAnswerPart::Answer {
             value: serde_json::to_value(&coverage)
                 .map_err(|error| PartFault::NoSource(error.to_string()))?,
