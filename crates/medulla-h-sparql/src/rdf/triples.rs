@@ -79,7 +79,13 @@ pub(super) async fn handle_add_triples(
         if typed {
             return Response::err(req_id, rej.message);
         }
-        return Response::err(req_id, format!("AddTriples rejected: {rej}"));
+        // MEDULLA-UNIFIED-DATA-PLANE-R794.3: the guard's refusal is the engine's
+        // declared SHACL-violation token with the guard's own text as its detail;
+        // uncoded text would be masked as an unclassified INTERNAL.
+        return Response::err(
+            req_id,
+            format!("SHACL_VIOLATION: AddTriples rejected: {rej}"),
+        );
     }
 
     // Record the named-graph marker linking this RDF dataset to its registry graph.
@@ -152,7 +158,12 @@ pub(super) async fn handle_remove_triples(
             &triples,
             entailments,
         ) {
-            return Response::err(req_id, format!("RemoveTriples rejected: {rej}"));
+            return Response::err(
+                req_id,
+                // MEDULLA-UNIFIED-DATA-PLANE-R794.3: the declared SHACL-violation
+                // token leads the guard's own text (R794.3).
+                format!("SHACL_VIOLATION: RemoveTriples rejected: {rej}"),
+            );
         }
     }
 
@@ -194,7 +205,12 @@ pub(super) async fn handle_drop_named_graph(
             &removals,
             entailments,
         ) {
-            return Response::err(req_id, format!("DropNamedGraph rejected: {rejection}"));
+            return Response::err(
+                req_id,
+                // MEDULLA-UNIFIED-DATA-PLANE-R794.3: the declared SHACL-violation
+                // token leads the guard's own text (R794.3).
+                format!("SHACL_VIOLATION: DropNamedGraph rejected: {rejection}"),
+            );
         }
     }
     core.clear();

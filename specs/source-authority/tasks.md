@@ -73,3 +73,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T069 [US6] MEDULLA-SRC-AUTH-R012.10 Source sync nightly bench `benches/source_sync.rs`
 - [ ] T067 [US6] MEDULLA-SRC-AUTH-R802 RETIRED: no remaining lifecycle in this feature
 - [ ] T068 [US6] MEDULLA-SRC-AUTH-R802.1 RETIRED: `MappingApprovalState` never moves after construction
+- [ ] T070 [US3] MEDULLA-SRC-AUTH-R004.5.1 The fixture's class universe holds named classes only: absorb skips anonymous subclass axioms

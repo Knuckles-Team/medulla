@@ -13,10 +13,15 @@ import asyncio
 import os
 import uuid
 
+import msgpack
 import pytest
 from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
 
 from medulla.client import MedullaClient
+from medulla.generated.graph import (
+    send_get_node_properties,
+    send_get_nodes_by_label,
+)
 
 MODE = 0o100644
 
@@ -53,17 +58,33 @@ def _submit(
     }
 
 
-async def _symbols_by_file(client: MedullaClient) -> dict[str, set[str]]:
+async def _symbols_by_file(client: MedullaClient, graph: str) -> dict[str, set[str]]:
+    # The code graph is the repository graph (MEDULLA-SCM-R006): every read
+    # routes to it, not to the client's default graph.
     by_file: dict[str, set[str]] = {}
-    for node_id, _ in await client.nodes.list_by_label("SYMBOL", 0):
-        properties = await client.nodes.properties(node_id) or {}
+    for node_id, _ in await send_get_nodes_by_label(
+        client, {"label": "SYMBOL", "after": None, "limit": 0}, graph
+    ):
+        properties = await _properties(client, graph, node_id) or {}
         by_file.setdefault(properties["file_path"], set()).add(node_id)
     return by_file
 
 
-async def _features(client: MedullaClient) -> set[str]:
+async def _properties(client: MedullaClient, graph: str, node_id: str) -> dict | None:
+    raw = (await send_get_node_properties(client, {"node_id": node_id}, graph)).payload
+    if raw is None:
+        return None
+    if isinstance(raw, bytes):
+        return msgpack.unpackb(raw, raw=False)
+    return raw
+
+
+async def _features(client: MedullaClient, graph: str) -> set[str]:
     return {
-        node_id for node_id, _ in await client.nodes.list_by_label("CodeFeature", 0)
+        node_id
+        for node_id, _ in await send_get_nodes_by_label(
+            client, {"label": "CodeFeature", "after": None, "limit": 0}, graph
+        )
     }
 
 
@@ -111,9 +132,9 @@ async def _scenario(graph: str) -> None:
         )
         assert first["index"]["outcome"] == "indexed", first["index"]
         assert first["index"]["reparsed"] == 3
-        before = await _symbols_by_file(client)
+        before = await _symbols_by_file(client, graph)
         assert set(before) == set(FILES)
-        features_before = await _features(client)
+        features_before = await _features(client, graph)
         assert features_before, "beta calls gamma, so they share a community"
 
         # A structural change to one file replaces that file's symbols only.
@@ -124,14 +145,14 @@ async def _scenario(graph: str) -> None:
         )
         assert second["index"]["outcome"] == "indexed", second["index"]
         assert second["index"]["reparsed"] == 1
-        after = await _symbols_by_file(client)
+        after = await _symbols_by_file(client, graph)
         assert after["a.py"] != before["a.py"]
         assert after["b.py"] == before["b.py"]
         assert after["c.py"] == before["c.py"]
-        assert await _features(client) == features_before
+        assert await _features(client, graph) == features_before
 
         # A whitespace change updates nothing but the generation node.
-        symbols = await _symbols_by_file(client)
+        symbols = await _symbols_by_file(client, graph)
         third = await land(
             2,
             second["branch_head"],
@@ -147,17 +168,28 @@ async def _scenario(graph: str) -> None:
             "deleted": 0,
             "communities": 0,
         }
-        assert await _symbols_by_file(client) == symbols
-        generation = await client.nodes.properties(f"codegen:{graph}")
+        assert await _symbols_by_file(client, graph) == symbols
+        generation = await _properties(client, graph, f"codegen:{graph}")
         assert generation is not None
         assert generation["map_generation"] == "3"
         assert generation["base_revision"] == third["branch_head"]
 
         # A changeset whose parent is not the stored base is accepted but not indexed.
-        await client.nodes.remove(f"codegen:{graph}")
-        await client.nodes.add(
-            f"codegen:{graph}",
-            {**generation, "type": "RepositoryGeneration", "base_revision": "stale"},
+        await client._send("RemoveNode", {"node_id": f"codegen:{graph}"}, graph)
+        await client._send(
+            "AddNode",
+            {
+                "node_id": f"codegen:{graph}",
+                "properties_msgpack": msgpack.packb(
+                    {
+                        **generation,
+                        "type": "RepositoryGeneration",
+                        "base_revision": "stale",
+                    },
+                    use_bin_type=True,
+                ),
+            },
+            graph,
         )
         fourth = await land(
             3,
@@ -165,7 +197,7 @@ async def _scenario(graph: str) -> None:
             [_entry("c.py", "modify", await blob("def gamma():\n    return 3\n"))],
         )
         assert fourth["index"] == {"outcome": "refused", "code": "INDEX_BASE_MISMATCH"}
-        assert await _symbols_by_file(client) == symbols
+        assert await _symbols_by_file(client, graph) == symbols
         await client.tenants.delete(graph)
     finally:
         await client.close()

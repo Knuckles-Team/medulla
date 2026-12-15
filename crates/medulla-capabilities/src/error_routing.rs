@@ -333,6 +333,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-CONTRACT-R072.1: the opt-in replay key of a served update.
             "IDEMPOTENCY_KEY_INVALID",
             "IDEMPOTENCY_KEY_REUSED",
+            // MEDULLA-DURABLE-KERNEL-R043.101: an identical envelope (a re-sent
+            // attempt nonce) is refused REPLAY_NONCE_CONSUMED before admission,
+            // as on the lifecycle methods.
+            "REPLAY_NONCE_CONSUMED",
             // MEDULLA-DURABLE-KERNEL-R879.1, R879.4: a staged bulk commit over its knob, in a
             // clustered deployment, or on a shard that publishes its commits.
             "STAGED_COMMIT_TOO_LARGE",
@@ -459,7 +463,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-UNIFIED-DATA-PLANE-R038.2.1: a registration whose source catalog cannot be read
     // is refused before anything is recorded, and the durable contract write that fails refuses
     // with its own code (the row's second refusal).
-    ("RegisterForeignSource", &["DISCOVERY_UNREACHABLE", "DISCOVERY_CONTRACT_WRITE_FAILED"]),
+    (
+        "RegisterForeignSource",
+        &["DISCOVERY_UNREACHABLE", "DISCOVERY_CONTRACT_WRITE_FAILED"],
+    ),
     // MEDULLA-ENGINE-PARITY-R014.2: a feed key naming a plan view that is not defined.
     ("CdcRead", &["MATVIEW_UNKNOWN"]),
     // MEDULLA-UNIFIED-DATA-PLANE-R038.5.1: an out-of-range search capability.
@@ -573,6 +580,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "STEP_ORDER_CYCLE",
             // MEDULLA-ORCH-VOCAB-R005.100: a stale step input schema.
             "SHIELD_SCHEMA_STALE",
+            // MEDULLA-PLACEMENT-R001.12 and MEDULLA-ORCH-VOCAB-R800.3: an empty or
+            // co-named template_key, and a prompt slot outside the assembled agents.
+            "ASSEMBLY_INPUTS_INVALID",
         ],
     ),
     // MEDULLA-PLACEMENT-R750.753: the job store's typed refusals
@@ -880,7 +890,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-CQ-XSRC-R011.
     (
         "SupplyChainImpact",
-        &["CQ_CLASS_UNKNOWN", "CQ_XSRC_ITEM_WITHOUT_SOURCE"],
+        &[
+            "CQ_CLASS_UNKNOWN",
+            "CQ_XSRC_ITEM_WITHOUT_SOURCE",
+            // MEDULLA-SUPPLY-VOCAB-R005.9: a contract id that names no node the
+            // caller may read is one answer for a missing and a denied node.
+            "PARAMETER_INVALID",
+        ],
     ),
     // MEDULLA-REPO-INGEST-R002.100.
     (
@@ -3029,6 +3045,12 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     // Library publish route that emits catalog nodes.
     if matches!(id, "AddTriples" | "AgentComponent") {
         codes.extend(["ASSET_CLASS_ORPHAN", "FIELD_MARKED"]);
+    }
+    // MEDULLA-UNIFIED-DATA-PLANE-R794.3: the SHACL integrity guard refuses a
+    // guarded RDF write on every route that runs it; the guard's own text is
+    // the SHACL_VIOLATION detail, never an unclassified internal error.
+    if matches!(id, "AddTriples" | "RemoveTriples" | "DropNamedGraph") {
+        codes.insert("SHACL_VIOLATION");
     }
     // MEDULLA-TYPED-PACKS-R106.4, R108.13: the catalog shape codes, the batch bound and the
     // article version rule on the RDF write route.

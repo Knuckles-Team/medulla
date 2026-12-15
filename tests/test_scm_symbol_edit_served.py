@@ -13,10 +13,12 @@ import hashlib
 import os
 import uuid
 
+import msgpack
 import pytest
 from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
 
 from medulla.client import MedullaClient
+from medulla.generated.graph import send_get_nodes_by_label
 
 MODE = 0o100644
 NEW42 = "def alpha():\n    return 42"
@@ -75,9 +77,17 @@ async def _scenario(graph: str) -> None:
             idempotency_key=f"edit-seed-{stem}",
         )
         head = landed["branch_head"]
+        # The code graph is the repository graph (MEDULLA-SCM-R006): the
+        # symbol scan routes to it, not to the client's default graph.
         symbols = {}
-        for node_id, _ in await client.nodes.list_by_label("SYMBOL", 0):
-            properties = await client.nodes.properties(node_id) or {}
+        for node_id, _ in await send_get_nodes_by_label(
+            client, {"label": "SYMBOL", "after": None, "limit": 0}, graph
+        ):
+            raw = await client._send("GetNodeProperties", {"node_id": node_id}, graph)
+            unpacked = (
+                msgpack.unpackb(raw, raw=False) if isinstance(raw, bytes) else raw
+            )
+            properties = unpacked or {}
             symbols[properties["name"]] = (node_id, properties)
         alpha_id, alpha = symbols["alpha"]
         start, end = int(alpha["start_byte"]), int(alpha["end_byte"])

@@ -242,3 +242,4 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T239 MEDULLA-UNIFIED-DATA-PLANE-R790 Connector source-sync runs: a durable run record, the report and the run list.
 - [ ] T240 MEDULLA-UNIFIED-DATA-PLANE-R791 Source connections and their approved mappings: put, get, list, delete, propose, approve.
 - [ ] T241 MEDULLA-UNIFIED-DATA-PLANE-R792 Action list: the registered actions with their parameter schemas.
+- [ ] T242 MEDULLA-UNIFIED-DATA-PLANE-R794.3 The write guard's refusal reaches the wire as SHACL_VIOLATION.
