@@ -1524,7 +1524,13 @@ fn seal(
         feature_matrix: feature_matrix(&sealing.candidates.views, sealing.pinned, executed)?,
         shortlist: ShortlistProvenance {
             ann_recall_mode: None,
-            now_ms: sealing.ctx.now_ms,
+            // A mode decision reads no recency filter: the clock is no input to it, so the
+            // same inputs seal the same digest (MEDULLA-DECISION-ENGINE-R148.6).
+            now_ms: if sealing.request.question.kind == QuestionKind::CommandConfig {
+                0
+            } else {
+                sealing.ctx.now_ms
+            },
             embedder_model_digest: None,
         },
         exploration: exploration(&sealing, executed),
