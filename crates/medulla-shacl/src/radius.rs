@@ -7,9 +7,9 @@
 //! them (MEDULLA-TYPED-PACKS-R051.2, MEDULLA-INGEST-WORKER-R921.3).
 //!
 //! Path depth: an IRI or inverse step is one hop, a sequence adds its steps, an
-//! alternative takes its widest branch. A `zeroOrMore` or `oneOrMore` path, a SPARQL-based
-//! constraint, or a cycle of shape references has no bound, and the policy then keeps the
-//! full-graph check.
+//! alternative takes its widest branch. A SPARQL target adds the reach of its query. A
+//! `zeroOrMore` or `oneOrMore` path, a SPARQL query that cannot be walked, or a cycle of
+//! shape references has no bound, and the policy then keeps the full-graph check.
 
 use std::collections::BTreeSet;
 
@@ -124,11 +124,25 @@ fn shape_depth(shapes: &Graph, shape: &NamedOrBlankNode, visiting: &mut BTreeSet
 }
 
 fn shape_reach(shapes: &Graph, shape: &NamedOrBlankNode, visiting: &mut BTreeSet<String>) -> Reach {
-    // A SPARQL-based target or validator reads without a path we can follow.
-    for direct in ["select", "ask", "target"] {
+    // A SPARQL validator written on the shape itself reads without a path we can follow.
+    for direct in ["select", "ask"] {
         if !objects(shapes, shape, &sh(direct)).is_empty() {
-            return Err("a SPARQL-based target");
+            return Err("a SPARQL-based validator");
         }
+    }
+    // A SPARQL target selects its focus nodes with a query that binds `?this`: a write can only
+    // change whether a node is targeted when it lies within the query's reach of that node, so
+    // the target's reach adds to the reach of the constraints checked on the node. A target
+    // that is not a SPARQL select (a custom target type) has no bound.
+    let mut target_reach = 0usize;
+    for target in objects(shapes, shape, &sh("target")) {
+        let described = crate::shapes::ShapesGraph::new(shapes)
+            .parse_sparql_constraint(&target)
+            .ok_or("a target that is not a SPARQL select")?;
+        target_reach = target_reach.max(crate::sparql::reach::select_reach(
+            &described.select,
+            &described.prefixes,
+        )?);
     }
     // A SPARQL constraint reads what its patterns reach from `$this`.
     let mut sparql_reach = 0usize;
@@ -164,6 +178,7 @@ fn shape_reach(shapes: &Graph, shape: &NamedOrBlankNode, visiting: &mut BTreeSet
         }
     }
     let mut depth = own.checked_add(inner).ok_or(MALFORMED)?.max(sparql_reach);
+    depth = depth.checked_add(target_reach).ok_or(MALFORMED)?;
     for comparison in ["equals", "disjoint", "lessThan", "lessThanOrEquals"] {
         if !objects(shapes, shape, &sh(comparison)).is_empty() {
             depth = depth.max(1);
@@ -198,11 +213,26 @@ pub fn focus_radius_report(shapes: &Graph) -> RadiusReport {
     let mut subjects: BTreeSet<String> = BTreeSet::new();
     let mut widest = 0usize;
     let mut unbounded_by = Vec::new();
+    // A `sh:sparql` constraint and a `sh:target` are read through the shape that owns them
+    // (above), never as shapes of their own: their `sh:select` is not a validator on a shape.
+    let owned: BTreeSet<String> = ["sparql", "target"]
+        .into_iter()
+        .flat_map(|predicate| {
+            shapes
+                .iter()
+                .filter(move |triple| triple.predicate == sh(predicate).as_ref())
+                .map(|triple| triple.object.to_string())
+                .collect::<Vec<_>>()
+        })
+        .collect();
     for triple in shapes.iter() {
         if !triple.predicate.as_str().starts_with(SH) {
             continue;
         }
         let subject = triple.subject.into_owned();
+        if owned.contains(&subject.to_string()) {
+            continue;
+        }
         if !subjects.insert(subject.to_string()) {
             continue;
         }
@@ -273,6 +303,45 @@ mod tests {
         );
         assert_eq!(one, FocusRadius::Bounded(3));
         assert_eq!(two, FocusRadius::Bounded(5));
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R051.2
+    #[test]
+    fn a_sparql_target_adds_its_reach_to_the_constraint_reach() {
+        let target = "sh:target [ a sh:SPARQLTarget ; sh:select \"SELECT ?this WHERE { ?this <http://example.org/manager> ?m . ?m <http://example.org/status> <http://example.org/Flagged> }\" ]";
+        // The target reaches two hops and the constraint one: reach 3, radius 2 * (3 + 1) - 1.
+        let bounded = radius(&format!(
+            "ex:S a sh:NodeShape ; {target} ; sh:property [ sh:path ex:badge ; sh:minCount 1 ] ."
+        ));
+        assert_eq!(bounded, FocusRadius::Bounded(7));
+        // A target alone is its own reach.
+        assert_eq!(radius(&format!("ex:S a sh:NodeShape ; {target} .")), FocusRadius::Bounded(5));
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R051.2
+    #[test]
+    fn a_sparql_target_that_cannot_be_walked_stays_unbounded() {
+        assert_eq!(
+            radius("ex:S a sh:NodeShape ; sh:target [ sh:select \"SELECT ?this WHERE { ?this ?p ?o . ?x ?q ?y }\" ] ."),
+            FocusRadius::Unbounded
+        );
+        assert_eq!(
+            radius("ex:S a sh:NodeShape ; sh:target ex:CustomTarget ."),
+            FocusRadius::Unbounded
+        );
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R051.2
+    #[test]
+    fn a_constraint_or_target_node_is_read_through_its_shape_not_as_a_shape() {
+        let shapes = graph_from_turtle(
+            "@prefix sh: <http://www.w3.org/ns/shacl#> .\n@prefix ex: <http://example.org/> .\n\
+             ex:S a sh:NodeShape ; sh:sparql [ sh:select \"SELECT $this WHERE { $this <http://example.org/p> ?o }\" ] .",
+        )
+        .unwrap();
+        let report = focus_radius_report(&shapes);
+        assert_eq!(report.unbounded_by, Vec::new());
+        assert_eq!(report.radius, FocusRadius::Bounded(3));
     }
 
     #[test]
