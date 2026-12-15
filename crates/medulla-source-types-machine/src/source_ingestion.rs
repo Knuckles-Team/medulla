@@ -756,8 +756,12 @@ fn validate_relationships(batch: &SourceIngestionBatch) -> Result<(), String> {
     let mut identities = BTreeSet::new();
     for relationship in &batch.relationships {
         validate_mapping_reference(&relationship.relation_reference)?;
-        validate_entity_ref(&relationship.source, &batch.provider_checkpoint.stream)?;
-        validate_entity_ref(&relationship.target, &batch.provider_checkpoint.stream)?;
+        // A relationship endpoint may name a record of another stream of the connector (an
+        // observation links to the machine of the machines stream): the relation reference binds
+        // each endpoint's resource type and prepare resolves the endpoint against the batch or
+        // the stored graph. Only its record id is checked here.
+        validate_required_text(&relationship.source.record_id, "source entity record id")?;
+        validate_required_text(&relationship.target.record_id, "source entity record id")?;
         if relationship.source == relationship.target {
             return Err("source relationship endpoints must differ".into());
         }
