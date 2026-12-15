@@ -97,6 +97,17 @@ pub fn rank_then_limit(ops: &[Op], at: usize) -> Option<(&[f32], usize)> {
     }
 }
 
+/// `Some((text, k))` when `ops[at]` is a text `RankEmbed` immediately followed by
+/// `Limit k`, so the NL→vector leg runs as one top-`k` rank too: the text resolves
+/// through the bound embedder at the fused step, and the R039.1.4 shortfall is reported
+/// for the fused `k` exactly as for a literal `Rank`.
+pub fn rank_embed_then_limit(ops: &[Op], at: usize) -> Option<(&str, usize)> {
+    match (ops.get(at)?, ops.get(at + 1)?) {
+        (Op::RankEmbed { text }, Op::Limit { k }) => Some((text.as_str(), *k)),
+        _ => None,
+    }
+}
+
 /// `RANK BY ~query |> LIMIT k` as one physical step. The trailing `Limit` still runs
 /// and is then a no-op.
 pub fn rank_limit(ctx: &PlanCtx, query: &[f32], input: RowSet, k: usize) -> Result<RowSet, String> {

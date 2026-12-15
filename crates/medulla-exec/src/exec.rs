@@ -520,10 +520,12 @@ impl Driver for SerialDriver {
     }
 }
 
-/// Apply `ops[at]` (== `op`) through the driver's `step`, except that a vector `Rank`
-/// immediately followed by `Limit k` runs as one top-`k` rank (EH-565): only the top `k`
-/// is ever read, so a large candidate set may take the filtered-ANN path instead of
-/// scoring every candidate.
+/// Apply `ops[at]` (== `op`) through the driver's `step`, except that a vector `Rank` —
+/// or a text `RankEmbed`, whose query the bound embedder resolves at the step — immediately
+/// followed by `Limit k` runs as one top-`k` rank (EH-565, MEDULLA-FEDERATED-QUERY-
+/// R039.1.4): only the top `k` is ever read, so a large candidate set may take the
+/// filtered-ANN path instead of scoring every candidate, and the plan's shortfall names
+/// the fused `k`.
 fn step_at<F>(
     ops: &[Op],
     at: usize,
@@ -537,7 +539,13 @@ where
 {
     match vector_rank::rank_then_limit(ops, at) {
         Some((query, k)) => vector_rank::rank_limit(ctx, query, cur, k),
-        None => step(op, cur, ctx),
+        None => match vector_rank::rank_embed_then_limit(ops, at) {
+            Some((text, k)) => {
+                let query = embed_rank_query(ctx, text)?;
+                vector_rank::rank_limit(ctx, &query, cur, k)
+            }
+            None => step(op, cur, ctx),
+        },
     }
 }
 
@@ -694,11 +702,10 @@ fn traverse_op(
 
 /// RANK (vector-from-text, CONCEPT:MEDULLA-KG.compute.no-embedder-bound-op) — the UQL `RANK BY ~ "text"`
 /// NL→vector seam. Resolve the text to a query vector via the server-side embedder bound on
-/// the ctx, then kNN-rank the candidate set exactly like [`rank_op`]. With NO embedder bound
-/// this is a clean typed error (never a panic) — the documented "no embedder bound" behavior.
-/// The behavior-identical extraction of the `Op::RankEmbed` arm (Lane 0 de-conflict) so
-/// [`apply`] is a thin dispatch table.
-fn rank_embed_op(ctx: &PlanCtx, text: &str, input: RowSet) -> Result<RowSet, String> {
+/// the ctx, recording the call for the R039.1.5 receipt: the typed "no embedder bound"
+/// error, the embedding and the recorder entry are the shared front of [`rank_embed_op`]
+/// and the fused `RankEmbed |> Limit` arm of [`step_at`].
+fn embed_rank_query(ctx: &PlanCtx, text: &str) -> Result<Vec<f32>, String> {
     let embedder = ctx.embedder.ok_or_else(|| {
         format!(
             "RANK BY ~ \"{text}\": no server-side text embedder is bound on this \
@@ -710,6 +717,16 @@ fn rank_embed_op(ctx: &PlanCtx, text: &str, input: RowSet) -> Result<RowSet, Str
     if let Some(recorder) = &ctx.encoding_recorder {
         recorder.record(text);
     }
+    Ok(query)
+}
+
+/// RANK (vector-from-text): the text resolves through [`embed_rank_query`], then the
+/// candidate set is kNN-ranked exactly like [`rank_op`]. With NO embedder bound this is a
+/// clean typed error (never a panic) — the documented "no embedder bound" behavior.
+/// The behavior-identical extraction of the `Op::RankEmbed` arm (Lane 0 de-conflict) so
+/// [`apply`] is a thin dispatch table.
+fn rank_embed_op(ctx: &PlanCtx, text: &str, input: RowSet) -> Result<RowSet, String> {
+    let query = embed_rank_query(ctx, text)?;
     rank_op(ctx, &query, input)
 }
 

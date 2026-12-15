@@ -580,22 +580,31 @@ def test_composed_answer_has_seven_parts_with_provenance(clean_graph) -> None:
 
 
 @pytest.mark.spec("MEDULLA-CQ-ORCH-R008.5")
-def test_composed_answer_cross_tenant_abstains(clean_graph) -> None:
+def test_composed_answer_cross_tenant_abstains(clean_graph, tmp_path) -> None:
     from composed_support import load_seed_into_request_graph
-    from conftest import tenant_request_context
+    from conftest import second_tenant_engine, tenant_request_context
 
     from medulla.client import SyncMedullaClient
 
     load_seed_into_request_graph(clean_graph)
     other = "tenant:composed-other"
-    foreign = SyncMedullaClient.connect(
-        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-        verified_context=tenant_request_context(other),
-    )
-    try:
-        answer = foreign._send("AgentExecutionAnswer", _answer_params(other, ["tool"]))
-    finally:
-        foreign.close()
+    # The deployment-binding boundary (claims.rs validate_deployment_binding)
+    # refuses any tenant other than the deployment's MEDULLA_TENANT before
+    # dispatch, so the sibling case deploys its own engine under the other
+    # tenant: a fresh deployment holds none of the seed, and every part
+    # abstains for want of rows (the engine's own L3 proof for a task
+    # without rows).
+    with second_tenant_engine(tmp_path / "composed-other", other) as other_engine:
+        foreign = SyncMedullaClient.connect(
+            socket_path=other_engine.socket_path,
+            verified_context=tenant_request_context(other),
+        )
+        try:
+            answer = foreign._send(
+                "AgentExecutionAnswer", _answer_params(other, ["tool"])
+            )
+        finally:
+            foreign.close()
     for name in _PARTS:
         assert answer["parts"][name]["status"] == "abstain", (
             name,

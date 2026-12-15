@@ -107,7 +107,16 @@ def test_interactive_budget_refuses_and_analytical_runs_as_job(budgeted_engine):
     for start in range(0, len(ids), _BATCH):
         client.lifecycle.batch_update(
             [
-                {"op": "add_node", "id": node, "properties": {"type": "Wide"}}
+                # One literal property per node: the interactive Sparql meter counts
+                # the query's solutions, and under the identity projection a type-only
+                # node yields no triple at all (rdf:type synthesis is namespaced-only
+                # and `type` is not a literal triple), so `?s ?p ?o` would match
+                # nothing and never pass the bound.
+                {
+                    "op": "add_node",
+                    "id": node,
+                    "properties": {"type": "Wide", "name": node},
+                }
                 for node in ids[start : start + _BATCH]
             ]
         )
