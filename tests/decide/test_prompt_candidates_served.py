@@ -369,6 +369,23 @@ async def test_system_prompt_query_lists_candidates_for_a_task() -> None:
     packs = await _graph_with_both_packs()
     client = packs.client
     try:
+        # R814.1.1 ships the vocabulary only: the candidate instances are written
+        # through the normal RDF write path, one prompt per task.
+        cp = "https://knuckles-team.github.io/ontology/connector-pack#"
+        prompts = {"a": "urn:prompt:a", "b": "urn:prompt:b"}
+        await client.rdf.add_triples(
+            turtle=(
+                f"@prefix : <{CORE}> . @prefix cp: <{cp}> .\n"
+                "<urn:task:incident-triage> :requiresCapability <urn:cap:a> .\n"
+                "<urn:task:other> :requiresCapability <urn:cap:b> .\n"
+                f"<{prompts['a']}> a :PromptCandidate ; "
+                ":systemPromptFor <urn:task:incident-triage> ; "
+                f'cp:ofConnector "{packs.connector_a}" ; cp:digest "sha256:a" .\n'
+                f"<{prompts['b']}> a :PromptCandidate ; "
+                ":systemPromptFor <urn:task:other> ; "
+                f'cp:ofConnector "{packs.connector_b}" ; cp:digest "sha256:b" .\n'
+            )
+        )
         sparql_rows = solution_values(await client.rdf.sparql(SPARQL))
         uql = await client.query.uql(UQL)
         assert uql["kind"] == "rows", uql
@@ -384,6 +401,6 @@ async def test_system_prompt_query_lists_candidates_for_a_task() -> None:
 
             uql_set.add((row["id"].strip("<>"), cell("#ofConnector"), cell("#digest")))
         assert sparql_set == uql_set
-        assert {prompt for prompt, _, _ in sparql_set} == {packs.prompt_a}, sparql_set
+        assert {prompt for prompt, _, _ in sparql_set} == {prompts["a"]}, sparql_set
     finally:
         await client.close()
