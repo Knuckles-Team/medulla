@@ -14,6 +14,7 @@ value."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import uuid
@@ -25,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "typed_packs"))
 import pytest
 from _commons_generation import connect
 from _sparql_solutions import solution_values
-from conftest import TEST_TENANT
+from conftest import TEST_AGENT_ID, TEST_TENANT
 from ontology_pack_support import attach_pack, import_entries, ontology_entry
 from test_connector_pack_planted import (
     IMPORTER,
@@ -200,6 +201,38 @@ def _base_pack(suffix: str) -> tuple[str, list[ConnectorPackEntryContent]]:
     ]
 
 
+async def _provision_run_scope(client: Any, graph: str) -> None:
+    """Store the caller's ``:RunScopePolicy`` naming every tool of the tenant.
+
+    ``AgentAssemble`` admits the candidate tools against the caller's stored run-scope
+    bound (MEDULLA-IDENTITY-R008.1); a principal with none gets the empty bound and
+    every pack tool is refused ``SCOPE_EXCEEDS_POLICY``. The bound is stored after
+    the packs are attached and before the first assembly."""
+    tools: list[str] = []
+    cursor: str | None = None
+    while True:
+        request: dict[str, Any] = {"tenant_id": TEST_TENANT, "kinds": ["tool"]}
+        if cursor is not None:
+            request["cursor"] = cursor
+        page = await client._send(
+            "AgentComponent", {"op": {"op": "search", "request": request}}
+        )
+        tools.extend(entry["component_id"] for entry in page["entries"])
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
+    principal = hashlib.sha256(TEST_AGENT_ID.encode("utf-8")).hexdigest()
+    await client.nodes.add(
+        f"urn:policy:run-scope:principal:sha256:{principal}",
+        {
+            "node_type": "RunScopePolicy",
+            "tenant_id": TEST_TENANT,
+            "allowed_tools": tools,
+            "allowed_graphs": [graph],
+        },
+    )
+
+
 class _Packs(NamedTuple):
     client: Any
     prompt_a: str
@@ -226,6 +259,7 @@ async def _graph_with_both_packs() -> _Packs:
         imported = await import_entries(client, connector, entries)
         assert imported["result"] == "imported", imported
         await attach_pack(client, connector)
+    await _provision_run_scope(client, graph)
     return _Packs(
         client,
         f"mcp:{renames[PACK_A]}/prompt/triage-system",
