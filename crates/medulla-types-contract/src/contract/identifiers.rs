@@ -5,7 +5,7 @@
 
 use super::{
     MAX_IDEMPOTENCY_KEY_BYTES, MAX_METHOD_ID_BYTES, MAX_OPAQUE_ID_BYTES, MAX_RESOURCE_ID_BYTES,
-    MAX_TENANT_ID_BYTES,
+    Digest256, MAX_TENANT_ID_BYTES,
 };
 use serde::de::{Error as _, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -111,6 +111,25 @@ canonical_id_type!(MethodId, MAX_METHOD_ID_BYTES, "method id");
 canonical_id_type!(PolicyRevision, MAX_OPAQUE_ID_BYTES, "policy revision");
 canonical_id_type!(IdempotencyKey, MAX_IDEMPOTENCY_KEY_BYTES, "idempotency key");
 canonical_id_type!(SchemaId, MAX_RESOURCE_ID_BYTES, "schema id");
+
+impl ResourceId {
+    /// The authority resource of a graph named by `name`.
+    ///
+    /// A name in the canonical alphabet is its own resource id. A graph may also be named by
+    /// an absolute IRI (MEDULLA-FEDERATED-QUERY-R750), whose `%`, `?`, `=` and `&` are legal
+    /// in the name but not in a resource id: such a name is represented by the `iri:` namespace
+    /// plus the SHA-256 of its exact bytes, so two distinct names never share a resource and
+    /// the name itself is not rewritten anywhere.
+    pub fn from_logical_graph_name(name: &str) -> Result<Self, String> {
+        match Self::new(name) {
+            Ok(id) => Ok(id),
+            Err(_) if !name.is_empty() && name.is_ascii() => {
+                Self::new(format!("iri:{}", Digest256::sha256(name.as_bytes()).to_hex()))
+            }
+            Err(error) => Err(error),
+        }
+    }
+}
 
 impl ResourceId {
     /// Convert a canonical sanitized physical graph key into an internal
@@ -396,6 +415,19 @@ impl UtcUnixNanos {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // spec: MEDULLA-FEDERATED-QUERY-R750
+    #[test]
+    fn an_iri_graph_name_has_a_distinct_bounded_authority_resource() {
+        let plain = ResourceId::from_logical_graph_name("tenant:a/graph").unwrap();
+        assert_eq!(plain.as_str(), "tenant:a/graph");
+        let first = ResourceId::from_logical_graph_name("https://example.test/g#frag%20one").unwrap();
+        let second = ResourceId::from_logical_graph_name("https://example.test/g#frag%20two").unwrap();
+        assert_ne!(first, second);
+        assert!(first.as_str().starts_with("iri:") && first.as_str().len() == 4 + 64);
+        assert!(ResourceId::from_logical_graph_name("").is_err());
+        assert!(ResourceId::from_logical_graph_name("graph\u{e9}").is_err());
+    }
+
     #[test]
     fn identifiers_are_bounded_and_ascii_nfc() {
         assert!(TenantId::new("tenant-a").is_ok());
