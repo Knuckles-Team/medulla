@@ -116,12 +116,13 @@ def test_episodes_promote_to_semantic_fact(clean_graph):
     assert node["consolidated_from_count"] == 3
     assert f"memory:receipt={three_digest}" in node["premises"]
     for episode in EPISODES:
-        edge = _body(
+        edges = _body(
             client._send(
                 "GetEdgeProperties", {"source_id": semantic, "target_id": episode}
             )
         )
-        assert edge["relationship"] == "CONSOLIDATES", edge
+        # The read answers every edge between the pair, one property map each.
+        assert [edge["relationship"] for edge in edges] == ["CONSOLIDATES"], edges
 
 
 # spec: MEDULLA-DECISION-ENGINE-R651.8
