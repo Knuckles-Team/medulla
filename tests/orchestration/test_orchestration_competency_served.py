@@ -799,6 +799,9 @@ def test_q11_downtime_next(clean_graph) -> None:
     tag = uuid.uuid4().hex[:8]
     types = _provision_declared_types(clean_graph, tag)
     mine = {iri for iri in types}
+    # A tick that ran while the types were still being written saw some of them without their
+    # budgets, preconditions or capacity cells; only a tick after the last write counts.
+    provisioned_at_ms = int(time.time() * 1000)
 
     # The served read is empty until a tick records a selection, and then the answer
     # names the premise: nothing has been decided yet.
@@ -812,6 +815,8 @@ def test_q11_downtime_next(clean_graph) -> None:
     while time.monotonic() < deadline:
         page = clean_graph.work_items.downtime_selections(limit=20)
         for candidate in page["selections"]:
+            if candidate["at_ms"] < provisioned_at_ms:
+                continue
             # The engine answers each job type under the downtime-work namespace.
             entries = {
                 item["iri"].removeprefix(_DW)
