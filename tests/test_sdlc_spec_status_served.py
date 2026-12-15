@@ -263,13 +263,22 @@ async def _land_journey_tree(client, graph: str, files, person: str) -> str:
             },
             idempotency_key=f"{graph}-journey",
         )
+        # The rows count when they are on the default branch (MEDULLA-SDLC-R015.4).
+        landed = await lander._send(
+            "BranchMerge",
+            {
+                "tenant": TEST_TENANT,
+                "graph": graph,
+                "source": branch,
+                "target": "main",
+            },
+        )
+        assert landed["outcome"] == "fast_forward"
     finally:
         await lander.close()
     scope = IndexRepositoryScope.model_validate(
         {
             "repository_id": graph,
-            # The index reads the changeset chain of the branch the rows landed on.
-            "branch": branch,
             "commits": [],
             "refs": [
                 {

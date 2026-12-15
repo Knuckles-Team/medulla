@@ -23,7 +23,7 @@ mod served {
     use super::*;
     use medulla_h_graph::graph_ops::branch as ops;
     use medulla_h_ingest_served::source_changeset::git::{
-        decode_pack, head_git, materialize, plan_import,
+        decode_pack, materialize, plan_import, BranchHeadGit,
     };
     use medulla_h_ingest_served::source_changeset::ChunkStoreBlobs;
     use medulla_mutation_types::branch::BranchRef;
@@ -117,18 +117,33 @@ mod served {
             Err(error) => return Response::err(req.id, error),
         };
         let mut head_commit = commits.last().map(|commit| commit.id.clone());
-        let head_changeset: Option<Changeset> = match &head_commit {
-            Some(commit) => match target.payload(commit).await {
-                Ok(Some(bytes)) => match rmp_serde::from_slice(&bytes) {
-                    Ok(changeset) => Some(changeset),
-                    Err(error) => return Response::err(req.id, error.to_string()),
-                },
-                Ok(None) => None,
+        // The branch holds changesets other than imported ones (a native submission, a merge
+        // commit): the git cursor is the newest changeset on the chain that records a git
+        // commit, not the head (MEDULLA-SCM-R010).
+        let mut head_changeset: Option<Changeset> = None;
+        let mut git_cursor: Option<String> = None;
+        for (position, commit) in commits.iter().rev().enumerate() {
+            let bytes = match target.payload(&commit.id).await {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) => continue,
                 Err(error) => return Response::err(req.id, error),
-            },
-            None => None,
+            };
+            let Ok(changeset) = rmp_serde::from_slice::<Changeset>(&bytes) else {
+                continue;
+            };
+            if position == 0 {
+                head_changeset = Some(changeset.clone());
+            }
+            if let Some(origin) = &changeset.git {
+                git_cursor = Some(origin.commit_id.clone());
+                break;
+            }
+        }
+        let branch_head = match (&git_cursor, &head_changeset, commits.is_empty()) {
+            (Some(commit), _, _) => BranchHeadGit::Commit(commit.clone()),
+            (None, _, true) => BranchHeadGit::Empty,
+            (None, _, false) => BranchHeadGit::Native,
         };
-        let branch_head = head_git(head_changeset.as_ref());
         // The head a new changeset extends: `None` while the chain holds no changeset.
         let mut chain_head: Option<String> = head_changeset.as_ref().and(head_commit.clone());
 

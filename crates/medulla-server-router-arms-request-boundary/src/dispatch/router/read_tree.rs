@@ -66,7 +66,7 @@ mod served {
             graph: request.repo.clone(),
             name: request.branch.clone(),
         };
-        let target = match ops::resolve_target(state, verified, reference).await {
+        let target = match ops::resolve_read_target(state, verified, reference).await {
             Ok(target) => target,
             Err(error) => return ops::target_error_response(req.id, error),
         };

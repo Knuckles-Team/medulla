@@ -412,6 +412,163 @@ fn merge_overlaps(
     Ok(out)
 }
 
+/// The row id a spec table line carries, when it is a row line.
+fn row_id_of(line: &str) -> Option<&str> {
+    line.trim()
+        .strip_prefix("| `")?
+        .split_once('`')
+        .map(|(id, _)| id)
+}
+
+/// The union of two edits of one spec table, when no row is edited by both: `theirs` with every
+/// row `ours` edited replaced, added at the end of the rows, or removed.
+fn merge_spec_rows(base: &str, ours: &str, theirs: &str) -> String {
+    let edited = edited_row_ids(base, ours);
+    let ours_line = |id: &str| ours.lines().find(|line| row_id_of(line) == Some(id));
+    let mut out: Vec<String> = Vec::new();
+    let mut placed: std::collections::BTreeSet<String> = Default::default();
+    for line in theirs.lines() {
+        match row_id_of(line) {
+            Some(id) if edited.contains(id) => {
+                if let Some(replacement) = ours_line(id) {
+                    out.push(replacement.to_string());
+                    placed.insert(id.to_string());
+                }
+            }
+            _ => out.push(line.to_string()),
+        }
+    }
+    let last_row = out.iter().rposition(|line| row_id_of(line).is_some());
+    let at = last_row.map_or(out.len(), |index| index + 1);
+    let added: Vec<String> = edited
+        .iter()
+        .filter(|id| !placed.contains(*id))
+        .filter_map(|id| ours_line(id).map(str::to_string))
+        .filter(|line| {
+            row_id_of(line).is_some_and(|id| !theirs.lines().any(|t| row_id_of(t) == Some(id)))
+        })
+        .collect();
+    for (offset, line) in added.into_iter().enumerate() {
+        out.insert(at + offset, line);
+    }
+    let mut merged = out.join("\n");
+    merged.push('\n');
+    merged
+}
+
+/// Merge the source's net paths into `main` after `main` moved on its own (MEDULLA-BRANCH-MERGE-
+/// R007, MEDULLA-SDLC-R012.6): `ours` are the paths the source changed, `main_only` the
+/// changesets only `main` holds and `common` those both hold, each newest first. A path `main`
+/// also changed merges by line; a spec table the line merge cannot join merges by row; a row
+/// both sides edited refuses `REQUIREMENT_EDIT_CONFLICT`, any other unclean path `SOURCE_CONFLICT`.
+/// Nothing is stored unless every path merges. Returns the net paths with the overlaps merged.
+pub fn merge_into_trunk(
+    ours: &[ChangedPath],
+    main_only: &[(String, Changeset)],
+    common: &[(String, Changeset)],
+    ctx: &AcceptContext<'_>,
+) -> Result<Vec<ChangedPath>, AcceptError> {
+    let latest = |chain: &[(String, Changeset)], path: &str| -> Option<ChangedPath> {
+        chain
+            .iter()
+            .find_map(|(_, c)| c.changed_paths.iter().find(|p| p.path == path))
+            .cloned()
+    };
+    let mut merged: Vec<(usize, Vec<u8>)> = Vec::new();
+    let mut unclean: Vec<String> = Vec::new();
+    let mut rows: Vec<String> = Vec::new();
+    for (index, entry) in ours.iter().enumerate() {
+        let Some(theirs) = latest(main_only, &entry.path) else {
+            continue;
+        };
+        let plain = |op: &PathOp| matches!(op, PathOp::Add | PathOp::Modify);
+        let (Some(ours_digest), Some(theirs_digest)) = (&entry.new_blob, &theirs.new_blob) else {
+            unclean.push(entry.path.clone());
+            continue;
+        };
+        if !plain(&entry.op) || !plain(&theirs.op) {
+            unclean.push(entry.path.clone());
+            continue;
+        }
+        if ours_digest == theirs_digest {
+            continue;
+        }
+        let unreadable = |detail: String| -> AcceptError {
+            AcceptError::Refused(SubmitRefusal::new(
+                ChangesetRefusal::MergeBlobUnreadable,
+                format!("{}: {detail}", entry.path),
+            ))
+        };
+        let base = match latest(common, &entry.path).and_then(|p| p.new_blob) {
+            Some(digest) => ctx.blobs.read(&digest).map_err(&unreadable)?,
+            None => Vec::new(),
+        };
+        let ours_bytes = ctx.blobs.read(ours_digest).map_err(&unreadable)?;
+        let theirs_bytes = ctx.blobs.read(theirs_digest).map_err(&unreadable)?;
+        if is_spec_markdown(&entry.path) {
+            let (base_text, ours_text, theirs_text) = (
+                String::from_utf8_lossy(&base).into_owned(),
+                String::from_utf8_lossy(&ours_bytes).into_owned(),
+                String::from_utf8_lossy(&theirs_bytes).into_owned(),
+            );
+            let theirs_rows = edited_row_ids(&base_text, &theirs_text);
+            let line_of = |text: &str, id: &str| -> Option<String> {
+                text.lines()
+                    .find(|line| row_id_of(line) == Some(id))
+                    .map(|line| line.trim().to_string())
+            };
+            // A row both sides edited to the same text is no conflict.
+            let both: Vec<String> = edited_row_ids(&base_text, &ours_text)
+                .intersection(&theirs_rows)
+                .filter(|id| line_of(&ours_text, id) != line_of(&theirs_text, id))
+                .cloned()
+                .collect();
+            if !both.is_empty() {
+                rows.extend(both);
+                continue;
+            }
+            match (ctx.merge)(&base, &ours_bytes, &theirs_bytes) {
+                Ok(bytes) => merged.push((index, bytes)),
+                Err(_) => merged.push((
+                    index,
+                    merge_spec_rows(&base_text, &ours_text, &theirs_text).into_bytes(),
+                )),
+            }
+            continue;
+        }
+        match (ctx.merge)(&base, &ours_bytes, &theirs_bytes) {
+            Ok(bytes) => merged.push((index, bytes)),
+            Err(_) => unclean.push(entry.path.clone()),
+        }
+    }
+    if !rows.is_empty() {
+        rows.sort();
+        rows.dedup();
+        return Err(AcceptError::Refused(SubmitRefusal::new(
+            ChangesetRefusal::RequirementEditConflict,
+            format!("rows=[{}]", rows.join(", ")),
+        )));
+    }
+    if !unclean.is_empty() {
+        return Err(AcceptError::Refused(SubmitRefusal::new(
+            ChangesetRefusal::SourceConflict,
+            format!("paths=[{}]", unclean.join(", ")),
+        )));
+    }
+    let mut out = ours.to_vec();
+    for (index, bytes) in merged {
+        let landed = ctx.blobs.store(&bytes).map_err(|detail| {
+            AcceptError::Refused(SubmitRefusal::new(
+                ChangesetRefusal::MergeBlobUnreadable,
+                format!("{}: {detail}", out[index].path),
+            ))
+        })?;
+        out[index].op = PathOp::Modify;
+        out[index].new_blob = Some(landed.digest);
+    }
+    Ok(out)
+}
+
 /// The row ids a markdown table edit touched (MEDULLA-SDLC-R012.6): a row line is
 /// `| \`ID\` | ... |`; a row is edited when its line differs between `before` and `after`,
 /// or exists in only one of them.
@@ -1159,6 +1316,82 @@ mod tests {
             other => panic!("expected the row conflict, got {other:?}"),
         }
         assert!(submit("other-row").is_ok());
+    }
+
+    fn no_line_merge(
+        _base: &[u8],
+        _ours: &[u8],
+        _theirs: &[u8],
+    ) -> Result<Vec<u8>, medulla_source_types::source_changeset::FileMergeRefusal> {
+        Err(medulla_source_types::source_changeset::FileMergeRefusal::Conflict)
+    }
+
+    // spec: MEDULLA-BRANCH-MERGE-R007
+    // spec: MEDULLA-SDLC-R012.6
+    #[test]
+    fn a_merge_into_main_refuses_a_row_both_sides_edited_and_joins_distinct_rows() {
+        let doc = "specs/x/requirements.md";
+        let blobs = MapBlobs(
+            [
+                ("base", "| `A-R1` | one |\n| `A-R2` | two |\n"),
+                ("main", "| `A-R1` | ONE |\n| `A-R2` | two |\n"),
+                ("same-row", "| `A-R1` | uno |\n| `A-R2` | two |\n"),
+                ("other-row", "| `A-R1` | one |\n| `A-R2` | dos |\n"),
+            ]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v.as_bytes().to_vec()))
+            .collect(),
+        );
+        let path = |blob: &str| ChangedPath {
+            path: doc.into(),
+            op: PathOp::Modify,
+            old_blob: None,
+            new_blob: Some(blob.into()),
+            mode: 0o100644,
+        };
+        let changeset = |blob: &str| {
+            let mut c = Changeset {
+                id: String::new(),
+                repo: "r".into(),
+                parents: vec!["g@1".into()],
+                author_principal: "p".into(),
+                message: "m".into(),
+                changed_paths: vec![path(blob)],
+                created_at: 1,
+                trailers: Default::default(),
+                agent_identity: None,
+                run_trace_id: None,
+                git: None,
+                symbol_edit: None,
+            };
+            c.id = c.canonical_id();
+            (c.id.clone(), c)
+        };
+        let (common, main_only) = (vec![changeset("base")], vec![changeset("main")]);
+        let ctx = AcceptContext {
+            author_principal: "p",
+            created_at_ms: 9,
+            blobs: &blobs,
+            merge: no_line_merge,
+            agent_identity: None,
+            git_origin: None,
+            symbol_edit: None,
+        };
+        match merge_into_trunk(&[path("same-row")], &main_only, &common, &ctx) {
+            Err(AcceptError::Refused(r)) => {
+                assert_eq!(r.refusal.code(), "REQUIREMENT_EDIT_CONFLICT");
+            }
+            other => panic!("expected the row conflict, got {other:?}"),
+        }
+        let merged = merge_into_trunk(&[path("other-row")], &main_only, &common, &ctx).unwrap();
+        assert_eq!(merged[0].new_blob.as_deref(), Some("m".repeat(64).as_str()));
+        // The joined table keeps main's row one and the source's row two.
+        let joined = merge_spec_rows(
+            "| `A-R1` | one |\n| `A-R2` | two |\n",
+            "| `A-R1` | one |\n| `A-R2` | dos |\n",
+            "| `A-R1` | ONE |\n| `A-R2` | two |\n",
+        );
+        assert_eq!(joined, "| `A-R1` | ONE |\n| `A-R2` | dos |\n");
     }
 
     // spec: MEDULLA-SCM-R002
