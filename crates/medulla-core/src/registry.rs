@@ -87,7 +87,10 @@ impl GraphEntry {
     /// chokepoint refuses such an entry rather than deriving an owner from
     /// its name (MEDULLA-IDENTITY-R765.2).
     pub fn owning_tenant(&self) -> Option<(&'static str, &str)> {
-        (self.graph_type == GraphType::Tenant).then(|| ("tenant", self.owner.as_deref()?))
+        if self.graph_type != GraphType::Tenant {
+            return None;
+        }
+        Some(("tenant", self.owner.as_deref()?))
     }
 }
 
