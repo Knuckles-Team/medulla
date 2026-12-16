@@ -339,7 +339,11 @@ def test_breaking_release_waits_for_approval_then_serves() -> None:
 
     held, active, foreign_before = asyncio.run(hold())
     graph = f"pack-approval-{tag}"
-    client = support.connect(None)
+    # The client must carry a default graph: CreateGraph's envelope requires a
+    # string graph field, and this test creates the graph it binds to (the
+    # None-bound client sends a nil graph the engine's Request.graph: String
+    # contract refuses).
+    client = support.connect(graph)
     try:
         client.tenants.create(graph, graph_type="Global")
         support.register_agents(graph, support.REVIEWER)
