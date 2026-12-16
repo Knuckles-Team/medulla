@@ -13726,6 +13726,10 @@ _HEAVY_RPC_METHODS = frozenset(
         # sdlc-owned (HANDOFF open item); the heavy budget is the immediate
         # mitigation so a legitimately heavy batch fits.
         "AddTriples",
+        # One correlation RPC over 10,000 anomalies holds the graph lock for
+        # over a minute. Profiling the hold is the sdlc-owned real fix
+        # (HANDOFF open item); the heavy budget is the immediate mitigation.
+        "IncidentCorrelate",
     }
 )
 
