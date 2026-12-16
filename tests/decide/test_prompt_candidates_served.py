@@ -213,7 +213,16 @@ async def _provision_run_scope(client: Any, graph: str) -> None:
     while True:
         request: dict[str, Any] = {
             "tenant_id": TEST_TENANT,
-            "kinds": ["tool", "model_profile", "system_prompt", "skill"],
+            # The packs carry an ontology entry and plan_tool_iris gates every
+            # candidate including mcp:<connector>/ontology/agent, so the bound
+            # must name the ontology components too.
+            "kinds": [
+                "tool",
+                "model_profile",
+                "system_prompt",
+                "skill",
+                "ontology",
+            ],
         }
         if cursor is not None:
             request["cursor"] = cursor
