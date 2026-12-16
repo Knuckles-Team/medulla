@@ -125,10 +125,22 @@ pub async fn drift_get(
     typed_response::<SchemaDriftGetResult>(req.id, result)
 }
 
-/// The composed schema digest an inner `GraphSchema` answer reports.
+/// The composed schema digest an inner `GraphSchema` answer reports. The method's result
+/// contract declares `Raw<GraphSchemaCommitted>` (MEDULLA-CONTRACT-R076.3), so the Raw arm
+/// decodes the msgpack answer; a Json answer still reads.
 fn composed_digest_of(response: &Response) -> Result<String, String> {
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     match &response.result {
-        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value)) => {
+        Some(ResultPayload::Raw(bytes)) => {
+            let committed = rmp_serde::from_slice::<
+                medulla_catalog_types::graph_schema::GraphSchemaCommitted,
+            >(bytes)
+            .map_err(|error| {
+                format!("INVALID_ARGUMENT: the schema answer does not decode: {error}")
+            })?;
+            Ok(committed.composed_digest)
+        }
+        Some(ResultPayload::Json(value)) => {
             value
                 .get("composed_digest")
                 .and_then(Value::as_str)
