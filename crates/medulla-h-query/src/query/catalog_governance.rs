@@ -125,7 +125,7 @@ pub(super) fn proposals(
     let mut rows: Vec<CatalogProposalRow> = tenant_nodes(ctx, DESCRIPTION_LABEL)
         .into_iter()
         .filter_map(|(id, properties)| {
-            let state = CatalogProposalState::from_stored(text(&properties, "state")?)?;
+            let state = CatalogProposalState::from_stored(&text(&properties, "state")?)?;
             Some(CatalogProposalRow {
                 id,
                 kind: CatalogProposalKind::Description,
@@ -141,7 +141,7 @@ pub(super) fn proposals(
             tenant_nodes(ctx, CHANGE_REQUEST_LABEL)
                 .into_iter()
                 .filter_map(|(id, properties)| {
-                    let state = CatalogProposalState::from_stored(text(&properties, "state")?)?;
+                    let state = CatalogProposalState::from_stored(&text(&properties, "state")?)?;
                     Some(CatalogProposalRow {
                         id,
                         kind: CatalogProposalKind::ChangeRequest,

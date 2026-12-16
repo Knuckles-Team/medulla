@@ -70,13 +70,13 @@ pub fn maintain_admitted_entailments(core: &GraphCore, focus: &[String]) -> usiz
 /// created from the proposal with no schema-source ontology — so the fallback fires on the
 /// staging path exactly, and a graph with neither stores nothing.
 fn admitted_ontology(core: &GraphCore) -> Option<OntologyInputs> {
-    match ontology_inputs(core.schema_sources(), None) {
+    match ontology_inputs(&core.schema_sources(), None) {
         Ok(inputs) => Some(inputs),
         Err(_) => {
             let staged = core
                 .get_node_properties(STAGING_ONTOLOGY_NODE)
                 .and_then(|blob| medulla_types::msgpack::decode_property_value(&blob).ok())?;
-            ontology_inputs(core.schema_sources(), Some(&staged)).ok()
+            ontology_inputs(&core.schema_sources(), Some(&staged)).ok()
         }
     }
 }
