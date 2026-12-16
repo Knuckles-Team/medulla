@@ -7,7 +7,8 @@
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_identity_types::assistant_profile::{
-    profile_node_id, profile_resource, shares_as_grants, AssistantProfile, ProfileShare,
+    document_set_resource, profile_node_id, profile_resource, shares_as_grants, AssistantProfile,
+    DocumentSet, ProfileShare,
 };
 use {
     medulla_identity_core_types::acl::GrantEffect, medulla_identity_core_types::acl::RbacAction,
@@ -70,6 +71,52 @@ pub fn may(
                 || effect(RbacAction::Admin) == Some(GrantEffect::Allow)
         }
         RbacAction::Admin => effect(RbacAction::Admin) == Some(GrantEffect::Allow),
+    }
+}
+
+/// Whether `agent_id` may WRITE the stored row under the record's OWN envelope.
+///
+/// The envelope-governed record rows -- an assistant profile, a document set --
+/// are accessed by the shares their stored record carries, not by the row's RLS
+/// tags: a save is admitted by the record ACL (MEDULLA-DECISION-ENGINE-R656.2),
+/// so the write-time row rule must judge the same ACL -- the stored row carries
+/// no owner tag, and without this the owner's and an Admin-share holder's
+/// resave of their own record is refused by the hidden-node rule as a node the
+/// caller cannot see. The judgment is the record's [`RbacAction::Write`]: a
+/// Read share reads the record, it does not write it. A stored blob that is
+/// none of those record rows -- or one whose record does not decode -- answers
+/// `None`, and the caller's ordinary row rule decides it.
+pub fn envelope_admits_write(
+    isolation: &IsolationLayer,
+    agent_id: &str,
+    blob: &[u8],
+) -> Option<bool> {
+    let props = medulla_types::msgpack::decode_property_object(blob).ok()?;
+    let label = props.get("type").and_then(|value| value.as_str())?;
+    let json = props.get("json").and_then(|value| value.as_str())?;
+    let caller = Caller::of(isolation, agent_id);
+    match label {
+        "AssistantProfile" => {
+            let profile: AssistantProfile = serde_json::from_str(json).ok()?;
+            Some(may(
+                &caller,
+                &profile.owner_principal,
+                &profile.shares,
+                &profile_resource(&profile.profile_id),
+                RbacAction::Write,
+            ))
+        }
+        "DocumentSet" => {
+            let set: DocumentSet = serde_json::from_str(json).ok()?;
+            Some(may(
+                &caller,
+                &set.owner_principal,
+                &set.shares,
+                &document_set_resource(&set.set_id),
+                RbacAction::Write,
+            ))
+        }
+        _ => None,
     }
 }
 
