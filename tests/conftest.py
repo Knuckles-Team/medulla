@@ -60,6 +60,11 @@ TEST_SIGNER_ALLOWED_ROLES = [
     # commit as a registered identity holding `pack-admin`; the served tests
     # register that importer through this signer, so the signer may grant it.
     "pack-admin",
+    # MEDULLA-TYPED-PACKS-R652.4: the classification served test registers a
+    # plain reviewer holding `classification-readers` (a role the test itself
+    # creates and graph-grants) to prove the steward check, not the graph's
+    # read gate, answers; the signer may grant that role too.
+    "classification-readers",
     # Row authority of the restricted source reads (R003.17.1): the action name.
     "source:quarantine:read",
     "source:transcript:read",
