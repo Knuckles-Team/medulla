@@ -51,3 +51,7 @@ medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-s
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-work-types = { path = "../medulla-work-types", features = ["test-support"] }
 medulla-source-types = { path = "../medulla-source-types", features = ["test-support"] }
+# MEDULLA-CONTRACT-R067.15: this crate's own `decision_fixtures` module (gated
+# `any(test, feature = "test-support")`) reaches the dependency's fixtures module,
+# which exists only with `test-support`; the lib-test target must see it.
+medulla-decision-policy-types = { path = "../medulla-decision-policy-types", features = ["test-support"] }

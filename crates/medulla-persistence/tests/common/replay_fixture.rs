@@ -2,6 +2,10 @@
 //! bench (`MEDULLA-ENGINE-PARITY-R016.2` and `MEDULLA-ENGINE-PARITY-R016.3`):
 //! one scope of single-node batches. The in-memory archive and the bundle writer live in
 //! `replay_archive.rs`, so a test binary that only commits batches does not compile them.
+// MEDULLA-CONTRACT-R067.15: the fixture writes through `RedbBackend`, which
+// exists only with `redb`; the file self-gates on the same features as its
+// two consumers (`backup_replay.rs`, `object_store_restore.rs`).
+#![cfg(all(feature = "redb", feature = "object-store", feature = "test-support"))]
 
 use medulla_mutation_types::mutation_scope::{
     DurabilityDomain, IncarnationId, LogicalName, MutationOutboxIntent, MutationScopeIdentity,

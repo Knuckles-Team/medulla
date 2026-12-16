@@ -226,3 +226,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T224 [US1] MEDULLA-CONTRACT-R046.1 The root dev-dependency edge on medulla-store-apply-tests forces no features under the slim-server profile
 - [x] T225 [US5] MEDULLA-CONTRACT-R066.3.1 The wheel completeness check requires one non-empty non-executable library member beside the server
 - [x] T226 [US5] MEDULLA-CONTRACT-R066.3.2 The fetch neutralizes embedded home-directory paths with same-width bytes before the library is staged
+- [x] T227 [US1] MEDULLA-CONTRACT-R067.15 The eight members that failed the crate-isolation check carry feature edges, required-features and cfg gates matching each gated symbol, so every member compiles under its own default features

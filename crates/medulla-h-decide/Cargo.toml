@@ -145,3 +145,7 @@ criterion = "0.8"
 name = "task_context"
 path = "benches/task_context.rs"
 harness = false
+# MEDULLA-CONTRACT-R067.15: the bench reads `read_task_context`, which the
+# `decide` feature enables on `medulla-h-decide-base`; the default build does not
+# have it, so the bench compiles only where that feature is on.
+required-features = ["decide"]
