@@ -185,8 +185,14 @@ def test_edit_creates_new_revision_and_champion_selects_current(
         assert again == history
 
         # The current revision is the champion pointer, not the newest write.
-        for target in (first, second):
-            record_id = _promote(client, subject, target["definition_digest"])
+        # Each promotion is decided against a baseline: the first against a
+        # pre-revision baseline (no champion is active yet), the second against
+        # the revision it replaces.
+        for target, baseline in (
+            (first, "definition:baseline"),
+            (second, first["definition_digest"]),
+        ):
+            record_id = _promote(client, subject, target["definition_digest"], baseline)
             moved = client._send(
                 "DecisionLog",
                 {
@@ -242,8 +248,31 @@ def _publish_revision_sync(
     return client._send("AgentComponent", request)["component"]
 
 
-def _promote(client: Any, subject: dict[str, Any], target: str) -> str:
-    """Promote ``target`` as the champion of ``subject``; the committed record id."""
+def _paired_rollouts() -> list[dict[str, Any]]:
+    """The paired rollouts of a definition challenger: 60 cases (the promotion
+    minimum is 50) in which the challenger beats the champion baseline on every
+    case, so the paired-bootstrap lower bound clears the margin."""
+    return [
+        {
+            "seed": index % 3,
+            "task_id": f"task-{index}",
+            "challenger_score_ppm": 750_000,
+            "champion_score_ppm": 600_000,
+            "trace_ref": f"trace-{index}",
+        }
+        for index in range(60)
+    ]
+
+
+def _promote(client: Any, subject: dict[str, Any], target: str, baseline: str) -> str:
+    """Promote ``target`` as the champion of ``subject``; the committed record id.
+
+    A Definition is promoted on the paired rollouts of its challenger
+    (MEDULLA-DECISION-ENGINE-R805.10, R654.3): the receipt is a recorded
+    ``RolloutSet`` whose digest the ``Promotion`` decision cites -- the
+    policy-evolution gate admits only ModelPolicy/KnobSet subjects and refuses
+    a definition. ``baseline`` names the revision the champion scores were
+    measured against."""
     from _decision_resident_fixture import publish, schema_body
 
     from medulla import decision_client as dc
@@ -254,31 +283,16 @@ def _promote(client: Any, subject: dict[str, Any], target: str) -> str:
         "feature_schema",
         schema_body(),
     )
-    evaluation: dict[str, Any] = {
-        "subject": subject,
-        "revision_ref": target,
-        "champion_revision_ref": None,
-        "evaluation_set_digest": "10" * 32,
-        "evaluator_digest": "11" * 32,
-        "evaluator_kind": "annotation",
-        "held_out_trajectory_ids": [],
-        "metrics": {
-            "task_success_ppm": 900_000,
-            "baseline_task_success_ppm": 850_000,
-            "cost_micros": 12,
-            "latency_p50_ms": 4,
-            "latency_p95_ms": 9,
-            "gpu_seconds": 2,
-            "trace_completeness_ppm": 1_000_000,
-            "unsupported_replay_mass_ppm": 0,
+    recorded = client._send(
+        "DecisionLog",
+        {
+            "op": dc.record_rollouts_op(
+                TEST_TENANT,
+                dc.rollout_set(
+                    subject["definition_ref"], target, baseline, _paired_rollouts()
+                ),
+            )
         },
-        "safety": "passed",
-        "verdict": "accepted",
-        "report": None,
-    }
-    receipt = client._send(
-        "PolicyEvolution",
-        {"op": {"op": "commit_policy_evaluation", "request": evaluation}},
     )
     asked = dc.decide_request(
         TEST_TENANT,
@@ -287,7 +301,7 @@ def _promote(client: Any, subject: dict[str, Any], target: str) -> str:
         schema,
         params=[
             dc.param("mode", "text", "promote"),
-            dc.param("receipt_digest", "text", receipt["record_id"]),
+            dc.param("receipt_digest", "text", recorded["receipt_digest"]),
             dc.param("subject", "text", json.dumps(subject)),
         ],
     )
