@@ -9,11 +9,12 @@
 use std::collections::BTreeMap;
 
 use medulla_compute::ast::parser::{parse_file, SourceLanguage};
-use medulla_source_types::source_symbol_edit::{SymbolEdit, SymbolEditKind};
+use medulla_source_types::source_symbol_edit::{SymbolEdit, SymbolEditKind, SymbolEditOp};
 use {
     medulla_compute_assemble::ast::symbol::ParseResult,
     medulla_compute_assemble::ast::symbol::Symbol,
     medulla_compute_assemble::ast::symbol::SymbolType,
+    medulla_compute_assemble::source_symbol_edit::SymbolResolver,
 };
 
 use crate::fingerprint::fingerprint;
@@ -68,11 +69,37 @@ pub fn parse_clean(path: &str, bytes: &[u8]) -> Result<ParseResult, RoundtripRef
     }
 }
 
-fn find_old<'a>(old: &'a [ParseResult], symbol_id: &str) -> Option<(&'a str, &'a Symbol)> {
-    old.iter().find_map(|file| {
+/// The base symbol an op names. The op's `symbol_id` is either the base
+/// parse's own symbol id (module and unit callers) or a code-graph SYMBOL
+/// node id (the served path); the two id spaces never intersect. For a
+/// served id, resolve the symbol at the edit's base revision and match the
+/// base symbol carrying that file and declaration span — the resolver's
+/// payload, already anchor-checked by the projection.
+fn find_old<'a>(
+    old: &'a [ParseResult],
+    base_rev: &str,
+    op: &SymbolEditOp,
+    resolver: &dyn SymbolResolver,
+) -> Option<(&'a str, &'a Symbol)> {
+    if let Some(found) = old.iter().find_map(|file| {
         file.symbols
             .iter()
-            .find(|symbol| symbol.id == symbol_id)
+            .find(|symbol| symbol.id == op.symbol_id)
+            .map(|symbol| (file.file_path.as_str(), symbol))
+    }) {
+        return Some(found);
+    }
+    let resolved = resolver.resolve(base_rev, &op.symbol_id)?;
+    old.iter().find_map(|file| {
+        if file.file_path != resolved.path {
+            return None;
+        }
+        file.symbols
+            .iter()
+            .find(|symbol| {
+                symbol.byte_start as usize == resolved.span.start
+                    && symbol.byte_end as usize == resolved.span.end
+            })
             .map(|symbol| (file.file_path.as_str(), symbol))
     })
 }
@@ -106,10 +133,15 @@ fn structure_hash(
 /// declares (parsed alone; text that does not parse alone declares none). Each
 /// symbol of an edited file that is neither an op's symbol nor encloses one is
 /// matched by `qualified_name` and must keep its `ast_hash`.
+///
+/// `resolver` locates each op's symbol in the base parse when `op.symbol_id`
+/// is a code-graph node id rather than a parse symbol id (see [`find_old`]);
+/// verdicts stay keyed by `op.symbol_id`.
 pub fn verify_roundtrip(
     edit: &SymbolEdit,
     old: &[ParseResult],
     projected: &[(String, Vec<u8>)],
+    resolver: &dyn SymbolResolver,
 ) -> Result<Vec<OpVerdict>, RoundtripRefusal> {
     let mut parsed: BTreeMap<&str, ParseResult> = BTreeMap::new();
     for (path, bytes) in projected {
@@ -123,8 +155,8 @@ pub fn verify_roundtrip(
     let mut touched: BTreeMap<&str, Vec<(u32, u32)>> = BTreeMap::new();
     let mut verdicts = Vec::with_capacity(edit.ops.len());
     for op in &edit.ops {
-        let (path, symbol) =
-            find_old(old, &op.symbol_id).ok_or_else(|| mismatch("", &op.symbol_id))?;
+        let (path, symbol) = find_old(old, &edit.base_rev, op, resolver)
+            .ok_or_else(|| mismatch("", &op.symbol_id))?;
         let new = parsed
             .get(path)
             .ok_or_else(|| mismatch(path, &symbol.qualified_name))?;
