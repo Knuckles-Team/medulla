@@ -34,25 +34,40 @@ pub fn query_assets(method: &Method) -> Vec<String> {
     }
 }
 
-/// The distinct scan labels of a plan, sorted.
+/// The distinct scan labels of a plan, sorted. UNION lowers to ONE `Op::FuseRrf` whose
+/// branches hold the member plans (uql semantic.rs), so the scan labels and foreign
+/// source names are collected from every branch too (MEDULLA-FEDERATED-QUERY-R722.5).
 pub fn plan_labels(plan: &medulla_query_types::wire::Plan) -> Vec<String> {
-    let mut labels: Vec<String> = plan
-        .ops
-        .iter()
-        .filter_map(|op| match op {
-            medulla_query_types::wire::Op::Scan { label } => Some(label.clone()),
+    let mut labels: Vec<String> = Vec::new();
+    collect_labels(&plan.ops, &mut labels);
+    labels.sort();
+    labels.dedup();
+    labels
+}
+
+fn collect_labels(ops: &[medulla_query_types::wire::Op], labels: &mut Vec<String>) {
+    for op in ops {
+        match op {
+            medulla_query_types::wire::Op::Scan { label } => labels.push(label.clone()),
             // A pack source read counts as a read of its catalog asset
             // (MEDULLA-FEDERATED-QUERY-R722.5).
             #[cfg(feature = "federation")]
             medulla_query_types::wire::Op::ForeignScan { source, .. } => {
-                foreign_source_name(source)
+                if let Some(name) = foreign_source_name(source) {
+                    labels.push(name);
+                }
             }
-            _ => None,
-        })
-        .collect();
-    labels.sort();
-    labels.dedup();
-    labels
+            // UNION is one FuseRrf whose branches hold the member plans: the reads of
+            // every branch are reads of this query (MEDULLA-FEDERATED-QUERY-R722.5).
+            #[cfg(feature = "text")]
+            medulla_query_types::wire::Op::FuseRrf { branches, .. } => {
+                for branch in branches {
+                    collect_labels(branch, labels);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// The catalog asset a foreign scan reads: the registered source name, when the plan names one.
@@ -292,6 +307,30 @@ mod tests {
         ]);
         assert_eq!(plan_labels(&plan), vec!["Doc", "Person"]);
         assert!(query_assets(&Method::Ping).is_empty());
+    }
+
+    // UNION lowers to one FuseRrf whose branches hold member plans: the scans and
+    // foreign scans inside every branch are reads of this query too.
+    // spec: MEDULLA-FEDERATED-QUERY-R722.5
+    #[cfg(all(feature = "text", feature = "federation"))]
+    #[test]
+    fn plan_labels_recurses_into_fuse_rrf_branches() {
+        use medulla_query_types::wire::{ForeignSourceSpec, Op, Plan};
+        let plan = Plan::new(vec![Op::FuseRrf {
+            branches: vec![
+                vec![Op::Scan {
+                    label: "Doc".into(),
+                }],
+                vec![Op::ForeignScan {
+                    source: Box::new(ForeignSourceSpec::Named {
+                        name: "pack-src".into(),
+                    }),
+                    join: false,
+                }],
+            ],
+            k: 0.0,
+        }]);
+        assert_eq!(plan_labels(&plan), vec!["Doc", "pack-src"]);
     }
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R764.3.1
