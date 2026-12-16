@@ -84,7 +84,7 @@ pub(crate) fn convert_row(
     }
     let facts: OldRecordFacts = serde_json::from_value(Value::Object(record.clone()))
         .map_err(|_| unreadable(graph, reservation_id))?;
-    if facts.tombstone != TERMINAL_STATES.contains(&facts.state.as_str()) {
+    if facts.tombstone != TERMINAL_STATES.contains(&facts.state) {
         return Err(disagrees(graph, reservation_id));
     }
     record.remove("tombstone");

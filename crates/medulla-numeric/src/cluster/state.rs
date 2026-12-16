@@ -519,7 +519,7 @@ mod tests {
     impl ProgressSink for Rec {
         fn report(&self, p: &Progress) {
             if let Ok(mut v) = self.0.lock() {
-                v.push(p.state);
+                v.push(p.state.stored());
             }
         }
     }

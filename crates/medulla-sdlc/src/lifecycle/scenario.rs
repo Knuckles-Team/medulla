@@ -31,7 +31,7 @@ pub fn latest_main_run<'a>(
 ) -> Option<&'a StoredScenarioRun> {
     runs.iter()
         .filter(|stored| {
-            stored.run.phase == phase && stored.run.branch == SCENARIO_RUN_DEFAULT_BRANCH
+            stored.run.phase_name == phase && stored.run.branch == SCENARIO_RUN_DEFAULT_BRANCH
         })
         .max_by(|a, b| a.recorded_ms.cmp(&b.recorded_ms).then(a.id.cmp(&b.id)))
 }
