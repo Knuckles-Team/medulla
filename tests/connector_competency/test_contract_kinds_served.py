@@ -151,6 +151,7 @@ async def _journey(
     fixture: FixtureSource,
     client: MedullaClient,
     text: str | None = None,
+    expected_row_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     contract_bytes = _contract_ttl(connector, kind).encode()
     contract_digest = hashlib.sha256(contract_bytes).hexdigest()
@@ -401,12 +402,18 @@ async def _journey(
     )
     assert completed["total_rows"] == len(items), completed
 
-    # The served Uql answers from the bound driver.
+    # The served Uql answers from the bound driver. A bare FOREIGN SCAN
+    # answers every fetched row; a statement that filters the scan (the
+    # native-fact join) answers exactly the rows it selects, named by
+    # `expected_row_ids`.
     answer = await client.query.uql(text, foreign_executions=[execution])
     assert answer["kind"] == "rows", answer
-    assert {row["id"] for row in answer["rows"]} == {item["id"] for item in items}, (
-        answer
+    expected = (
+        {item["id"] for item in items}
+        if expected_row_ids is None
+        else set(expected_row_ids)
     )
+    assert {row["id"] for row in answer["rows"]} == expected, answer
 
     # Stopped fixture: the host's next fetch is refused by the named code and
     # no further row reaches the engine.
@@ -424,12 +431,15 @@ def _run_journey(
     connector: str | None = None,
     native_id: str | None = None,
     text: str | None = None,
+    expected_row_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Run one kind's journey and return the served answer it read.
 
     ``native_id`` adds one native ``Note`` node before the journey (the journey then
     starts from, and must end at, that one stored node); ``text`` replaces the
-    ``FOREIGN SCAN`` statement the journey prepares, opens and runs.
+    ``FOREIGN SCAN`` statement the journey prepares, opens and runs;
+    ``expected_row_ids`` names the rows the answer must hold (a filtering
+    statement answers a subset of the fetched rows).
 
     Connector pack heads outlive the per-test graph wipe, so a second journey of
     one kind in the same engine names its own connector (the first import of a
@@ -461,7 +471,9 @@ def _run_journey(
             verified_context=request_context(),
         )
         try:
-            answers.append(await _journey(kind, connector, fixture, client, text))
+            answers.append(
+                await _journey(kind, connector, fixture, client, text, expected_row_ids)
+            )
         finally:
             await client.close()
 

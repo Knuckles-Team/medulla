@@ -92,7 +92,8 @@ def test_uql_joins_native_fact_to_live_connector_rows_with_zero_copy(
         f"LET native = MATCH (:Note); "
         f"LET live = FOREIGN SCAN '{SOURCE_ID}'; JOIN live, native |> LIMIT 10"
     )
-    # The journey asserts the stored nodes are exactly the native one before and after.
+    # The journey asserts the stored nodes are exactly the native one before and after,
+    # and that the answer holds exactly the joined row (only the native row survives).
     answer = _run_journey(
         "mcp_tool",
         clean_graph,
@@ -100,6 +101,7 @@ def test_uql_joins_native_fact_to_live_connector_rows_with_zero_copy(
         connector=connector,
         native_id=native_id,
         text=text,
+        expected_row_ids=[native_id],
     )
     rows = answer["rows"]
     assert [row["id"] for row in rows] == [native_id], answer
