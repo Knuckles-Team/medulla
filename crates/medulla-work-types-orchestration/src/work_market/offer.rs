@@ -22,7 +22,7 @@ use super::{bounded_list, bounded_ppm};
 pub enum WorkOfferStage {
     /// The `eg/work-offer-utility-rate/v1` utility-rate stage.
     #[serde(rename = "eg/work-offer-utility-rate/v1")]
-    UtilityRateV1,
+    UtilityRate,
 }
 /// The cost floor a stored offer's rate is computed at. A `Decide` policy may
 /// configure a different floor; it then recomputes with

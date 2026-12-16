@@ -83,7 +83,7 @@ fn gap(gap_id: &str, created_at_ms: u64, priced: WorkOffer) -> GapView {
         work_item_id: view.work_item_id.clone(),
         offer: priced,
         utility_rate: 0,
-        stage: WorkOfferStage::UtilityRateV1,
+        stage: WorkOfferStage::UtilityRate,
         offered_at_ms: created_at_ms,
     });
     view.offer_version = 1;

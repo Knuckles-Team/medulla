@@ -377,7 +377,7 @@ impl GapView {
             work_item_id: self.work_item_id.clone(),
             offer: request.offer.clone(),
             utility_rate,
-            stage: WorkOfferStage::UtilityRateV1,
+            stage: WorkOfferStage::UtilityRate,
             offered_at_ms: now_ms,
         });
         self.updated_at_ms = now_ms;
