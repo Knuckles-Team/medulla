@@ -118,9 +118,14 @@ pub fn is_rdf_term(id: &str) -> bool {
     (id.starts_with('<') && id.ends_with('>')) || id.starts_with("_:")
 }
 
-/// Object triples from edges. Half of [`export_triples`]'s two sources.
+/// Object triples from edges. Half of [`export_triples`]'s two sources. An edge endpoint whose
+/// id is not an RDF term is a plain property-graph element with no RDF identity, so it
+/// contributes no triple rather than failing the whole export (the [`export_view_triples`] rule).
 fn export_edge_triples(core: &GraphCore, out: &mut Vec<Triple>) -> Result<(), String> {
     for (s, o, props) in core.get_edges() {
+        if !is_rdf_term(&s) || !is_rdf_term(&o) {
+            continue;
+        }
         let relationship = medulla_types::msgpack::decode_edge_relationship(&props)
             .ok_or("edge missing relationship")?;
         out.push(make_triple(&s, &relationship, &o)?);
@@ -129,9 +134,13 @@ fn export_edge_triples(core: &GraphCore, out: &mut Vec<Triple>) -> Result<(), St
 }
 
 /// Literal triples + folded rdf:type from one node's property blob. Returns whether
-/// this node was engine bookkeeping (a `__named_graph__:` marker) rather than RDF. The
-/// other half of [`export_triples`]'s two sources.
+/// this node was engine bookkeeping (a `__named_graph__:` marker) rather than RDF. A node
+/// whose id is not an RDF term has no RDF identity and contributes no triple (the
+/// [`export_view_triples`] rule). The other half of [`export_triples`]'s two sources.
 fn export_node_triples(id: &str, props: &[u8], out: &mut Vec<Triple>) -> Result<bool, String> {
+    if !is_rdf_term(id) {
+        return Ok(false);
+    }
     if id.starts_with("__named_graph__:") || id.starts_with("__icv_violation__:") {
         return Ok(true); // engine bookkeeping, not RDF.
     }
