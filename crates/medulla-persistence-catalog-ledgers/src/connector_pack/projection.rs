@@ -19,6 +19,7 @@ use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
 use medulla_types_contract::contract::{Digest256, ResourceId};
+use medulla_types_contract::transition_refused::MachineState;
 use redb::ReadableTable;
 
 use super::{ConnectorPackBodyHolderRow, ConnectorPackHeadRow, ConnectorPackMemberRow};

@@ -615,7 +615,7 @@ mod readyz_tests {
         assert!(report
             .graphs
             .iter()
-            .any(|row| row.graph == graph && row.state == "ready"));
+            .any(|row| row.graph == graph && row.state_text == "ready"));
         medulla_observe::readiness().remove(graph);
     }
 }

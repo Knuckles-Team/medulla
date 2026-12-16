@@ -139,7 +139,7 @@ fn write_owner_records(
                 record.importing.as_deref(),
                 Some(slug),
             )?;
-            meta.insert(graph, encoded.as_slice())
+            meta.insert(graph.as_str(), encoded.as_slice())
                 .map_err(|e| e.to_string())?;
         }
         Ok(rewrites.len())
