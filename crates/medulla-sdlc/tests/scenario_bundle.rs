@@ -17,7 +17,7 @@ fn stored(
         id: id.to_string(),
         run: ScenarioRun {
             schema_version: 1,
-            phase: phase.to_string(),
+            phase_name: phase.to_string(),
             scenario_id: "scenario:journey".to_string(),
             commit: format!("commit-{id}"),
             branch: branch.to_string(),

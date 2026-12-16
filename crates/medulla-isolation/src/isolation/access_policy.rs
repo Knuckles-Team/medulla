@@ -247,7 +247,7 @@ impl IsolationLayer {
         identity
             .roles
             .iter()
-            .any(|role| role == role_id || role == projected)
+            .any(|role| *role == role_id || *role == projected)
     }
 
     #[cfg(not(feature = "security"))]
