@@ -469,3 +469,17 @@ def test_feature_matrix_builds_the_jobs_only_handler_crate(release_matrix):
 def test_full_contains_kvcache_server():
     root = tomllib.loads((ROOT / "Cargo.toml").read_text())
     assert "kvcache-server" in root["features"]["full"]
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R046.1")
+def test_root_dev_dependencies_do_not_force_features():
+    root = tomllib.loads((ROOT / "Cargo.toml").read_text())
+    edge = root["dev-dependencies"]["medulla-store-apply-tests"]
+    assert edge.get("default-features") is False, (
+        "the dev-dependency edge must not force the crate's default features: "
+        "they enable medulla-store-apply/security, which the slim-server "
+        "profile leaves off for medulla-persistence"
+    )
+    assert "medulla-store-apply-tests/security" in root["features"]["security"], (
+        "the security profile must enable the test crate's security feature"
+    )
