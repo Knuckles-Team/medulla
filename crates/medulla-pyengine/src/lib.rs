@@ -150,6 +150,7 @@ use medulla_core::registry::GraphRegistry;
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use parking_lot::RwLock;
+use serde_json::{json, Value};
 
 /// A shared, cheaply-cloneable handle to one in-process engine's graph
 /// registry. Plain `medulla-core` types only — no pyo3 dependency — so this half is
@@ -167,8 +168,144 @@ pub fn new_registry() -> SharedRegistry {
 /// Create a named graph. Errs if the name already exists (matching
 /// `GraphRegistry::create_graph`'s own contract) — `__commons__` always exists
 /// already, so creating it again is one such error.
+///
+/// A fresh graph is never pristine: the served lifecycle seeds engine-created
+/// nodes into every new graph — the catalog emitter's graph-registration asset
+/// (MEDULLA-TYPED-PACKS-R108.3), the four catalog stored queries (R108.17) and
+/// the named-graph marker (the RDF path's `register_named_graph`). The
+/// prototype's bare registry has none of the RDF/catalog machinery that
+/// produces them, so [`seed_engine_created_nodes`] replicates the same node
+/// set — the same ids, the same node shapes — directly on the graph's core, so
+/// node-shaped reads (`NodeCount`, `HasNode`, …) agree across the two
+/// transports.
 pub fn create_graph(registry: &SharedRegistry, name: &str) -> Result<(), String> {
-    registry.write().create_graph(name, GraphType::Global, None)
+    let core = {
+        let mut registry = registry.write();
+        registry.create_graph(name, GraphType::Global, None)?;
+        Arc::clone(
+            &registry
+                .get(name)
+                .ok_or_else(|| format!("INVALID_ARGUMENT: graph '{name}' not found"))?
+                .core,
+        )
+    };
+    seed_engine_created_nodes(&core, name);
+    Ok(())
+}
+
+/// The engine-created nodes a fresh graph carries: the exact set the served
+/// CreateGraph lifecycle seeds (2 catalog asset nodes + 8 catalog stored-query
+/// nodes + 1 named-graph marker = 11 nodes).
+///
+/// Every id and node shape mirrors its served counterpart:
+/// * the asset subject/class nodes are the RDF-lowered form of the emitter's
+///   graph-registration triples (`medulla-catalog`'s `src/emit.rs`
+///   `asset_node`/`encode` plus `medulla-rdf`'s `src/mapping.rs`
+///   `subject_id`/`term_node_id` — a lowered IRI is a `<IRI>` node id);
+/// * the query/head nodes and their properties are what `medulla-h-query`'s
+///   `seed_catalog_queries`/`catalog_query_seed_nodes` write for the four
+///   registered queries (R108.17);
+/// * the marker is `medulla-rdf`'s `register_named_graph` node.
+///
+/// The served nodes additionally carry the commit's own evidence (owner and
+/// steward links, the graph revision, the changed-at time) and the creator's
+/// principal as author/author_tenant; the prototype's bare creation has none
+/// of that evidence and no creator, so those fields stay empty or absent here.
+fn seed_engine_created_nodes(core: &GraphCore, graph_name: &str) {
+    // 1. The catalog emitter's graph-registration asset (R108.3): the subject
+    //    node and its `rdf:type` class node the emit's RDF lowering leaves in
+    //    the new graph.
+    let class_iri = "https://knuckles-team.github.io/ontology/catalog#KnowledgeGraph";
+    let subject = format!("<urn:medulla:asset:graph:{}>", encode_asset_id(graph_name));
+    seed_node(
+        core,
+        subject,
+        json!({
+            "type": class_iri,
+            "https://knuckles-team.github.io/ontology/catalog#sourceRecord": format!("graph:{graph_name}"),
+            "https://knuckles-team.github.io/ontology/catalog#flag": "owner_missing",
+        }),
+    );
+    seed_node(core, format!("<{class_iri}>"), json!({}));
+
+    // 2. The catalog stored queries (R108.17): each registered query's version
+    //    node and head node, in the shape `StoredQueryPut` publishes.
+    for query in medulla_source_types::catalog_queries::catalog_queries() {
+        let stored = json!({
+            "type": "StoredQuery",
+            "name": query.name,
+            "version": query.version,
+            "author": "",
+            "author_tenant": "",
+            "query": serde_json::to_value(&query).unwrap_or_default(),
+        });
+        seed_node(
+            core,
+            format!("stored_query:{}:{}", query.name, query.version),
+            engine_row_tags(stored),
+        );
+        let head = json!({
+            "type": "StoredQueryHead",
+            "name": query.name,
+            "author": "",
+            "latest": query.version,
+        });
+        seed_node(
+            core,
+            format!("stored_query_head:{}", query.name),
+            engine_row_tags(head),
+        );
+    }
+
+    // 3. The named-graph marker linking the graph to its RDF dataset.
+    seed_node(
+        core,
+        format!("__named_graph__:{graph_name}"),
+        json!({"type": "NamedGraph", "graph_name": graph_name}),
+    );
+}
+
+/// The row tags the served stored-query seed stamps on every node it writes
+/// (`tagged` in `medulla-h-query`'s `stored_query.rs`): the author as owner,
+/// the org scope and the tenant stamp — engine-written nodes, so the row rules
+/// would otherwise hide every one from each reader but `System`. The served
+/// seed stamps the creator's principal and tenant; the prototype's creation
+/// has no caller, so both stay empty.
+fn engine_row_tags(mut props: Value) -> Value {
+    if let Some(object) = props.as_object_mut() {
+        object.insert("_owner_id".into(), json!(""));
+        object.insert("_shared_scope".into(), json!("org"));
+        object.insert(
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
+            json!(""),
+        );
+    }
+    props
+}
+
+/// Writes one seeded node. The blob is the same MessagePack encoding every
+/// served writer produces (`rmp_serde::to_vec_named`, the encoding
+/// `medulla-h-query`'s `msgpack_bytes` and `register_named_graph`'s own
+/// `.unwrap_or_default()` use); the small static values below cannot fail to
+/// encode, and the fallback matches that precedent.
+fn seed_node(core: &GraphCore, node_id: String, props: Value) {
+    let blob = rmp_serde::to_vec_named(&props).unwrap_or_default();
+    core.add_node(node_id, blob);
+}
+
+/// Percent-encodes an asset id the way the catalog emitter does
+/// (`medulla-catalog`'s `src/emit.rs` `encode`): every byte outside
+/// `[A-Za-z0-9-._~]` becomes `%XX`.
+fn encode_asset_id(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for byte in raw.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
 }
 
 /// Resolve `graph`'s core, or a descriptive error for an unrecognized graph
@@ -995,7 +1132,33 @@ mod tests {
         core.add_node("n1".to_string(), payload.clone());
         assert_eq!(core.get_node_properties("n1"), Some(payload));
         assert!(core.has_node("n1"));
-        assert_eq!(core.node_count(), 1);
+        // The 11 engine-created nodes `create_graph` seeds (the served
+        // lifecycle's seeding, replicated) + `n1` — the same accounting the
+        // served `NodeCount` carries.
+        assert_eq!(core.node_count(), 12);
+    }
+
+    #[test]
+    fn fresh_graph_seeds_the_engine_created_nodes() {
+        // A fresh graph is never pristine: the served CreateGraph lifecycle
+        // seeds 2 catalog asset nodes + 8 catalog stored-query nodes + 1
+        // named-graph marker. The embedded `create_graph` replicates the same
+        // node set, so a parity `NodeCount` agrees across both transports.
+        let registry = new_registry();
+        create_graph(&registry, "kg").unwrap();
+        let core = resolve_core(&registry, "kg").unwrap();
+        assert_eq!(core.node_count(), 11);
+        // The catalog emitter's graph-registration asset (R108.3): subject + class.
+        assert!(core.has_node("<urn:medulla:asset:graph:kg>"));
+        assert!(core.has_node(
+            "<https://knuckles-team.github.io/ontology/catalog#KnowledgeGraph>"
+        ));
+        // The catalog stored queries (R108.17): one registered query's version
+        // node and head node (the full set is the four registered queries).
+        assert!(core.has_node("stored_query:catalog.critical_gaps:1"));
+        assert!(core.has_node("stored_query_head:catalog.critical_gaps"));
+        // The named-graph marker (kg-native-rdf-sparql).
+        assert!(core.has_node("__named_graph__:kg"));
     }
 
     #[test]

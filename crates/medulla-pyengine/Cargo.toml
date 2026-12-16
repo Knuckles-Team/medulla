@@ -137,6 +137,10 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+# The property-blob encoding (`rmp_serde::to_vec_named`, the same encoding every
+# served writer stamp produces) for the engine-created nodes `create_graph` seeds
+# into a fresh graph's core — the workspace's one rmp-serde version.
+rmp-serde = "1.3"
 
 [dev-dependencies]
 medulla-compute = { path = "../medulla-compute", features = ["test-support"] }
@@ -147,7 +151,5 @@ medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 # test builds a real msgpack RLS-tagged property blob (`_owner`/`_visibility`) to
 # exercise `IsolationLayer::can_see_row` end to end, mirroring the exact encoding
 # `crates/medulla-core/src/isolation.rs:356-378`'s own `stamp_owner_id_if_absent` produces
-# (`rmp_serde::to_vec_named`) -- both crates are already regular (non-dev) deps of
-# `medulla-core`, which this crate depends on unconditionally, so this adds no NEW crate to
-# the workspace's dependency set, only a dev-only edge from this one.
-rmp-serde = "1.3"
+# (`rmp_serde::to_vec_named`). `rmp-serde` is a regular dependency of this crate (the
+# `create_graph` seeding), so the test needs no separate edge for it.
