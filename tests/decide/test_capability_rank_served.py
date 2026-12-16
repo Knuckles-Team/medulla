@@ -276,6 +276,17 @@ def test_more_than_two_thousand_candidates_refuse_typed(clean_graph):
 # spec: MEDULLA-DECISION-ENGINE-R829.3
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R829.3")
 def test_p99_ceiling_holds_on_a_warm_slot(clean_graph):
+    # The 150 ms ceiling is a release-profile budget: the same warm-slot p99
+    # measures ~7.6x slower on a debug-profile engine (c11: 1139 ms), so the
+    # test only means something on a release run. The engine self-reports its
+    # cargo profile in Health (service_control.rs build_profile); under a
+    # debug build the test skips before the publish/ask work instead of
+    # failing on profile speed.
+    if clean_graph.health()["build_profile"] != "release":
+        pytest.skip(
+            "the 150 ms p99 ceiling is a release-profile budget and the "
+            "serving engine is not a release build"
+        )
     schema, head, policy = _publish_all(clean_graph)
     options = catalog_options()
     _ask(clean_graph, schema, head, policy, options)
