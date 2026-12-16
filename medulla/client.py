@@ -13720,6 +13720,12 @@ _HEAVY_RPC_METHODS = frozenset(
         # 10,000-entry pack is legitimately minutes of engine work (the paged
         # import and the derivation-budget scenarios), never the 60s default.
         "ConnectorPack",
+        # An RDF batch rides the staged-commit path whose snapshot clone/diff
+        # is O(graph): identical 1000-asset batches hold the lock longer as
+        # the graph grows (7.5s -> 68.7s by batch 10). The real fix is
+        # sdlc-owned (HANDOFF open item); the heavy budget is the immediate
+        # mitigation so a legitimately heavy batch fits.
+        "AddTriples",
     }
 )
 
