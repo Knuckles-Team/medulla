@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use super::builtins::{eval_builtin, swrl_builtin_name};
 use super::proof::{FactKey, Justification};
-use super::syntax::{is_same_as, pred_matches};
+use super::syntax::{exact_match_only, is_same_as, pred_matches};
 use super::{Atom, RTerm, Rule, RuleSet};
 use medulla_reasoner::owl::Ontology;
 
@@ -372,6 +372,11 @@ fn eval_builtin_atom(
 }
 
 /// Match one body atom against every stored fact tuple it can consume.
+///
+/// Two scans this replaces when they apply: an exactly-matched predicate (an
+/// IRI or qualified name) is looked up directly instead of every stored
+/// predicate key being tested against it, and an atom whose arguments are all
+/// constants resolves to at most one stored tuple instead of walking them all.
 fn eval_fact_atom(
     engine: &Engine,
     atom: &Atom,
@@ -379,6 +384,37 @@ fn eval_fact_atom(
     conf_acc: f64,
     walk: &mut Walk,
 ) {
+    if exact_match_only(&atom.pred) {
+        let Some(tuples) = engine.by_pred.get(&atom.pred) else {
+            return;
+        };
+        // A constant argument binds only the tuple holding its canonical
+        // representative (`try_bind_one_arg` compares `rep(c)` to the stored
+        // value, and facts are stored canonicalised), so an all-constant atom
+        // matches at most the one candidate tuple.
+        let consts: Option<Vec<String>> = atom
+            .args
+            .iter()
+            .map(|arg| match arg {
+                RTerm::Const(c) => Some(engine.rep(c)),
+                RTerm::Var(_) => None,
+            })
+            .collect();
+        if let Some(candidate) = consts {
+            if tuples.contains(&candidate) {
+                let premise = (atom.pred.clone(), candidate);
+                let fconf = engine.conf.get(&premise).copied().unwrap_or(1.0);
+                walk.premises.push(premise);
+                engine.descend(walk, binding, conf_acc * fconf);
+                walk.premises.pop();
+            }
+            return;
+        }
+        for tuple in tuples {
+            try_bind_tuple(engine, atom, &atom.pred, tuple, binding, conf_acc, walk);
+        }
+        return;
+    }
     let matched: Vec<&String> = engine
         .by_pred
         .keys()

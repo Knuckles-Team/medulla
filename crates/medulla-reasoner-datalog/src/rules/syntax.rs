@@ -79,6 +79,17 @@ pub(super) fn pred_matches(rule_pred: &str, fact_pred: &str) -> bool {
     local_name(fact_pred) == rule_pred
 }
 
+/// Whether `rule_pred` can only match a stored predicate with the exact same
+/// string. [`pred_matches`]' bare-local-name arm can only produce a match when
+/// the fact's local name equals the whole rule predicate, and a local name (the
+/// part after the last `#` or `/`) carries no `<`, `#` or `/`: an explicit-IRI
+/// predicate (`<...>`) or any qualified name matches exactly or not at all. A
+/// caller can look such a predicate up directly instead of scanning every
+/// stored predicate key.
+pub(super) fn exact_match_only(rule_pred: &str) -> bool {
+    rule_pred.starts_with('<') || rule_pred.contains('#') || rule_pred.contains('/')
+}
+
 /// True when `pred` is the `owl:sameAs` equality predicate (IRI or short alias).
 pub(super) fn is_same_as(pred: &str) -> bool {
     let bare = pred.trim_start_matches('<').trim_end_matches('>');
