@@ -406,7 +406,14 @@ async def test_system_prompt_query_lists_candidates_for_a_task() -> None:
             props = await client.nodes.properties(row["id"])
 
             def cell(suffix: str, props: dict[str, Any] = props) -> Any:
-                return next(v for k, v in props.items() if k.endswith(suffix))
+                v = next(v for k, v in props.items() if k.endswith(suffix))
+                # An RDF literal is stored as a typed cell {value, datatype}
+                # (crates/medulla-rdf/src/mapping.rs literal_to_cell, R106.5),
+                # so the property value is a dict; the SPARQL side answers the
+                # literal's lexical form. Unwrap the cell before set
+                # membership/comparison — a dict is unhashable and would never
+                # equal the SPARQL string either.
+                return v["value"] if isinstance(v, dict) else v
 
             uql_set.add((row["id"].strip("<>"), cell("#ofConnector"), cell("#digest")))
         assert sparql_set == uql_set
