@@ -34,29 +34,104 @@ def load_seed_into_request_graph(client: Any) -> dict[str, int]:
     return total
 
 
-def _publish_tool(
-    client: Any, component_id: str, summary: str, capabilities: list[str]
+#: The facts the assembly solver turns on for the two kinds it validates
+#: specifically: a tool needs a model profile in its slot whose facts say
+#: ``supports_tools``, and a prompt needs a token estimate to fit the model's
+#: context window. A static prompt declares no variables; skill and ontology
+#: carry no typed facts (``Opaque``), which publishes accept for any kind.
+MODEL_FACTS: dict[str, Any] = {
+    "facts": "model_profile",
+    "provider": "provider:fixture",
+    "model_identity": "fixture-model",
+    "context_window_tokens": 128_000,
+    "max_output_tokens": 4_096,
+    "supports_tools": True,
+    "supports_structured_output": True,
+    "supports_vision": False,
+}
+PROMPT_FACTS: dict[str, Any] = {
+    "facts": "system_prompt",
+    "prompt_mode": "static",
+    "token_estimate": 64,
+    "variables": [],
+}
+
+
+def _publish_component(
+    client: Any,
+    component_id: str,
+    kind: str,
+    summary: str,
+    capabilities: list[str],
+    facts: dict[str, Any] | None = None,
 ) -> dict[str, str]:
-    payload = publication(component_id, "tool", {}, summary=summary)
-    payload["op"]["request"]["component"]["declared_capabilities"] = capabilities
+    payload = publication(component_id, kind, {}, summary=summary)
+    component = payload["op"]["request"]["component"]
+    if facts is not None:
+        component["facts"] = facts
+    component["declared_capabilities"] = capabilities
     entry = client._send("AgentComponent", payload)["component"]
     return {
         "component_id": component_id,
-        "kind": "tool",
+        "kind": kind,
         "definition_digest": entry["definition_digest"],
     }
 
 
+def _publish_tool(
+    client: Any, component_id: str, summary: str, capabilities: list[str]
+) -> dict[str, str]:
+    return _publish_component(client, component_id, "tool", summary, capabilities)
+
+
 def publish_composed_library(client: Any, suffix: str = "") -> list[dict[str, str]]:
-    """One ``tool`` component per entry of ``templates.json``, declaring the
-    capability the entry provides. ``suffix`` keeps ids unique across runs."""
+    """One runnable agent's worth of components per entry of ``templates.json``.
+
+    The ``tool`` component carries the capability the entry provides; the
+    model profile, system prompt, skill and ontology are what make the entry
+    staffable: the solver marks the programme infeasible when any kind the
+    agent slots name is absent from the candidates (exactly one model profile
+    and system prompt, at least one tool, skill and ontology), staffs no
+    agent, and a request assigning an ``agent_slot`` then refuses
+    ``ASSEMBLY_INPUTS_INVALID``. ``suffix`` keeps ids unique across runs.
+    """
     templates = json.loads((COMPOSED / "templates.json").read_text(encoding="utf-8"))
-    return [
-        _publish_tool(
-            client, f"{entry['agent_id']}{suffix}", entry["role"], [entry["provides"]]
+    published: list[dict[str, str]] = []
+    for entry in templates["templates"]:
+        agent_id = entry["agent_id"]
+        role = entry["role"]
+        published.append(
+            _publish_tool(client, f"{agent_id}{suffix}", role, [entry["provides"]])
         )
-        for entry in templates["templates"]
-    ]
+        published.append(
+            _publish_component(
+                client,
+                f"{agent_id}-model{suffix}",
+                "model_profile",
+                role,
+                [],
+                MODEL_FACTS,
+            )
+        )
+        published.append(
+            _publish_component(
+                client,
+                f"{agent_id}-prompt{suffix}",
+                "system_prompt",
+                role,
+                [],
+                PROMPT_FACTS,
+            )
+        )
+        published.append(
+            _publish_component(client, f"{agent_id}-skill{suffix}", "skill", role, [])
+        )
+        published.append(
+            _publish_component(
+                client, f"{agent_id}-ontology{suffix}", "ontology", role, []
+            )
+        )
+    return published
 
 
 def publish_tool_components(

@@ -94,6 +94,21 @@ def test_non_admin_cannot_transition():
     # proof reads through a client holding that scope; the transition refusal
     # itself stays the read-scope principal's own.
     config = _connect(["identity:read", "identity:authenticate"])
+    # The shared engine's identity store starts uninitialized, and every op
+    # but Initialize refuses IDENTITY_NOT_INITIALIZED before its own check --
+    # the read-back below would never reach the configuration. Seed the store
+    # through the broker client (ConfigOp::Initialize is OpAuthority::
+    # FirstRun, which identity:authenticate holds; none mode seeds it
+    # without a credential) so the transition is refused for the scope it
+    # lacks, not for the empty store.
+    _send(
+        config,
+        IdentityOpConfigInitialize(
+            family="config",
+            op="initialize",
+            request=InitializeRequest(mode=AuthMode.NONE),
+        ),
+    )
     transition = IdentityOpConfigTransition(
         family="config",
         op="transition",
@@ -242,7 +257,7 @@ def test_local_external_round_trip(tmp_path):
         )
         try:
             # (1) the local administrator.
-            initialized = _send(
+            _send(
                 admin,
                 IdentityOpConfigInitialize(
                     family="config",
@@ -254,7 +269,16 @@ def test_local_external_round_trip(tmp_path):
                     ),
                 ),
             )
-            assert _field(initialized, "epoch") == 1
+            # The Initialize reply names the bootstrap principal (Principal);
+            # the epoch lives in the configuration -- seeded at 1 -- and is
+            # read through ConfigOp::Get, the broker op this client holds.
+            assert (
+                _field(
+                    _send(admin, IdentityOpConfigGet(family="config", op="get")),
+                    "epoch",
+                )
+                == 1
+            )
 
             # (2) the older session.
             old_token = secrets.token_hex(32)
@@ -270,7 +294,9 @@ def test_local_external_round_trip(tmp_path):
                     ),
                 ),
             )
-            assert _field(authenticated, "ok") is True
+            # The reply is IdentityReply::Authenticate: the success fact is the
+            # "outcome" field ("ok"), never a bare "ok" key.
+            assert _field(authenticated, "outcome") == "ok"
             _resolve(admin, old_token)
 
             # (3) a node, then the transition refuses before any link.
@@ -344,7 +370,7 @@ def test_local_external_round_trip(tmp_path):
                     ),
                 ),
             )
-            assert _field(login, "ok") is True
+            assert _field(login, "outcome") == "ok"
             assert "usr:bootstrap" in str(_dump(_resolve(admin, new_token)))
             assert writer.nodes.properties("mode-node-1") == node_before
 

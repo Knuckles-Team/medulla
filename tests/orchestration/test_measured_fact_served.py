@@ -201,12 +201,16 @@ def test_harness_config_cites_fact_and_abstains_without(clean_graph):
     record = _decide_config(client, schema, profile, graph)
     premise = _shell_premise(record)
     assert premise is not None
-    assert premise["provenance"] == "observation"
-    assert premise["evaluation_id"] == "eval:shell-1"
+    # PremiseProvenance is serde internally tagged (tag="provenance"): the
+    # premise carries {"provenance": {"provenance": "observation",
+    # "evaluation_id": ...}}, and PremiseRef denies unknown fields, so the
+    # evaluation id has no top-level key.
+    assert premise["provenance"]["provenance"] == "observation"
+    assert premise["provenance"]["evaluation_id"] == "eval:shell-1"
 
     # A newer profile revision replaces the cited fact.
     asyncio.run(_record_fact(profile, "low", "eval:shell-2"))
     record = _decide_config(client, schema, profile, graph)
     premise = _shell_premise(record)
     assert premise is not None
-    assert premise["evaluation_id"] == "eval:shell-2"
+    assert premise["provenance"]["evaluation_id"] == "eval:shell-2"

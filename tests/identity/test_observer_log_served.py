@@ -74,9 +74,11 @@ def test_append_and_list_keep_the_tenant_and_need_their_scopes(clean_graph, tmp_
     # runs — so the second tenant is its own deployment under its own
     # MEDULLA_TENANT. Its log is its own: the writer's events never cross, and
     # it appends and lists under its own verified tenant.
-    with second_tenant_engine(
-        tmp_path / "observer-other", OTHER_TENANT
-    ) as other_engine:
+    # The engine's socket lives at <dir>/engine-solo/engine.sock, and a Unix
+    # socket path must fit SUN_LEN (107 chars); on a long runner basetemp a
+    # named subdirectory pushed the path over the limit and the engine died at
+    # bind, so the engine's runtime directory is the test's own tmp_path.
+    with second_tenant_engine(tmp_path, OTHER_TENANT) as other_engine:
 
         async def other_scenario() -> None:
             other = await _connect(

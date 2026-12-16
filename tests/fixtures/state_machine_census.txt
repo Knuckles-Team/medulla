@@ -1,0 +1,93 @@
+crates/medulla-catalog-source-types/src/quality.rs:201 ProposedQualityRule SM-NO-DECLARATION rule 5: state: RuleState
+crates/medulla-catalog-types/src/catalog_read.rs:149 CatalogProposalRow SM-STRING-VALUE rule 2: state: String
+crates/medulla-decision-policy-types/src/decision/statistical/lifecycle_record.rs:75 LifecycleRecordQuery SM-STRING-VALUE rule 2: phase: String
+crates/medulla-decision-policy-types/src/knowledge_curation.rs:282 CurationAdmitted SM-STRING-VALUE rule 2: stage: String
+crates/medulla-decision-policy-types/src/knowledge_curation.rs:308 CurationStatus SM-STRING-VALUE rule 2: stage: String
+crates/medulla-exec-incremental/src/exec/foreign.rs:16 ForeignFragmentReport SM-STRING-VALUE rule 2: stage: String
+crates/medulla-finance-market/src/market/signal.rs:254 Projection SM-MULTI-ASSIGN rule 1: assigned in Projection.append_new
+crates/medulla-finance-market/src/market/signal.rs:274 Projection SM-MULTI-ASSIGN rule 1: assigned in Projection.recompute
+crates/medulla-finance-types/src/finance_order.rs:113 OrderStageResult SM-STRING-VALUE rule 2: state: String
+crates/medulla-h-decide-runlog-policy-activation/src/decide/policy_activation.rs:143 CandidateNode SM-STRING-VALUE rule 2: status: String
+crates/medulla-h-query-read/src/query/spec_intelligence.rs:44 Row SM-STRING-VALUE rule 2: status: String
+crates/medulla-identity-core-types/src/identity/credentials.rs:203 IssuerKeyView SM-STRING-VALUE rule 2: state: String
+crates/medulla-identity-core-types/src/identity/wire_login.rs:89 WireLoginError SM-STRING-VALUE rule 2: state: &'static str
+crates/medulla-identity-core-types/src/identity/wire_login.rs:96 WireLoginRecord SM-NO-DECLARATION rule 5: state: WireLoginState
+crates/medulla-ingestion-types/src/ingest_drain.rs:381 DrainRecord SM-MULTI-ASSIGN rule 1: assigned in DrainRecord.after_ack
+crates/medulla-ingestion-types/src/ingest_drain.rs:389 DrainRecord SM-MULTI-ASSIGN rule 1: assigned in DrainRecord.failed
+crates/medulla-ingestion-types/src/ingest_drain.rs:285 DrainRecord SM-NO-DECLARATION rule 5: state: DrainState
+crates/medulla-mutation-types/src/health_incident.rs:48 Incident SM-UNTESTED-EDGE rule 4: from=Open event=Acknowledge
+crates/medulla-mutation-types/src/health_incident.rs:48 Incident SM-UNTESTED-EDGE rule 4: from=Acknowledged event=Resolve
+crates/medulla-numeric/src/cluster/state.rs:232 Progress SM-STRING-VALUE rule 2: state: &'static str
+crates/medulla-persistence-records/src/agent_library/admission.rs:296 AdmissionRow SM-MULTI-ASSIGN rule 1: assigned in AgentLibraryStore.reserve_admission
+crates/medulla-persistence-records/src/agent_library/admission.rs:330 AdmissionRow SM-MULTI-ASSIGN rule 1: assigned in AgentLibraryStore.resolve_admission
+crates/medulla-persistence-records/src/agent_library/admission.rs:99 AdmissionRow SM-NO-DECLARATION rule 5: state: AdmissionState
+crates/medulla-persistence-records/src/connector_pack_rows/projection_retry.rs:165 PackProjectionRetry SM-STRING-VALUE rule 2: phase: String
+crates/medulla-protocol-types-result-contract/src/result_contract/ingestion/viz.rs:17 VizCapabilityEntry SM-STRING-VALUE rule 2: status: String
+crates/medulla-protocol-types-result-contract/src/result_contract/observer.rs:82 ObserverDraft SM-STRING-VALUE rule 2: state: String
+crates/medulla-protocol-types-result-contract/src/result_contract/observer.rs:97 ObserverEvent SM-STRING-VALUE rule 2: state: String
+crates/medulla-protocol-types-result-contract/src/support_03.rs:8 RecomputeMaterializationResult SM-STRING-VALUE rule 2: status: String
+crates/medulla-protocol-types-result-contract/src/support_03.rs:34 MaterializationStatusResult SM-STRING-VALUE rule 2: status: String
+crates/medulla-quantum-hardware/src/registry.rs:167 HardwareJob SM-MULTI-ASSIGN rule 1: assigned in HardwareJob.observe
+crates/medulla-quantum-hardware/src/registry.rs:174 HardwareJob SM-MULTI-ASSIGN rule 1: assigned in HardwareJob.cancel_accepted
+crates/medulla-quantum-hardware/src/registry.rs:136 HardwareJob SM-NO-DECLARATION rule 5: status: JobStatus
+crates/medulla-raft/src/raft/placement.rs:214 PlacementEntry SM-NO-DECLARATION rule 5: state: PartitionState
+crates/medulla-server-graph-served-methods/src/dispatch/rdf_stage.rs:148 StageRecord SM-NO-REFUSAL-TEST rule 4: refusal RdfStageTransitionRefused
+crates/medulla-source-types-machine/src/machine/lifecycle.rs:110 MachineLifecycleFacts SM-LIFECYCLE-FLAGS rule 3: drain_requested, retire_requested
+crates/medulla-source-types/src/delivery.rs:729 DeliveryAnswer SM-STRING-VALUE rule 2: stage: String
+crates/medulla-source-types/src/delivery.rs:774 DeliveryListEntry SM-STRING-VALUE rule 2: stage: String
+crates/medulla-source-types/src/lifecycle.rs:2002 ScenarioRun SM-STRING-VALUE rule 2: phase: String
+crates/medulla-sql/src/sql/catalog.rs:1172 PgStatActivityRow SM-STRING-VALUE rule 2: state: &'static str
+crates/medulla-statechart/src/instance.rs:110 MachineInstance SM-UNTESTED-EDGE rule 4: from=Active event=ReachFinal
+crates/medulla-statechart/src/instance.rs:110 MachineInstance SM-UNTESTED-EDGE rule 4: from=Final event=LeaveFinal
+crates/medulla-statechart/src/instance.rs:110 MachineInstance SM-UNTESTED-EDGE rule 4: from=Final event=RemainFinal
+crates/medulla-storage/src/owner/offline_upgrade/reservation_tombstone.rs:32 OldRecordFacts SM-STRING-VALUE rule 2: state: String
+crates/medulla-store/src/redb_store/commit_timing.rs:29 CommitPhaseTimer SM-STRING-VALUE rule 2: phase: &'static str
+crates/medulla-types-contract/src/readiness_report.rs:16 GraphReadiness SM-STRING-VALUE rule 2: state: String
+crates/medulla-types-contract/src/readiness_report.rs:31 Blocker SM-STRING-VALUE rule 2: state: String
+crates/medulla-types/src/knowledge_bundle.rs:525 ImportRecord SM-NO-DECLARATION rule 5: state: ImportState
+crates/medulla-work-types-orchestration/src/work_market/gap.rs:91 GapView SM-UNTESTED-EDGE rule 4: from=Open event=Specify
+crates/medulla-work-types-orchestration/src/work_market/gap.rs:91 GapView SM-UNTESTED-EDGE rule 4: from=Open event=Resolve
+crates/medulla-work-types-orchestration/src/work_market/gap.rs:91 GapView SM-UNTESTED-EDGE rule 4: from=Open event=Defer
+crates/medulla-work-types-orchestration/src/work_market/gap.rs:91 GapView SM-UNTESTED-EDGE rule 4: from=Specified event=Resolve
+crates/medulla-work-types-orchestration/src/work_market/gap.rs:91 GapView SM-UNTESTED-EDGE rule 4: from=Specified event=Defer
+crates/medulla-work-types-orchestration/src/work_market/gap.rs:91 GapView SM-UNTESTED-EDGE rule 4: from=Resolved event=Reopen
+crates/medulla-work-types-orchestration/src/work_market/gap.rs:91 GapView SM-UNTESTED-EDGE rule 4: from=Deferred event=Reopen
+crates/medulla-work-types-orchestration/src/work_market/offer.rs:72 WorkOfferView SM-STRING-VALUE rule 2: stage: String
+crates/medulla-decision-stats-records/src/decision/knowledge_flag.rs:125 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in raise: receiver type unknown
+crates/medulla-epistemic/src/recompute.rs:274 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .status in TruthMaintenance.fire: receiver type unknown
+crates/medulla-h-decide-commit/src/decide/loops.rs:299 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in LoopStore.serve_at: receiver type unknown
+crates/medulla-h-decide-commit/src/decide/loops.rs:480 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in LoopStore.view_of: receiver type unknown
+crates/medulla-h-decide-learning-stat-adapter/src/decide/stat_rule_promotion.rs:399 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in folded: receiver type unknown
+crates/medulla-h-decide-runlog-policy-activation/src/decide/policy_activation.rs:259 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: compare of .status in judge: receiver type unknown
+crates/medulla-h-decide-runlog/src/decide/stat_writeback.rs:188 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in approve: receiver type unknown
+crates/medulla-h-decide-runlog/src/decide/stat_writeback.rs:329 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in release: receiver type unknown
+crates/medulla-h-ingest-transcript/src/source_ingestion/proposals.rs:226 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in admit_proposals: receiver type unknown
+crates/medulla-h-ingest-transcript/src/source_ingestion/proposals.rs:322 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in revise_proposal: receiver type unknown
+crates/medulla-identity-types/src/rbac_elevation/ledger.rs:387 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .status in ElevationLedger.visible_to: receiver type unknown
+crates/medulla-modality/src/served/mutation.rs:154 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .lifecycle in ServedModalityRuntime.delete: receiver type unknown
+crates/medulla-modality/src/served/mutation.rs:231 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .lifecycle in ServedModalityRuntime.transition_lifecycle: receiver type unknown
+crates/medulla-mutation-types-harness-metrics/src/governed_change.rs:554 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .status in GovernedLedger.get: receiver type unknown
+crates/medulla-mutation-types-harness-metrics/src/governed_change.rs:654 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .status in GovernedLedger.approve: receiver type unknown
+crates/medulla-mutation-types-harness-metrics/src/governed_change.rs:691 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .status in GovernedLedger.revoke: receiver type unknown
+crates/medulla-mutation-types-harness-metrics/src/governed_change.rs:729 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .status in GovernedLedger.consume: receiver type unknown
+crates/medulla-observe/src/registry/readiness.rs:102 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in ReadinessRegistry.apply: receiver type unknown
+crates/medulla-persistence-ops/src/store_upgrade/auto_migrate.rs:208 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in migrate_with: receiver type unknown
+crates/medulla-raft-xshard/src/harness/cluster.rs:753 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in Cluster.kill: receiver type unknown
+crates/medulla-raft-xshard/src/harness/cluster.rs:798 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in Cluster.restart: receiver type unknown
+crates/medulla-sdlc/src/lifecycle/delivery/ending.rs:36 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in apply_proposal_event: receiver type unknown
+crates/medulla-sdlc/src/lifecycle/delivery/ending.rs:46 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in finish: receiver type unknown
+crates/medulla-sdlc/src/lifecycle/delivery/recovery.rs:101 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in recover_assignments: receiver type unknown
+crates/medulla-sdlc/src/lifecycle/delivery/stage.rs:61 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in record_report: receiver type unknown
+crates/medulla-server-graph-served-methods/src/dispatch/rdf_stage.rs:551 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in seal_stage: receiver type unknown
+crates/medulla-server-graph-served-methods/src/dispatch/rdf_stage.rs:632 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in finish_stage: receiver type unknown
+crates/medulla-server-graph-served-methods/src/dispatch/stewardship.rs:587 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in move_request: receiver type unknown
+crates/medulla-server-ops/src/api/query_txn/foreign_read.rs:313 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in ForeignReadSessions.complete_for_test: receiver type unknown
+crates/medulla-server-ops/src/api/query_txn/foreign_read.rs:338 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in ForeignReadSessions.abort_for_test: receiver type unknown
+crates/medulla-server-ops/src/api/query_txn/foreign_read.rs:420 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in ForeignReadSessions.complete: receiver type unknown
+crates/medulla-server-ops/src/api/query_txn/foreign_read.rs:447 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in ForeignReadSessions.abort: receiver type unknown
+crates/medulla-source-types/src/agent_goal.rs:595 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in handle_goal_control: receiver type unknown
+crates/medulla-source-types/src/connector_run.rs:423 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in handle_connector_run_record: receiver type unknown
+crates/medulla-wire-core/src/wire/activity.rs:123 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in ActivityGuard.begin_statement: receiver type unknown
+crates/medulla-wire-core/src/wire/activity.rs:133 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .state in ActivityGuard.end_statement: receiver type unknown
+crates/medulla-work-types-orchestration/src/work_market/tests.rs:328 <unresolved> SM-UNRESOLVED-RECEIVER rule 7: assign of .status in a_gap_row_round_trips_and_lists_only_for_its_tenant: receiver type unknown
+state-machine-census: 92 finding(s), 0 partially parsed file(s)

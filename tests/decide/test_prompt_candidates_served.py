@@ -213,7 +213,16 @@ async def _provision_run_scope(client: Any, graph: str) -> None:
     while True:
         request: dict[str, Any] = {
             "tenant_id": TEST_TENANT,
-            "kinds": ["tool", "model_profile", "system_prompt", "skill"],
+            # The packs carry an ontology entry and plan_tool_iris gates every
+            # candidate including mcp:<connector>/ontology/agent, so the bound
+            # must name the ontology components too.
+            "kinds": [
+                "tool",
+                "model_profile",
+                "system_prompt",
+                "skill",
+                "ontology",
+            ],
         }
         if cursor is not None:
             request["cursor"] = cursor
@@ -397,7 +406,14 @@ async def test_system_prompt_query_lists_candidates_for_a_task() -> None:
             props = await client.nodes.properties(row["id"])
 
             def cell(suffix: str, props: dict[str, Any] = props) -> Any:
-                return next(v for k, v in props.items() if k.endswith(suffix))
+                v = next(v for k, v in props.items() if k.endswith(suffix))
+                # An RDF literal is stored as a typed cell {value, datatype}
+                # (crates/medulla-rdf/src/mapping.rs literal_to_cell, R106.5),
+                # so the property value is a dict; the SPARQL side answers the
+                # literal's lexical form. Unwrap the cell before set
+                # membership/comparison — a dict is unhashable and would never
+                # equal the SPARQL string either.
+                return v["value"] if isinstance(v, dict) else v
 
             uql_set.add((row["id"].strip("<>"), cell("#ofConnector"), cell("#digest")))
         assert sparql_set == uql_set

@@ -34,9 +34,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "retrieval"))
 import pytest
 from _commons_generation import (
     DIM,
+    Engine,
     connect,
     establish_commons_generation,
     publish_schema,
+    restartable_engine,
 )
 from _decision_resident_fixture import publish
 from _sparql_solutions import solution_values
@@ -382,20 +384,22 @@ def _probe_packs(suffix: str) -> list[tuple[str, list[ConnectorPackEntryContent]
     return packs
 
 
-async def _load_set(job_text: str, required: list[str]) -> tuple[dict[str, Any], str]:
-    client = await connect()
+async def _load_set(
+    engine: Engine, job_text: str, required: list[str]
+) -> tuple[dict[str, Any], str]:
+    client = await connect(engine=engine)
     try:
         space = await establish_commons_generation(client)
         schema = await publish_schema(client)
     finally:
         await client.close()
     graph = f"probe-load-set-{uuid.uuid4().hex[:8]}"
-    admin = await connect()
+    admin = await connect(engine=engine)
     try:
         await admin.tenants.create(graph)
     finally:
         await admin.close()
-    client = await connect(graph)
+    client = await connect(graph, engine=engine)
     decision = dc.DecisionClient(client=client)
     suffix = uuid.uuid4().hex[:8]
 
@@ -437,9 +441,15 @@ async def _load_set(job_text: str, required: list[str]) -> tuple[dict[str, Any],
 
 
 @pytest.mark.spec("MEDULLA-CQ-ORCH-R009.5")
-def test_probe_5() -> None:
+def test_probe_5(tmp_path) -> None:
     """Find a tool that lists Docker containers."""
-    record, suffix = asyncio.run(_load_set("list docker containers", []))
+    # The load set answers from the tenant's whole Agent Library, which no
+    # graph.clear() reaches (run_scope_support): on the shared engine the
+    # answer lists every component the worker's other tests published, and
+    # their tools can outrank the probe's. The probe drives its own engine,
+    # so its library holds only its own packs.
+    with restartable_engine(tmp_path, "probe-5", bootstrap=True) as engine:
+        record, suffix = asyncio.run(_load_set(engine, "list docker containers", []))
     answer = (record.get("answer") or {}).get("value") or {}
     tools = [json.dumps(tool) for tool in answer["tools"]]
     assert "list_containers" in tools[0], tools
@@ -497,9 +507,12 @@ def test_probe_5_no_matching_capability() -> None:
 
 
 @pytest.mark.spec("MEDULLA-CQ-ORCH-R009.6")
-def test_probe_6() -> None:
+def test_probe_6(tmp_path) -> None:
     """Delegate: list running containers."""
-    record, _ = asyncio.run(_load_set("list running containers", []))
+    # Isolated like probe 5: its own engine, so the negative check reads the
+    # probe's own library and nothing another test published.
+    with restartable_engine(tmp_path, "probe-6", bootstrap=True) as engine:
+        record, _ = asyncio.run(_load_set(engine, "list running containers", []))
     answer = (record.get("answer") or {}).get("value") or {}
     tools = [json.dumps(tool) for tool in answer["tools"]]
     # The engine names the tool; Arbora builds the call arguments from the tool's
