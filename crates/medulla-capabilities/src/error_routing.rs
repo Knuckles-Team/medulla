@@ -344,6 +344,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED",
             // MEDULLA-FEDERATED-QUERY-R749.1: a guarded update whose graph moved after planning.
             "SPARQL_UPDATE_BASE_STALE",
+            // MEDULLA-FEDERATED-QUERY-R707.4: a `LOAD` the shared outbound guard refuses;
+            // the guard's own text rides as the refusal's detail.
+            "SPARQL_LOAD_SOURCE_NOT_ALLOWED",
             // A write whose attempt nonce an earlier envelope consumed (replay protection).
             "REPLAY_NONCE_CONSUMED",
         ],

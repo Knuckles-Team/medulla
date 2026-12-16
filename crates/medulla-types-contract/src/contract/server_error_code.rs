@@ -313,6 +313,9 @@ closed_error_codes! {
         SparqlUpdateForbidden => "SPARQL_UPDATE_FORBIDDEN",
         /// A guarded SPARQL update whose planned graph moved before it committed; the caller retries and the retry replans (MEDULLA-FEDERATED-QUERY-R749.1).
         SparqlUpdateBaseStale => "SPARQL_UPDATE_BASE_STALE",
+        /// A SPARQL update `LOAD` the shared outbound guard refuses: its source is a
+        /// private or otherwise forbidden destination (MEDULLA-FEDERATED-QUERY-R707.4).
+        SparqlLoadSourceNotAllowed => "SPARQL_LOAD_SOURCE_NOT_ALLOWED",
         /// A graph write names a media type that is none of the six RDF media types (MEDULLA-FEDERATED-QUERY-R740.1).
         RdfMediaTypeUnsupported => "RDF_MEDIA_TYPE_UNSUPPORTED",
         /// A graph write body does not parse as its media type (MEDULLA-FEDERATED-QUERY-R740.1).
