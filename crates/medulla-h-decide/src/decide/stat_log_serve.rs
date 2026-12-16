@@ -379,7 +379,7 @@ fn commit_event(
     Some(medulla_protocol_types_result_contract::result_contract::observer::ObserverDraft {
         kind: medulla_protocol_types_result_contract::result_contract::observer::ObserverKind::Decision,
         subject: Some(format!("urn:medulla:decision-record:{}", record.record_id)),
-        state: Some(if chosen { "committed" } else { "abstained" }.to_string()),
+        outcome: Some(if chosen { "committed" } else { "abstained" }.to_string()),
         refusal: None,
         attrs: [
             ("decision_id".to_string(), record.record_id.clone()),
