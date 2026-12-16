@@ -191,7 +191,9 @@ fn receipt_properties(receipt: &ReadbackReceipt) -> serde_json::Value {
     });
     // The receipt is the reading principal's evidence, so it is that
     // principal's row: an unowned row is hidden from every non-System reader,
-    // the principal included.
+    // the principal included. MEDULLA-CONTRACT-R067.15: the key exists only
+    // with `security`, the same feature that makes rows visible at all.
+    #[cfg(feature = "security")]
     properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
     properties
 }
@@ -316,6 +318,9 @@ pub fn lower(
             "write_receipt_digest": run.write_receipt_digest.to_hex(),
             "readback_receipt_digest": run.readback_receipt_digest.to_hex(),
         });
+        // MEDULLA-CONTRACT-R067.15: the owner key follows the `security`
+        // feature that gates it in medulla-graph-core.
+        #[cfg(feature = "security")]
         properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
         let encode = |value: &serde_json::Value| {
             rmp_serde::to_vec_named(value)
@@ -410,6 +415,9 @@ mod tests {
             panic!("a readback receipt lowers to one AddNode");
         };
         let properties: serde_json::Value = rmp_serde::from_slice(properties_msgpack).unwrap();
+        // MEDULLA-CONTRACT-R067.15: the owner assertion follows the feature
+        // that gates the key and the write.
+        #[cfg(feature = "security")]
         assert_eq!(
             properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY],
             "alice",

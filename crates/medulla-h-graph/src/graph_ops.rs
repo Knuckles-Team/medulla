@@ -43,6 +43,10 @@ mod finance_regime_gate;
 mod graph_change_feed;
 mod hierarchy;
 mod memory;
+// MEDULLA-CONTRACT-R067.15: the module embeds through `medulla_server_ops`'s
+// embedder, which exists only with `query`; the module and its one caller
+// (server-graph's SourceIngest route) are gated the same way.
+#[cfg(feature = "query")]
 pub mod memory_ingest;
 mod nodes;
 mod read_span;

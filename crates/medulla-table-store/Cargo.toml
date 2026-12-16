@@ -50,7 +50,11 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
 # MEDULLA-FEDERATED-QUERY-R721.1: `ModalityContract` for `TableSnapshotRow` (the SQL modality).
-contract = ["dep:medulla-modality"]
+# MEDULLA-CONTRACT-R067.15: the contract implements `ModalityContract` for
+# `TableSnapshotRow`, which lives in the `sql`-gated `tables` module — the same
+# pairing every sibling modality crate uses (tsdb: redb-store+traces, rdf:
+# owl+sparql). Without `sql` the impl cannot see its own value type.
+contract = ["dep:medulla-modality", "sql"]
 query = ["medulla-types/query", "medulla-query-types/query"]
 dev-scope-grant = ["sql"]
 sql = ["dep:datafusion", "dep:arrow", "dep:arrow-schema", "dep:tokio", "dep:petgraph", "dep:tracing", "dep:async-trait", "dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "dep:medulla-text", "dep:medulla-ann", "dep:medulla-statechart", "dep:futures-util", "dep:md-5", "dep:sha1", "dep:sha2", "dep:hex", "dep:base64", "dep:ipnet", "medulla-tables/sql", "medulla-protocol-types/query"]
