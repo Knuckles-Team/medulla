@@ -521,12 +521,18 @@ async fn sync_projection_to_authority(
 
 /// Seal a plan as authenticated ciphertext and open the named saga that binds
 /// only its digest. Shared by the parent plan and the compensation marker.
+/// `attempt_nonce` is the saga's own attempt identity: the parent plan binds
+/// the caller's nonce, while the compensation marker mints its own — the
+/// parent's PREPARE already consumed the caller's nonce, so a marker that
+/// reused it would be refused as nonce replay and a forward failure could
+/// never be compensated.
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 fn begin_sealed_sparql_saga(
     coord: &SparqlUpdateCoordination<'_>,
     plan: &SparqlRecoveryPlan,
     batch_id: &str,
     event_type: &str,
+    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
 ) -> Result<medulla_server_ops::api::admin::saga::AdminSaga, Box<Response>> {
     let (digest, encrypted) = match seal_private_coordinator_plan(coord.redb, plan) {
         Ok(value) => value,
@@ -536,7 +542,7 @@ fn begin_sealed_sparql_saga(
         coord.redb,
         coord.req_id,
         Some(coord.verified_actor),
-        coord.verified_context.attempt_nonce(),
+        attempt_nonce,
         medulla_server_ops::api::admin::saga::AdminSagaPayload {
             domain: medulla_mutation_types::mutation_scope::DurabilityDomain::MultiGraph,
             batch_id,
@@ -593,7 +599,13 @@ async fn build_sparql_update_plan(
         counts,
         request_sha256: sparql_request_sha256(query),
     };
-    let saga = begin_sealed_sparql_saga(coord, &plan, coord.parent_id, SPARQL_RECOVERY_EVENT)?;
+    let saga = begin_sealed_sparql_saga(
+        coord,
+        &plan,
+        coord.parent_id,
+        SPARQL_RECOVERY_EVENT,
+        coord.verified_context.attempt_nonce(),
+    )?;
     if coord.keyed {
         if let Some(result) = saga.replayed.clone() {
             // A concurrent request with the same key committed between the lookup and the begin.
@@ -661,10 +673,15 @@ async fn create_missing_sparql_graphs(
             },
             trace_id: None,
         };
+        // The creation is an engine-internal durable step, separate from this request's
+        // coordinated child commit: it derives its own attempt identity, so the lifecycle
+        // commit never consumes the caller's nonce. Re-entering with the caller's full
+        // verified context made the lifecycle commit spend that nonce, and the coordinated
+        // child commit for the same graph was then refused as nonce replay.
         let response = Box::pin(medulla_server_api::api::reentry::dispatch_verified_request(
             coord.state,
             request,
-            VerifiedRequestContext::clone(coord.verified_context),
+            coord.verified_context.with_derived_attempt("sparql-update-create-graph"),
         ))
         .await;
         if let Some(refusal) = response.refusal_text() {
@@ -880,6 +897,7 @@ async fn try_sparql_forward_commit(
         &marker_plan,
         coord.compensation_id,
         SPARQL_COMPENSATION_EVENT,
+        Some(medulla_types_contract::contract::Nonce::minted()),
     ) {
         Ok(marker) => SparqlForwardOutcome::Compensate(Box::new((saga, marker))),
         Err(response) => SparqlForwardOutcome::Settled(response),

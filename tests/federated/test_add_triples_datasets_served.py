@@ -33,7 +33,13 @@ async def _connect(graph: str, **context: object) -> MedullaClient:
 
 
 def _grant_write(agent_id: str, graphs: list[str]) -> None:
-    """Register `agent_id` with read and write on exactly `graphs`."""
+    """Register `agent_id` with read and write on exactly `graphs`.
+
+    The writer also holds the RBAC Admin capability: this suite's
+    `icv_configure` calls require the `security:admin` scope, and a non-System
+    identity holds it through an explicit Admin grant (the provisioning
+    pattern of tests/conftest.py's pack-admin fixture).
+    """
     system = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(),
@@ -46,6 +52,10 @@ def _grant_write(agent_id: str, graphs: list[str]) -> None:
             for action in ("Read", "Write"):
                 system.rbac.add_grant(role, {"Graph": graph}, action)
             roles.append(role)
+        admin_role = "suite:dataset-admin"
+        system.rbac.add_role(admin_role)
+        system.rbac.add_grant(admin_role, "All", "Admin", "Allow")
+        roles.append(admin_role)
         system.consensus.register_identity(
             agent_id,
             "Agent",

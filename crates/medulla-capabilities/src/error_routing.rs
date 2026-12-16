@@ -344,6 +344,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED",
             // MEDULLA-FEDERATED-QUERY-R749.1: a guarded update whose graph moved after planning.
             "SPARQL_UPDATE_BASE_STALE",
+            // MEDULLA-FEDERATED-QUERY-R707.4: a `LOAD` the shared outbound guard refuses;
+            // the guard's own text rides as the refusal's detail.
+            "SPARQL_LOAD_SOURCE_NOT_ALLOWED",
             // A write whose attempt nonce an earlier envelope consumed (replay protection).
             "REPLAY_NONCE_CONSUMED",
         ],
@@ -383,6 +386,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     (
         "RetrievalFeedbackRecord",
         &["FEEDBACK_TARGET_HIDDEN", "FEEDBACK_RATE_LIMIT"],
+    ),
+    // MEDULLA-CONTRACT-R072.1: the fenced recompute's own refusal reaches the caller with
+    // its code (the served boundary was masking STALE_RECOMPUTE_FENCE as INTERNAL for this
+    // method; the cf527ed3df pattern declares each handler's code for its method).
+    (
+        "RecomputeMaterialization",
+        &["STALE_RECOMPUTE_FENCE"],
     ),
     // MEDULLA-TYPED-PACKS-R807: the conformance read or revoke finds no current evidence.
     ("ConnectorPack", &["CONFORMANCE_EVIDENCE_ABSENT"]),

@@ -1,9 +1,9 @@
 """MEDULLA-UNIFIED-DATA-PLANE-R795.2 served proof: one connection configures two graphs.
 
-One connection on graph A, held by a `graph:admin` principal, configures the
+One connection on graph A, held by an Admin-capability principal, configures the
 integrity policy of graph B. A violating write on B then refuses, the same write on A
-(which has no policy) refuses for the missing policy, and a principal without the scope
-is refused.
+(which has no policy) refuses for the missing policy, and a principal without the
+Admin capability is refused.
 """
 
 from __future__ import annotations
@@ -37,8 +37,15 @@ async def _connect(graph: str, **context: object) -> MedullaClient:
     )
 
 
-def _grant_write(agent_id: str, graphs: list[str]) -> None:
-    """Register `agent_id` with read and write on exactly `graphs`."""
+def _grant_write(agent_id: str, graphs: list[str], *, admin: bool = False) -> None:
+    """Register `agent_id` with read and write on exactly `graphs`.
+
+    With ``admin`` the identity also holds the RBAC Admin capability the
+    ``security:admin`` scope of `icv_configure` requires (the provisioning
+    pattern of tests/conftest.py's pack-admin fixture); a caller registered
+    without it is refused the admin action, which the refusal proof below
+    relies on.
+    """
     system = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(),
@@ -51,6 +58,11 @@ def _grant_write(agent_id: str, graphs: list[str]) -> None:
             for action in ("Read", "Write"):
                 system.rbac.add_grant(role, {"Graph": graph}, action)
             roles.append(role)
+        if admin:
+            admin_role = "suite:icv-admin"
+            system.rbac.add_role(admin_role)
+            system.rbac.add_grant(admin_role, "All", "Admin", "Allow")
+            roles.append(admin_role)
         system.consensus.register_identity(
             agent_id,
             "Agent",
@@ -93,7 +105,7 @@ async def test_graph_admin_configures_another_graph_and_others_are_refused() -> 
         await seed.close()
 
     admin_id = f"icv-admin-{run}"
-    _grant_write(admin_id, [graph_a, graph_b])
+    _grant_write(admin_id, [graph_a, graph_b], admin=True)
     admin = await _connect(
         graph_a,
         agent_id=admin_id,
@@ -114,7 +126,9 @@ async def test_graph_admin_configures_another_graph_and_others_are_refused() -> 
     finally:
         await on_b.close()
 
-    # Without the scope the call refuses ACCESS_DENIED and names the scope.
+    # Without the capability the call refuses ACCESS_DENIED and names the
+    # scope the engine's admin gate requires (the engine's refusal text for a
+    # caller lacking the Admin capability is the `security:admin` one).
     plain_id = f"icv-plain-{run}"
     _grant_write(plain_id, [graph_a, graph_b])
     plain = await _connect(
@@ -123,6 +137,6 @@ async def test_graph_admin_configures_another_graph_and_others_are_refused() -> 
     try:
         with pytest.raises(EngineResponseError, match="ACCESS_DENIED") as refused:
             await plain.rdf.icv_configure(SHAPES, graph=graph_b)
-        assert "graph:admin" in str(refused.value)
+        assert "security:admin" in str(refused.value)
     finally:
         await plain.close()

@@ -73,7 +73,10 @@ def _sparql(client) -> list[str]:
 
 
 def _sql(client) -> list[str]:
-    rows = client.query.sql("SELECT id FROM nodes WHERE label = 'Claim'")
+    # The nodes table's class column is `type` (id, ssn, status, tenant, type,
+    # props); `label` exists only in the pg_catalog shim tables, so probing it
+    # reads a nonexistent column.
+    rows = client.query.sql("SELECT id FROM nodes WHERE type = 'Claim'")
     return sorted(row["id"] for row in rows)
 
 

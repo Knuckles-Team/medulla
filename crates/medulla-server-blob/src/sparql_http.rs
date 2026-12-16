@@ -537,7 +537,10 @@ pub fn check_load_sources(query: &str, allow: &[String]) -> Result<(), String> {
         return Ok(());
     };
     for source in medulla_rdf::update::load_sources(&update) {
-        validate_outbound_http_target(&source, allow, OutboundAllowPolicy::PublicHttps)?;
+        // The guard's own text rides as the refusal's detail under the LOAD's own code, so
+        // the wire carries the federation refusal instead of an unclassified INTERNAL.
+        validate_outbound_http_target(&source, allow, OutboundAllowPolicy::PublicHttps)
+            .map_err(|error| format!("SPARQL_LOAD_SOURCE_NOT_ALLOWED: {error}"))?;
     }
     Ok(())
 }
