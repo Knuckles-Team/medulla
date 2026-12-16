@@ -32,8 +32,6 @@ use tokio::sync::RwLock;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
-#[cfg(feature = "security")]
-pub mod grant;
 pub mod plan;
 
 pub use plan::{load_watches, plan_watch, ImpactWatchSpec, WATCH_LABEL};
@@ -42,8 +40,15 @@ pub use plan::{load_watches, plan_watch, ImpactWatchSpec, WATCH_LABEL};
 pub const IMPACT_ON_WRITE_ENV: &str = "MEDULLA_IMPACT_ON_WRITE";
 /// Debounce override, milliseconds.
 pub const IMPACT_DEBOUNCE_ENV: &str = "MEDULLA_IMPACT_ON_WRITE_DEBOUNCE_MS";
-/// The service the watch writes as (principal `service:impact-watch`).
+/// The service the watch's sessions name (MEDULLA-IDENTITY-R762: the writeback
+/// acts as the watch node's writer, not as a service principal).
 pub(crate) const WATCH_SERVICE: &str = "impact-watch";
+/// The acting host one watch run's writeback rides as (MEDULLA-IDENTITY-R762:
+/// the writeback itself acts as the watch node's writer, its `_owner_id`, under
+/// the originator's captured authority; the runner only names the delegation
+/// link, never an identity the engine provisions).
+#[cfg(feature = "jobs")]
+pub(crate) const WATCH_ACTOR: &str = "service:impact-watch";
 
 const DEFAULT_DEBOUNCE: Duration = Duration::from_millis(500);
 const SWEEP_TICK: Duration = Duration::from_millis(50);
@@ -240,16 +245,6 @@ async fn submit(
     as_of_ms: u64,
 ) -> Result<(), String> {
     let anonymous = state.read().await.local_anonymous;
-    #[cfg(feature = "security")]
-    if !anonymous {
-        grant::ensure(
-            &mut medulla_server_api::state::timed_write(state)
-                .await
-                .isolation,
-            graph,
-        )
-        .map_err(|error| format!("cannot be granted its graph: {error}"))?;
-    }
     let context = if anonymous {
         VerifiedRequestContext::anonymous_local(Some(format!(
             "{WATCH_SERVICE}:{}:{as_of_ms}",
@@ -305,7 +300,7 @@ pub(crate) fn originator_context(
     .map_err(|error| format!("the impact watch authority was not captured: {error:?}"))?;
     Ok(VerifiedRequestContext::acting_for_job(
         &authority,
-        grant::WATCH_ACTOR,
+        WATCH_ACTOR,
     ))
 }
 
@@ -372,21 +367,18 @@ mod tests {
         // The runner's mint gives the writer its own context: principal and
         // agent id the writer, the record's tenant and scopes, the watch
         // service as acting host and first delegation link.
-        let context = VerifiedRequestContext::acting_for_job(&authority, grant::WATCH_ACTOR);
+        let context = VerifiedRequestContext::acting_for_job(&authority, WATCH_ACTOR);
         assert_eq!(context.agent_id(), context.principal());
         assert_eq!(context.agent_id(), "agent:watch-writer");
         assert_eq!(context.tenant(), "tenant-watch");
         assert_eq!(context.claims().scopes, authority.scopes);
         assert_eq!(
             context.claims().delegation,
-            vec![
-                grant::WATCH_ACTOR.to_string(),
-                "agent:watch-writer".to_string()
-            ]
+            vec![WATCH_ACTOR.to_string(), "agent:watch-writer".to_string()]
         );
         assert_eq!(
             context.acting_host().map(|host| host.principal.as_str()),
-            Some(grant::WATCH_ACTOR)
+            Some(WATCH_ACTOR)
         );
     }
 

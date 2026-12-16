@@ -51,7 +51,7 @@ mod webauthn;
 mod wire_logins;
 
 pub use delegation::DelegatedActor;
-pub use tenant::is_tenant_role;
+pub use tenant::{is_tenant_role, tenant_role_id};
 pub use throttle::ThrottleEntry;
 
 /// Session and API-key "last used" stamps move at most once per minute, so a

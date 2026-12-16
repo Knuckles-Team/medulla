@@ -66,8 +66,6 @@ mod worker {
     use super::*;
     use std::time::Duration;
 
-    #[cfg(feature = "security")]
-    use crate::repository_enrichment_worker::grant;
     use medulla_protocol_types::protocol::Method;
     use medulla_result_types::{
         epistemic_operations::RequestContext,
@@ -151,7 +149,7 @@ mod worker {
         };
         let graph_name = graph.to_string();
         let submit_graph = graph_name.clone();
-        let grant_state = Arc::clone(state);
+        let service_state = Arc::clone(state);
         let submit_persistence = Arc::clone(&persistence);
         let submit_state = Arc::clone(state);
         let park_persistence = Arc::clone(&persistence);
@@ -162,9 +160,9 @@ mod worker {
             &graph_name,
             Arc::new(store) as medulla_server_api::state::ErasedHandle,
             Box::new(move |tenant, graph, page_key| {
-                let grant_state = Arc::clone(&grant_state);
+                let service_state = Arc::clone(&service_state);
                 Box::pin(async move {
-                    service_authority(&grant_state, &tenant, &graph, &page_key).await
+                    service_authority(&service_state, &tenant, &graph, &page_key).await
                 })
             }),
             Box::new(move |verified, request| {
@@ -216,26 +214,6 @@ mod worker {
             let state = state.read().await;
             (state.local_anonymous, state.context.clone())
         };
-        #[cfg(feature = "security")]
-        if !anonymous {
-            let mut state = state.write().await;
-            let entry = state
-                .registry
-                .get(graph)
-                .ok_or("CONFLICT: repository enrichment graph was retired")?;
-            let graph_type = entry.graph_type;
-            let owner = entry.owner.clone();
-            grant::ensure(&mut state.isolation, graph)?;
-            if !state.isolation.check_access(
-                grant::SERVICE_ACTOR,
-                graph,
-                graph_type,
-                owner.as_deref(),
-                medulla_isolation::isolation::AccessLevel::Write,
-            ) {
-                return Err("ACCESS_DENIED: repository enrichment graph grant is absent".into());
-            }
-        }
         let verified = if anonymous {
             VerifiedRequestContext::anonymous_local(Some(page_key.to_string()))
         } else {

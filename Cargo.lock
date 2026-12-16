@@ -12631,10 +12631,13 @@ version = "0.1.0"
 dependencies = [
  "medulla-direct-state",
  "medulla-mutation-types",
+ "medulla-persistence-ops",
  "medulla-protocol-types",
+ "medulla-protocol-types-result-contract",
  "medulla-storage",
  "medulla-storage-recovery",
  "medulla-storage-schema",
+ "medulla-store",
  "medulla-types",
  "medulla-workspace-hack",
  "redb",

@@ -1156,8 +1156,11 @@ async fn refused_commons_migration_is_recorded_and_degrades_readiness() {
     assert!(created.error.is_none(), "{:?}", created.error);
     assert!(served.state.write().await.registry.evict_resident(graph));
     {
-        // An identity policy that awaits its System bootstrap refuses the migration service's
-        // grant on the graph, so opening the cold graph for migration is refused.
+        // An identity policy awaiting its System bootstrap leaves every identity the
+        // engine core names unresolvable at the dispatch chokepoint
+        // (MEDULLA-IDENTITY-R765.3): the migration acts as the engine itself
+        // (MEDULLA-IDENTITY-R762 removed the service grant that used to refuse
+        // here first), so opening the cold graph for migration is refused ACCESS_DENIED.
         let mut state = served.state.write().await;
         state.local_anonymous = false;
         state.isolation = medulla_isolation::isolation::IsolationLayer::new();
@@ -1169,10 +1172,8 @@ async fn refused_commons_migration_is_recorded_and_degrades_readiness() {
         .iter()
         .find(|refusal| refusal.graph == graph)
         .expect("the cold graph's migration is refused");
-    assert_eq!(refusal.code, "NAMESPACE_MIGRATION_POLICY_UNBOOTSTRAPPED");
-    assert!(refusal
-        .detail
-        .contains("NAMESPACE_MIGRATION_POLICY_UNBOOTSTRAPPED"));
+    assert_eq!(refusal.code, "ACCESS_DENIED");
+    assert!(refusal.detail.contains("ACCESS_DENIED"));
 
     // The step names the graph and ends Refused with the typed code.
     let step = medulla_observe::startup()
@@ -1182,9 +1183,7 @@ async fn refused_commons_migration_is_recorded_and_degrades_readiness() {
         .expect("the refused graph records its step");
     assert_eq!(
         step.outcome,
-        medulla_observe::startup::StepOutcome::Refused(
-            "NAMESPACE_MIGRATION_POLICY_UNBOOTSTRAPPED".to_string()
-        )
+        medulla_observe::startup::StepOutcome::Refused("ACCESS_DENIED".to_string())
     );
     // The graph is degraded with the reason MIGRATION_REFUSED and names the migration task.
     let readiness = medulla_observe::readiness()

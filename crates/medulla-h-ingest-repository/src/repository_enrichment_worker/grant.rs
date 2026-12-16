@@ -1,30 +1,11 @@
-//! Exact-graph RBAC grant for the in-process repository enrichment consumer.
+//! The identity binding of the repository enrichment budget top-up: the
+//! caller's verified context, its exact-graph Write right and the committed
+//! source policy bind one proposed top-up record before a Raft proposal.
+//! The standing service grant that used to live here is removed
+//! (MEDULLA-IDENTITY-R762): the top-up path checks the caller's own access
+//! and never provisions a service identity.
 
 use medulla_isolation::isolation::IsolationLayer;
-
-#[cfg(any(test, not(feature = "raft")))]
-pub const SERVICE_ACTOR: &str = "service:repository-enrichment-v1";
-
-#[cfg(any(test, not(feature = "raft")))]
-fn role_for(graph: &str) -> String {
-    format!("repository-enrichment:{graph}")
-}
-
-#[cfg(any(test, not(feature = "raft")))]
-/// Grant only the graph named by a verified, held enrichment outbox lease.
-/// Idempotent across retries and restart; never consumes an unbootstrapped
-/// identity policy.
-pub fn ensure(isolation: &mut IsolationLayer, graph: &str) -> Result<(), String> {
-    if isolation.identity_bootstrap_pending() {
-        return Err("REPOSITORY_ENRICHMENT_POLICY_UNBOOTSTRAPPED".into());
-    }
-    medulla_server_api_knob_config::service_grant::ensure_exact_graph_grant(
-        isolation,
-        graph,
-        SERVICE_ACTOR,
-        role_for(graph),
-    )
-}
 
 fn retained_source_matches(
     retained: &medulla_store::redb_store::enrichment_budget::RepositoryEnrichmentPolicyRevision,
@@ -134,7 +115,6 @@ mod tests {
     use medulla_identity_core_types::acl::RbacAction;
     use medulla_identity_core_types::acl::ResourceSelector;
     use medulla_identity_core_types::acl::Role;
-    use medulla_isolation::isolation::AccessLevel;
     use medulla_protocol_types_result_contract::support_04::GraphType;
 
     #[test]
@@ -283,8 +263,6 @@ mod tests {
             })
             .unwrap();
         assert!(bind(&verified, &proposal, &retained, &revoked).is_err());
-        ensure(&mut revoked, "graph-b").unwrap();
-        assert!(bind(&verified, &proposal, &retained, &revoked).is_err());
         let mut old = retained.clone();
         old.max_total_units = 0;
         assert!(bind(&verified, &proposal, &old, &isolation).is_err());
@@ -297,30 +275,5 @@ mod tests {
             rmp_serde::from_slice(&legacy_bytes).unwrap();
         assert_eq!(legacy.max_total_units, 0);
         assert!(bind(&verified, &proposal, &legacy, &isolation).is_err());
-    }
-
-    #[test]
-    fn service_grant_is_idempotent_and_exact_graph() {
-        let mut isolation = medulla_server_api::state::ServerState::test_isolation("admin");
-        ensure(&mut isolation, "code-a").unwrap();
-        ensure(&mut isolation, "code-a").unwrap();
-        assert!(isolation.check_access(
-            SERVICE_ACTOR,
-            "code-a",
-            GraphType::Global,
-            None,
-            AccessLevel::Write
-        ));
-        assert!(!isolation.check_access(
-            SERVICE_ACTOR,
-            "code-b",
-            GraphType::Global,
-            None,
-            AccessLevel::Write
-        ));
-        assert_eq!(
-            isolation.get_identity(SERVICE_ACTOR).unwrap().roles,
-            ["repository-enrichment:code-a"]
-        );
     }
 }

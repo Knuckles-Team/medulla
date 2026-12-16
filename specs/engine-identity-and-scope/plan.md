@@ -303,6 +303,21 @@ Decision: a principal id is unique only within its tenant, so ownership is the p
 
 Proof level (R008.6): publishing tool components needs the Rust draft and mutation-context fixtures, so the end-to-end proof runs through `handle_agent_assemble` in the assemble harness of `medulla-h-decide` (L2), with a redb backend attached for the audit readback. The policy node id is reproducible: `urn:policy:run-scope:principal:sha256:<hex sha256 of the claims principal>`.
 
+### Tenant graph ownership (MEDULLA-IDENTITY-R765)
+
+The owner decision of 2026-12-15 (research.md, Decisions) replaces inferred graph ownership with recorded ownership:
+
+1. **Owner record.** The graph registry entry records the owning tenant as a (kind, id) pair; `GraphType` gains the `Tenant` variant and a tenant graph records its owning tenant at creation (`MEDULLA-IDENTITY-R765.1`).
+2. **No name parsers.** `graph_tenant` and `tenant_slug_from_graph_name` are removed; the tenant reach and the tenant provisioning rebase on the recorded owner, and a census test fails when a name parser returns (`MEDULLA-IDENTITY-R765.2`).
+3. **One chokepoint decision.** Access to a tenant graph is the caller's role in the owning tenant — reader, writer, admin — decided at the one access chokepoint; the row-level read scope still narrows rows, and an explicit RBAC Deny is never overridden by a tenant role or a share (`MEDULLA-IDENTITY-R765.3`).
+4. **Grants for exceptions only.** Per-graph grants exist for the tenant-tree shared links and the explicit elevations only; the creation-time provisioning, the post-create grant with its swallowed error and the `ServiceGraphGrant` uses are removed (`MEDULLA-IDENTITY-R765.4`, with `MEDULLA-IDENTITY-R762` and `MEDULLA-IDENTITY-R006`).
+5. **Jobs hold their originator's rights.** A job reads its tenant's graphs through the originator's tenant role with no grant of its own (`MEDULLA-IDENTITY-R765.5`, with `MEDULLA-IDENTITY-R761.1` and `MEDULLA-IDENTITY-R744`).
+6. **Hard cutover.** One offline upgrade step records the owning tenant of every existing tenant graph from its canonical name once; a second run is a no-op and no code consults a name after the step (`MEDULLA-IDENTITY-R765.6`).
+
+### Retirement: the R700 family
+
+`MEDULLA-IDENTITY-R700` and its children `.1` to `.7` are retired: ownership inferred from signals — the creator, the 30-day writers and a name hint parsed from the graph name — applied as reversible per-graph grants, contradicts the owner decision of 2026-12-15. The owning change deletes the `Method::GraphOwnershipPlan` surface, the ownership plan modules (`crates/medulla-identity-core-types/src/identity/ownership.rs`, `crates/medulla-isolation/src/isolation/ownership.rs`), the served ownership tests (`tests/identity/test_graph_ownership_served.py`) and the write-ledger wiring (`crates/medulla-store/src/redb_store/write_ledger.rs`) with the signal machinery that consumed them; the registry `owner` field of `MEDULLA-IDENTITY-R765.1` is the durable ownership fact. The cross-repo seam `ARBORA-IDENTITY-R652` consumed the plan surface; its contract [graph-ownership-grants.md](contracts/graph-ownership-grants.md) is kept as history and the arbora lane must re-target the consumer row (debt flagged in the lane report).
+
 ## Phase 2: Task approach
 
 `tasks.md` holds one task per leaf row, producers first: issuer trust and RBAC audit, then the mode singleton and its preconditions, the scope registry, the run-scope bound, the knowledge segments and typed metadata, the share operations, the ownership plan and the session and approval-key operations. Rows that edit `identity_access.rs` or `server_error_code.rs` run in sequence; rows of different crates run in parallel. Delivery slices:
@@ -349,7 +364,7 @@ none
 
 - Identity mode transition and credential operations: `MEDULLA-IDENTITY-R003` and `MEDULLA-IDENTITY-R707` provide, `ARBORA-IDENTITY-R014` consumes. Contract: [identity-mode-and-credentials.md](contracts/identity-mode-and-credentials.md).
 - Share grant and revoke: `MEDULLA-IDENTITY-R023.13` provides, `ARBORA-IDENTITY-R651` consumes. Contract: [share-grant-and-revoke.md](contracts/share-grant-and-revoke.md).
-- Graph ownership plan and apply: `MEDULLA-IDENTITY-R700` provides, `ARBORA-IDENTITY-R652` consumes. Contract: [graph-ownership-grants.md](contracts/graph-ownership-grants.md).
+- Graph ownership plan and apply: retired — `MEDULLA-IDENTITY-R700` is retired in favour of the recorded ownership of `MEDULLA-IDENTITY-R765`, and the owning change deletes the `Method::GraphOwnershipPlan` surface; `ARBORA-IDENTITY-R652` must be re-targeted by the arbora lane. The contract [graph-ownership-grants.md](contracts/graph-ownership-grants.md) is kept as history until then.
 - Session reference, liveness, approval keys and credential observation: `MEDULLA-IDENTITY-R708` to `MEDULLA-IDENTITY-R713` provide, `ARBORA-IDENTITY-R029.6` consumes. Contract: [session-and-approval-operations.md](contracts/session-and-approval-operations.md).
 - Resource access decision and client session vocabulary: `MEDULLA-IDENTITY-R704` and `MEDULLA-IDENTITY-R705` provide, `ARBORA-IDENTITY-R019.3` and `ARBORA-IDENTITY-R026.2` consume. Contract: [resource-access-and-client-session.md](contracts/resource-access-and-client-session.md).
 

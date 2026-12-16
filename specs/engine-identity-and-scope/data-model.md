@@ -34,10 +34,15 @@ This spec adds identity, scope and metadata types to the engine. Types marked ne
 - Fields: `TenantParent`, `AccessibleGraphs`, `Marking`, `ReadAudit`, `OwnershipClaim`, `ClaimPreview`, `TenantPredicate` (exist, `crates/medulla-identity-core-types-relations/src/tenancy.rs`).
 - Rule: identifiers are validated at construction; an unscopable query is refused.
 
-### Ownership plan
+### Ownership plan (retired)
 
 - Fields: `GraphOwnershipSignals`, `OwnershipDisposition`, `GrantPlanEntry`, `RollbackEntry`, `plan_digest` (`MEDULLA-IDENTITY-R700.1`), `GraphOwnershipPlanReply`, `OwnershipRecord` stored as `IdentityStore.ownership_records` (`MEDULLA-IDENTITY-R700.3`, `MEDULLA-IDENTITY-R700.5`), and the write ledger tables `WRITE_DAYS` and `GRAPH_CREATOR` (`MEDULLA-IDENTITY-R700.7`) (types in `crates/medulla-identity-core-types/src/identity/ownership.rs`).
-- Rule: at most 256 writers and 64 roles per entry; rollback restores the exact prior role set.
+- Rule: retired with the R700 family (owner decision 2026-12-15, research.md D-12): the owning change deletes these types, the stored records and the ledger wiring with the signal machinery; the tenant graph owner record below is the durable ownership fact.
+
+### Tenant graph owner record
+
+- Fields: the registry entry `owner` of `crates/medulla-core/src/registry.rs` holds the owning tenant as a (kind, id) pair for a `GraphType::Tenant` graph (`MEDULLA-IDENTITY-R765.1`); the caller's level in the owning tenant is the action set of the tenant role the caller holds — reader Read, writer Read and Write, admin Read, Write and Admin (`MEDULLA-IDENTITY-R765.3`); per-graph exception grants are the exact grants `provision_exact_graph_access` writes for the tenant-tree shared links and the explicit elevations (`MEDULLA-IDENTITY-R765.4`, `MEDULLA-IDENTITY-R006`).
+- Rule: the record is written at creation and by the one offline upgrade step (`MEDULLA-IDENTITY-R765.6`); no owner is derived from a graph name, and an explicit RBAC Deny is never overridden by a tenant role or a share.
 
 ### Delegation, policy bundle, resource access and client session
 

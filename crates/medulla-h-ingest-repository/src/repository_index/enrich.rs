@@ -885,19 +885,6 @@ mod worker {
             let state = state.read().await;
             (state.local_anonymous, state.context.clone())
         };
-        #[cfg(feature = "security")]
-        if !anonymous {
-            let mut state = state.write().await;
-            if state.isolation.identity_bootstrap_pending() {
-                return Err("REPOSITORY_ENRICH_POLICY_UNBOOTSTRAPPED".into());
-            }
-            medulla_server_api_knob_config::service_grant::ensure_exact_graph_grant(
-                &mut state.isolation,
-                &item.scope.graph,
-                &format!("service:{SERVICE}"),
-                format!("repository-enrich-code:{}", item.scope.graph),
-            )?;
-        }
         let verified = if anonymous {
             VerifiedRequestContext::anonymous_local(Some(key))
         } else {

@@ -1907,8 +1907,11 @@ def test_medulla_federation_engine_split_is_within_budget() -> None:
 
 def test_medulla_server_api_knob_config_split_is_within_budget() -> None:
     """The medulla-server-api split: moved partition in medulla-server-api-knob-config
-    (9608 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 13990
-    lines, honestly recorded and not asserted. Hard cutover, no re-exports."""
+    (11120 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 13744
+    lines, honestly recorded and not asserted. Hard cutover, no re-exports. The
+    service_grant module the split once moved is retired with MEDULLA-IDENTITY-R762
+    (the standing service grant is removed), and the census
+    `crates/medulla-server-api/tests/no_service_actor_minting.rs` keeps it out."""
     new = REPO / "crates" / "medulla-server-api-knob-config"
     origin = REPO / "crates" / "medulla-server-api"
     new_lines = _rust_lines("medulla-server-api-knob-config")
@@ -1947,8 +1950,6 @@ def test_medulla_server_api_knob_config_split_is_within_budget() -> None:
     )
     assert not (origin / "src" / "server_context.rs").exists(), "server_context"
     assert (new / "src" / "server_context.rs").exists(), "server_context"
-    assert not (origin / "src" / "service_grant.rs").exists(), "service_grant"
-    assert (new / "src" / "service_grant.rs").exists(), "service_grant"
     assert (origin / "src" / "batch_compile.rs").exists(), "batch_compile"
     assert (new / "src" / "batch_compile.rs").exists(), "batch_compile"
     assert (new / "src" / "lib.rs").exists()
@@ -1978,8 +1979,6 @@ def test_medulla_server_api_knob_config_split_is_within_budget() -> None:
     assert "mod routed_write_coalescer;" in new_lib, "routed_write_coalescer"
     assert "mod server_context;" not in origin_lib, "server_context"
     assert "mod server_context;" in new_lib, "server_context"
-    assert "mod service_grant;" not in origin_lib, "service_grant"
-    assert "mod service_grant;" in new_lib, "service_grant"
     assert "mod batch_compile;" in origin_lib, "batch_compile"
     assert "mod batch_compile;" in new_lib, "batch_compile"
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())

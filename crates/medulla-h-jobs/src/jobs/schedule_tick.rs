@@ -672,44 +672,43 @@ fn upsert(id: &str, fields: serde_json::Map<String, Value>) -> Value {
     json!({"op": "upsert_node", "id": id, "properties": fields})
 }
 
-async fn service_context(
+/// The context one fired window's submit rides (MEDULLA-IDENTITY-R762): the
+/// schedule's own owner — the originator the record names — under the
+/// authority captured for it, minted the way the job runner mints a job's
+/// context. The scheduler holds no identity of its own: the standing service
+/// grant is gone (MEDULLA-IDENTITY-R762), and the submit path's graph check
+/// resolves the caller from the persisted store (MEDULLA-IDENTITY-R765.3), so
+/// the tick dispatches as the owner and never as a fixed service actor. A
+/// schedule that names no originator is refused with a typed code.
+async fn owner_context(
     state: &Arc<RwLock<ServerState>>,
-    graph: &str,
+    record: &ScheduleRecord,
     session: String,
 ) -> Result<VerifiedRequestContext, String> {
-    let (anonymous, server) = {
-        let s = state.read().await;
-        (s.local_anonymous, s.context.clone())
-    };
-    #[cfg(feature = "security")]
-    if !anonymous {
-        medulla_server_api_knob_config::service_grant::ServiceGraphGrant {
-            actor: "service:scheduler",
-            role_prefix: SERVICE,
-            unbootstrapped: "SCHEDULER_POLICY_UNBOOTSTRAPPED",
-        }
-        .ensure(&mut state.write().await.isolation, graph)?;
-    }
-    #[cfg(not(feature = "security"))]
-    let _ = graph;
-    if anonymous {
+    if state.read().await.local_anonymous {
         return Ok(VerifiedRequestContext::anonymous_local(Some(session)));
     }
-    let service = VerifiedRequestContext::authenticated_fixed_service_actor(
-        &server,
-        SERVICE,
-        &["kg:write", "work:submit", "analytics:submit"],
-    )?;
-    Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
-        service.claims().clone(),
-        session,
-        Some(Nonce::minted()),
+    let tenant = medulla_types::tenant_identity::tenant_scope_of(&record.tenant);
+    let authority = medulla_jobs::actor_authority::actor_authority(
+        &record.originator,
+        &tenant,
+        medulla_jobs::actor_authority::SCHEDULE_TICK_SCOPES,
+    )
+    .map_err(|_| {
+        "SCHEDULE_NO_ORIGINATOR: the schedule names no originator; its fired \
+         window is refused"
+            .to_string()
+    })?;
+    Ok(VerifiedRequestContext::acting_for_job(
+        &authority,
+        super::submit::SCHEDULER_SERVICE_ACTOR,
     ))
 }
 
 async fn dispatch(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
+    record: &ScheduleRecord,
     session: String,
     method: Method,
 ) -> Result<Response, String> {
@@ -722,7 +721,7 @@ async fn dispatch(
         let digest = Sha256::digest(session.as_bytes());
         u64::from_le_bytes(digest[..8].try_into().expect("eight bytes"))
     };
-    let context = service_context(state, graph, session).await?;
+    let context = owner_context(state, record, session).await?;
     let response = medulla_server_api::api::reentry::dispatch_verified_request(
         state,
         Request {
@@ -805,9 +804,10 @@ async fn submit_scheduled_job(
     let job = job_for_task_kind(&record.task_kind).map_err(|e| e.to_string())?;
     let spec = SubmitJobSpec {
         graph: graph.to_string(),
-        // The fired job belongs to the schedule's owner, not to this service. The tick names
-        // the owner by its resolvable originator; the served Submit derives the owner scope
-        // from it and records it as the job's originator (MEDULLA-IDENTITY-R761.1.3).
+        // The fired job belongs to the schedule's owner, not to this service. The tick
+        // dispatches as that owner, under the authority captured for it
+        // (MEDULLA-IDENTITY-R762), so the spec names the same originator and the served
+        // Submit records it as the job's originator (MEDULLA-IDENTITY-R761.1.3).
         tenant: record.tenant.clone(),
         actor: record.originator.clone(),
         purpose: format!("schedule:{}", record.name),
@@ -836,6 +836,7 @@ async fn submit_scheduled_job(
     let response = dispatch(
         state,
         graph,
+        record,
         session,
         Method::AnalyticsJob {
             op: JobOp::Submit(spec),

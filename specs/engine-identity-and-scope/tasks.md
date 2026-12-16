@@ -50,13 +50,13 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T042 [US5] MEDULLA-IDENTITY-R610.4 Refusal: unscopable read query
 - [ ] T043 [US5] MEDULLA-IDENTITY-R610.5 Evidence: read and claim audit sink
 - [ ] T044 [US5] MEDULLA-IDENTITY-R610.6 Hot-path journey: scope injection and marking filter
-- [ ] T045 [US6] MEDULLA-IDENTITY-R700.1 Model: ownership signals and grant plan
-- [ ] T046 [US6] MEDULLA-IDENTITY-R700.2 Behavior: deterministic plan, transactional apply, exact rollback
-- [ ] T047 [US6] MEDULLA-IDENTITY-R700.3 Wiring: plan method and RbacAdmin apply
-- [ ] T048 [US6] MEDULLA-IDENTITY-R700.4 Refusal: unsafe ownership plans
-- [ ] T049 [US6] MEDULLA-IDENTITY-R700.5 Evidence: stored plan and rollback record
-- [ ] T050 [US6] MEDULLA-IDENTITY-R700.6 Hot-path journey: apply then rollback
-- [x] T093 [US6] MEDULLA-IDENTITY-R700.7 Model and wiring: the per-graph write ledger and creator
+- [ ] T045 [US6] MEDULLA-IDENTITY-R700.1 RETIRED: ownership is a recorded registry fact, not a signal plan (MEDULLA-IDENTITY-R765)
+- [ ] T046 [US6] MEDULLA-IDENTITY-R700.2 RETIRED: there is no ownership plan to plan, apply or roll back (MEDULLA-IDENTITY-R765)
+- [ ] T047 [US6] MEDULLA-IDENTITY-R700.3 RETIRED: the served plan method and its apply and rollback operations are deleted (MEDULLA-IDENTITY-R765)
+- [ ] T048 [US6] MEDULLA-IDENTITY-R700.4 RETIRED: no ownership plan exists to refuse (MEDULLA-IDENTITY-R765)
+- [ ] T049 [US6] MEDULLA-IDENTITY-R700.5 RETIRED: no plan record is stored (MEDULLA-IDENTITY-R765)
+- [ ] T050 [US6] MEDULLA-IDENTITY-R700.6 RETIRED: the journey tests a deleted surface (MEDULLA-IDENTITY-R765)
+- [x] T093 [US6] MEDULLA-IDENTITY-R700.7 RETIRED: the ledger fed the retired ownership signals; the registry owner field records the graph owner (MEDULLA-IDENTITY-R765)
 - [ ] T051 [US6] MEDULLA-IDENTITY-R701 Delegation record read for background work
 - [ ] T052 [US6] MEDULLA-IDENTITY-R702 Policy rule bundle: validate, bind and enforce (`IdentityOp::Policy`, lowered into `idm:policy:` roles and grants by `rbac_projection`)
 - [ ] T054 [US6] MEDULLA-IDENTITY-R704 Resource-scoped access decision method
@@ -159,3 +159,9 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T131 [US1] MEDULLA-IDENTITY-R764.2 model the subsystem in the planned model file, prove `eid/policy_evaluation_is_total` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_policy_totality.py::test_every_input_has_a_typed_decision` (planned).
 - [ ] T132 [US1] MEDULLA-IDENTITY-R764.3 model the subsystem in the planned model file, prove `eid/single_dispatch_chokepoint` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_dispatch_chokepoint.py::test_no_method_bypasses_the_filter` (planned).
 - [ ] T133 [US6] MEDULLA-IDENTITY-R760.7 A point read answers exactly what the bulk view answers, the stewardship widening included (next train, after T100)
+- [ ] T135 [US1] MEDULLA-IDENTITY-R765.1 Add the `Tenant` GraphType variant and record the owning tenant as a (kind, id) pair in the registry entry at create; bind `crates/medulla-core/src/registry.rs::tests::a_tenant_graph_entry_records_its_owning_tenant_at_creation` (planned)
+- [ ] T136 [US1] MEDULLA-IDENTITY-R765.2 Delete `graph_tenant` and `tenant_slug_from_graph_name`, rebase the tenant reach and provisioning on the recorded owner, and add the census scan `crates/medulla-server-api/tests/no_graph_name_parsing.rs::no_graph_name_parser_remains` (planned)
+- [ ] T137 [US1] MEDULLA-IDENTITY-R765.3 Decide a tenant graph at the access chokepoint by the caller's role in the owning tenant with an absolute explicit Deny, and bind `crates/medulla-isolation/src/isolation/access_policy.rs::tests::a_member_reads_another_members_tenant_graph_and_an_explicit_deny_wins` (planned)
+- [ ] T138 [US1] MEDULLA-IDENTITY-R765.4 Remove the creation-time grant paths and keep per-graph grants for the tenant-tree shared links and explicit elevations only, and bind `crates/medulla-isolation/src/isolation/policy_admin.rs::tests::a_shared_parents_graph_is_readable_by_the_child_tenant_and_creation_grants_nothing` (planned)
+- [ ] T139 [US1] MEDULLA-IDENTITY-R765.5 Read tenant graphs in a job through the originator's tenant role with no grant of its own, and bind `crates/medulla-h-jobs/src/jobs/graph_tests.rs::a_members_job_reads_its_tenants_graphs_with_no_grant` (planned)
+- [ ] T140 [US1] MEDULLA-IDENTITY-R765.6 Add the one offline upgrade step that records the owning tenant of every existing tenant graph from its canonical name once, and bind `crates/medulla-storage-tests/src/offline_upgrade_tests.rs::the_owner_upgrade_records_every_tenant_graph_once_and_is_a_no_op_on_the_second_run` (planned)

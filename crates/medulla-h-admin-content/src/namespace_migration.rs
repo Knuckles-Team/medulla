@@ -28,10 +28,6 @@ use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
-/// The fixed service principal the migration's standing graph grant names
-/// (the grant mechanism survives the migration until the R762 sweep).
-#[cfg(feature = "security")]
-pub const MIGRATION_ACTOR: &str = "service:namespace-migration";
 const MIGRATION_SERVICE: &str = "namespace-migration";
 
 /// The one System identity the isolation layer bootstraps for the engine
@@ -900,10 +896,6 @@ async fn submit(
         let state = state.read().await;
         (state.local_anonymous, state.context.clone())
     };
-    #[cfg(feature = "security")]
-    if !anonymous {
-        grant::ensure(&mut state.write().await.isolation, graph)?;
-    }
     let context = if anonymous {
         VerifiedRequestContext::anonymous_local(Some(format!("{MIGRATION_SERVICE}:{graph}")))
     } else {
@@ -962,22 +954,6 @@ fn engine_root_context(
         format!("{MIGRATION_SERVICE}:{graph}"),
         Some(medulla_types_contract::contract::Nonce::minted()),
     ))
-}
-
-#[cfg(feature = "security")]
-mod grant {
-    use medulla_isolation::isolation::IsolationLayer;
-    use medulla_server_api_knob_config::service_grant::ServiceGraphGrant;
-
-    const GRANT: ServiceGraphGrant<'static> = ServiceGraphGrant {
-        actor: super::MIGRATION_ACTOR,
-        role_prefix: "namespace-migration",
-        unbootstrapped: "NAMESPACE_MIGRATION_POLICY_UNBOOTSTRAPPED",
-    };
-
-    pub fn ensure(isolation: &mut IsolationLayer, graph: &str) -> Result<(), String> {
-        GRANT.ensure(isolation, graph)
-    }
 }
 
 #[cfg(test)]

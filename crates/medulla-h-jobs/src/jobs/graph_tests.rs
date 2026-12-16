@@ -1197,6 +1197,162 @@ mod colocated_executor_tests {
         );
     }
 
+    /// MEDULLA-IDENTITY-R765.5: a job reads its tenant's graphs with its
+    /// originator's rights and no grant of its own. The job's recorded
+    /// authority mints the run context as the originator (the executor's own
+    /// shape), and the chokepoint's tenant-role leg of MEDULLA-IDENTITY-R765.3
+    /// admits the read because the originator holds the engine's tenant role
+    /// of the graph's recorded owning tenant. No per-graph grant, service
+    /// grant or provisioning step is minted for the run — and an originator
+    /// without the tenant role is refused ACCESS_DENIED, exactly as it would
+    /// be refused in person.
+    // spec: MEDULLA-IDENTITY-R765.5
+    #[cfg(feature = "security")]
+    #[tokio::test]
+    async fn a_members_job_reads_its_tenants_graphs_with_no_grant() {
+        use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+        use medulla_server_api::api::reentry::dispatch_verified_request;
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+
+        let (_dir, state, store) = harness_state_with_graph().await;
+
+        // The tenant's graph: the harness caller holds the verified tenant, so
+        // the create records that tenant as the owning tenant
+        // (MEDULLA-IDENTITY-R765.1) and provisions no grant for anyone
+        // (MEDULLA-IDENTITY-R765.4).
+        let owner_scope = medulla_types::tenant_identity::tenant_scope_of(TENANT);
+        let tenant_graph = "tenant__job__default";
+        let created = call(
+            &state,
+            2,
+            Method::CreateGraph {
+                graph_name: tenant_graph.to_string(),
+                graph_type: GraphType::Tenant,
+            },
+        )
+        .await;
+        assert!(created.error.is_none(), "{:?}", created.error);
+
+        // The member and the outsider: registered ordinary principals. The
+        // member holds the engine's tenant role of the graph's recorded
+        // owning tenant and nothing else; the outsider holds no role in it.
+        // Neither is granted anything on any graph.
+        let member = "agent:job-member";
+        state
+            .write()
+            .await
+            .isolation
+            .try_register_agent(AgentIdentity {
+                agent_id: member.to_string(),
+                role: AgentRole::Agent,
+                teams: Vec::new(),
+                roles: vec![format!("tenant:{owner_scope}")],
+            })
+            .unwrap();
+        let outsider = "agent:job-outsider";
+        state
+            .write()
+            .await
+            .isolation
+            .try_register_agent(AgentIdentity {
+                agent_id: outsider.to_string(),
+                role: AgentRole::Agent,
+                teams: Vec::new(),
+                roles: Vec::new(),
+            })
+            .unwrap();
+
+        // The jobs: recorded in the job store for each originator with the
+        // one scope the read needs. Nothing mints a grant for the run.
+        let graph_ref = medulla_h_jobs_executor_quality::jobs::helpers::native_opaque_ref(
+            "graph",
+            tenant_graph,
+        );
+        let recorded_job = |originator: &str| {
+            submitted_job(
+                &store,
+                JobKind::Dispatch {
+                    graph: tenant_graph.to_string(),
+                    method_msgpack: rmp_serde::to_vec_named(&Method::GetNodes).unwrap(),
+                },
+                Some(medulla_jobs::JobAuthority {
+                    originator: originator.to_string(),
+                    tenant: TENANT.to_string(),
+                    scopes: vec!["node:read".to_string()],
+                    delegation: vec![],
+                }),
+                false,
+                &graph_ref,
+                1,
+            )
+        };
+        let member_job = recorded_job(member);
+        let outsider_job = recorded_job(outsider);
+
+        // The member's job: the runner mints the context from the recorded
+        // authority and dispatches the read through the real entrypoint. The
+        // read stands on the originator's tenant role alone.
+        let context = VerifiedRequestContext::acting_for_job(
+            member_job
+                .policy
+                .authority
+                .as_ref()
+                .expect("the member's job records its authority"),
+            "engine:job-runner",
+        );
+        let response = dispatch_verified_request(
+            &state,
+            medulla_protocol_types::protocol::Request {
+                id: 1,
+                graph: tenant_graph.to_string(),
+                auth_token: String::new(),
+                agent_id: Some(context.agent_id().to_string()),
+                method: Method::GetNodes,
+                trace_id: None,
+            },
+            context,
+        )
+        .await;
+        assert!(
+            response.error.is_none(),
+            "the member's job reads the tenant's graph with no grant of its own: {:?}",
+            response.error
+        );
+
+        // The same job under an originator without the tenant role: refused
+        // ACCESS_DENIED at the same chokepoint — the job never runs on a
+        // service identity or a minted grant.
+        let outsider_context = VerifiedRequestContext::acting_for_job(
+            outsider_job
+                .policy
+                .authority
+                .as_ref()
+                .expect("the outsider's job records its authority"),
+            "engine:job-runner",
+        );
+        let refused = dispatch_verified_request(
+            &state,
+            medulla_protocol_types::protocol::Request {
+                id: 2,
+                graph: tenant_graph.to_string(),
+                auth_token: String::new(),
+                agent_id: Some(outsider_context.agent_id().to_string()),
+                method: Method::GetNodes,
+                trace_id: None,
+            },
+            outsider_context,
+        )
+        .await;
+        assert!(
+            refused
+                .error
+                .as_deref()
+                .is_some_and(|error| error.contains("ACCESS_DENIED")),
+            "an originator without the tenant role is refused ACCESS_DENIED: {:?}",
+            refused.error
+        );
+    }
+
     // spec: MEDULLA-PLACEMENT-R790.2
     #[tokio::test]
     async fn a_job_runs_as_its_originator_and_a_housekeeping_job_as_the_maintenance_principal() {

@@ -3881,7 +3881,7 @@ fn lifecycle_adapter_commits_meta_and_delete_before_registry_publication() {
     let meta = read_all_graph_meta(&db).unwrap();
     assert!(meta
         .iter()
-        .any(|(fname, name, graph_type, incarnation_id)| {
+        .any(|(fname, name, graph_type, incarnation_id, _)| {
             fname == "graph-a"
                 && name == "graph-a"
                 && *graph_type == GraphType::Agent

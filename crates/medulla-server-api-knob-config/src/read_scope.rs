@@ -304,29 +304,32 @@ fn stored_tenant_tree(view: &GraphView) -> TenantTree {
     tree
 }
 
-/// The graphs `reader_tenant` may read: its own, those of its sharing ancestors and the
-/// commons, resolved from the tenant-tree rows stored in `view`. This is the one reach every
-/// tenant check consults (bulk filter, point read and `scope_view`).
+/// The tenants `reader_tenant` may read: its own and its sharing ancestors,
+/// as the RECORDED tenant ids of the tenant-tree rows stored in `view`
+/// (MEDULLA-IDENTITY-R765.1/.2: the reach is a recorded fact, never parsed
+/// from a graph name). This is the one reach every tenant check consults
+/// (bulk filter, point read and `scope_view`); the commons carry no tenant.
 pub fn tenant_reach(view: &GraphView, reader_tenant: &str) -> BTreeSet<String> {
     TenantId::new(reader_tenant)
         .ok()
         .map(|tenant| {
             stored_tenant_tree(view)
-                .accessible_graphs(&tenant)
-                .graphs
+                .reachable_tenants(&tenant)
                 .into_iter()
+                .map(|id| id.as_str().to_owned())
                 .collect()
         })
         .unwrap_or_default()
 }
 
 /// Whether a row stamped with tenant `owner` may be read by `reader_tenant`, whose reach is
-/// `reach`: the same tenant (either spelling) or a tenant whose graph is in the reach.
+/// `reach` (the recorded tenant ids of [`tenant_reach`]): the same tenant (either spelling)
+/// or a tenant in the reach. MEDULLA-IDENTITY-R765.2: the decision reads recorded ids only —
+/// no graph name is parsed to make it.
 pub fn tenant_admits(owner: &str, reader_tenant: &str, reach: &BTreeSet<String>) -> bool {
     medulla_types::tenant_identity::same_tenant(owner, reader_tenant)
         || reach
             .iter()
-            .filter_map(|graph| medulla_identity_core_types_relations::tenancy::graph_tenant(graph))
             .any(|tenant| medulla_types::tenant_identity::same_tenant(tenant, owner))
 }
 

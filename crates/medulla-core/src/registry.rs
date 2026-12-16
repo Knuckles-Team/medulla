@@ -79,6 +79,18 @@ pub struct CatalogRecord {
     cancellation: Arc<AtomicBool>,
 }
 
+impl GraphEntry {
+    /// The owning tenant recorded at creation, as the (kind, id) pair of
+    /// MEDULLA-IDENTITY-R765.1: a `GraphType::Tenant` entry's kind is
+    /// `Tenant` and its id is the recorded `owner`. `None` for an entry that
+    /// is not a tenant graph or records no owning tenant — and the access
+    /// chokepoint refuses such an entry rather than deriving an owner from
+    /// its name (MEDULLA-IDENTITY-R765.2).
+    pub fn owning_tenant(&self) -> Option<(&'static str, &str)> {
+        (self.graph_type == GraphType::Tenant).then(|| ("tenant", self.owner.as_deref()?))
+    }
+}
+
 /// Public, immutable graph handle.  Long-running work must retain this rather
 /// than only a graph name and call [`GraphRegistry::is_current_handle`] before
 /// publishing.  The `Arc<GraphCore>` may remain alive after delete, but its
@@ -638,6 +650,17 @@ impl GraphRegistry {
         source_snapshot_version: u64,
     ) -> Result<(), String> {
         validate_graph_name(name)?;
+        // MEDULLA-IDENTITY-R765.1: a tenant graph records its owning tenant
+        // in the entry's `owner` at creation. A create that holds no verified
+        // tenant (no owner to record) refuses instead of committing an entry
+        // whose ownership could only ever be re-derived from its name.
+        if graph_type == GraphType::Tenant && owner.is_none() {
+            return Err(
+                "ACCESS_DENIED: a tenant graph is created by a caller holding a \
+                 verified tenant, which the registry entry records as its owner"
+                    .to_string(),
+            );
+        }
         if self.graphs.contains_key(name) || self.catalog.contains_key(name) {
             return Err(format!("INVALID_ARGUMENT: Graph '{}' already exists", name));
         }
@@ -1613,6 +1636,63 @@ mod tests {
         let reg = GraphRegistry::new();
         assert!(reg.exists("__commons__"));
         assert_eq!(reg.list().len(), 1);
+    }
+
+    // spec: MEDULLA-IDENTITY-R765.1
+    #[test]
+    fn a_tenant_graph_entry_records_its_owning_tenant_at_creation() {
+        let mut reg = GraphRegistry::new();
+        reg.create_graph_with_incarnation(
+            "tenant__acme__default",
+            GraphType::Tenant,
+            Some("acme".to_string()),
+            "incarnation:acme".to_string(),
+            0,
+        )
+        .expect("a tenant graph commits with its owning tenant");
+        let entry = reg
+            .get("tenant__acme__default")
+            .expect("the entry is resident");
+        // The committed entry names the owning tenant as the (kind, id) pair.
+        assert_eq!(entry.graph_type, GraphType::Tenant);
+        assert_eq!(entry.owning_tenant(), Some(("tenant", "acme")));
+        assert_eq!(entry.owner.as_deref(), Some("acme"));
+
+        // A create that holds no verified tenant refuses: nothing commits,
+        // because an owner could only ever be re-derived from the name.
+        let refused = reg.create_graph_with_incarnation(
+            "tenant__orphan__default",
+            GraphType::Tenant,
+            None,
+            "incarnation:orphan".to_string(),
+            0,
+        );
+        let refused = refused.expect_err("a tenant-less create refuses");
+        assert!(refused.starts_with("ACCESS_DENIED"), "{refused}");
+        assert!(!reg.exists("tenant__orphan__default"));
+
+        // A second tenant's create records that tenant.
+        reg.create_graph_with_incarnation(
+            "tenant__bravo__default",
+            GraphType::Tenant,
+            Some("bravo".to_string()),
+            "incarnation:bravo".to_string(),
+            0,
+        )
+        .expect("the second tenant's create commits");
+        assert_eq!(
+            reg.get("tenant__bravo__default")
+                .expect("the second entry is resident")
+                .owning_tenant(),
+            Some(("tenant", "bravo"))
+        );
+        // The first tenant's record is untouched by the second create.
+        assert_eq!(
+            reg.get("tenant__acme__default")
+                .expect("the first entry is resident")
+                .owning_tenant(),
+            Some(("tenant", "acme"))
+        );
     }
 
     #[test]

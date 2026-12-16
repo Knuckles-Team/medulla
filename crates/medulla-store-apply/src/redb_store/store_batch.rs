@@ -596,6 +596,7 @@ pub(crate) fn resolve_default_graph_meta_update(
                 &record.incarnation_id,
                 sources.as_ref(),
                 record.importing.as_deref(),
+                record.owner.as_deref(),
             )?)
         }
         (Some(_), None) => None,
@@ -610,6 +611,7 @@ pub(crate) fn resolve_default_graph_meta_update(
                 GraphType::Global,
                 &batch.batch_id,
                 sources.map(std::sync::Arc::as_ref).unwrap_or(&defaults),
+                None,
                 None,
             )?)
         }
@@ -631,12 +633,19 @@ pub(crate) fn write_mutation_batch_graph_meta_row(
     match lifecycle {
         Some((true, graph_name, Some(graph_type))) => {
             let defaults = medulla_graph_schema_sources::GraphSchemaSources::default();
+            // MEDULLA-IDENTITY-R765.1: the durable row of a tenant graph's
+            // create records the owning tenant — the batch's verified tenant,
+            // the caller's — so a restart reads the record back instead of
+            // re-deriving an owner from a graph name.
+            let owner = (graph_type == GraphType::Tenant)
+                .then(|| batch.identity.tenant().as_str().to_string());
             let encoded = encode_meta_record(
                 &graph_name,
                 graph_type,
                 &batch.batch_id,
                 schema_sources_update.as_deref().unwrap_or(&defaults),
                 None,
+                owner.as_deref(),
             )?;
             meta.insert(graph_fname, encoded.as_slice())
                 .map_err(|e| e.to_string())?;

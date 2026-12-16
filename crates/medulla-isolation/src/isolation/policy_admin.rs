@@ -1,9 +1,5 @@
 use super::*;
 
-/// The shared commons graph. Every tenant role reads it (MEDULLA-IDENTITY-R006).
-#[cfg(feature = "security")]
-const COMMONS_GRAPH: &str = "__commons__";
-
 impl IsolationLayer {
     #[cfg(feature = "security")]
     pub fn add_role(&mut self, role: medulla_identity_core_types::acl::Role) {
@@ -68,25 +64,6 @@ impl IsolationLayer {
         Ok(())
     }
 
-    /// Provision the one tenant role and its read/write graph-pattern grants.
-    /// The role also reads the shared commons graph (MEDULLA-IDENTITY-R006). It never writes it.
-    #[cfg(feature = "security")]
-    pub fn provision_tenant_graph_access(
-        &mut self,
-        graph_name: &str,
-        creator_agent_id: Option<&str>,
-    ) -> Result<(), String> {
-        let Some(tenant_slug) = tenant_slug_from_graph_name(graph_name) else {
-            return Ok(());
-        };
-        if let Some(principal) =
-            creator_agent_id.filter(|id| self.rbac.identity_store().manages(id))
-        {
-            return self.provision_managed_tenant_access(principal, &tenant_slug);
-        }
-        self.provision_unmanaged_tenant_access(&tenant_slug, creator_agent_id)
-    }
-
     /// Let `principal` read and write exactly `graph`, an internal graph the engine created on its
     /// behalf whose name carries no tenant (MEDULLA-INGEST-WORKER-R002.14). A principal owned by the
     /// identity store gets an ordinary store role; any other gets an exact-graph role of the
@@ -139,68 +116,6 @@ impl IsolationLayer {
         if !identity.roles.contains(&role) {
             identity.roles.push(role);
             self.try_register_agent(identity)?;
-        }
-        Ok(())
-    }
-
-    /// Update the owning store and its projection in one rollback boundary.
-    #[cfg(feature = "security")]
-    fn provision_managed_tenant_access(
-        &mut self,
-        principal: &str,
-        tenant_slug: &str,
-    ) -> Result<(), String> {
-        let previous = (self.rbac.clone(), self.agents.clone());
-        self.rbac
-            .identity_store_mut()
-            .provision_tenant_graph_access(principal, tenant_slug)
-            .map_err(|error| error.to_string())?;
-        self.project_identity_store();
-        if let Err(error) = self.persist_state() {
-            (self.rbac, self.agents) = previous;
-            return Err(error);
-        }
-        Ok(())
-    }
-
-    /// Preserve the existing provisioning route for non-store identities.
-    #[cfg(feature = "security")]
-    fn provision_unmanaged_tenant_access(
-        &mut self,
-        tenant_slug: &str,
-        creator_agent_id: Option<&str>,
-    ) -> Result<(), String> {
-        let role_name = format!("tenant:{tenant_slug}");
-        let pattern = format!("tenant__{tenant_slug}__*");
-        self.try_add_role(medulla_identity_core_types::acl::Role::new(
-            role_name.clone(),
-        ))?;
-        self.try_add_grant(medulla_identity_core_types::acl::Grant {
-            role: role_name.clone(),
-            resource: medulla_identity_core_types::acl::ResourceSelector::Pattern(pattern.clone()),
-            action: medulla_identity_core_types::acl::RbacAction::Read,
-            effect: medulla_identity_core_types::acl::GrantEffect::Allow,
-        })?;
-        self.try_add_grant(medulla_identity_core_types::acl::Grant {
-            role: role_name.clone(),
-            resource: medulla_identity_core_types::acl::ResourceSelector::Pattern(pattern),
-            action: medulla_identity_core_types::acl::RbacAction::Write,
-            effect: medulla_identity_core_types::acl::GrantEffect::Allow,
-        })?;
-        self.try_add_grant(medulla_identity_core_types::acl::Grant {
-            role: role_name.clone(),
-            resource: medulla_identity_core_types::acl::ResourceSelector::Graph(
-                COMMONS_GRAPH.to_string(),
-            ),
-            action: medulla_identity_core_types::acl::RbacAction::Read,
-            effect: medulla_identity_core_types::acl::GrantEffect::Allow,
-        })?;
-        if let Some(identity) = creator_agent_id.and_then(|id| self.agents.get(id)) {
-            if !identity.roles.contains(&role_name) {
-                let mut updated = identity.clone();
-                updated.roles.push(role_name);
-                self.try_register_agent(updated)?;
-            }
         }
         Ok(())
     }
@@ -271,5 +186,108 @@ impl IsolationLayer {
     #[cfg(feature = "security")]
     pub fn policy_revision(&self) -> u64 {
         self.persist_revision
+    }
+}
+
+/// MEDULLA-IDENTITY-R765.4: per-graph grants exist only for the exceptions —
+/// the tenant-tree shared links and the explicit elevations. Graph creation
+/// provisions nothing, and the commons Read exception is issued with the
+/// tenant membership role (MEDULLA-IDENTITY-R006).
+#[cfg(all(test, feature = "security"))]
+mod tests {
+    use super::super::identity_store_tests::{apply, create_user, seeded, stamp};
+    use super::*;
+    use medulla_identity_core_types::acl::{GrantEffect, RbacAction, ResourceSelector};
+    use medulla_identity_core_types::identity::{
+        AccessOp, BindingChange, IdentityOp, UserRoleChange, IDENTITY_ADMIN_SCOPE,
+    };
+
+    fn issue_membership(layer: &mut IsolationLayer, principal: &str, role_id: &str) {
+        apply(
+            layer,
+            IdentityOp::Access(AccessOp::ChangeUserRole {
+                request: UserRoleChange {
+                    principal_id: principal.to_string(),
+                    role_id: role_id.to_string(),
+                    change: BindingChange::Add,
+                },
+            }),
+            &stamp(IDENTITY_ADMIN_SCOPE),
+        )
+        .unwrap();
+    }
+
+    // spec: MEDULLA-IDENTITY-R765.4
+    #[test]
+    fn a_shared_parents_graph_is_readable_by_the_child_tenant_and_creation_grants_nothing() {
+        let mut layer = seeded();
+        // A parent-tenant member and a child-tenant member each hold their
+        // engine tenant role; the only grant issuance is the commons Read
+        // exception issued with each membership.
+        issue_membership(&mut layer, "usr:alice", "tenant:parentco");
+        let mut create = stamp(IDENTITY_ADMIN_SCOPE);
+        create.minted_principal_id = Some("usr:carol".to_string());
+        apply(&mut layer, create_user("carol", None), &create).unwrap();
+        issue_membership(&mut layer, "usr:carol", "tenant:childco");
+
+        // The creation of a tenant graph records the owning tenant in the
+        // registry entry and writes nothing to the policy store: the only
+        // grants the store holds are the two membership-issued commons Read
+        // exceptions, and no tenant pattern grant exists anywhere.
+        let grants = layer.rbac().grants();
+        let tenant_grants: Vec<_> = grants
+            .iter()
+            .filter(|grant| grant.role.starts_with("idm:tenant:"))
+            .collect();
+        assert_eq!(
+            tenant_grants.len(),
+            2,
+            "one commons Read exception per membership, nothing else"
+        );
+        assert!(tenant_grants.iter().all(|grant| grant.resource
+            == ResourceSelector::Graph("__commons__".to_string())
+            && grant.action == RbacAction::Read
+            && grant.effect == GrantEffect::Allow));
+        assert!(
+            !grants
+                .iter()
+                .any(|grant| matches!(grant.resource, ResourceSelector::Pattern(_))),
+            "creation-time tenant pattern grants are gone"
+        );
+
+        // The parent shares its graph with the child tenant: the exception
+        // grant writer records the exact grant for the child member.
+        let parent_graph = "tenant__parentco__default";
+        layer
+            .provision_exact_graph_access(parent_graph, "usr:carol")
+            .unwrap();
+
+        // The parent's own member reads the parent's graph through its role
+        // (MEDULLA-IDENTITY-R765.3); the child member holds no role in the
+        // owning tenant and reads through the exception grant alone.
+        assert!(layer.check_access(
+            "usr:alice",
+            parent_graph,
+            GraphType::Tenant,
+            Some("parentco"),
+            AccessLevel::Read
+        ));
+        assert!(layer.check_access(
+            "usr:carol",
+            parent_graph,
+            GraphType::Tenant,
+            Some("parentco"),
+            AccessLevel::Read
+        ));
+
+        // A stranger — no role in the owning tenant, no exception grant — is
+        // refused.
+        assert!(!layer.check_access(
+            "usr:stranger",
+            parent_graph,
+            GraphType::Tenant,
+            Some("parentco"),
+            AccessLevel::Read
+        ));
     }
 }

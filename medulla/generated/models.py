@@ -9199,6 +9199,7 @@ class IntrospectSection(str, Enum):
 class GraphType(str, Enum):
     AGENT = "Agent"
     TEAM = "Team"
+    TENANT = "Tenant"
     GLOBAL = "Global"
     COMMONS = "Commons"
 
