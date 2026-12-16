@@ -216,6 +216,9 @@ def test_topic_fusion_over_stored_centroids(start_medulla_server) -> None:
             "c-x",
             {"type": "TopicCentroid", "topic": "x", "centroid": [1.0, 0.0, 0.0]},
         )
+        # A document gives foreign candidates: without one the rank returns zero
+        # rows before the fusion call and the width refusal below cannot fire.
+        put(cl, foreign, "d-f", {"type": "Doc"}, [1.0, 0.0, 0.0, 0.0])
 
         query = [1.0, 0.0, 0.0, 0.0]
         plain = _ranked(cl, graph, query, 3, None)
@@ -241,8 +244,12 @@ def test_topic_fusion_over_stored_centroids(start_medulla_server) -> None:
         assert "TOPIC_BACKEND_UNAVAILABLE" in _refusal(
             cl, bare, _topic(_space(), revision)
         )
-        # A stored centroid of another width refuses.
-        assert "3 dimensions" in _refusal(cl, foreign, _topic(_space(), revision))
+        # A stored centroid of another width refuses (the code, never the text:
+        # the width check fires inside the topic result, before the revision
+        # comparison, so any corpus revision value reaches it).
+        assert "TOPIC_SPACE_MISMATCH" in _refusal(
+            cl, foreign, _topic(_space(), revision)
+        )
     finally:
         for name in (graph, foreign, bare):
             cl.tenants.delete(name)
