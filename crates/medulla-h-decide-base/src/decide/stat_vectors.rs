@@ -200,7 +200,15 @@ impl GraphVectors {
             .semantic_store
             .write()
             .add_embedding(id.to_string(), vector)
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        // The write bypasses the dispatch shell, so nothing else stamps this
+        // graph: bump the OCC write version like every committed write does
+        // (`GraphCore::mark_dirty`). The RLS projection cache keys its copied
+        // semantic store on (actor, `version()`); without the bump a cached
+        // projection keeps serving the store as it was when first built, so a
+        // later Discover reads the copied (empty) embeddings.
+        self.core.mark_dirty();
+        Ok(())
     }
 
     /// The top `k` VISIBLE rows for `query` whose node `allow` keeps; empty for a query of
