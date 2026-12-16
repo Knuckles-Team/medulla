@@ -34,6 +34,7 @@ use medulla_protocol_types_result_contract::result_contract::ingestion::{
 };
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
+use medulla_types::tenant_identity::{tenant_scope_of, NODE_TENANT_PROPERTY};
 use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types_contract::dashboard::{
     dashboard_node_id, dashboard_retention_days, dashboard_revision_node_id, DashboardAssetOp,
@@ -234,6 +235,13 @@ async fn serve(
             let (stored, _) = required(load(state, target, id).await?, id)?;
             let (usage_count, viewed_ms) = view(&stored, &caller, now_ms).map_err(refused)?;
             let mut properties = Properties::new();
+            // MEDULLA-IDENTITY-R760.4/R760.6: the Get upsert names the row's tenant in the
+            // writer's canonical scope spelling, so the compile-time stamp treats the op as
+            // tenant-named and injects no owner; the merge stays a no-op on the access keys.
+            properties.insert(
+                NODE_TENANT_PROPERTY.into(),
+                Value::String(tenant_scope_of(tenant)),
+            );
             properties.insert("usage_count".into(), usage_count.into());
             properties.insert("last_viewed_ms".into(), viewed_ms.into());
             commit(
