@@ -240,6 +240,13 @@ pub struct OwnedForeignRegistry {
     owner_scope: String,
     cache_salt: String,
     registry: ForeignSourceRegistry,
+    /// The source names this registry bound a completed execution record for,
+    /// when it was built by binding executions ([`ForeignSourceCatalog::bind_registered_many`]);
+    /// `None` for a catalog-driven registry. A host-driven query reads a source
+    /// only through its completed execution record: for such a registry a name
+    /// without a bound record is unreadable even when the caller's catalog
+    /// still resolves it (a registration whose admitted read never completed).
+    bound_executions: Option<std::collections::BTreeSet<String>>,
 }
 
 impl OwnedForeignRegistry {
@@ -259,17 +266,27 @@ impl OwnedForeignRegistry {
             ),
         ));
     }
-    /// Make every name in `names` that this caller's registry cannot resolve read as an
+    /// Make every name in `names` that this query cannot read resolve to an
     /// empty source, and report for each name whether it is readable
-    /// (MEDULLA-CQ-CONN-R090). A name is unreadable when it is absent from the caller's
-    /// owner-scoped catalog and not shared to the caller; an unknown name and another
-    /// owner's name are the same case, so the report never confirms that a source the
-    /// caller cannot see exists. The empty source adds no rows, so the plan keeps its shape.
+    /// (MEDULLA-CQ-CONN-R090). A catalog-driven registry reads a name when it
+    /// is present in the caller's owner-scoped catalog or shared to the caller;
+    /// an unknown name and another owner's name are the same case, so the
+    /// report never confirms that a source the caller cannot see exists. A
+    /// host-driven registry (built by binding completed execution records)
+    /// reads a name only when THIS query bound a completed execution record
+    /// for it: catalog membership alone does not make a name readable there,
+    /// so a source whose admitted, completed host-driven read never happened
+    /// is replaced by an empty table and reported unconnected, never resolved
+    /// live from the catalog. The empty source adds no rows, so the plan
+    /// keeps its shape.
     pub fn exclude_unreadable(&mut self, names: &[String]) -> Vec<(String, bool)> {
         names
             .iter()
             .map(|name| {
-                let readable = self.registry.get(name).is_some();
+                let readable = match &self.bound_executions {
+                    Some(bound) => bound.contains(name),
+                    None => self.registry.get(name).is_some(),
+                };
                 if !readable {
                     self.registry
                         .register_table(name.clone(), std::iter::empty());
@@ -472,6 +489,7 @@ impl ForeignSourceCatalog {
             owner_scope: owner_scope.to_string(),
             cache_salt,
             registry,
+            bound_executions: None,
         }
     }
 
@@ -652,6 +670,15 @@ impl ForeignSourceCatalog {
             descriptors.push(descriptor);
         }
         let mut scoped = self.registry_for(caller, isolation);
+        // This registry is host-driven: `exclude_unreadable` reads a name as
+        // readable only with a bound completed execution record, not from the
+        // caller's catalog membership.
+        scoped.bound_executions = Some(
+            sources
+                .iter()
+                .map(|(_, name, _)| name.clone())
+                .collect::<std::collections::BTreeSet<_>>(),
+        );
         for ((_, _, driver), descriptor) in sources.iter().zip(descriptors) {
             scoped.registry.register_bound_trusted_host(
                 descriptor.name,
