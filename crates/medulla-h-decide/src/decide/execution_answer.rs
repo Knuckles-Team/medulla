@@ -404,12 +404,21 @@ async fn coverage_answer(
     )
     .await
     .map_err(PartFault::NoSource)?;
+    // A coverage that names no capability rests on no row when the assembly leg produced no
+    // result either: it refused (no record at all) or its sealed record abstained -- a fresh
+    // deployment holds nothing to cover from, and an answer part carries a premise
+    // (MEDULLA-CQ-ORCH-R008.5). An assembly that solved keeps the empty coverage answering
+    // (MEDULLA-CQ-ORCH-R008.2).
+    let assembly_produced_no_result = match assembly {
+        None => true,
+        Some(assembly) => matches!(
+            assembly.record.outcome,
+            medulla_decision_types::decision::record::DecisionOutcome::Abstained { .. }
+        ),
+    };
     match &coverage.coverage {
-        // A coverage that names no capability, beside an assembly that found nothing to
-        // assemble, rests on no row (`ORCH_PART_EMPTY`): the tenant holds nothing to cover
-        // from, and an answer part carries a premise (MEDULLA-CQ-ORCH-R008.5).
         CapabilityCoverageOutcome::Covered { capabilities }
-            if capabilities.is_empty() && assembly.is_none() =>
+            if capabilities.is_empty() && assembly_produced_no_result =>
         {
             Err(PartFault::Empty)
         }
