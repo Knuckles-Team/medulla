@@ -537,8 +537,13 @@ async fn route_source_ingestion_or_resources(
                 .await);
             }
             // MEDULLA-INGEST-WORKER-R002.14: a sample extraction commits to its staging graph.
+            // route_staging re-dispatches this same batch on the staging graph, where the
+            // header must survive so the ingest reads the proposal the staging graph holds;
+            // the staging route runs only when the request is not already on that graph.
             if let Some(target) = staging_target(request.as_batch()) {
-                return Ok(route_staging(ctx, *request, target).await);
+                if ctx.graph_name != target.graph_name().as_str() {
+                    return Ok(route_staging(ctx, *request, target).await);
+                }
             }
             SourceIngestionRoute::Ingest(request)
         }
