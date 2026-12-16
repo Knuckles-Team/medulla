@@ -437,7 +437,11 @@ async def test_breaking_delivery_is_quarantined() -> None:
         item = stored["dead_letter"]
         assert item["reason"] == "schema_drift"
         assert item["queue"] == "source-ingestion"
-        assert item["payload_digest"].startswith("sha256:")
+        # A dead-letter payload_digest is a Digest256: its wire contract is exactly
+        # 64 lowercase hex characters, no prefix (the sibling process-sync served
+        # test asserts the same shape).
+        assert len(item["payload_digest"]) == 64
+        assert int(item["payload_digest"], 16) >= 0
         assert "alpha" not in json.dumps(stored) and "beta" not in json.dumps(stored)
 
         # The checkpoint did not advance: the next delivery names page 2 as its base.
