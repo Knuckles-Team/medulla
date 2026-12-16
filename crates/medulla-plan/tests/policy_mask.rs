@@ -162,8 +162,10 @@ fn one_rewrite_serves_every_language() {
     let adapter = projection_plan(vec!["pii.email".into(), "plain".into()]);
     assert!(matches!(&adapter.ops[0], Op::Project { channels } if channels.len() == 2));
 
-    // The SQL read: the pushed query carries the masked projection (aliases
-    // survive) and the row-filter predicate AND-joined into the WHERE.
+    // The SQL read: the pushed query carries the masked projection (every entry
+    // keeps the column it projects: the source alias verbatim, a masked column
+    // without one re-aliased to its own name) and the row-filter predicate
+    // AND-joined into the WHERE.
     let (sql, applied) = sql_read_rewrite(
         r#"SELECT "pii.email", "pii.ssn" AS ssn, name FROM people WHERE year > 2000"#,
         &set,
@@ -172,8 +174,8 @@ fn one_rewrite_serves_every_language() {
     .expect("the plain SELECT list is rewritable");
     assert_eq!(
         sql,
-        "SELECT NULL, SHA256(pii.ssn) AS ssn, name FROM people WHERE year > 2000 \
-         AND (region = 'eu')"
+        "SELECT NULL AS \"pii.email\", SHA256(pii.ssn) AS ssn, name FROM people \
+         WHERE year > 2000 AND (region = 'eu')"
     );
     assert!(applied.iter().any(|a| a.kind == PolicyKind::Mask));
     assert!(applied.iter().any(|a| a.kind == PolicyKind::RowFilter));

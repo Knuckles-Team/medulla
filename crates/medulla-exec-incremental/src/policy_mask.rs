@@ -934,7 +934,12 @@ pub fn sql_read_rewrite(
                 let alias = parse_select_entry(entry).1;
                 match alias {
                     Some(alias) => format!("{rewritten} AS {alias}"),
-                    None => rewritten.clone(),
+                    // The rewrite replaces the column with a literal or a function
+                    // expression; without the column's own name as an alias, SQL
+                    // keys the result by the expression's own text (the masked
+                    // VALUE stays right, the column KEY goes wrong). The alias is
+                    // quoted so a dotted or quoted source column stays valid SQL.
+                    None => format!("{} AS \"{}\"", rewritten, parse_select_entry(entry).0),
                 }
             }
         })
