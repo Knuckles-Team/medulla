@@ -1198,6 +1198,7 @@ impl ActivityState {
         in_transaction: bool,
     ) -> Result<ActivityState, TransitionRefused> {
         transition(&ACTIVITY_MACHINE, self, event, |guard| guard == in_transaction)
+            .map(|edge| edge.to)
     }
 }
 
