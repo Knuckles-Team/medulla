@@ -71,7 +71,14 @@ def test_python_client_marshals_node_ids_and_decodes_the_typed_views() -> None:
             unscoped = await owner.analytics.pagerank(damping=0.85, iterations=20)
             assert isinstance(unscoped, PageRankView)
             assert unscoped.scope is None
-            assert sorted(row.node_id for row in unscoped.scores) == CHAIN
+            # The graph also carries the engine-created nodes CreateGraph seeds
+            # (catalog asset, catalog stored queries, named-graph marker), so
+            # the unscoped view is the whole graph; the view this test owns is
+            # the chain, filtered out of the engine-created nodes.
+            assert (
+                sorted(row.node_id for row in unscoped.scores if row.node_id in CHAIN)
+                == CHAIN
+            )
 
             scoped = await owner.analytics.pagerank(node_ids=["a", "b", "c"])
             assert sorted(row.node_id for row in scoped.scores) == ["a", "b", "c"]
@@ -165,7 +172,11 @@ def test_cluster_hierarchy_reads_answer_the_published_views() -> None:
     async def exercise() -> None:
         graph, owner = await _owner_graph()
         try:
-            summary = await owner.graph.cluster_hierarchy_refresh()
+            # The graph also carries the engine-created nodes CreateGraph seeds
+            # (catalog asset, catalog stored queries, named-graph marker); the
+            # `label` filter restricts the clustered projection to the chain's
+            # own node type, so the analysed view stays the test's chain.
+            summary = await owner.graph.cluster_hierarchy_refresh(label="Doc")
             assert isinstance(summary, ClusterHierarchySummary)
             assert summary.base_node_count == len(CHAIN)
 
