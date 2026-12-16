@@ -192,8 +192,11 @@ def test_stale_revision_missing_grant_invalid_body_and_purged_asset_refuse(serve
 def test_revision_grant_and_delete_history_and_usage_are_served(served):
     # spec: MEDULLA-TYPED-PACKS-R109.5
     graph, owner, member, _ = served
+    # The two saves carry different bodies: the revision digest is deterministic
+    # (save() in medulla-core-lifecycle), so identical bodies have identical
+    # body_sha256 and the revision history proves nothing.
     _save(owner, graph, 0, "orders")
-    _save(owner, graph, 1, "orders")
+    _save(owner, graph, 1, "orders", "refunds")
     first = _node(owner, graph, f"dashboard_revision:{DASH}:1")
     second = _node(owner, graph, f"dashboard_revision:{DASH}:2")
     assert (first["revision"], first["prior_revision"]) == (1, 0)
