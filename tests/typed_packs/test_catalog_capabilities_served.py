@@ -198,11 +198,16 @@ def test_dashboard_report_saved_query_and_template_register_with_reads_and_usage
     admin.rdf.add_triples(
         turtle=(
             f"{PREFIX}"
+            # R106.1/R106.4: the resource carries the pack digest its connector
+            # binding names, and the class it serves is an owl:Class.
+            "<urn:class:Sale> a <http://www.w3.org/2002/07/owl#Class> .\n"
             f"<urn:medulla:asset:resource:sales> a cat:DataResource ; skos:prefLabel "
             f'"sales resource" ; '
             f'cat:flag "owner_missing" ; '
             f"<https://knuckles-team.github.io/ontology/connector-pack#ofConnector> "
             f"<urn:c:a> ; "
+            f"<https://knuckles-team.github.io/ontology/connector-pack#digest> "
+            f"{'ef' * 32} ; "
             f"<https://knuckles-team.github.io/ontology/connector-pack#servesClass> "
             f"<urn:class:Sale> .\n"
             f"<urn:medulla:asset:dashboard:sales> a cat:DashboardAsset ; "
@@ -720,7 +725,21 @@ def test_article_attaches_to_asset_and_domain_and_is_found_by_text_and_by_asset(
 
     def article_turtle(version: int, status: str) -> str:
         return (
-            f'{PREFIX}<{asset}> a cat:DataResource ; skos:prefLabel "invoices" .\n'
+            f"{PREFIX}"
+            # R106.1/R106.4: every connector-backed asset names one connector and
+            # carries the owner_missing flag; the served class is an owl:Class.
+            "<urn:medulla:connector:invoices> "
+            "a <https://knuckles-team.github.io/ontology/connector-pack#Connector> .\n"
+            "<urn:medulla:class:invoices> "
+            "a <http://www.w3.org/2002/07/owl#Class> .\n"
+            f'<{asset}> a cat:DataResource ; skos:prefLabel "invoices" ; '
+            'cat:flag "owner_missing" ; '
+            "<https://knuckles-team.github.io/ontology/connector-pack#ofConnector> "
+            "<urn:medulla:connector:invoices> ; "
+            f"<https://knuckles-team.github.io/ontology/connector-pack#digest> "
+            f"{'ef' * 32} ; "
+            "<https://knuckles-team.github.io/ontology/connector-pack#servesClass> "
+            "<urn:medulla:class:invoices> .\n"
             f'<{domain}> a cat:BusinessDomain ; skos:prefLabel "finance" .\n'
             f'<{article}> a cat:ArticleAsset ; skos:prefLabel "Invoice onboarding" ;\n'
             f'  cat:author "usr:writer" ; cat:articleVersion {version} ;\n'
@@ -895,14 +914,29 @@ def test_registered_catalog_queries_browse_search_and_detail_hide_unreadable_ass
         tool = "urn:medulla:asset:tool:orders"
         skill = "urn:medulla:asset:skill:orders"
         prompt = "urn:medulla:asset:prompt:refunds"
+        # R106.1/R106.2: every connector-backed asset names one connector, carries
+        # the pack digest and the owner_missing flag until an assignment governs it.
+        digest = "ef" * 32
         owner.rdf.add_triples(
             turtle=(
-                f'{PREFIX}<{tool}> a cat:ToolAsset ; skos:prefLabel "orders tool" ;'
-                " cat:hasOwner <urn:principal:data-team> .\n"
+                f"{PREFIX}"
+                "<urn:medulla:connector:orders> "
+                "a <https://knuckles-team.github.io/ontology/connector-pack#Connector> .\n"
+                f'<{tool}> a cat:ToolAsset ; skos:prefLabel "orders tool" ;'
+                ' cat:hasOwner <urn:principal:data-team> ; cat:flag "owner_missing" ;'
+                " <https://knuckles-team.github.io/ontology/connector-pack#ofConnector> "
+                " <urn:medulla:connector:orders> ;"
+                f' <https://knuckles-team.github.io/ontology/connector-pack#digest> "{digest}" .\n'
                 f'<{skill}> a cat:SkillAsset ; skos:prefLabel "orders skill" ;'
-                " cat:hasOwner <urn:principal:ops-team> .\n"
+                ' cat:hasOwner <urn:principal:ops-team> ; cat:flag "owner_missing" ;'
+                " <https://knuckles-team.github.io/ontology/connector-pack#ofConnector> "
+                " <urn:medulla:connector:orders> ;"
+                f' <https://knuckles-team.github.io/ontology/connector-pack#digest> "{digest}" .\n'
                 f'<{prompt}> a cat:PromptAsset ; skos:prefLabel "refunds prompt" ;'
-                " cat:hasOwner <urn:principal:data-team> .\n"
+                ' cat:hasOwner <urn:principal:data-team> ; cat:flag "owner_missing" ;'
+                " <https://knuckles-team.github.io/ontology/connector-pack#ofConnector> "
+                " <urn:medulla:connector:orders> ;"
+                f' <https://knuckles-team.github.io/ontology/connector-pack#digest> "{digest}" .\n'
                 f"<urn:annotation:orders:1> a cat:Annotation ; cat:annotates <{tool}> ;"
                 ' cat:annotationKind "rating" ; cat:annotationAuthor "agent-a" ;'
                 f' cat:annotatedAtMs "1700000000000"^^<{xsd}nonNegativeInteger> ;'

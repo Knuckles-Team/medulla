@@ -45,6 +45,10 @@ ASSETS = {
     f"<{EXAMPLE}field-order-id>",
 }
 
+# R106.1: every connector-backed asset carries the pack digest its connector
+# binding names (ConnectorAssetShape: one 64-lowercase-hex digest).
+DIGEST = "ef" * 32
+
 R106_6_FIXTURE = f"""
 @prefix cat: <{CATALOG}> .
 @prefix cp: <{CONNECTOR_PACK}> .
@@ -61,14 +65,26 @@ cat:PromptAsset rdfs:subClassOf cat:Asset .
 cat:DataResource rdfs:subClassOf cat:Asset .
 cat:Field rdfs:subClassOf cat:Asset .
 
-<{EXAMPLE}tool-read> rdf:type cat:ToolAsset ; cp:ofConnector {CONNECTOR} .
-<{EXAMPLE}tool-write> rdf:type cat:ToolAsset ; cp:ofConnector {CONNECTOR} .
-<{EXAMPLE}skill-search> rdf:type cat:SkillAsset ; cp:ofConnector {CONNECTOR} .
-<{EXAMPLE}prompt-search> rdf:type cat:PromptAsset ; cp:ofConnector {CONNECTOR} .
-<{EXAMPLE}resource-customers> rdf:type cat:DataResource ; cp:ofConnector {CONNECTOR} .
-<{EXAMPLE}resource-orders> rdf:type cat:DataResource ; cp:ofConnector {CONNECTOR} .
-<{EXAMPLE}field-customer-id> rdf:type cat:Field ; cp:ofConnector {CONNECTOR} .
-<{EXAMPLE}field-order-id> rdf:type cat:Field ; cp:ofConnector {CONNECTOR} .
+<{EXAMPLE}tool-read> rdf:type cat:ToolAsset ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+<{EXAMPLE}tool-write> rdf:type cat:ToolAsset ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+<{EXAMPLE}skill-search> rdf:type cat:SkillAsset ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+<{EXAMPLE}prompt-search> rdf:type cat:PromptAsset ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+<{EXAMPLE}resource-customers> rdf:type cat:DataResource ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+<{EXAMPLE}resource-orders> rdf:type cat:DataResource ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+<{EXAMPLE}field-customer-id> rdf:type cat:Field ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+<{EXAMPLE}field-order-id> rdf:type cat:Field ;
+    cp:ofConnector {CONNECTOR} ; cp:digest "{DIGEST}" .
+
+# R106.4: the class a resource serves is an owl:Class.
+<{EXAMPLE}Customer> rdf:type <http://www.w3.org/2002/07/owl#Class> .
+<{EXAMPLE}Order> rdf:type <http://www.w3.org/2002/07/owl#Class> .
 
 <{EXAMPLE}resource-customers> cp:servesClass <{EXAMPLE}Customer> .
 <{EXAMPLE}resource-orders> cp:servesClass <{EXAMPLE}Order> .
