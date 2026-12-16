@@ -13716,6 +13716,10 @@ _HEAVY_RPC_METHODS = frozenset(
         # likewise.
         "Backup",
         "Restore",
+        # A connector-pack import validates and indexes the whole pack: a
+        # 10,000-entry pack is legitimately minutes of engine work (the paged
+        # import and the derivation-budget scenarios), never the 60s default.
+        "ConnectorPack",
     }
 )
 
