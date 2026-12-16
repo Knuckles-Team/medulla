@@ -942,10 +942,28 @@ def dedicated_engine(request, tmp_path_factory):
 
 @pytest.fixture
 def small_frame_engine(tmp_path):
-    """One engine whose request frame cap is 1 MiB (`MEDULLA_MAX_REQUEST_BYTES`)."""
+    """One engine whose request frame cap is 1 MiB (`MEDULLA_MAX_REQUEST_BYTES`).
+
+    A spawned engine holds no identities, so it runs the same first-admin
+    step the session engine runs at startup (the chunked-write path requires
+    the provisioned policy, like every other data-path check).
+    """
     with spawn_one_engine(
         tmp_path, {"MEDULLA_MAX_REQUEST_BYTES": str(1 << 20)}
     ) as engine:
+        bootstrap = SyncMedullaClient.connect(
+            socket_path=engine.socket_path,
+            auth_secret="test-medulla-secret",
+            verified_context=bootstrap_context(),
+        )
+        try:
+            bootstrap.consensus.bootstrap_system_identity(
+                agent_id=TEST_AGENT_ID,
+                signer_id=TEST_AGENT_ID,
+                signer_key=TEST_SIGNER_KEY,
+            )
+        finally:
+            bootstrap.close()
         yield engine
 
 
