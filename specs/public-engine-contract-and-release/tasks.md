@@ -223,3 +223,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T221 MEDULLA-CONTRACT-R079.3 The shared remote backend decision is recorded in research.md
 - [ ] T222 MEDULLA-CONTRACT-R079.4 The lean-build recipe for a modest device is written once
 - [ ] T223 MEDULLA-CONTRACT-R079 The compiler cache scales with the device (rollup)
+- [x] T224 [US1] MEDULLA-CONTRACT-R046.1 The root dev-dependency edge on medulla-store-apply-tests forces no features under the slim-server profile
