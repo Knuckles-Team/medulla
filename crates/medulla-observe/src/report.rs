@@ -33,7 +33,7 @@ pub fn report_of(
     if let Some(holder) = lock_busy {
         blockers.push(Blocker {
             graph: String::new(),
-            state: process_blocker_state().to_string(),
+            state_text: process_blocker_state().to_string(),
             reason_code: STATE_LOCK_BUSY.to_string(),
             since_unix_ms: 0,
             task: holder,

@@ -187,7 +187,7 @@ impl TenantTree {
     /// nearest first — the tree's RECORDED tenant ids. This is the reach in the
     /// tenant direction (MEDULLA-IDENTITY-R765.2): built from recorded ids and
     /// never from a graph name; the commons carry no tenant.
-    pub fn reachable_tenants(&self, tenant: &TenantId) -> Vec<&TenantId> {
+    pub fn reachable_tenants<'a>(&'a self, tenant: &'a TenantId) -> Vec<&'a TenantId> {
         let mut out = vec![tenant];
         out.extend(
             self.ancestors(tenant)

@@ -567,9 +567,9 @@ async fn health_names_the_blocking_graph_and_reason() {
             .find(|blocker| blocker.graph == graph)
             .unwrap_or_else(|| panic!("no blocker for {graph}"))
     };
-    assert_eq!(blocker(opening).state, "opening");
+    assert_eq!(blocker(opening).state_text, "opening");
     assert_eq!(blocker(opening).reason_code, "OPENING");
-    assert_eq!(blocker(degraded).state, "degraded");
+    assert_eq!(blocker(degraded).state_text, "degraded");
     assert_eq!(blocker(degraded).reason_code, "NO_PROGRESS");
     assert_eq!(
         blocker(degraded).task.as_deref(),

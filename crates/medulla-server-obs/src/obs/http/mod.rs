@@ -586,7 +586,7 @@ mod readyz_tests {
             .iter()
             .find(|blocker| blocker.graph == graph)
             .expect("the opening graph blocks");
-        assert_eq!(blocker.state, "opening");
+        assert_eq!(blocker.state_text, "opening");
         assert_eq!(blocker.reason_code, "OPENING");
         // The body is the report and nothing else: no token, no payload.
         let value: serde_json::Value = serde_json::from_str(&body).unwrap();
