@@ -265,7 +265,12 @@ pub mod served {
             ]
             .iter()
             .filter_map(|key| row.get(*key).and_then(Value::as_str))
-            .all(|owner| owner == tenant);
+            // The engine stamps the tenant's scope form on every node; compare scopes,
+            // so the raw tenant id and its `carrier-tenant:` form are one tenant.
+            .all(|owner| {
+                medulla_types::tenant_identity::tenant_scope_of(owner)
+                    == medulla_types::tenant_identity::tenant_scope_of(tenant)
+            });
             (class == Some(RUN_TRACE) && same_run && same_tenant).then(|| id.clone())
         })
     }
@@ -477,7 +482,12 @@ pub mod served {
             ]
             .iter()
             .filter_map(|key| row.get(*key).and_then(Value::as_str))
-            .all(|owner| owner == tenant);
+            // The engine stamps the tenant's scope form on every node; compare scopes,
+            // so the raw tenant id and its `carrier-tenant:` form are one tenant.
+            .all(|owner| {
+                medulla_types::tenant_identity::tenant_scope_of(owner)
+                    == medulla_types::tenant_identity::tenant_scope_of(tenant)
+            });
             (class == Some(CORRECTION_CLASS) && named && owned).then(|| id.clone())
         })
     }
