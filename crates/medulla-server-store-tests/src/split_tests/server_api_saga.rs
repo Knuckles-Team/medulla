@@ -393,15 +393,16 @@ fn legacy_public_batch(
 
 #[test]
 fn recovery_rejects_unknown_prepared_and_committed_events_but_replays_known_private() {
-    let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock_blocking();
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock_blocking();
     let directory = tempfile::Builder::new()
         .prefix("medulla-admin-saga-recovery-contract-")
         .tempdir()
         .unwrap();
-    let backend = medulla_persistence::redb_backend::RedbBackend::open_with_shards(
+    let backend = medulla_persistence::redb_backend::RedbBackend::open_with_shards_and_crypto(
         directory.path().to_string_lossy().into_owned(),
         16,
         1,
+        &medulla_kernel::crypto::test_at_rest_config(),
     )
     .unwrap();
 
@@ -485,15 +486,16 @@ fn recovery_rejects_unknown_prepared_and_committed_events_but_replays_known_priv
 
 #[test]
 fn sparql_recovery_rejects_untyped_results_while_prepared_and_replays_exact_outcomes() {
-    let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock_blocking();
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock_blocking();
     let directory = tempfile::Builder::new()
         .prefix("medulla-admin-sparql-recovery-contract-")
         .tempdir()
         .unwrap();
-    let backend = medulla_persistence::redb_backend::RedbBackend::open_with_shards(
+    let backend = medulla_persistence::redb_backend::RedbBackend::open_with_shards_and_crypto(
         directory.path().to_string_lossy().into_owned(),
         16,
         1,
+        &medulla_kernel::crypto::test_at_rest_config(),
     )
     .unwrap();
     let (success_digest, success_payload) =

@@ -183,8 +183,8 @@ mod ne_004_ne_005_tests {
     async fn mixed_txn_commits_atomically() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let state = test_state();
         let graph = "ne004-atomic";
         create_test_graph(&state, graph, 1).await;
@@ -223,8 +223,8 @@ mod ne_004_ne_005_tests {
     async fn mixed_txn_table_failure_leaves_zero_graph_writes() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let state = test_state();
         let graph = "ne004-compensate";
         create_test_graph(&state, graph, 2).await;
@@ -270,8 +270,8 @@ mod ne_004_ne_005_tests {
     async fn mixed_txn_crash_between_commits_recovers_on_restart() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let state = test_state();
         let graph = "ne004-crash-recovery";
         create_test_graph(&state, graph, 3).await;
@@ -392,8 +392,8 @@ mod ne_004_ne_005_tests {
     async fn recovery_graph_error_retains_intent_for_same_connection_retry() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let state = test_state();
         let graph = "ne004-recovery-graph-error";
         let table = format!("ne004_recovery_table_{}", uuid::Uuid::new_v4().simple());
@@ -483,8 +483,8 @@ mod ne_004_ne_005_tests {
     async fn rollback_drops_mixed_transaction_entirely() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let state = test_state();
         let graph = "ne004-rollback";
         create_test_graph(&state, graph, 4).await;
@@ -521,8 +521,8 @@ mod ne_004_ne_005_tests {
     async fn aborted_transaction_block_still_rejects_with_25p02() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let state = test_state();
         let graph = "ne004-aborted";
         create_test_graph(&state, graph, 5).await;
@@ -551,8 +551,8 @@ mod ne_004_ne_005_tests {
     async fn unsupported_isolation_level_is_rejected_not_downgraded() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let state = test_state();
         let graph = "ne005-reject";
         create_test_graph(&state, graph, 6).await;
@@ -572,8 +572,8 @@ mod ne_004_ne_005_tests {
     async fn weaker_standard_isolation_levels_are_accepted() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let state = test_state();
         let graph = "ne005-weaker";
         create_test_graph(&state, graph, 7).await;
@@ -608,8 +608,8 @@ mod ne_004_ne_005_tests {
     async fn serializable_genuinely_catches_a_write_skew_snapshot_misses() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let state = test_state();
         let graph = "ne005-serializable";
         create_test_graph(&state, graph, 8).await;
@@ -708,8 +708,8 @@ mod ne_004_ne_005_tests {
     async fn ne071_wire_commit_rejects_concurrent_phantom_via_begin_version() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let state = test_state();
         let graph = "ne071-begin-version";
         create_test_graph(&state, graph, 20).await;
@@ -939,8 +939,8 @@ pub mod wired_catalog_tests {
     async fn create_batch_capability_rejects_reorder_collision_drop_and_rename() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let tenant = "wired-catalog-provisional-negatives";
         let state = test_state(&[CREATOR, "alice-provisional", "bob-provisional"]);
         let graph = "wired-catalog-provisional-negatives-graph";
@@ -1035,8 +1035,8 @@ pub mod wired_catalog_tests {
     async fn ordinary_create_retains_intent_until_owner_repair_completes() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let tenant = "wired-catalog-ordinary-owner-repair";
         let state = test_state(&[CREATOR, "ordinary-owner"]);
         let graph = "wired-catalog-ordinary-owner-repair-graph";
@@ -1171,8 +1171,8 @@ pub mod wired_catalog_tests {
     async fn committed_create_replay_repairs_owner_only_for_exact_intent() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let tenant = "wired-catalog-owner-replay";
         let state = test_state(&[CREATOR, "owner-replay", "foreign-replay"]);
         let graph = "wired-catalog-owner-replay-graph";
@@ -1349,8 +1349,8 @@ pub mod wired_catalog_tests {
     async fn sql_replay_receipt_matches_the_caller_on_the_outbox_actor_header() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let tenant = "wired-catalog-actor-header";
         let state = test_state(&[CREATOR, "actor-header-owner", "actor-header-foreign"]);
         let graph = "wired-catalog-actor-header-graph";
@@ -1467,8 +1467,8 @@ pub mod wired_catalog_tests {
     async fn wired_catalog_owner_can_use_own_table_through_wire_dml() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let tenant = "wired-catalog-tenant-owner";
         let state = test_state(&[CREATOR, "owner-1"]);
         let graph = "wired-catalog-owner-graph";
@@ -1494,7 +1494,7 @@ pub mod wired_catalog_tests {
     // spec: MEDULLA-ENGINE-PARITY-R014.2
     #[tokio::test]
     async fn stale_matview_is_reported_on_read_until_refreshed() {
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let tenant = "wired-catalog-tenant-stale-matview";
         let state = test_state(&[CREATOR, "owner-1"]);
         let graph = "wired-catalog-stale-matview-graph";
@@ -1549,8 +1549,8 @@ pub mod wired_catalog_tests {
     async fn wired_catalog_granted_same_tenant_actor_can_use_table() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let tenant = "wired-catalog-tenant-grant";
         let state = test_state(&[CREATOR, "owner-2", "grantee-2"]);
         let graph = "wired-catalog-grant-graph";
@@ -1607,8 +1607,8 @@ pub mod wired_catalog_tests {
     async fn wired_catalog_ungranted_actor_denied_indistinguishable_from_absence() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let tenant = "wired-catalog-tenant-deny";
         let state = test_state(&[CREATOR, "owner-3", "stranger-3"]);
         let graph = "wired-catalog-deny-graph";
@@ -1673,8 +1673,8 @@ pub mod wired_catalog_tests {
     async fn wired_catalog_second_tenant_reads_zero_rows() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let tenant_a = "wired-catalog-tenant-a";
         let tenant_b = "wired-catalog-tenant-b";
         let state = test_state(&[CREATOR, "actor-a", "actor-b"]);
@@ -1729,8 +1729,8 @@ pub mod wired_catalog_tests {
     async fn wired_catalog_row_level_predicate_constrains_reads_and_writes() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let tenant = "wired-catalog-tenant-rls";
         let state = test_state(&[CREATOR, "rls-owner", "rls-grantee"]);
         let graph = "wired-catalog-rls-graph";
@@ -1834,8 +1834,8 @@ pub mod wired_catalog_tests {
     async fn wired_catalog_copy_authorizes_like_insert() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let tenant = "wired-catalog-tenant-copy";
         let state = test_state(&[CREATOR, "copy-owner", "copy-stranger"]);
         let graph = "wired-catalog-copy-graph";
@@ -1878,8 +1878,8 @@ pub mod wired_catalog_tests {
     async fn wired_catalog_alter_and_drop_require_alter_privilege() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let tenant = "wired-catalog-tenant-ddl";
         let state = test_state(&[CREATOR, "ddl-owner", "ddl-stranger"]);
         let graph = "wired-catalog-ddl-graph";
@@ -1936,8 +1936,8 @@ pub mod wired_catalog_tests {
     async fn property_graph_ddl_commits_and_rolls_back_with_its_base_table() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let tenant = "wired-catalog-tenant-pgq-txn";
         let graph = "wired-catalog-pgq-txn-graph";
         let state = test_state(&[CREATOR, "pgq-admin"]);
@@ -2003,8 +2003,8 @@ pub mod wired_catalog_tests {
     async fn graph_select_grant_and_revoke_gate_live_graph_table_reads() {
         // Provisions the ONE shared test at-rest key and then holds the ambient encryption env still
         // for this whole body, which opens a durable store. See
-        // `medulla_kernel::crypto::provisioned_test_env_read_lock`'s doc.
-        let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+        // `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let tenant = "wired-catalog-tenant-pgq-grant";
         let graph = "wired-catalog-pgq-grant-graph";
         let state = test_state(&[CREATOR, "pgq-owner", "pgq-reader"]);

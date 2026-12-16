@@ -134,24 +134,16 @@ fn skewed_plan() -> Plan {
     ])
 }
 
-/// Sets (or clears) the process-wide cost-opt kill-switch. Criterion runs
-/// `bench_function`s sequentially within one process by default, and this is set ONCE
-/// per function (not inside the timed `b.iter` closure), so there is no cross-arm
-/// interference — mirrors `federation_tests.rs`'s existing `std::env::set_var` use in
-/// this same crate (no `unsafe` needed on the pinned toolchain).
-fn set_cost_opt(on: bool) {
-    if on {
-        std::env::remove_var("MEDULLA_COST_OPT");
-    } else {
-        std::env::set_var("MEDULLA_COST_OPT", "0");
-    }
-}
+/// The environment variable that names the arm a child bench process runs. The cost-opt
+/// kill-switch (`MEDULLA_COST_OPT=0`) is read from the process environment on every
+/// optimizer call, so the "off" arm runs in a CHILD process whose environment is set through
+/// `Command::env`; this process never mutates its own environment.
+const ARM_ENV: &str = "MEDULLA_REOPT_BENCH_ARM";
 
 fn bench_skewed_reopt_on(c: &mut Criterion) {
     let (view, semantic) = build_skew_fixture();
     let ctx = PlanCtx::new(&view, &semantic);
     let plan = skewed_plan();
-    set_cost_opt(true);
     c.bench_function("skewed_reopt_on", |b| {
         b.iter(|| black_box(execute(&plan, &ctx).unwrap()))
     });
@@ -161,17 +153,31 @@ fn bench_skewed_reopt_off(c: &mut Criterion) {
     let (view, semantic) = build_skew_fixture();
     let ctx = PlanCtx::new(&view, &semantic);
     let plan = skewed_plan();
-    set_cost_opt(false);
     c.bench_function("skewed_reopt_off", |b| {
         b.iter(|| black_box(execute(&plan, &ctx).unwrap()))
     });
-    // Restore the default for any bench that runs after this one in the same process.
-    set_cost_opt(true);
+}
+
+/// Run the "off" arm in a child process with the kill-switch set on the child's own
+/// environment, forwarding the benchmark's arguments.
+fn run_off_arm_in_child() {
+    let status = std::process::Command::new(std::env::current_exe().expect("bench binary path"))
+        .args(std::env::args().skip(1))
+        .env("MEDULLA_COST_OPT", "0")
+        .env(ARM_ENV, "off")
+        .status()
+        .expect("spawn the cost-opt-off bench arm");
+    assert!(status.success(), "the cost-opt-off bench arm failed");
 }
 
 fn all_benches(c: &mut Criterion) {
-    bench_skewed_reopt_on(c);
-    bench_skewed_reopt_off(c);
+    match std::env::var(ARM_ENV).ok().as_deref() {
+        Some("off") => bench_skewed_reopt_off(c),
+        _ => {
+            bench_skewed_reopt_on(c);
+            run_off_arm_in_child();
+        }
+    }
 }
 
 criterion_group! {

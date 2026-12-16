@@ -66,6 +66,8 @@ pub(crate) use context_search::handle_context_search;
 pub(crate) use indexless::handle_indexless_retrieve;
 pub(crate) use nl::*;
 #[cfg(feature = "query")]
+pub use retrieval_round::bind_reranker_from;
+#[cfg(feature = "query")]
 pub(crate) use retrieval_round::handle_retrieval_round;
 #[cfg(feature = "query")]
 pub(crate) use search_task::handle_synthesize;
@@ -124,8 +126,12 @@ pub mod current_auth_test_support {
     #[cfg(feature = "redb")]
     pub(super) fn open_test_backend(dir: String) -> Arc<dyn PersistenceBackend> {
         Arc::new(
-            medulla_persistence::redb_backend::RedbBackend::open(dir, 4096)
-                .expect("open test redb backend"),
+            medulla_persistence::redb_backend::RedbBackend::open_with_crypto(
+                dir,
+                4096,
+                &medulla_kernel::crypto::test_at_rest_config(),
+            )
+            .expect("open test redb backend"),
         )
     }
 
@@ -1663,20 +1669,9 @@ mod txn_ryow_dispatch_tests {
         //
         // A second, layered requirement: the cross-modal handler-commit path seals
         // its transaction recovery plan (`medulla_h_txn::txn::seal_txn_recovery_plan`),
-        // which fail-closed REQUIRES `MEDULLA_ENCRYPTION_KEY` to be configured —
-        // the SAME seal requirement `redb_backend::tests::cm_dir` already documents and
-        // provisions for its own cross-modal ACID tests. Mirror that exact pattern (a
-        // `std::sync::Once`-guarded env var set, since it is process-global).
-        // The `Once` below sets a process-global env var, and `MEDULLA_
-        // ENCRYPTION_KEY` must then stay stable for the rest of this test (a
-        // `RedbBackend` resolves+caches its cipher ONCE at `open()`, called right
-        // below). Both callers of `state()` (`in_txn_cross_modal_ryow`,
-        // `commit_makes_txn_writes_visible_off_txn`) hold `medulla_kernel::crypto::
-        // acquire_test_env_lock()` for their ENTIRE body — see that lock's doc — so
-        // this `Once` always fires (or, after the first caller, is a no-op check)
-        // inside that held lock. Do NOT also acquire the lock here: `std::sync::
-        // Mutex` is not reentrant, and the caller already holds it.
-        medulla_kernel::crypto::provision_test_at_rest_key_under_write_guard();
+        // which fail-closed REQUIRES an at-rest key to be configured. `open_test_backend`
+        // opens the store under `medulla_kernel::crypto::test_at_rest_config()`, so the key
+        // is injected into the store and the process environment is never touched.
         persisted_state(SECRET, current_isolation())
     }
 

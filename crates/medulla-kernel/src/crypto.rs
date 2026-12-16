@@ -187,8 +187,21 @@ pub enum EncryptionRequiredMode {
 /// hot path, and this keeps it testable exactly like this module's own
 /// `resolve_key`/`resolve_txn_recovery_key` without a `#[cfg(test)]` split.
 pub fn encryption_required_mode() -> EncryptionRequiredMode {
-    std::env::var(ENCRYPTION_REQUIRED_ENV)
-        .ok()
+    encryption_required_mode_from(&env_lookup)
+}
+
+/// The process environment as a variable lookup: the one place the resolvers below touch it.
+fn env_lookup(name: &str) -> Option<std::ffi::OsString> {
+    std::env::var_os(name)
+}
+
+/// [`encryption_required_mode`] over an injected variable lookup, so a test supplies
+/// its posture instead of mutating the process environment (MEDULLA-CONTRACT-R076.1).
+pub fn encryption_required_mode_from(
+    lookup: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+) -> EncryptionRequiredMode {
+    lookup(ENCRYPTION_REQUIRED_ENV)
+        .and_then(|v| v.into_string().ok())
         .map(|v| v.trim().to_ascii_lowercase())
         .and_then(|v| match v.as_str() {
             "off" => Some(EncryptionRequiredMode::Off),
@@ -251,7 +264,14 @@ impl ValueCipher {
     /// Resolve the configured data key and fail closed on malformed key metadata.
     /// This is the startup path used by every authoritative and embedded store.
     pub fn from_env_checked() -> Result<Option<Self>, String> {
-        Ok(resolve_key_config()?.map(|config| ValueCipher::from_key_config(&config)))
+        Self::from_lookup_checked(&env_lookup)
+    }
+
+    /// [`Self::from_env_checked`] over an injected variable lookup.
+    pub fn from_lookup_checked(
+        lookup: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+    ) -> Result<Option<Self>, String> {
+        Ok(resolve_key_config_from(lookup)?.map(|config| ValueCipher::from_key_config(&config)))
     }
 
     /// Resolve the transaction-recovery-plan cipher (D-ORC-50): reads
@@ -262,7 +282,14 @@ impl ValueCipher {
     /// before. `None` when neither is set ⇒ multi-op transaction durability requires one
     /// of the two to be configured, same as today.
     pub fn from_env_for_txn_recovery() -> Option<Self> {
-        resolve_txn_recovery_key().map(|m| ValueCipher::from_key_material(&m))
+        Self::from_lookup_for_txn_recovery(&env_lookup)
+    }
+
+    /// [`Self::from_env_for_txn_recovery`] over an injected variable lookup.
+    pub fn from_lookup_for_txn_recovery(
+        lookup: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+    ) -> Option<Self> {
+        resolve_txn_recovery_key_from(lookup).map(|m| ValueCipher::from_key_material(&m))
     }
 
     /// Seal a plaintext value blob → `[MAGIC | nonce | ciphertext+tag]`. A random
@@ -332,10 +359,17 @@ impl AtRestConfig {
     /// reference, the dedicated transaction-recovery key, the required-mode switch). Fails
     /// closed on malformed key metadata. The one place the environment is read for this.
     pub fn from_env() -> Result<Self, String> {
+        Self::from_lookup(&env_lookup)
+    }
+
+    /// [`Self::from_env`] over an injected variable lookup.
+    pub fn from_lookup(
+        lookup: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+    ) -> Result<Self, String> {
         Ok(Self {
-            data: ValueCipher::from_env_checked()?,
-            txn_recovery: ValueCipher::from_env_for_txn_recovery(),
-            required: encryption_required_mode(),
+            data: ValueCipher::from_lookup_checked(lookup)?,
+            txn_recovery: ValueCipher::from_lookup_for_txn_recovery(lookup),
+            required: encryption_required_mode_from(lookup),
         })
     }
 
@@ -404,8 +438,13 @@ pub fn is_sealed(stored: &[u8]) -> bool {
 /// `MEDULLA_ENCRYPTION_KEY`; a KMS-backed deployment swaps this for a fetch
 /// of the data key (envelope encryption). Returns `None` ⇒ encryption disabled.
 pub fn resolve_key() -> Option<Vec<u8>> {
-    match std::env::var(ENCRYPTION_KEY_ENV) {
-        Ok(v) if !v.is_empty() => Some(v.into_bytes()),
+    resolve_key_from(&env_lookup)
+}
+
+/// [`resolve_key`] over an injected variable lookup.
+pub fn resolve_key_from(lookup: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> Option<Vec<u8>> {
+    match lookup(ENCRYPTION_KEY_ENV).map(std::ffi::OsString::into_string) {
+        Some(Ok(v)) if !v.is_empty() => Some(v.into_bytes()),
         _ => None,
     }
 }
@@ -418,11 +457,23 @@ pub fn resolve_key() -> Option<Vec<u8>> {
 /// silently disabling encryption.  This function is intentionally called once at
 /// startup; it is not on a read/write hot path.
 pub fn resolve_key_config() -> Result<Option<EncryptionKeyConfig>, String> {
-    let material = match std::env::var(ENCRYPTION_KEY_ENV) {
+    resolve_key_config_from(&env_lookup)
+}
+
+/// [`resolve_key_config`] over an injected variable lookup.
+pub fn resolve_key_config_from(
+    lookup: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+) -> Result<Option<EncryptionKeyConfig>, String> {
+    let var = |name: &str| match lookup(name).map(std::ffi::OsString::into_string) {
+        Some(Ok(value)) => Ok(value),
+        Some(Err(raw)) => Err(std::env::VarError::NotUnicode(raw)),
+        None => Err(std::env::VarError::NotPresent),
+    };
+    let material = match var(ENCRYPTION_KEY_ENV) {
         Ok(value) if !value.is_empty() => value.into_bytes(),
         Ok(_) => {
-            if std::env::var_os(ENCRYPTION_KEY_ID_ENV).is_some()
-                || std::env::var_os(ENCRYPTION_KEY_VERSION_ENV).is_some()
+            if lookup(ENCRYPTION_KEY_ID_ENV).is_some()
+                || lookup(ENCRYPTION_KEY_VERSION_ENV).is_some()
             {
                 return Err(format!(
                     "{} and {} require non-empty {}",
@@ -432,8 +483,8 @@ pub fn resolve_key_config() -> Result<Option<EncryptionKeyConfig>, String> {
             return Ok(None);
         }
         Err(std::env::VarError::NotPresent) => {
-            if std::env::var_os(ENCRYPTION_KEY_ID_ENV).is_some()
-                || std::env::var_os(ENCRYPTION_KEY_VERSION_ENV).is_some()
+            if lookup(ENCRYPTION_KEY_ID_ENV).is_some()
+                || lookup(ENCRYPTION_KEY_VERSION_ENV).is_some()
             {
                 return Err(format!(
                     "{} and {} require {}",
@@ -450,7 +501,7 @@ pub fn resolve_key_config() -> Result<Option<EncryptionKeyConfig>, String> {
         }
     };
 
-    let id = match std::env::var(ENCRYPTION_KEY_ID_ENV) {
+    let id = match var(ENCRYPTION_KEY_ID_ENV) {
         Ok(value) => {
             validate_key_component(ENCRYPTION_KEY_ID_ENV, &value, MAX_KEY_ID_BYTES)?;
             value
@@ -463,7 +514,7 @@ pub fn resolve_key_config() -> Result<Option<EncryptionKeyConfig>, String> {
             ));
         }
     };
-    let version = match std::env::var(ENCRYPTION_KEY_VERSION_ENV) {
+    let version = match var(ENCRYPTION_KEY_VERSION_ENV) {
         Ok(value) => {
             validate_key_component(ENCRYPTION_KEY_VERSION_ENV, &value, MAX_KEY_VERSION_BYTES)?;
             value
@@ -550,9 +601,16 @@ impl EncryptionKeyBinding {
 /// `None` ⇒ neither is configured ⇒ multi-op transaction durability is unavailable,
 /// exactly as before this seam existed.
 pub fn resolve_txn_recovery_key() -> Option<Vec<u8>> {
-    match std::env::var(TXN_RECOVERY_KEY_ENV) {
-        Ok(v) if !v.is_empty() => Some(v.into_bytes()),
-        _ => resolve_key(),
+    resolve_txn_recovery_key_from(&env_lookup)
+}
+
+/// [`resolve_txn_recovery_key`] over an injected variable lookup.
+pub fn resolve_txn_recovery_key_from(
+    lookup: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+) -> Option<Vec<u8>> {
+    match lookup(TXN_RECOVERY_KEY_ENV).map(std::ffi::OsString::into_string) {
+        Some(Ok(v)) if !v.is_empty() => Some(v.into_bytes()),
+        _ => resolve_key_from(lookup),
     }
 }
 
@@ -562,13 +620,13 @@ pub fn resolve_txn_recovery_key() -> Option<Vec<u8>> {
 /// `TXN_RECOVERY_KEY_ENV`).
 ///
 /// `cargo test` runs every `#[test]`/`#[tokio::test]` function on a pool of OS
-/// threads IN ONE PROCESS, and `std::env::set_var`/`remove_var` mutate the
+/// threads IN ONE PROCESS, and an environment change mutate the
 /// WHOLE process's environment. `RedbBackend`/`ValueCipher::from_env_checked()`
 /// resolve+cache the cipher ONCE per `open()` call — so a test that opens a
 /// backend, does work, and opens it (or a related backend) AGAIN — a restart,
 /// a backup/restore, or a shard-migration round trip — implicitly depends on
 /// the env var reading the SAME value both times. Without synchronization, an
-/// unrelated test's transient `set_var`/`remove_var` (even a `EnvGuard`-style
+/// unrelated test's transient an environment change (even a environment-mutating
 /// set→use→restore, or a one-time `std::sync::Once`-guarded provisioning
 /// elsewhere in the crate) can land BETWEEN those two opens and flip the
 /// resolved cipher, producing exactly the observed failure modes:
@@ -590,7 +648,7 @@ pub fn resolve_txn_recovery_key() -> Option<Vec<u8>> {
 /// among just those tests costs nothing measurable against the whole suite's
 /// wall clock, and it sidesteps having to prove that any two "read-only"
 /// participants can never race each other either (a `Once`-guarded
-/// `set_var` is itself a mutation, so it is not actually read-only).
+/// an environment change is itself a mutation, so it is not actually read-only).
 ///
 /// This is a `tokio::sync::Mutex`, not `std::sync::Mutex`, even though most
 /// holders never touch an executor directly. The overwhelming majority of
@@ -608,7 +666,7 @@ pub fn resolve_txn_recovery_key() -> Option<Vec<u8>> {
 /// thread, so the runtime keeps making progress on other tasks even while
 /// this lock is contended.
 ///
-/// A handful of participants (`crypto::tests::EnvGuard`, this module) are
+/// A handful of participants (environment-mutating, this module) are
 /// plain synchronous `#[test]` functions with no `.await` at all — restructuring
 /// them to be async just to call `.lock().await` would be pure ceremony, so
 /// [`acquire_test_env_lock_blocking`] below covers them via the SAME mutex
@@ -677,7 +735,7 @@ pub async fn acquire_test_env_read_lock() -> TestEnvReadGuard {
 
 /// Synchronous counterpart to [`acquire_test_env_lock`] for the small set of
 /// plain `#[test]` (non-`tokio::test`) callers in this crate (currently only
-/// `crypto::tests::EnvGuard::acquire`) that never `.await` and so cannot call
+/// environment-mutating`) that never `.await` and so cannot call
 /// the async version. `Mutex::blocking_lock()` panics only when called from
 /// within an async execution context — i.e. from a thread a Tokio runtime is
 /// currently using to poll a future — which never applies here: a plain
@@ -700,7 +758,7 @@ pub fn acquire_test_env_lock_blocking() -> tokio::sync::RwLockWriteGuard<'static
 /// only sync helper available took the WRITE guard, which would have serialised
 /// them against every store opener in the suite, so nobody reached for it. They
 /// then wrote their rows with no ambient key and re-read them while a concurrent
-/// `EncryptionRequiredEnvGuard` had one set, and failed with "encrypted durable
+/// environment-mutating had one set, and failed with "encrypted durable
 /// value is missing sealed framing". A read guard costs them no parallelism
 /// (readers do not exclude readers) and excludes only a key MUTATOR, which is
 /// precisely the interleaving that breaks an open-then-reopen.
@@ -714,70 +772,23 @@ pub fn acquire_test_env_read_lock_blocking() -> TestEnvReadGuard {
     TEST_ENV_LOCK.blocking_read()
 }
 
-/// The ONE at-rest key every test in this binary that merely needs encryption
-/// CONFIGURED (rather than a specific key) provisions.
-///
-/// Before this existed, SEVEN modules each provisioned their own distinct key value
-/// through their own `std::sync::Once` -- `medulla_server::mod::ensure_txn_recovery_key`,
-/// `redb_backend::tests::cm_dir`, `redb_backend::tests::txn_commit_persists_to_redb`,
-/// `handlers::query`'s RYOW fixture, `raft::xshard_harness`, and BOTH of
-/// `medulla_server::wire`'s `ensure_env`s. Each `Once` fires at most once, but seven of them
-/// fire in some scheduling-dependent order, so the ambient key CHANGED up to seven
-/// times over the life of one test binary. A store opened under one of those values
-/// and read back after the next transition fails with "decryption failed (wrong key
-/// or tampered ciphertext)" -- and the two `wire` sites held NO lock at all while
-/// doing it, so the change could land inside another test's body no matter what guard
-/// that test held. One value, provisioned through the ONE `Once` below, makes the
-/// ambient key transition exactly once per process (absent -> this), which is the
-/// smallest amount of shared state this requirement can have.
+/// The ONE at-rest key every test that merely needs encryption CONFIGURED (rather than a
+/// specific key) seals under, through [`test_at_rest_config`]. It reaches a store only as an
+/// injected [`AtRestConfig`]; it is never placed in the process environment, so two tests that
+/// open stores concurrently cannot disagree about the key.
 #[cfg(any(test, feature = "test-support"))]
 pub const TEST_AT_REST_KEY: &str = "medulla-test-at-rest-key";
 
+/// The at-rest posture of a test store that needs encryption CONFIGURED (the transaction-recovery
+/// seal fails closed without a key) rather than a specific key: sealed under [`TEST_AT_REST_KEY`].
+/// A test passes it to the store it opens (`RedbBackend::open_with_crypto`); nothing is read from
+/// or written to the process environment.
 #[cfg(any(test, feature = "test-support"))]
-static TEST_AT_REST_KEY_PROVISIONED: std::sync::Once = std::sync::Once::new();
-
-/// Provision [`TEST_AT_REST_KEY`]. **The caller must already hold the WRITE guard.**
-///
-/// For the test bodies that mutate the encryption environment themselves and so
-/// already hold [`acquire_test_env_lock`]: `tokio::sync::RwLock` is not reentrant, so
-/// this must not acquire anything of its own. Every other caller wants
-/// [`provisioned_test_env_read_lock`] instead, which takes the write guard for the
-/// provisioning and hands back a read guard.
-#[cfg(any(test, feature = "test-support"))]
-pub fn provision_test_at_rest_key_under_write_guard() {
-    TEST_AT_REST_KEY_PROVISIONED
-        .call_once(|| std::env::set_var(ENCRYPTION_KEY_ENV, TEST_AT_REST_KEY));
-}
-
-/// Provision [`TEST_AT_REST_KEY`] if it is not provisioned yet -- under the WRITE
-/// guard, because that is a process-global mutation -- and then hold the ambient
-/// encryption environment still for the caller's ENTIRE body under the READ guard.
-///
-/// This is what a store-opening test wants when it also needs a key to BE configured
-/// (the transaction-recovery seal fails closed without one). The two guards are taken
-/// in this order and never nested: the write guard is released before the read guard
-/// is acquired, so no body ever holds both. Once the `Once` has completed this costs
-/// one atomic load plus the read acquisition.
-#[cfg(any(test, feature = "test-support"))]
-pub async fn provisioned_test_env_read_lock() -> TestEnvReadGuard {
-    if !TEST_AT_REST_KEY_PROVISIONED.is_completed() {
-        let _env_lock = acquire_test_env_lock().await;
-        provision_test_at_rest_key_under_write_guard();
-    }
-    acquire_test_env_read_lock().await
-}
-
-/// Synchronous counterpart to [`provisioned_test_env_read_lock`], for plain `#[test]`
-/// bodies. `blocking_write`/`blocking_read` are legal only outside an async execution
-/// context, which is exactly where a plain `#[test]` runs -- see
-/// [`acquire_test_env_read_lock_blocking`]'s doc.
-#[cfg(any(test, feature = "test-support"))]
-pub fn provisioned_test_env_read_lock_blocking() -> TestEnvReadGuard {
-    if !TEST_AT_REST_KEY_PROVISIONED.is_completed() {
-        let _env_lock = acquire_test_env_lock_blocking();
-        provision_test_at_rest_key_under_write_guard();
-    }
-    acquire_test_env_read_lock_blocking()
+pub fn test_at_rest_config() -> AtRestConfig {
+    AtRestConfig::sealed_under(&EncryptionKeyConfig::new(
+        EncryptionKeyRef::legacy(),
+        TEST_AT_REST_KEY.as_bytes().to_vec(),
+    ))
 }
 
 #[cfg(test)]
@@ -831,73 +842,16 @@ mod tests {
         assert_ne!(a, b, "nonce reuse: identical ciphertexts");
     }
 
-    /// Serializes the tests below against EVERY OTHER test in the crate that mutates
-    /// or depends on these two env vars: `std::env::set_var`/`remove_var` on them is
-    /// process-global, and `cargo test` runs the WHOLE crate's tests concurrently by
-    /// default — not just this module's. See [`super::acquire_test_env_lock`]'s doc
-    /// for the full mechanism (previously this was a module-private lock that only
-    /// serialized these 4 tests against each other, leaving them free to race every
-    /// other crypto-key-dependent test elsewhere in the crate — that was the actual
-    /// bug: this lock existing but not being crate-visible).
-    struct EnvGuard {
-        prev_data_key: Option<String>,
-        prev_key_id: Option<String>,
-        prev_key_version: Option<String>,
-        prev_recovery_key: Option<String>,
-        prev_required_mode: Option<String>,
-        _lock: tokio::sync::RwLockWriteGuard<'static, ()>,
-    }
-
-    impl EnvGuard {
-        fn acquire() -> Self {
-            // Plain sync `#[test]`s below never `.await`, so they use the
-            // blocking counterpart — see its doc for why that's safe and why
-            // it still contends on the SAME lock as the async call sites
-            // elsewhere in the crate.
-            let lock = super::acquire_test_env_lock_blocking();
-            let prev_data_key = std::env::var(ENCRYPTION_KEY_ENV).ok();
-            let prev_key_id = std::env::var(ENCRYPTION_KEY_ID_ENV).ok();
-            let prev_key_version = std::env::var(ENCRYPTION_KEY_VERSION_ENV).ok();
-            let prev_recovery_key = std::env::var(TXN_RECOVERY_KEY_ENV).ok();
-            let prev_required_mode = std::env::var(ENCRYPTION_REQUIRED_ENV).ok();
-            std::env::remove_var(ENCRYPTION_KEY_ENV);
-            std::env::remove_var(ENCRYPTION_KEY_ID_ENV);
-            std::env::remove_var(ENCRYPTION_KEY_VERSION_ENV);
-            std::env::remove_var(TXN_RECOVERY_KEY_ENV);
-            std::env::remove_var(ENCRYPTION_REQUIRED_ENV);
-            EnvGuard {
-                prev_data_key,
-                prev_key_id,
-                prev_key_version,
-                prev_recovery_key,
-                prev_required_mode,
-                _lock: lock,
-            }
-        }
-    }
-
-    impl Drop for EnvGuard {
-        fn drop(&mut self) {
-            match self.prev_data_key.take() {
-                Some(v) => std::env::set_var(ENCRYPTION_KEY_ENV, v),
-                None => std::env::remove_var(ENCRYPTION_KEY_ENV),
-            }
-            match self.prev_key_id.take() {
-                Some(v) => std::env::set_var(ENCRYPTION_KEY_ID_ENV, v),
-                None => std::env::remove_var(ENCRYPTION_KEY_ID_ENV),
-            }
-            match self.prev_key_version.take() {
-                Some(v) => std::env::set_var(ENCRYPTION_KEY_VERSION_ENV, v),
-                None => std::env::remove_var(ENCRYPTION_KEY_VERSION_ENV),
-            }
-            match self.prev_recovery_key.take() {
-                Some(v) => std::env::set_var(TXN_RECOVERY_KEY_ENV, v),
-                None => std::env::remove_var(TXN_RECOVERY_KEY_ENV),
-            }
-            match self.prev_required_mode.take() {
-                Some(v) => std::env::set_var(ENCRYPTION_REQUIRED_ENV, v),
-                None => std::env::remove_var(ENCRYPTION_REQUIRED_ENV),
-            }
+    /// A variable lookup over fixed pairs: the tests below inject their configuration
+    /// instead of mutating the process environment (MEDULLA-CONTRACT-R076.1).
+    fn lookup_of<'a>(
+        pairs: &'a [(&'a str, &'a str)],
+    ) -> impl Fn(&str) -> Option<std::ffi::OsString> + 'a {
+        move |name| {
+            pairs
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| std::ffi::OsString::from(*value))
         }
     }
 
@@ -906,13 +860,13 @@ mod tests {
     /// existed, so nothing regresses for a deployment that has configured nothing.
     #[test]
     fn txn_recovery_key_unset_and_data_key_unset_resolves_to_none() {
-        let _guard = EnvGuard::acquire();
-        assert!(resolve_key().is_none());
-        assert!(resolve_txn_recovery_key().is_none());
-        assert!(ValueCipher::from_env_checked()
+        let env = lookup_of(&[]);
+        assert!(resolve_key_from(&env).is_none());
+        assert!(resolve_txn_recovery_key_from(&env).is_none());
+        assert!(ValueCipher::from_lookup_checked(&env)
             .expect("unset data-key configuration must be valid")
             .is_none());
-        assert!(ValueCipher::from_env_for_txn_recovery().is_none());
+        assert!(ValueCipher::from_lookup_for_txn_recovery(&env).is_none());
     }
 
     /// D-ORC-50 core proof: setting ONLY the dedicated recovery key resolves a
@@ -922,24 +876,23 @@ mod tests {
     /// so existing plaintext values are never expected to be sealed.
     #[test]
     fn only_recovery_key_set_unblocks_txn_recovery_without_enabling_data_encryption() {
-        let _guard = EnvGuard::acquire();
-        std::env::set_var(TXN_RECOVERY_KEY_ENV, "dedicated-recovery-key");
+        let env = lookup_of(&[(TXN_RECOVERY_KEY_ENV, "dedicated-recovery-key")]);
 
         assert!(
-            resolve_key().is_none(),
+            resolve_key_from(&env).is_none(),
             "data-at-rest key must stay unresolved"
         );
         assert!(
-            ValueCipher::from_env_checked()
+            ValueCipher::from_lookup_checked(&env)
                 .expect("recovery-only configuration must be valid")
                 .is_none(),
             "data-at-rest cipher must stay uninstalled — existing plaintext values must \
              not be expected to carry sealed framing"
         );
 
-        assert!(resolve_txn_recovery_key().is_some());
+        assert!(resolve_txn_recovery_key_from(&env).is_some());
         let cipher =
-            ValueCipher::from_env_for_txn_recovery().expect("recovery cipher must resolve");
+            ValueCipher::from_lookup_for_txn_recovery(&env).expect("recovery cipher must resolve");
         let sealed = cipher.seal(b"recovery-plan-bytes");
         assert_eq!(cipher.unseal(&sealed).unwrap(), b"recovery-plan-bytes");
     }
@@ -948,14 +901,13 @@ mod tests {
     /// channel uses that same configured key material.
     #[test]
     fn falls_back_to_shared_data_key_when_no_dedicated_recovery_key_is_set() {
-        let _guard = EnvGuard::acquire();
-        std::env::set_var(ENCRYPTION_KEY_ENV, "shared-key-material");
+        let env = lookup_of(&[(ENCRYPTION_KEY_ENV, "shared-key-material")]);
 
-        let data_cipher = ValueCipher::from_env_checked()
+        let data_cipher = ValueCipher::from_lookup_checked(&env)
             .expect("data-key configuration must be valid")
             .expect("data cipher must resolve");
         let recovery_cipher =
-            ValueCipher::from_env_for_txn_recovery().expect("recovery cipher must resolve");
+            ValueCipher::from_lookup_for_txn_recovery(&env).expect("recovery cipher must resolve");
 
         // Same key material ⇒ interoperable: what one seals, the other unseals.
         let sealed = data_cipher.seal(b"payload");
@@ -967,15 +919,16 @@ mod tests {
     /// them separately.
     #[test]
     fn dedicated_recovery_key_takes_priority_over_shared_data_key() {
-        let _guard = EnvGuard::acquire();
-        std::env::set_var(ENCRYPTION_KEY_ENV, "data-key-material");
-        std::env::set_var(TXN_RECOVERY_KEY_ENV, "recovery-key-material");
+        let env = lookup_of(&[
+            (ENCRYPTION_KEY_ENV, "data-key-material"),
+            (TXN_RECOVERY_KEY_ENV, "recovery-key-material"),
+        ]);
 
-        let data_cipher = ValueCipher::from_env_checked()
+        let data_cipher = ValueCipher::from_lookup_checked(&env)
             .expect("data-key configuration must be valid")
             .expect("data cipher must resolve");
         let recovery_cipher =
-            ValueCipher::from_env_for_txn_recovery().expect("recovery cipher must resolve");
+            ValueCipher::from_lookup_for_txn_recovery(&env).expect("recovery cipher must resolve");
 
         let sealed_by_recovery = recovery_cipher.seal(b"payload");
         assert!(
@@ -988,13 +941,14 @@ mod tests {
     /// `medulla_server::auth::require_node_binding_mode`'s own documented default shape.
     #[test]
     fn encryption_required_mode_defaults_to_warn_when_unset() {
-        let _guard = EnvGuard::acquire();
-        assert_eq!(encryption_required_mode(), EncryptionRequiredMode::Warn);
+        assert_eq!(
+            encryption_required_mode_from(&lookup_of(&[])),
+            EncryptionRequiredMode::Warn
+        );
     }
 
     #[test]
     fn encryption_required_mode_parses_all_three_values_case_insensitively() {
-        let _guard = EnvGuard::acquire();
         for (raw, expected) in [
             ("off", EncryptionRequiredMode::Off),
             ("OFF", EncryptionRequiredMode::Off),
@@ -1004,9 +958,8 @@ mod tests {
             ("ON", EncryptionRequiredMode::On),
             ("  on  ", EncryptionRequiredMode::On),
         ] {
-            std::env::set_var(ENCRYPTION_REQUIRED_ENV, raw);
             assert_eq!(
-                encryption_required_mode(),
+                encryption_required_mode_from(&lookup_of(&[(ENCRYPTION_REQUIRED_ENV, raw)])),
                 expected,
                 "raw value {raw:?} parsed incorrectly"
             );
@@ -1015,18 +968,21 @@ mod tests {
 
     #[test]
     fn encryption_required_mode_unrecognized_value_falls_back_to_warn() {
-        let _guard = EnvGuard::acquire();
-        std::env::set_var(ENCRYPTION_REQUIRED_ENV, "enforce-please");
-        assert_eq!(encryption_required_mode(), EncryptionRequiredMode::Warn);
+        assert_eq!(
+            encryption_required_mode_from(&lookup_of(&[(
+                ENCRYPTION_REQUIRED_ENV,
+                "enforce-please"
+            )])),
+            EncryptionRequiredMode::Warn
+        );
     }
 
     /// NE-028: the legacy single-secret configuration remains readable, but the
     /// resolved reference is stable and non-secret.
     #[test]
     fn legacy_key_configuration_gets_stable_reference() {
-        let _guard = EnvGuard::acquire();
-        std::env::set_var(ENCRYPTION_KEY_ENV, "legacy-material");
-        let config = resolve_key_config()
+        let env = lookup_of(&[(ENCRYPTION_KEY_ENV, "legacy-material")]);
+        let config = resolve_key_config_from(&env)
             .expect("legacy configuration must resolve")
             .expect("key material is present");
         assert_eq!(config.key_ref(), &EncryptionKeyRef::legacy());
@@ -1037,18 +993,24 @@ mod tests {
     /// appears only as non-secret metadata; malformed values fail closed.
     #[test]
     fn explicit_key_reference_is_pinned_and_validated() {
-        let _guard = EnvGuard::acquire();
-        std::env::set_var(ENCRYPTION_KEY_ENV, "key-material");
-        std::env::set_var(ENCRYPTION_KEY_ID_ENV, "kms/graph-prod");
-        std::env::set_var(ENCRYPTION_KEY_VERSION_ENV, "7");
-        let cipher = ValueCipher::from_env_checked()
+        let env = lookup_of(&[
+            (ENCRYPTION_KEY_ENV, "key-material"),
+            (ENCRYPTION_KEY_ID_ENV, "kms/graph-prod"),
+            (ENCRYPTION_KEY_VERSION_ENV, "7"),
+        ]);
+        let cipher = ValueCipher::from_lookup_checked(&env)
             .expect("explicit key metadata must validate")
             .expect("key material is present");
         assert_eq!(cipher.key_ref().id, "kms/graph-prod");
         assert_eq!(cipher.key_ref().version, "7");
 
-        std::env::set_var(ENCRYPTION_KEY_ID_ENV, "bad\nkey");
-        let error = ValueCipher::from_env_checked().expect_err("control chars must fail closed");
+        let bad = lookup_of(&[
+            (ENCRYPTION_KEY_ENV, "key-material"),
+            (ENCRYPTION_KEY_ID_ENV, "bad\nkey"),
+            (ENCRYPTION_KEY_VERSION_ENV, "7"),
+        ]);
+        let error =
+            ValueCipher::from_lookup_checked(&bad).expect_err("control chars must fail closed");
         assert!(error.contains(ENCRYPTION_KEY_ID_ENV));
         assert!(!error.contains("key-material"));
     }

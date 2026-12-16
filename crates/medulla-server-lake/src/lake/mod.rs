@@ -1878,15 +1878,6 @@ mod tests {
     #[cfg(feature = "lineage-transport")]
     #[test]
     fn materialize_succeeds_with_lineage_transport_enabled_and_every_transport_unconfigured() {
-        // See `lineage_transport::tests`' doc on the same lock: this test
-        // also mutates the process-global lineage env vars, so it joins the
-        // same mutual-exclusion group (`medulla_kernel::crypto::acquire_test_env_lock_blocking`)
-        // rather than racing them.
-        let _env_lock = medulla_kernel::crypto::acquire_test_env_lock_blocking();
-        std::env::remove_var(lineage::OPENLINEAGE_URL_ENV);
-        #[cfg(feature = "lineage-transport-kafka")]
-        std::env::remove_var(lineage_transport::KafkaTransport::ENV_BROKERS);
-
         let s = store();
         let tsdb = SeriesStore::open_in_dir(
             &std::env::temp_dir().join(format!(

@@ -41,6 +41,8 @@ mod core_readthrough;
 mod core_scene;
 mod core_schema_analysis;
 mod core_state;
+mod index_policy;
+pub use index_policy::IndexPolicy;
 mod core_stream_enqueue;
 mod core_trajectory;
 mod node_history;
@@ -136,9 +138,6 @@ struct PropertyIndex {
     keys: HashMap<String, HashMap<String, Vec<String>>>,
 }
 
-/// Default cap on the number of distinct property keys ever indexed.
-const DEFAULT_MAX_INDEXED_PROPERTIES: usize = 32;
-
 /// Version stamps for the four lazy node-derived indexes (CONCEPT:MEDULLA-KG.storage.incremental-index-stamp,
 /// W1.6/P7). See [`GraphCore::index_stamps`]. Each atomic holds the graph `version()` through
 /// which the matching index's CONTENTS are current. A build stamps the version it scanned at; an
@@ -230,9 +229,6 @@ impl PathIndex {
         PathIndex { by_value, present }
     }
 }
-
-/// Default cap on the number of distinct JSONPaths ever indexed (CONCEPT:MEDULLA-KG.compute.json-deep-indexing).
-const DEFAULT_MAX_INDEXED_JSON_PATHS: usize = 64;
 
 /// Capability node types whose names/synonyms form the lexical gate vocabulary.
 const CAPABILITY_NODE_TYPES: &[&str] = &[
@@ -669,6 +665,8 @@ pub struct GraphCore {
     /// truncation across reads (watermark increased) instead of inferring
     /// completeness from a merely-nonzero read.
     ledger_dropped_total: std::sync::atomic::AtomicU64,
+    /// Bounded-index caps and eager seeds, read once at construction (MEDULLA-CONTRACT-R076.1).
+    index_policy: IndexPolicy,
 }
 
 impl Default for GraphCore {
@@ -1063,13 +1061,12 @@ mod tests {
 
     // ── secondary property index (CONCEPT:MEDULLA-KG.query.concept-12) ──────────────────────────
 
-    /// Serializes the env-mutating property-index tests (env is process-global and
-    /// Rust runs tests on parallel threads). Shared crate-wide (`crate::PROP_ENV_LOCK`)
-    /// so the `index` manager cap test serializes against these too.
-    use crate::PROP_ENV_LOCK;
-
     fn prop_graph() -> GraphCore {
-        let core = GraphCore::new();
+        prop_graph_with(IndexPolicy::default())
+    }
+
+    fn prop_graph_with(policy: IndexPolicy) -> GraphCore {
+        let core = GraphCore::new().with_index_policy(policy);
         for (id, val) in [
             (
                 "n1",
@@ -1172,12 +1169,6 @@ mod tests {
 
     #[test]
     fn property_index_returns_correct_ids() {
-        // Hold the env lock + pin the cap to default: sibling tests mutate
-        // `MEDULLA_MAX_INDEXED_PROPERTIES` globally, which would otherwise
-        // race this default-cap test under parallel execution.
-        let _g = PROP_ENV_LOCK.lock();
-        std::env::remove_var("MEDULLA_MAX_INDEXED_PROPERTIES");
-        std::env::remove_var("MEDULLA_INDEXED_PROPERTIES");
         let core = prop_graph();
         // Demand-driven: indexing `team` on first call. Equality lookup.
         let mut blue = core.nodes_by_property("team", "blue").unwrap();
@@ -1197,9 +1188,6 @@ mod tests {
 
     #[test]
     fn property_index_invalidates_after_mutation() {
-        let _g = PROP_ENV_LOCK.lock();
-        std::env::remove_var("MEDULLA_MAX_INDEXED_PROPERTIES");
-        std::env::remove_var("MEDULLA_INDEXED_PROPERTIES");
         let core = prop_graph();
         assert_eq!(core.nodes_by_property("team", "red").unwrap(), vec!["n2"]);
         let v0 = core.version();
@@ -1228,7 +1216,11 @@ mod tests {
 
     /// Build a graph of deep JSON documents for the path-index tests.
     fn json_graph() -> GraphCore {
-        let core = GraphCore::new();
+        json_graph_with(IndexPolicy::default())
+    }
+
+    fn json_graph_with(policy: IndexPolicy) -> GraphCore {
+        let core = GraphCore::new().with_index_policy(policy);
         core.add_node(
             "n1".into(),
             props(serde_json::json!({
@@ -1254,9 +1246,6 @@ mod tests {
 
     #[test]
     fn eg084_path_index_deep_equality_and_existence() {
-        let _g = PROP_ENV_LOCK.lock();
-        std::env::remove_var("MEDULLA_MAX_INDEXED_JSON_PATHS");
-        std::env::remove_var("MEDULLA_INDEXED_JSON_PATHS");
         let core = json_graph();
         // Deep `->>`-style equality via the index (demand-driven build of `$.meta.lang`).
         let mut rust = core.nodes_by_json_path("$.meta.lang", "rust").unwrap();
@@ -1282,9 +1271,6 @@ mod tests {
 
     #[test]
     fn eg084_path_index_maintained_on_add_cas_remove() {
-        let _g = PROP_ENV_LOCK.lock();
-        std::env::remove_var("MEDULLA_MAX_INDEXED_JSON_PATHS");
-        std::env::remove_var("MEDULLA_INDEXED_JSON_PATHS");
         let core = json_graph();
         assert_eq!(
             core.nodes_by_json_path("$.meta.lang", "go").unwrap(),
@@ -1330,9 +1316,6 @@ mod tests {
 
     #[test]
     fn eg084_path_index_containment_selectivity() {
-        let _g = PROP_ENV_LOCK.lock();
-        std::env::remove_var("MEDULLA_MAX_INDEXED_JSON_PATHS");
-        std::env::remove_var("MEDULLA_INDEXED_JSON_PATHS");
         let core = json_graph();
         // `props @> '{"meta":{"lang":"rust"}}'`: the existence set at `$.meta.lang`
         // (index-accelerated candidates) narrows to n1/n3, then per-row containment
@@ -1356,15 +1339,14 @@ mod tests {
 
     #[test]
     fn eg084_path_index_bounded_cap_falls_back() {
-        let _g = PROP_ENV_LOCK.lock();
-        std::env::set_var("MEDULLA_MAX_INDEXED_JSON_PATHS", "1");
-        std::env::remove_var("MEDULLA_INDEXED_JSON_PATHS");
-        let core = json_graph();
+        let core = json_graph_with(IndexPolicy {
+            max_json_paths: 1,
+            ..IndexPolicy::default()
+        });
         // First path indexes fine.
         assert!(core.nodes_by_json_path("$.meta.lang", "rust").is_some());
         // Second distinct path exceeds the cap -> None (caller full-scans).
         assert!(core.nodes_by_json_path("$.meta.year", "2024").is_none());
-        std::env::remove_var("MEDULLA_MAX_INDEXED_JSON_PATHS");
     }
 
     // ── durable JSONPath index persistence (CONCEPT:MEDULLA-KG.storage.path-index-store) ───────────────────
@@ -1375,9 +1357,6 @@ mod tests {
     /// one `InMemoryPathIndexStore` `Arc` across the two cores simulates a save→reopen.
     #[test]
     fn eg308_path_index_rehydrates_from_store_without_rescan() {
-        let _g = PROP_ENV_LOCK.lock();
-        std::env::remove_var("MEDULLA_MAX_INDEXED_JSON_PATHS");
-        std::env::remove_var("MEDULLA_INDEXED_JSON_PATHS");
         let store: Arc<dyn crate::path_persist::PathIndexPersistence> =
             Arc::new(crate::path_persist::InMemoryPathIndexStore::new());
 
@@ -1418,9 +1397,6 @@ mod tests {
     /// the new graph state (never a stale view across a write).
     #[test]
     fn eg308_path_index_persist_stays_consistent_after_mutation() {
-        let _g = PROP_ENV_LOCK.lock();
-        std::env::remove_var("MEDULLA_MAX_INDEXED_JSON_PATHS");
-        std::env::remove_var("MEDULLA_INDEXED_JSON_PATHS");
         let store: Arc<dyn crate::path_persist::PathIndexPersistence> =
             Arc::new(crate::path_persist::InMemoryPathIndexStore::new());
         let core = json_graph();
@@ -1468,9 +1444,6 @@ mod tests {
     /// equality (`Some`) or existence (`None`) filter, and `None` when unindexable.
     #[test]
     fn eg308_json_path_selectivity_from_index_counts() {
-        let _g = PROP_ENV_LOCK.lock();
-        std::env::remove_var("MEDULLA_MAX_INDEXED_JSON_PATHS");
-        std::env::remove_var("MEDULLA_INDEXED_JSON_PATHS");
         let core = json_graph(); // 3 nodes: n1/n3 rust, n2 go; n1/n2 have tags
                                  // Equality: 2 of 3 nodes match `$.meta.lang = rust`.
         let sel_rust = core
@@ -1491,13 +1464,14 @@ mod tests {
 
         // Unindexable under a cap-of-1: the second distinct path returns None so the
         // planner falls back to its default estimate (same bound as the count methods).
-        std::env::set_var("MEDULLA_MAX_INDEXED_JSON_PATHS", "1");
-        let capped = json_graph();
+        let capped = json_graph_with(IndexPolicy {
+            max_json_paths: 1,
+            ..IndexPolicy::default()
+        });
         assert!(capped
             .json_path_selectivity("$.meta.lang", Some("rust"))
             .is_some());
         assert!(capped.json_path_selectivity("$.meta.year", None).is_none());
-        std::env::remove_var("MEDULLA_MAX_INDEXED_JSON_PATHS");
     }
 
     /// CONCEPT:MEDULLA-KG.storage.path-index-store — with NO store attached (the default), the path-index stays
@@ -1505,9 +1479,6 @@ mod tests {
     /// the pre-MEDULLA-308 MEDULLA-084 path.
     #[test]
     fn eg308_no_store_leaves_path_index_in_memory_unchanged() {
-        let _g = PROP_ENV_LOCK.lock();
-        std::env::remove_var("MEDULLA_MAX_INDEXED_JSON_PATHS");
-        std::env::remove_var("MEDULLA_INDEXED_JSON_PATHS");
         let core = json_graph();
         assert_eq!(
             core.rehydrate_path_index(),
@@ -1617,9 +1588,6 @@ mod tests {
 
     #[test]
     fn property_index_composite_lookup() {
-        let _g = PROP_ENV_LOCK.lock();
-        std::env::remove_var("MEDULLA_MAX_INDEXED_PROPERTIES");
-        std::env::remove_var("MEDULLA_INDEXED_PROPERTIES");
         let core = prop_graph();
         // team=blue AND type=Tool -> n3, n4 (n1 is blue but Agent).
         let mut got = core
@@ -1637,10 +1605,10 @@ mod tests {
 
     #[test]
     fn property_index_bounded_cap_falls_back() {
-        let _g = PROP_ENV_LOCK.lock();
-        std::env::set_var("MEDULLA_MAX_INDEXED_PROPERTIES", "1");
-        std::env::remove_var("MEDULLA_INDEXED_PROPERTIES");
-        let core = prop_graph();
+        let core = prop_graph_with(IndexPolicy {
+            max_properties: 1,
+            ..IndexPolicy::default()
+        });
         // First key indexes fine.
         assert!(core.nodes_by_property("team", "blue").is_some());
         // Second distinct key hits the cap (1) -> None, caller must full-scan.
@@ -1648,21 +1616,18 @@ mod tests {
             core.nodes_by_property("type", "Tool").is_none(),
             "cap=1 must refuse a second key"
         );
-        std::env::remove_var("MEDULLA_MAX_INDEXED_PROPERTIES");
     }
 
     #[test]
     fn property_index_seed_opt_in() {
-        let _g = PROP_ENV_LOCK.lock();
-        std::env::set_var("MEDULLA_INDEXED_PROPERTIES", " team , type ");
-        std::env::remove_var("MEDULLA_MAX_INDEXED_PROPERTIES");
-        let core = prop_graph();
+        let core = prop_graph_with(IndexPolicy::from_lookup(|key| {
+            (key == "MEDULLA_INDEXED_PROPERTIES").then(|| " team , type ".to_string())
+        }));
         // A query on a pre-seeded key works (seeded on first build).
         let mut blue = core.nodes_by_property("team", "blue").unwrap();
         blue.sort();
         assert_eq!(blue, vec!["n1", "n3", "n4"]);
         assert_eq!(core.nodes_by_property("type", "Agent").unwrap().len(), 2);
-        std::env::remove_var("MEDULLA_INDEXED_PROPERTIES");
     }
 
     /// CONCEPT:MEDULLA-KG.storage.read-through-seam-exercised — the read-through seam, exercised purely in medulla-core with a
@@ -2719,7 +2684,6 @@ mod tests {
 
     #[test]
     fn pure_edge_changes_preserve_node_derived_caches() {
-        let _guard = PROP_ENV_LOCK.lock();
         let g = GraphCore::new();
         g.add_node(
             "a".into(),
@@ -2754,7 +2718,6 @@ mod tests {
         // dropping the covering cache. The `team` update moves `a` from `team=blue` to `team=red`
         // in place; the label + path caches (unaffected) stay warm; the property cache ALSO stays
         // warm (refiled), not dropped — the pre-W1.6 behavior was to null it, forcing a rebuild.
-        let _guard = PROP_ENV_LOCK.lock();
         let g = GraphCore::new();
         g.add_node(
             "a".into(),

@@ -107,7 +107,6 @@ pub fn members() -> Vec<(&'static str, Method, Method)> {
 pub async fn budget_state(tag: &str) -> test_support::SharedState {
     let dir = test_support::fresh_dir(tag);
     let dir_s = dir.to_string_lossy().to_string();
-    test_support::provision_encryption_key_once("sole-envelope-encryption-key");
     let series = test_support::temporary_series(tag);
     let backend = test_support::open_redb_backend(dir_s.clone()).unwrap();
     let state = test_support::state_with_tsdb(

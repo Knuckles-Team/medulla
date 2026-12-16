@@ -590,8 +590,9 @@ impl WireLoginSource for BenchLogins {
 /// `connect_pgwire` of `tests/common/test_support.rs`).
 async fn pgwire_listener_and_client() -> tokio_postgres::Client {
     // The text embedder binds once per process, before any listener exists.
-    static TEXT_EMBEDDER_ENV: std::sync::Once = std::sync::Once::new();
-    TEXT_EMBEDDER_ENV.call_once(|| std::env::set_var("MEDULLA_UQL_TEXT_EMBEDDER", "hash"));
+    medulla_server_ops::api::query_txn::query_support::bind_text_embedder_from(&|name| {
+        (name == "MEDULLA_UQL_TEXT_EMBEDDER").then(|| "hash".to_string())
+    });
     let persistence = test_support::durable_persistence("engine-parity-bench-recovery-key");
     let state = test_support::seeded_wire_state(
         "bench",
@@ -685,8 +686,9 @@ fn pgwire_introspection(rt: &tokio::runtime::Runtime) -> Record {
     let statements: Vec<&str> = QUERIES.lines().collect();
     assert_eq!(statements.len(), 40, "the fixture holds 40 statements");
     rt.block_on(async {
-        static TEXT_EMBEDDER_ENV: std::sync::Once = std::sync::Once::new();
-        TEXT_EMBEDDER_ENV.call_once(|| std::env::set_var("MEDULLA_UQL_TEXT_EMBEDDER", "hash"));
+        medulla_server_ops::api::query_txn::query_support::bind_text_embedder_from(&|name| {
+            (name == "MEDULLA_UQL_TEXT_EMBEDDER").then(|| "hash".to_string())
+        });
         let principals = ["intro-owner", "intro-reader"];
         let persist_dir = test_support::sql_test_persist_dir("pgwire-introspection-bench");
         let state = test_support::state_with_registry(

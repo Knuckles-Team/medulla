@@ -214,7 +214,15 @@ pub fn build_run_event(
 /// caller) — lineage export must never fail or block a materialization run.
 #[cfg(feature = "lake")]
 pub fn maybe_push_http(event: &Value) {
-    let Ok(endpoint) = std::env::var(OPENLINEAGE_URL_ENV) else {
+    push_http_to(std::env::var(OPENLINEAGE_URL_ENV).ok().as_deref(), event);
+}
+
+/// [`maybe_push_http`] to an already-resolved endpoint (`None` or blank = unconfigured, a
+/// silent no-op), so a transport composed once from configuration never re-reads the
+/// process environment per event.
+#[cfg(feature = "lake")]
+pub fn push_http_to(endpoint: Option<&str>, event: &Value) {
+    let Some(endpoint) = endpoint else {
         return;
     };
     if endpoint.trim().is_empty() {

@@ -44,7 +44,6 @@ use {
 };
 
 const SECRET: &str = "scm-r011-simulation-secret";
-const ENCRYPTION_KEY: &str = "scm-r011-simulation-encryption-key-0123456789";
 const MODE: u32 = 0o100644;
 const POOL: [&str; 4] = ["a", "b", "dir/c", "dir/d"];
 const LINES: usize = 8;
@@ -227,7 +226,6 @@ impl Sim {
     /// generator refuses records no state: nothing is created before it.
     async fn new(seed: u64) -> Result<Self, String> {
         let rng = Rng::new(seed)?;
-        test_support::provision_encryption_key_once(ENCRYPTION_KEY);
         let dir = test_support::fresh_dir("medulla-scm-r011");
         let dir_s = dir.to_string_lossy().to_string();
         let (_backend, state) =

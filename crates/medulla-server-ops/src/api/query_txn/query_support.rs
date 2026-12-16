@@ -163,60 +163,81 @@ pub fn state_text_encoder_identity(
 }
 
 #[cfg(feature = "query")]
+type BoundTextEmbedder = Option<(
+    Box<dyn medulla_exec::exec::TextEmbedder>,
+    TextEncoderIdentity,
+)>;
+
+#[cfg(feature = "query")]
+static TEXT_EMBEDDER: std::sync::OnceLock<BoundTextEmbedder> = std::sync::OnceLock::new();
+
+/// Bind the process-wide text embedder from `lookup`, the configuration the composition resolved
+/// (`MEDULLA_UQL_TEXT_EMBEDDER`), before the first query resolves it lazily from the process
+/// environment. Returns whether this call bound it: the binding is one-shot, so a later call (or
+/// one after a query already resolved it) changes nothing. A bench or test that needs the
+/// deterministic hash embedder calls this instead of setting an environment variable.
+#[cfg(feature = "query")]
+pub fn bind_text_embedder_from(lookup: &dyn Fn(&str) -> Option<String>) -> bool {
+    let mut bound = false;
+    TEXT_EMBEDDER.get_or_init(|| {
+        bound = true;
+        resolve_text_embedder(lookup)
+    });
+    bound
+}
+
+#[cfg(feature = "query")]
 fn bound_text_embedder() -> Option<(
     &'static dyn medulla_exec::exec::TextEmbedder,
     TextEncoderIdentity,
 )> {
-    use std::sync::OnceLock;
-    type Bound = Option<(
-        Box<dyn medulla_exec::exec::TextEmbedder>,
-        TextEncoderIdentity,
-    )>;
-    static EMBEDDER: OnceLock<Bound> = OnceLock::new();
-    EMBEDDER
-        .get_or_init(|| {
-            // The configured chunk embedder (MEDULLA-UNIFIED-DATA-PLANE-R651.7.2) when an
-            // endpoint is set, so query vectors share the stored chunks' space.
-            #[cfg(feature = "modality-serving")]
-            {
-                let config = crate::api::ingest::embedder::EmbedderConfig::from_env();
-                if config.name() == crate::api::ingest::embedder::REMOTE {
-                    let identity = TextEncoderIdentity::new(
-                        REMOTE_ENCODER_ID,
-                        config
-                            .model
-                            .clone()
-                            .unwrap_or_else(|| crate::api::ingest::embedder::REMOTE.to_string()),
-                        config.dims,
-                        TEXT_ENCODER_REVISION,
-                    );
-                    return Some((
-                        Box::new(config) as Box<dyn medulla_exec::exec::TextEmbedder>,
-                        identity,
-                    ));
-                }
-            }
-            match std::env::var("MEDULLA_UQL_TEXT_EMBEDDER").ok().as_deref() {
-                Some("hash") => {
-                    let embedder = medulla_exec::exec::HashEmbedder::default();
-                    let dimensions = medulla_exec::exec::TextEmbedder::embed(&embedder, "")
-                        .map(|vector| vector.len())
-                        .unwrap_or_default();
-                    Some((
-                        Box::new(embedder) as Box<dyn medulla_exec::exec::TextEmbedder>,
-                        TextEncoderIdentity::new(
-                            HASH_ENCODER_ID,
-                            HASH_ENCODER_ID,
-                            dimensions,
-                            TEXT_ENCODER_REVISION,
-                        ),
-                    ))
-                }
-                _ => None,
-            }
-        })
+    TEXT_EMBEDDER
+        .get_or_init(|| resolve_text_embedder(&|name| std::env::var(name).ok()))
         .as_ref()
         .map(|(embedder, identity)| (&**embedder, identity.clone()))
+}
+
+#[cfg(feature = "query")]
+fn resolve_text_embedder(lookup: &dyn Fn(&str) -> Option<String>) -> BoundTextEmbedder {
+    // The configured chunk embedder (MEDULLA-UNIFIED-DATA-PLANE-R651.7.2) when an
+    // endpoint is set, so query vectors share the stored chunks' space.
+    #[cfg(feature = "modality-serving")]
+    {
+        let config = crate::api::ingest::embedder::EmbedderConfig::from_env();
+        if config.name() == crate::api::ingest::embedder::REMOTE {
+            let identity = TextEncoderIdentity::new(
+                REMOTE_ENCODER_ID,
+                config
+                    .model
+                    .clone()
+                    .unwrap_or_else(|| crate::api::ingest::embedder::REMOTE.to_string()),
+                config.dims,
+                TEXT_ENCODER_REVISION,
+            );
+            return Some((
+                Box::new(config) as Box<dyn medulla_exec::exec::TextEmbedder>,
+                identity,
+            ));
+        }
+    }
+    match lookup("MEDULLA_UQL_TEXT_EMBEDDER").as_deref() {
+        Some("hash") => {
+            let embedder = medulla_exec::exec::HashEmbedder::default();
+            let dimensions = medulla_exec::exec::TextEmbedder::embed(&embedder, "")
+                .map(|vector| vector.len())
+                .unwrap_or_default();
+            Some((
+                Box::new(embedder) as Box<dyn medulla_exec::exec::TextEmbedder>,
+                TextEncoderIdentity::new(
+                    HASH_ENCODER_ID,
+                    HASH_ENCODER_ID,
+                    dimensions,
+                    TEXT_ENCODER_REVISION,
+                ),
+            ))
+        }
+        _ => None,
+    }
 }
 
 /// Bind the SQL `medulla_embed(text)` function's process-wide embedder to the SAME

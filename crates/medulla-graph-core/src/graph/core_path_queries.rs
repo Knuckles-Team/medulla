@@ -70,16 +70,13 @@ impl GraphCore {
     /// named in `MEDULLA_INDEXED_JSON_PATHS` on the first build.
     #[allow(clippy::map_entry)]
     pub(super) fn ensure_json_path_indexed(&self, idx: &mut PathIndex, path: &str) -> Option<()> {
-        let cap = Self::configured_index_limit(
-            "MEDULLA_MAX_INDEXED_JSON_PATHS",
-            DEFAULT_MAX_INDEXED_JSON_PATHS,
-        );
+        let cap = self.index_policy.max_json_paths;
         // Track whether we built anything, so a durable store (CONCEPT:MEDULLA-KG.storage.path-index-store) is
         // written through exactly once per demand-driven (re)build — not on a pure
         // cache hit where the path was already indexed.
         let mut changed = false;
         if idx.by_value.is_empty() && idx.present.is_empty() {
-            for seed in Self::seed_indexed_json_paths() {
+            for seed in self.index_policy.json_path_seeds.clone() {
                 if idx.by_value.len() >= cap || idx.by_value.contains_key(&seed) {
                     continue;
                 }
@@ -226,11 +223,5 @@ impl GraphCore {
         present.sort_unstable();
         present.dedup();
         (by_value, present)
-    }
-
-    /// JSONPaths to pre-seed into the index on first build
-    /// (`MEDULLA_INDEXED_JSON_PATHS`, comma-separated) (CONCEPT:MEDULLA-KG.compute.json-deep-indexing).
-    pub(super) fn seed_indexed_json_paths() -> Vec<String> {
-        Self::seed_indexed_values("MEDULLA_INDEXED_JSON_PATHS")
     }
 }

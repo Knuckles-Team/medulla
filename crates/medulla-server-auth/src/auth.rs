@@ -853,7 +853,26 @@ fn primary_oidc_validator(
 /// security.
 #[cfg(not(test))]
 fn require_oidc_production() -> bool {
-    env_flag_explicit("MEDULLA_REQUIRE_OIDC").unwrap_or(true)
+    *REQUIRE_OIDC.get_or_init(|| env_flag_explicit("MEDULLA_REQUIRE_OIDC").unwrap_or(true))
+}
+
+/// The process-wide OIDC requirement, resolved once: from the composition's lookup through
+/// [`bind_require_oidc_from`], else lazily from the environment at the first request.
+#[cfg(not(test))]
+static REQUIRE_OIDC: OnceLock<bool> = OnceLock::new();
+
+/// Bind the process-wide OIDC requirement from `lookup` (`MEDULLA_REQUIRE_OIDC`), before the
+/// first request resolves it lazily from the process environment. One-shot: returns whether
+/// this call bound it. A test harness that runs the HMAC envelope path on purpose passes its
+/// own lookup instead of setting an environment variable.
+#[cfg(not(test))]
+pub fn bind_require_oidc_from(lookup: &dyn Fn(&str) -> Option<String>) -> bool {
+    let mut bound = false;
+    REQUIRE_OIDC.get_or_init(|| {
+        bound = true;
+        parse_explicit_flag(lookup("MEDULLA_REQUIRE_OIDC").as_deref()).unwrap_or(true)
+    });
+    bound
 }
 
 // Test-only override for `require_oidc()`. Env vars are process-global and
@@ -1638,16 +1657,38 @@ impl SignerRegistryStore {
 }
 
 #[cfg(not(test))]
+static SIGNER_REGISTRY_STORE: OnceLock<Result<SignerRegistryStore, String>> = OnceLock::new();
+
+#[cfg(not(test))]
+fn signer_registry_store_from(
+    lookup: &dyn Fn(&str) -> Option<String>,
+) -> Result<SignerRegistryStore, String> {
+    let raw = lookup("MEDULLA_SIGNER_KEYS_JSON").ok_or_else(|| {
+        "verified identity operations require MEDULLA_SIGNER_KEYS_JSON".to_string()
+    })?;
+    Ok(SignerRegistryStore::new(SignerKeyRegistry::from_json(
+        &raw,
+    )?))
+}
+
+/// Bind the process-wide signer registry from `lookup` (`MEDULLA_SIGNER_KEYS_JSON`), before the
+/// first verified request resolves it lazily from the process environment. One-shot: returns
+/// whether this call bound it.
+#[cfg(not(test))]
+pub fn bind_signer_registry_from(lookup: &dyn Fn(&str) -> Option<String>) -> bool {
+    let mut bound = false;
+    SIGNER_REGISTRY_STORE.get_or_init(|| {
+        bound = true;
+        signer_registry_store_from(lookup)
+    });
+    bound
+}
+
+#[cfg(not(test))]
 fn global_signer_registry_store() -> Result<&'static SignerRegistryStore, String> {
-    static STORE: OnceLock<Result<SignerRegistryStore, String>> = OnceLock::new();
-    match STORE.get_or_init(|| {
-        let raw = std::env::var("MEDULLA_SIGNER_KEYS_JSON").map_err(|_| {
-            "verified identity operations require MEDULLA_SIGNER_KEYS_JSON".to_string()
-        })?;
-        Ok(SignerRegistryStore::new(SignerKeyRegistry::from_json(
-            &raw,
-        )?))
-    }) {
+    match SIGNER_REGISTRY_STORE
+        .get_or_init(|| signer_registry_store_from(&|name| std::env::var(name).ok()))
+    {
         Ok(store) => Ok(store),
         Err(message) => Err(message.clone()),
     }

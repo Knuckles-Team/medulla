@@ -193,9 +193,9 @@ async fn iceberg_and_duckdb_reads_match_native() {
     let root = allowed_root().clone();
     let table = write_fixture().await;
     let lake = Lake::serve(table.clone());
-    let origin_allow = medulla_federation::federation_ssrf::HTTP_JSON_FEDERATION_ALLOW_ENV;
-    std::env::set_var(origin_allow, &lake.base);
     let state = test_support::durable_state(SECRET, common::current_isolation());
+    // The one origin this test's reads may dial, on the state it serves.
+    state.write().await.federation_allow = vec![lake.base.clone()];
 
     // ── Iceberg: a partition-pruned, projected read equals the native scan ───────────────
     let spec = warehouse(
@@ -425,5 +425,4 @@ async fn iceberg_and_duckdb_reads_match_native() {
         "{:?}",
         unsupported.error
     );
-    std::env::remove_var(origin_allow);
 }

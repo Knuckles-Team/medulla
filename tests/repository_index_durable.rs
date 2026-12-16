@@ -236,7 +236,6 @@ async fn durable_graph(
     test_support::SharedPersistence,
     test_support::SharedState,
 ) {
-    test_support::provision_encryption_key_once("repository-index-durable-encryption-key");
     let dir = test_support::fresh_dir(prefix);
     let dir_s = dir.to_string_lossy().to_string();
     let (backend, state) = test_support::redb_state_at(SECRET, common::current_isolation(), &dir_s);

@@ -33,7 +33,6 @@ use medulla_protocol_types::protocol::ResultPayload;
 use medulla_raft::raft::NodeId;
 use medulla_raft_xshard::harness::cluster::Cluster;
 use medulla_raft_xshard::harness::cluster::GRAPH;
-use medulla_raft_xshard::harness::test_env::configure_auth_test_environment;
 use medulla_result_types::epistemic_operations::ClaimWorkItemRequest;
 use medulla_result_types::epistemic_operations::ClaimWorkItemRequestSchemaVersion;
 use medulla_result_types::epistemic_operations::ClaimWorkItemResult;
@@ -2154,7 +2153,6 @@ fn native_resource_public_dispatch_concurrent_attempt_race_has_one_winner() {
 }
 
 async fn native_resource_public_dispatch_concurrent_attempt_race_scenario() {
-    let _auth_env_guard = configure_auth_test_environment(TENANT, "rmdd27-resource-public-auth");
     let _partition_guard = medulla_raft::raft::network::partition::test_guard();
 
     let cluster = ClusterGuard::new(
@@ -2270,7 +2268,6 @@ fn native_resource_public_dispatch_readindex_and_failover() {
 }
 
 async fn native_resource_public_dispatch_readindex_and_failover_scenario() {
-    let _auth_env_guard = configure_auth_test_environment(TENANT, "rmdd27-resource-public-auth");
     let _partition_guard = medulla_raft::raft::network::partition::test_guard();
 
     let mut cluster = ClusterGuard::new(
@@ -2448,7 +2445,6 @@ fn kg_delegate_public_dispatch_replicates_and_replays_after_failover() {
 
 #[cfg(feature = "redb")]
 async fn kg_delegate_public_dispatch_replicates_and_replays_after_failover_scenario() {
-    let _auth_env_guard = configure_auth_test_environment(TENANT, "rmdd27-kg-delegate-public-auth");
     let _partition_guard = medulla_raft::raft::network::partition::test_guard();
     let mut cluster = ClusterGuard::new(
         Cluster::start(3, "rmdd27-kg-delegate-public")
@@ -2731,8 +2727,6 @@ fn kg_delegate_public_dispatch_first_request_after_restart() {
 
 #[cfg(feature = "redb")]
 async fn kg_delegate_public_dispatch_first_request_after_restart_scenario() {
-    let _auth_env_guard =
-        configure_auth_test_environment(TENANT, "rmdd27-kg-delegate-public-restart-auth");
     let _partition_guard = medulla_raft::raft::network::partition::test_guard();
     let mut cluster = ClusterGuard::new(
         Cluster::start(1, "rmdd27-kg-delegate-public-first-after-restart")
@@ -2823,8 +2817,6 @@ fn kg_delegate_public_dispatch_rejects_missing_cluster_authority() {
 
 #[cfg(feature = "redb")]
 async fn kg_delegate_public_dispatch_rejects_missing_cluster_authority_scenario() {
-    let _auth_env_guard =
-        configure_auth_test_environment(TENANT, "rmdd27-kg-delegate-public-missing-authority-auth");
     let _partition_guard = medulla_raft::raft::network::partition::test_guard();
     let cluster = ClusterGuard::new(
         Cluster::start(3, "rmdd27-kg-delegate-public-missing-authority")

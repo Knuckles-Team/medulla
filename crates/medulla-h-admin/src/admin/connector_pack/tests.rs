@@ -96,6 +96,12 @@ fn next_id() -> u64 {
 
 impl Served {
     pub(in crate::admin) fn new() -> Self {
+        Self::with_bootstrap_importers("")
+    }
+
+    /// An engine whose composition configured these bootstrap importers
+    /// (`connector=principal` entries), instead of a process environment variable.
+    pub(in crate::admin) fn with_bootstrap_importers(importers: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
         // The second write-back approver (MEDULLA-DECISION-ENGINE-R615.3) holds admin capability
         // like the admin: the approve op is gated on `admin:decision-head`.
@@ -106,6 +112,7 @@ impl Served {
         ]);
         let mut state = medulla_server::seams_install::new_state_for_test(SECRET, isolation);
         state.persist_dir = Some(dir.path().to_string_lossy().into_owned());
+        state.connector_pack_importers = importers.to_string();
         let blob_dir = dir.path().join("blob");
         std::fs::create_dir_all(&blob_dir).unwrap();
         state.set_blob_cursors(Some(medulla_server_ops::api::ingest::cursors_for_test(

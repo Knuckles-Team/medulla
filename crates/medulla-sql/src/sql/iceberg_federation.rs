@@ -135,7 +135,13 @@ struct IcebergCatalogConfig {
 
 impl IcebergCatalogConfig {
     fn from_env() -> DfResult<Self> {
-        let catalog_uri = std::env::var(ICEBERG_FEDERATION_CATALOG_URI_ENV).map_err(|_| {
+        Self::from_lookup(|name| std::env::var(name).ok())
+    }
+
+    /// Resolve the catalog from an injected variable lookup, so a test never touches
+    /// the process environment (MEDULLA-CONTRACT-R076.1).
+    fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> DfResult<Self> {
+        let catalog_uri = lookup(ICEBERG_FEDERATION_CATALOG_URI_ENV).ok_or_else(|| {
             DataFusionError::Execution(format!(
                 "iceberg(...): {ICEBERG_FEDERATION_CATALOG_URI_ENV} is not set — no federated \
                  Iceberg-REST catalog configured (never silently empty)"
@@ -143,11 +149,11 @@ impl IcebergCatalogConfig {
         })?;
         Ok(Self {
             catalog_uri,
-            warehouse: std::env::var(ICEBERG_FEDERATION_WAREHOUSE_ENV).ok(),
-            credential: std::env::var(ICEBERG_FEDERATION_CREDENTIAL_ENV).ok(),
-            scope: std::env::var(ICEBERG_FEDERATION_SCOPE_ENV).ok(),
-            oauth2_uri: std::env::var(ICEBERG_FEDERATION_OAUTH2_URI_ENV).ok(),
-            token: std::env::var(ICEBERG_FEDERATION_TOKEN_ENV).ok(),
+            warehouse: lookup(ICEBERG_FEDERATION_WAREHOUSE_ENV),
+            credential: lookup(ICEBERG_FEDERATION_CREDENTIAL_ENV),
+            scope: lookup(ICEBERG_FEDERATION_SCOPE_ENV),
+            oauth2_uri: lookup(ICEBERG_FEDERATION_OAUTH2_URI_ENV),
+            token: lookup(ICEBERG_FEDERATION_TOKEN_ENV),
         })
     }
 
@@ -873,13 +879,8 @@ mod tests {
     }
 
     #[test]
-    #[allow(unsafe_code)]
     fn missing_catalog_uri_errors_clearly_never_silently_empty() {
-        // SAFETY: single-threaded test process env mutation, scoped to this test only.
-        unsafe {
-            std::env::remove_var(ICEBERG_FEDERATION_CATALOG_URI_ENV);
-        }
-        let err = IcebergCatalogConfig::from_env().unwrap_err();
+        let err = IcebergCatalogConfig::from_lookup(|_| None).unwrap_err();
         assert!(err.to_string().contains(ICEBERG_FEDERATION_CATALOG_URI_ENV));
     }
 

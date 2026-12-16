@@ -45,7 +45,6 @@ const SECRET: &str = "usecase-lifecycle-secret";
 /// provision it ONCE, before the first backend opens.
 fn state() -> test_support::SharedState {
     #[cfg(feature = "redb")]
-    test_support::provision_encryption_key_once("usecase-lifecycle-recovery-key");
     test_support::durable_state(SECRET, common::current_isolation())
 }
 

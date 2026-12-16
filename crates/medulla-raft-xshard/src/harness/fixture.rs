@@ -18,9 +18,13 @@ pub type Backend = Arc<dyn PersistenceBackend>;
 
 /// Open the authoritative test backend used by the Raft harnesses.
 pub fn open_backend(dir: &str) -> Result<Backend, String> {
-    RedbBackend::open(dir.to_string(), 4096)
-        .map(|backend| Arc::new(backend) as Backend)
-        .map_err(|error| format!("open redb {dir}: {error}"))
+    RedbBackend::open_with_crypto(
+        dir.to_string(),
+        4096,
+        &medulla_kernel::crypto::test_at_rest_config(),
+    )
+    .map(|backend| Arc::new(backend) as Backend)
+    .map_err(|error| format!("open redb {dir}: {error}"))
 }
 
 /// Create a fresh authoritative backend for a named harness scenario.
@@ -86,9 +90,14 @@ pub fn open_backend_with_shards(
     max_nodes: usize,
     shards: usize,
 ) -> Result<Backend, String> {
-    RedbBackend::open_with_shards(dir.to_string(), max_nodes, shards)
-        .map(|backend| Arc::new(backend) as Backend)
-        .map_err(|error| format!("open redb {dir}: {error}"))
+    RedbBackend::open_with_shards_and_crypto(
+        dir.to_string(),
+        max_nodes,
+        shards,
+        &medulla_kernel::crypto::test_at_rest_config(),
+    )
+    .map(|backend| Arc::new(backend) as Backend)
+    .map_err(|error| format!("open redb {dir}: {error}"))
 }
 
 /// Create a unique, empty temporary directory for a harness scenario.

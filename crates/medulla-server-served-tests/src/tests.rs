@@ -48,30 +48,6 @@ pub(crate) fn dispatch_on_heap<'a>(
     ))
 }
 
-/// Provision `MEDULLA_ENCRYPTION_KEY` for every test in this module that
-/// reaches a multi-op transaction `Commit` (`medulla_h_txn::txn::seal_txn_recovery_plan`
-/// fails closed without a configured key — see `crypto::TXN_RECOVERY_KEY_ENV`'s
-/// doc). Every caller MUST already hold `medulla_kernel::crypto::acquire_test_env_lock()`
-/// for its entire test body before calling this (see each call site) — this
-/// function does NOT acquire it itself (`std::sync::Mutex` is not reentrant).
-///
-/// Before this was centralized, several of these tests silently depended on
-/// EXECUTION-ORDER LUCK: some OTHER test in the binary (e.g. `redb_backend::
-/// tests::cm_dir`'s own `Once`) happening to have set this process-global var
-/// FIRST. That is not something a test may rely on — running it filtered/alone,
-/// or simply losing the race to be scheduled first, reproduces "transaction
-/// durability requires MEDULLA_ENCRYPTION_KEY to be configured" without
-/// this. Encryption is transparent to every one of these tests' assertions
-/// (they never inspect raw on-disk bytes), so provisioning it here is harmless.
-#[cfg(feature = "security")]
-fn ensure_txn_recovery_key() {
-    // ONE shared key value for the whole binary, provisioned through ONE `Once`
-    // (see `medulla_kernel::crypto::TEST_AT_REST_KEY`'s doc): a per-module value meant the
-    // ambient key CHANGED as each module's provisioning fired, which no guard can
-    // make safe for a store already open under the previous value.
-    medulla_kernel::crypto::provision_test_at_rest_key_under_write_guard();
-}
-
 pub(crate) fn test_state() -> Arc<RwLock<ServerState>> {
     medulla_server::test_state_with_services(
         SECRET,
@@ -3905,11 +3881,10 @@ async fn coalesced_write_and_transaction_commit_share_one_graph_lane() {
     // Held for the WHOLE test (not just the key provisioning): a `RedbBackend`
     // resolves its cipher once at `open()`, so `MEDULLA_ENCRYPTION_KEY`
     // must stay stable for the rest of this test too — a concurrent `crypto::
-    // tests::EnvGuard`-protected test transiently clearing/changing it mid-flight
+    // environment-mutating test transiently clearing/changing it mid-flight
     // would otherwise reproduce the "sealed framing"/"wrong key" failures. See
     // `medulla_kernel::crypto::acquire_test_env_lock`'s doc for the full mechanism.
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    ensure_txn_recovery_key();
 
     let state = test_state();
     const GRAPH: &str = "coalesce-txn-race";
@@ -4246,12 +4221,10 @@ fn node_props(v: serde_json::Value) -> Vec<u8> {
 #[tokio::test]
 async fn txn_commit_applies_staged_writes() {
     // Held for the whole test: this test's `Commit` reaches
-    // `seal_txn_recovery_plan`, which fails closed without a configured
-    // `MEDULLA_ENCRYPTION_KEY`. See `ensure_txn_recovery_key`'s doc.
+    // `seal_txn_recovery_plan`, which fails closed without a configured key; the store
+    // `test_state` opens is keyed through `test_at_rest_config`.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    #[cfg(feature = "security")]
-    ensure_txn_recovery_key();
     let state = test_state();
     let txn = begin_txn(&state, 1, "__commons__").await;
 
@@ -4350,8 +4323,6 @@ async fn txn_commit_applies_staged_writes() {
 async fn commit_without_idempotency_key_returns_bare_bool() {
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    #[cfg(feature = "security")]
-    ensure_txn_recovery_key();
     let state = test_state();
     let txn = begin_txn(&state, 1, "__commons__").await;
     let r = dispatch_on_heap(
@@ -4414,8 +4385,6 @@ async fn commit_without_idempotency_key_returns_bare_bool() {
 async fn commit_with_same_idempotency_key_applies_once_and_reports_replay() {
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    #[cfg(feature = "security")]
-    ensure_txn_recovery_key();
     let state = test_state();
     let key = "b9-caller-idempotency-key";
 
@@ -4594,8 +4563,6 @@ async fn txn_occ_conflict_second_commit_fails() {
     // See `txn_commit_applies_staged_writes` above: held for the whole test.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    #[cfg(feature = "security")]
-    ensure_txn_recovery_key();
     let state = test_state();
     // Seed the contended node.
     assert_ok(
@@ -4862,8 +4829,6 @@ async fn txn_serializable_rejects_phantom() {
     // See `txn_commit_applies_staged_writes` above: held for the whole test.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    #[cfg(feature = "security")]
-    ensure_txn_recovery_key();
     let state = test_state();
     // Seed one Doc so the label set is non-empty at begin (not required, but
     // mirrors a real range read).
@@ -4934,8 +4899,6 @@ async fn txn_snapshot_allows_phantom() {
     // See `txn_commit_applies_staged_writes` above: held for the whole test.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    #[cfg(feature = "security")]
-    ensure_txn_recovery_key();
     let state = test_state();
     assert_ok(
         &dispatch_on_heap(
@@ -4999,8 +4962,6 @@ async fn txn_serializable_commits_when_predicate_unchanged() {
     // See `txn_commit_applies_staged_writes` above: held for the whole test.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    #[cfg(feature = "security")]
-    ensure_txn_recovery_key();
     let state = test_state();
     let a = begin_txn_iso(&state, 1, "__commons__", Some("serializable:label=Doc")).await;
     stage_add(

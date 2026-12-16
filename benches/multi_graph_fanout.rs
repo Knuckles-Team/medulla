@@ -79,14 +79,14 @@ fn percentile(sorted: &[Duration], p: f64) -> Duration {
 
 // spec: MEDULLA-DURABLE-KERNEL-R099.6
 fn multi_graph_fanout(c: &mut Criterion) {
-    std::env::set_var("MEDULLA_REDB_SHARDS", SHARDS.to_string());
     common::configure_authority();
     let rt = Builder::new_multi_thread().enable_all().build().unwrap();
     let dir = test_support::fresh_dir("multi-graph-fanout-bench");
-    let (_backend, state) = test_support::redb_state_at(
+    let (_backend, state) = test_support::redb_state_at_sharded(
         SECRET,
         common::current_isolation(),
         dir.to_str().expect("utf-8 temp dir"),
+        SHARDS,
     );
     let graphs: Vec<String> = (0..GRAPHS).map(|i| format!("hot:g{i:02}")).collect();
     let picked: Vec<String> = rt.block_on(async {
@@ -132,7 +132,6 @@ fn multi_graph_fanout(c: &mut Criterion) {
             ))
         });
     });
-    std::env::remove_var("MEDULLA_REDB_SHARDS");
 }
 
 criterion_group! {

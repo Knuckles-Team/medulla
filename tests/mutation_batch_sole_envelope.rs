@@ -131,7 +131,6 @@ async fn run_members(state: &test_support::SharedState, round: &str, base: u64) 
 async fn every_store_member_replays_its_terminal_outcome_across_restart() {
     let dir = test_support::fresh_dir("medulla-sole-envelope");
     let dir_s = dir.to_string_lossy().to_string();
-    test_support::provision_encryption_key_once("sole-envelope-encryption-key");
     let series = test_support::temporary_series("sole-envelope");
 
     let backend = test_support::open_redb_backend(dir_s.clone()).unwrap();

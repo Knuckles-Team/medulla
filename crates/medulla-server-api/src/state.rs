@@ -70,6 +70,12 @@ pub fn raft_node_configured_from_env() -> bool {
     std::env::var_os("MEDULLA_RAFT_NODE_ID").is_some()
 }
 
+/// The connector-pack bootstrap importers (`MEDULLA_CONNECTOR_PACK_IMPORTERS`, a comma list of
+/// `connector=principal` entries), read once when a state is composed. Empty configures none.
+pub fn connector_pack_importers_from_env() -> String {
+    std::env::var("MEDULLA_CONNECTOR_PACK_IMPORTERS").unwrap_or_default()
+}
+
 /// The directory SQLite file transfer is confined to (`MEDULLA_SQLITE_TRANSFER_ROOT`), read
 /// once when a state is composed. Absent or empty disables file transfer.
 pub fn sqlite_transfer_root_from_env() -> Option<std::path::PathBuf> {
@@ -337,6 +343,11 @@ pub struct ServerState {
     /// `MEDULLA_SQLITE_TRANSFER_ROOT` read once when the state is composed; `None` disables
     /// file transfer. A test sets this field instead of the process environment.
     pub sqlite_transfer_root: Option<std::path::PathBuf>,
+    /// The bootstrap connector-pack importers, `MEDULLA_CONNECTOR_PACK_IMPORTERS` read once
+    /// when the state is composed (`connector=principal` entries, `*` names a fallback).
+    /// Honored only until an administrator binds an importer. A test sets this field instead
+    /// of the process environment.
+    pub connector_pack_importers: String,
     /// Cap on a `GetEdges` full-graph dump (`MEDULLA_MAX_RESPONSE_EDGES`).
     pub max_response_edges: usize,
     /// Streamed content-addressed BLOB substrate (CONCEPT:MEDULLA-KG.storage.blob-namespace), feature `blob`.
@@ -691,6 +702,7 @@ impl ServerState {
             federation_allow: federation_allow_from_env(),
             raft_node_configured: raft_node_configured_from_env(),
             sqlite_transfer_root: sqlite_transfer_root_from_env(),
+            connector_pack_importers: connector_pack_importers_from_env(),
             max_response_edges: max_response_edges_from_env(),
             #[cfg(feature = "blob")]
             blob: None,

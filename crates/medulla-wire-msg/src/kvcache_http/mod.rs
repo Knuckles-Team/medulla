@@ -1285,10 +1285,23 @@ pub async fn serve_with_security(
     addr: &str,
     state: Arc<RwLock<ServerState>>,
 ) -> std::io::Result<()> {
+    serve_with_security_from(addr, state, &|name| std::env::var(name).ok()).await
+}
+
+/// [`serve_with_security`] over the configuration `lookup` the composition resolved (the backend
+/// selection and the bearer token), so a caller that holds them serves without the process
+/// environment.
+pub async fn serve_with_security_from(
+    addr: &str,
+    state: Arc<RwLock<ServerState>>,
+    lookup: &(dyn Fn(&str) -> Option<String> + Sync),
+) -> std::io::Result<()> {
     // Register the decision counters before the first block or answer is judged.
     let _ = metrics::global();
-    let store = Arc::new(resolve_store(&state).await?);
-    let auth = resolve_auth()?;
+    let backend = lookup(KVCACHE_BACKEND_ENV).unwrap_or_default();
+    let token = lookup(KVCACHE_TOKEN_ENV);
+    let store = Arc::new(resolve_store(&state, &backend).await?);
+    let auth = resolve_auth(token)?;
     let server = state.read().await.context.clone();
     serve_with_store_inner(addr, store, auth, server).await
 }
@@ -1299,8 +1312,10 @@ pub async fn serve_with_security(
 /// store the `KvGet`/`KvPut` wire methods use, so blocks are shared across every serving
 /// instance + survive a restart); anything else / unset ⇒ the in-process ephemeral index
 /// (default, unchanged).
-async fn resolve_store(state: &Arc<RwLock<ServerState>>) -> std::io::Result<KvCacheStore> {
-    let backend = std::env::var(KVCACHE_BACKEND_ENV).unwrap_or_default();
+async fn resolve_store(
+    state: &Arc<RwLock<ServerState>>,
+    backend: &str,
+) -> std::io::Result<KvCacheStore> {
     let promote = promote_knobs();
     let want_durable = matches!(
         backend.trim().to_ascii_lowercase().as_str(),
@@ -1384,8 +1399,9 @@ fn promote_knobs() -> PromoteKnobs {
     }
 }
 
-/// Resolve the mandatory bearer-token credential from the environment.
-fn resolve_auth() -> std::io::Result<KvAuth> {
+/// Resolve the mandatory credential: JWT mode when an issuer is configured, else the bearer
+/// `token` the composition resolved.
+fn resolve_auth(token: Option<String>) -> std::io::Result<KvAuth> {
     // JWT first — paired with the platform's configured OIDC provider. An issuer
     // selects JWT mode and therefore makes its audience and JWKS URL mandatory.
     match medulla_server_api::oidc::JwtValidator::from_env() {
@@ -1398,8 +1414,7 @@ fn resolve_auth() -> std::io::Result<KvAuth> {
             ));
         }
     }
-    std::env::var(KVCACHE_TOKEN_ENV)
-        .ok()
+    token
         .filter(|s| !s.is_empty())
         .map(KvAuth::Static)
         .ok_or_else(|| {

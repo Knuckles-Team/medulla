@@ -70,7 +70,8 @@ async fn attest(
         medulla_h_admin_schema::observed_registration!(request),
     )
     .await?;
-    super::authorize_importer(&store, verified, &request.connector)?;
+    let importers = state.read().await.connector_pack_importers.clone();
+    super::authorize_importer(&store, verified, &request.connector, &importers)?;
     let component_id = pack_component_id(
         request.connector.as_str(),
         PackEntryKind::McpServer,

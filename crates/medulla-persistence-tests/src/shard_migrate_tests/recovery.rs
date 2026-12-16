@@ -161,7 +161,7 @@ fn interrupted_in_place_build_is_preserved_for_recovery() {
     // Every store this test builds or reopens resolves the value cipher from
     // the process-global encryption env vars, and `cargo test` runs the whole
     // crate concurrently. Without this lock an unrelated test's transient
-    // set_var/remove_var lands between two of those resolutions and flips the
+    // an environment change lands between two of those resolutions and flips the
     // cipher -- see `medulla_kernel::crypto::acquire_test_env_lock`'s doc. Its five
     // sibling in-place migration tests already hold it; these did not.
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock_blocking();

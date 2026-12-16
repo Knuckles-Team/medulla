@@ -45,7 +45,7 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use medulla_kernel::crypto::{ENCRYPTION_KEY_ENV, TXN_RECOVERY_KEY_ENV};
+use medulla_kernel::crypto::{AtRestConfig, EncryptionKeyConfig, EncryptionKeyRef};
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::{GraphType, Method, Request, Response, ResultPayload};
 use medulla_server_api::api::persistence::PersistenceBackend;
@@ -55,10 +55,6 @@ const SECRET: &str = "d-orc-50-decoupled-recovery-key-test";
 const PLAINTEXT_SECRET_PROP: &str = "pre-existing-plaintext-node-payload-marker";
 const PRE_EXISTING_GRAPH: &str = "g";
 const PRE_EXISTING_NODE: &str = "pre-existing";
-
-/// Serializes every test in this binary: both key env vars are process-global and
-/// `cargo test` runs this file's tests concurrently by default.
-static KEY_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn dispatch(state: &test_support::SharedState, request: Request) -> Response {
     test_support::dispatch(state, request).await
@@ -114,15 +110,28 @@ fn rebind_copied_tree(copy: &std::path::Path, src: &std::path::Path) {
     }
 }
 
-fn clear_key_envs() {
-    std::env::remove_var(ENCRYPTION_KEY_ENV);
-    std::env::remove_var(TXN_RECOVERY_KEY_ENV);
+/// No key configured: the posture of a store that never had at-rest encryption.
+fn no_key() -> AtRestConfig {
+    AtRestConfig::unencrypted()
+}
+
+/// "Just add the key": a data-at-rest key over a store that already holds plaintext.
+fn data_key() -> AtRestConfig {
+    AtRestConfig::sealed_under(&EncryptionKeyConfig::new(
+        EncryptionKeyRef::legacy(),
+        b"just-add-the-key".to_vec(),
+    ))
+}
+
+/// Only the dedicated recovery key; the data-at-rest key stays unset.
+fn recovery_key_only() -> AtRestConfig {
+    AtRestConfig::unencrypted().with_txn_recovery_key(b"dedicated-recovery-key-only")
 }
 
 /// Seed a throwaway plaintext store: no key configured, one node with a marker
 /// property, via the same `commit_crossmodal` write path production data went through.
 async fn seed_plaintext_store(dir_s: &str) {
-    let backend = RedbBackend::open(dir_s.to_string(), 64).expect("open");
+    let backend = RedbBackend::open_with_crypto(dir_s.to_string(), 64, &no_key()).expect("open");
     backend
         .commit_crossmodal(
             PRE_EXISTING_GRAPH,
@@ -244,22 +253,17 @@ async fn compare_and_set_node_embedding(
 /// the ciphers and dropped the canary would open here and fail the first assertion.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn reproduces_old_destructive_behavior_as_a_regression_guard() {
-    let _guard = KEY_ENV_LOCK.lock().await;
-    clear_key_envs();
-
     let dir = fresh_dir("bug-repro");
     let dir_s = dir.to_string_lossy().to_string();
     seed_plaintext_store(&dir_s).await;
 
     // Simulate "just add the key" — the exact remediation a prior lane tried against
     // production, reproduced safely against a throwaway directory.
-    std::env::set_var(ENCRYPTION_KEY_ENV, "just-add-the-key");
-    let refusal = match RedbBackend::open(dir_s.clone(), 64) {
+    let refusal = match RedbBackend::open_with_crypto(dir_s.clone(), 64, &data_key()) {
         Ok(backend) => {
             // `RedbBackend` deliberately does not derive `Debug` (it owns live
             // handles), so destructure rather than widen a trait bound for a test.
             backend.shutdown();
-            clear_key_envs();
             panic!(
                 "enabling at-rest encryption over a POPULATED PLAINTEXT store must fail \
                  closed at open; it opened instead, which is the destructive-read \
@@ -268,7 +272,6 @@ async fn reproduces_old_destructive_behavior_as_a_regression_guard() {
         }
         Err(message) => message,
     };
-    clear_key_envs();
     assert!(
         refusal.contains("PLAINTEXT") && refusal.contains("destructive-read"),
         "the refusal must name the condition and the documented remediation, got: {refusal}"
@@ -276,7 +279,8 @@ async fn reproduces_old_destructive_behavior_as_a_regression_guard() {
 
     // NON-DESTRUCTIVE: the refusal changed nothing. With the key removed the
     // pre-existing plaintext value still reads back exactly as it was written.
-    let reopened = RedbBackend::open(dir_s.clone(), 64).expect("reopen with no key configured");
+    let reopened = RedbBackend::open_with_crypto(dir_s.clone(), 64, &no_key())
+        .expect("reopen with no key configured");
     let node_bytes = reopened
         .read_node_blocking(PRE_EXISTING_GRAPH, PRE_EXISTING_NODE)
         .expect("pre-existing plaintext node must still be readable")
@@ -296,9 +300,6 @@ async fn reproduces_old_destructive_behavior_as_a_regression_guard() {
 /// existing plaintext values.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn dedicated_recovery_key_unblocks_txn_commit_without_touching_existing_plaintext() {
-    let _guard = KEY_ENV_LOCK.lock().await;
-    clear_key_envs();
-
     // Seed a plaintext store exactly like the live production graph today: no key
     // configured, ordinary node writes, byte-for-byte plaintext on disk.
     let baseline_dir = fresh_dir("baseline");
@@ -318,13 +319,8 @@ async fn dedicated_recovery_key_unblocks_txn_commit_without_touching_existing_pl
 
     // THE FIX under test: set ONLY the dedicated recovery key. The data-at-rest key
     // (MEDULLA_ENCRYPTION_KEY) is deliberately left unset.
-    std::env::set_var(TXN_RECOVERY_KEY_ENV, "dedicated-recovery-key-only");
-    assert!(
-        std::env::var(ENCRYPTION_KEY_ENV).is_err(),
-        "test precondition: the data-at-rest key must be unset"
-    );
-
-    let reopened = RedbBackend::open(work_s.clone(), 64).expect("reopen with recovery key only");
+    let reopened = RedbBackend::open_with_crypto(work_s.clone(), 64, &recovery_key_only())
+        .expect("reopen with recovery key only");
 
     // (a) Non-destructive: the pre-existing plaintext node is still readable, byte for
     // byte, exactly as it would be with no key at all.
@@ -427,7 +423,6 @@ async fn dedicated_recovery_key_unblocks_txn_commit_without_touching_existing_pl
     );
 
     backend.shutdown();
-    clear_key_envs();
     let _ = std::fs::remove_dir_all(&baseline_dir);
     let _ = std::fs::remove_dir_all(&work_dir);
 }

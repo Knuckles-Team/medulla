@@ -84,12 +84,21 @@ pub fn cancel(req_id: u64) -> bool {
 /// own work finishes (cancelled or not), so a completed request never leaves a stray
 /// sleeping task behind.
 pub fn spawn_timeout(token: CancellationToken) -> Option<tokio::task::JoinHandle<()>> {
-    let ms = std::env::var("MEDULLA_SQL_REQUEST_TIMEOUT_MS")
-        .ok()?
-        .trim()
-        .parse::<u64>()
-        .ok()
-        .filter(|&n| n > 0)?;
+    spawn_timeout_after(
+        token,
+        std::env::var("MEDULLA_SQL_REQUEST_TIMEOUT_MS")
+            .ok()
+            .as_deref(),
+    )
+}
+
+/// [`spawn_timeout`] for an already-resolved `MEDULLA_SQL_REQUEST_TIMEOUT_MS` text, so a test
+/// supplies the deadline instead of mutating the process environment.
+pub fn spawn_timeout_after(
+    token: CancellationToken,
+    raw_ms: Option<&str>,
+) -> Option<tokio::task::JoinHandle<()>> {
+    let ms = raw_ms?.trim().parse::<u64>().ok().filter(|&n| n > 0)?;
     Some(tokio::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
         token.cancel();
@@ -149,19 +158,14 @@ mod tests {
         );
     }
 
-    /// `MEDULLA_SQL_REQUEST_TIMEOUT_MS` is process-global; serialize the two
-    /// tests below against each other (mirrors `redb_backend`'s `LINGER_ENV_LOCK`
-    /// precedent) so a parallel run can't have one observe the other's value.
-    static TIMEOUT_ENV_LOCK: Mutex<()> = Mutex::new(());
-
     /// `spawn_timeout` is a no-op (spawns nothing) when the env var is unset/invalid —
     /// the default posture: no server-side deadline unless explicitly configured.
     #[tokio::test]
     async fn spawn_timeout_noop_when_unset() {
-        let _env = TIMEOUT_ENV_LOCK.lock_recovering("SQL request-timeout env lock");
-        std::env::remove_var("MEDULLA_SQL_REQUEST_TIMEOUT_MS");
         let tok = CancellationToken::new();
-        assert!(spawn_timeout(tok).is_none());
+        assert!(spawn_timeout_after(tok.clone(), None).is_none());
+        assert!(spawn_timeout_after(tok.clone(), Some("0")).is_none());
+        assert!(spawn_timeout_after(tok, Some("soon")).is_none());
     }
 
     /// `spawn_timeout` trips the token after the configured deadline. The env-var lock
@@ -172,15 +176,7 @@ mod tests {
     #[tokio::test]
     async fn spawn_timeout_trips_after_deadline() {
         let tok = CancellationToken::new();
-        let handle = {
-            let _env = TIMEOUT_ENV_LOCK.lock_recovering("SQL request-timeout env lock");
-            std::env::set_var("MEDULLA_SQL_REQUEST_TIMEOUT_MS", "10");
-            let handle = spawn_timeout(tok.clone());
-            std::env::remove_var("MEDULLA_SQL_REQUEST_TIMEOUT_MS");
-            handle
-            // `_env` drops here, BEFORE the `.await` below.
-        }
-        .expect("configured ⇒ Some");
+        let handle = spawn_timeout_after(tok.clone(), Some("10")).expect("configured ⇒ Some");
         assert!(!tok.is_cancelled(), "must not fire before the deadline");
         handle.await.unwrap();
         assert!(tok.is_cancelled(), "must fire once the deadline elapses");
