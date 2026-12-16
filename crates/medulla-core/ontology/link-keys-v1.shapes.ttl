@@ -1,0 +1,35 @@
+# Link-key shapes (MEDULLA-CQ-XSRC-R013).
+#
+# SHACL Core plus aggregate-free `sh:sparql` only (the virtual-graph shapes
+# convention, DECIDE §4.8): the absence check uses the
+# `OPTIONAL ... FILTER(!BOUND(...))` form, never NOT EXISTS or an aggregate.
+
+@prefix :    <https://knuckles-team.github.io/ontology/core#> .
+@prefix sh:  <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+
+# R013: a link key node carries its contract name and the normalized key.
+# The key node id embeds the contract name (`linkkey:<contract>:<key>`, minted
+# by the connector SDK's key normalizer), so two contracts never share a key id
+# prefix and two connectors minting the same key reach the same node; that
+# prefix rule is structural and needs no shape. What the shape enforces is the
+# node's own data: one contract, one normalized key, both non-empty.
+
+:LinkKeyShape a sh:NodeShape ;
+    sh:targetClass :LinkKey ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "A link key node carries its contract name and the normalized key, both non-empty." ;
+        sh:prefixes :LinkKeyShapePrefixes ;
+        sh:select """
+            SELECT $this WHERE {
+                OPTIONAL { $this kg:contract ?contract . FILTER(?contract != "") }
+                OPTIONAL { $this kg:key ?key . FILTER(?key != "") }
+                FILTER(!BOUND(?contract) || !BOUND(?key))
+            }
+        """ ;
+    ] .
+
+:LinkKeyShapePrefixes a owl:Ontology ;
+    sh:declare [ sh:prefix "kg" ; sh:namespace "https://knuckles-team.github.io/ontology/core#"^^xsd:anyURI ] .

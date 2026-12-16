@@ -34,6 +34,10 @@ mod icv_enforce_eg300;
 mod icv_graph_management;
 #[path = "infrastructure_host_limits.rs"]
 mod infrastructure_host_limits;
+#[path = "link_keys_census.rs"]
+mod link_keys_census;
+#[path = "link_keys_declarations.rs"]
+mod link_keys_declarations;
 #[path = "machine_competency.rs"]
 mod machine_competency;
 #[path = "media_vocab_cross_source.rs"]

@@ -68,6 +68,35 @@ Design answers:
 - **State.** The graph holds all state: source connections, authority links and approved mappings. Selection and report building keep nothing between calls.
 - **Environment.** Authority rank and fallback are graph data, not environment knobs; the plan reads no environment variable.
 
+- **Owner**: medulla (native Rust). The cross-source rows own the ontology
+  vocabulary, the served reads and the typed refusals; Arbora owns the served
+  operations that call them; the connector repositories own their operation
+  contracts.
+- **Cohesion**: the vocabulary module, its shapes companion and the catalog
+  import change together; the source-authority rows and the join queries
+  change together for one answer; the served handler family changes for the
+  wire contract and stays apart.
+- **Dependency direction**: the link-keys vocabulary depends only on core
+  classes; the engine's reasoner and the certification read its declarations;
+  the served reads depend on source selection, never the reverse; medulla
+  never imports the connector SDK, so the census test pins the SDK's contract
+  property list with a citation instead of an import.
+- **Interface depth**: none. The link-keys public surface
+  is the property IRIs, the chain axioms and the shapes; the inverse
+  materialization, the chain pass and the native-label projection are reached
+  only through `RunDatalogReasoning`.
+- **Special cases**: a property whose reference relationship doubles as the
+  derived property is declared once with union domain and range, so no
+  typing fires on either form; a ledger class with no core home is either
+  dropped from the union or given a core home in the module, never invented
+  silently; `requiresNutrient` keeps its own derivation and gets no link-key
+  chain; blank-node chain elements never fire, so both inverses are named
+  properties.
+- **State**: the vocabulary and shapes are immutable data with no runtime
+  state, shipped in the wheel through the existing ontology packaging; the
+  derived edges carry the reasoner's inference stamps, no new stored type.
+- **Environment**: no new runtime dependency for the landed rows (Turtle
+  data, existing registration and packaging).
 
 The rules below bind every row.
 
@@ -129,6 +158,10 @@ Question, then the Arbora intent tool (Arbora repository), then the Medulla hand
 **D5. Shared supplier and item relation: `:suppliesItem`, no `:suppliedBy` redeclaration.** `kg:suppliesItem` links `kg:Supplier` to `kg:SupplyChainItem`. Existing `kg:suppliedBy` declarations remain source-owned, including the ERPNext purchase-order relation (`MEDULLA-CQ-XSRC-R002.1`).
 
 **D6. Service-to-capability relation: `kg:supportsCapability`.** `kg:supports` (`core-foundation-v1.ttl`) is the evidence-to-claim link, not a service-to-capability relation, and no archimate relation carries service to capability. The commercial shapes target `kg:supportsCapability` (Service to BusinessCapability), so `MEDULLA-CQ-XSRC-R008.2.3` uses it.
+
+**D10. Link-key rows are filed here, not in the world-view family (`MEDULLA-CQ-XSRC-R013` to `R028`).** The gap ledger routes vocabulary rows to `specs/world-view-ontology`, but that family is the spatial world-view vocabulary (districts, buildings, rooms, streets) for the served city view; link-key vocabulary does not belong to it. This family already owns the cross-source linking relations (`MEDULLA-CQ-XSRC-R004.5` approved links) and the cross-connector joins, so the link-key foundation and the per-contract derived properties are filed here as `R013` to `R028`. The rows cite the scion-sdk link contract registry as the property-list authority in prose; the `SCION-SOURCE-INGEST-R926` rows are not filed in this repo yet, so no `contracts/` seam names them — the seam lands with the rows that file them.
+
+**D11. Link-key derivation runs over named inverse helpers (`MEDULLA-CQ-XSRC-R013` to `R028`).** The chain pass projects chain elements through the native relationship label and skips blank-node elements, so a chain element written as `[ owl:inverseOf … ]` never fires (the supply-chain `suppliesServiceViaHost` chain is the dead precedent). The module therefore declares the two inverse helpers as named properties: `linkKeyRecord` (inverse of `hasLinkKey`) and `timelineRecord` (inverse of `timelineOf`). Domain and range unions are blank-node `owl:unionOf` lists wherever a property has more than one class or doubles as its own reference relationship; the engine keeps only named-node domain and range for typing inference, so a union never mis-types a record, and the catalog generator still lists the property.
 
 ### Agent memory acceptance question
 

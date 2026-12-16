@@ -1904,6 +1904,28 @@ fn core_specs() -> &'static [CoreSpec] {
                 "../../medulla-core/ontology/identity-links-v1.ttl"
             )),
         },
+        // MEDULLA-CQ-XSRC-R013 to R028: the link-key vocabulary and its shapes. NON-OPTIONAL:
+        // the connector certification resolves every link contract's derived property against
+        // the committed default schema, so the module ships with the core like the geospatial
+        // pair above.
+        CoreSpec {
+            module: "link-keys",
+            version: 1,
+            optional: false,
+            shapes: None,
+            ontology: Some(include_str!(
+                "../../../medulla-core/ontology/link-keys-v1.ttl"
+            )),
+        },
+        CoreSpec {
+            module: "link-keys-shapes",
+            version: 1,
+            optional: false,
+            shapes: Some(include_str!(
+                "../../../medulla-core/ontology/link-keys-v1.shapes.ttl"
+            )),
+            ontology: None,
+        },
     ];
     SPECS
 }
@@ -1999,8 +2021,8 @@ mod tests {
         // (MEDULLA-MACHINE-R001.1) and the two later core modules since make 74; the
         // geospatial vocabulary and its shapes (MEDULLA-GEOSPATIAL-R001/R002) make 76;
         // the jesus-christ-ethiopian-bible vocabulary (MEDULLA-TYPED-PACKS-R071.2) makes
-        // 77.
-        assert_eq!(sources.core.len(), 77);
+        // 77; the link-key vocabulary and its shapes (MEDULLA-CQ-XSRC-R013 to R028) make 79.
+        assert_eq!(sources.core.len(), 79);
         assert!(sources.dynamic.is_empty());
         assert!(sources.core.keys().all(|id| id.starts_with("core:")));
     }
