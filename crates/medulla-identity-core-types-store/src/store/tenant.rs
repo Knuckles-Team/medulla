@@ -117,10 +117,10 @@ pub fn is_tenant_role(role: &str) -> bool {
 // Keep ordinary role IDs stable. The disjoint fallback namespace preserves exact
 // tenant bytes without imposing identity identifier limits on graph names.
 //
-// Public for MEDULLA-IDENTITY-R765.3: the access chokepoint decides a tenant
-// graph by the caller's role in the graph's recorded owning tenant, and this
-// is the one role the engine issues for a tenant — the deterministic id of
-// the (kind, id) owner record's tenant.
+/// The one role the engine issues for a tenant: the deterministic id of the
+/// (kind, id) owner record's tenant. Public for MEDULLA-IDENTITY-R765.3: the
+/// access chokepoint decides a tenant graph by the caller's role in the
+/// graph's recorded owning tenant.
 pub fn tenant_role_id(tenant: &str) -> String {
     let role_id = format!("{TENANT_ROLE_PREFIX}{tenant}");
     if medulla_identity_core_types::identity::text::identifier(&role_id).is_ok() {

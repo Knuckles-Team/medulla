@@ -254,15 +254,15 @@ mod tests {
         let product = format!("{CAT}ProductAsset");
         let under_the_mint = vec![
             typed(&format!("{ASSET_NODE_PREFIX}product:p1"), &product),
-            field(&format!("{ASSET_NODE_PREFIX}product:p1"), format!("{CAT}hasOwner")),
+            field(&format!("{ASSET_NODE_PREFIX}product:p1"), &format!("{CAT}hasOwner")),
         ];
         let elsewhere = vec![
             typed("https://example.org/asset:p1", &product),
-            field("https://example.org/asset:p1", format!("{CAT}hasOwner")),
+            field("https://example.org/asset:p1", &format!("{CAT}hasOwner")),
         ];
         let no_asset = vec![
-            field("urn:x:node", format!("{CAT}displayName")),
-            field("urn:x:node", format!("{CAT}columnName")),
+            field("urn:x:node", &format!("{CAT}displayName")),
+            field("urn:x:node", &format!("{CAT}columnName")),
         ];
         let too_large = || CatalogGuardError::BatchTooLarge {
             triples: 2,

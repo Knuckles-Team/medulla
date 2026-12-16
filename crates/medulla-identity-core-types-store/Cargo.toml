@@ -13,6 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"
 sha2 = "0.10"
@@ -30,4 +31,3 @@ test-support = ["medulla-identity-core-types/test-support"]
 
 [dev-dependencies]
 medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
-medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
