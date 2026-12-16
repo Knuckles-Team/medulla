@@ -50,10 +50,6 @@ pub mod routed_write_coalescer;
 
 pub mod server_context;
 
-#[cfg(feature = "security")]
-#[allow(missing_docs)]
-pub mod service_grant;
-
 #[allow(missing_docs)]
 pub mod batch_compile;
 

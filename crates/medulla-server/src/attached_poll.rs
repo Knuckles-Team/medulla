@@ -40,7 +40,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 
 /// The poll's own service name: its sessions, consumer checkpoints and the
-/// standing exact-graph grant still carry it (`service:attached-poll`); the
+/// runner's delegation link still carry it (`service:attached-poll`); the
 /// commit itself acts as the attaching principal (MEDULLA-PLACEMENT-R790.3).
 pub const POLL_SERVICE: &str = "attached-poll";
 
@@ -305,20 +305,6 @@ pub async fn poll_source(
     };
     let session = format!("{POLL_SERVICE}:{}", source.name);
     let context = service_context(anonymous, &server, &source.owner_agent, session.clone())?;
-    #[cfg(feature = "security")]
-    if !anonymous {
-        medulla_server_api_knob_config::service_grant::ServiceGraphGrant {
-            actor: &format!("service:{POLL_SERVICE}"),
-            role_prefix: POLL_SERVICE,
-            unbootstrapped: "ATTACHED_POLL_POLICY_UNBOOTSTRAPPED",
-        }
-        .ensure(
-            &mut medulla_server_api::state::timed_write(state)
-                .await
-                .isolation,
-            CAPTURE_GRAPH,
-        )?;
-    }
     medulla_server_api::api::reentry::ensure_internal_global_graph(
         state,
         0,

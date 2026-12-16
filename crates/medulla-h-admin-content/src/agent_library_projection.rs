@@ -555,17 +555,6 @@ pub mod worker {
             cursor_partition(&agent_id)
         );
         let context = service_context(anonymous, &server, &originator, session.clone())?;
-        // The service holds exactly this tenant graph, which must be resident
-        // before its offset can be read.
-        #[cfg(feature = "security")]
-        if !anonymous {
-            medulla_server_api_knob_config::service_grant::ServiceGraphGrant {
-                actor: &format!("service:{PROJECTION_SERVICE}"),
-                role_prefix: PROJECTION_SERVICE,
-                unbootstrapped: "AGENT_LIBRARY_PROJECTION_POLICY_UNBOOTSTRAPPED",
-            }
-            .ensure(&mut state.write().await.isolation, &graph)?;
-        }
         medulla_server_api::api::reentry::ensure_internal_global_graph(
             state, 0, &context, &graph, &session,
         )

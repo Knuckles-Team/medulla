@@ -58,13 +58,6 @@ pub fn spawn(state: Arc<RwLock<ServerState>>) {
     drop(state);
 }
 
-#[cfg(all(
-    feature = "redb",
-    feature = "blob",
-    feature = "shacl",
-    feature = "security"
-))]
-mod grant;
 pub mod pack_admin;
 
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
@@ -695,6 +688,11 @@ pub mod worker {
         )
     }
 
+    /// The service name the projection worker signs its writes as. Distinct from
+    /// the outbox consumer id (`CONSUMER`), which names a cursor: the signing
+    /// identity the worker writes under must not move with it.
+    const PROJECTION_SERVICE: &str = "connector-pack-projection";
+
     /// The same service identity keyed for `consumer`'s own operations.
     pub(super) fn service_context_for(
         server: &medulla_server_api_knob_config::server_context::ServerContext,
@@ -703,7 +701,7 @@ pub mod worker {
     ) -> Result<VerifiedRequestContext, String> {
         let service = VerifiedRequestContext::authenticated_fixed_service_actor(
             server,
-            super::grant::PROJECTION_SERVICE,
+            PROJECTION_SERVICE,
             &["kg:read", "kg:write"],
         )?;
         Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
