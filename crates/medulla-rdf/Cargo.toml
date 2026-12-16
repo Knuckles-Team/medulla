@@ -21,6 +21,10 @@ name = "medulla_rdf"
 
 [features]
 default = []
+# The RLS owner keys live in medulla-graph-core behind that crate's `security` feature — the
+# same gate the write-time identity stamp (MEDULLA-IDENTITY-R727.1) rides. This feature lets
+# the SPARQL literal projection skip those stamps in exactly the builds that write them.
+security = ["medulla-graph-core/security"]
 # W1 — RDF term model + Turtle/N-Triples parse+serialize (oxrdf + oxttl). Pure Rust.
 rdf = ["dep:oxrdf", "dep:oxttl", "dep:sha2", "medulla-types/rdf", "oxrdf/rdfc-10", "oxrdf/rdf-12", "oxttl/rdf-12"]
 # W2 — SPARQL 1.1 algebra (spargebra). Parser + algebra ONLY; we provide the
