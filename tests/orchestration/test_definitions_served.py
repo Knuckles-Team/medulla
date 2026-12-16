@@ -59,7 +59,15 @@ def _assemble(client: Any, **fields: Any) -> dict[str, Any]:
     request = {
         "tenant_id": TEST_TENANT,
         "policy": {"policy": "default"},
-        "candidates": {"kinds": ["tool"]},
+        # The candidate search filters strictly by kind, and the solver staffs
+        # an agent only when the candidates carry every kind the agent slots
+        # name (exactly one model profile and system prompt, at least one
+        # tool, skill and ontology): a tool-only scope makes the programme
+        # infeasible and staffs no agent, so an assigned agent_slot would
+        # refuse ASSEMBLY_INPUTS_INVALID.
+        "candidates": {
+            "kinds": ["model_profile", "system_prompt", "tool", "skill", "ontology"]
+        },
         "requirements": {},
     }
     request.update(fields)
