@@ -27,6 +27,11 @@ closed_error_codes! {
         ArchiveMissing => "ARCHIVE_MISSING",
         /// A read met a graph whose durable material is only partly in memory (MEDULLA-OBSERVE-R001.1).
         PartialMaterialization => "PARTIAL_MATERIALIZATION",
+        /// MEDULLA-INCREMENTAL-VIEWS-R016.1: a fenced recompute whose expected source graph
+        /// version no longer matches the durable projection watermark (or the authoritative
+        /// graph version); a late recompute is refused rather than overwriting a newer
+        /// invalidation.
+        StaleRecomputeFence => "STALE_RECOMPUTE_FENCE",
         /// MEDULLA-OBSERVE-R005.1: a guarded loop saw the same cursor `observe.progress_idle_limit` times in a row.
         NoProgress => "NO_PROGRESS",
         /// MEDULLA-FEDERATED-QUERY-R078.3: the caller scope cannot bind to the plan.
