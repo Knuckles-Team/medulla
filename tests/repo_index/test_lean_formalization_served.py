@@ -250,11 +250,27 @@ async def test_declared_corpus_maps_provision_to_declaration() -> None:
         assert decl.get("proof_span"), "and the byte span the digest points into"
 
         # ── The dependency closure: the declaration's file import binds ──
+        # The index binds imports between :FileVersion endpoints, not
+        # file:<repo-path> ones: unit names are not repository paths, so
+        # imports resolve per ref and the endpoints re-bind to the scoped
+        # file-version ids (the committed graph's only file: nodes are the
+        # content-keyed blobs). Resolve the two versions by label + path
+        # property, then read the edge between them.
+        versions: dict[str, str] = {}
+        for node_id, _ in await client.nodes.list_by_label("FileVersion", 0):
+            props = await client.nodes.properties(node_id)
+            if props and props.get("path") in {
+                "Legal/Statutes.lean",
+                "Legal/Basic.lean",
+            }:
+                assert props["path"] not in versions, "one version per path"
+                versions[props["path"]] = node_id
+        assert set(versions) == {"Legal/Statutes.lean", "Legal/Basic.lean"}, versions
         assert await client.edges.has(
-            "file:Legal/Statutes.lean", "file:Legal/Basic.lean"
+            versions["Legal/Statutes.lean"], versions["Legal/Basic.lean"]
         )
         edge_props = await client.edges.properties(
-            "file:Legal/Statutes.lean", "file:Legal/Basic.lean"
+            versions["Legal/Statutes.lean"], versions["Legal/Basic.lean"]
         )
         assert any(edge.get("module") == "Legal.Basic" for edge in edge_props), (
             edge_props
