@@ -14,7 +14,7 @@ import os
 import uuid
 
 import pytest
-from conftest import request_context
+from conftest import TEST_TENANT, request_context
 
 from medulla.client import EngineResponseError, MedullaClient
 
@@ -22,7 +22,11 @@ from medulla.client import EngineResponseError, MedullaClient
 def _draft(table: str, column: str) -> dict:
     return {
         "binding_id": f"binding:{table}.{column}",
-        "tenant_id": "placeholder",
+        # The op-level tenant_id is checked against the verified request
+        # tenant before admission (semantic_index.rs), so the draft carries
+        # the context's own tenant, not a placeholder; the engine then
+        # overwrites the draft's identity fields with the carrier's.
+        "tenant_id": TEST_TENANT,
         "actor_scope": "placeholder",
         "effective_actor_scope": "placeholder",
         "purpose_id": "retrieval",
@@ -113,7 +117,7 @@ def test_bind_text_refuse_integer(clean_graph):
                 {
                     "op": {
                         "op": "drop_binding",
-                        "tenant_id": "placeholder",
+                        "tenant_id": TEST_TENANT,
                         "binding_id": f"binding:{table}.body",
                         "expected_generation": 1,
                         "idempotency_key": uuid.uuid4().hex,
