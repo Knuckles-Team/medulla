@@ -10,6 +10,9 @@ import pytest
 import tomllib
 import yaml
 
+# Both tests run the hook binary and read the policy config: no engine.
+pytestmark = pytest.mark.no_engine
+
 ROOT = Path(__file__).resolve().parents[1]
 
 # The eleven holder types (old name -> its renamed type), MEDULLA-CONTRACT-R063.1.
