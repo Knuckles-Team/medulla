@@ -189,3 +189,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T470 [US4] MEDULLA-FINANCE-PRIMITIVES-R002.1.16 Shrinkage covariance shared kernel
 - [ ] T471 [US4] MEDULLA-FINANCE-PRIMITIVES-R907 European option price, sensitivities and implied volatility on the forward
 - [ ] T472 [US4] MEDULLA-FINANCE-PRIMITIVES-R613.7 Implementation shortfall of a filled order
+- [x] T473 [US1] MEDULLA-FINANCE-PRIMITIVES-R900.6.1 The finance nightly sizes cargo jobs to the warm runner via the cgroup-build-jobs step
