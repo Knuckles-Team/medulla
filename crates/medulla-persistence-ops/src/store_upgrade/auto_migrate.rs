@@ -277,7 +277,7 @@ fn refuse(migration: &mut AutoMigration, store: &StoreFile, error: AutoMigration
 fn migrate_store(store: &StoreFile, staging: &Staging) -> Result<StoreReport, AutoMigrationError> {
     tracing::info!(store = %store.name, "store migration: upgrading store");
     let report = apply_store(store, staging);
-    match report.status {
+    match report.outcome {
         StoreStatus::Upgraded | StoreStatus::Current => {
             tracing::info!(store = %store.name, "store migration: {}", report.detail);
             medulla_kernel::metrics::process().store_migration_step("store", "upgraded");

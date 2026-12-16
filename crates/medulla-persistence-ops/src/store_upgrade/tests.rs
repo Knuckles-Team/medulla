@@ -121,7 +121,7 @@ pub(super) fn statuses(report: &Report) -> Vec<(&str, StoreStatus)> {
     report
         .stores
         .iter()
-        .map(|store| (store.file.as_str(), store.status))
+        .map(|store| (store.file.as_str(), store.outcome))
         .collect()
 }
 
@@ -325,7 +325,7 @@ fn apply_upgrades_a_sql_catalog_and_keeps_its_rows() {
     let report = apply(dir.path(), &confirmed());
 
     assert_eq!(report.exit_code, EXIT_NOTHING_TO_DO, "{}", report.render());
-    assert_eq!(report.stores[0].status, StoreStatus::Upgraded);
+    assert_eq!(report.stores[0].outcome, StoreStatus::Upgraded);
     assert_eq!(report.stores[0].layout, Some("sql"));
     assert_eq!(
         get(&catalog, SQL_ROWS, ("tenant-a:table", 7)),

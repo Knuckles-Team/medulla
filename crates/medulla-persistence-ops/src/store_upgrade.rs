@@ -168,7 +168,7 @@ fn apply_stores(
         // every graph shard this run left current. A store whose layout
         // upgrade failed, or that could not be inspected, keeps its records.
         let report = owner_record_step(store, report);
-        let failed = report.status == StoreStatus::Failed;
+        let failed = report.outcome == StoreStatus::Failed;
         reports.push(report);
         if failed {
             break;
@@ -296,7 +296,7 @@ fn apply_store(store: &StoreFile, staging: &Staging) -> StoreReport {
 /// second run completes them.
 fn owner_record_step(store: &StoreFile, mut report: StoreReport) -> StoreReport {
     if store.served_layout != Some(OwnerLayout::GraphShard)
-        || !matches!(report.status, StoreStatus::Upgraded | StoreStatus::Current)
+        || !matches!(report.outcome, StoreStatus::Upgraded | StoreStatus::Current)
     {
         return report;
     }
@@ -310,7 +310,7 @@ fn owner_record_step(store: &StoreFile, mut report: StoreReport) -> StoreReport 
             report
         }
         Err(error) => {
-            report.status = StoreStatus::Failed;
+            report.outcome = StoreStatus::Failed;
             report.detail = format!(
                 "the owner upgrade was refused and the file keeps its previous records: {error}"
             );

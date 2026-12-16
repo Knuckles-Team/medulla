@@ -51,7 +51,11 @@ pub struct StoreReport {
     pub file: String,
     /// The store kind its manifest declares, when the manifest was readable.
     pub layout: Option<&'static str>,
-    pub status: StoreStatus,
+    /// The result of this one command run for the store: a report value set when the
+    /// run finishes the store, never a lifecycle state, so it is an outcome and not a
+    /// machine. The JSON summary keeps the key `status`.
+    #[serde(rename = "status")]
+    pub outcome: StoreStatus,
     pub detail: String,
 }
 
@@ -65,7 +69,7 @@ impl StoreReport {
         Self {
             file: file.to_string(),
             layout: layout.map(OwnerLayout::canonical_name),
-            status,
+            outcome: status,
             detail,
         }
     }
@@ -188,7 +192,7 @@ impl Report {
                 "  {} [{}] {}: {}\n",
                 store.file,
                 store.layout.unwrap_or("unidentified"),
-                store.status,
+                store.outcome,
                 store.detail
             ));
         }
@@ -205,7 +209,7 @@ impl Report {
 }
 
 fn exit_code(stores: &[StoreReport]) -> i32 {
-    let any = |status: StoreStatus| stores.iter().any(|store| store.status == status);
+    let any = |status: StoreStatus| stores.iter().any(|store| store.outcome == status);
     if any(StoreStatus::Failed) {
         EXIT_FAILED
     } else if any(StoreStatus::NoUpgrade) || any(StoreStatus::UnknownFormat) {
@@ -222,10 +226,10 @@ fn exit_code(stores: &[StoreReport]) -> i32 {
 fn outcome(exit_code: i32, stores: &[StoreReport]) -> &'static str {
     let upgraded = stores
         .iter()
-        .any(|store| store.status == StoreStatus::Upgraded);
+        .any(|store| store.outcome == StoreStatus::Upgraded);
     let rebound = stores
         .iter()
-        .any(|store| store.status == StoreStatus::Rebound);
+        .any(|store| store.outcome == StoreStatus::Rebound);
     match exit_code {
         EXIT_FAILED => "failed",
         EXIT_BLOCKED => "blocked",

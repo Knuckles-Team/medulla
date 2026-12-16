@@ -1037,7 +1037,6 @@ closed_error_codes! {
         /// MEDULLA-INCREMENTAL-VIEWS-R010.3: a `view:<name>` feed names a plan view that is not defined.
         MatviewUnknown => "MATVIEW_UNKNOWN",
         StaleMappingReference => "STALE_MAPPING_REFERENCE",
-        StaleRecomputeFence => "STALE_RECOMPUTE_FENCE",
         StaleRoute => "STALE_ROUTE",
         StrategyCardLicenceMissing => "STRATEGY_CARD_LICENCE_MISSING",
         SchedulerConfigInvalid => "SCHEDULER_CONFIG_INVALID",
