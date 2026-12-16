@@ -147,6 +147,36 @@ def _tokens(props: dict[str, Any]) -> int:
     return max(1, math.ceil(len(msgpack.packb(props)) / 4))
 
 
+# The bulk seed commits as BatchUpdate chunks instead of one AddNode RPC per
+# memory: every single-node commit stages the authoritative graph image, so
+# 50 000 individual commits are O(graph^2) work that outlives the test
+# timeout; one commit per chunk pays that staging a handful of times.
+SEED_CHUNK = 25_000
+
+
+def _seed_fillers(cl: Any, graph: str, count: int) -> None:
+    """Seed `count` filler memories (no embedding, no relation) through BatchUpdate."""
+    for start in range(0, count, SEED_CHUNK):
+        stop = min(start + SEED_CHUNK, count)
+        cl._send(
+            "BatchUpdate",
+            {
+                "operations_msgpack": msgpack.packb(
+                    [
+                        {
+                            "op": "add_node",
+                            "id": f"filler-{n:06d}",
+                            "properties": {"type": "Memory", "text": f"filler {n}"},
+                        }
+                        for n in range(start, stop)
+                    ],
+                    use_bin_type=True,
+                )
+            },
+            graph,
+        )
+
+
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R736.5")
 def test_forest_fits_budget_and_keeps_supported_evidence(start_medulla_server) -> None:
     """Planted supported facts are all kept; their duplicates and contradictions are
@@ -157,8 +187,7 @@ def test_forest_fits_budget_and_keeps_supported_evidence(start_medulla_server) -
     cl.tenants.create(graph)
     try:
         # Memories no relation reaches: the bulk of the graph, carrying no embedding.
-        for n in range(MEMORIES - 1 - 3 * PLANTED):
-            put(cl, graph, f"filler-{n:06d}", {"type": "Memory", "text": f"filler {n}"})
+        _seed_fillers(cl, graph, MEMORIES - 1 - 3 * PLANTED)
         put(cl, graph, "seed-1", {"type": "Seed", "text": "the question's seed memory"})
         facts: list[str] = []
         dups: list[str] = []
