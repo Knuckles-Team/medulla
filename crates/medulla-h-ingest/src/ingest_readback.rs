@@ -193,8 +193,12 @@ fn receipt_properties(receipt: &ReadbackReceipt) -> serde_json::Value {
     // principal's row: an unowned row is hidden from every non-System reader,
     // the principal included. MEDULLA-CONTRACT-R067.15: the key exists only
     // with `security`, the same feature that makes rows visible at all.
+    // The cfg rides a block statement: an attribute on the assignment
+    // expression itself is the experimental E0658 form.
     #[cfg(feature = "security")]
-    properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
+    {
+        properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
+    }
     properties
 }
 
@@ -319,9 +323,12 @@ pub fn lower(
             "readback_receipt_digest": run.readback_receipt_digest.to_hex(),
         });
         // MEDULLA-CONTRACT-R067.15: the owner key follows the `security`
-        // feature that gates it in medulla-graph-core.
+        // feature that gates it in medulla-graph-core. The cfg rides a
+        // block statement (the assignment-expression attribute is E0658).
         #[cfg(feature = "security")]
-        properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
+        {
+            properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY] = json!(receipt.principal);
+        }
         let encode = |value: &serde_json::Value| {
             rmp_serde::to_vec_named(value)
                 .map_err(|error| format!("hydration run encoding failed: {error}"))
@@ -414,15 +421,20 @@ mod tests {
         else {
             panic!("a readback receipt lowers to one AddNode");
         };
-        let properties: serde_json::Value = rmp_serde::from_slice(properties_msgpack).unwrap();
         // MEDULLA-CONTRACT-R067.15: the owner assertion follows the feature
-        // that gates the key and the write.
+        // that gates the key and the write; a feature-less build asserts the
+        // lowering only and keeps the decoded payload unused-clean.
         #[cfg(feature = "security")]
-        assert_eq!(
-            properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY],
-            "alice",
-            "the receipt is owned by the reading principal"
-        );
+        {
+            let properties: serde_json::Value = rmp_serde::from_slice(properties_msgpack).unwrap();
+            assert_eq!(
+                properties[medulla_graph_core::rls::RLS_OWNER_ID_KEY],
+                "alice",
+                "the receipt is owned by the reading principal"
+            );
+        }
+        #[cfg(not(feature = "security"))]
+        let _ = properties_msgpack;
 
         let stale = View(4, ok.1.clone(), BTreeMap::new());
         let refusal = verify(&request(&["a"]), "alice", &stale).unwrap_err();
