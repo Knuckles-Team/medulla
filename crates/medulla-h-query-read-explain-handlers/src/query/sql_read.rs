@@ -411,6 +411,26 @@ pub fn served_cache_hash(
     if let Some(authority) = ctx.read_authority {
         payload.extend_from_slice(b"\0principal\0");
         payload.extend_from_slice(authority.verified_principal().as_bytes());
+        // MEDULLA-TYPED-PACKS-R652.6: the view the answer was computed on is also
+        // narrowed by the caller's marking clearance — a node stamped `_markings`
+        // the caller does not hold is redacted from it — so two callers behind the
+        // one agent and principal key do not share an answer unless they hold the
+        // same `marking:` scopes.
+        if let Some(carrier) = authority.carrier() {
+            const MARKING_SCOPE: &str =
+                medulla_server_api_knob_config::read_scope::MARKING_SCOPE_PREFIX;
+            let mut held: Vec<&str> = carrier
+                .scopes()
+                .iter()
+                .filter_map(|scope| scope.strip_prefix(MARKING_SCOPE))
+                .collect();
+            held.sort_unstable();
+            payload.extend_from_slice(b"\0markings\0");
+            for marking in held {
+                payload.extend_from_slice(marking.as_bytes());
+                payload.push(0);
+            }
+        }
     }
     rls_cache_hash(
         kind,
