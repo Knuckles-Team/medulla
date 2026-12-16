@@ -52,11 +52,14 @@ def _framed(domain: bytes, fields: list[bytes]) -> str:
 def _receipt_digest(stored: dict) -> str:
     """The engine's digest of a receipt: its own fields, not the writer's stamps.
 
-    The hydration run binds `observe(receipt_properties)`: the receipt's own fields.
-    The stored node also carries the `tenant` and `_owner_id` the engine stamps on every
-    node a verified writer creates (MEDULLA-IDENTITY-R760.6).
+    The hydration run binds `observe(receipt_blob)`: the receipt's own fields —
+    INCLUDING `_owner_id`, which the receipt's properties carry themselves (the
+    reading principal's row, MEDULLA-REPO-INGEST-R002.100's security branch;
+    `stamp_owner` skips keys already present, so the stored node keeps that
+    value). The only stamp to exclude is `tenant`, which the engine adds to
+    every node a verified writer creates (MEDULLA-IDENTITY-R760.6).
     """
-    own = {k: v for k, v in stored.items() if k not in ("tenant", "_owner_id")}
+    own = {k: v for k, v in stored.items() if k != "tenant"}
     return _content_digest(own)
 
 
