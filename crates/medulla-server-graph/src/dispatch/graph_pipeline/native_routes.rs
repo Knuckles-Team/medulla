@@ -934,8 +934,24 @@ async fn route_source_ingestion_request(
     };
     // The receipt of an `Ontology` batch counts the entailments of the nodes it wrote
     // (MEDULLA-INGEST-WORKER-R921.8): the count after the commit, or `0` and pending while the
-    // graph's entailments are stale.
+    // graph's entailments are stale. R921.6 owes the batch's entailments a materialization the
+    // receipt counts: the maintainer below stores them on the focus nodes before the count, so
+    // a Fresh count is final — a zero count after a successful maintenance is an honest empty
+    // entailment set, never a frozen "absent".
     if response.refusal_text().is_none() && !prepared.entailment_focus().is_empty() {
+        #[cfg(all(feature = "blob", feature = "redb"))]
+        {
+            let maintained =
+                medulla_h_ingest_repository::entailment_maintainer::maintain_admitted_entailments(
+                    ctx.core,
+                    prepared.entailment_focus(),
+                );
+            tracing::debug!(
+                graph = ctx.graph_name,
+                maintained,
+                "ontology entailments maintained"
+            );
+        }
         let (entailed, pending) = match medulla_server_api::icv_guard::resolve_entailments(
             ctx.state,
             ctx.core,
