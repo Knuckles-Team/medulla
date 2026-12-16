@@ -51,9 +51,18 @@ pub async fn handle_index_harness_session_batch(
     let tenant = ctx.tenant_scope.to_string();
     let (result, before) = (admission.result, admission.revision_before);
     let plan = MutationPlan::for_method(&write);
+    // The revision recheck reads the SAME source the admission read: the live
+    // resident core. The closure's `core` is the staged image built from the
+    // authoritative durable snapshot, where the counter node survives a graph
+    // clear, so the two sources disagree and the first batch after a clear
+    // would refuse itself (SESSION_CONTENT_CHANGED against revision 0
+    // admitted). batch_update still applies to the staged core, and the write
+    // lane keeps the recheck serialised, so two racing batches still never
+    // both write index revision n + 1.
+    let live = ctx.core;
     Some(
         medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, &write, move |core| {
-            let current = index_revision(core, &tenant);
+            let current = index_revision(live, &tenant);
             if current != before {
                 return Err(refuse(
                     SESSION_CONTENT_CHANGED,
