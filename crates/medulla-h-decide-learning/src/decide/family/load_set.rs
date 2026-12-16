@@ -502,6 +502,22 @@ pub(crate) fn load_set_outcome(
                 },
                 probability: None,
             });
+            // R176.5: the sealed record carries one component premise per entry
+            // of the answer's tools list, so the always-on capabilities (R715.1)
+            // carry one too. They come from no pack, so -- like a component with
+            // no pack origin -- their premise is an Observation of the graph
+            // revision.
+            premises.push(PremiseRef {
+                subject: capability.to_string(),
+                fact: format!(
+                    "load_set:component={capability}/{capability}/{Q32_ONE}"
+                ),
+                class: PremiseClass::Observation,
+                provenance: PremiseProvenance::Observation {
+                    evaluation_id: format!("graph@{}", read.graph_revision),
+                },
+                trust_tier: None,
+            });
         }
     }
     let mut skills: Vec<String> = tiered.iter().map(|entry| entry.skill_ref.clone()).collect();
