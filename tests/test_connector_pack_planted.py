@@ -84,14 +84,19 @@ async def pack_admin_client(
     )
 
 
-def _context(key: str) -> dict[str, Any]:
-    """A request-body context shell; the engine re-binds every field of it."""
+def _context(key: str, tenant: str | None = None) -> dict[str, Any]:
+    """A request-body context shell; the engine re-binds every field of it.
+
+    ``tenant`` names the tenant the caller's VERIFIED request carries: the served
+    bind refuses a body tenant that differs from the verified one (the check is
+    the engine's, on any tenant), so the body context must carry the caller's
+    tenant, never a hard-coded one."""
     return {
         "request_id": 1,
         "principal": "bound-by-engine",
         "caller_principal": "bound-by-engine",
         "attempt_nonce": "00" * 32,
-        "tenant_id": TEST_TENANT,
+        "tenant_id": tenant or TEST_TENANT,
         "actor_scope": "bound-by-engine",
         "purpose_id": "bound-by-engine",
         "policy_revision": "bound-by-engine",
@@ -100,6 +105,12 @@ def _context(key: str) -> dict[str, Any]:
         "idempotency_key": key,
         "created_at_ms": 1,
     }
+
+
+def _body_tenant(client: MedullaClient) -> str:
+    """The tenant of `client`'s verified request: the body context names it."""
+    context = getattr(client, "_verified_context", None) or {}
+    return context.get("tenant") or TEST_TENANT
 
 
 async def _pack_op(
@@ -118,7 +129,11 @@ async def _bind(client: MedullaClient, connector: str, importer: str) -> None:
     await _pack_op(
         client,
         "bind",
-        {"context": _context(key), "connector": connector, "importer": importer},
+        {
+            "context": _context(key, _body_tenant(client)),
+            "connector": connector,
+            "importer": importer,
+        },
         key,
     )
 
@@ -153,7 +168,7 @@ async def _import(
     blob = await _upload(client, pack, f"planted:{digest}") if upload else "0" * 64
     index["archive"]["blob_digest"] = blob
     request = {
-        "context": _context(key),
+        "context": _context(key, _body_tenant(client)),
         "index": index,
         "expected_head": expected_head,
         "allow_mass_withdrawal": False,

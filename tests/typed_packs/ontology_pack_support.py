@@ -20,7 +20,13 @@ from typing import Any
 import msgpack
 from conftest import request_context
 from test_connector_pack_client import _catalog
-from test_connector_pack_planted import IMPORTER, _bind, _context, pack_admin_client
+from test_connector_pack_planted import (
+    IMPORTER,
+    _bind,
+    _body_tenant,
+    _context,
+    pack_admin_client,
+)
 
 from medulla import (
     ConnectorPackArchiveBuilder,
@@ -243,7 +249,7 @@ async def import_entries(
                 "op": {
                     "op": "import",
                     "request": {
-                        "context": _context(key),
+                        "context": _context(key, _body_tenant(importer)),
                         "index": index.model_dump(mode="json"),
                         "expected_head": (
                             None
