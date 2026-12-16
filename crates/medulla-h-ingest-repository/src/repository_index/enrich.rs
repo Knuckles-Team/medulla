@@ -600,6 +600,28 @@ pub fn run_after_commit(
     }
     let (reindex, file_report) =
         medulla_enrich::fingerprint::plan_reindex(&stored_prints, &current, &[]);
+    // The classify decision per file, one line each (MEDULLA-REPO-INGEST-R603.3).
+    // The evidence gap this closes: a cosmetic edit was observed re-entering
+    // enrichment as Structural with nothing in the logs saying which side
+    // diverged — the stored fingerprint the comparison read, or the structure
+    // hash the committed rows compute. INFO level because the runs log at INFO;
+    // one bounded line per committed file per run.
+    for fingerprint in &current {
+        let stored_print = stored_prints.get(&fingerprint.path);
+        let (level, _) = medulla_enrich::fingerprint::classify(stored_print, fingerprint);
+        tracing::info!(
+            path = fingerprint.path.as_str(),
+            level = ?level,
+            stored = stored_print.is_some(),
+            stored_content_hash = stored_print.map_or("", |print| print.content_hash.as_str()),
+            stored_structure_hash = stored_print
+                .and_then(|print| print.structure_hash.as_deref())
+                .unwrap_or(""),
+            content_hash = fingerprint.content_hash.as_str(),
+            structure_hash = fingerprint.structure_hash.as_deref().unwrap_or(""),
+            "repository enrichment file classification"
+        );
+    }
     let reindexed: BTreeSet<&str> = reindex.iter().map(Id::as_str).collect();
     let mut dropped: BTreeSet<Id> = BTreeSet::new();
     facts.input.entities.retain(|(entity, _)| {
@@ -647,9 +669,7 @@ pub fn spawn(
             .map_err(|error| error.to_string())?;
     let history = history_config(|key| std::env::var(key).ok())?;
     #[cfg(all(feature = "redb", not(feature = "raft")))]
-    medulla_observe::lifecycle::spawn_until_stopped(worker::run(
-        state, timeout_ms, history,
-    ));
+    medulla_observe::lifecycle::spawn_until_stopped(worker::run(state, timeout_ms, history));
     #[cfg(not(all(feature = "redb", not(feature = "raft"))))]
     drop((state, timeout_ms, history));
     Ok(())
@@ -932,7 +952,10 @@ mod worker {
                 .registry
                 .get(graph)
                 .ok_or("CONFLICT: repository enrichment graph was retired")?;
-            (std::sync::Arc::clone(&entry.core), guard.persistence.clone())
+            (
+                std::sync::Arc::clone(&entry.core),
+                guard.persistence.clone(),
+            )
         };
         let graph_version = match persistence {
             Some(persistence) => medulla_server_api::batch_compile::authoritative_graph_version(
