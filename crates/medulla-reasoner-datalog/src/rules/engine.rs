@@ -465,8 +465,12 @@ pub(super) fn reason_facts(
         eng.canonicalize();
     }
 
-    let mut all_rules = super::builtin_rules(ont);
-    all_rules.extend(custom.rules().iter().cloned());
+    // Custom rules run ahead of the builtins the ontology implies: under a step bound the
+    // caller's own rules get their budget first — a bounded run must not spend its whole
+    // budget on builtins that do not fire on the fact base and leave the caller's rules
+    // unevaluated. A fixpoint that converges reaches the same closure in either order.
+    let mut all_rules = custom.rules().iter().cloned().collect::<Vec<_>>();
+    all_rules.extend(super::builtin_rules(ont));
     let stats = eng.run(&all_rules, max_steps);
 
     let mut facts_out: Vec<(String, Vec<String>, f64)> = Vec::new();
