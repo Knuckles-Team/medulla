@@ -10,7 +10,7 @@
 use medulla_source_types::delivery::{
     AssignmentState, Delivery, DeliveryOutcome, DeliveryReportState, ProposalEvent, ProposalState,
 };
-use medulla_types::transition_refused::TransitionRefused;
+use medulla_types_contract::transition_refused::TransitionRefused;
 
 /// Why a delivery is checked for its end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

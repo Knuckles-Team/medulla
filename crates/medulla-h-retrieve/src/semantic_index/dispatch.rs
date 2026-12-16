@@ -1,6 +1,6 @@
 use medulla_index_types::semantic_index::SemanticIndexOp;
 
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 use super::SemanticIndexContext;
 

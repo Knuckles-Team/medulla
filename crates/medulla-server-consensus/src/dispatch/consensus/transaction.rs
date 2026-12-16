@@ -10,8 +10,8 @@ struct TransactionSubmission<'a> {
     group_id: medulla_direct_state::direct_state::GroupId,
     placement_epoch: u64,
     fencing_token: Option<u64>,
-    graph_type: medulla_protocol_types::protocol::GraphType,
-    command: medulla_raft::raft::NativeMutationCommand,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+    command: medulla_raft_command::command::NativeMutationCommand,
 }
 
 /// One engine-native consensus command proposed under a verified carrier's
@@ -22,14 +22,14 @@ pub struct CarrierNativeCommand<'a> {
     pub multi: &'a Arc<medulla_raft::raft::multi::MultiRaft>,
     pub authority: &'a CarrierAuthority,
     pub request_id: u64,
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     pub batch_id: String,
     pub graph_name: String,
-    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     pub group_id: medulla_direct_state::direct_state::GroupId,
     pub placement_epoch: u64,
     pub fencing_token: Option<u64>,
-    pub command: medulla_raft::raft::NativeMutationCommand,
+    pub command: medulla_raft_command::command::NativeMutationCommand,
 }
 
 /// Commit `proposal` through its group, stamped now, under the carrier's
@@ -39,25 +39,24 @@ pub async fn commit_carrier_native_command(
     proposal: CarrierNativeCommand<'_>,
 ) -> Result<medulla_raft::raft::RaftResponse, String> {
     let committed_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-    let mutation =
-        medulla_server_api::api::persistence::RaftMutationContext::from_verified_request(
-            proposal.batch_id,
-            proposal.request_id,
-            proposal.attempt_nonce,
-            proposal.authority.tenant_scope(),
-            proposal.authority.actor_scope().to_string(),
-            false,
-            medulla_server_api::api::persistence::RaftMutationTiming {
-                placement_epoch: proposal.placement_epoch,
-                fencing_token: proposal.fencing_token,
-                created_at_ms: committed_at_ms,
-            },
-        )?;
-    let request = medulla_raft::raft::RaftRequest {
+    let mutation = medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
+        proposal.batch_id,
+        proposal.request_id,
+        proposal.attempt_nonce,
+        proposal.authority.tenant_scope(),
+        proposal.authority.actor_scope().to_string(),
+        false,
+        medulla_server_api_knob_config::RaftMutationTiming {
+            placement_epoch: proposal.placement_epoch,
+            fencing_token: proposal.fencing_token,
+            created_at_ms: committed_at_ms,
+        },
+    )?;
+    let request = medulla_raft_command::request::RaftRequest {
         graph_fname: medulla_kernel::persist::sanitize(&proposal.graph_name),
         graph_name: proposal.graph_name,
         graph_type: proposal.graph_type,
-        command: medulla_raft::raft::ReplicatedMutation::Native {
+        command: medulla_raft_command::command::ReplicatedMutation::Native {
             command: proposal.command,
         },
         committed_at_ms,
@@ -140,16 +139,20 @@ impl TransactionConsensusPhase {
         self,
         coordinator_id: &str,
         commit: bool,
-    ) -> medulla_raft::raft::NativeMutationCommand {
+    ) -> medulla_raft_command::command::NativeMutationCommand {
         match self {
-            Self::Decision => medulla_raft::raft::NativeMutationCommand::TransactionDecision {
-                coordinator_id: coordinator_id.to_string(),
-                commit,
-            },
-            Self::Finalize => medulla_raft::raft::NativeMutationCommand::TransactionFinalize {
-                coordinator_id: coordinator_id.to_string(),
-                commit,
-            },
+            Self::Decision => {
+                medulla_raft_command::command::NativeMutationCommand::TransactionDecision {
+                    coordinator_id: coordinator_id.to_string(),
+                    commit,
+                }
+            }
+            Self::Finalize => {
+                medulla_raft_command::command::NativeMutationCommand::TransactionFinalize {
+                    coordinator_id: coordinator_id.to_string(),
+                    commit,
+                }
+            }
         }
     }
 }
@@ -164,7 +167,7 @@ struct TransactionPhaseSubmission<'a> {
     control_group: medulla_direct_state::direct_state::GroupId,
     control_epoch: u64,
     control_fence: Option<u64>,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     commit: bool,
 }
 
@@ -225,13 +228,14 @@ async fn abort_consensus_transaction(
     // PREPARE reply was lost after its command committed. The abort command is
     // idempotent when no durable intent exists.
     for participant in participants {
-        let command = medulla_raft::raft::NativeMutationCommand::transaction_participant(
-            medulla_server_api::api::reentry::TransactionParticipantPhase::Abort,
-            coordinator_id.to_string(),
-            participant.participant_id,
-            None,
-            coordination.server_secret,
-        )?;
+        let command =
+            medulla_raft_command::command::NativeMutationCommand::transaction_participant(
+                medulla_server_api::api::reentry::TransactionParticipantPhase::Abort,
+                coordinator_id.to_string(),
+                participant.participant_id,
+                None,
+                coordination.server_secret,
+            )?;
         let operation = format!("abort-{}", participant.participant_id);
         if !submit_consensus_transaction_command(TransactionSubmission {
             multi: coordination.multi,
@@ -278,7 +282,7 @@ struct TransactionCoordination<'a> {
     control_group: medulla_direct_state::direct_state::GroupId,
     control_epoch: u64,
     control_fence: Option<u64>,
-    control_graph_type: medulla_protocol_types::protocol::GraphType,
+    control_graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
 }
 
 #[cfg(feature = "raft")]
@@ -323,19 +327,20 @@ async fn resolve_failed_consensus_prepare(
 async fn prepare_consensus_participants(
     coordination: &TransactionCoordination<'_>,
     fanout: &medulla_h_txn::txn::ConsensusTransactionFanout,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     let request_id = coordination.request_id;
     for participant in &fanout.participants {
-        let command = match medulla_raft::raft::NativeMutationCommand::transaction_participant(
-            medulla_server_api::api::reentry::TransactionParticipantPhase::Prepare,
-            fanout.coordinator_id.clone(),
-            participant.participant_id,
-            Some(&participant.sealed_plan_source),
-            coordination.server_secret,
-        ) {
-            Ok(command) => command,
-            Err(error) => return Err(Response::err(request_id, error)),
-        };
+        let command =
+            match medulla_raft_command::command::NativeMutationCommand::transaction_participant(
+                medulla_server_api::api::reentry::TransactionParticipantPhase::Prepare,
+                fanout.coordinator_id.clone(),
+                participant.participant_id,
+                Some(&participant.sealed_plan_source),
+                coordination.server_secret,
+            ) {
+                Ok(command) => command,
+                Err(error) => return Err(Box::new(Response::err(request_id, error))),
+            };
         let operation = format!("prepare-{}", participant.participant_id);
         let submitted = submit_consensus_transaction_command(TransactionSubmission {
             multi: coordination.multi,
@@ -353,12 +358,14 @@ async fn prepare_consensus_participants(
         match submitted {
             Ok(true) => {}
             Ok(false) => {
-                return Err(resolve_failed_consensus_prepare(coordination, fanout, None).await)
+                return Err(Box::new(
+                    resolve_failed_consensus_prepare(coordination, fanout, None).await,
+                ))
             }
             Err(error) => {
-                return Err(
+                return Err(Box::new(
                     resolve_failed_consensus_prepare(coordination, fanout, Some(error)).await,
-                )
+                ))
             }
         }
     }
@@ -370,7 +377,7 @@ async fn prepare_consensus_participants(
 async fn decide_consensus_commit(
     coordination: &TransactionCoordination<'_>,
     fanout: &medulla_h_txn::txn::ConsensusTransactionFanout,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     let request_id = coordination.request_id;
     let decided = submit_consensus_transaction_phase(TransactionPhaseSubmission {
         phase: TransactionConsensusPhase::Decision,
@@ -388,10 +395,10 @@ async fn decide_consensus_commit(
     let decision_error = match decided {
         Ok(true) => return Ok(()),
         Ok(false) => {
-            return Err(Response::err(
+            return Err(Box::new(Response::err(
                 request_id,
                 "consensus transaction was durably aborted",
-            ))
+            )))
         }
         Err(error) => error,
     };
@@ -399,7 +406,7 @@ async fn decide_consensus_commit(
     // COMMIT reply was merely lost, the abort decision will conflict and
     // preserve the durable COMMIT. Either way this cleanup cannot reverse a
     // recorded outcome.
-    Err(match coordination.abort(fanout).await {
+    Err(Box::new(match coordination.abort(fanout).await {
         Ok(false) => Response::err(
             request_id,
             format!("consensus transaction was durably aborted: {decision_error}"),
@@ -411,7 +418,7 @@ async fn decide_consensus_commit(
                 "consensus decision failed: {decision_error}; resolution failed: {cleanup_error}"
             ),
         ),
-    })
+    }))
 }
 
 /// Phase 3: drive every participant to COMMIT. The decision is already durable,
@@ -420,19 +427,20 @@ async fn decide_consensus_commit(
 async fn commit_consensus_participants(
     coordination: &TransactionCoordination<'_>,
     fanout: &medulla_h_txn::txn::ConsensusTransactionFanout,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     let request_id = coordination.request_id;
     for participant in &fanout.participants {
-        let command = match medulla_raft::raft::NativeMutationCommand::transaction_participant(
-            medulla_server_api::api::reentry::TransactionParticipantPhase::Commit,
-            fanout.coordinator_id.clone(),
-            participant.participant_id,
-            Some(&participant.sealed_plan_source),
-            coordination.server_secret,
-        ) {
-            Ok(command) => command,
-            Err(error) => return Err(Response::err(request_id, error)),
-        };
+        let command =
+            match medulla_raft_command::command::NativeMutationCommand::transaction_participant(
+                medulla_server_api::api::reentry::TransactionParticipantPhase::Commit,
+                fanout.coordinator_id.clone(),
+                participant.participant_id,
+                Some(&participant.sealed_plan_source),
+                coordination.server_secret,
+            ) {
+                Ok(command) => command,
+                Err(error) => return Err(Box::new(Response::err(request_id, error))),
+            };
         let operation = format!("commit-{}", participant.participant_id);
         match submit_consensus_transaction_command(TransactionSubmission {
             multi: coordination.multi,
@@ -450,16 +458,16 @@ async fn commit_consensus_participants(
         {
             Ok(true) => {}
             Ok(false) => {
-                return Err(Response::err(
+                return Err(Box::new(Response::err(
                     request_id,
                     "decided consensus participant did not commit; retry will resume",
-                ))
+                )))
             }
             Err(error) => {
-                return Err(Response::err(
+                return Err(Box::new(Response::err(
                     request_id,
                     format!("decided consensus participant commit failed: {error}"),
-                ))
+                )))
             }
         }
     }
@@ -474,7 +482,7 @@ pub struct TransactionExecution<'a> {
     pub server_secret: &'a str,
     pub multi: Arc<medulla_raft::raft::multi::MultiRaft>,
     pub control: medulla_raft::raft::multi::RoutedRaftHandle,
-    pub control_graph_type: medulla_protocol_types::protocol::GraphType,
+    pub control_graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     pub prepared_bytes: &'a [u8],
 }
 
@@ -506,13 +514,13 @@ pub async fn execute_consensus_transaction(execution: TransactionExecution<'_>) 
         control_graph_type,
     };
     if let Err(response) = prepare_consensus_participants(&coordination, &fanout).await {
-        return response;
+        return *response;
     }
     if let Err(response) = decide_consensus_commit(&coordination, &fanout).await {
-        return response;
+        return *response;
     }
     if let Err(response) = commit_consensus_participants(&coordination, &fanout).await {
-        return response;
+        return *response;
     }
     match submit_consensus_transaction_phase(TransactionPhaseSubmission {
         phase: TransactionConsensusPhase::Finalize,

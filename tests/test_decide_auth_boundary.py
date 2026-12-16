@@ -46,7 +46,13 @@ from typing import Any
 
 import pytest
 from conftest import TEST_TENANT, request_context
-from test_connector_pack_planted import IMPORTER, _bind, _import, _pack_op
+from test_connector_pack_planted import (
+    IMPORTER,
+    _bind,
+    _import,
+    _pack_op,
+    pack_admin_client,
+)
 
 from medulla import decision_client as dc
 from medulla.client import MedullaClient
@@ -128,12 +134,9 @@ async def _pack_journey(connector: str) -> dict[str, Any]:
     engine: the served Agent Library journey named by MEDULLA-CONTRACT-R002's
     acceptance text. Reuses ``test_connector_pack_planted``'s served helpers
     (``_bind``/``_import``/``_pack_op``) instead of duplicating its
-    bind/upload/import wire sequence."""
-    socket_path = os.environ["GRAPH_SERVICE_SOCKET"]
-    client = await MedullaClient.connect(
-        socket_path=socket_path,
-        verified_context=request_context(),
-    )
+    bind/upload/import wire sequence. The journey speaks as the provisioned
+    pack-admin importer (MEDULLA-TYPED-PACKS-R074.1/R074.2)."""
+    client = await pack_admin_client()
     try:
         pack = assemble(base_spec(0, connector))
         await _bind(client, connector, IMPORTER)

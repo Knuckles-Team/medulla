@@ -14,8 +14,8 @@
 //! what `mutation_scope_bindings` and `ledger_versions` use. Every row
 //! carries the exact [`medulla_types::MutationScopeIdentity`] it was written under,
 //! either directly ([`BATCHES`], [`OUTBOX`], [`FENCES`] via
-//! [`medulla_storage::ScopeFence`], [`REPLAY_OPERATIONS`] via
-//! [`medulla_storage::OperationReplayRow`]) or through the receipt its key resolves
+//! [`medulla_storage_recovery::tables::ScopeFence`], [`REPLAY_OPERATIONS`] via
+//! [`medulla_storage_recovery::tables::OperationReplayRow`]) or through the receipt its key resolves
 //! to ([`MAINTENANCE`], [`PRIVATE_PAYLOADS`], [`REPLAY_NONCES`]).
 //!
 //! That stamp is what makes recovery validation possible: a row resolves its

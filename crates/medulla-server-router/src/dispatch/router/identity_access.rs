@@ -1,5 +1,5 @@
 use super::*;
-use medulla_server_graph::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 /// Identity and access control: principal registration and read-back, policy
 /// export, RBAC administration and the multisig-governed mutation admission
@@ -44,7 +44,7 @@ pub async fn dispatch_identity_and_access_methods(
         // One graph's read-only ownership plan (MEDULLA-IDENTITY-R700.3), gated `identity:admin`.
         #[cfg(all(feature = "redb", feature = "security"))]
         Method::GraphOwnershipPlan { graph } => {
-            medulla_h_admin_schema::admin::ownership::handle_plan(
+            medulla_h_admin_content::admin::ownership::handle_plan(
                 state,
                 req.id,
                 &graph,
@@ -227,7 +227,7 @@ async fn dispatch_identity_and_access_methods_arm_0(
                     Response::ok(
                         req_id,
                         ResultPayload::scalar::<
-                            medulla_protocol_types::result_contract::security::RegisterIdentity,
+                            medulla_protocol_types_result_contract::result_contract::security::RegisterIdentity,
                         >("registered".to_string()),
                     )
                 }
@@ -280,9 +280,9 @@ async fn dispatch_check_access(
     };
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::security::CheckAccess>(
-            decision,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::security::CheckAccess,
+        >(decision),
     )
 }
 
@@ -309,9 +309,9 @@ async fn dispatch_check_resource_access(
     drop(s);
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::security::CheckResourceAccess>(
-            decision,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::security::CheckResourceAccess,
+        >(decision),
     )
 }
 
@@ -476,7 +476,7 @@ fn multisig_mutation_response(response: Response) -> Response {
     let Response { id, result, .. } = response;
     let report = match result {
         Some(ResultPayload::Json(value)) => serde_json::from_value::<
-            medulla_protocol_types::result_contract::transactions::SparqlUpdateReport,
+            medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport,
         >(value)
         .map_err(|error| {
             format!(
@@ -491,7 +491,7 @@ fn multisig_mutation_response(response: Response) -> Response {
         id,
         report.and_then(
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::transactions::ApplyMultisigMutation,
+                medulla_protocol_types_result_contract::result_contract::transactions::ApplyMultisigMutation,
             >,
         ),
     )
@@ -531,7 +531,7 @@ async fn dispatch_get_delegation_record(
         Some(delegation) => Response::ok(
             req_id,
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::security::GetDelegationRecord,
+                medulla_protocol_types_result_contract::result_contract::security::GetDelegationRecord,
             >(delegation),
         ),
         None => Response::err(

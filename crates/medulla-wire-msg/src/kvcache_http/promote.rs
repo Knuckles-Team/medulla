@@ -9,7 +9,7 @@ use medulla_kvcache::{valid_session_token, AttentionReport, KvTierError};
 
 use super::metrics::PromoteEvent;
 use super::{tier_refusal, KvCacheStore, KvResponse, ReplyStatus};
-use medulla_server_api::http1::HttpMessage;
+use medulla_server_api_knob_config::http1::HttpMessage;
 
 /// A route on the promotion surface.
 pub(super) enum PromoteRoute<'a> {

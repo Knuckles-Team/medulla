@@ -40,10 +40,10 @@ bash scripts/check_no_pyo3.sh               # the no-PyO3 gate
 uvx pre-commit run --config .config/pre-commit.yaml --all-files
 ```
 
-Run the storage crate separately when testing the workspace:
+Run the storage crate and its white-box suite separately when testing the workspace:
 
 ```bash
-cargo test --locked -p medulla-storage --all-features --no-fail-fast -- --test-threads=1
+cargo test --locked -p medulla-storage -p medulla-storage-tests --all-features --no-fail-fast -- --test-threads=1
 ```
 
 Its crash-stage tests spawn child processes that can briefly inherit another

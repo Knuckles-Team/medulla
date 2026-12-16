@@ -1,16 +1,16 @@
 use super::*;
 #[cfg(feature = "redb")]
-use crate::dispatch::shared::timed_read;
-#[cfg(any(feature = "redb", test))]
-use crate::dispatch::shared::MAX_NESTED_MSGPACK_BYTES;
-#[cfg(any(feature = "redb", test))]
-use crate::dispatch::shared::MAX_NESTED_MSGPACK_ITEMS;
-#[cfg(feature = "redb")]
 use medulla_persistence::AsRedb;
 #[cfg(feature = "redb")]
-use medulla_protocol_types::mutation_batch::{ShardFanoutOutcome, ShardFanoutReport};
+use medulla_protocol_types_result_contract::fanout::{ShardFanoutOutcome, ShardFanoutReport};
 #[cfg(feature = "redb")]
-use medulla_protocol_types::result_contract::transactions as txn_results;
+use medulla_protocol_types_result_contract::result_contract::transactions as txn_results;
+#[cfg(feature = "redb")]
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
+#[cfg(any(feature = "redb", test))]
+use medulla_server_graph_request_boundary::dispatch::shared::MAX_NESTED_MSGPACK_BYTES;
+#[cfg(any(feature = "redb", test))]
+use medulla_server_graph_request_boundary::dispatch::shared::MAX_NESTED_MSGPACK_ITEMS;
 
 /// Apply a batched cross-graph write (CONCEPT:MEDULLA-KG.storage.multi-graph-batch-write).
 ///
@@ -40,7 +40,7 @@ pub async fn multi_graph_batch_update(
                 req_id,
                 format!(
                     "{}: {error}",
-                    medulla_types::contract::EngineErrorCode::InvalidArgument.as_str()
+                    medulla_types_contract::contract::EngineErrorCode::InvalidArgument.as_str()
                 ),
             )
         }
@@ -212,7 +212,7 @@ fn failed_outcome(error: &str) -> ShardFanoutOutcome {
             }
         }
         _ => ShardFanoutOutcome::Failed {
-            code: medulla_types::contract::ServerErrorCode::Internal
+            code: medulla_types_contract::contract::ServerErrorCode::Internal
                 .as_str()
                 .to_string(),
             message: error.to_string(),
@@ -385,7 +385,7 @@ pub async fn multi_graph_batch_update(
 
 #[cfg(any(any(feature = "redb", test), test))]
 const MAX_MULTI_GRAPH_BATCHES: usize =
-    medulla_protocol_types::mutation_batch::MAX_FANOUT_SUB_BATCHES;
+    medulla_protocol_types_result_contract::fanout::MAX_FANOUT_SUB_BATCHES;
 #[cfg(any(feature = "redb", test))]
 const MAX_MULTI_GRAPH_NAME_BYTES: usize = 512;
 #[cfg(any(feature = "redb", test))]
@@ -431,7 +431,7 @@ pub fn decode_multi_graph_batches(
         if total_operations_bytes > MAX_MULTI_GRAPH_TOTAL_OPERATIONS_BYTES {
             return Err("multi-graph batch exceeds the resource limit".to_string());
         }
-        crate::dispatch::request_boundary::preflight::validate_nested_msgpack(
+        medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::validate_nested_msgpack(
             operations,
             MAX_MULTI_GRAPH_OPERATIONS_BYTES,
             MAX_MULTI_GRAPH_OPERATION_ITEMS,
@@ -479,7 +479,7 @@ mod fanout_cap_tests {
             .enumerate()
             .map(|(i, g)| (g, i))
             .collect();
-        let shard = |fname: &str| medulla_persistence::redb_backend::shard_index(fname, k);
+        let shard = |fname: &str| medulla_persistence_shardops::shard_layout::shard_index(fname, k);
         let groups = group_by_shard(batches, shard);
         let mut seen = 0;
         for (idx, group) in &groups {

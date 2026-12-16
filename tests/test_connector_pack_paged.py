@@ -8,17 +8,16 @@ page, and a section is a list of chunks each held to the bound of its kind.
 
 from __future__ import annotations
 
-import os
 from dataclasses import replace
 from typing import Any
 
 import pytest
-from conftest import request_context
 from test_connector_pack_planted import (
     IMPORTER,
     _bind,
     _import,
     _is_decode_refusal,
+    pack_admin_client,
 )
 
 from medulla.client import MedullaClient
@@ -33,10 +32,7 @@ _MIB = 1 << 20
 
 
 async def _client() -> MedullaClient:
-    return await MedullaClient.connect(
-        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-        verified_context=request_context(),
-    )
+    return await pack_admin_client()
 
 
 async def _import_fresh(pack: BuiltPack, connector: str) -> Any:

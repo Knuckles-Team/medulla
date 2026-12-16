@@ -18,8 +18,8 @@ use {
 };
 
 use medulla_decision_program_types::decision::program_store::preplan::PrePlanError;
+use medulla_decision_run_types::decision::statistical::log::DecisionLogEntry;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_types::decision::statistical::log::DecisionLogEntry;
 use medulla_persistence_records::decision_jobs::record_key as decision_record_key;
 use {
     medulla_decision_program_types::decision::program_store::compile_program,
@@ -85,7 +85,7 @@ use super::stat_support::{graph_at_level, refusal, resolve_policy};
 use super::stat_vectors::GraphVectors;
 use super::SharedState;
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// The vectors one committed program carries into the graph (MEDULLA-DECISION-ENGINE-R135.16.3):
 /// internal to the commit, never on the wire.
@@ -117,10 +117,10 @@ pub struct Staged {
 pub async fn open_graph(
     state: &SharedState,
     verified: &VerifiedRequestContext,
-    op: &medulla_decision_types::decision::statistical::log::DecisionLogOp,
+    op: &medulla_decision_run_types::decision::statistical::log::DecisionLogOp,
 ) -> Result<Option<Arc<GraphVectors>>, String> {
+    use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
     use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-    use medulla_decision_types::decision::statistical::log::DecisionLogOp;
     use medulla_isolation::isolation::AccessLevel;
     let DecisionLogOp::RunRecord {
         record: RunRecord::CompiledProgram { source, .. },
@@ -213,7 +213,9 @@ fn link_batch(
         "step_count": program.steps.len(),
         "_owner": principal,
     }))?;
-    let edge = encode(serde_json::json!({"relationship": COMPILED_FROM, "tenant": tenant}))?;
+    let edge = encode(
+        serde_json::json!({"relationship": COMPILED_FROM, medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant}),
+    )?;
     let mut methods = vec![
         Method::AddNode {
             node_id: node_id.to_string(),
@@ -248,7 +250,7 @@ fn link_batch(
             source_id: phrasing_id.clone(),
             target_id: node_id.to_string(),
             properties_msgpack: encode(
-                serde_json::json!({"relationship": PHRASING_OF, "tenant": tenant}),
+                serde_json::json!({"relationship": PHRASING_OF, medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant}),
             )?,
         });
         methods.push(Method::AddEmbedding {

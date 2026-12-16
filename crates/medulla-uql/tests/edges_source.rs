@@ -1,8 +1,9 @@
 //! The UQL `EDGES` source (MEDULLA-FEDERATED-QUERY-R735): grammar, printer round trip,
 //! execution over the one typed tabular channel and its refusal.
 
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_exec::rowset::{Cell, RowSet};
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::{Cell, RowSet};
 use medulla_graph_core::graph::GraphCore;
 use medulla_query_types::wire::Op;
 use medulla_semantic_index::semantic::SemanticStore;

@@ -2,10 +2,10 @@
 //! in the graph its `graph` param names, binds each step from the graph, and seals the task
 //! plan. Nothing is written.
 
+use super::*;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
-use medulla_h_decide_stat_tests::decide::stat_tests::kernel_family_support::kernel_request;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::kernel_request;
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types::process_import::{
     CanonicalFlow, CanonicalStep, CanonicalWorkflow, ProcessSourceSystem, SourceTrace, StepKind,
 };
@@ -61,7 +61,7 @@ async fn seed_workflows(h: &Harness, workflows: &[(&str, u32, CanonicalWorkflow)
             .registry
             .create_graph(
                 GRAPH,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();

@@ -1,0 +1,24 @@
+[package]
+name = "medulla-transaction-occ"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: optimistic concurrency footprints (KeyRange, TxnFootprint, CommittedWrites, TxnConflict), split from medulla-transaction"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_transaction_occ"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[dev-dependencies]
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

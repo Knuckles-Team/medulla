@@ -5,7 +5,7 @@
 
 use super::{EmbeddingDimensionError, SemanticStore};
 use crate::interrupt;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// The immutable identity of one source chunk that may be embedded into a
 /// [`SemanticStore`].  The model, revision, model-content hash, and

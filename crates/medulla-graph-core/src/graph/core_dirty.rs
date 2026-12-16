@@ -44,7 +44,10 @@ impl GraphCore {
     /// so a node evicted from RAM is still
     /// served from redb on a RAM miss. A `GraphCore` with no read-through behaves
     /// exactly as before — a miss is a genuine absence.
-    pub fn set_read_through(&self, rt: Arc<dyn crate::read_through::ReadThrough>) {
+    pub fn set_read_through(
+        &self,
+        rt: Arc<dyn medulla_graph_durable_tier::read_through::ReadThrough>,
+    ) {
         *self.read_through.write() = Some(rt);
     }
 

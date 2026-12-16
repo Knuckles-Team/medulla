@@ -1902,7 +1902,7 @@ mod tests {
         use medulla_protocol_types::mutation_batch::MutationOperation;
         use medulla_protocol_types::mutation_batch::VersionExpectation;
         use medulla_protocol_types::mutation_batch::BATCH_COMPILED_METHODS;
-        use medulla_types::contract::{Digest256, MethodId, Nonce};
+        use medulla_types_contract::contract::{Digest256, MethodId, Nonce};
 
         // A CALLER identity. `shard::graph_scope_identity` builds the
         // POST-binding shard scope `(GRAPH_SHARD_TENANT, graph, incarnation)`,

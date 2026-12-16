@@ -3,7 +3,8 @@
 //! their refusals, parsed from UQL text and run through the executor.
 #![cfg(all(feature = "query", feature = "epistemic"))]
 
-use medulla_exec::exec::{PlanCtx, PlanExt};
+use medulla_exec::exec::PlanExt;
+use medulla_exec_incremental::exec::PlanCtx;
 use medulla_graph_core::graph::{GraphCore, GraphView};
 use medulla_query_types::wire::{Op, Plan};
 use medulla_semantic_index::semantic::SemanticStore;
@@ -52,7 +53,7 @@ fn plan(uql: &str) -> Plan {
     medulla_uql::parse(uql).unwrap_or_else(|e| panic!("UQL `{uql}`: {}", e.msg))
 }
 
-fn score(rows: &medulla_exec::rowset::RowSet, id: &str) -> f32 {
+fn score(rows: &medulla_exec_incremental::rowset::RowSet, id: &str) -> f32 {
     rows.rows()
         .iter()
         .find(|r| r.id == id)

@@ -67,15 +67,13 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use medulla_protocol_types::result_contract::ingestion as viz_results;
-use medulla_protocol_types::{
-    result_contract::ingestion::VizCapabilityEntry,
-    result_contract::ingestion::VizCapabilityMatrixResult,
-    result_contract::ingestion::VizPayloadRef,
-    result_contract::ingestion::VizProvenanceRecord as VizProvenanceResult,
-    result_contract::ingestion::VizRenderResponse as VizRenderResult,
-    result_contract::ingestion::VizViewResult,
-};
+use medulla_protocol_types_result_contract::result_contract::ingestion as viz_results;
+use medulla_protocol_types_result_contract::result_contract::ingestion::VizCapabilityEntry;
+use medulla_protocol_types_result_contract::result_contract::ingestion::VizCapabilityMatrixResult;
+use medulla_protocol_types_result_contract::result_contract::ingestion::VizPayloadRef;
+use medulla_protocol_types_result_contract::result_contract::ingestion::VizProvenanceRecord as VizProvenanceResult;
+use medulla_protocol_types_result_contract::result_contract::ingestion::VizRenderResponse as VizRenderResult;
+use medulla_protocol_types_result_contract::result_contract::ingestion::VizViewResult;
 use medulla_query_types::viz::{
     VizColumnValues, VizDatasetSource, VizFormat, VizOp, VizRenderRequest,
 };
@@ -85,14 +83,14 @@ use medulla_viz_core::{
 };
 use medulla_viz_export::ColumnStoreExportBackend;
 
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_server_api::viz_engine::render_cache_key;
 use medulla_server_api::viz_engine::CachedRender;
 use medulla_server_api::viz_engine::VizEngineState;
 use medulla_server_api::viz_provenance::VizProvenanceRecord;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 const MIN_CANVAS_PX: u32 = 16;
 const MAX_CANVAS_PX: u32 = 8192;
@@ -182,7 +180,7 @@ pub(crate) async fn engine_state(state: &Arc<RwLock<ServerState>>) -> Arc<VizEng
 }
 
 /// Internal render response state. `render_result` projects it onto the exact
-/// `medulla_protocol_types::result_contract::ingestion::VizRender` body at the protocol
+/// `medulla_protocol_types_result_contract::result_contract::ingestion::VizRender` body at the protocol
 /// boundary.
 #[derive(Debug)]
 struct VizRenderResponse {
@@ -228,7 +226,9 @@ fn capability_entry_result(
 fn capability_status_text<T: serde::Serialize>(status: &T) -> Result<String, String> {
     let text = enum_wire_name(status)?;
     medulla_types::capability_machine::CapabilityStatusKind::from_stored(&text)
-        .map(|kind| medulla_types::transition_refused::MachineState::stored(kind).to_string())
+        .map(|kind| {
+            medulla_types_contract::transition_refused::MachineState::stored(kind).to_string()
+        })
         .ok_or_else(|| format!("viz capability status '{text}' is not a CapabilityMachine state"))
 }
 
@@ -696,7 +696,7 @@ fn synthetic_graph_edges(node_count: u64, edge_count: u64, seed: u64) -> Vec<(u3
 #[cfg(test)]
 mod authority_tests {
     use super::*;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
     fn authority(agent_id: &str, tenant: &str) -> CarrierAuthority {
         CarrierAuthority::from_verified(&VerifiedRequestContext::verified_for_test_in_tenant(

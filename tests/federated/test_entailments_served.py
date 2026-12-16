@@ -120,7 +120,7 @@ def _status_after(client, derived_id: str, expected: str, *, seconds: float = 60
     until it names ``expected`` (a bounded wait on an observable state, not a pause)."""
     deadline = time.monotonic() + seconds
     status = client.query.materialization_status(derived_id)
-    while status["status"] != expected and time.monotonic() < deadline:
+    while status.status != expected and time.monotonic() < deadline:
         time.sleep(0.2)
         status = client.query.materialization_status(derived_id)
     return status
@@ -148,7 +148,7 @@ def test_each_entailment_kind_answers_served_sparql_and_a_revision_marks_it_stal
         },
     )
     built = _status_after(client, entailments, "Fresh")
-    assert built["status"] == "Fresh", built
+    assert built.status == "Fresh", built
     assert _opaque(entailments) not in client.query.stale_materializations()["ids"]
 
     revision = _committed(
@@ -163,15 +163,15 @@ def test_each_entailment_kind_answers_served_sparql_and_a_revision_marks_it_stal
     assert revision, "the schema revision commits"
 
     stale = _status_after(client, entailments, "Stale")
-    assert stale["status"] == "Stale", stale
-    assert stale["source_graph_version"] >= built["source_graph_version"]
+    assert stale.status == "Stale", stale
+    assert stale.source_graph_version >= built.source_graph_version
     assert _opaque(entailments) in client.query.stale_materializations()["ids"]
 
     _committed(
         lambda: client.query.recompute_materialization(
-            entailments, stale["source_graph_version"]
+            entailments, stale.source_graph_version
         )
     )
     rebuilt = _status_after(client, entailments, "Fresh")
-    assert rebuilt["status"] == "Fresh", rebuilt
+    assert rebuilt.status == "Fresh", rebuilt
     assert _opaque(entailments) not in client.query.stale_materializations()["ids"]

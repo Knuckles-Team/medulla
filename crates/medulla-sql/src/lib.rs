@@ -1,7 +1,7 @@
 //! medulla-sql: SQL dialect: parse, classify, plan and execute over tables.
 //!
 //! Layer L4 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: engine-parity (SQL), federated-query-and-reasoning (SQL).
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: engine-parity (SQL), federated-query-and-reasoning (SQL).
 
 #![deny(unsafe_code)]
 #![deny(missing_docs)]

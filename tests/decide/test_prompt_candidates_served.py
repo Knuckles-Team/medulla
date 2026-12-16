@@ -15,7 +15,6 @@ value."""
 from __future__ import annotations
 
 import json
-import os
 import sys
 import uuid
 from pathlib import Path
@@ -26,12 +25,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "typed_packs"))
 import pytest
 from _commons_generation import connect
 from _sparql_solutions import solution_values
-from conftest import TEST_TENANT, request_context
+from conftest import TEST_TENANT
 from ontology_pack_support import attach_pack, import_entries, ontology_entry
-from test_connector_pack_planted import IMPORTER, _bind, _import
+from test_connector_pack_planted import (
+    IMPORTER,
+    _bind,
+    _import,
+    pack_admin_client,
+)
 
 from medulla import ConnectorPackEntryContent
-from medulla.client import MedullaClient
 from medulla.generated.connector_pack import (
     PackAnnotations,
     PackEntryKind,
@@ -45,10 +48,9 @@ LEGACY_SECRET = "legacy-body-text-that-must-not-be-echoed"  # sanitizer:ignore f
 
 
 async def _import_prompt(connector: str, body: dict[str, Any]) -> Any:
-    client = await MedullaClient.connect(
-        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-        verified_context=request_context(),
-    )
+    # MEDULLA-TYPED-PACKS-R074.1/R074.2: the import runs as the provisioned
+    # pack-admin importer the binding names.
+    client = await pack_admin_client()
     try:
         await _bind(client, connector, IMPORTER)
         pack = edited(base_spec(0, connector), "prompt", body=canonical_json(body))
@@ -121,13 +123,20 @@ def _base_pack() -> tuple[str, list[ConnectorPackEntryContent]]:
     """The model, skill and ontology a runnable agent needs."""
     connector = "prompt-base"
 
-    def entry(kind: PackEntryKind, uri: str, name: str, **annotations: Any):
+    def entry(
+        kind: PackEntryKind,
+        uri: str,
+        name: str,
+        body: bytes | None = None,
+        media_type: str = "application/json",
+        **annotations: Any,
+    ):
         return ConnectorPackEntryContent(
             kind=kind,
             uri=uri,
             name=name,
-            media_type="application/json",
-            body=json.dumps({"name": name}).encode(),
+            media_type=media_type,
+            body=body if body is not None else json.dumps({"name": name}).encode(),
             annotations=PackAnnotations(**annotations),
         )
 
@@ -147,7 +156,16 @@ def _base_pack() -> tuple[str, list[ConnectorPackEntryContent]]:
             "model",
             model=model,
         ),
-        entry(PackEntryKind.SKILL, f"skill://{connector}/skill", "skill"),
+        # MEDULLA-TYPED-PACKS-R029: a skill entry's body is a SKILL.md whose
+        # restricted front matter names the entry and declares a description;
+        # a JSON body is refused MALFORMED_BODY.
+        entry(
+            PackEntryKind.SKILL,
+            f"skill://{connector}/skill",
+            "skill",
+            body=b"---\nname: skill\ndescription: base pack skill\n---\n# skill\n",
+            media_type="text/markdown",
+        ),
         ontology_entry(
             connector,
             "agent",

@@ -39,7 +39,7 @@ crates/medulla-core/ontology/data_platform-v1.ttl             existing: terms
 crates/medulla-core/ontology/data_platform-v1.shapes.ttl      existing: shapes
 crates/medulla-core/ontology/fixtures/data_platform/          existing: eight mapping fixtures and three alignment tables
 crates/medulla-core/ontology/virtual_graph-v1.shapes.ttl      existing: document source kind
-crates/medulla-graph-core/src/graph/schema_sources.rs         existing: data-platform CoreSpec
+crates/medulla-graph-schema-sources/src/lib.rs         existing: data-platform CoreSpec
 crates/medulla-plan/src/virtual_graph_mapping.rs              existing: value-operation mirror
 crates/medulla-core/tests/data_platform_vocab.rs              existing: vocabulary, shape, fixture and alignment tests
 crates/medulla-shacl/tests/data_platform_vocab.rs             existing: document source kind
@@ -84,6 +84,18 @@ question -> ontology class (kg:Table, dp:ConsumerGroup, dp:SecretPath ...)
 | Missing connector operations | each connector package | see Decisions (cross-repo rows) |
 
 Dependency direction: `data_platform-v1` imports `virtual_graph-v1`; nothing in `virtual_graph-v1` imports it. Package-local ontologies stay as the connector's emitted shape; each term gets an `rdfs:subClassOf` / `owl:equivalentProperty` alignment row from the package term to the `dp:` term (task rows R008.x) so the two cannot drift silently.
+
+**Owner.** Medulla owns the `core:data-platform@1` module and its shapes. Each connector package owns only the alignment rows from its own terms to the `dp:` terms.
+
+**Cohesion.** Every `dp:` class, property and shape lives in `data_platform-v1.ttl` or `data_platform-v1.shapes.ttl`. No other file declares a `dp:` term.
+
+**Interface depth.** One engine check: `REFUSED_VALUE_OPERATIONS` in `crates/medulla-plan/src/virtual_graph_mapping.rs` (R005.4). Everything else is vocabulary and shapes, with no method or trait.
+
+**Special cases.** One: a secret value. The five secret-metadata shapes are closed, so any value property is a violation. `dp:StoreMappingShape` refuses a mapping through a value-reading operation. Its denylist mirrors `REFUSED_VALUE_OPERATIONS`, which refuses the same mapping at approval time.
+
+**State.** None: the module is static vocabulary composed at server bootstrap, with no runtime writer and no lifecycle.
+
+**Environment.** None: no knob, environment variable or host dependency. The engine compiles the module in with `include_str!`.
 
 ### Vocabulary
 
@@ -264,7 +276,7 @@ none
 
 ## Production caller chain
 
-- Server bootstrap to `GraphSchemaSources::default()` (`crates/medulla-graph-core/src/graph/schema_sources.rs:207`) to the `data-platform` `CoreSpec` (line 1130), which loads `data_platform-v1.ttl` and its shapes into every graph's composed schema.
+- Server bootstrap to `GraphSchemaSources::default()` (`crates/medulla-graph-schema-sources/src/lib.rs:207`) to the `data-platform` `CoreSpec` (line 1130), which loads `data_platform-v1.ttl` and its shapes into every graph's composed schema.
 - Ingest worker write to the mutation gateway SHACL validation under the composed shapes, which enforces the closed secret shapes, the denylist and the mode guards.
 - `GraphSchema.AttachApproved` (`crates/medulla-h-admin-schema/src/graph_schema/approved.rs::handle_gateway`) attaches an approved `dp:StoreMapping`; the operation-bound reader of `MEDULLA-FEDERATED-QUERY-R073` calls the operation it names from `crates/medulla-federation/src/federation_opt/run.rs::foreign_scan`.
 - Obsolete paths to delete: none; every row adds to an existing path.

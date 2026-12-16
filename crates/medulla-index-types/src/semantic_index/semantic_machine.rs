@@ -6,7 +6,7 @@
 //! function. One stage intent is immutable; the machine orders the intents of one
 //! generation, each naming its predecessor. `S6` (`ReconcileAndActivate`) is terminal.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -134,7 +134,7 @@ impl SemanticStage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-DURABLE-KERNEL-R874.18
     #[test]

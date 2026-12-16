@@ -5,14 +5,14 @@ use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 use super::commit::changed_work_item_ids;
 use super::{commit_work_item, publish_change_envelope_projection, WorkItemCommitRequest};
 use medulla_server_api::batch_compile::digest::work_item_batch_identity;
-use medulla_server_api::routed_write_coalescer::lock_graph;
 use medulla_server_api::{batch_compile::compile_methods, batch_compile::CompileBatch};
+use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
 
 struct LockProbePersistence {
     entered_commit: tokio::sync::Notify,
@@ -62,6 +62,7 @@ async fn work_item_commit_waits_for_shared_graph_mutation_lane() {
             crate::mutation_batch::CommitOrigin {
                 request_id: 7,
                 principal: Some("principal:synthetic"),
+                tenant: None,
             },
             None,
             graph,
@@ -105,8 +106,8 @@ async fn authenticated_work_item_commit_carries_nonce_and_stable_key() {
     });
     let persistence: Arc<dyn PersistenceBackend> = probe.clone();
     let core = Arc::new(GraphCore::new());
-    let nonce = medulla_types::contract::Nonce::from_bytes([0x42; 32]);
-    let retry_nonce = medulla_types::contract::Nonce::from_bytes([0x43; 32]);
+    let nonce = medulla_types_contract::contract::Nonce::from_bytes([0x42; 32]);
+    let retry_nonce = medulla_types_contract::contract::Nonce::from_bytes([0x43; 32]);
     let stable_key = "signed-work-item-operation";
     let method = || Method::RenewWorkItemLease {
         tenant: "tenant:authenticated".into(),
@@ -124,7 +125,8 @@ async fn authenticated_work_item_commit_carries_nonce_and_stable_key() {
                 &core,
                 crate::mutation_batch::CommitOrigin {
                     request_id: 17,
-                    principal: Some("principal:authenticated")
+                    principal: Some("principal:authenticated"),
+                    tenant: None,
                 },
                 Some(stable_key),
                 graph,
@@ -150,7 +152,8 @@ async fn authenticated_work_item_commit_carries_nonce_and_stable_key() {
                 &core,
                 crate::mutation_batch::CommitOrigin {
                     request_id: 18,
-                    principal: Some("principal:authenticated")
+                    principal: Some("principal:authenticated"),
+                    tenant: None,
                 },
                 Some(stable_key),
                 graph,
@@ -296,10 +299,10 @@ fn transaction_compiler_preserves_order_and_fences() {
 #[test]
 fn change_envelope_projection_failure_never_partially_publishes() {
     use medulla_protocol_types::change_envelope::ChangeEnvelope;
-    use medulla_protocol_types::change_envelope::ContentVersion;
-    use medulla_protocol_types::change_envelope::ContentVersionPosition;
-    use medulla_protocol_types::change_envelope::PrivacyAttestation;
     use medulla_protocol_types::change_envelope::CHANGE_ENVELOPE_VERSION;
+    use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
+    use medulla_protocol_types_result_contract::change_envelope::ContentVersionPosition;
+    use medulla_protocol_types_result_contract::change_envelope::PrivacyAttestation;
 
     let core = Arc::new(GraphCore::new());
     core.add_node(
@@ -390,8 +393,10 @@ fn change_envelope_projection_failure_never_partially_publishes() {
 fn change_envelope_projects_declare_embedding_space() {
     use medulla_index_types::embedding::EmbeddingSpaceRef;
     use medulla_protocol_types::change_envelope::{
-        ChangeEnvelope, ContentVersion, ContentVersionPosition, MaterialClass, PrivacyAttestation,
-        CHANGE_ENVELOPE_VERSION,
+        ChangeEnvelope, MaterialClass, CHANGE_ENVELOPE_VERSION,
+    };
+    use medulla_protocol_types_result_contract::change_envelope::{
+        ContentVersion, ContentVersionPosition, PrivacyAttestation,
     };
 
     let core = Arc::new(GraphCore::new());
@@ -623,7 +628,8 @@ const CLASSIFICATION_GOLDEN: &[(&str, &str)] = &[
 /// in an arm contributes that family's own variants, read from `families.rs`, in
 /// declaration order.
 fn classification_map_from_source() -> Vec<(String, String)> {
-    let source = include_str!("../../../medulla-server-api/src/batch_compile/canonical.rs");
+    let source =
+        include_str!("../../../medulla-server-api-knob-config/src/batch_compile/canonical.rs");
     let mut map: Vec<(String, String)> = Vec::new();
     // `graph_domain` (a bare `match surface { .. }` with no `Method::` arms) is
     // GONE: every variant is named explicitly now, so the default it used to
@@ -745,7 +751,7 @@ fn durability_domain_classification_matches_the_golden() {
 #[test]
 fn classifier_source_map_agrees_with_domain_for() {
     use medulla_mutation_types::mutation_scope::DurabilityDomain;
-    use medulla_server_api::batch_compile::domain_for;
+    use medulla_server_api_knob_config::batch_compile::canonical::domain_for;
 
     let map = classification_map_from_source();
     let lookup = |name: &str| {
@@ -764,7 +770,7 @@ fn classifier_source_map_agrees_with_domain_for() {
     check(
         Method::CreateGraph {
             graph_name: "g".into(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         },
         DurabilityDomain::Lifecycle,
         "CreateGraph",
@@ -820,7 +826,7 @@ fn classifier_source_map_agrees_with_domain_for() {
 #[test]
 fn owner_domain_classifies_wire_unconditional_methods_regardless_of_this_crates_own_feature() {
     use medulla_mutation_types::mutation_scope::DurabilityDomain;
-    use medulla_server_api::batch_compile::domain_for;
+    use medulla_server_api_knob_config::batch_compile::canonical::domain_for;
 
     assert_eq!(
         domain_for(
@@ -1050,7 +1056,7 @@ fn owner_store_batch_names_the_serving_principal_and_carries_the_caller_actor() 
 #[cfg(feature = "redb")]
 fn compile_sql_source_dirty_batch(
     request_id: u64,
-    attempt_nonce: medulla_types::contract::Nonce,
+    attempt_nonce: medulla_types_contract::contract::Nonce,
     expected_version: u64,
 ) -> (Method, MutationBatch) {
     let method = Method::Sql {
@@ -1088,10 +1094,16 @@ fn compile_sql_source_dirty_batch(
 fn sql_catalog_compile_declares_one_retry_stable_typed_source_dirty_intent() {
     use sha2::Digest as _;
 
-    let (method, first) =
-        compile_sql_source_dirty_batch(11, medulla_types::contract::Nonce::from_bytes([11; 32]), 0);
-    let (_, retry) =
-        compile_sql_source_dirty_batch(12, medulla_types::contract::Nonce::from_bytes([12; 32]), 1);
+    let (method, first) = compile_sql_source_dirty_batch(
+        11,
+        medulla_types_contract::contract::Nonce::from_bytes([11; 32]),
+        0,
+    );
+    let (_, retry) = compile_sql_source_dirty_batch(
+        12,
+        medulla_types_contract::contract::Nonce::from_bytes([12; 32]),
+        1,
+    );
     let source_dirty = first
         .outbox
         .iter()
@@ -1167,8 +1179,8 @@ fn sql_catalog_compile_declares_one_retry_stable_typed_source_dirty_intent() {
 #[test]
 fn sql_source_rows_receipt_version_and_dirty_intent_commit_and_replay_atomically() {
     let (store, _path) = medulla_table_store::tables::TableStore::open_temp().unwrap();
-    let mut txn = medulla_table_store::tables::TableTxn::new();
-    txn.push(medulla_table_store::tables::TxnOp::CreateTable {
+    let mut txn = medulla_table_catalog::TableTxn::new();
+    txn.push(medulla_table_catalog::TxnOp::CreateTable {
         schema: medulla_tables::schema::TableSchema::new(
             "semantic_dirty_rows",
             vec![medulla_tables::schema::Column::new(
@@ -1180,7 +1192,7 @@ fn sql_source_rows_receipt_version_and_dirty_intent_commit_and_replay_atomically
         ),
         if_not_exists: false,
     });
-    let nonce = medulla_types::contract::Nonce::from_bytes([21; 32]);
+    let nonce = medulla_types_contract::contract::Nonce::from_bytes([21; 32]);
     let (_, first) = compile_sql_source_dirty_batch(21, nonce, 0);
     let committed = store.commit_txn_batch(&txn, &first, 21).unwrap();
     assert!(!committed.replayed);
@@ -1211,8 +1223,11 @@ fn sql_source_rows_receipt_version_and_dirty_intent_commit_and_replay_atomically
     let error = store.commit_txn_batch(&txn, &consumed, 22).unwrap_err();
     assert!(error.contains("REPLAY_NONCE_CONSUMED"), "{error}");
 
-    let (_, retry) =
-        compile_sql_source_dirty_batch(23, medulla_types::contract::Nonce::from_bytes([23; 32]), 1);
+    let (_, retry) = compile_sql_source_dirty_batch(
+        23,
+        medulla_types_contract::contract::Nonce::from_bytes([23; 32]),
+        1,
+    );
     let replayed = store.commit_txn_batch(&txn, &retry, 23).unwrap();
     assert!(replayed.replayed);
     assert_eq!(replayed.record.committed_version, dirty.committed_version);
@@ -1375,32 +1390,20 @@ fn a_caller_cannot_name_either_reserved_graph_shard_identifier() {
         )
     };
 
-    #[cfg(feature = "redb")]
-    {
-        let tenant_error = compile_with("__shard__", "graph-a").unwrap_err();
-        assert!(
-            tenant_error.contains("reserved scope tenant"),
-            "{tenant_error}"
-        );
-        let graph_error = compile_with("tenant-a", "__shard_control__").unwrap_err();
-        assert!(
-            graph_error.contains("reserved control scope"),
-            "{graph_error}"
-        );
-    }
-    #[cfg(not(feature = "redb"))]
-    {
-        let tenant_error = compile_with("__shard__", "graph-a").unwrap_err();
-        assert_eq!(
-            tenant_error,
-            "reserved graph-shard identifier cannot be supplied by a caller"
-        );
-        let graph_error = compile_with("tenant-a", "__shard_control__").unwrap_err();
-        assert_eq!(
-            graph_error,
-            "reserved graph-shard identifier cannot be supplied by a caller"
-        );
-    }
+    // The dev-dependencies enable `redb` on medulla-server-api for every test
+    // build, so its redb variant of `reject_reserved_shard_identifiers` is the
+    // one that always compiles here; the slim variant belongs to non-test slim
+    // builds of medulla-server-api itself and is unreachable from this test.
+    let tenant_error = compile_with("__shard__", "graph-a").unwrap_err();
+    assert_eq!(
+        tenant_error,
+        "'__shard__' is the graph shard's reserved scope tenant and cannot be a caller tenant"
+    );
+    let graph_error = compile_with("tenant-a", "__shard_control__").unwrap_err();
+    assert_eq!(
+        graph_error,
+        "'__shard_control__' is the shard's reserved control scope and cannot be a caller graph"
+    );
 
     // The guard is those two exact names, not a `__…__` shape: `__commons__` is
     // a real user-visible graph and must stay compilable.
@@ -1567,7 +1570,9 @@ fn session_usage_keeps_the_existing_read_only_domain_classification() {
         run_id: "run".into(),
     };
     assert!(usage.write_family().is_none());
-    assert!(medulla_server_api::batch_compile::canonical::surface_for(&usage).is_none());
+    assert!(
+        medulla_server_api_knob_config::batch_compile::canonical::surface_for(&usage).is_none()
+    );
     for surface in [
         MutationSurface::Graph,
         MutationSurface::Transaction,
@@ -1579,8 +1584,8 @@ fn session_usage_keeps_the_existing_read_only_domain_classification() {
         MutationSurface::Other,
     ] {
         assert_eq!(
-            medulla_server_api::batch_compile::domain_for(&usage, surface),
-            medulla_server_api::batch_compile::domain_for(&run, surface)
+            medulla_server_api_knob_config::batch_compile::canonical::domain_for(&usage, surface),
+            medulla_server_api_knob_config::batch_compile::canonical::domain_for(&run, surface)
         );
     }
 }

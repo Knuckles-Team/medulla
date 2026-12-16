@@ -374,8 +374,8 @@ mod tests {
         transfer_min_threshold: 0.6,
     };
 
-    fn digest(seed: &str) -> medulla_types::contract::Digest256 {
-        medulla_types::contract::Digest256::sha256(seed.as_bytes())
+    fn digest(seed: &str) -> medulla_types_contract::contract::Digest256 {
+        medulla_types_contract::contract::Digest256::sha256(seed.as_bytes())
     }
 
     fn strategy() -> medulla_types::retrieval_round::QueryStrategy {

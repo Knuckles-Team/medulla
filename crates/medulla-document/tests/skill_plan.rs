@@ -3,7 +3,7 @@
 use medulla_document::skill_plan::{
     compile_skill, CapabilityLookup, SkillDocument, SkillPlanRefusal,
 };
-use medulla_types::contract::{Digest256, ServerErrorCode};
+use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 
 struct Registry;
 

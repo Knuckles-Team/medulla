@@ -22,7 +22,7 @@
 //!   service-only / approver / admin, [`ScopeClass`]) decides who may reach it;
 //!   a transition that would break a class rule is refused as a whole.
 //!
-//! The RBAC projection ([`IdentityStore::rbac_projection`]) is what the engine
+//! The RBAC projection (`IdentityStore::rbac_projection`) is what the engine
 //! writes into its RBAC image in the SAME durable write as the store change.
 
 use serde::{Deserialize, Serialize};
@@ -39,7 +39,6 @@ pub mod config;
 pub mod credentials;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod delegation;
-mod denials;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod model;
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -61,13 +60,9 @@ pub mod requests_provision;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod scope;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod segment;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod sql_dump;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stamp;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod store;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod text;
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -99,7 +94,6 @@ pub use delegation::{
     DelegationKind, DelegationRecord, DelegationRecordWrite, DelegationStanding, DelegationState,
     MAX_DELEGATION_OPERATIONS,
 };
-pub use denials::{DenialSample, DenialSampler, MAX_DENIAL_SAMPLES};
 
 pub use model::{
     ApiKeyRecord, ExternalIdentity, OneTimeToken, PasswordCredential, SessionRecord, TokenPurpose,
@@ -118,9 +112,8 @@ pub use ownership::{
 };
 pub use password_policy::check_password;
 pub use policy_bundle::{
-    compile as compile_policy_bundle, lower as lower_policy_bundle, CompiledPolicy, PolicyBundleOp,
-    PolicyBundleScope, PolicyRule, PolicyRuleBundle, MAX_POLICY_BUNDLES, MAX_POLICY_RULES,
-    POLICY_BUNDLE_SCHEMA_VERSION,
+    lower as lower_policy_bundle, CompiledPolicy, PolicyBundleOp, PolicyBundleScope, PolicyRule,
+    PolicyRuleBundle, MAX_POLICY_BUNDLES, MAX_POLICY_RULES, POLICY_BUNDLE_SCHEMA_VERSION,
 };
 pub use projection::{
     rbac_role_name, PrincipalResolution, RbacProjection, SessionRecordProjection,
@@ -142,16 +135,8 @@ pub use requests_provision::{
     ProvisionedUser,
 };
 pub use scope::{ScopeClass, ScopeClassifier};
-pub use segment::{
-    highest_version, owner_or_matching_scope, visible_units, visible_units_with, KnowledgeUnit,
-    SegmentReadAudit, ShareScope, UnitOutOfScope, UnitPrincipal, VisibilityRules,
-    DEFAULT_VISIBILITY_RULES, MAX_AUDITED_UNIT_IDS, READ_SCOPE_REFUSALS,
-};
 pub use sql_dump::{parse_dump, render_dump, DumpRow, MAX_DUMP_BYTES};
 pub use stamp::{IdentityActor, IdentityStamp, PasswordCheck, Secret};
-pub use store::{
-    ApplyContext, DelegatedActor, IdentityStore, RecoveryCode, ThrottleEntry, TOUCH_GRANULARITY_MS,
-};
 pub use text::{
     check_recovery_code, check_token, is_reserved_agent_id, normalize_username,
     validate_principal_id, MIN_RECOVERY_CODE_CHARS, REPLICATION_SLOT_AGENT, RESERVED_AGENT_IDS,
@@ -209,8 +194,6 @@ pub const MAX_DIRECTORY_GROUPS: usize = 4_096;
 pub const MAX_PROVISIONED_CLAIM_BYTES: usize = 16 * 1024;
 /// Most mapping rules per identity provider.
 pub const MAX_MAPPING_RULES: usize = 256;
-/// Most throttle keys tracked (older windows are evicted first).
-pub const MAX_THROTTLE_KEYS: usize = 8_192;
 /// Recovery codes per set.
 pub const RECOVERY_CODES_PER_SET: usize = 10;
 /// Password history depth (reuse check).
@@ -230,7 +213,7 @@ pub const MAX_ASSERTION_LIFETIME_MS: u64 = 24 * 60 * 60 * 1000;
 /// one-time tokens, API-key secrets): 32 characters of a URL-safe alphabet.
 pub const MIN_TOKEN_CHARS: usize = 32;
 
-medulla_types::closed_error_codes! {
+medulla_types_contract::closed_error_codes! {
     /// Why an identity operation was refused. Every refusal is typed; none is a
     /// fail-open fallback. Authentication failures are deliberately NOT refusals:
     /// they are an [`AuthenticateOutcome`], uniform for unknown and known users.

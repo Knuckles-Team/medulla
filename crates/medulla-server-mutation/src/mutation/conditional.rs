@@ -55,7 +55,7 @@ use medulla_protocol_types::protocol::Method;
     feature = "graphql",
     feature = "rdf"
 ))]
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(any(
     feature = "mining",
     feature = "graphlearn",
@@ -66,7 +66,7 @@ use medulla_protocol_types::protocol::Response;
     feature = "graphql",
     feature = "rdf"
 ))]
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 #[cfg(any(
     feature = "mining",
     feature = "graphlearn",
@@ -251,7 +251,7 @@ where
     // handlers never receive the live serving core, so an execution or durable
     // commit failure cannot leak a partial mutation into RAM.
     let _mutation_guard =
-        medulla_server_api::routed_write_coalescer::lock_graph(ctx.graph_name).await;
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name).await;
     let prep = match commit_prepare(ctx, plan, method) {
         Ok(p) => p,
         Err(short_circuit) => return *short_circuit,
@@ -418,6 +418,8 @@ pub(super) async fn commit_conditional_replay_check(
     feature = "graphql",
     feature = "rdf"
 ))]
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn commit_conditional_stage_and_diff<F, Fut>(
     ctx: &MutationCtx<'_>,
     persistence: &Arc<dyn PersistenceBackend>,
@@ -459,6 +461,27 @@ where
             format!("mutation rejected by integrity policy: {rejection}"),
         ));
     }
+    // MEDULLA-IDENTITY-R760.6, staged residual: this is the path `CypherQuery` writes
+    // actually take, so a Cypher-created node never meets the method stamp — stamp what
+    // the write creates here, before the image is diffed. The created set is
+    // `staged − base`: a base node is never retro-stamped, and a create naming a
+    // foreign owner or tenant is refused here, where the method guards never meet it.
+    let base_ids: std::collections::HashSet<String> = base_snapshot_for_delta
+        .nodes
+        .iter()
+        .map(|(node_id, _)| node_id.clone())
+        .collect();
+    medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_staged_nodes(
+        &staged,
+        &base_ids,
+        &medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
+            principal: ctx.caller,
+            tenant: ctx.tenant_scope,
+            owner:
+                medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::WithTenant,
+        },
+    )
+    .map_err(|error| Response::err(ctx.req_id, error))?;
     let staged_snapshot = staged.snapshot();
     let (row_delta, state_msgpack) =
         diff_and_serialize_staged_mutation(ctx, &base_snapshot_for_delta, &staged_snapshot)

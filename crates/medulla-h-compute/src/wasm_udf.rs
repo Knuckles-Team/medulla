@@ -9,11 +9,13 @@
 //! fuel-killed infinite loop therefore never stalls the runtime).
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_auth::access::OwnerScopedCall;
 
 /// Try to handle a WASM-UDF method. `Ok(resp)` = handled; `Err(method)` = not mine.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(call: OwnerScopedCall<'_>, method: Method) -> Result<Response, Method> {
     match method {
         Method::RegisterUdf { id, wasm } => Ok(register_udf(call, id, wasm).await),
@@ -44,9 +46,9 @@ async fn register_udf(call: OwnerScopedCall<'_>, id: String, wasm: Vec<u8>) -> R
     match res {
         Ok(Ok(())) => Response::ok(
             req_id,
-            ResultPayload::scalar::<medulla_protocol_types::result_contract::cluster::RegisterUdf>(
-                id,
-            ),
+            ResultPayload::scalar::<
+                medulla_protocol_types_result_contract::result_contract::cluster::RegisterUdf,
+            >(id),
         ),
         Ok(Err(e)) => Response::err(req_id, format!("INVALID_ARGUMENT: {e}")),
         Err(join) => Response::err(req_id, format!("INTERNAL: RegisterUdf task error: {join}")),
@@ -67,9 +69,9 @@ async fn run_udf(call: OwnerScopedCall<'_>, id: String, input: Vec<u8>) -> Respo
     match res {
         Ok(Ok(out)) => Response::ok(
             req_id,
-            ResultPayload::of_encoded::<medulla_protocol_types::result_contract::compute::RunUdf>(
-                out,
-            ),
+            ResultPayload::of_encoded::<
+                medulla_protocol_types_result_contract::result_contract::compute::RunUdf,
+            >(out),
         ),
         Ok(Err(e)) => Response::err(req_id, format!("INVALID_ARGUMENT: {e}")),
         Err(join) => Response::err(req_id, format!("INTERNAL: RunUdf task error: {join}")),

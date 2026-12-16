@@ -39,7 +39,7 @@ fn run(input: &[u8]) -> Method {
     }
 }
 
-fn raw_output(resp: &medulla_protocol_types::protocol::Response) -> Vec<u8> {
+fn raw_output(resp: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<u8> {
     assert_ok(resp);
     match &resp.result {
         Some(ResultPayload::Raw(out)) => out.clone(),

@@ -68,14 +68,14 @@ Independent test: `MEDULLA-IDENTITY-R023.6` and `MEDULLA-IDENTITY-R610.6`.
 
 ### User Story 6 - Share, own and claim through served operations (Priority: P2)
 
-The user is an owner or a tenant admin. The outcome is that a share grant or revoke, and an inferred ownership plan with exact rollback, persist across restart.
+The user is an owner or a tenant admin. The outcome is that a share grant or revoke persists across restart, and a graph's owning tenant is a recorded registry fact no graph name carries.
 
 **Acceptance scenarios**
 
 1. **Given** a node shared to `tenant` and then revoked, **When** the engine restarts, **Then** a second principal does not see the node.
-2. **Given** an applied ownership plan, **When** it is rolled back, **Then** the prior role set returns exactly.
+2. **Given** a tenant graph created before the recorded-ownership upgrade, **When** the engine opens after the one upgrade step, **Then** its registry entry records the owning tenant and the graph name is never consulted again.
 
-Independent test: `MEDULLA-IDENTITY-R023.13.6` and `MEDULLA-IDENTITY-R700.6`.
+Independent test: `MEDULLA-IDENTITY-R023.13.6` and `MEDULLA-IDENTITY-R765.6`.
 
 ### User Story 7 - Resolve, inspect and renew sessions and approval keys (Priority: P2)
 
@@ -116,9 +116,10 @@ Independent test: `MEDULLA-IDENTITY-R709` and `MEDULLA-IDENTITY-R710`.
 - **FR-009**: Typed principal metadata is admitted and persisted as versioned graph nodes. Rows: `MEDULLA-IDENTITY-R023.7`, `MEDULLA-IDENTITY-R023.8`, `MEDULLA-IDENTITY-R023.9`, `MEDULLA-IDENTITY-R023.10`, `MEDULLA-IDENTITY-R023.11`, `MEDULLA-IDENTITY-R023.12`.
 - **FR-010**: Share grant and revoke persist across restart. Rows: `MEDULLA-IDENTITY-R023.13.1`, `MEDULLA-IDENTITY-R023.13.2`, `MEDULLA-IDENTITY-R023.13.3`, `MEDULLA-IDENTITY-R023.13.4`, `MEDULLA-IDENTITY-R023.13.5`, `MEDULLA-IDENTITY-R023.13.6`, `MEDULLA-IDENTITY-R023.13.7`.
 - **FR-011**: Tenant chains, secured reads and ownership claims are scoped and audited. Rows: `MEDULLA-IDENTITY-R610.1`, `MEDULLA-IDENTITY-R610.2`, `MEDULLA-IDENTITY-R610.3`, `MEDULLA-IDENTITY-R610.4`, `MEDULLA-IDENTITY-R610.5`, `MEDULLA-IDENTITY-R610.6`, `MEDULLA-IDENTITY-R706`.
-- **FR-012**: Graph ownership is inferred and applied as reversible grants; delegation, policy bundles, resource access and client sessions are served. Rows: `MEDULLA-IDENTITY-R700.1`, `MEDULLA-IDENTITY-R700.2`, `MEDULLA-IDENTITY-R700.3`, `MEDULLA-IDENTITY-R700.4`, `MEDULLA-IDENTITY-R700.5`, `MEDULLA-IDENTITY-R700.6`, `MEDULLA-IDENTITY-R701`, `MEDULLA-IDENTITY-R702`, `MEDULLA-IDENTITY-R704`, `MEDULLA-IDENTITY-R704.1`, `MEDULLA-IDENTITY-R704.2`, `MEDULLA-IDENTITY-R705`.
+- **FR-012**: Delegation, policy bundles, resource access and client sessions are served. Rows: `MEDULLA-IDENTITY-R701`, `MEDULLA-IDENTITY-R702`, `MEDULLA-IDENTITY-R704`, `MEDULLA-IDENTITY-R704.1`, `MEDULLA-IDENTITY-R704.2`, `MEDULLA-IDENTITY-R705`.
 - **FR-013**: Identity domain operations, durable session records, liveness, renewal, approval keys, credential observation and reference inspection are served. Rows: `MEDULLA-IDENTITY-R707`, `MEDULLA-IDENTITY-R708`, `MEDULLA-IDENTITY-R709`, `MEDULLA-IDENTITY-R710`, `MEDULLA-IDENTITY-R711`, `MEDULLA-IDENTITY-R712`, `MEDULLA-IDENTITY-R713`.
 - **FR-014**: Each lifecycle named in these rows is an explicit state machine with one transition function, one stored state field, a typed refusal of illegal transitions and an ontology description (organization constitution Article XXXI). Rows: `MEDULLA-IDENTITY-R720`, `MEDULLA-IDENTITY-R720.1`, `MEDULLA-IDENTITY-R720.2`, `MEDULLA-IDENTITY-R721`, `MEDULLA-IDENTITY-R721.1`, `MEDULLA-IDENTITY-R721.2`, `MEDULLA-IDENTITY-R722`, `MEDULLA-IDENTITY-R722.1`, `MEDULLA-IDENTITY-R722.2`.
+- **FR-015**: Tenant graph ownership is recorded in the graph registry and access is decided by the caller's role in the owning tenant at the one access chokepoint, with per-graph grants only for the tenant-tree shared links and the explicit elevations, and an explicit RBAC Deny never overridden. Rows: `MEDULLA-IDENTITY-R765.1`, `MEDULLA-IDENTITY-R765.2`, `MEDULLA-IDENTITY-R765.3`, `MEDULLA-IDENTITY-R765.4`, `MEDULLA-IDENTITY-R765.5`, `MEDULLA-IDENTITY-R765.6`.
 
 ## Success Criteria
 
@@ -142,7 +143,7 @@ The `none → local` transition requires a credentialed human admin; `none → e
 
 ## Design and quality rules
 
-Reuse `crates/medulla-server-api/src/oidc.rs` and `crates/medulla-server-auth/src/auth.rs` for JWT binding, `crates/medulla-isolation/src/isolation/identity_admin.rs` and `crates/medulla-server-router/src/dispatch/router/identity_access.rs` for RBAC mutations, `crates/medulla-isolation/src/rbac_persist.rs` for durable control state, `crates/medulla-kernel/src/audit.rs` for the existing hash-chain algorithm, and `crates/medulla-capabilities/src/domains/security.rs` plus `gen_contract` for scope generation. Extend these authorities; do not add a second identity database or independent scope allowlist.
+Reuse `crates/medulla-server-api-knob-config/src/oidc.rs` and `crates/medulla-server-auth/src/auth.rs` for JWT binding, `crates/medulla-isolation/src/isolation/identity_admin.rs` and `crates/medulla-server-router/src/dispatch/router/identity_access.rs` for RBAC mutations, `crates/medulla-isolation/src/rbac_persist.rs` for durable control state, `crates/medulla-kernel/src/audit.rs` for the existing hash-chain algorithm, and `crates/medulla-capabilities/src/domains/security.rs` plus `gen_contract` for scope generation. Extend these authorities; do not add a second identity database or independent scope allowlist.
 
 Tests cover both accepted and denied paths and exact restart behavior. Run CCCC, KISS, jscpd and Dupehound on changed code, with no new clone authority. Baseline PR tests use locally signed JWTs, local JWKS fixtures, disposable redb files and a test gateway attestation signer. No live IdP, private deployment or manually provisioned service is required. A public deployment smoke remains separate release evidence.
 

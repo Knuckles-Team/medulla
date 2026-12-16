@@ -49,8 +49,8 @@ crates/medulla-finance-market/src/market/                             existing: 
 crates/medulla-finance-quant/src/                                     existing: factor, leverage, execution kernels
 crates/medulla-h-compute/src/finance/, numeric.rs                     existing and new: stateless handlers
 crates/medulla-h-graph-gateway/src/graph_ops/finance_records.rs               new: record, factor and import handlers
-crates/medulla-h-graph-gateway/src/graph_ops/finance_accounting.rs            new: projection handler
-crates/medulla-h-graph-gateway/src/graph_ops/finance_alerts.rs                new: alert transaction handler
+crates/medulla-h-graph-ops/src/graph_ops/finance_accounting.rs            new: projection handler
+crates/medulla-h-graph-ops/src/graph_ops/finance_alerts.rs                new: alert transaction handler
 crates/medulla-h-graph-gateway/src/graph_ops/finance_order_proposal.rs        new: stage and promote
 crates/medulla-protocol-types/src/protocol/method/                    existing: Method variants
 crates/medulla-server-router/src/dispatch/router.rs                   existing: dispatch
@@ -64,6 +64,17 @@ New files that rows add are marked `new` in their own `Shape:` sentence.
 No unknowns; no research.md.
 
 ## Phase 1: Design
+
+Design answers:
+
+- **Owner.** Medulla. Typed finance facts and deterministic calculations live in `crates/medulla-h-compute` (`src/finance.rs`, `src/finance/routes.rs`); the evaluation registry in `crates/medulla-numeric`; served methods in `crates/medulla-server-router` and `crates/medulla-server-graph`; the `finance-v1` ontology in `crates/medulla-core`.
+- **Cohesion.** One `finance-v1` vocabulary and one calculation pass, so every displayed number resolves to its source and as-of time through the same sealed-record guard and graph authorization.
+- **Dependency direction.** The handler crates point down to `medulla-numeric`, `medulla-protocol-types` and `medulla-core`; bars stay in the time-series store and are never copied into graph nodes.
+- **Interface depth.** Extend the existing `FinanceMarket` operations (resolve revisions, compute indicators, seal backtests and snapshots) rather than adding methods; each new primitive is one case in the existing operations.
+- **Special cases.** The digest is canonical before hashing (serialization, floating point and timestamps normalized); the SuperTrend/ATR companion in Pine produces the same signal transitions from the same checked-in bar fixture and parameter version; duplicate finance classes fold into `finance-v1` and are removed.
+- **State.** The graph holds account, strategy and sealed records; bars live in the time-series store; calculations keep no state between calls.
+- **Environment.** No environment reads: parameter versions and knob defaults are data; comparative builds are checked in as fixtures, not configuration.
+
 
 The rules below bind every row.
 
@@ -114,4 +125,4 @@ none
 - Order proposal staging and promotion: `MEDULLA-FINANCE-PRIMITIVES-R015.1` provides, `ARBORA-DATA-MARKET-R007` and `SCION-GOVERNED-WRITEBACK-R001` consume. Contract: [order-proposal-admission.md](contracts/order-proposal-admission.md).
 - Banking risk calculations: `MEDULLA-FINANCE-PRIMITIVES-R901` provides, `ARBORA-DATA-MARKET-R003.14`, `SCION-FINANCE-SOURCES-R904` and `EMERALD-OPS-R013` consume. Contract: [banking-risk-operations.md](contracts/banking-risk-operations.md).
 
-- Forecast samples (R902): `ForecastSample` is ingested through `SourceIngest` and stored with `probabilistic = true`. `FinancePositionSize.series_revision` and a backtest draft's data revisions are checked by `finance_forecast_gate::refuse_probabilistic_input` before the pure kernels; a forecast revision is refused with `PROBABILISTIC_INPUT_REFUSED`.
+- Forecast samples (`MEDULLA-FINANCE-PRIMITIVES-R902`): `ForecastSample` is ingested through `SourceIngest` and stored with `probabilistic = true`. `FinancePositionSize.series_revision` and a backtest draft's data revisions are checked by `finance_forecast_gate::refuse_probabilistic_input` before the pure kernels; a forecast revision is refused with `PROBABILISTIC_INPUT_REFUSED`. Contract: [forecast-sample-ingest.md](contracts/forecast-sample-ingest.md).

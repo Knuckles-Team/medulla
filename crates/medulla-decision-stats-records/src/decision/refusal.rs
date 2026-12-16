@@ -2,7 +2,7 @@
 
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_statistical_types::decision::DecisionErrorCode;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 use medulla_numeric::detkernel::StatError;
 
@@ -34,7 +34,7 @@ impl Refusal {
 
     /// A refusal under a family's registered `REFUSALS` table.
     pub fn registered(
-        code: medulla_types::refusal_code::RefusalCode,
+        code: medulla_types_contract::refusal_code::RefusalCode,
         detail: impl Into<String>,
     ) -> Self {
         Self {

@@ -497,6 +497,18 @@ fn extended_class_kind(kind: &str) -> Option<&'static str> {
         // DreamMaker `/obj/item/weapon` (CONCEPT:EH-281 ABI-15 follow-up) —
         // name resolved by `dm_symbol_name`.
         "type_definition" => "class",
+        // Lean 4 type declarations (MEDULLA-REPO-INGEST-R012). The grammar
+        // parses Lean's `class` keyword as a `structure` node, so both surface
+        // through this one row; the class-vs-structure granularity the shared
+        // vocabulary already carries is stamped by the language-scoped seam in
+        // `tree_sitter_walk.rs` (the leading keyword token of the pinned
+        // grammar decides). `inductive` is Lean's algebraic data type — the
+        // existing `enum` concept (Rust `enum_item`, data-carrying variants)
+        // is the closest shared kind; `class inductive` is a class declared
+        // inductively.
+        "structure" => "struct",
+        "inductive" => "enum",
+        "class_inductive" => "class",
         _ => return None,
     }
     .into()
@@ -539,6 +551,18 @@ const FUNCTION_LIKE_KINDS: &[(&str, &str)] = &[
     // `dm_symbol_name` involvement, unlike `type_definition`.
     ("proc_definition", "function"),
     ("type_proc_definition", "method"),
+    // Lean 4 (MEDULLA-REPO-INGEST-R012). The grammar collapses
+    // def/theorem/lemma/abbrev into this ONE `definition` node kind (the
+    // keyword rides on its `kind` field) and aliases `instance` declarations
+    // onto it; the shared table sees only `definition`, so the language-scoped
+    // seam in `tree_sitter_walk.rs` stamps the real kind_detail from the
+    // field. `example` is nameless by design (Lean's anonymous theorem) and
+    // extracts no symbol — registered so a future named form resolves through
+    // the same path.
+    ("definition", "definition"),
+    ("example", "example"),
+    ("axiom", "axiom"),
+    ("opaque", "opaque"),
 ];
 
 /// Semantic kind for a callable declaration node across grammars, or ``None``.
@@ -560,7 +584,18 @@ pub(super) fn function_like_kind(kind: &str) -> Option<&'static str> {
 /// [`identifier_child`]'s generic bounded descent, so [`extended_symbol_name`]
 /// is the last resort, dispatched by `language` since these wrapper shapes
 /// are not distinguishable by node kind alone across grammars.
+///
+/// Lean 4 (MEDULLA-REPO-INGEST-R012) is the one grammar that resolves
+/// EXCLUSIVELY through its language-dispatched reader, ahead of every tier
+/// below: its declaration names are dotted-capable (`theorem Mathlib.Foo.bar`
+/// tags every segment with the `name` field, so the single-node read below
+/// would truncate at the first segment), and its nameless declarations (an
+/// anonymous `instance`, Lean's anonymous `example`) would otherwise be named
+/// by the `type` field tier — a wrong name where honesty is `None`.
 pub(super) fn symbol_name(node: Node, source: &[u8], language: &str) -> Option<String> {
+    if language == "lean" {
+        return super::field_run_text(node, source, "name");
+    }
     if let Some(n) = node.child_by_field_name("name") {
         return Some(get_node_text(n, source));
     }

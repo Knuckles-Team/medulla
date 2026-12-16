@@ -77,6 +77,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T069 [US3] MEDULLA-CONTRACT-R053.7 A tag publishes only a commit main CI already passed
 - [ ] T109 [US3] MEDULLA-CONTRACT-R053.7.1 Whole-repo hooks run at pre-push or in CI, never at commit
 - [ ] T110 [US3] MEDULLA-CONTRACT-R053.7.2 A spec or docs file that a package's sources read selects that package on a pull request
+- [ ] T225 [US3] MEDULLA-CONTRACT-R053.7.3 Both lock files are checked against their manifests on every run
 - [ ] T070 [US3] MEDULLA-CONTRACT-R053.8 The wheel base is the extension crate; each platform publishes independently
 - [ ] T071 [US3] MEDULLA-CONTRACT-R053.9 Every release wheel folds in the server built for its own platform
 - [ ] T072 [US3] MEDULLA-CONTRACT-R053.10 The packaged server reports the release version
@@ -84,6 +85,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T074 [US3] MEDULLA-CONTRACT-R053.12 One version and a build-only dispatch
 - [ ] T075 [US3] MEDULLA-CONTRACT-R053.13 Retain the validated wheel for installed acceptance
 - [ ] T111 [US3] MEDULLA-CONTRACT-R053.14 Building one tag twice gives byte-identical artifacts: the release fixed point
+- [ ] T232 [US3] MEDULLA-CONTRACT-R053.14.1 The nightly wheel leg's container passes read the locked crates from the runner's warmed registry cache
 - [ ] T076 [US1] MEDULLA-CONTRACT-R054 The engine serves its method descriptors and scope registry
 - [x] T077 [US4] MEDULLA-CONTRACT-R055 Decision reachability gate
 - [ ] T078 [US5] MEDULLA-CONTRACT-R056.1 Step 0: the server contract wave is removed before any move
@@ -105,6 +107,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T092 [US5] MEDULLA-CONTRACT-R056.15 Structural test: served tests live in `medulla-server-served-tests`, handler crates never name `medulla-server-router`
 - [ ] T093 [US5] MEDULLA-CONTRACT-R056.16 Cargo features map to crates one to one
 - [ ] T094 [US5] MEDULLA-CONTRACT-R056.17 The split leaves no crate-level lint allows
+- [ ] T226 [US5] MEDULLA-CONTRACT-R056.17.1 Unsafe code is allowed only on the listed FFI boundaries
+- [ ] T227 [US3] MEDULLA-CONTRACT-R053.7.4 Every CI job that resolves crates warms the lockfile-keyed cargo registry cache and saves it before the job can fail
 - [ ] T095 [US5] MEDULLA-CONTRACT-R056.18 The ambient test auth posture does not change behaviour under workspace feature unification
 - [ ] T096 [US1] MEDULLA-CONTRACT-R057 The engine serves its method catalog at run time
 - [ ] T097 [US1] MEDULLA-CONTRACT-R058 A typed server-config knob loader
@@ -146,14 +150,14 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T139 [US5] MEDULLA-CONTRACT-R066.1 The feature `source-duckdb` is outside `default` and `full`.
 - [ ] T140 [US5] MEDULLA-CONTRACT-R066.2 Release and serving builds link a prebuilt library pinned by version and checksum.
 - [ ] T141 [US5] MEDULLA-CONTRACT-R066.3 The library ships beside the server in the wheel and the serving image.
-- [ ] T142 [US5] MEDULLA-CONTRACT-R067 Every workspace crate stays within 25,000 lines of Rust and a change rebuilds only its own domain (rollup).
+- [ ] T142 [US5] MEDULLA-CONTRACT-R067 Every workspace crate stays within 15,000 lines of Rust and a change rebuilds only its own domain (rollup).
 - [ ] T143 [US5] MEDULLA-CONTRACT-R067.1 The xtask check `crate-size-budget`.
 - [ ] T144 [US5] MEDULLA-CONTRACT-R067.2 Split `medulla-decision-types` into four crates by dependency layer.
 - [ ] T145 [US5] MEDULLA-CONTRACT-R067.3 Split `medulla-catalog-types` into two crates.
 - [ ] T146 [US5] MEDULLA-CONTRACT-R067.4 Split `medulla-identity-types` into two crates.
 - [ ] T147 [US5] MEDULLA-CONTRACT-R067.5 Split `medulla-decision-stats` into two crates.
 - [ ] T148 [US5] MEDULLA-CONTRACT-R067.6 Split `medulla-compute` into two crates.
-- [ ] T149 [US5] MEDULLA-CONTRACT-R067.7 Split `medulla-h-decide` into seven crates: three lower handler crates, the kept `medulla-h-decide` and three test crates, each at most 25,000 lines.
+- [ ] T149 [US5] MEDULLA-CONTRACT-R067.7 Split `medulla-h-decide` into seven crates: three lower handler crates, the kept `medulla-h-decide` and three test crates, each at most 15,000 lines.
 - [ ] T150 [US5] MEDULLA-CONTRACT-R067.8 Split `medulla-h-admin` into two crates.
 - [ ] T151 [US5] MEDULLA-CONTRACT-R067.9 Split `medulla-h-ingest` into two crates.
 - [ ] T152 [US5] MEDULLA-CONTRACT-R067.10 Split `medulla-h-graph` into two crates.
@@ -172,6 +176,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T165 [US4] MEDULLA-CONTRACT-R065.7 The lock is current: a clean locked resolve succeeds
 - [ ] T166 [US4] MEDULLA-CONTRACT-R066.4 The columnar-dataframe library family is behind its own feature
 - [ ] T167 [US5] MEDULLA-CONTRACT-R066.5 Every CI and release job that builds the DuckDB feature fetches the pinned prebuilt library first.
+- [ ] T224 [US5] MEDULLA-CONTRACT-R066.6 The pinned prebuilt library carries no upstream build root into the wheel.
 - [ ] T168 MEDULLA-CONTRACT-R070 Every release ships a Windows wheel and the version is readable (rollup).
 - [ ] T169 MEDULLA-CONTRACT-R070.1 A publish without the Windows wheel is refused, and the Windows server job is bounded.
 - [ ] T170 MEDULLA-CONTRACT-R070.2 The package exports `medulla_version`.
@@ -185,6 +190,10 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T178 MEDULLA-CONTRACT-R073 Workspace crates compile at opt-level 0 in dev and test; dependencies stay optimized (rollup).
 - [ ] T179 MEDULLA-CONTRACT-R073.1 The dev and test profiles.
 - [ ] T180 MEDULLA-CONTRACT-R073.2 The build-profiles check enforces the opt-level split.
+- [ ] T216 MEDULLA-CONTRACT-R077 The build budget is compile time; the size cap is 15,000 lines (rollup).
+- [ ] T217 MEDULLA-CONTRACT-R077.1 The cap is 15,000 lines.
+- [ ] T218 MEDULLA-CONTRACT-R077.2 Every crate keeps its compile time inside the dev-profile budget, measured in the validator.
+- [ ] T219 MEDULLA-CONTRACT-R077.3 Every crate over the cap is split, tests with their code, on one branch.
 - [ ] T181 MEDULLA-CONTRACT-R074 A full test build fits a 14 GiB laptop (rollup).
 - [ ] T182 MEDULLA-CONTRACT-R074.1 One integration-test binary per package: the rule and `medulla-engine`.
 - [ ] T183 MEDULLA-CONTRACT-R074.2 The plan package follows the one-binary rule.
@@ -195,6 +204,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T188 MEDULLA-CONTRACT-R074.7 The laptop path, the linker rule and the same-process rule are written once.
 - [ ] T189 MEDULLA-CONTRACT-R074.8 The prune script removes superseded artifacts.
 - [ ] T190 MEDULLA-CONTRACT-R074.9 Hot-path proof: the measured before and after, with every test still listed.
+- [ ] T231 MEDULLA-CONTRACT-R074.10 The CI release job count uses a measured per-job memory figure.
+- [ ] T225 MEDULLA-CONTRACT-R074.10 The CI release job count uses a measured per-job memory figure.
 - [ ] T191 MEDULLA-CONTRACT-R056.14 Remove the stale sccache expectation from `profiles_match_the_standard` and its tests in build_profiles.rs, and report a finding when ci.yml, .cargo/config.toml or a build script names sccache or a linker override (hard cutover).
 - [ ] T192 MEDULLA-CONTRACT-R075 Validation runs each check once per distinct input and meets stage time budgets (rollup).
 - [ ] T193 MEDULLA-CONTRACT-R075.1 Every check declares its inputs in the check-inputs file.
@@ -218,8 +229,31 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T212 [US1] MEDULLA-CONTRACT-R063.2.6 Raw digest string sites convert in the engine-core and store family: `medulla-agent-types`, `medulla-index-types`, `medulla-types`, `medulla-server-blob`, `medulla-work-types`
 - [ ] T213 [US1] MEDULLA-CONTRACT-R063.2.7 Raw digest string sites convert in the decide-handler family and every remaining default-built crate, closing the census surface
 - [ ] T215 [US5] MEDULLA-CONTRACT-R069.4 The WASM closure is gated out of the unified set.
+- [ ] T225 [US5] MEDULLA-CONTRACT-R069.5 Release artifacts build from their declared dependency closure, not the unified set.
+- [ ] T224 MEDULLA-CONTRACT-R080.1 A test dependency never changes the features of a spawned binary, and the object-store chunk backend is linted and tested on every code change
+- [ ] T225 MEDULLA-CONTRACT-R080 Test builds keep the features of the binaries they spawn, and the object-store chunk backend is tested against a live store
+- [ ] T226 MEDULLA-CONTRACT-R080.2 The object-store chunk backend completes a live round trip against an S3-compatible object store
 - [ ] T219 MEDULLA-CONTRACT-R079.1 The cache size is a disk-aware fraction of the cache filesystem, floored and reserved
 - [ ] T220 MEDULLA-CONTRACT-R079.2 Every build environment sets the ceiling; the host-class defaults are documented
 - [ ] T221 MEDULLA-CONTRACT-R079.3 The shared remote backend decision is recorded in research.md
 - [ ] T222 MEDULLA-CONTRACT-R079.4 The lean-build recipe for a modest device is written once
 - [ ] T223 MEDULLA-CONTRACT-R079 The compiler cache scales with the device (rollup)
+- [ ] T214 MEDULLA-CONTRACT-R070.4 The release fails when its artifact set is incomplete, and the Windows server link is memory-bounded.
+- [ ] T228 MEDULLA-CONTRACT-R078.1 The pin is an exact stable the accelerator supports, and every referencing surface moves with it
+- [ ] T229 MEDULLA-CONTRACT-R078.2 The migration lands with every build surface green
+- [ ] T230 MEDULLA-CONTRACT-R078 The tracked Rust toolchain is one reviewed standard channel every build surface reads (rollup)
+- [ ] T205 MEDULLA-CONTRACT-R076.2 The current-only architecture gate fails on any process-environment mutation in crates, tests or benches.
+- [ ] T239 [US1] MEDULLA-CONTRACT-R084.1 Add the `release-train-dists` and `release-train-sdist` jobs to `.github/workflows/ci.yml`: every push to main whose diff touches code builds every platform wheel at the deterministic PEP 440 dev version (commits since the last `v*` tag) and the sdist twice requiring the two archives byte-identical, reusing the `folded-wheel` action and `scripts/release_wheel_smoke.sh`, stamping the version ephemerally in the job checkout and uploading the `dev-dists-*` artifacts. Bound test: `tests/test_release_train.py::test_the_main_ci_builds_the_dev_distributions` (planned).
+- [ ] T240 [US1] MEDULLA-CONTRACT-R084.2 Add `.github/workflows/pre-release.yml`: publish a green main CI run's `dev-dists-*` artifacts through trusted publishing — the publisher action pinned by commit SHA, `id-token: write`, no stored token, a version the index already serves skipped — rebuilding nothing and publishing nothing for a red, partial, cancelled, scheduled or docs-only run. Bound test: `tests/test_release_train.py::test_the_prerelease_publisher_publishes_only_the_green_run_artifacts` (planned).
+- [ ] T241 [US1] MEDULLA-CONTRACT-R084.3 Add `.github/workflows/stable-release.yml` (workflow_dispatch, required `sha`, optional `version`): refuse a SHA without a fully-green CI push run on main, rebuild every distribution from that SHA at the stable version because the version is baked into the compiled bits, prove the rebuild with `scripts/release_train_equivalence.py` (the linux-x86_64 rebuild at the run's dev version byte-identical to the validated artifact; the stable delta limited to the version-bearing members), publish through trusted publishing, then stamp the version with the repo's bump2version config, commit and push the bump, wait for its CI to conclude green, and push the `v<version>` tag only after that verdict. Add `scripts/release_train_equivalence.py`. Bound test: `tests/test_release_train.py::test_the_stable_release_promotes_a_validated_sha` (planned).
+- [ ] T242 [US1] MEDULLA-CONTRACT-R084.4 Add `.github/workflows/weekly-release-train.yml` (weekly schedule plus workflow_dispatch) calling the pipelines `release_train.yml` at `main` with `manage-version: false`, `publish: true` and the publish-command dispatching `stable-release.yml` with the selected SHA and the planned version; the calling job grants `contents: write` and `actions: write` and adds no cut logic of its own. Bound test: `tests/test_release_train.py::test_the_weekly_caller_adopts_the_shared_train` (planned).
+- [ ] T243 [US1] MEDULLA-CONTRACT-R084.5 Teach `scripts/release_wheel_smoke.sh` step (3) both spellings of the wheel's own version — the PEP 440 `.devN` the metadata reports and the semver `-devN` the packaged server prints — so a dev-stamped wheel and a plain release pass the same R053.10 comparison and any other server version still fails. Bound test: `tests/test_release_train.py::test_the_smoke_accepts_both_spellings_of_one_version` (planned).
+- [ ] T224 [US1] MEDULLA-CONTRACT-R081.1 model the subsystem in the planned model file, prove `pc/wire_round_trip` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_wire_round_trip.py::test_round_trip_is_the_identity` (planned).
+- [ ] T225 [US1] MEDULLA-CONTRACT-R081.2 model the subsystem in the planned model file, prove `pc/schema_evolution_compatibility` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_schema_evolution.py::test_compatible_pairs_survive_evolution` (planned).
+- [ ] T233 [US1] MEDULLA-CONTRACT-R082 Add the `[profile.validate]` table to the root manifest and the `--profile` argument to `scripts/_kernel_build.py` (default release; validate builds into the warm target directory), and wire the bound tests
+- [ ] T234 [US1] MEDULLA-CONTRACT-R083.1 Add `scripts/validate.py` with the modes `targeted`, `affected` and `full`, the `.validate/last-results.json` store keyed by tree SHA (atomic write), the `.gitignore` entry, and the bound test `tests/test_validate_entry.py`. Bound test: `tests/test_validate_entry.py::test_the_three_modes_exist_and_results_are_keyed_by_tree_sha` (planned).
+- [ ] T235 [US1] MEDULLA-CONTRACT-R083.2 Implement the `targeted` mode: rerun only the last recorded failures (nextest by test id against the archive, pytest by node id), exit green only when all pass, print the full-run command, refuse with VALIDATE_NO_RESULTS when the tree has no results. Bound tests: `tests/test_validate_targeted.py::test_targeted_reruns_only_the_recorded_failures_and_prints_the_full_command`, `tests/test_validate_targeted.py::test_targeted_exits_green_only_when_every_rerun_passes` (planned).
+- [ ] T236 [US1] MEDULLA-CONTRACT-R083.3 Implement the `affected` mode: reverse-dependency crate selection from `cargo metadata` over the diff of the base ref, the recorded test-to-method/crate map plus changed test files for Python, and the full fallback for every unmappable change. Bound tests: `tests/test_validate_affected.py::test_a_leaf_change_selects_its_reverse_dependencies_and_no_other_crate`, `tests/test_validate_affected.py::test_a_core_crate_change_selects_every_crate_that_depends_on_it`, `tests/test_validate_affected.py::test_an_unmappable_change_selects_full` (planned).
+- [ ] T237 [US1] MEDULLA-CONTRACT-R083.4 Record the pytest durations and fixture costs, reuse the session engine with a fresh tenant or database per test where isolation allows, size the xdist workers by RAM, add `--shard i/n` deterministic by recorded durations, add `full --shards n` (nextest archive-once + partitions, pytest shards, one merged verdict across the lane runner's hosts), and prove zero flakes with three suite runs. Bound tests: `tests/test_pytest_cycle.py::test_the_shard_plan_is_deterministic_and_balances_recorded_durations`, `tests/test_pytest_cycle.py::test_the_worker_count_fits_the_machine_memory`, `tests/test_validate_shards.py::test_a_partial_seed_shards_every_collected_test_exactly_once`, `tests/test_validate_shards.py::test_the_shard_step_plan_gives_each_host_its_partition_and_shard`, `tests/test_validate_shards.py::test_the_merge_reads_the_shard_results_into_one_verdict` (planned).
+- [ ] T238 [US1] MEDULLA-CONTRACT-R083.5 Archive the nextest test build once per tree SHA (`cargo nextest archive`) and reuse the archive for reruns and shards instead of rebuilding. Bound test: `tests/test_nextest_archive.py::test_the_archive_is_created_once_per_sha_and_reused_by_rerun_and_shard` (planned).
+- [ ] T244 [US1] MEDULLA-CONTRACT-R064.1 An advisory with no released fix rides the reviewed ledger: its deny ignore names the chain and its exit and cites the row

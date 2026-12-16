@@ -27,10 +27,10 @@ use medulla_mutation_types::capacity_lease::{
 use medulla_storage::{
     GraphShardOwner, PhysicalWriteCapability, ScopedOwnerTable, ScopedOwnerTableMut,
 };
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     MachineEvent, MachineState, TransitionRefusalReason, TransitionRefused,
 };
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::CapacityAcquireRequest, native_control::CapacityAcquireResult,
     native_control::CapacityAvailability, native_control::CapacityCellUpdateRequest,
     native_control::CapacityCellUpdateResult, native_control::CapacityDecision,
@@ -199,6 +199,54 @@ fn method_now_ms(method: &Method) -> Result<u64, String> {
     }
 }
 
+/// MEDULLA-DURABLE-KERNEL-R031.5: the answer of an idle sweep. The engine's own periodic
+/// reclaim (tenant marker `CAPACITY_SWEEP_ALL_TENANTS`) that finds no active or queued lease
+/// past its deadline changes no row, so it admits no group: committing one would advance the
+/// graph's mutation scope at the sweep cadence and refuse a concurrent stamped write
+/// `STALE_VERSION` with no state change behind it. `None` means the method is not an idle
+/// sweep (another method, a served reclaim, an expired lease, or a scan that could not run --
+/// the ordinary commit then answers or refuses it).
+fn idle_sweep_result(
+    shard: &Shard,
+    graph: &str,
+    method: &Method,
+    crypto: DurableCrypto<'_>,
+) -> Option<Vec<u8>> {
+    let Method::ReclaimExpiredCapacity { request } = method else {
+        return None;
+    };
+    if request.tenant_ref != CAPACITY_SWEEP_ALL_TENANTS || validate_reclaim_request(request).is_err()
+    {
+        return None;
+    }
+    let handle = shard.graph(graph).ok()?;
+    let read = shard.read(&handle).ok()?;
+    let leases = read.scoped_owner_table(LEASES).ok()?;
+    let mut scanned = 0usize;
+    for row in leases.scope_rows().ok()? {
+        let (_, value) = row.ok()?;
+        scanned += 1;
+        if scanned > MAX_SCAN {
+            return None;
+        }
+        let lease: CapacityLease = decode_durable(&crypto.unseal(value.value()).ok()?).ok()?;
+        if matches!(
+            lease.state,
+            CapacityLeaseState::Queued | CapacityLeaseState::Granted | CapacityLeaseState::Running
+        ) && lease.deadline_passed(request.now_ms)
+        {
+            return None;
+        }
+    }
+    encode(&CapacityReclaimResult {
+        schema_version: NativeControlSchemaVersion::V1,
+        decision: CapacityDecision::Accepted,
+        reclaimed_lease_ids: Vec::new(),
+        next_cursor: None,
+    })
+    .ok()
+}
+
 /// Apply one capacity method to its graph in ONE admitted group.
 ///
 /// The five-step shard write: bind the graph, admit the group at the version
@@ -221,6 +269,9 @@ pub fn commit(
     method: &Method,
     crypto: DurableCrypto<'_>,
 ) -> Result<Vec<u8>, String> {
+    if let Some(idle) = idle_sweep_result(shard, graph, method, crypto) {
+        return Ok(idle);
+    }
     let committed_at_ms = method_now_ms(method)?;
     let op_id = attempt_id();
     let members = shard.graph_members(&[graph])?;
@@ -243,6 +294,9 @@ pub fn commit_audited(
     crypto: DurableCrypto<'_>,
     audit_tail: &mut medulla_store::redb_store::AuditTailCache,
 ) -> Result<Vec<u8>, String> {
+    if let Some(idle) = idle_sweep_result(shard, graph, method, crypto) {
+        return Ok(idle);
+    }
     let committed_at_ms = method_now_ms(method)?;
     let op_id = attempt_id();
     let members = shard.graph_members(&[graph])?;
@@ -1121,7 +1175,7 @@ fn check_lease_fence(
     graph: &str,
     request: &CapacityLeaseMutationRequest,
     op: LeaseOp,
-    fence: &medulla_work_types::native_control::CapacityLeaseFence,
+    fence: &medulla_work_types_orchestration::native_control::CapacityLeaseFence,
     crypto: DurableCrypto<'_>,
 ) -> Result<FenceCheck, String> {
     let current = leases_table
@@ -1667,7 +1721,7 @@ fn validate_mutation_request(
 /// A mutation-batch lease fence must carry a nonzero epoch/fence token and
 /// name each `lease_id` at most once within the batch.
 fn validate_lease_fence_unique(
-    lease: &medulla_work_types::native_control::CapacityLeaseFence,
+    lease: &medulla_work_types_orchestration::native_control::CapacityLeaseFence,
     ids: &mut BTreeSet<String>,
 ) -> Result<(), String> {
     if lease.lease_epoch == 0 || lease.fence_token == 0 || !ids.insert(lease.lease_id.clone()) {

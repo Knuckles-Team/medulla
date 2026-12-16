@@ -17,7 +17,7 @@ use super::share::{
 use super::*;
 use medulla_core::stewardship::{reviewers, TargetScopes};
 use medulla_identity_core_types::acl::ShareGrant;
-use medulla_identity_core_types::identity::ShareScope;
+use medulla_identity_core_types_relations::segment::ShareScope;
 use medulla_isolation::isolation::share::{
     share_authority, share_transition, ShareActor, ShareDelegation, ShareOp, ShareState,
     SCOPE_COMMONS, SCOPE_ORG,
@@ -26,10 +26,10 @@ use medulla_protocol_types::result_contract::storage::{
     AccessRequestDecide, AccessRequestOpen, DataProductRegister,
 };
 use medulla_server_graph::dispatch::graph_client::GraphTarget;
-use medulla_server_graph::dispatch::shared::typed_response;
+use medulla_server_graph_request_boundary::dispatch::shared::typed_response;
 use medulla_types::access_request_machine::AccessRequestEvent;
 use medulla_types::access_request_machine::AccessRequestState;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use {
     medulla_catalog_source_types::data_product::parse_product_version,
     medulla_catalog_source_types::data_product::AccessRequest,
@@ -233,7 +233,7 @@ async fn register(
             caller: req.agent_id.as_deref(),
             verified,
         };
-        medulla_server_graph::dispatch::stewardship::open_governed_change(
+        medulla_server_graph_served_methods::dispatch::stewardship::open_governed_change(
             state,
             &target,
             &product.id,
@@ -294,7 +294,7 @@ async fn open(
                 "an access request of '{}' for '{}' is already {}",
                 request.principal,
                 request.product,
-                medulla_types::transition_refused::MachineState::stored(held.state)
+                medulla_types_contract::transition_refused::MachineState::stored(held.state)
             )));
         }
     }
@@ -324,8 +324,10 @@ async fn decider_role(
         caller: req.agent_id.as_deref(),
         verified,
     };
-    let assignments =
-        medulla_server_graph::dispatch::stewardship::load_assignments(state, &target).await?;
+    let assignments = medulla_server_graph_served_methods::dispatch::stewardship::load_assignments(
+        state, &target,
+    )
+    .await?;
     let governs = product.datasets.iter().any(|dataset| {
         let scopes = TargetScopes {
             asset: Some(dataset.clone()),

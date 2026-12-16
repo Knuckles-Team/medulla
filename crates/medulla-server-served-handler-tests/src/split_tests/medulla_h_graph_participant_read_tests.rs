@@ -10,9 +10,10 @@
     feature = "security"
 ))]
 mod served {
-    use medulla_decision_types::participant_memory::{DerivationStatus, ParticipantReadOp};
-    use medulla_protocol_types::protocol::{Method, Response};
-    use medulla_types::contract::{ResourceId, TenantId};
+    use medulla_decision_run_types::participant_memory::{DerivationStatus, ParticipantReadOp};
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::Response;
+    use medulla_types_contract::contract::{ResourceId, TenantId};
     use medulla_work_types::memory::{
         MemoryKind, MemoryRecord, MemoryRememberRequest, MemoryTier, MEMORY_RECORD_SCHEMA_VERSION,
     };
@@ -37,7 +38,10 @@ mod served {
         MemoryRecord {
             memory_id: ResourceId::new(id).unwrap(),
             // A memory record carries the tenant scope the engine keys it under.
-            tenant: TenantId::new(medulla_server_api::carrier::tenant_scope_of(TENANT)).unwrap(),
+            tenant: TenantId::new(medulla_types::tenant_identity::tenant_scope_of(
+                TENANT,
+            ))
+            .unwrap(),
             kind: MemoryKind::ConversationTurn,
             tier: MemoryTier::Episodic,
             text: format!("{speaker} said {id}"),

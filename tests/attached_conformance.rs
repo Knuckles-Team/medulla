@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use medulla_catalog_source_types::dialect_conformance::ConformanceOutcome;
 use medulla_catalog_types::replay_conformance::compare_replay_to_snapshot;
-use medulla_protocol_types::debezium_bridge::{DebeziumChangeEvent, DebeziumOp};
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_debezium_bridge::debezium_bridge::{DebeziumChangeEvent, DebeziumOp};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -88,7 +88,7 @@ fn rows_digest(state: &BTreeMap<String, Value>) -> String {
         hasher.update(key.as_bytes());
         hasher.update([0]);
         hasher.update(row.to_string().as_bytes());
-        hasher.update([b'\n']);
+        hasher.update(*b"\n");
     }
     hex::encode(hasher.finalize())
 }

@@ -5,15 +5,15 @@
 //! build without it answers a typed refusal naming the feature.
 
 use medulla_h_decide_base::decide::SharedState;
-use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Submit or read one head-fitting job.
 pub async fn handle_decision_fit(
     state: &SharedState,
     req_id: u64,
     verified: &VerifiedRequestContext,
-    op: medulla_decision_types::decision::jobs::DecisionFitOp,
+    op: medulla_decision_run_types::decision::jobs::DecisionFitOp,
 ) -> Response {
     #[cfg(feature = "decide")]
     {
@@ -31,7 +31,7 @@ pub async fn handle_decision_eval(
     state: &SharedState,
     req_id: u64,
     verified: &VerifiedRequestContext,
-    op: medulla_decision_types::decision::jobs::DecisionEvalOp,
+    op: medulla_decision_run_types::decision::jobs::DecisionEvalOp,
 ) -> Response {
     #[cfg(feature = "decide")]
     {

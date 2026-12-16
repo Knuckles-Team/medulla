@@ -1453,12 +1453,18 @@ Residual owner row. The harness that runs a plan lives in the meristem repositor
 
 The gateway write path carries only the opaque tenant scope of the verified tenant, so the create op stamps that scope as `tenant_id`. The row said "verified tenant", which the served test read as the raw tenant string and failed on. The row now says scope. The concentration question carries the raw verified tenant, so it compares both sides as scopes (a scope maps to itself) and sees an edit created through the served op.
 
+## Review
+
+- Author: the medulla-split spec pass (the crate-split path and readiness edits)
+- Reviewer: independent-review-split-A
+- R-1: R801.9 was checked against `usage_groups`, `usage_watermark`, `GroupAcc`, `UsageGroupBy`, `UsageGroupRollup`, the currency `PARAMETER_INVALID` and its five tests. All hold; the Outcome is shortened. Closed by: MEDULLA-DECISION-ENGINE-R801.9
+- R-2: R829.4 was checked against `catalog_rank_feature_schema`, `handle_agent_component`, the Python mirror and both tests. All hold, and its `n/a` cells are true. Closed by: MEDULLA-DECISION-ENGINE-R829.4
 ## Grounding
 
 - Entry point: `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:283` (`dispatch_decision_methods`) serves every decision method of this spec.
 - Entry point: `Method::Decide` at `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:367` reaches `handle_decide` (`crates/medulla-h-decide/src/decide/stat_decide.rs:87`).
 - Entry point: `Method::AgentAssemble` at `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:294` reaches `handle_agent_assemble` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:25`).
-- Entry point: `Method::DecisionCommit` at `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:355` reaches `handle_decision_commit` (`crates/medulla-h-decide/src/decide/commit.rs:56`).
+- Entry point: `Method::DecisionCommit` at `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:355` reaches `handle_decision_commit` (`crates/medulla-h-decide-commit/src/decide/commit.rs`).
 - Entry point: `Method::DecisionFit` and `Method::DecisionEval` at `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:389` and `:401` reach `crates/medulla-h-decide/src/decide/jobs.rs:12` and `:30`.
 - Entry point: `Method::DecisionLog` at `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:470` reaches `handle_decision_log` (`crates/medulla-h-decide/src/decide/log.rs:11`) and then `handle_log` (`crates/medulla-h-decide/src/decide/stat_log_serve.rs:568`).
 - Caller: `serve` (`crates/medulla-h-decide/src/decide/stat_decide.rs:188`) calls `decide_blocking` (`crates/medulla-h-decide/src/decide/stat_decide.rs:699`).
@@ -1469,7 +1475,7 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - Kernel: off-policy evaluation runs `evaluate` (`crates/medulla-decision-stats/src/decision/evaluate.rs:271`).
 - Contract: the record version check `DecisionRecord::checked` lives at `crates/medulla-decision-types/src/decision/record.rs:452`.
 - Contract: the one refusal taxonomy registers family tables in `module_tables` (`crates/medulla-decision-types/src/decision/code_registry.rs:305`).
-- Config: every decision knob family registers in `REGISTRY` (`crates/medulla-decision-types/src/decision/knob_families.rs:12`).
+- Config: every decision knob family registers in `REGISTRY` (`crates/medulla-decision-run-types/src/decision/knob_families.rs`).
 - Data store: decision artifacts persist once through `store_once` (`crates/medulla-h-decide-base/src/decide/stat_log_reader.rs:95`).
 - Data store: the evaluation receipts come from `serve_eval` (`crates/medulla-h-decide-learning/src/decide/stat_jobs.rs:758`).
 - Existing rows: `MEDULLA-DECISION-ENGINE-R001` (ladder), `MEDULLA-DECISION-ENGINE-R010.100` (refusal taxonomy) and `MEDULLA-DECISION-ENGINE-R001.101` (family registry).
@@ -1482,7 +1488,7 @@ The gateway write path carries only the opaque tenant scope of the verified tena
 - A-1: Every decision method enters through one router arm. Status: resolved-by-fact `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:283`. Decision: rows name this arm as the head of each caller chain.
 - A-2: Each question kind has exactly one family. Status: resolved-by-fact `crates/medulla-h-decide/src/decide/family/registry.rs:104`. Decision: a new kind adds one family file and no second route.
 - A-3: A refusal code reaches the wire only when a family table registers it. Status: resolved-by-fact `crates/medulla-decision-types/src/decision/code_registry.rs:305`. Decision: rows name registered codes, see D-3.
-- A-4: A knob takes its value from the pinned decision policy. Status: resolved-by-fact `crates/medulla-decision-types/src/decision/knob_families.rs:12`. Decision: rows name the knob family, never a compiled constant.
+- A-4: A knob takes its value from the pinned decision policy. Status: resolved-by-fact `crates/medulla-decision-run-types/src/decision/knob_families.rs`. Decision: rows name the knob family, never a compiled constant.
 - A-5: A row whose kernel exists but has no production caller is still undelivered. Status: decided D-1. Decision: the row keeps its chain and its delivery wires the caller.
 - A-6: A row that names a bench group needs that group to exist. Status: decided D-2. Decision: the bench clause stays and its delivery adds the group.
 - A-7: A served path may validate before the kernel and shadow kernel codes. Status: decided D-4. Decision: the served reading holds for the listed rows.

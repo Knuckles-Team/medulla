@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 use medulla_agent_types::agent_component::{AgentComponentEntry, AgentComponentKind};
 use medulla_decision_outcome_types::decision::prompt_candidate::{PromptCandidate, PromptRole};
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use {
     medulla_compute_assemble::assemble::prompt::select_system_prompt,
     medulla_compute_assemble::assemble::prompt::SelectedPrompt,
@@ -88,7 +89,7 @@ pub fn exclude_failed_connectors(
     tenant_id: &str,
 ) -> (Vec<AgentComponentEntry>, Vec<String>) {
     use medulla_catalog_types::connector_pack::PackProjectionState;
-    use medulla_types::contract::ResourceId;
+    use medulla_types_contract::contract::ResourceId;
     use std::collections::BTreeMap;
 
     let mut failed: BTreeMap<String, bool> = BTreeMap::new();
@@ -129,7 +130,7 @@ pub fn prompt_selection(
     required: &BTreeSet<String>,
     entries: &[AgentComponentEntry],
 ) -> Option<medulla_decision_types::decision::record::PromptSelection> {
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     use {
         medulla_decision_types::decision::record::PromptSelection,
         medulla_decision_types::decision::record::SelectedPromptFacts,

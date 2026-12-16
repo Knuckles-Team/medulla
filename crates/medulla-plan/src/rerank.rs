@@ -5,7 +5,7 @@
 //! that records what the rerank did. Plain serde types; [`CalibrationCurve`]
 //! and [`ScorerId`] are validated on construction.
 
-use medulla_exec::exec::Reranker;
+use medulla_exec_incremental::exec::Reranker;
 use serde::{Deserialize, Serialize};
 
 /// Most knots a calibration curve may carry.
@@ -371,7 +371,7 @@ pub fn rerank_with(
     RerankRun { hits, receipt }
 }
 
-use medulla_decision_types::decision::context_bundle::FallbackReason;
+use medulla_decision_run_types::decision::context_bundle::FallbackReason;
 
 /// What one rerank did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -2,23 +2,21 @@
 
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
-
 use tokio::sync::RwLock;
 
 use crate::state::ServerState;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_mutation_types::mutation_scope::MutationProjectionCursor;
-use medulla_protocol_types::change_envelope::ChangeCursor;
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
-use medulla_protocol_types::change_envelope::ChangeEnvelopeCommit;
 use medulla_protocol_types::change_envelope::ChangeEnvelopeRecord;
-use medulla_protocol_types::change_envelope::ContentVersion;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::mutation_batch::MutationBatchCommit;
 use medulla_protocol_types::mutation_batch::MutationBatchRecord;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::change_envelope::ChangeCursor;
+use medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit;
+use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
 use medulla_result_types::epistemic_operations::DevelopmentLaneQueryRequest;
 use medulla_result_types::epistemic_operations::DevelopmentLaneQueryResult;
 use medulla_result_types::epistemic_operations::DevelopmentLaneStatusRequest;
@@ -30,7 +28,7 @@ use medulla_result_types::epistemic_operations::ResourceReservationStatusResult;
 use medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityMintRequest;
 use medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityResult;
 use medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityVerifyRequest;
-use medulla_work_types::native_control::CapacityStatusResult;
+use medulla_work_types_orchestration::native_control::CapacityStatusResult;
 // The sweep-scoped claim budget carrying DESIGN.md's per-tenant weighted round
 // robin between graphs. It is a kernel type, so the claim it parameterises is
 // gated on `redb` exactly like the two WorkItem-capability methods below: the
@@ -126,7 +124,7 @@ pub trait PersistenceBackend: Send + Sync {
     async fn read_capacity_status(
         &self,
         _graph_fname: &str,
-        _request: &medulla_work_types::native_control::CapacityStatusRequest,
+        _request: &medulla_work_types_orchestration::native_control::CapacityStatusRequest,
     ) -> Result<CapacityStatusResult, String> {
         Err("persistence backend does not support native capacity status".to_string())
     }
@@ -139,7 +137,7 @@ pub trait PersistenceBackend: Send + Sync {
         _graph_fname: &str,
         _cells: &[String],
         _priority: medulla_mutation_types::capacity_lease::LeasePriority,
-    ) -> Result<Vec<medulla_agent_types::agent_topology::CapacityHeadroom>, String> {
+    ) -> Result<Vec<medulla_agent_graph_types::agent_topology::CapacityHeadroom>, String> {
         Err("persistence backend does not support native capacity headroom".to_string())
     }
 
@@ -150,8 +148,10 @@ pub trait PersistenceBackend: Send + Sync {
         &self,
         _graph_fname: &str,
         _source_envelope: &str,
-    ) -> Result<Option<medulla_work_types::native_control::EnrichmentBudgetCheckpoint>, String>
-    {
+    ) -> Result<
+        Option<medulla_work_types_orchestration::native_control::EnrichmentBudgetCheckpoint>,
+        String,
+    > {
         Err("persistence backend does not support enrichment budget reads".to_string())
     }
 
@@ -173,7 +173,10 @@ pub trait PersistenceBackend: Send + Sync {
     async fn read_enrichment_budget_park(
         &self,
         _graph_fname: &str,
-    ) -> Result<Option<medulla_work_types::native_control::EnrichmentBudgetPark>, String> {
+    ) -> Result<
+        Option<medulla_work_types_orchestration::native_control::EnrichmentBudgetPark>,
+        String,
+    > {
         Err("persistence backend does not support enrichment park reads".to_string())
     }
 
@@ -195,7 +198,7 @@ pub trait PersistenceBackend: Send + Sync {
     async fn park_enrichment_budget(
         &self,
         _graph_fname: &str,
-        _park: medulla_work_types::native_control::EnrichmentBudgetPark,
+        _park: medulla_work_types_orchestration::native_control::EnrichmentBudgetPark,
     ) -> Result<(), String> {
         Err("persistence backend does not support enrichment budget parking".to_string())
     }
@@ -300,6 +303,13 @@ pub trait PersistenceBackend: Send + Sync {
     /// use this flag -- not the compiled operation -- to decide whether to append
     /// a tamper-evident audit-chain entry (e.g. `TouchNodes` is durable but
     /// intentionally unaudited).
+    ///
+    /// `origin_method`: the ORIGIN method of the staged rows, for the same reason --
+    /// the durable row applier judges the same-as guard (MEDULLA-UNIFIED-DATA-PLANE-
+    /// R030.4) against it, because the staged delta re-expresses the commit's graph
+    /// writes as row operations and the compiled receipt names no method. Pass the
+    /// served method's origin (see `medulla_kernel::same_as_guard::approval_origin`)
+    /// or `None` when the commit is not one method's staged delta.
     async fn commit_mutation_batch_state(
         &self,
         _graph_fname: &str,
@@ -308,6 +318,7 @@ pub trait PersistenceBackend: Send + Sync {
         _result_msgpack: Option<&[u8]>,
         _committed_at_ms: u64,
         _audited: bool,
+        _origin_method: Option<&'static str>,
     ) -> Result<MutationBatchCommit, String> {
         Err("persistence backend does not support atomic staged-state commits".to_string())
     }
@@ -676,7 +687,7 @@ pub trait PersistenceBackend: Send + Sync {
         &self,
         _graph_fname: &str,
         _name: &str,
-        _graph_type: medulla_protocol_types::protocol::GraphType,
+        _graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     ) -> Result<(), String> {
         Err("persistence backend cannot register graph identity".to_string())
     }
@@ -728,7 +739,7 @@ pub trait PersistenceBackend: Send + Sync {
     fn graph_catalog_schema_sources(
         &self,
         _graph_fname: &str,
-    ) -> Result<Option<Arc<medulla_graph_core::graph::GraphSchemaSources>>, String> {
+    ) -> Result<Option<Arc<medulla_graph_schema_sources::GraphSchemaSources>>, String> {
         Err("this persistence backend does not read graph catalog schema sources".to_string())
     }
 
@@ -874,7 +885,10 @@ pub trait PersistenceBackend: Send + Sync {
     fn audit_verify_blocking(
         &self,
         _graph_fname: &str,
-    ) -> Result<medulla_protocol_types::protocol::AuditReport, String> {
+    ) -> Result<
+        medulla_protocol_types_result_contract::result_contract::security::AuditReport,
+        String,
+    > {
         Err("audit verification is not supported by this backend".to_string())
     }
 }
@@ -997,181 +1011,6 @@ impl medulla_kernel::kernel::persistence::DurableNodePresence for BackendPresenc
     }
 }
 
-/// Deserializes a field that must be present (an explicit `null` is allowed).
-pub fn deserialize_required_option<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: serde::Deserialize<'de>,
-{
-    <Option<T> as serde::Deserialize>::deserialize(deserializer)
-}
-
-/// Privacy-safe request authority replicated with an ordinary Raft graph write.
-/// The principal is already a one-way fingerprint; raw caller identity is never
-/// copied into the consensus log or durable mutation ledger.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RaftMutationContext {
-    pub batch_id: String,
-    pub request_id: u64,
-    /// Authenticated transport nonce carried into the mutation envelope on the
-    /// state-machine apply path. Internal control-plane entries leave this
-    /// absent; replicated caller mutations must preserve it end to end.
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
-    /// Opaque tenant scope derived from the verified carrier. Raw tenant names are
-    /// never copied into consensus or MutationBatch authority.
-    pub tenant_scope: String,
-    pub principal_fingerprint: String,
-    /// True only when the verified leader boundary admitted the exact one-time
-    /// identity bootstrap. Followers use this mandatory bit to apply the same
-    /// atomic bootstrap transition rather than re-authorizing from opaque claims.
-    pub identity_bootstrap: bool,
-    pub placement_epoch: u64,
-    #[serde(deserialize_with = "deserialize_required_option")]
-    pub fencing_token: Option<u64>,
-    pub created_at_ms: u64,
-    /// The verified principal of the counted write this entry replicates
-    /// (MEDULLA-IDENTITY-R700.7). The proposer fills it; every replica applies the entry
-    /// under it, so the write-day count is made from the log alone and needs no request
-    /// scope on the state-machine task. `None` for a write that is not counted.
-    #[serde(default)]
-    pub write_principal: Option<String>,
-}
-
-/// The timing and placement fence attached to an already verified mutation.
-/// Grouping these adjacent fields keeps the request-boundary constructor small
-/// without changing the serialized authority shape.
-pub struct RaftMutationTiming {
-    pub placement_epoch: u64,
-    pub fencing_token: Option<u64>,
-    pub created_at_ms: u64,
-}
-
-impl RaftMutationContext {
-    /// Construct caller authority only from the already-verified, privacy-safe
-    /// carrier facts at the dispatch boundary.
-    pub fn from_verified_request(
-        batch_id: String,
-        request_id: u64,
-        attempt_nonce: Option<medulla_types::contract::Nonce>,
-        tenant_scope: &str,
-        principal_fingerprint: String,
-        identity_bootstrap: bool,
-        timing: RaftMutationTiming,
-    ) -> Result<Self, String> {
-        let context = Self {
-            batch_id,
-            request_id,
-            attempt_nonce,
-            tenant_scope: tenant_scope.to_string(),
-            principal_fingerprint,
-            identity_bootstrap,
-            placement_epoch: timing.placement_epoch,
-            fencing_token: timing.fencing_token,
-            created_at_ms: timing.created_at_ms,
-            write_principal: None,
-        };
-        context.validate()?;
-        if context.tenant_scope == Self::internal_tenant_scope() {
-            return Err(
-                "verified Raft authority cannot claim the internal tenant scope".to_string(),
-            );
-        }
-        Ok(context)
-    }
-
-    /// Construct engine-owned control-plane authority. The tenant and principal
-    /// are fixed opaque digests, while the child batch id deterministically binds
-    /// the operation to its graph and coordinator without persisting either raw id.
-    pub fn internal(
-        namespace: &str,
-        graph: &str,
-        coordinator_id: &str,
-        request_id: u64,
-        created_at_ms: u64,
-    ) -> Self {
-        Self {
-            batch_id: crate::batch_compile::opaque_coordinator_key(
-                namespace,
-                graph,
-                coordinator_id,
-            ),
-            request_id,
-            attempt_nonce: None,
-            tenant_scope: Self::internal_tenant_scope(),
-            principal_fingerprint: Self::internal_principal_fingerprint(),
-            identity_bootstrap: false,
-            placement_epoch: 0,
-            fencing_token: None,
-            created_at_ms,
-            write_principal: None,
-        }
-    }
-
-    /// The same authority naming `principal` as the counted writer the replicas record.
-    pub fn with_write_principal(mut self, principal: Option<String>) -> Self {
-        self.write_principal = principal;
-        self
-    }
-
-    pub fn internal_tenant_scope() -> String {
-        crate::batch_compile::opaque_coordinator_key(
-            "raft-internal-tenant",
-            "control-plane",
-            "authority",
-        )
-    }
-
-    pub fn internal_principal_fingerprint() -> String {
-        crate::batch_compile::opaque_coordinator_key(
-            "principal:sha256",
-            "epistemic-graph-raft-control-plane",
-            "authority",
-        )
-    }
-
-    pub fn is_internal(&self) -> bool {
-        self.tenant_scope == Self::internal_tenant_scope()
-            && self.principal_fingerprint == Self::internal_principal_fingerprint()
-            && self.attempt_nonce.is_none()
-            && !self.identity_bootstrap
-    }
-
-    pub fn validate(&self) -> Result<(), String> {
-        if self.batch_id.trim().is_empty() {
-            return Err("Raft mutation batch authority must not be empty".to_string());
-        }
-        if !opaque_scope_is_valid(&self.tenant_scope) {
-            return Err("Raft mutation tenant authority must be an opaque scope".to_string());
-        }
-        let principal = self
-            .principal_fingerprint
-            .strip_prefix("principal:sha256:")
-            .filter(|digest| lowercase_sha256_is_valid(digest));
-        if principal.is_none() {
-            return Err("Raft mutation principal authority must be an opaque digest".to_string());
-        }
-        if self.placement_epoch > 0 && self.fencing_token.is_none() {
-            return Err("placed Raft mutation authority requires a fencing token".to_string());
-        }
-        Ok(())
-    }
-}
-
-/// Whether an opaque scope string is well formed.
-pub fn opaque_scope_is_valid(value: &str) -> bool {
-    value.rsplit_once(':').is_some_and(|(namespace, digest)| {
-        !namespace.is_empty() && lowercase_sha256_is_valid(digest)
-    })
-}
-
-fn lowercase_sha256_is_valid(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-}
-
 // ── Materialized views (CONCEPT:MEDULLA-KG.storage.feature) ──────────────────────────────────────
 
 /// A named, incrementally-maintained materialized view of a distributed-compute result
@@ -1182,7 +1021,7 @@ fn lowercase_sha256_is_valid(value: &str) -> bool {
 pub struct MatView {
     pub name: String,
     pub graphs: Vec<String>,
-    pub algo: medulla_protocol_types::protocol::DistAlgo,
+    pub algo: medulla_protocol_types_result_contract::support_01::DistAlgo,
     pub result: medulla_result_types::compute_result::distributed::DistResult,
 }
 

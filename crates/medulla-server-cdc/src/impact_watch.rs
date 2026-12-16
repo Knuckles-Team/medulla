@@ -29,11 +29,9 @@ use std::time::{Duration, Instant};
 use dashmap::DashMap;
 use tokio::sync::RwLock;
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
-#[cfg(feature = "security")]
-pub mod grant;
 pub mod plan;
 
 pub use plan::{load_watches, plan_watch, ImpactWatchSpec, WATCH_LABEL};
@@ -42,8 +40,15 @@ pub use plan::{load_watches, plan_watch, ImpactWatchSpec, WATCH_LABEL};
 pub const IMPACT_ON_WRITE_ENV: &str = "MEDULLA_IMPACT_ON_WRITE";
 /// Debounce override, milliseconds.
 pub const IMPACT_DEBOUNCE_ENV: &str = "MEDULLA_IMPACT_ON_WRITE_DEBOUNCE_MS";
-/// The service the watch writes as (principal `service:impact-watch`).
+/// The service the watch's sessions name (MEDULLA-IDENTITY-R762: the writeback
+/// acts as the watch node's writer, not as a service principal).
 pub(crate) const WATCH_SERVICE: &str = "impact-watch";
+/// The acting host one watch run's writeback rides as (MEDULLA-IDENTITY-R762:
+/// the writeback itself acts as the watch node's writer, its `_owner_id`, under
+/// the originator's captured authority; the runner only names the delegation
+/// link, never an identity the engine provisions).
+#[cfg(feature = "jobs")]
+pub(crate) const WATCH_ACTOR: &str = "service:impact-watch";
 
 const DEFAULT_DEBOUNCE: Duration = Duration::from_millis(500);
 const SWEEP_TICK: Duration = Duration::from_millis(50);
@@ -209,7 +214,7 @@ fn watch_changes(
         .changed
         .iter()
         .filter(|id| {
-            watch.watches_label(plan::label_of(&medulla_exec::exec::propagate::node_props(
+            watch.watches_label(plan::label_of(&medulla_exec_incremental::exec::node_props(
                 view, id,
             )))
         })
@@ -240,16 +245,6 @@ async fn submit(
     as_of_ms: u64,
 ) -> Result<(), String> {
     let anonymous = state.read().await.local_anonymous;
-    #[cfg(feature = "security")]
-    if !anonymous {
-        grant::ensure(
-            &mut medulla_server_api::state::timed_write(state)
-                .await
-                .isolation,
-            graph,
-        )
-        .map_err(|error| format!("cannot be granted its graph: {error}"))?;
-    }
     let context = if anonymous {
         VerifiedRequestContext::anonymous_local(Some(format!(
             "{WATCH_SERVICE}:{}:{as_of_ms}",
@@ -286,7 +281,7 @@ async fn submit(
 /// re-delivered run converges on the same values instead of writing twice.
 #[cfg(feature = "jobs")]
 pub(crate) fn originator_context(
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     watch: &ImpactWatchSpec,
 ) -> Result<VerifiedRequestContext, String> {
     let originator = watch.owner_id.as_deref().unwrap_or_default();
@@ -305,7 +300,7 @@ pub(crate) fn originator_context(
     .map_err(|error| format!("the impact watch authority was not captured: {error:?}"))?;
     Ok(VerifiedRequestContext::acting_for_job(
         &authority,
-        grant::WATCH_ACTOR,
+        WATCH_ACTOR,
     ))
 }
 
@@ -315,7 +310,7 @@ pub(crate) fn originator_context(
 /// R790.3), so every run is refused with a typed code.
 #[cfg(not(feature = "jobs"))]
 pub(crate) fn originator_context(
-    _server: &medulla_server_api::server_context::ServerContext,
+    _server: &medulla_server_api_knob_config::server_context::ServerContext,
     _watch: &ImpactWatchSpec,
 ) -> Result<VerifiedRequestContext, String> {
     Err(
@@ -372,21 +367,18 @@ mod tests {
         // The runner's mint gives the writer its own context: principal and
         // agent id the writer, the record's tenant and scopes, the watch
         // service as acting host and first delegation link.
-        let context = VerifiedRequestContext::acting_for_job(&authority, grant::WATCH_ACTOR);
+        let context = VerifiedRequestContext::acting_for_job(&authority, WATCH_ACTOR);
         assert_eq!(context.agent_id(), context.principal());
         assert_eq!(context.agent_id(), "agent:watch-writer");
         assert_eq!(context.tenant(), "tenant-watch");
         assert_eq!(context.claims().scopes, authority.scopes);
         assert_eq!(
             context.claims().delegation,
-            vec![
-                grant::WATCH_ACTOR.to_string(),
-                "agent:watch-writer".to_string()
-            ]
+            vec![WATCH_ACTOR.to_string(), "agent:watch-writer".to_string()]
         );
         assert_eq!(
             context.acting_host().map(|host| host.principal.as_str()),
-            Some(grant::WATCH_ACTOR)
+            Some(WATCH_ACTOR)
         );
     }
 

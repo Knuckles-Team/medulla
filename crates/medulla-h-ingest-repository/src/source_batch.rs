@@ -15,15 +15,15 @@ use medulla_protocol_types::{
     storage_wire::SqlSourceBatchRequest, storage_wire::SqlSourceBatchResult,
 };
 use medulla_table_store::tables::TableStore;
-use medulla_types::contract::{Digest256, Nonce};
+use medulla_types_contract::contract::{Digest256, Nonce};
 use tokio::sync::RwLock;
 
 use medulla_protocol_types::mutation_batch::MutationBatch;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 mod authorization;
 #[cfg(test)]
@@ -132,7 +132,7 @@ fn publish(
                 .result_msgpack
                 .as_deref()
                 .ok_or_else(|| "committed SQL source publication has no result".to_string())?;
-            medulla_storage::decode_ledger_record(bytes)
+            medulla_storage_recovery::codec::decode_ledger_record(bytes)
         },
     )
 }

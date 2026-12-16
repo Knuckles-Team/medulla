@@ -1,7 +1,7 @@
 //! medulla-packs: Typed pack import, validation and roll-up to core classes.
 //!
 //! Layer L5 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: typed-packs-and-catalog (packs).
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: typed-packs-and-catalog (packs).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

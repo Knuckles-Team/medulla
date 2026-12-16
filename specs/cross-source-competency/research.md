@@ -2,29 +2,29 @@
 
 ## Grounding
 
-- Ontology load: `crates/medulla-graph-core/src/graph/schema_sources.rs:1769` loads `supply_chain-v1.ttl` for `MEDULLA-CQ-XSRC-R002.1` to `MEDULLA-CQ-XSRC-R004.1`.
-- Ontology load: `crates/medulla-graph-core/src/graph/schema_sources.rs:1347` loads `infrastructure-v1.ttl` for `MEDULLA-CQ-XSRC-R008.2.1`.
-- Ontology load: `crates/medulla-graph-core/src/graph/schema_sources.rs:1760` loads `commercial-v1.ttl` for `MEDULLA-CQ-XSRC-R008.3.1`.
+- Ontology load: `crates/medulla-graph-schema-sources/src/lib.rs` loads `supply_chain-v1.ttl` for `MEDULLA-CQ-XSRC-R002.1` to `MEDULLA-CQ-XSRC-R004.1`.
+- Ontology load: `crates/medulla-graph-schema-sources/src/lib.rs` loads `infrastructure-v1.ttl` for `MEDULLA-CQ-XSRC-R008.2.1`.
+- Ontology load: `crates/medulla-graph-schema-sources/src/lib.rs` loads `commercial-v1.ttl` for `MEDULLA-CQ-XSRC-R008.3.1`.
 - Host terms: `crates/medulla-core/ontology/infrastructure-v1.ttl:486` declares the four host reading and limit terms on `kg:Machine`.
 - Image class: `crates/medulla-core/ontology/infrastructure-v1.ttl:42` makes `:ContainerImage` a subclass of `kg:SoftwareComponent`.
 - Source selection: `crates/medulla-virtual-graph/src/source_selection.rs:675` (`select_sources_with`) ranks the authority rows.
-- Served coverage: `crates/medulla-h-query/src/query/dispatch.rs:273` dispatches `Method::SourceCoverage` to `crates/medulla-h-query-read/src/query/source_coverage.rs:137`.
+- Served coverage: `crates/medulla-h-query/src/query/dispatch.rs:273` dispatches `Method::SourceCoverage` to `crates/medulla-h-query-read-explain-handlers/src/query/source_coverage.rs`.
 - Method variants: `crates/medulla-protocol-types/src/protocol/method/method_10.rs:404` (`CrossSourceQuestion`) and `:417` (`SupplyChainImpact`).
 - Policy rows: `crates/medulla-capabilities/src/domains/query.rs:36` and `:37` classify both methods as reads with scope `federation:read`.
 - Graph-scoped dispatch: `crates/medulla-h-sparql/src/rdf/dispatch.rs:29` and `:56` route both methods with the caller's read authority.
 - Impact handler: `crates/medulla-h-sparql/src/supply_chain_impact.rs:254` (`handle`), with the item cap at `:33`.
 - Impact body: `crates/medulla-virtual-graph/src/supply_chain_impact.rs:31` (`supply_chain_impact`) and `:108` (`abstentions_from`).
 - Question handler: `crates/medulla-h-sparql/src/cross_source_question.rs:182` (`handle`), with the item cap at `:58`.
-- Report types: `crates/medulla-source-types/src/supply_chain_report.rs:27`, `:186` (`SourceUsed`), `:265` (`ReportAbstention`) and `:353` (assembly).
+- Report types: `crates/medulla-source-types-machine/src/supply_chain_report.rs`, `:186` (`SourceUsed`), `:265` (`ReportAbstention`) and `:353` (assembly).
 - Question types: `crates/medulla-source-types/src/cross_source_report.rs:81` (`parse`) and `:158` (assembly).
-- Entity links: `crates/medulla-catalog-source-types/src/entity_link_proposal.rs:156` (`assert_same_as`) and `crates/medulla-h-query-read/src/query/entity_link.rs:95` (`handle_approve`).
-- Link approval arm: `crates/medulla-h-query/src/query/dispatch.rs:412`; refusal codes at `crates/medulla-types/src/contract/server_error_code.rs:696`.
+- Entity links: `crates/medulla-catalog-source-types/src/entity_link_proposal.rs:156` (`assert_same_as`) and `crates/medulla-h-query-read-explain-handlers/src/query/entity_link.rs` (`handle_approve`).
+- Link approval arm: `crates/medulla-h-query/src/query/dispatch.rs:412`; refusal codes at `crates/medulla-types-contract/src/contract/server_error_code.rs`.
 - Link approval policy: `crates/medulla-capabilities/src/domains/query.rs:21` marks `ApproveEntityLink` idempotent.
 - Edge write: `crates/medulla-graph-core/src/graph/txn_edges.rs:7` (`add_edge`) appends a parallel edge on each call.
-- Approval claim seam: `crates/medulla-graph-core/src/graph/schema_sources.rs:658` refuses `APPROVAL_CLAIM_REFUSED` for a `Pack` or `Ingestion` origin.
-- Match knobs: `crates/medulla-server-api/src/knob_config.rs:932` declares `entity_link.match_min`.
+- Approval claim seam: `crates/medulla-graph-schema-sources/src/lib.rs` refuses `APPROVAL_CLAIM_REFUSED` for a `Pack` or `Ingestion` origin.
+- Match knobs: `crates/medulla-server-api-knob-config/src/knob_config.rs` declares `entity_link.match_min`.
 - UQL entry: `crates/medulla-h-query/src/query/uql_statement.rs:28` (`handle_uql`); per-row evidence at `crates/medulla-exec/src/exec.rs:2933`.
-- Foreign reads: `crates/medulla-h-query-read/src/query/sql_read.rs:483` (`handle_unified_query`) and `crates/medulla-federation/src/federation_opt/run.rs:34` (`foreign_scan`).
+- Foreign reads: `crates/medulla-h-query-read-explain-handlers/src/query/sql_read.rs:483` (`handle_unified_query`) and `crates/medulla-federation/src/federation_opt/run.rs:34` (`foreign_scan`).
 - Seed attach: `crates/medulla-h-admin-schema/src/graph_schema/approved.rs:1` attaches the authority seeds under `Operator` origin.
 - Existing rows: `MEDULLA-SRC-AUTH-R004.6.1`, `MEDULLA-SRC-AUTH-R006.1`, `MEDULLA-SUPPLY-VOCAB-R004.1`, `MEDULLA-UNIFIED-DATA-PLANE-R030.3`, `MEDULLA-FEDERATED-QUERY-R720.2`.
 - Cross-repo rows: `ARBORA-FLEET-R052.1`, `ARBORA-FLEET-R052.2` and `ARBORA-OPS-R018`, with seams in `contracts/`; connector rows are in `contracts/connector-operation-contracts.md:3`.
@@ -33,8 +33,8 @@
 
 - A-1: Seed authority rows are effective once attached. Status: resolved-by-fact `crates/medulla-h-admin-schema/src/graph_schema/approved.rs:1`. Decision: seeds attach under `Operator` origin.
 - A-2: Source rankings are judgements, not facts. Status: decided D-1. Decision: rankings are data rows, so a change needs no code.
-- A-3: The match threshold is a knob. Status: resolved-by-fact `crates/medulla-server-api/src/knob_config.rs:932`. Decision: no row hard-codes a threshold.
-- A-4: Link proposals are not stored. Status: resolved-by-fact `crates/medulla-h-query-read/src/query/entity_link.rs:95`. Decision: approval rebuilds the proposal on each call.
+- A-3: The match threshold is a knob. Status: resolved-by-fact `crates/medulla-server-api-knob-config/src/knob_config.rs`. Decision: no row hard-codes a threshold.
+- A-4: Link proposals are not stored. Status: resolved-by-fact `crates/medulla-h-query-read-explain-handlers/src/query/entity_link.rs`. Decision: approval rebuilds the proposal on each call.
 - A-5: Abstentions never turn a report into an error. Status: resolved-by-fact `crates/medulla-virtual-graph/src/supply_chain_impact.rs:108`. Decision: each reason maps to one report variant.
 
 ## Gap sweep

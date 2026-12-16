@@ -1,0 +1,101 @@
+# MEDULLA-ROBOTICS-MODALITIES research
+
+Governing spec: [spec.md](spec.md). Questions asked before writing the
+rows, and the evidence found in the repositories at the revision this
+spec lands on (2026-12-11).
+
+## Which seam carries a new modality?
+
+The engine's modality seam is the `ModalityContract` trait with its
+`to_rowset` conversion, and the modality registry resolves descriptors
+at start. A new data modality implements the contract and registers a
+descriptor; it never adds a parallel row format. The geospatial family
+established the vocabulary pattern this family follows for classes and
+shapes.
+
+## Which store owns time-stamped series and joins?
+
+`SeriesStore` (time-partitioned, redb-backed) owns series reads;
+`asof_join_backward` with a tolerance owns interval joins. Clock
+alignment and the scan time join reuse both; neither adds a store.
+
+## Which transport carries live robot topics?
+
+The workspace already carries a ROS 2 transport seam: the `ros2-bridge`
+feature tunnels topics over a websocket bridge and the `ros2-dds` feature
+speaks DDS in pure Rust, with a third leg linking the real C DDS stack
+where a toolchain exists. Recording ingestion and live topic dispatch
+ride this seam; the family adds no transport.
+
+## Which surface admits device batches?
+
+The served `SourceIngest` Records route admits batches, binds a checkpoint
+and replays by batch digest (MEDULLA-UNIFIED-DATA-PLANE-R711). The
+device-batch row reuses that surface; the gateway side runs the
+connector SDK's source-adapter lifecycle (SCION-SOURCE-INGEST-R001), and
+a phone gateway's device identity and transport ride the device
+connector (CONN-ADB-MANAGER-R002).
+
+## Grounding
+
+- Modality seam: `crates/medulla-modality/src/contract.rs:232` (`ModalityContract`) and `:246` (`to_rowset`).
+- Modality registry: `crates/medulla-modality/src/registry.rs:78` (`register_modality`) and `:55` (descriptor type).
+- Evidence addressing: `crates/medulla-modality/src/artifact.rs:339` (`EvidenceAddress`).
+- Time-series store: `crates/medulla-tsdb/src/store.rs:907` (`SeriesStore`); joins: `crates/medulla-tsdb/src/query.rs:187` (`asof_join_backward`).
+- ROS 2 transport: `crates/medulla-wire-msg/src/ros2_bridge.rs:1` and the features at root `Cargo.toml:1083` (`ros2-bridge`) and `:1095` (`ros2-dds`).
+- Records surface: `crates/medulla-server-api/src/batch_compile/canonical.rs:797` (`Method::SourceIngest`); row MEDULLA-UNIFIED-DATA-PLANE-R711.
+- Write guard: `crates/medulla-server-api/src/icv_guard.rs:273` (`CoreIcvGuard::check_graph`) and `:914` (`compiled_policy`).
+- Vocabulary pattern: `crates/medulla-core/ontology/geospatial-v1.ttl:1` and the catalog import; row MEDULLA-GEOSPATIAL-R001.
+- Modality rows this family extends: MEDULLA-FEDERATED-QUERY-R721.
+- Device connector: CONN-ADB-MANAGER-R002 (the adb transport, validated and bounded).
+- Source-adapter lifecycle: SCION-SOURCE-INGEST-R001 (stages, checkpoints, bounded pages).
+- CAD frame sources: CONN-BLENDER-CONNECTOR-R002 (the proxied served surface) and CONN-CRAFT-SUITE-API-R004 (the native content contract).
+
+## Assumptions
+
+- A-1: The modality contract is the one door a new data modality enters. Status: resolved-by-fact `crates/medulla-modality/src/contract.rs:232`. Decision: every robotics modality implements `ModalityContract` and registers a descriptor; no parallel row format.
+- A-2: The Records surface admits device batches with a batch digest and checkpoint. Status: resolved-by-fact `crates/medulla-server-api/src/batch_compile/canonical.rs:797`. Decision: R009 reuses the surface and its digest rule; no new ingest route.
+- A-3: The two connector repos the direction names for serial streams and pin maps do not exist in the organization. Status: decided D-3. Decision: record the gap (Gap sweep, non-goals); specify the store boundary and the contracts only; the device-side rows are filed when the owner repos exist.
+- A-4: The ROS 2 transport features exist and carry topics without a new transport. Status: resolved-by-fact `Cargo.toml:1083`. Decision: recording ingestion and live dispatch ride the bridge and the DDS leg; the family adds no transport code.
+
+## Gap sweep
+
+- crud: MEDULLA-ROBOTICS-MODALITIES-R001, MEDULLA-ROBOTICS-MODALITIES-R004, MEDULLA-ROBOTICS-MODALITIES-R009 own create; MEDULLA-ROBOTICS-MODALITIES-R003 and MEDULLA-ROBOTICS-MODALITIES-R005 own read; deletion and retention are out of this family — blobs are immutable and retention is a later family's question.
+- consumers: MEDULLA-ROBOTICS-MODALITIES-R009 (device gateways through the connector SDK), MEDULLA-ROBOTICS-MODALITIES-R006 (CAD frame sources through the design-tool connectors); served reads over these modalities are a later arbora lane.
+- config: MEDULLA-ROBOTICS-MODALITIES-R008 (the alignment uncertainty bound) and MEDULLA-ROBOTICS-MODALITIES-R010 (the boot memory bound) name the family's two settings; every other bound is a benchmark key, not a knob.
+- docs: n/a: spec.md, plan.md, data-model.md and quickstart.md document the family; the implementation lane's user docs follow the row.
+- observability: n/a: the family adds no runtime path to observe beyond the engine's existing telemetry; every budget is a benchmark key in thresholds.json.
+- security-privacy: MEDULLA-ROBOTICS-MODALITIES-R009 (device identity binding and resend conflict) and MEDULLA-ROBOTICS-MODALITIES-R007 (the write guard rejects records that break the shapes).
+- performance: MEDULLA-ROBOTICS-MODALITIES-R002, MEDULLA-ROBOTICS-MODALITIES-R006 and MEDULLA-ROBOTICS-MODALITIES-R009 carry the family's binding budgets (radius query, pose query, batch admit).
+- deploy: MEDULLA-ROBOTICS-MODALITIES-R010 (the `robot-profile` build and its boot bound).
+- non-goals: n/a: device I/O and serial capture belong to the connectors, served operations and admission to arbora, the robot control loop to neither repo, and the pin-map and stream joins of the two connector repos that do not exist yet are recorded as gaps, not rows.
+
+## Contradictions
+
+- same-repo: none found; the modality rows (MEDULLA-FEDERATED-QUERY-R721 family) own the seam this family extends, the geospatial module owns places and the media families own image and video artifacts — none is redeclared here.
+- cross-repo-index: none found; no row of another repository declares a robotics class, a frame tree or a device-batch rule.
+- constitution: none found; every row names a budget and a benchmark, and no row adds a crate.
+- ecosystem-boundaries: none found; medulla owns storage, query and reasoning, device I/O belongs to the connectors, and the transport contracts belong to the connector SDK.
+
+## Decisions
+
+- D-1: The frame tree lands in `crates/medulla-geo` (the crate that owns rigid transforms and spatial types), not in `medulla-modality` and not as a new crate.
+- D-2: Clock alignment lands in `crates/medulla-tsdb` (the crate that owns series and asof joins), not in `medulla-stream`; alignment reads committed series and never rewrites them.
+- D-3: The direction names connector repos for serial capture and pin maps that do not exist in the organization (checked 2026-12-11 against the organization's repository list); their rows are filed when those repos exist, and this family specifies only the store boundary plus the seam contracts.
+- D-4: Every benchmark is a new key in `crates/medulla-plan/benches/thresholds.json` with the baseline recorded on first run, the pattern the federated-query rows established.
+
+## Alternatives
+
+- A second blob store for scans and recordings. Rejected: the served blob layer is content-addressed and immutable; a second store would fork the evidence spine.
+- Per-topic parsing code in the recording reader. Rejected: the topic-to-store map is data; code per topic does not scale with the robot's sensor count.
+- A new crate for the frame tree. Rejected: the constitution's crate limits; `medulla-geo` owns the transform types the tree needs.
+- Guessing a CRS when a scan declares none. Rejected: a refused join is honest; a guessed frame is a silent wrong answer.
+- Recording ingestion depending on clock alignment. Rejected: alignment reads the series recordings produce; the dependency would be a cycle (research R-2).
+
+## Review
+
+- Author: the rq-specs lane authoring agent
+- Reviewer: pending
+- R-1: The first draft placed the frame tree in `medulla-modality`; the rigid-transform types it needs live in `medulla-geo`. Closed by: decided D-1
+- R-2: The first draft made recordings (R004) depend on clock alignment (R008); alignment reads the series recordings produce, so the pair would form a cycle. Closed by: MEDULLA-ROBOTICS-MODALITIES-R008
+- R-3: The first draft cited the two nonexistent connector repos in `Depends:` clauses, which cannot resolve. Closed by: decided D-3

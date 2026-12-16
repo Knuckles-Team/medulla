@@ -15,6 +15,10 @@
 //! tick node and the schedule's `ScheduleRun` record (cursor, last fired window, active work
 //! item, budget usage) are written in one batch, so two leaders cannot both fire a window.
 
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_server_api::state::ServerState;
+
 use medulla_graph_core::graph::GraphCore;
 use medulla_jobs::leader_lease::{contend, LeaseCell, LeaseRecord, LEASE_NODE_ID};
 use medulla_jobs::schedule::{
@@ -27,10 +31,8 @@ use medulla_protocol_types::protocol::Request;
 use medulla_types::clock::Clock;
 use serde_json::{json, Value};
 
-use super::prelude_jobs::*;
-use super::prelude_server::*;
-use super::prelude_std::*;
 use super::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 
 const SERVICE: &str = "scheduler";
 pub(super) const TICK_NODE_TYPE: &str = "ScheduleTick";
@@ -123,7 +125,7 @@ fn spawn_schedule_tick(state: Arc<RwLock<ServerState>>, clock: Arc<dyn Clock>) {
         let mut cache = ScheduleCache::default();
         let mut last_ms = clock.now_ms();
         loop {
-            let poll_s = medulla_server_api::knob_config::knobs().jobs_schedule_poll_s;
+            let poll_s = medulla_server_api_knob_config::knob_config::knobs().jobs_schedule_poll_s;
             tokio::time::sleep(Duration::from_secs(poll_s)).await;
             // A composition that drives the tick on its own clock owns it: this task stands down.
             if state
@@ -183,7 +185,7 @@ async fn tick_pass(
             .collect()
     };
     let store = outbox_job_store(state).await?;
-    let lookback_ms = medulla_server_api::knob_config::knobs()
+    let lookback_ms = medulla_server_api_knob_config::knob_config::knobs()
         .jobs_schedule_missed_lookback_s
         .saturating_mul(1_000);
     for (graph, core) in graphs {
@@ -197,7 +199,7 @@ async fn tick_pass(
             cache.dashboard_retention_days,
         )
         .await?;
-        if graph == medulla_server_api::knob_config::default_ingest_graph() {
+        if graph == medulla_server_api_knob_config::knob_config::default_ingest_graph() {
             recover_drains(state, &graph, &core, &store, host, now_ms, poll_s).await?;
             // MEDULLA-DECISION-ENGINE-R073.6: a claim event whose publish was interrupted after
             // the claim store committed is published now. The publisher leases each row under one
@@ -210,7 +212,10 @@ async fn tick_pass(
             // MEDULLA-DURABLE-KERNEL-R877.3: the graphs of a bundle import that stopped before
             // it was `ready` are deleted, and its record is set `aborted`.
             if let Err(error) =
-                crate::bundle_import_recovery::recover_bundle_imports(state, now_ms).await
+                medulla_h_jobs_executor_quality::bundle_import_recovery::recover_bundle_imports(
+                    state, now_ms,
+                )
+                .await
             {
                 eprintln!("BUNDLE_IMPORT_RECOVERY_FAILED: {error}");
             }
@@ -319,7 +324,10 @@ async fn tick_pass(
             let mut fields = serde_json::Map::new();
             fields.insert("type".into(), TICK_NODE_TYPE.into());
             fields.insert("schedule".into(), record.name.clone().into());
-            fields.insert("tenant".into(), record.tenant.clone().into());
+            fields.insert(
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
+                record.tenant.clone().into(),
+            );
             fields.insert("window_start_ms".into(), window.into());
             fields.insert("host".into(), host.into());
             fields.insert("outcome".into(), outcome.as_str().into());
@@ -348,7 +356,7 @@ fn missing_drain_pages(
     store: &JobStore,
     now_ms: u64,
     poll_s: u64,
-) -> Vec<medulla_source_types::ingest_job::IngestJobEnvelope> {
+) -> Vec<medulla_source_types_machine::ingest_job::IngestJobEnvelope> {
     let grace_ms = i64::try_from(poll_s.saturating_mul(1_000)).unwrap_or(i64::MAX);
     let now = i64::try_from(now_ms).unwrap_or(i64::MAX);
     let mut missing = Vec::new();
@@ -370,11 +378,12 @@ fn missing_drain_pages(
         if now.saturating_sub(record.updated_at_ms) < grace_ms {
             continue;
         }
-        let Ok(Some(page)) = medulla_source_types::ingest_job::recovery_page(&record) else {
+        let Ok(Some(page)) = medulla_source_types_machine::ingest_job::recovery_page(&record)
+        else {
             continue;
         };
         if matches!(
-            store.get(&medulla_source_types::ingest_job::task_id(&page)),
+            store.get(&medulla_source_types_machine::ingest_job::task_id(&page)),
             Err(medulla_jobs::JobError::NotFound(_))
         ) {
             missing.push(page);
@@ -421,12 +430,14 @@ async fn recover_drains(
         .map_err(|e| e.to_string())?;
     let at = i64::try_from(now_ms).unwrap_or(i64::MAX);
     for page in missing {
-        let task = medulla_source_types::ingest_job::task_id(&page);
+        let task = medulla_source_types_machine::ingest_job::task_id(&page);
         let payload = serde_json::to_string(&page).map_err(|error| error.to_string())?;
         let spec = medulla_jobs::TaskSubmit {
             tenant: page.tenant.clone(),
             actor: SERVICE.to_string(),
-            tenant_capability: crate::task_queue::tenant_capability(&page.tenant),
+            tenant_capability: medulla_h_jobs_executor_quality::task_queue::tenant_capability(
+                &page.tenant,
+            ),
             queue: page.lane().queue_name().to_string(),
             kind: page.kind.task_kind().to_string(),
             payload_ref: payload,
@@ -445,7 +456,7 @@ async fn recover_drains(
 ///
 /// Runs on the leader only: the graph's leader lease is contended as the schedule windows
 /// contend it, and a pass that does not hold it purges nothing. It reads the `DashboardAsset`
-/// nodes with `removed_at_ms` set, tests each with `medulla_core::dashboard::purge_due` against
+/// nodes with `removed_at_ms` set, tests each with `medulla_core_lifecycle::dashboard::purge_due` against
 /// the `catalog.dashboard_retention_days` knob and commits one batch that nulls the body on the
 /// asset node and on every `DashboardRevision` node, keeping the revision nodes themselves.
 async fn purge_due_dashboards(
@@ -457,12 +468,15 @@ async fn purge_due_dashboards(
     poll_s: u64,
     retention_override: Option<u64>,
 ) -> Result<(), String> {
-    use medulla_core::dashboard::{purge_due, purge_operations, state_from_properties};
-    let retention_days =
-        retention_override.unwrap_or_else(medulla_types::dashboard::dashboard_retention_days);
+    use medulla_core_lifecycle::dashboard::{purge_due, purge_operations, state_from_properties};
+    let retention_days = retention_override
+        .unwrap_or_else(medulla_types_contract::dashboard::dashboard_retention_days);
     let mut operations = Vec::new();
     for id in core
-        .nodes_by_property("type", medulla_types::dashboard::DASHBOARD_ASSET_LABEL)
+        .nodes_by_property(
+            "type",
+            medulla_types_contract::dashboard::DASHBOARD_ASSET_LABEL,
+        )
         .unwrap_or_default()
     {
         let Some(Value::Object(properties)) = decode_node(core, &id) else {
@@ -519,7 +533,7 @@ async fn relint_stored_queries(
         medulla_catalog_source_types::stewardship::deprecated_assets,
         medulla_catalog_source_types::stewardship::TRUST_FLAG_LABEL,
     };
-    let period_ms = medulla_server_api::knob_config::knobs()
+    let period_ms = medulla_server_api_knob_config::knob_config::knobs()
         .stored_query_relint_period_s
         .saturating_mul(1_000);
     if let Some(last) = cache.relinted_at.get(graph) {
@@ -658,44 +672,43 @@ fn upsert(id: &str, fields: serde_json::Map<String, Value>) -> Value {
     json!({"op": "upsert_node", "id": id, "properties": fields})
 }
 
-async fn service_context(
+/// The context one fired window's submit rides (MEDULLA-IDENTITY-R762): the
+/// schedule's own owner — the originator the record names — under the
+/// authority captured for it, minted the way the job runner mints a job's
+/// context. The scheduler holds no identity of its own: the standing service
+/// grant is gone (MEDULLA-IDENTITY-R762), and the submit path's graph check
+/// resolves the caller from the persisted store (MEDULLA-IDENTITY-R765.3), so
+/// the tick dispatches as the owner and never as a fixed service actor. A
+/// schedule that names no originator is refused with a typed code.
+async fn owner_context(
     state: &Arc<RwLock<ServerState>>,
-    graph: &str,
+    record: &ScheduleRecord,
     session: String,
 ) -> Result<VerifiedRequestContext, String> {
-    let (anonymous, server) = {
-        let s = state.read().await;
-        (s.local_anonymous, s.context.clone())
-    };
-    #[cfg(feature = "security")]
-    if !anonymous {
-        medulla_server_api::service_grant::ServiceGraphGrant {
-            actor: "service:scheduler",
-            role_prefix: SERVICE,
-            unbootstrapped: "SCHEDULER_POLICY_UNBOOTSTRAPPED",
-        }
-        .ensure(&mut state.write().await.isolation, graph)?;
-    }
-    #[cfg(not(feature = "security"))]
-    let _ = graph;
-    if anonymous {
+    if state.read().await.local_anonymous {
         return Ok(VerifiedRequestContext::anonymous_local(Some(session)));
     }
-    let service = VerifiedRequestContext::authenticated_fixed_service_actor(
-        &server,
-        SERVICE,
-        &["kg:write", "work:submit", "analytics:submit"],
-    )?;
-    Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
-        service.claims().clone(),
-        session,
-        Some(Nonce::minted()),
+    let tenant = medulla_types::tenant_identity::tenant_scope_of(&record.tenant);
+    let authority = medulla_jobs::actor_authority::actor_authority(
+        &record.originator,
+        &tenant,
+        medulla_jobs::actor_authority::SCHEDULE_TICK_SCOPES,
+    )
+    .map_err(|_| {
+        "SCHEDULE_NO_ORIGINATOR: the schedule names no originator; its fired \
+         window is refused"
+            .to_string()
+    })?;
+    Ok(VerifiedRequestContext::acting_for_job(
+        &authority,
+        super::submit::SCHEDULER_SERVICE_ACTOR,
     ))
 }
 
 async fn dispatch(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
+    record: &ScheduleRecord,
     session: String,
     method: Method,
 ) -> Result<Response, String> {
@@ -708,7 +721,7 @@ async fn dispatch(
         let digest = Sha256::digest(session.as_bytes());
         u64::from_le_bytes(digest[..8].try_into().expect("eight bytes"))
     };
-    let context = service_context(state, graph, session).await?;
+    let context = owner_context(state, record, session).await?;
     let response = medulla_server_api::api::reentry::dispatch_verified_request(
         state,
         Request {
@@ -725,7 +738,13 @@ async fn dispatch(
     response.refusal_text().map_or(Ok(response), Err)
 }
 
-/// Write `ops` as one batch.
+/// Write `ops` as one batch. The tick's housekeeping writes — the dashboard purge,
+/// the lease record, the relint receipt, the tick ledger — are the engine maintaining
+/// its own schedule state, so they commit through the engine-internal MutationBatch
+/// path under an engine principal. They must not ride the service actor's dispatch:
+/// the service actor is not a System caller, and the row-write guard refuses its
+/// writes to rows it does not see (MEDULLA-IDENTITY-R760). A fired job keeps its
+/// owner-substituted submit path (`submit_scheduled_job`).
 async fn commit(
     state: &Arc<RwLock<ServerState>>,
     graph: &str,
@@ -733,12 +752,39 @@ async fn commit(
 ) -> Result<(), String> {
     let operations_msgpack = rmp_serde::to_vec_named(&ops)
         .map_err(|_| "schedule tick batch encoding failed".to_string())?;
-    let session = format!("{SERVICE}:{graph}:{}", unix_ms());
-    dispatch(
-        state,
-        graph,
-        session,
-        Method::BatchUpdate { operations_msgpack },
+    let (persistence, core) = {
+        let s = state.read().await;
+        (
+            s.persistence.clone(),
+            s.registry.get(graph).map(|entry| Arc::clone(&entry.core)),
+        )
+    };
+    let persistence = persistence.ok_or_else(|| {
+        "SCHEDULE_TICK_PERSISTENCE_UNAVAILABLE: the tick's housekeeping commit needs the authoritative backend".to_string()
+    })?;
+    let core = core.ok_or_else(|| format!("SCHEDULE_TICK_GRAPH_UNRESIDENT: graph '{graph}'"))?;
+    // One batch identity per call: the lease and ledger writes of one pass can share a
+    // millisecond, and a repeated id would replay the first write-set over the second.
+    let batch_id = format!(
+        "{SERVICE}:{graph}:{}:{}",
+        unix_ms(),
+        Nonce::minted().to_hex()
+    );
+    let result = ResultPayload::Json(json!({ "operations": ops.len() }));
+    medulla_server_mutation::mutation_batch::commit_internal_graph_methods_with_nonce(
+        medulla_server_mutation::mutation_batch::InternalGraphCommitRequest::new(
+            Some(&persistence),
+            &core,
+            medulla_server_mutation::mutation_batch::CommitOrigin {
+                request_id: 0,
+                principal: Some("engine:schedule-tick"),
+                tenant: None,
+            },
+            graph,
+            &batch_id,
+            vec![Method::BatchUpdate { operations_msgpack }],
+            &result,
+        ),
     )
     .await
     .map(|_| ())
@@ -758,9 +804,12 @@ async fn submit_scheduled_job(
     let job = job_for_task_kind(&record.task_kind).map_err(|e| e.to_string())?;
     let spec = SubmitJobSpec {
         graph: graph.to_string(),
-        // The fired job belongs to the schedule's owner, not to this service.
+        // The fired job belongs to the schedule's owner, not to this service. The tick
+        // dispatches as that owner, under the authority captured for it
+        // (MEDULLA-IDENTITY-R762), so the spec names the same originator and the served
+        // Submit records it as the job's originator (MEDULLA-IDENTITY-R761.1.3).
         tenant: record.tenant.clone(),
-        actor: record.owner.clone(),
+        actor: record.originator.clone(),
         purpose: format!("schedule:{}", record.name),
         priority: 0,
         deadline_unix_ms: None,
@@ -787,6 +836,7 @@ async fn submit_scheduled_job(
     let response = dispatch(
         state,
         graph,
+        record,
         session,
         Method::AnalyticsJob {
             op: JobOp::Submit(spec),
@@ -858,7 +908,9 @@ async fn enqueue_paper_intake(
     let spec = medulla_jobs::TaskSubmit {
         tenant: record.tenant.clone(),
         actor: record.owner.clone(),
-        tenant_capability: crate::task_queue::tenant_capability(&record.tenant),
+        tenant_capability: medulla_h_jobs_executor_quality::task_queue::tenant_capability(
+            &record.tenant,
+        ),
         queue: PAPER_INTAKE_QUEUE.to_string(),
         kind: medulla_jobs::schedule::PAPER_INTAKE_TASK_KIND.to_string(),
         payload_ref: payload,
@@ -897,11 +949,12 @@ fn submitted_job_id(response: &Response) -> Option<String> {
 mod dashboard_purge_tick_tests {
     use super::*;
     use medulla_persistence::redb_backend::RedbBackend;
-    use medulla_protocol_types::protocol::{GraphType, Method};
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_server_auth::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
     };
-    use medulla_types::dashboard::{
+    use medulla_types_contract::dashboard::{
         dashboard_node_id, dashboard_revision_node_id, DashboardAssetOp, DashboardBody,
         DashboardPanel,
     };
@@ -1096,8 +1149,9 @@ mod schedule_lifecycle_tick_tests {
         authoritative_now_ms, with_engine_clock_offset,
     };
     use medulla_persistence::redb_backend::RedbBackend;
-    use medulla_protocol_types::protocol::{GraphType, Method};
-    use medulla_protocol_types::result_contract::coordination::ScheduleTickList;
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::result_contract::coordination::ScheduleTickList;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_server_auth::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
     };
@@ -1249,6 +1303,7 @@ mod schedule_lifecycle_tick_tests {
 
     #[tokio::test]
     // spec: MEDULLA-PLACEMENT-R751.759
+    // spec: MEDULLA-IDENTITY-R761.1.3
     async fn an_owned_schedule_runs_pauses_skips_and_reports_on_an_injected_clock() {
         let dir = tempfile::tempdir().unwrap();
         let mut server = medulla_server::seams_install::new_state_for_test(
@@ -1323,6 +1378,25 @@ mod schedule_lifecycle_tick_tests {
             );
             assert_eq!(list.ticks[0].reason, "", "{name}");
         }
+        // The fired job records the schedule's creator, a resolvable agent, as its originator,
+        // never the owner's persistence id (MEDULLA-IDENTITY-R761.1.3); the owner's own cancel
+        // below succeeds because the owner scope is derived from that same originator. The
+        // served record never carries the authority (MEDULLA-PLACEMENT-R790.1), so the
+        // durable job is read from the store.
+        let fired = ticks(&state, &clock, "runs").await.ticks[0]
+            .work_item_id
+            .clone()
+            .expect("the fired tick links its job");
+        let store = outbox_job_store(&state)
+            .await
+            .expect("the process job store resolves");
+        let durable = store.get(&fired).expect("the fired job is stored");
+        let authority = durable
+            .policy
+            .authority
+            .as_ref()
+            .expect("the fired job records its originator's authority");
+        assert_eq!(authority.originator, ISSUER);
 
         // Window 1: a run that finished charged the budget, so the budget schedule skips; the
         // remote run is still active, so it skips for overlap; the finished run fires again.
@@ -1407,7 +1481,7 @@ mod schedule_lifecycle_tick_tests {
     // spec: MEDULLA-PLACEMENT-R751.764
     #[tokio::test]
     async fn the_calendar_lists_enabled_windows_and_recorded_ticks_for_a_bounded_range() {
-        use medulla_protocol_types::result_contract::coordination::ScheduleCalendar;
+        use medulla_protocol_types_result_contract::result_contract::coordination::ScheduleCalendar;
 
         let dir = tempfile::tempdir().unwrap();
         let mut server = medulla_server::seams_install::new_state_for_test(

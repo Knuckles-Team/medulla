@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use super::knobs::{KnobSafety, KnobSpec, KnobValue};
 use crate::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// The most steps one run trace carries.
 pub const MAX_TRACE_STEPS: usize = 256;

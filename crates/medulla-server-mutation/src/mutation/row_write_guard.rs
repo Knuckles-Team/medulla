@@ -6,10 +6,9 @@
 //! rule as a read of the node it changes. A node the caller cannot see answers exactly as an
 //! absent node does, so existence does not leak.
 
+use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 use medulla_isolation::isolation::row_write::WriteShape;
-use medulla_isolation::isolation::steward_rows::{
-    stewarded_assets, writes_only_approval_fields, ASSIGNMENT_LABEL,
-};
+use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields};
 use medulla_kernel::authority_guard::{refuse_authority_forgery, WriteCaller};
 use medulla_kernel::sealed_guard::{written_nodes, StoredNodeRows};
 use medulla_protocol_types::protocol::Method;
@@ -47,13 +46,12 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
             Some(_) => WriteShape::Fields(&names),
             None => WriteShape::Whole,
         };
-        // The closure is borrowed by `steward_may_change` (used after this loop)
-        // and re-called per iteration, so it cannot move into the `impl FnOnce`
-        // parameter — the borrow is the only shape that compiles.
-        #[allow(clippy::needless_borrows_for_generic_args)]
+        // The supplier captures only the shared core reference, so it is Copy:
+        // passing it by value copies it, and the steward rule's capture plus
+        // the next iteration still see `assignments`.
         let sees = ctx
             .isolation
-            .writer_sees_row(caller, &node_id, &stored, shape, &assignments);
+            .writer_sees_row(caller, &node_id, &stored, shape, assignments);
         if !sees || !tenant_admits_write(ctx, &stored) {
             // MEDULLA-IDENTITY-R760.3: the maintenance principal's writes outside its own
             // rows are refused ACCESS_DENIED, not as hidden nodes: housekeeping never
@@ -66,6 +64,14 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
             return Err(format!("INVALID_ARGUMENT: node '{node_id}' does not exist"));
         }
     }
+    // A create names no owner or tenant but its writer's (MEDULLA-IDENTITY-R760.6).
+    medulla_kernel::authority_guard::refuse_forged_stamps(
+        method,
+        core as &dyn StoredNodeRows,
+        caller,
+        ctx.tenant_scope,
+        privileged,
+    )?;
     // Judged after the hidden-node rule, so a node the caller cannot see answers as absent.
     refuse_authority_forgery(
         method,
@@ -94,9 +100,9 @@ fn tenant_admits_write(ctx: &MutationCtx<'_>, stored: &[u8]) -> bool {
     if medulla_types::tenant_identity::same_tenant(&stamp, ctx.tenant_scope) {
         return true;
     }
-    let reach = medulla_server_api::read_scope::tenant_reach(
+    let reach = medulla_server_api_knob_config::read_scope::tenant_reach(
         &ctx.core.analysis_snapshot(),
         ctx.tenant_scope,
     );
-    medulla_server_api::read_scope::tenant_admits(&stamp, ctx.tenant_scope, &reach)
+    medulla_server_api_knob_config::read_scope::tenant_admits(&stamp, ctx.tenant_scope, &reach)
 }

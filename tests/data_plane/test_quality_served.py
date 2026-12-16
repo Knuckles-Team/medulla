@@ -255,7 +255,7 @@ def test_shape_and_freshness_scored(start_medulla_server) -> None:
             {
                 "op": {
                     "op": "attach",
-                    "source_id": "quality-customer-shapes",
+                    "source_id": "admin:quality-customer-shapes",
                     "shapes_ttl": CUSTOMER_SHAPES,
                 }
             },

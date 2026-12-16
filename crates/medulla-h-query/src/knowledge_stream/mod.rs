@@ -33,15 +33,15 @@ use medulla_ingestion_types::knowledge_stream::KnowledgeStreamQuery;
 use medulla_ingestion_types::knowledge_stream::KnowledgeStreamRequest;
 use medulla_ingestion_types::knowledge_stream::KNOWLEDGE_STREAM_SCHEMA_VERSION;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 #[cfg(feature = "security")]
 use medulla_isolation::rbac_persist::RbacPolicyStore;
 
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_server_api::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 
 const SCORE_COLUMN: &str = "score";
 const MAX_KNOWLEDGE_RESULT_BYTES: usize = 64 * 1024 * 1024;
@@ -482,6 +482,8 @@ fn validate_stream_preflight(
 }
 
 /// Route the one native stream method. A non-stream method is returned unchanged.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     ctx: KnowledgeStreamHandlerCtx<'_>,
     method: Method,

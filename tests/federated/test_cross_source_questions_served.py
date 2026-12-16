@@ -85,12 +85,17 @@ def test_unknown_question_refuses(start_medulla_server) -> None:
         client.close()
 
 
+# The unconnected cases need a graph whose authority sources carry NO approved
+# connection (MEDULLA-CQ-XSRC-R008.1.2/.2.4/.3.4): the unapproved variant of the
+# crate seed fixture, every vg:VirtualMapping carrying vg:approved false.
 SEED = (
-    Path(__file__).resolve().parents[2]
-    / "crates/medulla-core/tests/fixtures/cross_source_authority_seed.ttl"
+    Path(__file__).resolve().parent
+    / "fixtures/cross_source_authority_seed_unapproved.ttl"
 ).read_text(encoding="utf-8")
 
 # (question, class that the unconnected source would serve, source label)
+# The host readings ride on kg:Machine since the host-class retirement
+# (MEDULLA-MACHINE-R001.2); the authority rows name that class.
 UNCONNECTED_CASES = {
     "vulnerable_image_services_unconnected": (
         "exposed_services",
@@ -99,7 +104,7 @@ UNCONNECTED_CASES = {
     ),
     "host_limit_capabilities_unconnected": (
         "host_limit_capabilities",
-        "Host",
+        "Machine",
         "lgtm-mcp",
     ),
     "contract_incidents_unconnected": (

@@ -8,10 +8,12 @@ use medulla_result_types::epistemic_operations::{
     RequestContext, RequestContextAuthenticationMethod, RequestContextSchemaVersion,
 };
 use medulla_server_identity::dispatch::identity_store::resolution_context::record_tenant;
-use medulla_server_router_arms::dispatch::request_boundary::authorization::{
+use medulla_server_router_arms_request_boundary::dispatch::request_boundary::authorization::{
     check_agent_run_delegation, DispatchAuthority,
 };
-use medulla_work_types::native_control::{NativeControlSchemaVersion, SubmitWorkItemRequest};
+use medulla_work_types_orchestration::native_control::{
+    NativeControlSchemaVersion, SubmitWorkItemRequest,
+};
 use std::collections::BTreeMap;
 
 const OWNER: &str = "usr:owner";
@@ -76,7 +78,7 @@ fn submit(tenant: &str, delegation_id: &str) -> Request {
     }
 }
 
-async fn gate(state: &Arc<RwLock<ServerState>>, request: &Request) -> Result<(), Response> {
+async fn gate(state: &Arc<RwLock<ServerState>>, request: &Request) -> Result<(), Box<Response>> {
     check_agent_run_delegation(
         state,
         request,
@@ -106,7 +108,7 @@ async fn a_revoked_agent_run_delegation_refuses_the_work_item_and_other_ids_stay
         assert!(response.error.is_none(), "{:?}", response.error);
     }
     let tenant = record_tenant(
-        &medulla_server_api::server_context::ServerContext::fixture(),
+        &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
         &context(OWNER, &[]),
     )
     .expect("verified tenant");
@@ -171,7 +173,7 @@ fn claiming(base: &VerifiedRequestContext, delegation_id: &str) -> VerifiedReque
 // spec: MEDULLA-IDENTITY-R744
 #[tokio::test]
 async fn an_envelope_naming_a_delegation_runs_as_its_principal_bounded_to_its_operations() {
-    use medulla_server_router_arms::dispatch::request_boundary::delegated_actor::{
+    use medulla_server_router_arms_request_boundary::dispatch::request_boundary::delegated_actor::{
         resolve_delegated_actor, DELEGATE_SCOPE,
     };
     let state = state();
@@ -188,7 +190,7 @@ async fn an_envelope_naming_a_delegation_runs_as_its_principal_bounded_to_its_op
         assert!(response.error.is_none(), "{:?}", response.error);
     }
     let tenant = record_tenant(
-        &medulla_server_api::server_context::ServerContext::fixture(),
+        &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
         &context(OWNER, &[]),
     )
     .expect("verified tenant");
@@ -255,7 +257,7 @@ async fn an_envelope_naming_a_delegation_runs_as_its_principal_bounded_to_its_op
     );
 
     // Every way the delegation is unusable refuses the same text.
-    let same = |response: Response| response.error.unwrap_or_default();
+    let same = |response: Box<Response>| response.error.unwrap_or_default();
     let unknown = same(
         resolve_delegated_actor(&state, &request, claiming(&host, "delegation:no-such"))
             .await

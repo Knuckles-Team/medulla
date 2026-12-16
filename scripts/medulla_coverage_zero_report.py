@@ -556,7 +556,7 @@ def render_absent_files_intro() -> list[str]:
         'wired" signature as the motivating `resolve_composed_graph` '
         "defect, one level worse -- the code isn't even reachable, let "
         "alone tested. Confirmed examples in this workspace: "
-        "`crates/medulla-ann-codes/src/semantic_index_service.rs` and "
+        "`crates/medulla-semantic-index-service/src/lib.rs` and "
         "`crates/medulla-h-retrieve/src/semantic_index_runtime.rs` (neither has a `mod` declaration "
         "anywhere; `semantic_index.rs` imports from the other orphan, so "
         "the pair references each other while both sit outside every "

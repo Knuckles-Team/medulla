@@ -3,9 +3,9 @@ use std::sync::Arc;
 use crate::mutation::LifecycleAttempt;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 use medulla_server_api::{
     batch_compile::compile::compile_methods, batch_compile::compile::CompileBatch,

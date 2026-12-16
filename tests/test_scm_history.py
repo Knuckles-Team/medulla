@@ -234,3 +234,171 @@ async def _blame_scenario(graph: str) -> None:
 @pytest.mark.spec("MEDULLA-SCM-R005.2")
 def test_blame_attributes_lines_across_rename():
     asyncio.run(_blame_scenario(f"scm-blame-{uuid.uuid4().hex[:8]}"))
+
+
+async def _rebuild_scenario(graph: str) -> None:
+    client = await MedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(),
+        timeout=30,
+    )
+    try:
+        await client.tenants.create(graph, "Global")
+        stem = uuid.uuid4().hex[:8]
+        branch = f"feature/rebuild-{stem}"
+        await client._send(
+            "CreateBranch", {"tenant": TEST_TENANT, "graph": graph, "name": branch}
+        )
+        # MEDULLA-SCM-R007: the source methods deny by default.
+        await client._send(
+            "SetPathGrant",
+            {
+                "request": {
+                    "repo": graph,
+                    "principal": TEST_AGENT_ID,
+                    "prefix": "",
+                    "read": True,
+                    "write": True,
+                }
+            },
+        )
+
+        async def blob(text: str) -> tuple[str, int]:
+            data = text.encode()
+            return (await client.blob.store(data), len(data))
+
+        async def submit(n: int, base: str | None, paths: list[dict]) -> str:
+            receipt = await client._send(
+                "SubmitChangeset",
+                {
+                    "request": {
+                        "repo": graph,
+                        "branch": branch,
+                        "base_head": base,
+                        "message": f"change {n}\n\nSpec: MEDULLA-SCM-R005",
+                        "paths": paths,
+                        "trailers": None,
+                        "run_trace_id": None,
+                    }
+                },
+                idempotency_key=f"i{n}-{stem}",
+            )
+            return receipt["branch_head"]
+
+        original = "one\ntwo\nthree\nfour\nfive\n"
+        modified = "one\nTWO\nthree\nfour\nfive\n"
+        final = "one\nTWO\nthree\nfour\nFIVE\n"
+
+        # Phase one builds the index one changeset at a time: add, modify,
+        # add. Every read below comes from the incrementally maintained rows.
+        head = await submit(0, None, [_entry("a.txt", "add", await blob(original))])
+        revs = [head]
+        head = await submit(1, head, [_entry("a.txt", "modify", await blob(modified))])
+        revs.append(head)
+        head = await submit(2, head, [_entry("b.txt", "add", await blob("b\n"))])
+        revs.append(head)
+
+        def ask_blame(rev: str, path: str) -> dict:
+            return {
+                "request": {"repo": graph, "branch": branch, "rev": rev, "path": path}
+            }
+
+        a_at_two = await client._send(
+            "ReadPathHistory", _history(graph, branch, revs[2], "a.txt")
+        )
+        b_at_two = await client._send(
+            "ReadPathHistory", _history(graph, branch, revs[2], "b.txt")
+        )
+        blame_at_two = await client._send("ReadBlame", ask_blame(revs[2], "a.txt"))
+        assert [(e["commit"], e["op"]) for e in a_at_two["entries"]] == [
+            (revs[1], "modify"),
+            (revs[0], "add"),
+        ]
+        assert [(e["commit"], e["op"]) for e in b_at_two["entries"]] == [
+            (revs[2], "add")
+        ]
+        assert [
+            (r["start_line"], r["line_count"], r["commit"])
+            for r in blame_at_two["runs"]
+        ] == [(0, 1, revs[0]), (1, 1, revs[1]), (2, 3, revs[0])]
+
+        # Phase two keeps appending: a rename that carries the modified blob,
+        # a delete, and a modify of the renamed file.
+        head = await submit(
+            3,
+            head,
+            [
+                {
+                    **_entry("a2.txt", "rename", await blob(modified)),
+                    "renamed_from": "a.txt",
+                }
+            ],
+        )
+        revs.append(head)
+        head = await submit(4, head, [_entry("b.txt", "delete", None)])
+        revs.append(head)
+        head = await submit(5, head, [_entry("a2.txt", "modify", await blob(final))])
+        revs.append(head)
+
+        # The reads at the phase-one revs are unchanged: the rows the later
+        # appends wrote never moved an answer a rebuild would give.
+        assert (
+            await client._send(
+                "ReadPathHistory", _history(graph, branch, revs[2], "a.txt")
+            )
+            == a_at_two
+        )
+        assert (
+            await client._send(
+                "ReadPathHistory", _history(graph, branch, revs[2], "b.txt")
+            )
+            == b_at_two
+        )
+        assert (
+            await client._send("ReadBlame", ask_blame(revs[2], "a.txt")) == blame_at_two
+        )
+
+        # At the final head the incremental index answers exactly what a
+        # from-scratch rebuild of the whole chain computes: the rename left a
+        # delete row at the old path and a rename row at the new one, and the
+        # blame of the renamed file keeps the origins the modify gave it.
+        a = await client._send(
+            "ReadPathHistory", _history(graph, branch, revs[5], "a.txt")
+        )
+        assert [(e["commit"], e["op"]) for e in a["entries"]] == [
+            (revs[3], "delete"),
+            (revs[1], "modify"),
+            (revs[0], "add"),
+        ]
+        a2 = await client._send(
+            "ReadPathHistory", _history(graph, branch, revs[5], "a2.txt")
+        )
+        assert [(e["commit"], e["op"]) for e in a2["entries"]] == [
+            (revs[5], "modify"),
+            (revs[3], "rename"),
+        ]
+        b = await client._send(
+            "ReadPathHistory", _history(graph, branch, revs[5], "b.txt")
+        )
+        assert [(e["commit"], e["op"]) for e in b["entries"]] == [
+            (revs[4], "delete"),
+            (revs[2], "add"),
+        ]
+        blame = await client._send("ReadBlame", ask_blame(revs[5], "a2.txt"))
+        assert [
+            (r["start_line"], r["line_count"], r["commit"]) for r in blame["runs"]
+        ] == [
+            (0, 1, revs[0]),
+            (1, 1, revs[1]),
+            (2, 2, revs[0]),
+            (4, 1, revs[5]),
+        ]
+        await client.tenants.delete(graph)
+    finally:
+        await client.close()
+
+
+# spec: MEDULLA-SCM-R005
+@pytest.mark.spec("MEDULLA-SCM-R005")
+def test_incremental_indexes_equal_rebuild():
+    asyncio.run(_rebuild_scenario(f"scm-rebuild-{uuid.uuid4().hex[:8]}"))

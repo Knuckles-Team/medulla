@@ -11,12 +11,12 @@ use std::sync::Arc;
 
 use medulla_kernel::metrics::IngestJobOutcome;
 use medulla_server_ops::api::ingest::{IngestTaskWrite, JobsApi};
-use medulla_source_types::ingest_job::{
+use medulla_source_types_machine::ingest_job::{
     partition_key, target_embeds_credentials, task_id, IngestEnqueueReceipt, IngestJobEnvelope,
     IngestJobError, IngestQueueDepthReport, IngestQueueDepthRow, IngestRetryPolicy,
     INGEST_TASK_PAYLOAD_MAX_BYTES,
 };
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// One refusal of a served `IngestEnqueue`. Every refusal changes no state.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(skewed.queues[0].oldest_age_ms, 0);
     }
 
-    use medulla_source_types::ingest_job::IngestJobKind;
+    use medulla_source_types_machine::ingest_job::IngestJobKind;
 
     /// A recording `JobsApi` standing in for the served task queue.
     struct RecordingJobs {

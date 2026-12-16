@@ -1,12 +1,12 @@
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 /// The inputs of one OBDA virtual-graph query: the verified tenant authority, the persistence
 /// directory holding the owner-scoped SQL catalog, the query and mapping text, the SQL tables
 /// and live external sources it reads, and the federation allow-list.
 #[cfg(feature = "obda")]
 pub(super) struct SparqlVirtualRequest {
-    pub(super) authority: medulla_server_api::carrier::CarrierAuthority,
+    pub(super) authority: medulla_server_api_knob_config::carrier::CarrierAuthority,
     pub(super) persist_dir: std::path::PathBuf,
     pub(super) query: String,
     pub(super) mapping: String,
@@ -42,7 +42,7 @@ pub(super) async fn handle_sparql_virtual(req_id: u64, request: SparqlVirtualReq
         Ok(Ok(result)) => Response::ok(
             req_id,
             ResultPayload::of_ref::<
-                medulla_protocol_types::result_contract::reasoning::SparqlVirtual,
+                medulla_protocol_types_result_contract::result_contract::reasoning::SparqlVirtual,
             >(&result),
         ),
         Ok(Err(msg)) => Response::err(req_id, format!("SparqlVirtual error: {msg}")),
@@ -78,7 +78,7 @@ impl TableStoreSource {
     /// granted — no existence leak through the OBDA surface) and returns its
     /// RLS-filtered rows.
     fn load(
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         persist_dir: &std::path::Path,
         table: &str,
     ) -> Result<Self, String> {
@@ -180,14 +180,14 @@ impl medulla_virtual_graph::obda::ObdaSource for TableStoreSource {
 /// the table scan + SPARQL evaluation are both synchronous CPU/redb-read work.
 #[cfg(feature = "obda")]
 fn sparql_virtual(
-    authority: &medulla_server_api::carrier::CarrierAuthority,
+    authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
     persist_dir: &std::path::Path,
     query: &str,
     mapping: &str,
     tables: &[String],
     external_sources: &[medulla_protocol_types::protocol::ObdaExternalSource],
     allow: &[String],
-) -> Result<medulla_protocol_types::protocol::SparqlResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_01::SparqlResult, String> {
     let mut reg = medulla_virtual_graph::obda::ObdaSourceRegistry::new();
     // MEDULLA-UNIFIED-DATA-PLANE-R038.3.6 — one federation session per request: every scan of
     // one external source reads the snapshot its first scan opened.
@@ -221,13 +221,15 @@ fn sparql_virtual(
     };
     // OBDA answers are rewritten scans over foreign tables, not graph triples, so
     // there is no graph witness to attach (EH-197 proofs are `Sparql`-only).
-    Ok(medulla_protocol_types::protocol::SparqlResult {
-        vars,
-        rows: super::sparql::wire_rows(rows),
-        proofs: Vec::new(),
-        spatial: Vec::new(),
-        graph_body: None,
-    })
+    Ok(
+        medulla_protocol_types_result_contract::support_01::SparqlResult {
+            vars,
+            rows: super::sparql::wire_rows(rows),
+            proofs: Vec::new(),
+            spatial: Vec::new(),
+            graph_body: None,
+        },
+    )
 }
 
 /// One registered view's sources and mapping, ready to run (MEDULLA-UNIFIED-DATA-PLANE-R038.6.3).
@@ -277,7 +279,7 @@ impl ObdaSqlExecutor for RecordingExecutor {
 /// applied before the plan's SPARQL runs through the virtual evaluator.
 #[cfg(all(feature = "obda", feature = "federation"))]
 pub fn view_virtual(
-    authority: &medulla_server_api::carrier::CarrierAuthority,
+    authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
     persist_dir: &std::path::Path,
     run: &ViewRun<'_>,
 ) -> Result<ViewAnswer, String> {
@@ -356,7 +358,7 @@ fn register_table_sources(
 /// lexical-cast form so every SELECTed column comes back as text (the `ForeignRow` currency).
 /// One owner for SQL text sent across a federation boundary: [`medulla_plan::sql_text`].
 #[cfg(feature = "obda")]
-pub(super) type ObdaSqlDialect = medulla_exec::sql_text::SqlDialect;
+pub(super) type ObdaSqlDialect = medulla_exec_incremental::sql_text::SqlDialect;
 
 /// Infer the dialect from a DSN scheme (`postgres://…` / `mysql://…`).
 #[cfg(feature = "obda")]
@@ -401,9 +403,10 @@ impl SqlObdaSource {
     /// failing the first time `run_select` dials out.
     fn connect(dsn: &str, table: &str, share: &SnapshotShare) -> Result<Self, String> {
         let dialect = obda_dialect(dsn)?;
-        medulla_exec::sql_text::validate_identifier(table).map_err(|e| format!("obda: {e}"))?;
+        medulla_exec_incremental::sql_text::validate_identifier(table)
+            .map_err(|e| format!("obda: {e}"))?;
         #[cfg(feature = "federation-sql")]
-        medulla_federation::federation_ssrf::check_sql_dsn(dsn, share.allow())?;
+        medulla_federation_engine::federation_ssrf::check_sql_dsn(dsn, share.allow())?;
         let executor = federation_sql_executor(dsn, share)?;
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -787,13 +790,14 @@ fn render_in_list(col: &str, values: &[String], dialect: ObdaSqlDialect) -> Resu
 /// Validate + quote an identifier through the shared renderer, with the OBDA error prefix.
 #[cfg(feature = "obda")]
 fn quote(ident: &str, dialect: ObdaSqlDialect) -> Result<String, String> {
-    medulla_exec::sql_text::quote_identifier(ident, dialect).map_err(|e| format!("obda: {e}"))
+    medulla_exec_incremental::sql_text::quote_identifier(ident, dialect)
+        .map_err(|e| format!("obda: {e}"))
 }
 
 /// Render a literal through the shared renderer, with the OBDA error prefix.
 #[cfg(feature = "obda")]
 fn literal(value: &str, numeric: bool, dialect: ObdaSqlDialect) -> Result<String, String> {
-    medulla_exec::sql_text::render_literal(value, numeric, dialect)
+    medulla_exec_incremental::sql_text::render_literal(value, numeric, dialect)
         .map_err(|e| format!("obda: {e}"))
 }
 
@@ -808,15 +812,17 @@ type SnapshotShare = ();
 /// `planning.rs` opens one for a `UnifiedQuery`.
 #[cfg(all(feature = "obda", feature = "federation-sql"))]
 fn request_share(allow: &[String]) -> SnapshotShare {
-    let session = medulla_federation::federation_opt::FederationSession::from_env();
-    let knobs = medulla_server_api::knob_config::knobs();
-    session.set_snapshot_bound(medulla_federation::federation_opt::SnapshotBound {
+    let session = medulla_federation_engine::federation_opt::FederationSession::from_env();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
+    session.set_snapshot_bound(medulla_federation_engine::federation_opt::SnapshotBound {
         replica_lag_bound_ms: knobs.federation_replica_lag_bound_ms,
         statement_timeout_ms: knobs.federation_statement_timeout_ms,
     });
     std::sync::Arc::new(medulla_federation::federation_opt::ObdaSnapshotReader::new(
         std::sync::Arc::new(session),
-        medulla_federation::federation_ssrf::OutboundAllow::from_entries(allow.iter().cloned()),
+        medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries(
+            allow.iter().cloned(),
+        ),
     ))
 }
 

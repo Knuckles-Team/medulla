@@ -22,16 +22,17 @@
 //!    resident cache and the catalog, and a genuinely NEW incarnation id, not a
 //!    phantom entry inherited from the evicted-then-deleted incarnation.
 //! 2. **"owner/visibility survives restart"** -- `IsolationLayer::
-//!    with_persist_dir` durably persists RBAC roles/grants AND registered agent
-//!    identities to `{dir}/rbac.redb`, reloading them at boot (module doc:
-//!    "Any previously-persisted RBAC policy + registered agent identities are
-//!    LOADED at boot"). `IsolationLayer::provision_tenant_graph_access` (the
-//!    CreateGraph-time auto-provisioning that makes a tenant graph's owner
-//!    role/grant durable, `crates/medulla-core/src/isolation.rs`) is exercised here
-//!    directly (the same call `Method::CreateGraph`'s dispatch handler makes),
-//!    then the WHOLE `IsolationLayer` is dropped and reopened on the identical
-//!    persist dir -- a genuine process-restart proof, not merely re-reading an
-//!    in-memory value -- and the owner's visibility is proven to survive
+//!    with_persist_dir` durably persists the registered agent identities
+//!    (with their roles) to `{dir}/rbac.redb`, reloading them at boot
+//!    (module doc: "Any previously-persisted RBAC policy + registered agent
+//!    identities are LOADED at boot"). A tenant principal holds the engine's
+//!    issued tenant role; the graph decision is the access chokepoint's
+//!    tenant-role leg over the graph's recorded owning tenant
+//!    (MEDULLA-IDENTITY-R765.3/R765.4 — creation writes no grant, so the
+//!    leg and the persisted identity are what decide). The WHOLE
+//!    `IsolationLayer` is dropped and reopened on the identical
+//!    persist dir -- a genuine process-restart proof, not merely re-reading
+//!    an in-memory value -- and the owner's visibility is proven to survive
 //!    (positive) while a different tenant's principal, registered fresh AFTER
 //!    the restart, remains denied (negative half: restart durability is not a
 //!    reset to open-access).
@@ -40,7 +41,7 @@
 
 use medulla_core::registry::GraphRegistry;
 use medulla_isolation::isolation::{AccessLevel, IsolationLayer};
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use {
     medulla_identity_core_types::acl::AgentIdentity, medulla_identity_core_types::acl::AgentRole,
 };
@@ -132,8 +133,8 @@ fn cache_and_eviction_registry_agree_after_delete_recreate_of_an_evicted_graph()
     );
 }
 
-/// NE-045, condition 2: durable owner/visibility (RBAC role + grant + the
-/// registered principal) survives a genuine restart -- drop the whole
+/// NE-045, condition 2: durable owner/visibility (the registered principal
+/// with its issued tenant role) survives a genuine restart -- drop the whole
 /// `IsolationLayer` (releasing every `Arc<redb::Database>` handle) and reopen a
 /// FRESH one on the identical persist dir.
 #[tokio::test]
@@ -150,6 +151,7 @@ async fn tenant_graph_owner_visibility_survives_an_isolation_layer_restart() {
 
     const GRAPH: &str = "tenant__ne045acme____commons__";
     const OWNER_PRINCIPAL: &str = "ne045-webui-end-user";
+    const OWNER_TENANT: &str = "ne045acme";
 
     {
         let mut isolation = IsolationLayer::with_persist_dir(
@@ -165,18 +167,17 @@ async fn tenant_graph_owner_visibility_survives_an_isolation_layer_restart() {
             teams: Vec::new(),
             roles: vec!["tenant:ne045acme".to_string()],
         });
-        // The exact call `Method::CreateGraph`'s dispatch handler makes on a
-        // successful tenant-graph creation (`src/server/dispatch.rs`).
-        isolation
-            .provision_tenant_graph_access(GRAPH, None)
-            .expect("auto-provision tenant RBAC access");
 
+        // The tenant graph's recorded owner decides it (MEDULLA-IDENTITY-
+        // R765.1): the chokepoint's tenant-role leg admits the principal
+        // holding the engine's tenant role, with no per-graph grant
+        // (MEDULLA-IDENTITY-R765.3/R765.4 — creation writes nothing).
         assert!(
             isolation.check_access(
                 OWNER_PRINCIPAL,
                 GRAPH,
-                GraphType::Agent,
-                None,
+                GraphType::Tenant,
+                Some(OWNER_TENANT),
                 AccessLevel::Read
             ),
             "the tenant principal must see the graph BEFORE any restart"
@@ -184,8 +185,8 @@ async fn tenant_graph_owner_visibility_survives_an_isolation_layer_restart() {
         assert!(isolation.check_access(
             OWNER_PRINCIPAL,
             GRAPH,
-            GraphType::Agent,
-            None,
+            GraphType::Tenant,
+            Some(OWNER_TENANT),
             AccessLevel::Write
         ));
 
@@ -220,14 +221,15 @@ async fn tenant_graph_owner_visibility_survives_an_isolation_layer_restart() {
     };
 
     // Positive half: the SAME owner principal, never re-registered, is still
-    // visible post-restart -- both the identity and the RBAC role/grant were
-    // durably reloaded, not reconstructed from nothing.
+    // visible post-restart -- the identity with its issued tenant role was
+    // durably reloaded, not reconstructed from nothing, and the chokepoint's
+    // leg decides the graph by the caller's role in the recorded owner.
     assert!(
         reopened.check_access(
             OWNER_PRINCIPAL,
             GRAPH,
-            GraphType::Agent,
-            None,
+            GraphType::Tenant,
+            Some(OWNER_TENANT),
             AccessLevel::Read
         ),
         "owner visibility must survive a restart on the same durable store"
@@ -235,8 +237,8 @@ async fn tenant_graph_owner_visibility_survives_an_isolation_layer_restart() {
     assert!(reopened.check_access(
         OWNER_PRINCIPAL,
         GRAPH,
-        GraphType::Agent,
-        None,
+        GraphType::Tenant,
+        Some(OWNER_TENANT),
         AccessLevel::Write
     ));
 
@@ -255,8 +257,8 @@ async fn tenant_graph_owner_visibility_survives_an_isolation_layer_restart() {
         !reopened.check_access(
             "ne045-other-tenant-user",
             GRAPH,
-            GraphType::Agent,
-            None,
+            GraphType::Tenant,
+            Some(OWNER_TENANT),
             AccessLevel::Read
         ),
         "a different tenant's principal must remain denied after restart -- \

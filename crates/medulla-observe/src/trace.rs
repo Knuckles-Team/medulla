@@ -35,7 +35,7 @@ fn hex_bytes<const N: usize>(text: &[u8]) -> Option<[u8; N]> {
         return None;
     }
     let mut out = [0u8; N];
-    for (index, pair) in text.chunks_exact(2).enumerate() {
+    for (index, pair) in text.as_chunks::<2>().0.iter().enumerate() {
         out[index] = (hex_digit(pair[0])? << 4) | hex_digit(pair[1])?;
     }
     Some(out)

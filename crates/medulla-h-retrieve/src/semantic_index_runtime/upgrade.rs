@@ -15,11 +15,12 @@ use medulla_storage::{
     prove_scope_bindings_reanchored_read_only, strict_recovery_evidence,
 };
 use medulla_storage::{
-    layout_digest_hex, open_read_only, prove_semantic_owner_partition_read_only,
+    layout_digest_hex, prove_semantic_owner_partition_read_only,
     prove_semantic_owner_union_read_only, strict_recovery_evidence_read_only, OwnerLayout,
     PhysicalStoreIdentity, StrictRecoveryEvidence,
 };
-use medulla_types::transition_refused::{
+use medulla_storage_recovery::physical::read_only::open_read_only;
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use sha2::{Digest, Sha256};
@@ -113,7 +114,7 @@ pub(super) fn inspect_tenant_owner_upgrade(
     // This is the same process-wide engine.lock as normal EG startup. Keep it
     // until the final source fingerprint is captured. The later copy/activation
     // phase must take and retain it through the destination rename too.
-    let _lease = medulla_core::persist_lock::acquire(&persist_dir.to_string_lossy())?;
+    let _lease = medulla_core_lifecycle::persist_lock::acquire(&persist_dir.to_string_lossy())?;
     inspect_under_lease(persist_dir, tenant, binding_ids, max_total_bytes)
 }
 
@@ -277,7 +278,7 @@ pub(super) fn recover_promoted_tenant_owner(
     binding_ids: &[String],
     max_total_bytes: u64,
 ) -> Result<TenantOwnerPromotion, String> {
-    let _lease = medulla_core::persist_lock::acquire(&persist_dir.to_string_lossy())?;
+    let _lease = medulla_core_lifecycle::persist_lock::acquire(&persist_dir.to_string_lossy())?;
     verify_promoted_under_lease(persist_dir, tenant, binding_ids, max_total_bytes)
 }
 
@@ -293,7 +294,7 @@ pub(super) fn observe_promoted_tenant_owner(
     max_source_bytes: u64,
     max_owner_bytes: u64,
 ) -> Result<VerifiedTenantMigrationObservation, String> {
-    let _lease = medulla_core::persist_lock::acquire(&persist_dir.to_string_lossy())?;
+    let _lease = medulla_core_lifecycle::persist_lock::acquire(&persist_dir.to_string_lossy())?;
     observe_promoted_tenant_owner_under_existing_lease(
         persist_dir,
         tenant,
@@ -1013,7 +1014,7 @@ fn hash_field(hasher: &mut Sha256, bytes: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_ann_codes::semantic_index_service::SemanticIndexService;
+    use medulla_semantic_index_service::SemanticIndexService;
     use std::sync::Arc;
 
     fn populated_binding(
@@ -1078,7 +1079,7 @@ mod tests {
     }
 
     fn create_empty_two_binding_owners(root: &Path, tenant: &str) -> Vec<PathBuf> {
-        use medulla_ann_codes::semantic_index_service::SemanticIndexService;
+        use medulla_semantic_index_service::SemanticIndexService;
         use std::sync::Arc;
 
         let (proof, _) = *super::super::semantic_server_secrets();
@@ -1106,8 +1107,8 @@ mod tests {
 
     #[test]
     fn populated_two_binding_observation_is_exact_and_source_mutation_refused() {
-        use medulla_ann_codes::semantic_index_service::SemanticIndexService;
-        use medulla_types::contract::Nonce;
+        use medulla_semantic_index_service::SemanticIndexService;
+        use medulla_types_contract::contract::Nonce;
         use std::io::Write;
         use std::sync::Arc;
 
@@ -1340,7 +1341,7 @@ mod tests {
 
     #[test]
     fn singleton_copy_preserves_source_and_can_be_rolled_back() {
-        use medulla_ann_codes::semantic_index_service::SemanticIndexService;
+        use medulla_semantic_index_service::SemanticIndexService;
         use std::sync::Arc;
 
         let root = std::env::temp_dir().join(format!("semantic-upgrade-{}", uuid::Uuid::new_v4()));
@@ -1490,7 +1491,7 @@ mod tests {
     }
 
     // MEDULLA-DURABLE-KERNEL-R872.1 — the upgrade phase machine.
-    use medulla_types::transition_refused::{MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
     fn edge_case(id: &str, from: UpgradePhase, event: UpgradeEvent, to: UpgradePhase) {
         let edge = SEMANTIC_INDEX_UPGRADE_MACHINE

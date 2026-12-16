@@ -14,26 +14,29 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use crate::dispatch::graph_client::write_attempt_purpose;
 use crate::dispatch::graph_pipeline::dispatch_graph_op;
-use crate::dispatch::shared::{authorized_graph_read, ensure_graph_resident};
-use medulla_core::lifecycle::accept::{
+use medulla_core_lifecycle::lifecycle::accept::{
     accept_changeset_edges, changed_span, unresolved_node_id, ChangesetWrites, UnresolvedReference,
     AWAITS, UNRESOLVED_TYPE,
 };
-use medulla_core::lifecycle::derive::{
+use medulla_core_lifecycle::lifecycle::derive::{
     CodeGraphView, Culprit, DerivedEdge, ReleaseHead, Span, SymbolFact, TestCall,
 };
-use medulla_core::lifecycle::store::LifecycleStore;
+use medulla_core_lifecycle::lifecycle::store::LifecycleStore;
 use medulla_graph_core::graph::GraphCore;
-use medulla_h_ingest::source_changeset::{BlobIo, ChunkStoreBlobs};
 use medulla_h_ingest::source_ingestion::spec_projection::{parse_test_bindings, test_file_node_id};
+use medulla_h_ingest_served::source_changeset::{BlobIo, ChunkStoreBlobs};
 use medulla_mutation_types::branch::{BranchRef, RESERVED_BRANCH_NAME};
-use medulla_persistence::branch_registry_store::BranchRegistry;
+use medulla_persistence_auxiliary_stores::branch_registry_store::BranchRegistry;
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_blob::blob::store::ChunkStore;
+use medulla_server_graph_request_boundary::dispatch::shared::{
+    authorized_graph_read, ensure_graph_resident,
+};
 use medulla_source_types::lifecycle::{
     plan_changeset_node, ChangesetNodeWrite, LifecycleKind, StoredChangesetNode,
 };
@@ -400,13 +403,22 @@ async fn apply(
 ) -> Result<(), String> {
     let operations_msgpack = rmp_serde::to_vec_named(&operations)
         .map_err(|_| "lifecycle batch encoding failed".to_string())?;
+    let method = Method::BatchUpdate { operations_msgpack };
+    // MEDULLA-TYPED-PACKS-R822: this lifecycle batch is one engine-issued
+    // commit of the served call, after its registry append (and, on the
+    // SubmitChangeset route, after the code-graph re-index). The durable
+    // ledger refuses a second commit under one nonce, so the write runs under
+    // its own derived attempt — the caller's context under the write's own
+    // content purpose — never as a duplicated attempt of the caller's. A
+    // re-presented call re-derives the same identities.
+    let derived = verified.with_derived_attempt(&write_attempt_purpose(&method));
     let response = Box::pin(dispatch_graph_op(
         state,
         repo,
         req_id,
         Some(verified.agent_id()),
-        verified,
-        Method::BatchUpdate { operations_msgpack },
+        &derived,
+        method,
     ))
     .await;
     match response.refusal_text() {

@@ -13,7 +13,7 @@ Medulla refuses a malformed admission with `ACCESS_DENIED: anonymous sandbox adm
 
 ## Authoritative types
 
-`SandboxAdmission`, `SANDBOX_REFUSAL` and `AUTH_MODE_NOT_NONE_REFUSAL` in `crates/medulla-server-api/src/anonymous.rs`. `VerifiedRequestContext::sandbox_tenant` in `crates/medulla-server-api/src/authority_context.rs`. `admit_sandbox_agent` in `crates/medulla-server-router-arms/src/dispatch/request_boundary.rs`. `_validate_sandbox_admission` in `medulla/client.py`. Arbora mints through `mint_sandbox_principals` and `connect_kwargs` in `arbora/identity/sandbox_principal.py`.
+`SandboxAdmission`, `SANDBOX_REFUSAL` and `AUTH_MODE_NOT_NONE_REFUSAL` in `crates/medulla-server-api/src/anonymous.rs`. `VerifiedRequestContext::sandbox_tenant` in `crates/medulla-server-api-knob-config/src/authority_context.rs`. `admit_sandbox_agent` in `crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary.rs`. `_validate_sandbox_admission` in `medulla/client.py`. Arbora mints through `mint_sandbox_principals` and `connect_kwargs` in `arbora/identity/sandbox_principal.py`.
 
 ## Test vectors
 

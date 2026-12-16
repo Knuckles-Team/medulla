@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use medulla_types::transition_refused::{MachineEvent, MachineState, TransitionRefused};
+use medulla_types_contract::transition_refused::{MachineEvent, MachineState, TransitionRefused};
 use parking_lot::Mutex;
 
 use crate::machine::readiness::{DegradeReason, ReadinessEvent, ReadinessState, READINESS_MACHINE};

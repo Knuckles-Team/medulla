@@ -250,12 +250,14 @@ async fn s3_send(
 }
 
 async fn s3_case(state: test_support::SharedState) -> WireCase {
-    std::env::set_var(medulla_wire_msg::s3::S3_ACCESS_KEY_ENV, S3_ACCESS_KEY);
-    std::env::set_var(medulla_wire_msg::s3::S3_SECRET_KEY_ENV, S3_SECRET_KEY);
+    let auth = medulla_wire_msg::s3::S3Auth {
+        access_key: S3_ACCESS_KEY.to_string(),
+        secret_key: S3_SECRET_KEY.to_string(),
+    };
     let addr = test_support::ephemeral_listener_addr().await;
     let serve_addr = addr.clone();
     tokio::spawn(async move {
-        let _ = medulla_wire_msg::s3::serve(&serve_addr, state).await;
+        let _ = medulla_wire_msg::s3::serve_with_credentials(&serve_addr, state, auth).await;
     });
     test_support::wait_for_listener_ready(&addr).await;
     let base = Arc::new(format!("http://{addr}"));
@@ -281,8 +283,6 @@ async fn s3_case(state: test_support::SharedState) -> WireCase {
         }
     })
     .await;
-    std::env::remove_var(medulla_wire_msg::s3::S3_ACCESS_KEY_ENV);
-    std::env::remove_var(medulla_wire_msg::s3::S3_SECRET_KEY_ENV);
     WireCase {
         protocol: "s3",
         operation: "GET of 1 MiB",

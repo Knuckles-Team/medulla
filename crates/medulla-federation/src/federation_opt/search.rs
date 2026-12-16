@@ -7,21 +7,27 @@
 
 use std::collections::BTreeMap;
 
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_query_types::wire::Op;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use sha2::{Digest, Sha256};
 
-use super::budget::{EMBEDDING_SPACE_MISMATCH, REMOTE_SCORE_MISSING, RESULT_INCOMPLETE};
+use medulla_federation_engine::federation_opt::budget::{
+    EMBEDDING_SPACE_MISMATCH, REMOTE_SCORE_MISSING, RESULT_INCOMPLETE,
+};
 
 /// The score channel the remote relevance score lands in.
 pub const REMOTE_CHANNEL: &str = "remote";
 
-use super::capability::{PageRequest, RemoteRequest, SearchPush};
 use super::remote::Identity;
-use super::session::FederationSession;
-use super::trace::{FetchStrategy, FragmentTrace, SearchReceipt};
 use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
+use medulla_federation_engine::federation_opt::capability::{
+    PageRequest, RemoteRequest, SearchPush,
+};
+use medulla_federation_engine::federation_opt::session::FederationSession;
+use medulla_federation_engine::federation_opt::trace::{
+    FetchStrategy, FragmentTrace, SearchReceipt,
+};
 use medulla_query_types::search_source::{ScoreKind, SearchIndexCapability};
 
 /// One result of a pushed search: the document id, the remote score (absent when the source

@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_store::redb_store::shard::Shard;
 use medulla_store::redb_store::DurableCrypto;
 use medulla_store_apply::redb_store::checkpoint::apply_checkpoint;
@@ -54,7 +54,7 @@ fn page_reads_are_independent_of_prefix_length() {
             incarnation_id: "incarnation:test:seek".to_string(),
             source_snapshot_version: 1,
             schema_sources: std::sync::Arc::new(
-                medulla_graph_core::graph::GraphSchemaSources::default(),
+                medulla_graph_schema_sources::GraphSchemaSources::default(),
             ),
             nodes: nodes.clone(),
             edges: Vec::new(),

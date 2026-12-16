@@ -1,0 +1,18 @@
+[package]
+name = "medulla-numeric-risk"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: deterministic risk control (exact binomial tails, Clopper-Pearson, selective risk, pooling, reputation, barrier first-passage), split from medulla-numeric"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_numeric_risk"
+
+[dependencies]
+medulla-numeric = { path = "../medulla-numeric" }
+rand = "0.8"
+rand_chacha = "0.3"
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

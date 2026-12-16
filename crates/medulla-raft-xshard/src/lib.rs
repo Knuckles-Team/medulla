@@ -1,7 +1,7 @@
 //! medulla-raft-xshard: Cross-shard transactions and reads, elasticity and the raft test harnesses.
 //!
 //! Layer F8 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: durable-graph-kernel (cross-shard).
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: durable-graph-kernel (cross-shard).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

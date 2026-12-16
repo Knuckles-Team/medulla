@@ -1,10 +1,10 @@
 //! MEDULLA-DECISION-ENGINE-R135.17.1: the replay row of a stored program is committed through
 //! `DecisionLog`, stored once under its key, stamped with the engine time and the committer.
 
+use super::*;
 use medulla_decision_statistical_types::decision::run_governance::RunOutcome;
 use medulla_decision_types::decision::record::ResolutionKind;
 use medulla_decision_types::decision::statistical::StatisticalOutcome;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_types::evidence_class::EvidenceClass;
 use {

@@ -8,8 +8,8 @@
 
 use super::{literal_walk, CompiledProgram, ProgramError, ProgramParameterKind};
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 use {
     medulla_decision_statistical_types::decision::run_governance::RunTraceRecord,

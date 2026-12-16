@@ -5,11 +5,11 @@ use tokio::sync::oneshot;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_mutation_types::mutation_scope::MutationProjectionCursor;
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
-use medulla_protocol_types::change_envelope::ChangeEnvelopeCommit;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::mutation_batch::MutationBatchCommit;
-use medulla_protocol_types::protocol::GraphType;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 #[cfg(any(feature = "compute-dist", feature = "matview"))]
 use medulla_store::redb_store::MatViewScanResult;
 use medulla_store::redb_store::XshardDecisionScan;
@@ -49,6 +49,11 @@ pub struct MutationBatchPayload {
     /// preserving) method itself. See `redb_store::commit_mutation_batch_inner`'s
     /// doc comment.
     pub(crate) audited: bool,
+    /// The ORIGIN method of the staged rows (MEDULLA-UNIFIED-DATA-PLANE-R030.4), for the
+    /// same reason `audited` exists: the compiled receipt names no method, and the
+    /// durable row applier judges the same-as guard against this origin. `None` unless
+    /// the commit is a staged delta of a served method.
+    pub(crate) origin_method: Option<&'static str>,
     /// The batch is already bound to this store (an archived record replayed on restore):
     /// the writer proves the binding and skips the caller-binding step. Only the compact
     /// commit reads it.
@@ -205,14 +210,14 @@ pub enum Cmd {
     ExportGraphRaw {
         graph: String,
         reply:
-            std::sync::mpsc::SyncSender<Result<super::super::online_reshard::RawGraphRows, String>>,
+            std::sync::mpsc::SyncSender<Result<medulla_persistence_shardops::online_reshard::RawGraphRows, String>>,
     },
     /// Import ONE graph's verbatim rows on an online shard move (CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve). Runs on
     /// the DESTINATION shard's writer and lands them in ONE commit — the
     /// commit-before-ack point of the move.
     ImportGraphRaw {
         graph: String,
-        rows: Box<super::super::online_reshard::RawGraphRows>,
+        rows: Box<medulla_persistence_shardops::online_reshard::RawGraphRows>,
         reply: std::sync::mpsc::SyncSender<Result<(), String>>,
     },
     /// Import ONLY the DELTA of an online shard move (CONCEPT:MEDULLA-KG.backend.flush-pending-first, R1 delta-copy). Runs
@@ -221,7 +226,7 @@ pub enum Cmd {
     /// commit — the short under-quiesce write that shrinks the pause.
     ImportGraphDelta {
         graph: String,
-        delta: Box<super::super::online_reshard::RawGraphDelta>,
+        delta: Box<medulla_persistence_shardops::online_reshard::RawGraphDelta>,
         reply: std::sync::mpsc::SyncSender<Result<(), String>>,
     },
     /// Verify ONE graph's tamper-evident hash-chained audit log (CONCEPT:MEDULLA-KG.sharding.row-level-security).
@@ -231,7 +236,7 @@ pub enum Cmd {
     AuditVerify {
         graph: String,
         reply: std::sync::mpsc::SyncSender<
-            Result<medulla_protocol_types::protocol::AuditReport, String>,
+            Result<medulla_protocol_types_result_contract::result_contract::security::AuditReport, String>,
         >,
     },
     #[cfg(feature = "security")]
@@ -239,13 +244,13 @@ pub enum Cmd {
         graph: String,
         event: medulla_store::redb_store::OperationAuditEvent,
         reply: std::sync::mpsc::SyncSender<
-            Result<medulla_protocol_types::protocol::AuditAppendReceipt, String>,
+            Result<medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt, String>,
         >,
     },
     /// Append one observer event to the log scope of its tenant (MEDULLA-IDENTITY-R023.16).
     ObserverAppend {
         tenant: String,
-        draft: medulla_protocol_types::protocol::ObserverDraft,
+        draft: medulla_protocol_types_result_contract::result_contract::observer::ObserverDraft,
         at_ms: u64,
         retention: usize,
         reply: std::sync::mpsc::SyncSender<Result<u64, String>>,
@@ -295,7 +300,7 @@ pub enum Cmd {
         node_id: String,
         anchor_seq: Option<u64>,
         reply: std::sync::mpsc::SyncSender<
-            Result<medulla_protocol_types::protocol::MerkleInclusionReport, String>,
+            Result<medulla_protocol_types_result_contract::result_contract::security::MerkleInclusionReport, String>,
         >,
     },
     /// **Cross-modal ACID commit (CONCEPT:MEDULLA-KG.txn.reader-never-sees-node).** Land a graph, vector, blob-ref,
@@ -378,7 +383,7 @@ pub enum Cmd {
     /// unpaid outbox lease. The writer flushes prior mutations first.
     ParkEnrichmentBudget {
         graph: String,
-        park: Box<medulla_work_types::native_control::EnrichmentBudgetPark>,
+        park: Box<medulla_work_types_orchestration::native_control::EnrichmentBudgetPark>,
         done: oneshot::Sender<Result<(), String>>,
     },
     /// Engine-native governed ingest commit. This is deliberately one writer

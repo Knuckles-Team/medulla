@@ -29,11 +29,11 @@ use datafusion::sql::sqlparser::ast::{
 };
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
 use datafusion::sql::sqlparser::parser::Parser;
-use medulla_table_store::tables::matview_incremental::{
+use medulla_table_catalog::matview_incremental::{
     EquiJoin, ExactAgg, IncrementalViewProgram, RowExpr, ViewOutput,
 };
 use medulla_tables::schema::ColumnType;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use serde_json::Value;
 
 /// The first construct of a view's defining query that keeps it from being maintained

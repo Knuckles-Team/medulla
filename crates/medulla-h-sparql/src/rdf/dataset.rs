@@ -120,11 +120,11 @@ async fn resolve_dataset_with(
         return Ok(None);
     }
     let all = names.distinct();
-    let limit = medulla_server_api::knob_config::knobs().sparql_dataset_max_graphs;
+    let limit = medulla_server_api_knob_config::knob_config::knobs().sparql_dataset_max_graphs;
     if u64::try_from(all.len()).unwrap_or(u64::MAX) > limit {
         return Err(format!(
             "{}: the dataset names {} graphs and the limit is {limit}",
-            medulla_types::contract::ServerErrorCode::SparqlDatasetLimitExceeded.as_str(),
+            medulla_types_contract::contract::ServerErrorCode::SparqlDatasetLimitExceeded.as_str(),
             all.len()
         ));
     }
@@ -139,7 +139,7 @@ async fn resolve_dataset_with(
     // Never answer from mixed graph versions: refuse with a typed, retryable code.
     Err(format!(
         "{}: the graphs of the dataset kept committing while they were read; retry",
-        medulla_types::contract::ServerErrorCode::SparqlDatasetSnapshotUnstable.as_str()
+        medulla_types_contract::contract::ServerErrorCode::SparqlDatasetSnapshotUnstable.as_str()
     ))
 }
 
@@ -221,7 +221,7 @@ mod tests {
         use medulla_identity_core_types::acl::{
             AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
         };
-        use medulla_protocol_types::protocol::GraphType;
+        use medulla_protocol_types_result_contract::support_04::GraphType;
         let mut isolation = medulla_isolation::isolation::IsolationLayer::new();
         // The graph ACL admits only a provisioned reader: each agent holds a role granting
         // Read on its own graphs, so a graph it does not own stays denied.
@@ -309,7 +309,7 @@ mod tests {
     #[tokio::test]
     async fn a_dataset_past_the_knob_refuses_before_any_graph_is_read() {
         let state = served();
-        let limit = medulla_server_api::knob_config::knobs().sparql_dataset_max_graphs;
+        let limit = medulla_server_api_knob_config::knob_config::knobs().sparql_dataset_max_graphs;
         let many: Vec<String> = (0..=limit).map(|n| format!("http://ex/g{n}")).collect();
         let refused = resolve_dataset(
             &state,

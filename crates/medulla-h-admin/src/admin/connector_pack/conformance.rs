@@ -6,9 +6,10 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_persistence_catalog_ledgers::connector_pack::conformance::ConnectorPackConformanceExt;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Read the connector's current evidence under the verified tenant.
 pub(crate) async fn serve_read(
@@ -25,7 +26,7 @@ pub(crate) async fn serve_read(
     #[cfg(feature = "redb")]
     {
         if request.tenant_id
-            != medulla_persistence_records::connector_pack::pack_tenant_key(verified)
+            != medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(verified)
         {
             return Response::err(
                 req_id,
@@ -103,10 +104,10 @@ fn respond(
     >,
     revoked: bool,
 ) -> Response {
-    use medulla_protocol_types::protocol::ResultPayload;
     use medulla_protocol_types::result_contract::storage::{
         ConnectorPackConformanceEvidence, ConnectorPackRevokeConformanceEvidence,
     };
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     let payload = evidence.and_then(|evidence| {
         if revoked {

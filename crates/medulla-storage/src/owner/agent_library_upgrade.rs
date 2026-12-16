@@ -25,12 +25,14 @@ use super::sql_checkpoint_upgrade::{
     validate_pinned_upgrade_file, validate_reopened_predecessor,
     SqlSourceCheckpointInspectionOptions, ValidatedUpgradeSource, UPGRADE_CACHE_BYTES,
 };
-use crate::physical::incarnation::{StoreIncarnation, STORAGE_KERNEL_SCHEMA_VERSION};
-use crate::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
 use crate::physical::manifest::{OwnerManifest, TableContract, TableOwnership};
 use crate::recovery::evidence::{HashSnapshot, StrictRecoveryEvidence};
 use crate::recovery::validate::validate_recovery_content;
 use crate::{StorageKernel, StoreOpenOptions};
+use medulla_storage_recovery::physical::incarnation::{
+    StoreIncarnation, STORAGE_KERNEL_SCHEMA_VERSION,
+};
+use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
 use redb::{Database, MultimapTableHandle, ReadTransaction, ReadableDatabase, TableHandle};
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -43,7 +45,7 @@ pub type GraphShardInspectionOptions = SqlSourceCheckpointInspectionOptions;
 mod commit;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum UpgradeTarget {
+pub enum UpgradeTarget {
     AgentLibrary(AgentLibrarySource),
     GraphShard(GraphShardSource),
     /// The semantic index before the promotion-gate records.
@@ -58,7 +60,7 @@ pub(super) enum UpgradeTarget {
 
 /// The RBAC generation an offline upgrade starts from. Every one ends at the current layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum RbacSource {
+pub enum RbacSource {
     /// Before the profile-use grant records (MEDULLA-DECISION-ENGINE-R036.106).
     BeforeProfileGrants,
     /// Before the data product, contract and access request records (MEDULLA-TYPED-PACKS-R805.3).
@@ -82,7 +84,7 @@ impl RbacSource {
 
 /// The jobs generation an offline upgrade starts from. Every one ends at the current layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum JobsSource {
+pub enum JobsSource {
     /// Before the analytics job machine (MEDULLA-CQ-ORCH-R811.4): every record is converted to
     /// the machine shape.
     LegacyJobs,
@@ -220,17 +222,17 @@ impl GraphShardSource {
         }
     }
 
-    fn declared_generation(self) -> &'static LayoutPredecessor {
+    pub(crate) fn declared_generation(self) -> &'static LayoutPredecessor {
         self.descriptor().0
     }
 
-    fn frozen_digest(self) -> [u8; 32] {
+    pub(crate) fn frozen_digest(self) -> [u8; 32] {
         self.descriptor().1
     }
 }
 
 impl UpgradeTarget {
-    fn layout(self) -> OwnerLayout {
+    pub fn layout(self) -> OwnerLayout {
         match self {
             Self::AgentLibrary(_) => OwnerLayout::AgentLibrary,
             Self::GraphShard(_) => OwnerLayout::GraphShard,
@@ -241,7 +243,7 @@ impl UpgradeTarget {
         }
     }
 
-    fn predecessor(self) -> &'static LayoutPredecessor {
+    pub fn predecessor(self) -> &'static LayoutPredecessor {
         match self {
             Self::AgentLibrary(source) => source.descriptor().0,
             Self::GraphShard(source) => source.declared_generation(),
@@ -252,7 +254,7 @@ impl UpgradeTarget {
         }
     }
 
-    fn pinned(self) -> [u8; 32] {
+    pub fn pinned(self) -> [u8; 32] {
         match self {
             Self::AgentLibrary(source) => source.descriptor().1,
             Self::GraphShard(source) => source.frozen_digest(),
@@ -642,7 +644,7 @@ pub(super) fn upgrade_layout(
     Ok((kernel, report))
 }
 
-fn contracts_for(
+pub fn contracts_for(
     manifest: &OwnerManifest,
     target: UpgradeTarget,
 ) -> Result<Vec<TableContract>, String> {
@@ -766,6 +768,3 @@ fn validate_descriptor(token: &ValidatedAgentLibraryUpgrade, file: &File) -> Res
         "owner physical file changed after inspection",
     )
 }
-
-#[cfg(test)]
-mod tests;

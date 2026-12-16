@@ -27,8 +27,8 @@ use std::path::Path;
 
 use crate::owner::layout::OwnerLayout;
 use crate::owner::persisted_layout::LayoutPredecessor;
-use crate::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
 use crate::physical::manifest::OwnerManifest;
+use medulla_storage_recovery::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
 
 /// `agent_library.redb` before connector packs and governed write-back.
 pub const AGENT_LIBRARY_BEFORE_CONNECTOR_PACKS: LayoutPredecessor = LayoutPredecessor {
@@ -389,13 +389,13 @@ const SQL_DATA_LOST: &str = "its SQL catalog and rows require an explicit offlin
 /// tables cannot silently enter this historical predecessor. The pinned
 /// predecessor digest test catches edits to any common name or order.
 const GRAPH_SHARD_TABLES_BEFORE_ENRICHMENT: &[&str] =
-    super::graph_shard::graph_shard_table_names!();
+    medulla_storage_schema::graph_shard_table_names!();
 
 /// The formerly pinned `95ef...` GraphShard layout had three enrichment
 /// tables but lacked `repository_enrichment_policy_revisions`. Keep this
 /// exact intermediate table set in lineage so an existing file is refused by
 /// name instead of being misclassified as corrupt.
-const GRAPH_SHARD_TABLES_BEFORE_POLICY_REVISIONS: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_POLICY_REVISIONS: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_supersessions",
     "repository_enrichment_parks",
@@ -405,14 +405,14 @@ const GRAPH_SHARD_TABLES_BEFORE_POLICY_REVISIONS: &[&str] = super::graph_shard::
 /// tables, before the operation audit-append idempotency index
 /// `audit_requests`. Every graph shard written before that index existed has
 /// exactly this table set.
-const GRAPH_SHARD_TABLES_BEFORE_AUDIT_REQUESTS: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_AUDIT_REQUESTS: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
     "repository_enrichment_parks",
 );
 
-const GRAPH_SHARD_TABLES_BEFORE_CURRENT_PLANS: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_CURRENT_PLANS: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -432,7 +432,7 @@ pub const GRAPH_SHARD_BEFORE_CURRENT_PLANS: LayoutPredecessor = LayoutPredecesso
 };
 
 // Frozen census of the last layout before sealed run checkpoints.
-const GRAPH_SHARD_TABLES_BEFORE_RUN_CHECKPOINTS: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_RUN_CHECKPOINTS: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -454,7 +454,7 @@ pub const GRAPH_SHARD_BEFORE_RUN_CHECKPOINTS: LayoutPredecessor = LayoutPredeces
 
 // Frozen census of the last layout before work-item effect receipts and
 // admitted requests (MEDULLA-DURABLE-KERNEL-R820.1).
-const GRAPH_SHARD_TABLES_BEFORE_EFFECT_RECEIPTS: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_EFFECT_RECEIPTS: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -478,7 +478,7 @@ pub const GRAPH_SHARD_BEFORE_EFFECT_RECEIPTS: LayoutPredecessor = LayoutPredeces
 
 // Frozen census of the last layout before the sealed coordinator-decision
 // certificate table (MEDULLA-DECISION-ENGINE-R036.105.1).
-const GRAPH_SHARD_TABLES_BEFORE_DECISION_CERTIFICATES: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_DECISION_CERTIFICATES: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -506,7 +506,7 @@ pub const GRAPH_SHARD_BEFORE_DECISION_CERTIFICATES: LayoutPredecessor = LayoutPr
 // (MEDULLA-PLACEMENT-R781.4): the same table names as the layout after it, with the reservation
 // table at logical schema revision 1. Only the stored row shape differs, so the offline upgrade
 // converts the rows of `resource_reservations`.
-const GRAPH_SHARD_TABLES_BEFORE_RESERVATION_TOMBSTONE_REMOVAL: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_RESERVATION_TOMBSTONE_REMOVAL: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -536,7 +536,7 @@ pub const GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL: LayoutPredecessor = 
 /// 1 for every predecessor up to and including
 /// [`GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL`], 2 for every predecessor declared after
 /// it (the later predecessors take the then-current census). Every other layout is revision 1.
-pub(crate) fn frozen_reservation_revision(predecessor: &LayoutPredecessor) -> u32 {
+pub fn frozen_reservation_revision(predecessor: &LayoutPredecessor) -> u32 {
     let declared = layout_predecessors(OwnerLayout::GraphShard);
     let boundary = declared
         .iter()
@@ -552,7 +552,7 @@ pub(crate) fn frozen_reservation_revision(predecessor: &LayoutPredecessor) -> u3
 
 // Frozen census of the last layout before the per-graph write ledger and creator tables
 // (MEDULLA-IDENTITY-R700.7).
-const GRAPH_SHARD_TABLES_BEFORE_WRITE_LEDGER: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_WRITE_LEDGER: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -584,7 +584,7 @@ pub const GRAPH_SHARD_BEFORE_WRITE_LEDGER: LayoutPredecessor = LayoutPredecessor
 
 // Frozen census of the last layout before the WorkItem transition ledger
 // (MEDULLA-DURABLE-KERNEL-R028.2.1).
-const GRAPH_SHARD_TABLES_BEFORE_WORK_ITEM_TRANSITIONS: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_WORK_ITEM_TRANSITIONS: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -616,7 +616,7 @@ pub const GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS: LayoutPredecessor = LayoutPr
 
 // Frozen census of the last layout before the tenant observer event log
 // (MEDULLA-IDENTITY-R023.16).
-const GRAPH_SHARD_TABLES_BEFORE_OBSERVER_EVENTS: &[&str] = super::graph_shard::graph_shard_table_names!(
+const GRAPH_SHARD_TABLES_BEFORE_OBSERVER_EVENTS: &[&str] = medulla_storage_schema::graph_shard_table_names!(
     "repository_enrichment_budgets",
     "repository_enrichment_policy_revisions",
     "repository_enrichment_supersessions",
@@ -1072,7 +1072,7 @@ pub fn layout_digest_hex(layout: OwnerLayout) -> String {
 /// The lineage chokepoint: accept a current manifest, refuse a declared
 /// predecessor by name, and report any other digest as unknown -- possibly
 /// corrupt or written by another build -- rather than as a predecessor.
-pub(crate) fn validate_against_lineage(manifest: &OwnerManifest) -> Result<(), String> {
+pub fn validate_against_lineage(manifest: &OwnerManifest) -> Result<(), String> {
     let Err(error) = manifest.validate_current() else {
         return Ok(());
     };
@@ -1161,14 +1161,14 @@ pub fn render_owner_store_formats() -> String {
 }
 
 /// Separate independent operator clauses without changing persisted lineage data.
-fn render_predecessor_prose(text: &str) -> String {
+pub fn render_predecessor_prose(text: &str) -> String {
     text.replace("; ", ". ")
         .replace(", or ", ". Alternatively, ")
         .replace(", so ", ". Thus, ")
 }
 
 /// Describe inherited table sets once; additions do not imply manifest ordering.
-fn render_predecessor_tables(
+pub fn render_predecessor_tables(
     predecessor: &LayoutPredecessor,
     previous: Option<&LayoutPredecessor>,
 ) -> String {
@@ -1197,11 +1197,3 @@ fn render_predecessor_tables(
         None => tables,
     }
 }
-
-#[cfg(test)]
-#[path = "lineage_tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "lineage_fixture_tests.rs"]
-mod fixture_tests;

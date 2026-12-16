@@ -6,17 +6,15 @@
 //! change-envelope authority the document enrichment uses; an equal request lowers to an equal
 //! envelope and replays. `ExplainFact` only reads, through the row-visibility check of the caller.
 
-use super::repository_index::commit_context;
+use super::repository_index::commit_labelled_write_set;
 use super::*;
-use medulla_h_ingest_repository::repository_index::{
-    build_labelled_envelope, EnvelopeLabels, IndexWriteSet,
-};
+use medulla_h_ingest_repository::repository_index::{EnvelopeLabels, IndexWriteSet};
 use medulla_ingestion_types::competency_check::CompetencyCheckRequest;
 use medulla_ingestion_types::extracted_fact::StagingTarget;
 use medulla_ingestion_types::ontology_proposal::{OntologyProposal, ProposalRevision};
 use medulla_ingestion_types::ontology_sample::OntologySampleRequest;
 use medulla_query_types::fact_explanation::ExplainFactRequest;
-use medulla_types::contract::{Digest256, EngineErrorCode, ServerErrorCode};
+use medulla_types_contract::contract::{Digest256, EngineErrorCode, ServerErrorCode};
 
 const LABELS: EnvelopeLabels = EnvelopeLabels {
     version_type: "ontology-modelling-sha256",
@@ -45,26 +43,21 @@ fn encode(value: &serde_json::Value) -> Result<Vec<u8>, String> {
         .map_err(|error| format!("INTERNAL: node encoding failed: {error}"))
 }
 
-/// Commit `methods` as one engine-lowered envelope; a refusal is the error.
+/// Commit `methods` as one engine-lowered envelope; a refusal is the error
+/// (boxed Err — clippy::result_large_err under the 1.100.1 pin).
 async fn commit(
     ctx: GraphOpRouting<'_>,
     domain: &[u8],
     methods: Vec<Method>,
-) -> Result<(), Response> {
-    let fail = |error: String| Response::err(ctx.req_id, error);
+) -> Result<(), Box<Response>> {
+    let fail = |error: String| Box::new(Response::err(ctx.req_id, error));
     let write_set =
         IndexWriteSet::from_methods("ontology-modelling:", domain, methods).map_err(fail)?;
     let (placement_epoch, fencing_token) = source_ingestion_route_fence(&ctx).await?;
-    let envelope = build_labelled_envelope(
-        &commit_context(&ctx, placement_epoch, fencing_token),
-        write_set,
-        &LABELS,
-    )
-    .map_err(|error| Response::err(ctx.req_id, error))?;
     let committed =
-        crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await;
+        commit_labelled_write_set(ctx, write_set, &LABELS, placement_epoch, fencing_token).await;
     match committed.refusal_text() {
-        Some(refusal) => Err(Response::err(committed.id, refusal)),
+        Some(refusal) => Err(Box::new(Response::err(committed.id, refusal))),
         None => Ok(()),
     }
 }
@@ -103,13 +96,13 @@ pub async fn sample(ctx: GraphOpRouting<'_>, request: OntologySampleRequest) -> 
     )
     .await
     {
-        return response;
+        return *response;
     }
     Response::ok(
         ctx.req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::OntologySample>(
-            sample,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::ingestion::OntologySample,
+        >(sample),
     )
 }
 
@@ -120,7 +113,9 @@ pub async fn revise(ctx: GraphOpRouting<'_>, request: ProposalRevision) -> Respo
     }
     let Some(base) = held(
         &ctx,
-        &medulla_h_ingest::source_ingestion::proposals::proposal_node_id(&request.base_proposal_id),
+        &medulla_h_ingest_transcript::source_ingestion::proposals::proposal_node_id(
+            &request.base_proposal_id,
+        ),
     ) else {
         return refuse(
             &ctx,
@@ -128,8 +123,8 @@ pub async fn revise(ctx: GraphOpRouting<'_>, request: ProposalRevision) -> Respo
             format!("no proposal {}", request.base_proposal_id),
         );
     };
-    let knobs = medulla_server_api::knob_config::knobs();
-    let revision = match medulla_h_ingest::source_ingestion::proposals::revise_proposal(
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
+    let revision = match medulla_h_ingest_transcript::source_ingestion::proposals::revise_proposal(
         &base,
         &request,
         &medulla_ingestion_types::ontology_proposal::ProposalThresholds {
@@ -141,13 +136,13 @@ pub async fn revise(ctx: GraphOpRouting<'_>, request: ProposalRevision) -> Respo
         Err(error) => return Response::err(ctx.req_id, error),
     };
     if let Err(response) = commit(ctx, b"eg/proposal-revision-envelope", revision.methods).await {
-        return response;
+        return *response;
     }
     Response::ok(
         ctx.req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::ProposalRevise>(
-            revision.receipt,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::ingestion::ProposalRevise,
+        >(revision.receipt),
     )
 }
 
@@ -164,7 +159,9 @@ pub async fn check(ctx: GraphOpRouting<'_>, request: CompetencyCheckRequest) -> 
         return refuse(&ctx, EngineErrorCode::InvalidArgument.as_str(), detail);
     }
     let proposal_node_id =
-        medulla_h_ingest::source_ingestion::proposals::proposal_node_id(&request.proposal_id);
+        medulla_h_ingest_transcript::source_ingestion::proposals::proposal_node_id(
+            &request.proposal_id,
+        );
     let Some(node) = held(&ctx, &proposal_node_id) else {
         return refuse(
             &ctx,
@@ -177,7 +174,10 @@ pub async fn check(ctx: GraphOpRouting<'_>, request: CompetencyCheckRequest) -> 
         &medulla_ingestion_types::ontology_sample::sample_node_id(&request.sample_id),
     )
     .is_some_and(|sample| {
-        sample.get("tenant").and_then(serde_json::Value::as_str) == Some(ctx.tenant_scope)
+        sample
+            .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+            .and_then(serde_json::Value::as_str)
+            == Some(ctx.tenant_scope)
     });
     if !sample_known {
         return refuse(
@@ -271,14 +271,16 @@ pub async fn check(ctx: GraphOpRouting<'_>, request: CompetencyCheckRequest) -> 
             )
             .await
             {
-                return response;
+                return *response;
             }
             results
         }
     };
     Response::ok(
         ctx.req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::CompetencyCheck>(
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::ingestion::CompetencyCheck,
+        >(
             medulla_ingestion_types::competency_check::CompetencyCheckReport {
                 proposal_id: request.proposal_id,
                 sample_id: request.sample_id,
@@ -293,12 +295,12 @@ pub fn explain(ctx: &GraphOpRouting<'_>, request: &ExplainFactRequest) -> Respon
     let staged = ctx
         .core
         .get_node_properties(
-            medulla_h_ingest_repository::source_ingestion::facts::STAGING_ONTOLOGY_NODE,
+            medulla_h_ingest_source::source_ingestion::facts::STAGING_ONTOLOGY_NODE,
         )
         .and_then(|blob| medulla_types::msgpack::decode_property_value(&blob).ok());
     let tbox = match staged {
         Some(node) => medulla_h_ingest_repository::fact_explanation::staged_tbox(&node),
-        None => medulla_h_ingest_repository::source_ingestion::facts::ontology_inputs(
+        None => medulla_h_ingest_source::source_ingestion::facts::ontology_inputs(
             ctx.core.schema_sources().as_ref(),
             None,
         )
@@ -314,9 +316,9 @@ pub fn explain(ctx: &GraphOpRouting<'_>, request: &ExplainFactRequest) -> Respon
     ) {
         Ok(explanation) => Response::ok(
             ctx.req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::ExplainFact>(
-                explanation,
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::ingestion::ExplainFact,
+            >(explanation),
         ),
         Err(refusal) => Response::err(ctx.req_id, refusal.message()),
     }

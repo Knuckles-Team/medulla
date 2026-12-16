@@ -12,7 +12,7 @@
 //! `latency_p99_ns_baseline.geosparql_within` (null until the nightly lane records
 //! one) may be exceeded by at most 10 percent. A breach exits non-zero: a nightly
 //! failure, never a pull request gate. The library-level kernels stay covered by
-//! `crates/medulla-rdf/tests/geosparql.rs`.
+//! `crates/medulla-rdf-geosparql/tests/geosparql.rs`.
 //!
 //! Run: `cargo bench -p medulla-server --features sparql-http,geosparql,redb,test-support --bench geosparql`.
 // spec: MEDULLA-FEDERATED-QUERY-R709.6
@@ -21,7 +21,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload, SparqlResult};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_01::SparqlResult;
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};

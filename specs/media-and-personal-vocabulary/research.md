@@ -5,12 +5,12 @@
 - Vocabulary module: `crates/medulla-core/ontology/media-v1.ttl:658` declares `:MediaWork`, the root of MEDULLA-MEDIA-VOCAB-R001.1.
 - Content module: `crates/medulla-core/ontology/content-v1.ttl:25` declares `:Feed` for MEDULLA-MEDIA-VOCAB-R002.1.
 - Reused transcript classes: `crates/medulla-core/ontology/personal-v1.ttl:194` (`:Transcript`) and `crates/medulla-core/ontology/personal-v1.ttl:224` (`:TranscriptSegment`).
-- Production loader: `crates/medulla-graph-core/src/graph/schema_sources.rs:1369` registers the media module, and `crates/medulla-graph-core/src/graph/schema_sources.rs:1458` registers the content module.
+- Production loader: `crates/medulla-graph-schema-sources/src/lib.rs` registers the media module, and `crates/medulla-graph-schema-sources/src/lib.rs` registers the content module.
 - Vocabulary tests: `crates/medulla-core/tests/media_vocab_a.rs:40` (`load`) parses each module for MEDULLA-MEDIA-VOCAB-R001.1 to MEDULLA-MEDIA-VOCAB-R020.2.
 - Mapping helpers: `crates/medulla-core/tests/media_vocab_a.rs:1323` (`apply_mapping`) and `crates/medulla-core/tests/media_vocab_a.rs:3732` (`assert_mapping_rows_resolve`).
-- Source authority: `crates/medulla-virtual-graph/src/source_selection/live.rs:293` (`connected_sources_from_turtle`) and `crates/medulla-graph-core/src/graph/schema_sources.rs:515` (`attach_dynamic`).
+- Source authority: `crates/medulla-virtual-graph/src/source_selection/live.rs:293` (`connected_sources_from_turtle`) and `crates/medulla-graph-schema-sources/src/lib.rs` (`attach_dynamic`).
 - Ingest entry: `crates/medulla-protocol-types/src/protocol/method/method_10.rs:313` (`SourceIngest`) carries tags, papers, bookmarks and media derivations.
-- Media tags: `crates/medulla-h-ingest/src/source_ingestion/media_tag.rs:60` (`materialize_media_tags`) for MEDULLA-MEDIA-VOCAB-R001.100.2.
+- Media tags: `crates/medulla-h-ingest-transcript/src/source_ingestion/media_tag.rs` (`materialize_media_tags`) for MEDULLA-MEDIA-VOCAB-R001.100.2.
 - Meeting transcripts: `crates/medulla-core/src/meeting_transcript.rs:95` (`apply_revision`) and `crates/medulla-server-graph/src/dispatch/graph_pipeline/meeting_transcript.rs:19` (`route_meeting_transcript`).
 - Bookmarks: `crates/medulla-h-retrieve/src/bookmark.rs:269` (`search`) and `crates/medulla-h-query/src/query/bookmark_relations.rs:77` (`relations`).
 - Papers: `crates/medulla-h-ingest/src/paper_ingest/validate.rs:119` (`validate_paper`) and `crates/medulla-h-ingest/src/paper_ingest/cites.rs:37` (`write_citations`).
@@ -23,7 +23,7 @@
 ## Assumptions
 
 - A-1: The `mv:` and `cv:` prefixes are documentation prefixes only. Status: resolved-by-fact `crates/medulla-core/ontology/media-v1.ttl:1`. Decision: every term stays in the one core namespace.
-- A-2: Production loads `content-v1.ttl`. Status: resolved-by-fact `crates/medulla-graph-core/src/graph/schema_sources.rs:1458`. Decision: rows cite the registered entry, and its shapes stay test-only.
+- A-2: Production loads `content-v1.ttl`. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs`. Decision: rows cite the registered entry, and its shapes stay test-only.
 - A-3: Citation edges need the cited paper ids from the connector side. Status: resolved-by-fact `crates/medulla-h-ingest/src/paper_ingest/cites.rs:37`. Decision: Medulla reads `citation_edges` from the paper payload and adds no second path.
 - A-4: The vision producer of media tags stays with its owner. Status: decided D-1. Decision: no row names the producer, and a tag carries only a producer id.
 - A-5: A row whose cited code differs from its text keeps its target. Status: decided D-2. Decision: the clauses state the current code, and the gap is listed under Contradictions.

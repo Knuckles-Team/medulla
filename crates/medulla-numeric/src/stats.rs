@@ -18,7 +18,7 @@
 //! The standard-normal CDF [`norm_cdf`] (and its stable logarithm
 //! [`norm_log_cdf`]) is ungated: it is the pinned-libm `erfc`, so its bits are
 //! the same on every release target, and the barrier/first-passage kernels
-//! (`crate::risk::barrier`) and the finance validation kernels share it.
+//! (`medulla_numeric_risk::barrier`) and the finance validation kernels share it.
 
 use crate::detkernel::math;
 use ndarray::ArrayView1;

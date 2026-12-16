@@ -13,7 +13,7 @@ use crate::graph::GraphCore;
 use medulla_mutation_types::memory_sync::{
     revision_node_id, DocId, MemorySnapshotHead, MemorySnapshotRead, SnapshotPlan,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
 
 /// The node label of a memory snapshot head row.

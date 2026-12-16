@@ -40,8 +40,8 @@ use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_persistence_records::agent_component::AGENT_COMPONENT_OUTBOX_TOPIC;
 use medulla_transaction::OutboxRejectReason;
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// The native projection's one durable consumer name on every tenant's outbox.
 pub const NATIVE_CONSUMER: &str = "native-component-projection";
@@ -169,7 +169,7 @@ async fn project_row(
 ) -> Result<(), Settle> {
     let invalid = |error: String| Settle::Reject(OutboxRejectReason::InvalidEvent, error);
     let event: AgentComponentOutboxEvent =
-        medulla_storage::decode_ledger_record(&lease.record.intent.payload)
+        medulla_storage_recovery::codec::decode_ledger_record(&lease.record.intent.payload)
             .map_err(|error| invalid(error.to_string()))?;
     let component = &event.component;
     if component.tenant_id != tenant {
@@ -211,10 +211,7 @@ async fn write_revision(
     } else {
         super::service_context_for(&server, NATIVE_CONSUMER, &key).map_err(Settle::Retry)?
     };
-    if !anonymous {
-        grant_access(state, graph).await.map_err(Settle::Retry)?;
-    }
-    let source = medulla_types::contract::ResourceId::new(NATIVE_SOURCE)
+    let source = medulla_types_contract::contract::ResourceId::new(NATIVE_SOURCE)
         .map_err(|error| Settle::Reject(OutboxRejectReason::InvalidEvent, error.to_string()))?;
     medulla_h_admin_schema::graph_schema::resident_internal_graph(
         state,
@@ -251,23 +248,6 @@ async fn write_revision(
     .await
     .map(drop)
     .map_err(classify)
-}
-
-/// Let the projection actor write exactly this native-component graph. A build
-/// without the RBAC policy decides graph access by graph type alone, so there
-/// is nothing to provision there.
-async fn grant_access(state: &Arc<RwLock<ServerState>>, graph: &str) -> Result<(), String> {
-    #[cfg(feature = "security")]
-    {
-        let mut guard = state.write().await;
-        super::super::grant::ensure(&mut guard.isolation, graph)
-            .map_err(|error| format!("PACK_PROJECTION_GRANT_FAILED: {error}"))
-    }
-    #[cfg(not(feature = "security"))]
-    {
-        let _ = (state, graph);
-        Ok(())
-    }
 }
 
 /// A failure that may succeed later is redelivered; any other is a refusal.

@@ -17,10 +17,12 @@ use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::mutation_batch::MutationStateDescriptor;
 use medulla_protocol_types::protocol::Method;
 
-use super::canonical::{domain_for, lower_canonical_operation, surface_for};
 use super::digest::principal_fingerprint;
-use super::terminal_outcome::lower_terminal_outcome_extensions;
 use medulla_kernel::kernel::persistence::ENGINE_LEDGER_PRINCIPAL;
+use medulla_server_api_knob_config::batch_compile::canonical::{
+    domain_for, lower_canonical_operation, surface_for,
+};
+use medulla_server_api_knob_config::batch_compile::terminal_outcome::lower_terminal_outcome_extensions;
 
 mod finish_helpers;
 mod graph_source_dirty;
@@ -112,7 +114,7 @@ pub struct CompileBatch<'a> {
     /// `mutation_replay_nonces` rows be the SINGLE anti-replay authority for a
     /// mutation, instead of the per-node `RedbReplayLedger` deciding the same
     /// question a second time.
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     /// The verified caller. Never written to a durable row raw: it is
     /// fingerprinted into the outbox `actor` header and into the envelope's
     /// `authority.actor`, which is what the stable replay identity compares.
@@ -165,17 +167,31 @@ pub fn compile_methods_with_source_dirty(
 ) -> Result<MutationBatch, String> {
     // MEDULLA-DECISION-ENGINE-R173.8: a caller's write of `editStatus` is refused before
     // any operation is compiled.
-    crate::mutation_batch::edit_status::refuse_direct_edit_status_all(&methods, ctx.status_writer)?;
+    medulla_server_api_knob_config::mutation_batch::edit_status::refuse_direct_edit_status_all(
+        &methods,
+        ctx.status_writer,
+    )?;
     // MEDULLA-IDENTITY-R023.9: typed principal metadata is admitted, owner-stamped and
     // refused here, before any operation is compiled or committed.
-    let methods = crate::mutation_batch::identity_metadata::admit_all(
+    let methods = medulla_server_api_knob_config::mutation_batch::identity_metadata::admit_all(
         methods,
-        &crate::mutation_batch::identity_metadata::MetadataCaller {
+        &medulla_server_api_knob_config::mutation_batch::identity_metadata::MetadataCaller {
             principal: ctx.principal,
             tenant: ctx.tenant,
         },
     )
     .map_err(|refusal| refusal.to_string())?;
+    // MEDULLA-IDENTITY-R727.2: a node a verified writer creates carries the writer's tenant
+    // and owner, stamped once here for every writer.
+    let methods = medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_all(
+        methods,
+        &medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
+            principal: ctx.principal,
+            tenant: ctx.tenant,
+            owner:
+                medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::WithTenant,
+        },
+    );
     let (methods, mut terminal_outbox) = lower_terminal_outcome_extensions(ctx.batch_id, methods)?;
     // MEDULLA-FINANCE-PRIMITIVES-R011.2.1: an alert's outbox fact is built here, from
     // the very method that commits its event node, so both share one batch.
@@ -706,7 +722,7 @@ fn compiled_envelope(
             idempotency_key: ctx.idempotency_key,
             nonce: ctx
                 .attempt_nonce
-                .unwrap_or_else(medulla_types::contract::Nonce::minted),
+                .unwrap_or_else(medulla_types_contract::contract::Nonce::minted),
             now_ms: ctx.created_at_ms,
         },
         operation,
@@ -726,18 +742,22 @@ fn compiled_envelope(
 /// `medulla_protocol_types::mutation_batch::method_schema_id`, which the computed catalog also
 /// follows, so the two cannot disagree.
 fn method_schema_digest(
-    method: &medulla_types::contract::MethodId,
-) -> Result<medulla_types::contract::Digest256, String> {
+    method: &medulla_types_contract::contract::MethodId,
+) -> Result<medulla_types_contract::contract::Digest256, String> {
     match medulla_capabilities::method_schema(method.as_str()) {
-        Some((_, digest)) => Ok(medulla_types::contract::Digest256::from_bytes(digest)),
+        Some((_, digest)) => Ok(medulla_types_contract::contract::Digest256::from_bytes(
+            digest,
+        )),
         None => medulla_protocol_types::mutation_batch::reserved_method_schema_digest(method),
     }
 }
 
 /// The contract catalog digest every identity minted by this engine binds.
-fn contract_catalog_digest() -> Result<medulla_types::contract::Digest256, String> {
-    medulla_types::contract::Digest256::parse(medulla_capabilities::contract_catalog_digest())
-        .map_err(|_| "the compiled-in contract catalog digest is not a sha256 value".to_string())
+fn contract_catalog_digest() -> Result<medulla_types_contract::contract::Digest256, String> {
+    medulla_types_contract::contract::Digest256::parse(
+        medulla_capabilities::contract_catalog_digest(),
+    )
+    .map_err(|_| "the compiled-in contract catalog digest is not a sha256 value".to_string())
 }
 
 /// The digest of the policy this batch was admitted under.
@@ -747,16 +767,16 @@ fn contract_catalog_digest() -> Result<medulla_types::contract::Digest256, Strin
 /// -- so a policy change moves the identity and conflicts a reused idempotency
 /// key, which is what RF-RULING-004 means by "a changed policy conflicts".
 pub fn effective_policy_digest(
-    method: &medulla_types::contract::MethodId,
+    method: &medulla_types_contract::contract::MethodId,
     operations: &[MutationOperation],
-) -> Result<medulla_types::contract::Digest256, String> {
-    let mut folded = medulla_types::contract::Digest256::framed(
+) -> Result<medulla_types_contract::contract::Digest256, String> {
+    let mut folded = medulla_types_contract::contract::Digest256::framed(
         b"eg/effective-policy-methods/v1",
         &[method.as_str().as_bytes()],
     )?;
     for operation in operations {
         let policy = medulla_capabilities::policy(&operation.method);
-        folded = medulla_types::contract::Digest256::framed(
+        folded = medulla_types_contract::contract::Digest256::framed(
             b"eg/effective-policy-method/v1",
             &[
                 folded.as_bytes(),
@@ -765,7 +785,7 @@ pub fn effective_policy_digest(
             ],
         )?;
     }
-    medulla_types::contract::Digest256::framed(
+    medulla_types_contract::contract::Digest256::framed(
         b"eg/effective-policy/v1",
         &[
             policy_revision().as_bytes(),

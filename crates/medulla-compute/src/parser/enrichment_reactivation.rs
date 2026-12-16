@@ -2,7 +2,7 @@
 //! top-up: the server must verify a control-plane caller and atomically compare
 //! and swap the policy, parked intent, old/new snapshots, and budget rows.
 
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::EnrichmentBudgetCheckpoint as DurableBudgetCheckpoint,
     native_control::EnrichmentBudgetPark,
 };
@@ -12,7 +12,7 @@ use {
     medulla_compute_assemble::parser::enrichment_snapshot::EnrichmentBudgetCheckpoint,
 };
 
-pub use medulla_compute_assemble::parser::TOP_UP_ACTION;
+use medulla_compute_assemble::parser::TOP_UP_ACTION;
 
 /// Caller-proposed revision fields. The serving boundary must bind these to a
 /// verified caller, retained policy authority, and a durable prior revision.
@@ -43,7 +43,7 @@ pub struct ReactivationPlan {
 }
 
 fn digest(value: &str) -> bool {
-    medulla_types::contract::Digest256::parse(value).is_ok()
+    medulla_types_contract::contract::Digest256::parse(value).is_ok()
 }
 
 fn bounded_identity(value: &str) -> bool {

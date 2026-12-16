@@ -3,7 +3,7 @@
  "orphan_verified": [
   {
    "row": "MEDULLA-DURABLE-KERNEL-R003",
-   "module": "crates/medulla-storage/src/owner/lineage_fixture_tests.rs"
+   "module": "crates/medulla-storage-tests/src/lineage_fixture_tests.rs"
   },
   {
    "row": "MEDULLA-DURABLE-KERNEL-R022",
@@ -47,7 +47,7 @@
   },
   {
    "row": "MEDULLA-DURABLE-KERNEL-R060",
-   "module": "crates/medulla-storage/src/owner/lineage_tests.rs"
+   "module": "crates/medulla-storage-tests/src/lineage_tests.rs"
   },
   {
    "row": "MEDULLA-DURABLE-KERNEL-R063.1",

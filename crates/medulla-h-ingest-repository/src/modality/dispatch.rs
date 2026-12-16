@@ -1,7 +1,9 @@
 use medulla_audio::AudioData;
 use medulla_document::DocumentData;
 use medulla_image::ImageData;
-use medulla_types::{ServedModalityIngestItem, ServedModalityKind, ServedModalityOp};
+use medulla_types_contract::{
+    modality::ServedModalityIngestItem, modality::ServedModalityKind, modality::ServedModalityOp,
+};
 use medulla_video::VideoData;
 
 use super::{
@@ -9,7 +11,7 @@ use super::{
     native_predicate, native_query, query, response, stats, ModalityAuthority,
 };
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_ops::api::ingest::MAX_INGEST_STREAM_ITEMS;
 
 fn validate_ingest_stream_request_cardinality(items: usize) -> Result<(), String> {

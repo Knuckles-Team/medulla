@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_decision_statistical_types::decision::DecisionPolicy;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use medulla_work_types::memory::{NoteView, SessionNoteBody};
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,

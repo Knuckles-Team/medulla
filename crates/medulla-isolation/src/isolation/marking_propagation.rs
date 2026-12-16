@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use medulla_identity_core_types::tenancy::Marking;
+use medulla_identity_core_types_relations::tenancy::Marking;
 use medulla_identity_types::classification::{
     ClaimKind, ClaimProvenance, ClaimState, ClassificationClaim,
 };

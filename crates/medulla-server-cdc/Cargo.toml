@@ -12,6 +12,7 @@ name = "medulla_server_cdc"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-server-api = { path = "../medulla-server-api" }
 dashmap = "6.2"
 medulla-core = { path = "../medulla-core" }
@@ -31,11 +32,13 @@ tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sy
 tracing = "0.1"
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-result-types = { path = "../medulla-result-types" }
+medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-query-cache = { path = "../medulla-query-cache" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-reasoner = { path = "../medulla-reasoner" }
+medulla-reasoner-datalog = { path = "../medulla-reasoner-datalog" }
 
 medulla-capabilities = { path = "../medulla-capabilities" }
 medulla-epistemic = { path = "../medulla-epistemic", optional = true }
@@ -44,7 +47,11 @@ medulla-shacl = { path = "../medulla-shacl", optional = true }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 medulla-exec = { path = "../medulla-exec" }
 medulla-jobs = { path = "../medulla-jobs", optional = true }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["streaming"] }
 
 [features]
 jobs = ["dep:medulla-jobs", "medulla-server-api/jobs"]
@@ -58,7 +65,7 @@ modality-serving = ["security", "streaming", "dep:medulla-modality", "medulla-se
 owl = ["dep:medulla-rdf", "medulla-server-api/owl", "medulla-exec/owl", "medulla-plan?/owl", "medulla-protocol-types/owl", "medulla-rdf?/owl", "medulla-reasoner/owl", "medulla-types/owl", "medulla-query-types/owl"]
 query = ["dep:medulla-tsdb", "dep:medulla-plan", "medulla-server-api/query", "medulla-exec/query", "medulla-kernel/query", "medulla-plan?/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-types/query", "medulla-query-types/query"]
 rdf = ["medulla-protocol-types/rdf"]
-reasoning = ["medulla-server-api/reasoning", "medulla-kernel/reasoning", "medulla-reasoner/reasoning"]
+reasoning = ["medulla-server-api/reasoning", "medulla-kernel/reasoning", "medulla-reasoner/reasoning", "medulla-reasoner-datalog/reasoning"]
 result-cache = ["medulla-server-api/result-cache", "medulla-core/result-cache", "medulla-graph-core/result-cache", "medulla-kernel/result-cache", "medulla-query-cache/result-cache"]
 security = ["medulla-server-api/security", "medulla-core/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-types/security"]
 shacl = ["dep:medulla-shacl", "medulla-server-api/shacl", "medulla-kernel/shacl", "owl"]

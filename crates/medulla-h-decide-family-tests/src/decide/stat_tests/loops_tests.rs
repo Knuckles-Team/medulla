@@ -2,9 +2,9 @@
 //! epoch fence, the gap market, the ledger and ratchet, refusals that change
 //! no state, and a read through a second principal, all through the handler.
 
-use medulla_h_decide::decide::loops::handle_loops;
-use medulla_h_decide::decide::loops::served::LoopStore;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
+use medulla_h_decide_commit::decide::loops::handle_loops;
+use medulla_h_decide_commit::decide::loops::served::LoopStore;
 use medulla_statechart::loops::LoopKnobs;
 use medulla_statechart::{Context, EventInput};
 use medulla_store::loop_statechart::loop_record_statechart_def;
@@ -303,10 +303,10 @@ async fn expired_lease_is_reclaimed_with_a_higher_epoch() {
 }
 
 fn decode_payload<T: serde::de::DeserializeOwned>(
-    payload: medulla_protocol_types::protocol::ResultPayload,
+    payload: medulla_protocol_types_result_contract::support_04::ResultPayload,
 ) -> T {
     match payload {
-        medulla_protocol_types::protocol::ResultPayload::Raw(bytes) => {
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => {
             rmp_serde::from_slice(&bytes).unwrap()
         }
         other => panic!("unexpected payload {other:?}"),
@@ -469,7 +469,7 @@ async fn loop_evidence_reads_back_through_a_second_principal() {
 // spec: MEDULLA-DECISION-ENGINE-R830.6
 #[test]
 fn no_writer_sets_state_outside_view_of() {
-    let source = include_str!("../../../../medulla-h-decide/src/decide/loops.rs");
+    let source = include_str!("../../../../medulla-h-decide-commit/src/decide/loops.rs");
     let production = source.split("#[cfg(test)]").next().unwrap();
     let assignments = production.matches("instance.state =").count();
     assert_eq!(

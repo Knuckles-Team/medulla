@@ -13,15 +13,15 @@
 ## Grounding
 
 - Question terms: `crates/medulla-core/ontology/orchestration-v1.ttl:16` declares `:TaskStep`; `:hasStep` is at `:1304` (MEDULLA-CQ-ORCH-R001.1).
-- Schema registration: `crates/medulla-graph-core/src/graph/schema_sources.rs:1385` registers the `orchestration` module, and `:1396` its shapes (MEDULLA-CQ-ORCH-R001.2).
+- Schema registration: `crates/medulla-graph-schema-sources/src/lib.rs` registers the `orchestration` module, and `:1396` its shapes (MEDULLA-CQ-ORCH-R001.2).
 - Competency harness: `crates/medulla-rdf/tests/orchestration_competency.rs:264` (`q1_ontology_terms_resolve`) is the first question test.
 - Source authority: `crates/medulla-virtual-graph/src/source_selection.rs:665` (`select_sources`) picks the declared source (MEDULLA-CQ-ORCH-R001.3).
 - Composed answer: `crates/medulla-h-decide/src/decide/execution_answer.rs:106` (`handle_agent_execution_answer`) serves the envelope (MEDULLA-CQ-ORCH-R008.3).
 - Envelope digest: `crates/medulla-decision-outcome-types/src/decision/execution_answer.rs:79` calls `digest_text` (MEDULLA-CQ-ORCH-R008.1).
 - Architecture view: `crates/medulla-catalog-source-types/src/architecture_view.rs:13` holds `ArchitectureView` (MEDULLA-CQ-ORCH-R010.1).
-- Process compile: `crates/medulla-core/src/process_compile.rs:124` (`process_revision`) and `:335` (`compile_source_graph`) (MEDULLA-CQ-ORCH-R700.2).
+- Process compile: `crates/medulla-core-exchange/src/process_compile.rs` (`process_revision`) and `:335` (`compile_source_graph`) (MEDULLA-CQ-ORCH-R700.2).
 - Process import errors: `crates/medulla-types/src/process_import.rs:283` (`ImportError`) (MEDULLA-CQ-ORCH-R701.4).
-- BPMN mutations: `crates/medulla-core/src/process_exchange/bpmn_graph.rs:107` (`bpmn_mutations`) (MEDULLA-CQ-ORCH-R702.3).
+- BPMN mutations: `crates/medulla-core-exchange/src/process_exchange/bpmn_graph.rs` (`bpmn_mutations`) (MEDULLA-CQ-ORCH-R702.3).
 - Document export: `crates/medulla-h-graph-gateway/src/graph_ops/process_document.rs:439` (MEDULLA-CQ-ORCH-R702.10).
 - Process sync adapter: `crates/medulla-h-graph-gateway/src/graph_ops/source_sync.rs:365` (`process_adapter`) (MEDULLA-CQ-ORCH-R703.2).
 - Task plan: `crates/medulla-decision-program-types/src/decision/task_plan.rs:433` (`plan_explicit_tasks`) (MEDULLA-CQ-ORCH-R704.4).
@@ -58,7 +58,7 @@
 - constitution: C-10
 - ecosystem-boundaries: none found. The engine rows stay in medulla. MEDULLA-CQ-ORCH-R009.6 cites its Arbora rows for the fleet preview. The EPC mapping cites `CONN-ARIS-MCP`.
 - C-1: MEDULLA-CQ-ORCH-R701.4 asks for every unmapped element type, but `UnmappedElement` holds one and `lower` stops at the first. Its two named tests do not exist. Resolution: decided D-1, the row keeps the specified behaviour.
-- C-2: MEDULLA-CQ-ORCH-R701.4 and R701.10 name `ImportError::UnknownSource`, but `admit_import` (`crates/medulla-h-graph-gateway/src/graph_ops/process_compile.rs:338`) never reads the source authority row. Resolution: decided D-1, the row keeps the specified behaviour.
+- C-2: MEDULLA-CQ-ORCH-R701.4 and R701.10 name `ImportError::UnknownSource`, but `admit_import` (`crates/medulla-h-graph-ops/src/graph_ops/process_compile.rs`) never reads the source authority row. Resolution: decided D-1, the row keeps the specified behaviour.
 - C-3: MEDULLA-CQ-ORCH-R700.5 reports `stale` on read and reuses `digest_text`, but nothing computes `stale` and `process_revision` hashes with `Digest256::sha256`. Resolution: decided D-1, the row keeps the specified behaviour.
 - C-4: MEDULLA-CQ-ORCH-R702.8 lists every dropped annex entry as a loss, but `workflow_to_bpmn` drops non-BPMN annex entries silently. Resolution: decided D-1, the row keeps the specified behaviour.
 - C-5: MEDULLA-CQ-ORCH-R705.7 sends one exchange document per sync, but the outbound adapter sends one payload per element record. MEDULLA-CQ-ORCH-R705.9 names `digest_text`, but the code uses `sha256_hex`. Resolution: decided D-1, the row keeps the specified behaviour.

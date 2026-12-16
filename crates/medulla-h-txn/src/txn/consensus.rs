@@ -33,7 +33,7 @@ pub struct ConsensusTransactionParticipant {
     pub participant_id: u64,
     #[allow(dead_code)] // carried on the participant command for the raft apply path
     pub(crate) graph_name: String,
-    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     pub group_id: medulla_direct_state::direct_state::GroupId,
     pub placement_epoch: u64,
     pub fencing_token: Option<u64>,
@@ -56,7 +56,7 @@ pub(super) struct ConsensusParticipantPlan {
     coordinator_id: String,
     participant_id: u64,
     graph_name: String,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     group_id: medulla_direct_state::direct_state::GroupId,
     placement_epoch: u64,
     fencing_token: Option<u64>,
@@ -156,6 +156,8 @@ pub async fn prepare_consensus_commit(
 /// The `prepare_consensus_commit`-time path for a txn still open in RAM:
 /// authorize the staged plan and atomically seal it as Prepared (or return
 /// its replay). `Err(_)` carries the final `Response` for an early return.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn prepare_consensus_open_txn(
     state: &Arc<RwLock<ServerState>>,
     args: CommitOpenTxnArgs<'_>,
@@ -166,6 +168,8 @@ pub(super) async fn prepare_consensus_open_txn(
 /// The `prepare_consensus_commit`-time path when no matching txn is open in
 /// RAM: reconcile a crash-recovered commit, or resume a durably Prepared
 /// parent. `Err(_)` carries the final `Response` for an early return.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub(super) async fn prepare_consensus_resume_txn(
     state: &Arc<RwLock<ServerState>>,
     request: ResumeTxnRequest<'_>,
@@ -435,7 +439,7 @@ pub async fn apply_consensus_participant_prepare(
     applying_group: medulla_direct_state::direct_state::GroupId,
     applying_epoch: u64,
     applying_fence: Option<u64>,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     participant: ConsensusParticipantRef<'_>,
 ) -> Result<bool, String> {
     let ConsensusParticipantRef {
@@ -566,7 +570,7 @@ pub async fn apply_consensus_participant_commit(
     state: &Arc<RwLock<ServerState>>,
     request_id: u64,
     applying_group: medulla_direct_state::direct_state::GroupId,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     participant: ConsensusParticipantRef<'_>,
 ) -> Result<bool, String> {
     let ConsensusParticipantRef {
@@ -635,6 +639,7 @@ pub async fn apply_consensus_participant_commit(
                 medulla_server_mutation::mutation_batch::CommitOrigin {
                     request_id,
                     principal: Some(&principal),
+                    tenant: None,
                 },
                 &plan.graph_name,
                 &child_id,
@@ -656,7 +661,7 @@ pub async fn apply_consensus_participant_commit(
 #[cfg(feature = "raft")]
 pub async fn apply_consensus_participant_abort(
     state: &Arc<RwLock<ServerState>>,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     coordinator_id: &str,
     participant_id: u64,
 ) -> Result<bool, String> {
@@ -698,7 +703,7 @@ fn authorize_participant_abort(
     redb: &medulla_persistence::redb_backend::RedbBackend,
     coordinator_id: &str,
     participant_id: u64,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     plan: Option<&[u8]>,
 ) -> Result<(), String> {
     if let Some(plan_bytes) = plan {

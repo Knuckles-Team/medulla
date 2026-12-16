@@ -16,8 +16,8 @@ use medulla_index_types::semantic_index::{
     SemanticPolicyComponents, SemanticSourceKind, SemanticSourceSelector, SemanticVectorMetric,
     SEMANTIC_GRAPH_SOURCE_ACL_REVISION,
 };
-use medulla_server_api::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 
@@ -150,7 +150,7 @@ pub async fn author_bookmark_binding(
         tokio::task::spawn_blocking(move || service.binding())
             .await
             .map_err(|_| "ENGINE_UNAVAILABLE: semantic index task failed".to_string())?
-            .map_err(|error| error.to_string())?
+            .map_err(|error| crate::semantic_index_runtime::semantic_failure_message(&error))?
     };
     let (binding, created) = match existing {
         Some(binding) => (binding, false),
@@ -162,7 +162,7 @@ pub async fn author_bookmark_binding(
             tokio::task::spawn_blocking(move || service.admit_binding(&admitted, now_ms))
                 .await
                 .map_err(|_| "ENGINE_UNAVAILABLE: semantic index task failed".to_string())?
-                .map_err(|error| error.to_string())?;
+                .map_err(|error| crate::semantic_index_runtime::semantic_failure_message(&error))?;
             (binding, true)
         }
     };

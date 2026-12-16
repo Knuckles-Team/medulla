@@ -12,10 +12,10 @@ use medulla_identity_types::assistant_profile::{
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_server_mutation::mutation::apply_coalescable_write;
 use {
-    medulla_h_graph_gateway::graph_ops::assistant_profile::admit_put,
-    medulla_h_graph_gateway::graph_ops::assistant_profile::read_op,
-    medulla_h_graph_gateway::graph_ops::assistant_profile::Admitted,
-    medulla_h_graph_gateway::graph_ops::assistant_profile::ReadOut,
+    medulla_h_graph_ops::graph_ops::assistant_profile::admit_put,
+    medulla_h_graph_ops::graph_ops::assistant_profile::read_op,
+    medulla_h_graph_ops::graph_ops::assistant_profile::Admitted,
+    medulla_h_graph_ops::graph_ops::assistant_profile::ReadOut,
     medulla_identity_core_types::acl::AgentIdentity, medulla_identity_core_types::acl::AgentRole,
     medulla_identity_core_types::acl::GrantEffect, medulla_identity_core_types::acl::RbacAction,
 };
@@ -293,7 +293,7 @@ fn document_set_save_share_and_read_only_query() {
 // spec: MEDULLA-DECISION-ENGINE-R656.2
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn racing_saves_of_one_revision_admit_exactly_one() {
-    use medulla_h_graph_gateway::graph_ops::assistant_profile::lock_save_lane;
+    use medulla_h_graph_ops::graph_ops::assistant_profile::lock_save_lane;
     let core = std::sync::Arc::new(GraphCore::new());
     let iso = std::sync::Arc::new(isolation());
     save(&core, &iso, SCOPE_A, "alice", profile(0, vec![])).unwrap();
@@ -341,7 +341,7 @@ mod participant_surface_proofs {
     use medulla_server_auth::access::requires_write;
     use medulla_server_mutation::mutation::apply_coalescable_write;
     use medulla_server_mutation::mutation::plan::GATEWAY_ROUTED;
-    use medulla_types::contract::{ResourceId, TenantId};
+    use medulla_types_contract::contract::{ResourceId, TenantId};
     use medulla_work_types::memory::{
         ConversationMessage, ConversationRecord, MessageRole, ThreadAnchor,
     };
@@ -689,7 +689,7 @@ mod scoped_recall_proofs {
     use super::{SCOPE_A, SCOPE_B};
     use medulla_graph_core::graph::GraphCore;
     use medulla_server_mutation::mutation::apply_coalescable_write;
-    use medulla_types::contract::ResourceId;
+    use medulla_types_contract::contract::ResourceId;
     use medulla_work_types::memory::{EpisodeScope, MemoryRememberRequest, MemoryTier};
     use medulla_work_types::memory_scope::{scope_node_id, MemoryScope};
     use medulla_work_types::participant::ParticipantOp;
@@ -923,7 +923,7 @@ mod observation_flag_proofs {
     use medulla_graph_core::graph::GraphCore;
     use medulla_h_graph_gateway::graph_ops::participant_surface::{admit, observation_stored};
     use medulla_server_mutation::mutation::apply_coalescable_write;
-    use medulla_types::contract::{ResourceId, TenantId};
+    use medulla_types_contract::contract::{ResourceId, TenantId};
     use medulla_work_types::memory_scope::ObservationConfig;
     use medulla_work_types::participant::{
         Participant, ParticipantId, ParticipantKind, ParticipantOp, PARTICIPANT_SCHEMA_VERSION,
@@ -1033,7 +1033,7 @@ mod observation_flag_proofs {
 #[test]
 fn profile_refusals_change_no_state() {
     // The six codes are registered once, in the participant table.
-    let registered: Vec<&str> = medulla_types::participant::REFUSALS
+    let registered: Vec<&str> = medulla_types::participant_refusals::REFUSALS
         .iter()
         .map(|code| code.as_str())
         .collect();
@@ -1129,7 +1129,7 @@ mod derive_worker_proofs {
     use medulla_graph_core::graph::GraphCore;
     use medulla_protocol_types::protocol::Method;
     use medulla_server_mutation::mutation::apply_coalescable_write;
-    use medulla_types::contract::ResourceId;
+    use medulla_types_contract::contract::ResourceId;
     use medulla_work_types::memory::{MemoryRememberRequest, MemoryTier};
     use medulla_work_types::participant::ParticipantId;
     use {

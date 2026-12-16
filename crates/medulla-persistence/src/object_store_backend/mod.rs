@@ -12,15 +12,15 @@
 //!
 //! Open: a spec without a durability class refuses with
 //! `OBJECT_DURABILITY_UNDECLARED`, the typed form of
-//! [`medulla_storage::backend_spec::BackendSpecRefusal::MissingDurabilityClass`].
+//! [`medulla_storage_backend_spec::BackendSpecRefusal::MissingDurabilityClass`].
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use medulla_server_api::api::persistence::PersistenceBackend as _;
-use medulla_storage::object::commit::{CommitRefusal, GraphBootstrap, ObjectPublisher};
-use medulla_storage::object::fetch::{ObjectFetcher, ObjectHead, ObjectReadRefusal};
-use medulla_storage::{BackendSpecRefusal, DurabilityClass, StorageBackendSpec};
+use medulla_storage_backend_spec::{BackendSpecRefusal, DurabilityClass, StorageBackendSpec};
+use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap, ObjectPublisher};
+use medulla_storage_recovery::object::fetch::{ObjectFetcher, ObjectHead, ObjectReadRefusal};
 use object_store::ObjectStore;
 
 mod client;
@@ -476,7 +476,7 @@ impl ObjectStoreBackend {
             if local > version.graph_version {
                 return Err(format!(
                     "{}: graph {graph_fname} is at version {local} locally and at {} in the root; the local copy is ahead and is not purged",
-                    medulla_types::contract::ServerErrorCode::ObjectLocalAhead.as_str(),
+                    medulla_types_contract::contract::ServerErrorCode::ObjectLocalAhead.as_str(),
                     version.graph_version
                 ));
             }
@@ -516,6 +516,7 @@ impl ObjectStoreBackend {
             CommitMaterial::Staged {
                 authoritative_state_msgpack,
                 audited,
+                origin_method,
             } => {
                 redb.commit_mutation_batch_state(
                     graph_fname,
@@ -524,6 +525,7 @@ impl ObjectStoreBackend {
                     record.result_msgpack.as_deref(),
                     record.committed_at_ms,
                     *audited,
+                    origin_method.as_deref(),
                 )
                 .await?;
             }

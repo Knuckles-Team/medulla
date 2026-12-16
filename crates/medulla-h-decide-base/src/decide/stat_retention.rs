@@ -30,16 +30,16 @@ use {
     medulla_decision_program_types::decision::statistical::body::content_digest_of,
 };
 use {
+    medulla_decision_run_types::decision::statistical::log::DecisionLogCompacted,
+    medulla_decision_run_types::decision::statistical::log::DecisionLogEntry,
+    medulla_decision_run_types::decision::statistical::log::EntryInputs,
+    medulla_decision_run_types::decision::statistical::log::InputsBlob,
+    medulla_decision_run_types::decision::statistical::log::MAX_COMPACT_PER_CALL,
+};
+use {
     medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode,
     medulla_decision_types::decision::statistical::FeatureMatrixRef,
     medulla_decision_types::decision::statistical::StatisticalDecisionRecord,
-};
-use {
-    medulla_decision_types::decision::statistical::log::DecisionLogCompacted,
-    medulla_decision_types::decision::statistical::log::DecisionLogEntry,
-    medulla_decision_types::decision::statistical::log::EntryInputs,
-    medulla_decision_types::decision::statistical::log::InputsBlob,
-    medulla_decision_types::decision::statistical::log::MAX_COMPACT_PER_CALL,
 };
 
 /// The blob store and the authority its holder changes are made under.
@@ -47,7 +47,7 @@ pub struct Retention {
     #[cfg(feature = "blob")]
     pub(super) blob: Option<std::sync::Arc<medulla_server_blob::blob::BlobCursors>>,
     #[cfg(feature = "blob")]
-    pub(super) authority: Option<medulla_server_api::carrier::CarrierAuthority>,
+    pub(super) authority: Option<medulla_server_api_knob_config::carrier::CarrierAuthority>,
 }
 
 impl Retention {
@@ -64,7 +64,7 @@ impl Retention {
     /// The served blob store and the caller's carrier authority.
     pub fn of(
         state: &medulla_server_api::state::ServerState,
-        verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+        verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     ) -> Self {
         #[cfg(not(feature = "blob"))]
         let _ = (state, verified);
@@ -72,7 +72,10 @@ impl Retention {
             #[cfg(feature = "blob")]
             blob: state.blob_cursors().cloned(),
             #[cfg(feature = "blob")]
-            authority: medulla_server_api::carrier::CarrierAuthority::from_verified(verified).ok(),
+            authority: medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+                verified,
+            )
+            .ok(),
         }
     }
 }
@@ -109,7 +112,8 @@ fn store_inputs(
 ) -> Result<InputsBlob, String> {
     use sha2::{Digest, Sha256};
     let blob = retention.blob.as_ref().ok_or_else(unavailable)?;
-    let sha256 = medulla_types::contract::Digest256::from_bytes(Sha256::digest(&body).into());
+    let sha256 =
+        medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(&body).into());
     let engine_body = medulla_server_blob::blob::engine_bodies::EngineBody { sha256, body };
     let stored = blob
         .store
@@ -130,8 +134,9 @@ fn load_inputs(
     pin: &InputsBlob,
 ) -> Result<Vec<u8>, String> {
     let blob = retention.blob.as_ref().ok_or_else(unavailable)?;
-    let sha256 =
-        medulla_types::contract::Digest256::parse(pin.sha256.trim_start_matches("sha256:"))?;
+    let sha256 = medulla_types_contract::contract::Digest256::parse(
+        pin.sha256.trim_start_matches("sha256:"),
+    )?;
     medulla_server_blob::blob::engine_bodies::read_engine_body(
         blob.store.as_ref(),
         tenant_id,

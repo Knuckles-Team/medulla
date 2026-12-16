@@ -11,7 +11,7 @@
 ))]
 mod served {
     use medulla_protocol_types::protocol::Method;
-    use medulla_work_types::orchestration::visual_observation::{
+    use medulla_work_types_orchestration::orchestration::visual_observation::{
         VisualObservation, VisualObservationReceipt, VISUAL_OBSERVATION_NODE_TYPE,
     };
     use serde_json::json;
@@ -47,7 +47,7 @@ mod served {
         served: &Served,
         tenant: &str,
         record: VisualObservation,
-    ) -> medulla_protocol_types::protocol::Response {
+    ) -> medulla_protocol_types_result_contract::support_04::Response {
         let method = Method::PutObservation {
             observation: record,
         };
@@ -65,7 +65,7 @@ mod served {
         }
     }
 
-    fn refusal(response: &medulla_protocol_types::protocol::Response) -> String {
+    fn refusal(response: &medulla_protocol_types_result_contract::support_04::Response) -> String {
         response.error.clone().unwrap_or_default()
     }
 

@@ -4,8 +4,8 @@
 // case and read the stored evidence back. The admission and recall rules are also proved in
 // `crates/medulla-h-graph/src/graph_ops/memory_surface_tests.rs`.
 
-use medulla_source_types::source_ingestion::{fixtures, SourceIngestionRequest};
-use medulla_types::media_derivation::MediaDerivationValue;
+use medulla_source_types_machine::source_ingestion::{fixtures, SourceIngestionRequest};
+use medulla_types_contract::media_derivation::MediaDerivationValue;
 use serde_json::json;
 
 fn derivation_feature() -> serde_json::Value {
@@ -48,9 +48,10 @@ fn media_derivation_feature_wire_contract() {
     feature = "security"
 ))]
 mod served {
-    use medulla_protocol_types::protocol::{Method, Response};
-    use medulla_types::contract::{ResourceId, TenantId};
-    use medulla_types::media_derivation::MediaDerivationValue;
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::Response;
+    use medulla_types_contract::contract::{ResourceId, TenantId};
+    use medulla_types_contract::media_derivation::MediaDerivationValue;
     use medulla_work_types::memory::{
         MediaAttachment, MemoryKind, MemoryRecallRequest, MemoryRecallResult, MemoryRecord,
         MemoryRememberRequest, MemoryRememberResult, MemoryTier, MEMORY_RECORD_SCHEMA_VERSION,
@@ -176,14 +177,14 @@ mod served {
     fn memory_node_id(memory_id: &str) -> String {
         format!(
             "memory:{}:{memory_id}",
-            medulla_server_api::carrier::tenant_scope_of(TENANT)
+            medulla_types::tenant_identity::tenant_scope_of(TENANT)
         )
     }
 
     fn node_id(record_id: &str) -> String {
         // The engine keys a record node on the tenant's carrier scope, not the raw tenant name.
-        medulla_h_ingest::source_ingestion::source_record_node_id(
-            &medulla_server_api::carrier::tenant_scope_of(TENANT),
+        medulla_h_ingest_transcript::source_ingestion::source_record_node_id(
+            &medulla_types::tenant_identity::tenant_scope_of(TENANT),
             CONNECTOR,
             STREAM,
             record_id,
@@ -207,7 +208,10 @@ mod served {
         MemoryRecord {
             memory_id: ResourceId::new(id).unwrap(),
             // The engine keys a record on the tenant's carrier scope, not the raw tenant name.
-            tenant: TenantId::new(medulla_server_api::carrier::tenant_scope_of(tenant)).unwrap(),
+            tenant: TenantId::new(medulla_types::tenant_identity::tenant_scope_of(
+                tenant,
+            ))
+            .unwrap(),
             kind: MemoryKind::Episode,
             tier: MemoryTier::Episodic,
             text: "a photo from the trip".into(),
@@ -243,7 +247,7 @@ mod served {
     async fn journey(record_id: &str) -> Journey {
         let served = Served::media_provisioned().await;
         let ingested = served.ingest_media(record_id, "caption", CAPTION).await;
-        let outcome: medulla_source_types::source_document::SourceIngestionOutcome =
+        let outcome: medulla_source_types_machine::source_document::SourceIngestionOutcome =
             ok("SourceIngest", ingested);
         let receipt = outcome
             .into_accepted()

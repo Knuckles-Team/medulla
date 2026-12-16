@@ -7,7 +7,7 @@
 // 4. Team scoping: Read for members, R/W for manager
 // 5. Global read-only: System-managed, agent-readable
 
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use std::collections::HashMap;
 
 #[cfg(feature = "security")]
@@ -125,7 +125,9 @@ pub struct IsolationLayer {
     /// (MEDULLA-SDLC-R023). Clones of one layer share it; two layers built
     /// apart share nothing.
     #[cfg(feature = "security")]
-    denials: std::sync::Arc<std::sync::Mutex<medulla_identity_core_types::identity::DenialSampler>>,
+    denials: std::sync::Arc<
+        std::sync::Mutex<medulla_identity_core_types_relations::denials::DenialSampler>,
+    >,
     /// The R002 audit annotation (tenant + authorization digest change)
     /// staged to commit in this layer's next policy store save.
     #[cfg(feature = "security")]
@@ -136,36 +138,6 @@ pub struct IsolationLayer {
     /// approval window. Clones share it.
     #[cfg(feature = "security")]
     governed_clock: std::sync::Arc<dyn medulla_types::clock::Clock>,
-}
-
-/// Extract the tenant slug from a graph name built by `agent-utilities`'
-/// `tenant_graph_name`/`tenant__<slug>__<base>` naming convention
-/// (`knowledge_graph/core/shard_topology.py`). The engine has no reachable
-/// `AgentConfig` to learn a deployment's configured default graph name from, so
-/// this mirrors `graph_ownership.py::_parse_tenant_graph`'s own known-bases
-/// fallback exactly: the two bases that convention is actually called with in
-/// the real corpus — the packaged default (`__commons__`) and the literal
-/// `"default"` (see that module's docstring: both
-/// `tenant__homelab____commons__` and `tenant__homelab__default` exist for the
-/// SAME tenant). Deliberately conservative (the same "do not guess grants"
-/// invariant): a name that doesn't end in one of these two known suffixes
-/// returns `None` rather than guessing a slug boundary that could span the
-/// wrong substring — never used, this constant would just be dead ontology
-/// preference, not a name this function should ever manufacture.
-#[cfg(feature = "security")]
-fn tenant_slug_from_graph_name(name: &str) -> Option<String> {
-    const PREFIX: &str = "tenant__";
-    const KNOWN_BASES: [&str; 2] = ["__commons__", "default"];
-    let rest = name.strip_prefix(PREFIX)?;
-    for base in KNOWN_BASES {
-        let suffix = format!("__{base}");
-        if let Some(slug) = rest.strip_suffix(suffix.as_str()) {
-            if !slug.is_empty() {
-                return Some(slug.to_string());
-            }
-        }
-    }
-    None
 }
 
 mod access_policy;
@@ -1307,26 +1279,22 @@ mod tests {
         }
     }
 
-    // ── Tenant-graph creation RBAC auto-provisioning ─────────────────────────
-    // (closes the P0 gap: CreateGraph never granted anyone Read/Write on the
-    // graph it just created — `tenant__homelab____commons__` was reachable
-    // only by the one-off `System` identity that created it by hand).
+    // ── Tenant-graph access after the owner decision (MEDULLA-IDENTITY-R765) ──
+    // Graph creation provisions no grant (MEDULLA-IDENTITY-R765.4): the
+    // registry entry records the owning tenant (MEDULLA-IDENTITY-R765.1), the
+    // access chokepoint decides a tenant graph by the caller's role in it
+    // (MEDULLA-IDENTITY-R765.3), and the commons Read exception is issued
+    // with the tenant membership role (MEDULLA-IDENTITY-R006). What remains
+    // here: the exact-graph exception writer's own contract (the staging
+    // graph of a sample extraction) and the commons read/write boundary of a
+    // tenant member.
     #[cfg(feature = "security")]
     mod tenant_graph_auto_grant {
+        use super::super::identity_store_tests::{apply, seeded, stamp};
         use super::*;
-        use medulla_identity_core_types::acl::RbacAction;
-
-        /// Register an agent holding `roles` (mirrors `rbac_access::with_roles` —
-        /// duplicated rather than shared since sibling test modules cannot see
-        /// each other's private helpers).
-        fn with_roles(layer: &mut IsolationLayer, id: &str, roles: Vec<String>) {
-            layer.register_agent(AgentIdentity {
-                agent_id: id.to_string(),
-                role: AgentRole::Agent,
-                teams: vec![],
-                roles,
-            });
-        }
+        use medulla_identity_core_types::identity::{
+            AccessOp, BindingChange, IdentityOp, UserRoleChange, IDENTITY_ADMIN_SCOPE,
+        };
 
         // spec: MEDULLA-INGEST-WORKER-R002.14
         #[test]
@@ -1356,233 +1324,57 @@ mod tests {
             );
         }
 
-        #[test]
-        fn tenant_slug_parses_both_known_base_conventions() {
-            assert_eq!(
-                tenant_slug_from_graph_name("tenant__homelab____commons__"),
-                Some("homelab".to_string())
-            );
-            assert_eq!(
-                tenant_slug_from_graph_name("tenant__homelab__default"),
-                Some("homelab".to_string())
-            );
-        }
-
-        #[test]
-        fn tenant_slug_is_none_for_non_tenant_or_unrecognized_base_names() {
-            assert_eq!(tenant_slug_from_graph_name("__commons__"), None);
-            assert_eq!(tenant_slug_from_graph_name("agent:worker1"), None);
-            assert_eq!(tenant_slug_from_graph_name("code_agent-utilities"), None);
-            // A `tenant__` name whose base this engine cannot recognize must not
-            // guess a slug boundary — degrades to "no auto-grant", never a wrong one.
-            assert_eq!(
-                tenant_slug_from_graph_name("tenant__homelab__custom-base"),
-                None
-            );
-            // Empty slug (bare base) must not parse either.
-            assert_eq!(tenant_slug_from_graph_name("tenant____commons__"), None);
-        }
-
-        #[test]
-        fn provisioning_a_tenant_graph_grants_its_own_tenant_pattern() {
-            let mut layer = IsolationLayer::new();
-            layer
-                .provision_tenant_graph_access("tenant__homelab____commons__", None)
-                .unwrap();
-
-            with_roles(&mut layer, "webui-user-1", vec!["tenant:homelab".into()]);
-            assert!(
-                layer.check_access(
-                    "webui-user-1",
-                    "tenant__homelab____commons__",
-                    GraphType::Agent,
-                    None,
-                    AccessLevel::Read
-                ),
-                "a principal carrying the auto-provisioned tenant role must read the graph"
-            );
-            assert!(
-                layer.check_access(
-                    "webui-user-1",
-                    "tenant__homelab____commons__",
-                    GraphType::Agent,
-                    None,
-                    AccessLevel::Write
-                ),
-                "a principal carrying the auto-provisioned tenant role must write the graph"
-            );
-        }
-
-        #[test]
-        fn one_tenant_graphs_grant_also_covers_a_sibling_tenant_graph() {
-            // The Pattern grant is tenant-wide, not per-graph: provisioning
-            // `tenant__homelab____commons__` must already cover
-            // `tenant__homelab__default` even before THAT graph is ever created.
-            let mut layer = IsolationLayer::new();
-            layer
-                .provision_tenant_graph_access("tenant__homelab____commons__", None)
-                .unwrap();
-            with_roles(&mut layer, "webui-user-1", vec!["tenant:homelab".into()]);
-            assert!(layer.check_access(
-                "webui-user-1",
-                "tenant__homelab__default",
-                GraphType::Agent,
-                None,
-                AccessLevel::Read
-            ));
-        }
-
-        #[test]
-        fn a_different_tenants_principal_is_still_denied() {
-            let mut layer = IsolationLayer::new();
-            layer
-                .provision_tenant_graph_access("tenant__homelab____commons__", None)
-                .unwrap();
-            with_roles(&mut layer, "other-tenant-user", vec!["tenant:acme".into()]);
-            assert!(!layer.check_access(
-                "other-tenant-user",
-                "tenant__homelab____commons__",
-                GraphType::Agent,
-                None,
-                AccessLevel::Read
-            ));
-        }
-
-        #[test]
-        fn non_tenant_graph_creation_is_a_no_op() {
-            let mut layer = IsolationLayer::new();
-            layer
-                .provision_tenant_graph_access("agent:worker1", None)
-                .unwrap();
-            assert!(layer.rbac().grants().is_empty());
-            assert!(layer.rbac().roles().next().is_none());
-        }
-
-        #[test]
-        fn already_registered_creator_gains_the_tenant_role_automatically() {
-            let mut layer = IsolationLayer::new();
-            with_roles(&mut layer, "creator", vec![]);
-            layer
-                .provision_tenant_graph_access("tenant__homelab____commons__", Some("creator"))
-                .unwrap();
-            assert!(layer.check_access(
-                "creator",
-                "tenant__homelab____commons__",
-                GraphType::Agent,
-                None,
-                AccessLevel::Write
-            ));
-        }
-
-        #[test]
-        fn unregistered_creator_is_not_silently_enrolled() {
-            // A creator that was never `RegisterIdentity`'d stays unable to pass
-            // check_access even after this call — this method must never
-            // synthesize an AgentIdentity.
-            let mut layer = IsolationLayer::new();
-            layer
-                .provision_tenant_graph_access(
-                    "tenant__homelab____commons__",
-                    Some("never-registered"),
-                )
-                .unwrap();
-            assert!(!layer.check_access(
-                "never-registered",
-                "tenant__homelab____commons__",
-                GraphType::Agent,
-                None,
-                AccessLevel::Read
-            ));
-            // But the tenant-wide grant itself still exists for whoever DOES carry
-            // the role: the tenant-pattern Read plus the commons Read
-            // (MEDULLA-IDENTITY-R006).
-            assert_eq!(
-                layer
-                    .rbac()
-                    .grants()
-                    .iter()
-                    .filter(|g| g.role == "tenant:homelab" && g.action == RbacAction::Read)
-                    .count(),
-                2
-            );
-        }
-
-        #[test]
-        fn calling_it_twice_for_the_same_graph_is_idempotent() {
-            let mut layer = IsolationLayer::new();
-            with_roles(&mut layer, "creator", vec![]);
-            layer
-                .provision_tenant_graph_access("tenant__homelab____commons__", Some("creator"))
-                .unwrap();
-            layer
-                .provision_tenant_graph_access("tenant__homelab____commons__", Some("creator"))
-                .unwrap();
-            assert_eq!(
-                layer.rbac().grants().len(),
-                3,
-                "tenant Read + Write and commons Read, never duplicated"
-            );
-            assert_eq!(layer.rbac().roles().count(), 1);
-            let identity = layer.agents.get("creator").unwrap();
-            assert_eq!(
-                identity
-                    .roles
-                    .iter()
-                    .filter(|r| *r == "tenant:homelab")
-                    .count(),
-                1,
-                "the creator's role list must not accumulate duplicate entries"
-            );
-        }
-
-        #[test]
-        fn a_second_graph_for_the_same_tenant_reuses_the_one_role() {
-            let mut layer = IsolationLayer::new();
-            with_roles(&mut layer, "creator", vec![]);
-            layer
-                .provision_tenant_graph_access("tenant__homelab____commons__", Some("creator"))
-                .unwrap();
-            layer
-                .provision_tenant_graph_access("tenant__homelab__default", Some("creator"))
-                .unwrap();
-            assert_eq!(
-                layer.rbac().roles().count(),
-                1,
-                "one role per tenant, reused across every graph that tenant owns"
-            );
-            assert_eq!(layer.rbac().grants().len(), 3);
+        /// Issue the engine tenant membership of `homelab` to `usr:alice`:
+        /// the store creates the engine tenant role with exactly the
+        /// engine-issued authority — the commons Read exception of
+        /// MEDULLA-IDENTITY-R006 — and binds the principal with it
+        /// (MEDULLA-IDENTITY-R765.4).
+        fn issue_homelab_membership(layer: &mut IsolationLayer) {
+            apply(
+                layer,
+                IdentityOp::Access(AccessOp::ChangeUserRole {
+                    request: UserRoleChange {
+                        principal_id: "usr:alice".to_string(),
+                        role_id: "tenant:homelab".to_string(),
+                        change: BindingChange::Add,
+                    },
+                }),
+                &stamp(IDENTITY_ADMIN_SCOPE),
+            )
+            .unwrap();
         }
 
         // spec: MEDULLA-IDENTITY-R006
         #[test]
         fn a_tenant_role_reads_but_never_writes_the_shared_commons() {
-            // MEDULLA-IDENTITY-R006: commons is the union-read layer for every tenant. The
-            // tenant graph stays the only write target.
-            let mut layer = IsolationLayer::new();
-            layer
-                .provision_tenant_graph_access("tenant__homelab__default", None)
-                .unwrap();
-            with_roles(&mut layer, "webui-user-1", vec!["tenant:homelab".into()]);
+            // MEDULLA-IDENTITY-R006: commons is the union-read layer for every
+            // tenant. The tenant graph stays the only write target. The
+            // commons Read is the exception grant issued with the tenant
+            // membership role — never a write, and never a widening.
+            let mut layer = seeded();
+            issue_homelab_membership(&mut layer);
             assert!(layer.check_access(
-                "webui-user-1",
+                "usr:alice",
                 "__commons__",
                 GraphType::Commons,
                 None,
                 AccessLevel::Read
             ));
             assert!(!layer.check_access(
-                "webui-user-1",
+                "usr:alice",
                 "__commons__",
                 GraphType::Commons,
                 None,
                 AccessLevel::Write
             ));
-            // The commons grant never widens to another tenant's graphs.
+            // The commons grant never widens to another tenant's graphs: the
+            // recorded owner of the tenant graph decides it, and the caller
+            // holds no role in that tenant.
             assert!(!layer.check_access(
-                "webui-user-1",
+                "usr:alice",
                 "tenant__acme__default",
-                GraphType::Agent,
-                None,
+                GraphType::Tenant,
+                Some("acme"),
                 AccessLevel::Read
             ));
         }

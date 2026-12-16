@@ -50,9 +50,9 @@ env:
   # Registry and git fetches retry dropped connections (curl [55] SSL_read
   # resets from crates.io failed a feature-build leg) instead of cargo's 3.
   CARGO_NET_RETRY: "10"
-  # A crates.io download that stalls gets two minutes, not cargo's 30 s, and the sparse index
-  # fetches only the crates a lockfile names (two runs in a row failed on 30 s timeouts).
-  CARGO_HTTP_TIMEOUT: "120"
+  # The sparse index fetches only the crates a lockfile names, and the registry cache below is
+  # warmed and saved by the first job of a lockfile, so a stalled fetch is retried
+  # (CARGO_NET_RETRY) under cargo's default 30 s timeout rather than waited out.
   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
   RUST_BACKTRACE: 1
   PYTHONDONTWRITEBYTECODE: "1"
@@ -250,19 +250,13 @@ jobs:
           persist-credentials: false
           # The workspace PR selector must resolve the published base.
           fetch-depth: ${{ github.job != 'gates-crates' && 1 || 0 }}
-      # Every job that resolves crates restores the cargo registry and git caches first, keyed on
-      # the lockfile, so a download timeout on the runner network cannot fail the job.
+      # Every job that resolves crates warms the cargo registry and git caches first, keyed on
+      # the lockfile: a miss fetches every locked crate and saves the cache at once, so the cache
+      # exists after the first job even when that job later fails (a post-job save runs only on
+      # success, which left a red main with no registry cache and every job downloading).
       - &ci-cargo-registry
-        name: Restore the cargo registry and git caches
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-          key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            cargo-registry-${{ runner.os }}-
+        name: Warm the cargo registry and git caches
+        uses: ./.github/actions/cargo-registry-cache
 
       # actions/setup-python downloads a prebuilt CPython that requires AVX2;
       # on the homelab self-hosted runners (no AVX2) it fails fast with
@@ -770,11 +764,45 @@ jobs:
       # crash-test module: no sleeps, lock-error retries, or skipped assertions.
       - name: Test (storage crate, isolated crash-process lifecycle)
         if: github.job == 'gates-storage'
-        run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-storage --all-features --no-fail-fast -- --test-threads=1
+        run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-storage -p medulla-storage-tests --all-features --no-fail-fast -- --test-threads=1
+      # MEDULLA-CONTRACT-R080.1: the object-store chunk backend is linted and tested with its own
+      # feature on every code change; no other leg turns `blob-s3` on.
+      - name: Lint and test (object-store chunk backend, blob-s3)
+        if: github.job == 'gates-storage'
+        run: |
+          cargo clippy --locked -p medulla-server-blob --features blob-s3 --all-targets -- -D warnings
+          python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-server-blob --features blob-s3 --no-fail-fast
+      # The live round trip of the object-store chunk backend against a disposable
+      # S3-compatible store (Apache-2.0, a single static binary), pinned by digest.
+      - name: Live round trip (object-store chunk backend)
+        if: github.job == 'gates-storage'
+        env:
+          MEDULLA_TEST_S3_ENDPOINT: http://127.0.0.1:7070
+          MEDULLA_TEST_S3_BUCKET: medulla-ci
+          MEDULLA_TEST_S3_ACCESS_KEY: ci-access
+          MEDULLA_TEST_S3_SECRET_KEY: ci-secret-key
+        run: |
+          set -euo pipefail
+          store_root="$RUNNER_TEMP/object-store"
+          mkdir -p "$store_root/$MEDULLA_TEST_S3_BUCKET"
+          docker run -d --name object-store -p 127.0.0.1:7070:7070 \
+            -e ROOT_ACCESS_KEY_ID="$MEDULLA_TEST_S3_ACCESS_KEY" \
+            -e ROOT_SECRET_ACCESS_KEY="$MEDULLA_TEST_S3_SECRET_KEY" \
+            -v "$store_root:/data" \
+            docker.io/versity/versitygw@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158 \
+            posix /data
+          for _ in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:7070 && break; sleep 1; done
+          rc=0
+          # The run must execute exactly the one live test: a filter that matches nothing fails.
+          python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-server-blob --features live-object-store --lib -- blob::s3::tests::a_chunk_round_trips_through_a_live_object_store --exact 2>&1 | tee "$RUNNER_TEMP/live-round-trip.log" || rc=1
+          grep -q 'test result: ok. 1 passed' "$RUNNER_TEMP/live-round-trip.log" || rc=1
+          docker logs object-store | tail -n 50
+          docker rm -f object-store >/dev/null
+          exit "$rc"
 
       - name: Test (every other workspace crate, all features; push to main / release tag)
         if: github.job == 'gates-crates' && github.event_name != 'pull_request'
-        run: python3 scripts/cargo_test_rescue.py cargo test --locked --workspace --exclude medulla-types --exclude medulla-core --exclude medulla-compute --exclude medulla-storage --exclude medulla-tts-piper --exclude medulla-numeric --exclude medulla-pyengine --all-features --no-fail-fast
+        run: python3 scripts/cargo_test_rescue.py cargo test --locked --workspace --exclude medulla-types --exclude medulla-core --exclude medulla-compute --exclude medulla-storage --exclude medulla-storage-tests --exclude medulla-tts-piper --exclude medulla-numeric --exclude medulla-pyengine --all-features --no-fail-fast
       - name: Test (pyo3 crates, every feature except python)
         if: github.job == 'gates-pyo3'
         run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-numeric -p medulla-pyengine --features medulla-numeric/analytics,medulla-numeric/contract,medulla-numeric/complex,medulla-numeric/decision,medulla-numeric/motif,medulla-numeric/evaluate,medulla-pyengine/security,medulla-pyengine/ml-pipeline,medulla-pyengine/reasoning,medulla-pyengine/query,medulla-pyengine/cypher,medulla-pyengine/tsdb,medulla-pyengine/streaming,medulla-pyengine/wasm-udf,medulla-pyengine/rdf,medulla-pyengine/blob,medulla-pyengine/jobs,medulla-pyengine/statechart,medulla-pyengine/finance --no-fail-fast
@@ -910,7 +938,11 @@ jobs:
       # Also cache individual compiler outputs without bypassing Cargo. Install
       # before setting the wrapper: a missing global wrapper broke CI previously.
       - name: Build the full-featured engine binary once
-        run: cargo build --locked --features full --bin medulla-server
+        # `object-store` rides on top of `full` for the suite binary: the
+        # object-storage and PITR served tests open an engine whose
+        # MEDULLA_STORAGE_BACKEND spec names the object-store backend, and an
+        # engine without the feature refuses that setting at startup.
+        run: cargo build --locked --features full,object-store --bin medulla-server
       - name: Package exact-revision server binary
         run: bash scripts/python_suite_artifact.sh pack server
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1581,6 +1613,246 @@ jobs:
             --target "$SOURCE_SHA" --prerelease --latest=false \
             --title "engine-main (${SOURCE_SHA:0:12})" --notes "$notes"
 
+  # ── Release train (MEDULLA-CONTRACT-R084.1): every push to main whose diff
+  # touches code builds the distributions at one deterministic PEP 440 dev
+  # version — N the commits since the last v* tag, the base the next stable
+  # cut computes from the same conventional-commit kinds (the pipelines train
+  # script's `dev` over the repo's own bumpversion.cfg) — and uploads the
+  # dev-dists-* artifacts the pre-release publisher (R084.2) and the promote's
+  # rebuild proof (R084.3) consume. Every leg stamps the version ephemerally
+  # in its own checkout: bump2version with the train script's generated dev
+  # overlay over the repo's own `.config/bumpversion.cfg` — the semver `-devN`
+  # spelling in the manifests, the PEP 440 `.devN` spelling in the wheel the
+  # build normalizes to (MEDULLA-CONTRACT-R084.5). The tracked tree and the
+  # repo config never change, and nothing builds on a docs-only push, a pull
+  # request, a schedule run or a tag: the pr-scope code gate and the push/main
+  # condition are the whole trigger.
+  release-train-dists:
+    timeout-minutes: 360
+    name: dev wheel ${{ matrix.name }}
+    needs: pr-scope
+    if: >-
+      github.repository == 'Knuckles-Team/medulla'
+      && github.event_name == 'push'
+      && github.ref == 'refs/heads/main'
+      && needs.pr-scope.outputs.code == 'true'
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.optional || false }}
+    permissions:
+      contents: read
+    env:
+      MEDULLA_WHEEL_TARGET: ${{ matrix.target }}
+      MEDULLA_WHEEL_MATURIN_ARGS: ""
+      MEDULLA_WHEEL_JOBS_ARG: ${{ matrix.jobs && format('--jobs {0}', matrix.jobs) || '' }}
+      MEDULLA_WHEEL_MANYLINUX: ${{ startsWith(matrix.target, 'x86_64-unknown-linux') && '2_28' || (startsWith(matrix.target, 'aarch64-unknown-linux') && '2_28' || 'auto') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: linux-x86_64, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu, jobs: 4}
+          - {name: linux-aarch64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, jobs: 2}
+          - {name: windows-x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc, jobs: 4}
+          # macOS is best-effort like the release matrix: a runner-image or
+          # toolchain regression on this platform must not withhold the
+          # Linux and Windows wheels, which ARE the supported install targets.
+          - {name: macos-aarch64, runner: macos-15, target: aarch64-apple-darwin, jobs: 2, optional: true}
+    steps:
+      # fetch-depth 0: the dev version counts the commits since the last tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: rust-toolchain
+        uses: ./.github/actions/pinned-rust-toolchain
+      - name: Checkout the release contract
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Knuckles-Team/pipelines
+          ref: main
+          path: .pipeline-contract
+          persist-credentials: false
+      - name: Compute the deterministic dev version
+        id: dev-version
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --tags --quiet origin
+          last_tag="$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n1 || true)"
+          if [ -n "$last_tag" ]; then
+            range="$last_tag..HEAD"
+          else
+            range="HEAD"
+          fi
+          count="$(git rev-list --count "$range")"
+          git log "$range" --format=%H%x1f%B%x00 > "$RUNNER_TEMP/commits.bin"
+          PY="$(command -v python3 || command -v python)"
+          current="$("$PY" - <<'PYEOF'
+          import configparser
+          parser = configparser.ConfigParser()
+          parser.read(".config/bumpversion.cfg", encoding="utf-8")
+          print(parser["bumpversion"]["current_version"].strip())
+          PYEOF
+          )"
+          kind="$("$PY" .pipeline-contract/scripts/release_train_version.py kind < "$RUNNER_TEMP/commits.bin")"
+          dev="$("$PY" .pipeline-contract/scripts/release_train_version.py dev \
+            --current-version "$current" --kind "$kind" --count "$count")"
+          echo "version=$dev" >> "$GITHUB_OUTPUT"
+          echo "dev version ${dev}: base ${current} bumped by ${kind} over ${range:-<the beginning>}, ${count} commits since ${last_tag:-<the beginning>}"
+      - name: Stamp the dev version ephemerally
+        shell: bash
+        env:
+          DEV_VERSION: ${{ steps.dev-version.outputs.version }}
+        run: |
+          set -euo pipefail
+          PY="$(command -v python3 || command -v python)"
+          "$PY" -m pip install --quiet "bump2version==1.0.1"
+          "$PY" .pipeline-contract/scripts/release_train_version.py overlay \
+            --config .config/bumpversion.cfg --out "$RUNNER_TEMP/dev-overlay.cfg"
+          "$PY" -m bumpversion patch --new-version "$DEV_VERSION" \
+            --config-file "$RUNNER_TEMP/dev-overlay.cfg" --no-commit --no-tag --allow-dirty
+          semver="$(printf '%s' "$DEV_VERSION" | sed -E 's/\.dev([0-9]+)$/-dev\1/')"
+          grep -q "^version = \"$semver\"$" Cargo.toml
+      - name: Bind build time to the source revision
+        shell: bash
+        run: |
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          case "$SOURCE_DATE_EPOCH" in
+            ''|*[!0-9]*) exit 1 ;;
+          esac
+          echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" >> "$GITHUB_ENV"
+      - name: Configure identity-neutral Rust source paths
+        shell: bash
+        run: python scripts/configure_rust_path_remap.py --github-env "$GITHUB_ENV" --target "$MEDULLA_WHEEL_TARGET"
+      - name: Select the verified native Mach-O linker
+        if: ${{ endsWith(matrix.target, '-apple-darwin') }}
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust-toolchain.outputs.channel }}
+        run: |
+          case "$MEDULLA_WHEEL_TARGET" in
+            aarch64-apple-darwin) export MACOSX_DEPLOYMENT_TARGET=11.0 ;;
+          esac
+          source scripts/configure_macos_linker.sh "$MEDULLA_WHEEL_TARGET"
+          python - <<'PYENV'
+          import os
+          with open(os.environ["GITHUB_ENV"], "a") as output:
+              for key in ("SDKROOT", "MACOSX_DEPLOYMENT_TARGET", "RUSTUP_TOOLCHAIN", "CARGO_ENCODED_RUSTFLAGS"):
+                  output.write(f"{key}={os.environ[key]}\n")
+          PYENV
+      - name: Build the dev wheel (${{ matrix.name }})
+        uses: ./.github/actions/folded-wheel
+        with:
+          pass: primary
+          cache-save: 'true'
+      - name: Stage the dev distributions
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp dist-primary/medulla-*.whl dist/
+      - name: Smoke test (packaged server --version + import medulla.{numeric,engine})
+        shell: bash
+        run: bash scripts/release_wheel_smoke.sh
+      - name: Upload the dev distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dev-dists-${{ matrix.name }}
+          path: dist/*.whl
+          if-no-files-found: error
+          retention-days: 14
+
+  # The source half of the train (MEDULLA-CONTRACT-R084.1): the sdist built
+  # twice from the same stamped tree must be byte-identical (the release
+  # fixed point of MEDULLA-CONTRACT-R053.14, at the dev version), complete
+  # against the source inventory, and uploaded beside the wheels.
+  release-train-sdist:
+    timeout-minutes: 360
+    name: dev source distribution
+    needs: pr-scope
+    if: >-
+      github.repository == 'Knuckles-Team/medulla'
+      && github.event_name == 'push'
+      && github.ref == 'refs/heads/main'
+      && needs.pr-scope.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: '.python-version'
+      - name: Checkout the release contract
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Knuckles-Team/pipelines
+          ref: main
+          path: .pipeline-contract
+          persist-credentials: false
+      - name: Compute the deterministic dev version
+        id: dev-version
+        run: |
+          set -euo pipefail
+          git fetch --tags --quiet origin
+          last_tag="$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n1 || true)"
+          if [ -n "$last_tag" ]; then
+            range="$last_tag..HEAD"
+          else
+            range="HEAD"
+          fi
+          count="$(git rev-list --count "$range")"
+          git log "$range" --format=%H%x1f%B%x00 > "$RUNNER_TEMP/commits.bin"
+          current="$(python3 - <<'PYEOF'
+          import configparser
+          parser = configparser.ConfigParser()
+          parser.read(".config/bumpversion.cfg", encoding="utf-8")
+          print(parser["bumpversion"]["current_version"].strip())
+          PYEOF
+          )"
+          kind="$(python3 .pipeline-contract/scripts/release_train_version.py kind < "$RUNNER_TEMP/commits.bin")"
+          dev="$(python3 .pipeline-contract/scripts/release_train_version.py dev \
+            --current-version "$current" --kind "$kind" --count "$count")"
+          echo "version=$dev" >> "$GITHUB_OUTPUT"
+          echo "dev version ${dev}: base ${current} bumped by ${kind} over ${range:-<the beginning>}, ${count} commits since ${last_tag:-<the beginning>}"
+      - name: Stamp the dev version ephemerally
+        env:
+          DEV_VERSION: ${{ steps.dev-version.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet "bump2version==1.0.1"
+          python3 .pipeline-contract/scripts/release_train_version.py overlay \
+            --config .config/bumpversion.cfg --out "$RUNNER_TEMP/dev-overlay.cfg"
+          python3 -m bumpversion patch --new-version "$DEV_VERSION" \
+            --config-file "$RUNNER_TEMP/dev-overlay.cfg" --no-commit --no-tag --allow-dirty
+          semver="$(printf '%s' "$DEV_VERSION" | sed -E 's/\.dev([0-9]+)$/-dev\1/')"
+          grep -q "^version = \"$semver\"$" Cargo.toml
+      - name: Bind build time to the source revision
+        run: |
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          case "$SOURCE_DATE_EPOCH" in
+            ''|*[!0-9]*) exit 1 ;;
+          esac
+          echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" >> "$GITHUB_ENV"
+      - name: Build source archive without native compilation
+        run: |
+          set -euo pipefail
+          python -m pip install 'maturin==1.14.1'
+          maturin sdist --out dist-sdist
+          cargo --locked xtask sdist-completeness dist-sdist/*.tar.gz
+      - name: Build the reproduction source archive
+        run: |
+          set -euo pipefail
+          maturin sdist --out dist-sdist-reproduction
+          cmp dist-sdist/*.tar.gz dist-sdist-reproduction/*.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dev-dists-source
+          path: dist-sdist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
   # Stable branch-protection surface for pull requests and main pushes. Keep
   # this aggregate fail-closed: a failed, cancelled, missing, or unexpectedly
   # skipped blocking job must make the one required check fail. It needs only
@@ -1684,6 +1956,29 @@ jobs:
           path: ${{ runner.temp }}/stage-times/
           if-no-files-found: ignore
 
+  # Both lock files match their manifests on every run, whatever changed (MEDULLA-CONTRACT-R053.7.3).
+  # The uv-lock hook fires only when pyproject.toml or uv.lock changes, so uv.lock drifted from
+  # pyproject.toml unseen for six weeks. `uv lock --check` builds the project metadata through the
+  # in-tree backend, which runs `cargo metadata` and compiles nothing.
+  lock-freshness:
+    timeout-minutes: 5
+    name: Lock files match their manifests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: '0.11.7'
+      - name: Cargo.lock matches the workspace manifests
+        run: cargo metadata --locked --format-version 1 --no-deps > /dev/null
+      - name: uv.lock matches pyproject.toml
+        run: uv lock --check
+
   # ── The pull-request and main-push gate (MEDULLA-CONTRACT-R053.7), split into four jobs that
   # run in parallel (MEDULLA-CONTRACT-R075.5): `ci-select` picks the affected crates, `ci-lint`
   # runs the hooks, `ci-checks` runs the repository checks, and `ci-rust` runs clippy and nextest
@@ -1713,9 +2008,9 @@ jobs:
         run: |
           set -euo pipefail
           root="$(cd "$RUNNER_WORKSPACE/.." && pwd)/_medulla-cache"
-          # Pull requests (default features) and main (full feature profiles) build
-          # different dependency graphs; separate targets keep each warm instead of
-          # rebuilding the heavy dependencies on every switch.
+          # Pull requests and main keep separate targets: a pull request builds only
+          # the packages it affects, and its partial builds must not churn the
+          # artifacts main keeps warm for the whole workspace.
           target="$root/target-${{ github.event_name == 'pull_request' && 'pr' || 'main' }}"
           # Hooks pin pipelines at `rev: main`, and pre-commit never re-fetches a mutable rev, so a persistent
           # hook cache keeps running a fixed bug forever. Key the hook home on the pipelines main commit and
@@ -2177,6 +2472,7 @@ jobs:
       - tts-piper-inference
       - language-clients
       - quality-advisory
+      - lock-freshness
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -2213,9 +2509,13 @@ jobs:
           TTS_PIPER_INFERENCE_RESULT: ${{ needs.tts-piper-inference.result }}
           LANGUAGE_CLIENTS_RESULT: ${{ needs.language-clients.result }}
           QUALITY_ADVISORY_RESULT: ${{ needs.quality-advisory.result }}
+          LOCK_FRESHNESS_RESULT: ${{ needs.lock-freshness.result }}
         shell: bash
         run: |
           set -euo pipefail
+
+          # Every event checks both lock files against their manifests (MEDULLA-CONTRACT-R053.7.3).
+          [[ "$LOCK_FRESHNESS_RESULT" == success ]] || { echo "lock-freshness=$LOCK_FRESHNESS_RESULT" >&2; exit 1; }
 
           # A pull request and a push to main have one gate: the four `ci-*` jobs
           # (MEDULLA-CONTRACT-R075.5). Everything else is nightly / tag / dispatch

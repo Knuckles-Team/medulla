@@ -1,6 +1,6 @@
 //! Ontology edit chain records (MEDULLA-TYPED-PACKS-R651.1).
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_catalog_source_types::ontology_edit::EditKind,
     medulla_catalog_source_types::ontology_edit::NamingFinding,

@@ -19,20 +19,21 @@ use medulla_catalog_types::{
     connector_pack::PackViolationCode, connector_pack::PackWarning,
     connector_pack::PACK_IMPORT_RECORD_SCHEMA_VERSION,
 };
-use medulla_types::contract::{BoundedVec, Digest256};
+use medulla_types_contract::contract::{BoundedVec, Digest256};
 
+use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackCommitPlan;
+use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackComponentCommit;
+use medulla_persistence_catalog_ledgers::connector_pack::decode_relationship_mappings;
+use medulla_persistence_catalog_ledgers::connector_pack::decode_schema_mappings;
+use medulla_persistence_catalog_ledgers::connector_pack::CONNECTOR_DECLARATION_URI;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_persistence_records::connector_pack::commit::ConnectorPackCommitPlan;
-use medulla_persistence_records::connector_pack::commit::ConnectorPackComponentCommit;
-use medulla_persistence_records::connector_pack::commit::ConnectorPackHolderCommit;
-use medulla_persistence_records::connector_pack::decode_relationship_mappings;
-use medulla_persistence_records::connector_pack::decode_schema_mappings;
-use medulla_persistence_records::connector_pack::ConnectorPackBodyHolderRow;
-use medulla_persistence_records::connector_pack::ConnectorPackMemberRow;
-use medulla_persistence_records::connector_pack::CONNECTOR_DECLARATION_URI;
+use medulla_persistence_records::connector_pack_rows::ConnectorPackBodyHolderRow;
+use medulla_persistence_records::connector_pack_rows::ConnectorPackHolderCommit;
+use medulla_persistence_records::connector_pack_rows::ConnectorPackMemberRow;
 
 use super::desired::{build_all_desired, Desired};
 use super::validation::{validate_index, violation};
+use medulla_persistence_catalog_ledgers::connector_pack::undecodable::ConnectorPackUndecodableExt;
 
 pub enum Prepared {
     Rejected(PackImportResult),
@@ -107,7 +108,8 @@ impl ReadyPlan {
             components: self.components,
             members: self.members,
             holders,
-            evidence_ttl_ms: medulla_server_api::knob_config::knobs().conformance_evidence_ttl_ms,
+            evidence_ttl_ms: medulla_server_api_knob_config::knob_config::knobs()
+                .conformance_evidence_ttl_ms,
             release: Some(applied.release),
             release_evidence: Some(applied.evidence),
             conformance: self.conformance,
@@ -116,10 +118,13 @@ impl ReadyPlan {
     }
 }
 
+/// Plan one import. `importer` is the verified agent id the import record names: the
+/// projection commits as that agent (MEDULLA-TYPED-PACKS-R074.2).
 pub fn prepare(
     store: &AgentLibraryStore,
     blob: &dyn medulla_server_blob::blob::ChunkStore,
     request: &ConnectorPackImportRequest,
+    importer: &str,
     archive: &[u8],
     prior: Vec<ConnectorPackMemberRow>,
 ) -> Result<Prepared, String> {
@@ -178,7 +183,7 @@ pub fn prepare(
     if !violations.is_empty() {
         return rejected(request, violations);
     }
-    let mut plan = PlanCollector::new(store, blob, request)?;
+    let mut plan = PlanCollector::new(store, blob, request, importer)?;
     plan.relations = declared_relations(&all, &desired);
     for entry in &all {
         let wanted = desired
@@ -290,6 +295,8 @@ struct PlanCollector<'a> {
     store: &'a AgentLibraryStore,
     blob: &'a dyn medulla_server_blob::blob::ChunkStore,
     request: &'a ConnectorPackImportRequest,
+    /// The verified agent id the import record names.
+    importer: &'a str,
     /// The binding revision this import commits at.
     revision: u64,
     record_id: String,
@@ -309,6 +316,7 @@ impl<'a> PlanCollector<'a> {
         store: &'a AgentLibraryStore,
         blob: &'a dyn medulla_server_blob::blob::ChunkStore,
         request: &'a ConnectorPackImportRequest,
+        importer: &'a str,
     ) -> Result<Self, String> {
         let revision = store.connector_pack_next_import_revision(
             &request.context.tenant_id,
@@ -322,6 +330,7 @@ impl<'a> PlanCollector<'a> {
             store,
             blob,
             request,
+            importer,
             revision,
             record_id: pack_record_id(request, revision),
             components: Vec::new(),
@@ -609,6 +618,7 @@ impl<'a> PlanCollector<'a> {
         proof_justifications.truncate(medulla_catalog_types::connector_pack::MAX_PACK_VIOLATIONS);
         let record = import_record(
             self.request,
+            self.importer,
             self.revision,
             self.record_id,
             ImportRecordParts {
@@ -621,8 +631,10 @@ impl<'a> PlanCollector<'a> {
                 seed,
             },
         )?;
-        let record_bytes =
-            medulla_storage::encode_bounded(&record, "connector pack import record")?;
+        let record_bytes = medulla_storage_recovery::codec::encode_bounded(
+            &record,
+            "connector pack import record",
+        )?;
         if record_bytes.len() > medulla_catalog_types::connector_pack::MAX_PACK_RECORD_BYTES {
             return rejected(
                 self.request,
@@ -760,6 +772,7 @@ struct ImportRecordParts {
 
 fn import_record(
     request: &ConnectorPackImportRequest,
+    importer: &str,
     revision: u64,
     record_id: String,
     parts: ImportRecordParts,
@@ -794,7 +807,7 @@ fn import_record(
             length: request.index.archive.length,
             sha256: request.index.archive.sha256,
         },
-        importer: request.context.caller_principal.clone(),
+        importer: importer.to_string(),
         committed_at_ms: request.context.created_at_ms,
         projection: projection_for(&entries),
         pages: medulla_catalog_types::connector_pack::paginate(entries)?,
@@ -844,7 +857,7 @@ fn rejected(
 fn declared_sources(
     entry: &PackEntry,
     body: &[u8],
-    connector: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
 ) -> Result<Vec<medulla_catalog_types::connector_pack::PackSourceRegistration>, String> {
     if entry.kind == PackEntryKind::Resource && entry.uri.starts_with("contract://") {
         if entry.uri != format!("contract://{}", connector.as_str())

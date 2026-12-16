@@ -1,30 +1,11 @@
-//! Exact-graph RBAC grant for the in-process repository enrichment consumer.
+//! The identity binding of the repository enrichment budget top-up: the
+//! caller's verified context, its exact-graph Write right and the committed
+//! source policy bind one proposed top-up record before a Raft proposal.
+//! The standing service grant that used to live here is removed
+//! (MEDULLA-IDENTITY-R762): the top-up path checks the caller's own access
+//! and never provisions a service identity.
 
 use medulla_isolation::isolation::IsolationLayer;
-
-#[cfg(any(test, not(feature = "raft")))]
-pub const SERVICE_ACTOR: &str = "service:repository-enrichment-v1";
-
-#[cfg(any(test, not(feature = "raft")))]
-fn role_for(graph: &str) -> String {
-    format!("repository-enrichment:{graph}")
-}
-
-#[cfg(any(test, not(feature = "raft")))]
-/// Grant only the graph named by a verified, held enrichment outbox lease.
-/// Idempotent across retries and restart; never consumes an unbootstrapped
-/// identity policy.
-pub fn ensure(isolation: &mut IsolationLayer, graph: &str) -> Result<(), String> {
-    if isolation.identity_bootstrap_pending() {
-        return Err("REPOSITORY_ENRICHMENT_POLICY_UNBOOTSTRAPPED".into());
-    }
-    medulla_server_api::service_grant::ensure_exact_graph_grant(
-        isolation,
-        graph,
-        SERVICE_ACTOR,
-        role_for(graph),
-    )
-}
 
 fn retained_source_matches(
     retained: &medulla_store::redb_store::enrichment_budget::RepositoryEnrichmentPolicyRevision,
@@ -50,13 +31,13 @@ fn retained_budget_allows(
 }
 
 fn caller_has_authority(
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     isolation: &IsolationLayer,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     graph_owner: Option<&str>,
     proposal: &medulla_compute::parser::enrichment_reactivation::BudgetRevisionProposal,
 ) -> bool {
-    use medulla_compute::parser::enrichment_reactivation::TOP_UP_ACTION;
+    use medulla_compute_assemble::parser::TOP_UP_ACTION;
     verified.allows_action(TOP_UP_ACTION)
         && medulla_server_auth::access::principal_may_access(
             isolation,
@@ -78,16 +59,16 @@ fn caller_has_authority(
 /// compare and swap makes that read authoritative at commit time.
 #[allow(dead_code)]
 pub fn bind_top_up_identity(
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     isolation: &IsolationLayer,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     graph_owner: Option<&str>,
     retained: &medulla_store::redb_store::enrichment_budget::RepositoryEnrichmentPolicyRevision,
     proposal: &medulla_compute::parser::enrichment_reactivation::BudgetRevisionProposal,
-    replacement: &medulla_work_types::native_control::EnrichmentBudgetCheckpoint,
+    replacement: &medulla_work_types_orchestration::native_control::EnrichmentBudgetCheckpoint,
 ) -> Result<medulla_store::redb_store::enrichment_budget::RepositoryEnrichmentPolicyRevision, String>
 {
-    use medulla_compute::parser::enrichment_reactivation::TOP_UP_ACTION;
+    use medulla_compute_assemble::parser::TOP_UP_ACTION;
     if !caller_has_authority(verified, isolation, graph_type, graph_owner, proposal)
         || proposal.next_policy_sequence
             != proposal
@@ -134,14 +115,13 @@ mod tests {
     use medulla_identity_core_types::acl::RbacAction;
     use medulla_identity_core_types::acl::ResourceSelector;
     use medulla_identity_core_types::acl::Role;
-    use medulla_isolation::isolation::AccessLevel;
-    use medulla_protocol_types::protocol::GraphType;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
 
     #[test]
     fn top_up_identity_requires_exact_verified_scope_subject_and_key() {
         use medulla_compute::parser::enrichment_reactivation::BudgetRevisionProposal;
-        use medulla_compute::parser::enrichment_reactivation::TOP_UP_ACTION;
-        use medulla_server_api::authority_context::VerifiedRequestContext;
+        use medulla_compute_assemble::parser::TOP_UP_ACTION;
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
         let verified = VerifiedRequestContext::verified_for_test_with_scopes(
             "operator",
             "tenant-a",
@@ -163,19 +143,20 @@ mod tests {
             verified_action: TOP_UP_ACTION.into(),
             idempotency_key: verified.idempotency_key().into(),
         };
-        let checkpoint = medulla_work_types::native_control::EnrichmentBudgetCheckpoint {
-            schema_version: 1,
-            tenant_id: "tenant-a".into(),
-            snapshot_digest: "d".repeat(64),
-            source_envelope: "source-two".into(),
-            next_index: 1,
-            page_number: 1,
-            reserved_units: 6,
-            spent_units: 0,
-            remaining_units: 8,
-            total_budget_units: 14,
-            last_page_key: String::new(),
-        };
+        let checkpoint =
+            medulla_work_types_orchestration::native_control::EnrichmentBudgetCheckpoint {
+                schema_version: 1,
+                tenant_id: "tenant-a".into(),
+                snapshot_digest: "d".repeat(64),
+                source_envelope: "source-two".into(),
+                next_index: 1,
+                page_number: 1,
+                reserved_units: 6,
+                spent_units: 0,
+                remaining_units: 8,
+                total_budget_units: 14,
+                last_page_key: String::new(),
+            };
         let retained =
             medulla_store::redb_store::enrichment_budget::RepositoryEnrichmentPolicyRevision {
                 schema_version: 1,
@@ -282,8 +263,6 @@ mod tests {
             })
             .unwrap();
         assert!(bind(&verified, &proposal, &retained, &revoked).is_err());
-        ensure(&mut revoked, "graph-b").unwrap();
-        assert!(bind(&verified, &proposal, &retained, &revoked).is_err());
         let mut old = retained.clone();
         old.max_total_units = 0;
         assert!(bind(&verified, &proposal, &old, &isolation).is_err());
@@ -296,30 +275,5 @@ mod tests {
             rmp_serde::from_slice(&legacy_bytes).unwrap();
         assert_eq!(legacy.max_total_units, 0);
         assert!(bind(&verified, &proposal, &legacy, &isolation).is_err());
-    }
-
-    #[test]
-    fn service_grant_is_idempotent_and_exact_graph() {
-        let mut isolation = medulla_server_api::state::ServerState::test_isolation("admin");
-        ensure(&mut isolation, "code-a").unwrap();
-        ensure(&mut isolation, "code-a").unwrap();
-        assert!(isolation.check_access(
-            SERVICE_ACTOR,
-            "code-a",
-            GraphType::Global,
-            None,
-            AccessLevel::Write
-        ));
-        assert!(!isolation.check_access(
-            SERVICE_ACTOR,
-            "code-b",
-            GraphType::Global,
-            None,
-            AccessLevel::Write
-        ));
-        assert_eq!(
-            isolation.get_identity(SERVICE_ACTOR).unwrap().roles,
-            ["repository-enrichment:code-a"]
-        );
     }
 }

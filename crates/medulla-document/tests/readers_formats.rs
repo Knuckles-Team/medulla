@@ -10,8 +10,6 @@ use medulla_document::fragment::{BlockKind, CaptionTarget, Fragment};
 // the encrypted-refusal assertions live in one module per reader format. Each gate
 // mirrors the features of the tests that use the item — a mismatch fails the build
 // under that feature, loudly, in both directions.
-#[cfg(all(feature = "reader-pdf", feature = "reader-ooxml"))]
-use medulla_document::fragment::{visual_unit_id, VisualKind};
 #[cfg(any(
     feature = "reader-pdf",
     feature = "reader-ooxml",
@@ -21,6 +19,8 @@ use medulla_document::fragment::{visual_unit_id, VisualKind};
 ))]
 use medulla_document::readers::READER_ENCRYPTED;
 use medulla_document::readers::{text_registry, ReaderLimits, READER_CORRUPT, READER_TOO_LARGE};
+#[cfg(all(feature = "reader-pdf", feature = "reader-ooxml"))]
+use medulla_source_types_machine::source_document::{visual_unit_id, VisualKind};
 
 fn fixture(name: &str) -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -49,7 +49,7 @@ fn read_document(media_type: &str, bytes: &[u8]) -> ReadDocument {
 }
 
 fn sha256(bytes: &[u8]) -> String {
-    medulla_types::contract::Digest256::sha256(bytes).to_hex()
+    medulla_types_contract::contract::Digest256::sha256(bytes).to_hex()
 }
 
 /// The fixture `name`, after checking it is the committed file with `sha`.
@@ -562,7 +562,7 @@ fn pdf_and_docx_list_image_pages_and_figures() {
     let unit = &document.visual_units[0];
     assert_eq!(unit.kind, VisualKind::ImageOnlyPage);
     assert_eq!(unit.page, Some(1));
-    let digest = medulla_types::contract::Digest256::sha256(&scanned);
+    let digest = medulla_types_contract::contract::Digest256::sha256(&scanned);
     assert_eq!(unit.unit_id, visual_unit_id(digest, Some(1), 0));
 
     let figure = pinned("figure.docx", FIGURE_DOCX_SHA);

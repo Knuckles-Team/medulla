@@ -77,8 +77,10 @@ def _promote(client: Any, schema: dict[str, Any], target: str) -> str:
         "subject": SUBJECT,
         "revision_ref": target,
         "champion_revision_ref": None,
-        "evaluation_set_digest": "sha256:" + "10" * 32,
-        "evaluator_digest": "sha256:" + "11" * 32,
+        # The wire type is Digest256: exactly 64 lowercase hex characters, no
+        # scheme prefix — a prefixed value fails the typed request decode.
+        "evaluation_set_digest": "10" * 32,
+        "evaluator_digest": "11" * 32,
         "evaluator_kind": "annotation",
         "held_out_trajectory_ids": [],
         "metrics": {

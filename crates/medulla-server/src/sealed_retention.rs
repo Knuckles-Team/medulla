@@ -41,7 +41,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::ServerState;
 
 /// The principal of the engine's own local identity, which the anonymous engine's
-/// sweep runs under — the same principal [`medulla_server_api::authority_context::
+/// sweep runs under — the same principal [`medulla_server_api_knob_config::authority_context::
 /// VerifiedRequestContext::anonymous_local`] mints.
 const ANONYMOUS_LOCAL_PRINCIPAL: &str = "anonymous";
 /// Default sweep interval, seconds.
@@ -256,6 +256,7 @@ async fn retire(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 0,
                 principal: Some(originator),
+                tenant: None,
             },
             Some(&key),
             graph,

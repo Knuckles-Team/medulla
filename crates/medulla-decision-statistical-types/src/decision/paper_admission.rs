@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::knobs::{KnobSafety, KnobSpec, KnobValue};
 use super::policy::DecisionPolicy;
 use crate::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Text parameter naming the platform goals the BM25 feature reads.
 pub const PARAM_GOALS: &str = "platform.goals";

@@ -86,14 +86,16 @@ fn named_scan_plan() -> Method {
     }
 }
 
-fn sorted_ids(resp: &medulla_protocol_types::protocol::Response) -> Vec<String> {
+fn sorted_ids(resp: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<String> {
     let mut ids = unified_ids(resp);
     ids.sort();
     ids
 }
 
 /// [`sorted_ids`] of a `Method::Uql` response.
-fn sorted_uql_ids(resp: &medulla_protocol_types::protocol::Response) -> Vec<String> {
+fn sorted_uql_ids(
+    resp: &medulla_protocol_types_result_contract::support_04::Response,
+) -> Vec<String> {
     let mut ids = medulla_server::decode_uql_ids(resp);
     ids.sort();
     ids
@@ -113,7 +115,7 @@ fn uql(text: impl Into<String>) -> Method {
 /// Principal B naming principal A's source without an explicit share grant is concealed exactly
 /// like an unknown name, so the response cannot reveal another principal's registration.
 fn assert_not_registered_for_caller(
-    resp: &medulla_protocol_types::protocol::Response,
+    resp: &medulla_protocol_types_result_contract::support_04::Response,
     surface: &str,
 ) {
     let err = resp
@@ -138,7 +140,7 @@ fn assert_not_registered_for_caller(
 /// source through its unqualified plain name is the one refusal that may use stable ACCESS_DENIED;
 /// the caller must use the qualified shared name.
 fn assert_access_denied_for_caller(
-    resp: &medulla_protocol_types::protocol::Response,
+    resp: &medulla_protocol_types_result_contract::support_04::Response,
     surface: &str,
 ) {
     assert_eq!(
@@ -187,20 +189,31 @@ async fn foreign_column_read_is_owner_scoped_and_mapping_gated() {
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let state = multi_tenant_state().await;
     state.write().await.federation_allow = vec!["127.0.0.1:5432".to_string()];
-    register_in(
-        &state,
-        940,
-        OWNER_A,
-        medulla_query_types::wire::ForeignSourceSpec::Sql {
-            // Registration validates the destination; subsequent mapping refusals never dial it.
-            dsn: "postgres://127.0.0.1:5432/records".into(),
-            query: "SELECT id, name FROM records".into(),
-            id_field: "id".into(),
-            score_field: None,
-            columns: vec!["name".into()],
-        },
-    )
-    .await;
+    // Registration through the served method discovers the source's live catalog before it
+    // writes anything (MEDULLA-UNIFIED-DATA-PLANE-R038.2.1), and this destination has none, so
+    // the owner's entry is recorded in the catalog directly: the test judges the column read,
+    // which never dials the destination.
+    state
+        .read()
+        .await
+        .foreign_sources()
+        .register(
+            &carrier_as(OWNER_A),
+            "remote_docs".into(),
+            medulla_query_types::wire::ForeignSourceSpec::Sql {
+                dsn: "postgres://127.0.0.1:5432/records".into(),
+                query: "SELECT id, name FROM records".into(),
+                id_field: "id".into(),
+                score_field: None,
+                columns: vec!["name".into()],
+            },
+            serde_json::from_value(serde_json::json!({
+                "max_concurrent": 4, "max_rows": 1_000, "max_wall_ms": 10_000
+            }))
+            .expect("a source quota"),
+            None,
+        )
+        .expect("record the owner's source");
     let query = || Method::QueryForeignColumns {
         name: "remote_docs".into(),
         columns: vec!["hidden".into()],
@@ -436,7 +449,9 @@ async fn nl_query_foreign_leg_is_owner_scoped() {
             .as_deref()
             .expect("hidden-label refusal");
         assert!(detail.contains("NL_SCHEMA_UNKNOWN_LABEL"), "{detail}");
-        assert!(detail.contains("labels: none"), "{detail}");
+        // The one label the caller reads is the contract of its own registered source; the
+        // engine's local `Doc` schema is not among them.
+        assert!(detail.contains("(labels: MetadataContract)"), "{detail}");
     }
 }
 
@@ -458,7 +473,8 @@ async fn shared_source_needs_an_explicit_grant() {
     };
     let not_found =
         format!("no foreign source registered under name '{qualified}' (registered: [])");
-    let assert_refused = |resp: &medulla_protocol_types::protocol::Response, stage: &str| {
+    let assert_refused = |resp: &medulla_protocol_types_result_contract::support_04::Response,
+                          stage: &str| {
         let err = resp
             .error_detail
             .as_deref()

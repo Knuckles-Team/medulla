@@ -7,8 +7,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::{BoundedVec, Digest256};
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::{BoundedVec, Digest256};
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// The request carries no gap digests or no architecture view digest.
 pub const ADMISSION_NO_COMPARISON: RefusalCode = RefusalCode::new("ADMISSION_NO_COMPARISON");

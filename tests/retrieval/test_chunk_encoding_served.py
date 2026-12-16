@@ -81,9 +81,16 @@ def _policy(
 
 
 def _digest(policy: dict) -> str:
-    # The server digests the policy record in field order, compactly.
+    # The server digests the policy record in field order, compactly
+    # (serde_json::to_vec). `space.modalities` is skip_serializing_if empty
+    # (MEDULLA-FEDERATED-QUERY-R039.2.7): the canonical record omits it.
+    canonical = dict(policy)
+    space = dict(policy["space"])
+    if not space["modalities"]:
+        del space["modalities"]
+    canonical["space"] = space
     return hashlib.sha256(
-        json.dumps(policy, separators=(",", ":")).encode()
+        json.dumps(canonical, separators=(",", ":")).encode()
     ).hexdigest()
 
 
@@ -345,13 +352,16 @@ async def test_chunked_document_one_vector() -> None:
         # The failures left the generation as it was.
         assert (await _search(client, expected, digest))["index_generation"] == 2
 
-        # Another tenant has no generation under this digest.
+        # Another tenant can never reach this digest: a deployment holds the one
+        # MEDULLA_TENANT tenant and a foreign-tenant context is refused at the
+        # door (MEDULLA-IDENTITY-R727), a stronger isolation than the absent
+        # generation this case first asked for.
         other = await MedullaClient.connect(
             socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
             verified_context=tenant_request_context("tenant-other-chunks"),
         )
         try:
-            with pytest.raises(RuntimeError, match="ENCODE_POLICY_STALE"):
+            with pytest.raises(RuntimeError, match="AUTH_TENANT_MISMATCH"):
                 await _search(other, expected, digest)
         finally:
             await other.close()

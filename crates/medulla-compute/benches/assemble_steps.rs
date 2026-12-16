@@ -5,7 +5,7 @@
 
 use criterion::{criterion_group, criterion_main, Criterion};
 use medulla_decision_outcome_types::decision::derivation::required_capabilities;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use std::hint::black_box;
 use {
     medulla_decision_types::decision::record::AssemblyStep,

@@ -14,12 +14,6 @@
 use super::*;
 
 #[cfg(feature = "finance")]
-use super::finance_order_limit_check::{
-    payload_sha256, reasons_of, verify_proposal, Refusal, TENANT_SCOPE_KEY,
-};
-#[cfg(feature = "finance")]
-use super::ops_context::GraphOpsContext;
-#[cfg(feature = "finance")]
 use medulla_finance_market::market::digest;
 #[cfg(feature = "finance")]
 use medulla_finance_types::finance_order::{
@@ -30,6 +24,12 @@ use medulla_finance_types::finance_order::{
     PROMOTE_WRITE_FAILED, PROPOSAL_EVIDENCE_MISSING, PROPOSAL_HEAD_STALE,
     PROPOSAL_REVISION_CONFLICT,
 };
+#[cfg(feature = "finance")]
+use medulla_h_graph_ops::graph_ops::finance_order_limit_check::{
+    payload_sha256, reasons_of, verify_proposal, Refusal, TENANT_SCOPE_KEY,
+};
+#[cfg(feature = "finance")]
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 
 #[cfg(feature = "finance")]
 const SNAPSHOT_DOMAIN: &str = "finance.order_proposal_snapshot.v1";
@@ -234,7 +234,7 @@ fn admit_stage(core: &GraphCore, scope: &str, method: &Method) -> Result<Staged,
     let mut node = serde_json::json!({
         "type": "OrderProposalSnapshot",
         "finance_kind": "OrderProposalSnapshot",
-        "tenant": snapshot.tenant_id,
+        medulla_types::tenant_identity::NODE_TENANT_PROPERTY: snapshot.tenant_id,
         TENANT_SCOPE_KEY: scope,
         "proposalId": snapshot.proposal_id,
         "revision": snapshot.revision,
@@ -262,7 +262,7 @@ fn admit_stage(core: &GraphCore, scope: &str, method: &Method) -> Result<Staged,
             "properties": {
                 "type": "OrderProposalHead",
                 "finance_kind": "OrderProposalHead",
-                "tenant": snapshot.tenant_id,
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY: snapshot.tenant_id,
                 TENANT_SCOPE_KEY: scope,
                 "proposalId": snapshot.proposal_id,
                 "headRevision": snapshot.revision,
@@ -394,7 +394,7 @@ fn check_gates(
 /// re-implemented here.
 #[cfg(feature = "finance")]
 fn check_approver(
-    pinned: &super::finance_order_limit_check::PinnedPolicy,
+    pinned: &medulla_h_graph_ops::graph_ops::finance_order_limit_check::PinnedPolicy,
     instrument_id: &str,
     approver: &str,
 ) -> Result<(), Refusal> {
@@ -455,7 +455,7 @@ fn check_decision(
     #[cfg(feature = "redb")]
     if let Some(receipt) = entry
         .attributes
-        .get(medulla_persistence_records::decision_record::APPROVAL_ATTRIBUTE)
+        .get(medulla_persistence_catalog_ledgers::decision_record::APPROVAL_ATTRIBUTE)
     {
         let approval: medulla_decision_policy_types::decision::approval::RecommendationApproval =
             serde_json::from_str(receipt)
@@ -504,7 +504,7 @@ fn admit_promote(
     let Method::FinanceOrderPromote { request } = method else {
         unreachable!("admit_promote is only called for FinanceOrderPromote");
     };
-    if medulla_server_api::carrier::tenant_scope_of(&request.tenant_id) != scope {
+    if medulla_types::tenant_identity::tenant_scope_of(&request.tenant_id) != scope {
         return Err(refused((
             "ACCESS_DENIED",
             "a proposal for another tenant cannot be promoted".to_owned(),
@@ -553,7 +553,7 @@ fn admit_promote(
             "properties": {
                 "type": "OrderAdmissionReceipt",
                 "finance_kind": "OrderAdmissionReceipt",
-                "tenant": snapshot.tenant_id,
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY: snapshot.tenant_id,
                 TENANT_SCOPE_KEY: scope,
                 "proposalId": receipt.proposal_id,
                 "revision": receipt.revision,
@@ -567,7 +567,7 @@ fn admit_promote(
             "properties": {
                 "type": "OrderPromotionPointer",
                 "finance_kind": "OrderPromotionPointer",
-                "tenant": snapshot.tenant_id,
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY: snapshot.tenant_id,
                 TENANT_SCOPE_KEY: scope,
                 "proposalId": receipt.proposal_id,
                 "promotedRevision": receipt.revision,
@@ -632,7 +632,7 @@ async fn commit_write(
 /// `FinanceOrderProposal.Stage`.
 #[cfg(feature = "finance")]
 async fn stage(ctx: &MutationCtx<'_>, method: &Method) -> Response {
-    use medulla_protocol_types::result_contract::graph::FinanceOrderStage;
+    use medulla_protocol_types_result_contract::result_contract::graph::FinanceOrderStage;
     match admit_stage(ctx.core, ctx.tenant_scope, method) {
         Err(error) => Response::err(ctx.req_id, error),
         Ok(Staged::Retry(result)) => {
@@ -658,7 +658,7 @@ async fn promote(
     tenant_id: &str,
     method: &Method,
 ) -> Response {
-    use medulla_protocol_types::result_contract::graph::FinanceOrderPromote;
+    use medulla_protocol_types_result_contract::result_contract::graph::FinanceOrderPromote;
     // Pre-read the bound decision, then run the pure admit. A snapshot that does not
     // re-stage is left to `admit_promote`, which refuses it with its own reason.
     let decision = match method {
@@ -791,7 +791,7 @@ pub async fn handle_receipt_get(
         Ok(result) => Response::ok(
             ctx.req_id,
             ResultPayload::of_ref::<
-                medulla_protocol_types::result_contract::graph::FinanceOrderReceiptGet,
+                medulla_protocol_types_result_contract::result_contract::graph::FinanceOrderReceiptGet,
             >(&result),
         ),
         Err((code, detail)) => Response::err(ctx.req_id, format!("{code}: {detail}")),

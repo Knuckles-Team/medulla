@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 use crate::decision::knob_families::task_plan::{
     SKILL_TREE_MAX_NODES, SKILL_TREE_MIN_OUTCOMES, SKILL_TREE_OUTCOME_WEIGHT,

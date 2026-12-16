@@ -1,5 +1,5 @@
 use super::*;
-use medulla_server_graph::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
 /// Multi-tenant graph lifecycle: create, delete and list graphs.
 ///
@@ -256,11 +256,11 @@ pub async fn dispatch_graph_lifecycle_methods(
         }
         // MEDULLA-SCM-R005.1: the changesets that touched one path, newest first.
         Method::ReadPathHistory { request } => {
-            dispatch_boxed(super::read_path_history::handle_read_path_history(
+            dispatch_boxed(medulla_server_router_arms_request_boundary::dispatch::router::read_path_history::handle_read_path_history(
                 state,
                 req,
                 verified_context,
-                super::read_path_history::ReadPathHistoryFields { request },
+                medulla_server_router_arms_request_boundary::dispatch::router::read_path_history::ReadPathHistoryFields { request },
             ))
             .await
         }
@@ -419,7 +419,9 @@ async fn list_graphs(
         Ok(authority) => authority,
         Err(denied) => return Response::err(req_id, denied),
     };
-    let graphs: Vec<medulla_protocol_types::result_contract::cluster::GraphListing> = s
+    let graphs: Vec<
+        medulla_protocol_types_result_contract::result_contract::cluster::GraphListing,
+    > = s
         .registry
         .list()
         .iter()
@@ -462,7 +464,9 @@ async fn list_graphs(
         .collect();
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::cluster::ListGraphs>(graphs),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::ListGraphs,
+        >(graphs),
     )
 }
 
@@ -470,8 +474,8 @@ async fn list_graphs(
 fn graph_listing(
     registry: &medulla_core::registry::GraphRegistry,
     name: &str,
-    graph_type: medulla_protocol_types::protocol::GraphType,
-) -> medulla_protocol_types::result_contract::cluster::GraphListing {
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
+) -> medulla_protocol_types_result_contract::result_contract::cluster::GraphListing {
     let readiness = registry.materialization_manifest(name);
     let index_manifests = registry
         .get(name)
@@ -485,7 +489,7 @@ fn graph_listing(
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
-    medulla_protocol_types::result_contract::cluster::GraphListing {
+    medulla_protocol_types_result_contract::result_contract::cluster::GraphListing {
         name: name.to_string(),
         graph_type,
         materialization: readiness
@@ -498,7 +502,7 @@ fn graph_listing(
             .as_ref()
             .and_then(|value| value.completeness_cursor.as_ref())
             .map(|cursor| {
-                medulla_protocol_types::result_contract::cluster::MaterializationCursor {
+                medulla_protocol_types_result_contract::result_contract::cluster::MaterializationCursor {
                     node_offset: cursor.node_offset as u64,
                     edge_offset: cursor.edge_offset as u64,
                 }
@@ -510,19 +514,19 @@ fn graph_listing(
 
 fn materialization_phase(
     phase: &medulla_core::registry::MaterializationPhase,
-) -> medulla_protocol_types::result_contract::cluster::MaterializationPhase {
+) -> medulla_protocol_types_result_contract::result_contract::cluster::MaterializationPhase {
     match phase {
         medulla_core::registry::MaterializationPhase::CatalogOnly => {
-            medulla_protocol_types::result_contract::cluster::MaterializationPhase::CatalogOnly
+            medulla_protocol_types_result_contract::result_contract::cluster::MaterializationPhase::CatalogOnly
         }
         medulla_core::registry::MaterializationPhase::Partial => {
-            medulla_protocol_types::result_contract::cluster::MaterializationPhase::Partial
+            medulla_protocol_types_result_contract::result_contract::cluster::MaterializationPhase::Partial
         }
         medulla_core::registry::MaterializationPhase::Complete => {
-            medulla_protocol_types::result_contract::cluster::MaterializationPhase::Complete
+            medulla_protocol_types_result_contract::result_contract::cluster::MaterializationPhase::Complete
         }
         medulla_core::registry::MaterializationPhase::Failed => {
-            medulla_protocol_types::result_contract::cluster::MaterializationPhase::Failed
+            medulla_protocol_types_result_contract::result_contract::cluster::MaterializationPhase::Failed
         }
     }
 }
@@ -530,16 +534,17 @@ fn materialization_phase(
 fn index_manifest_listing(
     kind: medulla_graph_core::index::IndexKind,
     manifest: medulla_graph_core::index::IndexManifest,
-) -> medulla_protocol_types::result_contract::cluster::IndexManifestListing {
-    medulla_protocol_types::result_contract::cluster::IndexManifestListing {
+) -> medulla_protocol_types_result_contract::result_contract::cluster::IndexManifestListing {
+    medulla_protocol_types_result_contract::result_contract::cluster::IndexManifestListing {
         kind: index_kind_label(kind).to_string(),
         source_snapshot_version: manifest.source_snapshot_version,
         build_version: manifest.build_version,
-        completeness_cursor: medulla_protocol_types::result_contract::cluster::IndexCompleteness {
-            nodes: manifest.completeness.nodes,
-            edges: manifest.completeness.edges,
-            complete: manifest.completeness.complete,
-        },
+        completeness_cursor:
+            medulla_protocol_types_result_contract::result_contract::cluster::IndexCompleteness {
+                nodes: manifest.completeness.nodes,
+                edges: manifest.completeness.edges,
+                complete: manifest.completeness.complete,
+            },
         validity: index_validity_label(manifest.validity).to_string(),
     }
 }

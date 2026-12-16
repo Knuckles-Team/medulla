@@ -32,7 +32,7 @@ pub async fn handle_branch_merge(
 ) -> Response {
     use medulla_h_graph::graph_ops::branch as ops;
     use medulla_h_graph::graph_ops::branch::publish::MergeCommitError;
-    use medulla_persistence::branch_registry_store::HeadMoveError;
+    use medulla_persistence_auxiliary_stores::branch_registry_store::HeadMoveError;
     let (tenant, graph, source, target, merge_base, policy) = fields;
     let request = ops::BranchMergeRequest {
         tenant,
@@ -69,7 +69,7 @@ pub async fn handle_branch_merge(
             req.id,
             format!(
                 "{}: branch merge refused",
-                medulla_types::contract::ServerErrorCode::MergeTargetStale.as_str()
+                medulla_types_contract::contract::ServerErrorCode::MergeTargetStale.as_str()
             ),
         ),
         Err(MergeCommitError::Head(HeadMoveError::Store(detail))) => Response::err(req.id, detail),

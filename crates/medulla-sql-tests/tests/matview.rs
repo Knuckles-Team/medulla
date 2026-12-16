@@ -6,10 +6,10 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_sql::sql::exec_sql_typed_with_tables;
 use medulla_sql_lang::sql::classify::{classify, StatementKind};
 use medulla_sql_lang::sql::typed_result::matview_result_schema;
-use medulla_table_store::tables::{
-    create_matview_txn, drop_matview_txn, refresh_matview_txn, MatViewSpec, TableStore, TableTxn,
-    TxnOp,
+use medulla_table_catalog::{
+    create_matview_txn, drop_matview_txn, refresh_matview_txn, MatViewSpec, TableTxn, TxnOp,
 };
+use medulla_table_store::tables::TableStore;
 use medulla_tables::schema::{Column, ColumnType, TableSchema};
 use serde_json::json;
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -1,6 +1,6 @@
 //! Served `SpecStatus` reads over a real graph (MEDULLA-SDLC-R005.3, R005.4).
 
-use medulla_core::lifecycle::status::answer_spec_status;
+use medulla_core_lifecycle::lifecycle::status::answer_spec_status;
 use medulla_graph_core::graph::GraphCore;
 use medulla_source_types::lifecycle::{LifecycleRefusal, SpecState};
 use serde_json::{json, Value};
@@ -140,7 +140,7 @@ fn lifecycle_edge(core: &GraphCore, from: &str, relationship: &str, to: &str) {
 #[test]
 fn trace_is_tenant_scoped() {
     use crate::lifecycle_status::lifecycle_store_around;
-    use medulla_core::lifecycle::trace::lifecycle_trace;
+    use medulla_core_lifecycle::lifecycle::trace::lifecycle_trace;
     use medulla_source_types::lifecycle::{LifecycleTraceRequest, TraceLimits};
     let core = GraphCore::new();
     lifecycle_node(&core, "requirement:d:R1", "Requirement", "acme");

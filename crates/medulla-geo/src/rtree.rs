@@ -149,10 +149,12 @@ impl RTree {
             let child_start = self.indices[node_pos];
             let child_level = level - 1;
             let level_end = self.level_bounds[child_level];
-            let end = (child_start + self.node_size).min(level_end);
-            for child in child_start..end {
-                if self.boxes[child].intersects(query) {
-                    stack.push((child, child_level));
+            let end = (child_start + self.node_size)
+                .min(level_end)
+                .max(child_start);
+            for (offset, bbox) in self.boxes[child_start..end].iter().enumerate() {
+                if bbox.intersects(query) {
+                    stack.push((child_start + offset, child_level));
                 }
             }
         }

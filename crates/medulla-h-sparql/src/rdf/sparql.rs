@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphView;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::compute::compute_off_lock;
 
 /// Whether a SPARQL response carries per-row witness proofs (EH-197).
@@ -27,9 +27,9 @@ impl SparqlProofMode {
 /// The shape policies a SPARQL read is held to, and where the record of their evaluation goes
 /// (MEDULLA-FEDERATED-QUERY-R706.12).
 pub(super) struct SparqlShapeGate {
-    pub(super) policies: medulla_exec::policy_mask::PolicySet,
+    pub(super) policies: medulla_exec_incremental::policy_mask::PolicySet,
     pub(super) principal: String,
-    pub(super) log: Arc<medulla_exec::policy_mask::PolicyEvaluationLog>,
+    pub(super) log: Arc<medulla_exec_incremental::policy_mask::PolicyEvaluationLog>,
 }
 
 /// The query of one SPARQL read: its text, its LPG→RDF projection, whether rows carry proofs,
@@ -50,9 +50,9 @@ pub(super) struct SparqlQuery {
 /// `_:` key. A literal or a quoted triple names no node.
 fn node_of_cell(
     view: &GraphView,
-    cell: &medulla_protocol_types::protocol::SparqlTerm,
+    cell: &medulla_protocol_types_result_contract::support_01::SparqlTerm,
 ) -> Option<String> {
-    use medulla_protocol_types::protocol::SparqlTermKind;
+    use medulla_protocol_types_result_contract::support_01::SparqlTermKind;
     let candidates: Vec<String> = match cell.kind {
         SparqlTermKind::Iri => {
             let bare = cell.value.as_str();
@@ -77,8 +77,8 @@ fn node_of_cell(
 /// The wire form of one solution term (MEDULLA-FEDERATED-QUERY-R742.3).
 pub(super) fn wire_term(
     term: &medulla_rdf::sparql::Binding,
-) -> medulla_protocol_types::protocol::SparqlTerm {
-    use medulla_protocol_types::protocol::{SparqlTerm, SparqlTermKind};
+) -> medulla_protocol_types_result_contract::support_01::SparqlTerm {
+    use medulla_protocol_types_result_contract::support_01::{SparqlTerm, SparqlTermKind};
     use medulla_rdf::sparql::Binding;
     match term {
         Binding::Iri(iri) => SparqlTerm {
@@ -111,7 +111,7 @@ pub(super) fn wire_term(
 /// The wire rows of a solution table: each bound term in its wire form, `None` for unbound.
 pub(super) fn wire_rows(
     rows: Vec<Vec<Option<medulla_rdf::sparql::Binding>>>,
-) -> Vec<Vec<Option<medulla_protocol_types::protocol::SparqlTerm>>> {
+) -> Vec<Vec<Option<medulla_protocol_types_result_contract::support_01::SparqlTerm>>> {
     rows.into_iter()
         .map(|row| {
             row.iter()
@@ -134,11 +134,11 @@ const SPARQL_RESULT_SHAPE_REVISION: u32 = 2;
 /// witness proofs of the rows that stay are renumbered to their new row. The evaluation is
 /// recorded once, answered or refused.
 fn apply_sparql_shapes(
-    wire: &mut medulla_protocol_types::protocol::SparqlResult,
+    wire: &mut medulla_protocol_types_result_contract::support_01::SparqlResult,
     gate: &SparqlShapeGate,
     view: &GraphView,
 ) -> Result<(), String> {
-    use medulla_exec::policy_mask::PolicyAuditSink as _;
+    use medulla_exec_incremental::policy_mask::PolicyAuditSink as _;
     let row_nodes: Vec<Vec<String>> = wire
         .rows
         .iter()
@@ -153,15 +153,18 @@ fn apply_sparql_shapes(
             nodes
         })
         .collect();
-    let verdicts = medulla_exec::policy_mask::judge_rows(&gate.policies, view, &row_nodes)?;
+    let verdicts =
+        medulla_exec_incremental::policy_mask::judge_rows(&gate.policies, view, &row_nodes)?;
     gate.log
-        .record(medulla_exec::policy_mask::PolicyEvaluation {
-            policy_digest: medulla_exec::policy_mask::policy_digest(&gate.policies),
+        .record(medulla_exec_incremental::policy_mask::PolicyEvaluation {
+            policy_digest: medulla_exec_incremental::policy_mask::policy_digest(&gate.policies),
             principal: gate.principal.clone(),
             counts: verdicts.counts,
         });
     if let Some(policy_id) = verdicts.violated_policy {
-        return Err(medulla_exec::policy_mask::violation_refusal(&policy_id));
+        return Err(medulla_exec_incremental::policy_mask::violation_refusal(
+            &policy_id,
+        ));
     }
     // Old row index -> new row index of the rows that stay.
     let mut renumbered: std::collections::HashMap<u64, u64> = std::collections::HashMap::new();
@@ -200,7 +203,7 @@ pub(super) async fn handle_sparql(
     #[cfg(feature = "security")] caller: &str,
     #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
     #[cfg(feature = "security")] authority: Option<
-        &medulla_server_api::carrier::GraphReadAuthority,
+        &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     >,
 ) -> Response {
     let SparqlQuery {
@@ -375,7 +378,7 @@ struct RuntimeOntology {
 /// view is derived from the composed sources on every read, so it never outlives a
 /// revision or a withdrawal.
 fn runtime_ontology_view(core: &GraphCore) -> Result<RuntimeOntology, String> {
-    use medulla_graph_core::graph::SchemaSourceOrigin;
+    use medulla_graph_schema_sources::SchemaSourceOrigin;
     let sources = core.schema_sources();
     let digest = sources.composed_digest().to_hex();
     let mut triples = Vec::new();
@@ -418,7 +421,9 @@ fn sparql_cache_hit(core: &GraphCore, req_id: u64, hash: u128) -> Option<Respons
     core.result_cache().get(hash, core.version()).map(|bytes| {
         Response::ok(
             req_id,
-            ResultPayload::of_cache_hit::<medulla_protocol_types::result_contract::reasoning::Sparql>(bytes),
+            ResultPayload::of_cache_hit::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::Sparql,
+            >(bytes),
         )
     })
 }
@@ -431,7 +436,7 @@ fn sparql_snapshot(
     #[cfg(feature = "security")] caller: &str,
     #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
     #[cfg(feature = "security")] authority: Option<
-        &medulla_server_api::carrier::GraphReadAuthority,
+        &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     >,
 ) -> (Arc<GraphView>, u64) {
     #[cfg(feature = "security")]
@@ -465,7 +470,7 @@ fn sparql_snapshot_uncached(
     #[cfg(feature = "security")] caller: &str,
     #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
     #[cfg(feature = "security")] authority: Option<
-        &medulla_server_api::carrier::GraphReadAuthority,
+        &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     >,
 ) -> Arc<GraphView> {
     #[cfg(feature = "security")]
@@ -549,9 +554,10 @@ async fn evaluate_sparql(
     .await
     {
         Ok(Ok(wire)) => {
-            match ResultPayload::of_ref::<medulla_protocol_types::result_contract::reasoning::Sparql>(
-                &wire,
-            ) {
+            match ResultPayload::of_ref::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::Sparql,
+            >(&wire)
+            {
                 Ok(payload) => {
                     #[cfg(feature = "result-cache")]
                     if !has_shapes {
@@ -576,9 +582,9 @@ async fn evaluate_sparql(
 /// `GEO_LITERAL_INVALID`) keeps its registered code on the wire; any other evaluation
 /// error is a SPARQL error (MEDULLA-FEDERATED-QUERY-R709.4).
 fn sparql_refusal(msg: String) -> String {
-    let coded = msg
-        .split_once(": ")
-        .is_some_and(|(code, _)| medulla_protocol_types::error_registry::declared_error_code(code));
+    let coded = msg.split_once(": ").is_some_and(|(code, _)| {
+        medulla_protocol_types_result_contract::error_registry::declared_error_code(code)
+    });
     if coded {
         msg
     } else {
@@ -609,7 +615,7 @@ fn run_sparql(
     proj: &medulla_rdf::sparql::Projection,
     mode: SparqlProofMode,
     (max_solutions, graph_media_type): (usize, Option<&'static str>),
-) -> Result<medulla_protocol_types::protocol::SparqlResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_01::SparqlResult, String> {
     let (table, proofs, graph_body) = match mode {
         SparqlProofMode::Rows => {
             let outcome = medulla_rdf::sparql::execute(ds, query, proj, None)?;
@@ -631,9 +637,9 @@ fn run_sparql(
     let (vars, rows) = table.to_rows();
     // MEDULLA-FEDERATED-QUERY-R731: the interactive meter is the solution count before
     // projection; past the bound the query refuses and names the remedy.
-    medulla_exec::budget::Budget {
+    medulla_exec_incremental::budget::Budget {
         max_interactive_nodes: Some(max_solutions),
-        ..medulla_exec::budget::Budget::default()
+        ..medulla_exec_incremental::budget::Budget::default()
     }
     .check_interactive(rows.len())?;
     // EXPLAIN names each spatial function the query calls and whether a spatial index
@@ -642,13 +648,15 @@ fn run_sparql(
         SparqlProofMode::Rows => Vec::new(),
         SparqlProofMode::RowsWithProofs => medulla_rdf::sparql::spatial_functions(query),
     };
-    Ok(medulla_protocol_types::protocol::SparqlResult {
-        vars,
-        rows: wire_rows(rows),
-        proofs,
-        spatial,
-        graph_body,
-    })
+    Ok(
+        medulla_protocol_types_result_contract::support_01::SparqlResult {
+            vars,
+            rows: wire_rows(rows),
+            proofs,
+            spatial,
+            graph_body,
+        },
+    )
 }
 
 /// The caller's row filter at the one chokepoint: the verified read authority's projection
@@ -656,7 +664,7 @@ fn run_sparql(
 #[cfg(feature = "security")]
 pub(super) fn rls_filter(
     rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
-    authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     caller: &str,
     view: &mut GraphView,
 ) {
@@ -669,7 +677,7 @@ pub(super) fn rls_filter(
 /// The filtered-view cache key: actor plus tenant scope, so two tenants never share a view.
 #[cfg(feature = "security")]
 pub(super) fn read_view_key(
-    authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     caller: &str,
 ) -> String {
     authority.map_or_else(|| caller.to_string(), |a| a.view_cache_key())

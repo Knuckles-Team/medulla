@@ -12,7 +12,7 @@ import types
 from pathlib import Path
 
 import pytest
-from _loopback_object_store import loopback_object_store, spawn_object_store_engine
+from _loopback_object_store import LoopbackObjectStore, spawn_object_store_engine
 
 from medulla.placement import (
     PLACEMENT_NOT_GRANTED,
@@ -75,7 +75,7 @@ def test_multi_node_cold_open_and_rejoin(tmp_path: Path) -> None:
     first = [f"s{index:03d}" for index in range(50)]
     later = [f"s{index:03d}" for index in range(50, 60)]
     everything = first + later
-    with loopback_object_store() as store:
+    with LoopbackObjectStore() as store:
         with spawn_object_store_engine(
             tmp_path / "a", tmp_path / "a" / "persist", store, ROOT
         ) as engine_a:

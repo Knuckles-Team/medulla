@@ -12,12 +12,12 @@ use std::sync::Arc;
 use medulla_decision_types::decision::statistical::placement::{
     HeavyCapability, NO_CAPABLE_HOST, PLACEMENT_FACTS_INVALID,
 };
-use medulla_identity_core_types::tenancy::COMMONS_GRAPH;
+use medulla_identity_core_types_relations::tenancy::COMMONS_GRAPH;
 use medulla_jobs::{RoutingCandidates, RoutingEvidence};
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
 
-use super::helpers::opaque_worker_capability;
+use medulla_h_jobs_executor_quality::jobs::helpers::opaque_worker_capability;
 
 /// The most `placement:Host` nodes one declaration read scans.
 const MAX_DECLARED_HOSTS: usize = 512;
@@ -253,7 +253,7 @@ mod tests {
                     .registry
                     .create_graph(
                         COMMONS_GRAPH,
-                        medulla_protocol_types::protocol::GraphType::Global,
+                        medulla_protocol_types_result_contract::support_04::GraphType::Global,
                         None,
                     )
                     .unwrap();

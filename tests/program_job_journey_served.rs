@@ -24,15 +24,16 @@ use crate::test_support;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_outcome_types::decision::promotion::ChampionPointer;
 use medulla_decision_policy_types::decision::held_out::RevisionSubject;
-use medulla_decision_types::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
-use medulla_decision_types::decision::statistical::retrieval::{
+use medulla_decision_run_types::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
+use medulla_decision_run_types::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite, PointerMovement, PointerRef,
 };
 use medulla_h_decide::decide::stat_test_support::{
     declared_request, publish_route_schema_in, Harness,
 };
 use medulla_program::OptimizerKind;
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use program_job_support::{
     champion_target, evaluation_of, first_string_with_prefix, node_properties, program_ref,
     run_program_job, sized_program_request, GRAPH, SECRET,

@@ -28,7 +28,7 @@ use tracing::{error, info};
 use super::ServerState;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::request_scope::{self, RequestCancel};
 use medulla_server_router::dispatch::request_boundary::dispatch_verified_request;
 
@@ -48,7 +48,7 @@ use framing::{
     encode_bounded_frame, encode_frame, next_request, write_responses, ConnectionLimits, IngressEnd,
 };
 #[cfg(test)]
-use medulla_server_graph::dispatch::request_boundary::preflight::MAX_MSGPACK_NESTING_DEPTH;
+use medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::MAX_MSGPACK_NESTING_DEPTH;
 pub use tls::{prepare_tcp_tls, PreparedTcpTls, TcpTlsConfig};
 
 #[cfg(feature = "server-tls")]
@@ -343,7 +343,7 @@ impl AdmissionPools {
 
 #[derive(Default)]
 struct QosAdmission {
-    context: Option<medulla_server_api::authority_context::VerifiedRequestContext>,
+    context: Option<medulla_server_api_knob_config::authority_context::VerifiedRequestContext>,
     permit: Option<medulla_server_obs::qos::QosPermit>,
 }
 
@@ -353,7 +353,7 @@ async fn admit_qos_request(
     req: &Request,
     state: &RwLock<ServerState>,
     scheduler: Option<&Arc<medulla_server_obs::qos::QosScheduler>>,
-) -> Result<QosAdmission, Response> {
+) -> Result<QosAdmission, Box<Response>> {
     let Some(scheduler) = scheduler else {
         return Ok(QosAdmission::default());
     };
@@ -365,16 +365,16 @@ async fn admit_qos_request(
         medulla_kernel::metrics::process().auth_failure();
         // Same typed refusal as dispatch: QoS admission verifies first when it is
         // enabled, so a generic refusal here would hide the cause class.
-        Response::err(
+        Box::new(Response::err(
             req.id,
             medulla_server_auth::auth::authentication_refusal(&error),
-        )
+        ))
     })?;
     let principal_scope = context.principal_persistence_id();
     let qos_request = medulla_server_obs::qos::classify(&principal_scope, context.priority())
         .map_err(|error| {
             medulla_kernel::metrics::process().auth_failure();
-            Response::err(req.id, error)
+            Box::new(Response::err(req.id, error))
         })?;
     match scheduler.try_admit(&qos_request) {
         medulla_server_obs::qos::QosDecision::Admit(permit) => {
@@ -387,7 +387,7 @@ async fn admit_qos_request(
         medulla_server_obs::qos::QosDecision::Reject(why) => {
             medulla_kernel::metrics::process().qos_shed(qos_request.class.label(), why.label());
             medulla_kernel::metrics::process().busy_rejected();
-            Err(Response::err(req.id, why.busy_message()))
+            Err(Box::new(Response::err(req.id, why.busy_message())))
         }
     }
 }
@@ -435,7 +435,7 @@ async fn reserve_request(
         Ok(admission) => admission,
         Err(response) => {
             drop(connection);
-            return Err(queue_admission_rejection(tx, response).await);
+            return Err(queue_admission_rejection(tx, *response).await);
         }
     };
     match admit_request(

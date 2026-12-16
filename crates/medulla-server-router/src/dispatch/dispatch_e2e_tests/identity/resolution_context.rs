@@ -1,11 +1,11 @@
 //! Source regressions only: these fixtures do not qualify a deployed broker,
 //! credential authority, generated client or mounted serving surface.
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_server_api::authority_context::RequestContextPolicy;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::identity_view::identity_actor;
-use medulla_server_api::server_context::ServerContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::RequestContextPolicy;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::identity_view::identity_actor;
+use medulla_server_api_knob_config::server_context::ServerContext;
 use medulla_server_identity::dispatch::elevation::ElevationStampAuthority;
 use medulla_server_identity::dispatch::identity_store::resolution_context::*;
 use serde_json::json;
@@ -23,10 +23,10 @@ use {
     medulla_identity_core_types::identity::IdentityRefusal,
     medulla_identity_core_types::identity::IdentityReply,
     medulla_identity_core_types::identity::IdentityStamp,
-    medulla_identity_core_types::identity::IdentityStore,
     medulla_identity_core_types::identity::PrincipalResolution,
     medulla_identity_core_types::identity::SessionOp,
     medulla_identity_core_types::identity::TokenOp, medulla_identity_core_types::identity::UserOp,
+    medulla_identity_core_types_store::store::IdentityStore,
 };
 
 fn policy() -> RequestContextPolicy {
@@ -362,8 +362,8 @@ use crate::dispatch::test_support::bootstrapped_state;
 use crate::dispatch::test_support::send;
 use crate::dispatch::test_support::verified;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use {

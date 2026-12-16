@@ -23,14 +23,14 @@ use medulla_mutation_types::branch::{
     branch_target_graph, classify, merge_base, validate_branch_name, Branch, BranchMergeReceipt,
     BranchMutationRefusal, BranchRef, BranchWriteReceipt, Head, MergeOutcome, RESERVED_BRANCH_NAME,
 };
-use medulla_persistence::branch_registry_store::{
+use medulla_persistence_auxiliary_stores::branch_registry_store::{
     shared_branch_registry, AppendError, AppendedCommit, BranchCommitInput, BranchCreateError,
     BranchRegistry, CommitPlan, HeadMoveError, HistoryReader, MergeView, MergeWrite, PayloadReader,
 };
-use medulla_protocol_types::protocol::{Response, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::ServerErrorCode;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 
 /// The wire fields of `Method::CreateBranch`.
@@ -114,9 +114,10 @@ fn respond(req_id: u64, outcome: Result<Branch, BranchCreateError>) -> Response 
         Err(BranchCreateError::Refused(code)) => return refuse(req_id, code),
         Err(BranchCreateError::Store(detail)) => return Response::err(req_id, detail),
     };
-    match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::CreateBranch>(
-        branch,
-    ) {
+    match ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::cluster::CreateBranch,
+    >(branch)
+    {
         Ok(payload) => Response::ok(req_id, payload),
         Err(error) => Response::err(req_id, error),
     }
@@ -289,6 +290,8 @@ fn classify_branches(
 /// `up_to_date` writes nothing. A `fast_forward` and a diverged merge both go
 /// through `publish_merge` (R007), which plans the write and answers a
 /// [`publish::MergeStep`]: the router arm applies the plan in one transaction.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub async fn plan_branch_merge(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -356,9 +359,10 @@ pub async fn plan_branch_merge(
 
 /// The served response of a merge receipt.
 pub fn merge_receipt_response(req_id: u64, receipt: BranchMergeReceipt) -> Response {
-    match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::BranchMerge>(
-        receipt,
-    ) {
+    match ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::cluster::BranchMerge,
+    >(receipt)
+    {
         Ok(payload) => Response::ok(req_id, payload),
         Err(error) => Response::err(req_id, error),
     }
@@ -485,7 +489,7 @@ impl BranchTarget {
         tenant: &str,
         repo: &str,
         principal: &str,
-    ) -> Result<Vec<medulla_source_types::source_path_grant::PathGrant>, String> {
+    ) -> Result<Vec<medulla_source_types_machine::source_path_grant::PathGrant>, String> {
         let registry = Arc::clone(&self.registry);
         let (tenant, repo, principal) =
             (tenant.to_string(), repo.to_string(), principal.to_string());
@@ -613,9 +617,10 @@ pub fn invalid_write(req_id: u64, detail: &str) -> Response {
 
 /// The payload of a served branch receipt.
 pub fn receipt_response(req_id: u64, receipt: BranchWriteReceipt) -> Response {
-    match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::BranchWrite>(
-        receipt,
-    ) {
+    match ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::cluster::BranchWrite,
+    >(receipt)
+    {
         Ok(payload) => Response::ok(req_id, payload),
         Err(error) => Response::err(req_id, error),
     }

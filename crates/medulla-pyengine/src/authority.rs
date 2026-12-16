@@ -55,7 +55,7 @@ use std::sync::Arc;
 use medulla_isolation::isolation::AccessLevel;
 use medulla_isolation::isolation::IsolationLayer;
 #[cfg(any(feature = "python", all(test, feature = "security")))]
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 #[cfg(any(feature = "python", all(test, feature = "security")))]
 use {
     medulla_identity_core_types::acl::AgentIdentity, medulla_identity_core_types::acl::AgentRole,
@@ -75,13 +75,10 @@ use {
 pub(crate) struct EmbeddedAuthority {
     isolation: Arc<IsolationLayer>,
     agent_id: Option<String>,
-    /// Accepted and stored at construction time (design doc §7: tenant is a
-    /// deployment-identity assertion, bound once, not re-verified per call) —
-    /// not yet consulted by anything in Wave 0. An explicit, documented seam
-    /// for whichever lane first needs tenant-scoped behavior, not a silent
-    /// no-op: the field exists and is threaded through `Engine(tenant=...)`
-    /// so no later lane has to change this struct's shape to add it.
-    _tenant: Option<String>,
+    /// The caller's tenant assertion, bound once at construction. A node create
+    /// canonicalizes it through [`medulla_types::tenant_identity::tenant_scope_of`]
+    /// before the shared writer stamp sees it (MEDULLA-IDENTITY-R760.6).
+    tenant: Option<String>,
 }
 
 impl EmbeddedAuthority {
@@ -148,7 +145,7 @@ impl EmbeddedAuthority {
         EmbeddedAuthority {
             isolation: Arc::new(IsolationLayer::new()),
             agent_id,
-            _tenant: tenant,
+            tenant,
         }
     }
 
@@ -176,6 +173,13 @@ impl EmbeddedAuthority {
     #[allow(dead_code)]
     pub(crate) fn agent_id(&self) -> Option<&str> {
         self.agent_id.as_deref()
+    }
+
+    /// The construction-time tenant assertion. `None` is the trusted-caller
+    /// default: it has no carrier tenant, so the write stays unstamped.
+    #[allow(dead_code)]
+    pub(crate) fn tenant(&self) -> Option<&str> {
+        self.tenant.as_deref()
     }
 
     /// Per-agent Row-Level Security for ONE node's raw property blob

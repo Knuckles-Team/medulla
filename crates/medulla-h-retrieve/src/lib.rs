@@ -1,7 +1,7 @@
 //! medulla-h-retrieve: Discover, semantic index and reasoning projection handlers.
 //!
 //! Layer F9 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: none yet.
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: none yet.
 
 // `deny`, not `forbid`: the Windows snapshot swap in `reasoning_projection` is a
 // scoped, documented `#[allow(unsafe_code)]` FFI call, which `forbid` cannot admit.

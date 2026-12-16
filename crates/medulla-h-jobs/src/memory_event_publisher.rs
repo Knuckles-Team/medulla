@@ -15,7 +15,8 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
-use medulla_protocol_types::protocol::{Method, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_statechart::StatechartStore;
 use medulla_transaction::OutboxClaimBudget;
@@ -111,6 +112,7 @@ async fn publish_row(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 0,
                 principal: Some(PRINCIPAL),
+                tenant: None,
             },
             graph,
             &batch_id,

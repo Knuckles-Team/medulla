@@ -19,5 +19,7 @@ mod ontology_admission;
 mod ontology_sample;
 #[path = "ontology_slice.rs"]
 mod ontology_slice;
+#[path = "ontology_support/mod.rs"]
+mod ontology_support;
 #[path = "profile_proposals.rs"]
 mod profile_proposals;

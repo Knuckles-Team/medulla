@@ -25,12 +25,16 @@ another's head.
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import os
 from typing import Any, Protocol, cast
 
 import pytest
-from conftest import TEST_AGENT_ID, TEST_TENANT, request_context
+from conftest import (
+    PACK_ADMIN_AGENT,
+    TEST_TENANT,
+    provision_pack_admin_agent,
+    request_context,
+)
 
 from medulla.client import MedullaClient
 from medulla.testing.synthetic.packs.catalogue import MUTATIONS
@@ -47,8 +51,33 @@ DECODE_ENFORCED = {
 }
 #: How the client names a request its medulla-types decoder refuses before sending.
 CLIENT_DECODE_REFUSAL = "is not a valid engine request"
-IMPORTER = "principal:sha256:" + hashlib.sha256(TEST_AGENT_ID.encode()).hexdigest()
-OTHER_IMPORTER = "principal:sha256:" + "0" * 64
+#: An importer names a verified agent id (MEDULLA-TYPED-PACKS-R074.2): the binding,
+#: the import record and the projection's write context all resolve it through the
+#: identity plane. A principal persistence id names no agent and Bind refuses it
+#: with INVALID_IMPORTER. The import caller must also hold ``pack-admin``
+#: (MEDULLA-TYPED-PACKS-R074.1), so the suite speaks as the provisioned
+#: pack-admin agent (``pack_admin_client``) and binds that agent; the mismatch
+#: case binds a second verified agent id instead.
+IMPORTER = PACK_ADMIN_AGENT
+OTHER_IMPORTER = "service:other-importer"
+
+
+async def pack_admin_client(
+    socket_path: str | None = None, **connect_kwargs: Any
+) -> MedullaClient:
+    """A client speaking as the provisioned pack-admin importer agent.
+
+    Every served bind or import runs through this client: the import caller
+    must be a registered identity holding ``pack-admin`` and must be the agent
+    the connector's binding names (MEDULLA-TYPED-PACKS-R074.1/R074.2).
+    ``socket_path`` targets an engine other than the session one (a test's own
+    spawned engine); the default is the session engine's socket."""
+    provision_pack_admin_agent(socket_path)
+    return await MedullaClient.connect(
+        socket_path=socket_path or os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(agent_id=PACK_ADMIN_AGENT),
+        **connect_kwargs,
+    )
 
 
 def _context(key: str) -> dict[str, Any]:
@@ -166,10 +195,7 @@ def _check(case: MalformedPack, outcome: Any) -> None:
 async def _run(index: int) -> None:
     connector = f"planted-{index:02d}"
     case = MUTATIONS[index](base_spec(0, connector))
-    client = await MedullaClient.connect(
-        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-        verified_context=request_context(),
-    )
+    client = await pack_admin_client()
     try:
         importer = IMPORTER if case.importer == "configured" else OTHER_IMPORTER
         await _bind(client, connector, importer)

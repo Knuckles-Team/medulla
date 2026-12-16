@@ -353,7 +353,7 @@ pub fn resource_b64_value(value: &str, name: &str) -> Result<String, String> {
     }
     let bytes = encoded.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len() / 4 * 3);
-    for chunk in bytes.chunks_exact(4) {
+    for chunk in bytes.as_chunks::<4>().0 {
         let a = digit(chunk[0]).ok_or_else(|| format!("{name} has invalid base64"))?;
         let b = digit(chunk[1]).ok_or_else(|| format!("{name} has invalid base64"))?;
         decoded.push((a << 2) | (b >> 4));

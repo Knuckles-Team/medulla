@@ -45,7 +45,7 @@ pub fn positive_runtime_limit_from_env<T>(variable: &str, default: T) -> T
 where
     T: std::str::FromStr + PartialOrd + Default,
 {
-    medulla_types::runtime_limit::positive_from_env(variable, default)
+    medulla_types_contract::runtime_limit::positive_from_env(variable, default)
 }
 
 /// The federation destination allow-list `MEDULLA_FEDERATION_ALLOW` names (comma-separated
@@ -62,6 +62,15 @@ pub fn federation_allow_from_env() -> Vec<String> {
         .filter(|entry| !entry.is_empty())
         .take(1024)
         .collect()
+}
+
+/// The operator's bootstrap connector-pack importers, `MEDULLA_CONNECTOR_PACK_IMPORTERS`
+/// (`<connector>=<agent id>,*=<agent id>`), read once when a state is composed. Absent or
+/// empty names none.
+pub fn connector_pack_importers_from_env() -> Option<String> {
+    std::env::var("MEDULLA_CONNECTOR_PACK_IMPORTERS")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
 }
 
 /// Whether this process is configured as a Raft cluster node (`MEDULLA_RAFT_NODE_ID` is set),
@@ -84,7 +93,7 @@ pub fn sqlite_transfer_root_from_env() -> Option<std::path::PathBuf> {
 /// field. Zero, absent, and non-parsable values resolve to
 /// [`DEFAULT_MAX_RESPONSE_NODES`]; the served response bound cannot be disabled.
 pub fn max_response_nodes_from_env() -> usize {
-    medulla_types::runtime_limit::positive_from_env(
+    medulla_types_contract::runtime_limit::positive_from_env(
         "MEDULLA_MAX_RESPONSE_NODES",
         DEFAULT_MAX_RESPONSE_NODES,
     )
@@ -145,7 +154,7 @@ pub(crate) fn placement_authority_kind(
 /// [`ServerState::max_response_edges`]. Zero, absent, and non-parsable values
 /// resolve to [`DEFAULT_MAX_RESPONSE_EDGES`].
 pub fn max_response_edges_from_env() -> usize {
-    medulla_types::runtime_limit::positive_from_env(
+    medulla_types_contract::runtime_limit::positive_from_env(
         "MEDULLA_MAX_RESPONSE_EDGES",
         DEFAULT_MAX_RESPONSE_EDGES,
     )
@@ -175,7 +184,7 @@ pub fn txn_limits_from_env() -> (u64, usize, usize) {
     )
 }
 
-pub use medulla_store::redb_store::observer_log::ObserverFeed;
+use medulla_store::redb_store::observer_log::ObserverFeed;
 
 /// Shared server state behind `Arc<RwLock<>>`.
 pub struct ServerState {
@@ -185,7 +194,7 @@ pub struct ServerState {
     pub auth_secret: String,
     /// The explicit process state of this server (MEDULLA-SDLC-R023): the
     /// request-context policy and the replay ledger.
-    pub context: Arc<crate::server_context::ServerContext>,
+    pub context: Arc<medulla_server_api_knob_config::server_context::ServerContext>,
     /// Explicit local anonymous store mode; never inferred from an empty secret.
     pub local_anonymous: bool,
     /// The decision policy this engine runs under, pinned by the operator, or `None`
@@ -295,7 +304,8 @@ pub struct ServerState {
     /// this is a SEPARATE registry from `write_coalescer`: its worker queues
     /// the WHOLE prepare→durable-commit→RAM-publish sequence, not just the RAM
     /// apply, and needs no `core` handle (each queued job carries its own).
-    pub routed_write_coalescer: Arc<crate::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
+    pub routed_write_coalescer:
+        Arc<medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
     /// Open server-staged OCC transactions (CONCEPT:MEDULLA-KG.txn.multi-op-occ-acid), keyed by the
     /// server-issued `txn_id`. A staged txn holds its write-set + read-set off the
     /// graph lock; the lock is taken only at commit. Each entry is behind a `Mutex`
@@ -337,6 +347,10 @@ pub struct ServerState {
     /// `MEDULLA_SQLITE_TRANSFER_ROOT` read once when the state is composed; `None` disables
     /// file transfer. A test sets this field instead of the process environment.
     pub sqlite_transfer_root: Option<std::path::PathBuf>,
+    /// The bootstrap connector-pack importers, `MEDULLA_CONNECTOR_PACK_IMPORTERS` read once
+    /// when the state is composed (MEDULLA-TYPED-PACKS-R015). A test sets this field instead
+    /// of the process environment.
+    pub connector_pack_importers: Option<String>,
     /// Cap on a `GetEdges` full-graph dump (`MEDULLA_MAX_RESPONSE_EDGES`).
     pub max_response_edges: usize,
     /// Streamed content-addressed BLOB substrate (CONCEPT:MEDULLA-KG.storage.blob-namespace), feature `blob`.
@@ -527,7 +541,7 @@ impl Default for SemanticWake {
 #[cfg(feature = "query")]
 #[derive(Clone)]
 pub struct TextEmbedderOverride {
-    pub embedder: Arc<dyn medulla_exec::exec::TextEmbedder>,
+    pub embedder: Arc<dyn medulla_exec_incremental::exec::TextEmbedder>,
     pub encoder_id: String,
     pub space_id: String,
     pub revision: String,
@@ -539,7 +553,7 @@ impl TextEmbedderOverride {
     /// Bind `embedder` as `encoder_id` in the space `space_id` at `revision`. The width is
     /// measured from the embedder; an embedder that cannot embed text is refused.
     pub fn new(
-        embedder: Arc<dyn medulla_exec::exec::TextEmbedder>,
+        embedder: Arc<dyn medulla_exec_incremental::exec::TextEmbedder>,
         encoder_id: impl Into<String>,
         space_id: impl Into<String>,
         revision: impl Into<String>,
@@ -628,7 +642,7 @@ impl ServerState {
     /// Called after every write that can change the store.
     #[cfg(feature = "security")]
     pub fn publish_identity_view(&self) {
-        crate::identity_view::publish(
+        medulla_server_api_knob_config::identity_view::publish(
             self.persist_dir.as_deref(),
             self.isolation.rbac().identity_store(),
         );
@@ -637,7 +651,7 @@ impl ServerState {
     pub fn new(
         auth_secret: impl Into<String>,
         isolation: IsolationLayer,
-        context: Arc<crate::server_context::ServerContext>,
+        context: Arc<medulla_server_api_knob_config::server_context::ServerContext>,
     ) -> Self {
         Self {
             seams: Default::default(),
@@ -691,6 +705,7 @@ impl ServerState {
             federation_allow: federation_allow_from_env(),
             raft_node_configured: raft_node_configured_from_env(),
             sqlite_transfer_root: sqlite_transfer_root_from_env(),
+            connector_pack_importers: connector_pack_importers_from_env(),
             max_response_edges: max_response_edges_from_env(),
             #[cfg(feature = "blob")]
             blob: None,
@@ -737,7 +752,7 @@ impl ServerState {
         let state = Self::new(
             auth_secret,
             isolation,
-            crate::server_context::ServerContext::shared_for_tests(),
+            medulla_server_api_knob_config::server_context::ServerContext::shared_for_tests(),
         );
         #[cfg(feature = "raft")]
         let state = {
@@ -761,6 +776,34 @@ impl ServerState {
             roles: Vec::new(),
         });
         isolation
+    }
+
+    /// [`Self::test_isolation`] whose one agent holds the pack administration role: the
+    /// isolation of a fixture that imports connector packs (MEDULLA-TYPED-PACKS-R074.1).
+    #[doc(hidden)]
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn test_pack_admin_isolation(agent_id: &str) -> IsolationLayer {
+        let mut isolation = Self::test_isolation(agent_id);
+        Self::provision_test_pack_admin(&mut isolation, agent_id);
+        isolation
+    }
+
+    /// Assign the pack administration role (MEDULLA-TYPED-PACKS-R074.1) to the registered
+    /// `agent_id`, the way an operator provisions a role grant on an identity. A fixture that
+    /// imports packs provisions its importer this way; nothing bypasses the role check.
+    #[doc(hidden)]
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn provision_test_pack_admin(isolation: &mut IsolationLayer, agent_id: &str) {
+        let role = medulla_catalog_types::connector_pack::ids::PACK_ADMIN_ROLE;
+        let mut identity = isolation
+            .get_identity(agent_id)
+            .expect("the pack administrator is registered before it is provisioned");
+        if !identity.roles.iter().any(|held| held == role) {
+            identity.roles.push(role.to_string());
+        }
+        isolation
+            .try_register_agent(identity)
+            .expect("the pack administration role is assigned");
     }
 
     /// The same isolation with every one of `agent_ids` registered as a System-role agent: a
@@ -829,7 +872,9 @@ mod construction_tests {
         let state = ServerState::new(
             "secret",
             IsolationLayer::new(),
-            std::sync::Arc::new(crate::server_context::ServerContext::fixture()),
+            std::sync::Arc::new(
+                medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            ),
         );
         assert_eq!(state.auth_secret, "secret");
         assert_eq!(state.max_in_flight.available_permits(), 16);

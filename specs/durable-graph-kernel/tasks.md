@@ -53,6 +53,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [x] T047 [US2] MEDULLA-DURABLE-KERNEL-R031.1 The audit append accounts the serving write version
 - [x] T048 [US2] MEDULLA-DURABLE-KERNEL-R031.2 Writes are stamped from the authoritative scope version
 - [ ] T341 [US2] MEDULLA-DURABLE-KERNEL-R031.3 AuditAppend carries bounded evidence into the chain entry
+- [ ] T341 [US2] MEDULLA-DURABLE-KERNEL-R031.2.1 Engine-lowered envelopes are stamped from the authoritative scope version
 - [x] T049 MEDULLA-DURABLE-KERNEL-R032.1 PrimaryKeyOperation and FastPathDecision are typed. Routing refuses instead of silently bypassing checks
 - [x] T050 MEDULLA-DURABLE-KERNEL-R033.1 HotStoreEngine, WorkloadProfile, and BenchmarkResult are typed. Winner selection refuses rather than silently defaulting
 - [x] T051 [US1] MEDULLA-DURABLE-KERNEL-R034.1 TransactionScope and CommitPath are typed, and a single-store scope structurally can never map to the cross-store commit path
@@ -277,7 +278,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T260 MEDULLA-DURABLE-KERNEL-R872.1 Upgrade phase transition function
 - [x] T261 MEDULLA-DURABLE-KERNEL-R872.2 Describe the semantic index upgrade machine in the ontology
 - [ ] T303 MEDULLA-DURABLE-KERNEL-R873 Lazy paging proves forward progress
-- [ ] T304 MEDULLA-DURABLE-KERNEL-R873.1 A progress guard in `page_in_remaining`. Files: `crates/medulla-persistence/src/cold_offload.rs`. Test: `crates/medulla-persistence-tests/src/cold_offload_tests.rs::admission_tests::frozen_cursor_ends_with_no_progress_and_marks_manifest_failed`.
+- [ ] T304 MEDULLA-DURABLE-KERNEL-R873.1 A progress guard in `page_in_remaining`. Files: `crates/medulla-persistence-auxiliary-stores/src/cold_offload.rs`. Test: `crates/medulla-persistence-tests/src/cold_offload_tests.rs::admission_tests::frozen_cursor_ends_with_no_progress_and_marks_manifest_failed`.
 - [ ] T264 MEDULLA-DURABLE-KERNEL-R873.2 Paging resumes by seek, not by skip. Files: `crates/medulla-store-apply/src/redb_store/dump.rs`. Test: `crates/medulla-store-apply/tests/dump_page_seek.rs::page_reads_are_independent_of_prefix_length`.
 - [ ] T265 MEDULLA-DURABLE-KERNEL-R874 Remaining lifecycles are explicit state machines (rollup)
 - [ ] T270 MEDULLA-DURABLE-KERNEL-R874.4 DirectStateInstallMachine: one Publish edge; transition_prepared_to_published derives the Published journal through apply
@@ -332,4 +333,15 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T335 [US6] MEDULLA-DURABLE-KERNEL-R083.9.7 Evidence: rendition and promotion counters, stats and trace
 - [ ] T336 [US6] MEDULLA-DURABLE-KERNEL-R083.9.8 Hot-path proof: two renditions, one report and one promotion over the served listener
 - [ ] T337 [US6] MEDULLA-DURABLE-KERNEL-R042.8 Mixed-precision promotion benchmark
+- [ ] T339 [US1] MEDULLA-DURABLE-KERNEL-R043.100.5 One read-only method answers the live-graph latency and layout limits from engine config.
 - [ ] T340 MEDULLA-DURABLE-KERNEL-R880 PSK-authenticated X25519 raft transport handshake
+- [ ] T345 [US1] MEDULLA-DURABLE-KERNEL-R881.1 model the subsystem in the planned model file, prove `dk/election_safety` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_consensus_election.py::test_two_leaders_per_term_is_impossible` (planned).
+- [ ] T346 [US1] MEDULLA-DURABLE-KERNEL-R881.2 model the subsystem in the planned model file, prove `dk/log_matching` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_consensus_log.py::test_log_matching_holds` (planned).
+- [ ] T347 [US1] MEDULLA-DURABLE-KERNEL-R881.3 model the subsystem in the planned model file, prove `dk/leader_completeness` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_consensus_leader.py::test_committed_entries_survive_election` (planned).
+- [ ] T348 [US1] MEDULLA-DURABLE-KERNEL-R881.4 model the subsystem in the planned model file, prove `dk/state_machine_safety` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_consensus_state_machine.py::test_state_machine_is_a_function_of_the_log` (planned).
+- [ ] T349 [US1] MEDULLA-DURABLE-KERNEL-R881.5 model the subsystem in the planned model file, prove `dk/membership_change_preserves_safety` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_consensus_membership.py::test_membership_change_preserves_safety` (planned).
+- [ ] T350 [US1] MEDULLA-DURABLE-KERNEL-R881.6 model the subsystem in the planned model file, prove `dk/cross_shard_atomic_commit` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_cross_shard_commit.py::test_commit_is_all_or_none` (planned).
+- [ ] T351 [US1] MEDULLA-DURABLE-KERNEL-R881.7 model the subsystem in the planned model file, prove `dk/version_checked_writers_are_serializable` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_version_checked_serializability.py::test_commits_are_serializable` (planned).
+- [x] T352 [US1] MEDULLA-DURABLE-KERNEL-R101.7.1 Add `JobStore::claim_next_declared` to `crates/medulla-jobs/src/store.rs` (the `claim_next` terms plus a non-empty `required_capabilities` fence in `job_ready_for_claim`) and claim through it from `downtime_worker_loop`. Bound test: `crates/medulla-jobs/src/store.rs::tests::downtime_worker_never_leases_an_undeclared_job`.
+- [ ] T352 [US2] MEDULLA-DURABLE-KERNEL-R031.4 Background committers hold the graph lane across a scope-advancing commit and account it
+- [ ] T353 [US2] MEDULLA-DURABLE-KERNEL-R031.5 An idle background sweep admits no batch

@@ -391,7 +391,8 @@ pub fn record_native_claim(
         schema_version: 1,
         graph: graph.to_string(),
         work_item_id: work_item_id.to_string(),
-        tenant: property_string(props, "tenant").to_string(),
+        tenant: property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+            .to_string(),
         kind: property_string(props, "kind").to_string(),
         claimed_at_ms,
     };
@@ -454,7 +455,7 @@ const WORK_ITEM_AUTHORITY_KEYS: &[&str] = &[
     "node_type",
     "kind",
     "status",
-    "tenant",
+    medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
     "lease_owner",
     "last_lease_owner",
     "worker_ref",
@@ -504,14 +505,14 @@ fn validate_submission_properties(
     }
     // MEDULLA-ORCH-VOCAB-R812.6: the stored status is read as the WorkItem state; an
     // unknown text names no state and is refused like any lease-holding one.
-    let status = medulla_work_types::work_item_machine::WorkItemStatus::from_stored(
+    let status = medulla_work_types_orchestration::work_item_machine::WorkItemStatus::from_stored(
         property_string(props, "status"),
     );
     if !matches!(
         status,
         Some(
-            medulla_work_types::work_item_machine::WorkItemStatus::Submitted
-                | medulla_work_types::work_item_machine::WorkItemStatus::Ready
+            medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Submitted
+                | medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Ready
         )
     ) {
         return Err("native WorkItem authority required for active lease fields".to_string());

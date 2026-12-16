@@ -32,7 +32,7 @@ impl medulla_server_ops::api::query_txn::QueryApi for QuerySeam {
         medulla_catalog_source_types::lineage::LineageResult,
         medulla_catalog_source_types::lineage::LineageError,
     > {
-        medulla_h_query_read::query::derive_lineage(sql, dialect, catalog, target)
+        medulla_h_query_read_explain_handlers::query::derive_lineage(sql, dialect, catalog, target)
     }
 
     #[cfg(feature = "ann-redb")]
@@ -41,7 +41,7 @@ impl medulla_server_ops::api::query_txn::QueryApi for QuerySeam {
         persist_dir: &std::path::Path,
         tenant: &str,
         binding_id: &str,
-    ) -> Result<Arc<medulla_ann_codes::semantic_index_service::SemanticIndexService>, String> {
+    ) -> Result<Arc<medulla_semantic_index_service::SemanticIndexService>, String> {
         medulla_h_retrieve::semantic_index_runtime::existing_semantic_service(
             persist_dir,
             tenant,
@@ -57,12 +57,12 @@ impl medulla_server_ops::api::query_txn::QueryApi for QuerySeam {
         core: &Arc<medulla_graph_core::graph::GraphCore>,
         staged: &[(String, Vec<f32>)],
         #[cfg(feature = "federation")] foreign: Option<
-            &medulla_federation::federation::ForeignSourceRegistry,
+            &medulla_federation_engine::federation::ForeignSourceRegistry,
         >,
         #[cfg(feature = "tsdb")]
         tsdb_ctx: medulla_server_ops::api::query_txn::query_support::TsdbLegBind<'_>,
     ) -> Result<Vec<medulla_types::unified_row::UnifiedRow>, String> {
-        medulla_h_query_read::query::overlay::run_unified_with_staged_finish(
+        medulla_h_query_read_explain_handlers::query::overlay::run_unified_with_staged_finish(
             plan,
             view,
             (core, staged),
@@ -80,7 +80,7 @@ impl medulla_server_ops::api::query_txn::QueryApi for QuerySeam {
         &self,
         state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
         graph_name: &str,
-        read_authority: &medulla_server_api::carrier::GraphReadAuthority,
+        read_authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
         caller: &str,
         core: &Arc<medulla_graph_core::graph::GraphCore>,
         text: &str,
@@ -116,7 +116,8 @@ impl medulla_server_ops::api::query_txn::QueryApi for QuerySeam {
                 None => error,
             });
         }
-        let Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) = response.result
+        let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
+            response.result
         else {
             return Err("INTERNAL: a saved query answered no rows payload".to_string());
         };
@@ -141,11 +142,11 @@ impl medulla_server_ops::api::query_txn::QueryApi for QuerySeam {
         plan: &medulla_server_mutation::mutation::MutationPlan,
         method: &medulla_protocol_types::protocol::Method,
         graph_name: &str,
-        read_authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+        read_authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
         #[cfg(all(feature = "query", feature = "tsdb"))] tsdb_store: Option<
             &Arc<medulla_tsdb::store::SeriesStore>,
         >,
-    ) -> Option<medulla_protocol_types::protocol::Response> {
+    ) -> Option<medulla_protocol_types_result_contract::support_04::Response> {
         medulla_h_mining::mining::gateway::try_handle(
             ctx,
             plan,

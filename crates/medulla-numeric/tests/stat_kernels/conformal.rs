@@ -8,8 +8,8 @@ use super::common::{
 use medulla_numeric::calibration::ProbabilityMatrix;
 use medulla_numeric::detkernel::kernels::softmax;
 use medulla_numeric::detkernel::Level;
-use medulla_numeric::risk::sample_gate::coverage_standard_deviation;
-use medulla_numeric::risk::SampleGate;
+use medulla_numeric_risk::sample_gate::coverage_standard_deviation;
+use medulla_numeric_risk::SampleGate;
 use rand_chacha::ChaCha8Rng;
 use {
     medulla_decision_stats_records::conformal::acceptability_score,

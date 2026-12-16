@@ -17,9 +17,9 @@
 
 use std::collections::BTreeSet;
 
-use medulla_agent_types::agent_topology::SchemaAuthority;
-use medulla_agent_types::agent_topology::TopologyAdmission;
-use medulla_types::contract::BoundedVec;
+use medulla_agent_graph_types::agent_topology::SchemaAuthority;
+use medulla_agent_graph_types::agent_topology::TopologyAdmission;
+use medulla_types_contract::contract::BoundedVec;
 
 /// The engine's admissibility role.
 pub(crate) const ADMITS_TOPOLOGY: &str = medulla_types::ontology_iri!("reasoning#admitsTopology");
@@ -63,13 +63,14 @@ fn authority_of(source_id: &str) -> SchemaAuthority {
 /// source exactly as the graph-view extractor scopes them, plus the weakest
 /// authority among the sources that mention the admissibility role.
 pub(super) fn ontology(
-    sources: &medulla_graph_core::graph::GraphSchemaSources,
+    sources: &medulla_graph_schema_sources::GraphSchemaSources,
 ) -> Result<(Vec<medulla_rdf::oxrdf::Triple>, SchemaAuthority, String), String> {
     let mut triples = Vec::new();
     let mut authority = SchemaAuthority::Admin;
     let mut keys = BTreeSet::new();
     for (source_id, document) in sources.ontologies() {
-        let scope = medulla_types::contract::Digest256::sha256(source_id.as_bytes()).to_hex();
+        let scope =
+            medulla_types_contract::contract::Digest256::sha256(source_id.as_bytes()).to_hex();
         if document.contains("admits") {
             keys.insert(source_id.to_string());
             authority = authority.max(authority_of(source_id));
@@ -224,8 +225,8 @@ mod tests {
 
         let ontology = "@prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . @prefix ex: <http://example/> . @prefix swarm: <https://knuckles-team.github.io/ontology/swarm#> . ex:Spare a owl:Class ; rdfs:subClassOf swarm:FanOutJoin .";
         let mut sources = (*core.schema_sources()).clone();
-        let source = medulla_graph_core::graph::GraphSchemaSource::new(
-            medulla_graph_core::graph::SchemaSourceOrigin::Admin {
+        let source = medulla_graph_schema_sources::GraphSchemaSource::new(
+            medulla_graph_schema_sources::SchemaSourceOrigin::Admin {
                 name: "local".to_string(),
             },
             None,

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -390,12 +390,22 @@ pub struct ApiKeyRecord {
     pub revoked_at_ms: Option<u64>,
 }
 
+/// The RFC 6238 hash variants an enrolment may name and verification
+/// honours (MEDULLA-IDENTITY-R707.1). The first is the RFC 6238 default.
+pub const TOTP_HASH_VARIANTS: [&str; 3] = ["sha1", "sha256", "sha512"];
+
 /// A TOTP factor. The shared secret is sealed by the engine's data key at
 /// the request boundary; the store never holds it in the clear.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TotpRecord {
     pub sealed_secret: String,
+    /// The RFC 6238 hash the sealed secret verifies with: a name from
+    /// [`TOTP_HASH_VARIANTS`] (MEDULLA-IDENTITY-R707.1). `None` is the
+    /// SHA-1 default of a record written before the row, so a stored
+    /// variant the boundary does not know verifies as a wrong code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash_variant: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirmed_at_ms: Option<u64>,
     /// Highest accepted RFC 6238 time step (replay guard).
@@ -439,7 +449,7 @@ pub struct ExternalIdentity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-IDENTITY-R721.3
     #[test]
@@ -482,40 +492,5 @@ mod tests {
             refused_pairs,
             machine.states.len() * machine.events.len() - machine.edges.len()
         );
-    }
-
-    /// The census findings at `authority/tests.rs` and `rbac_elevation/ledger.rs` assign the
-    /// `status` of other types (a replay receipt and an elevation lease view); the user
-    /// status has one writer, `transition_status`, and it assigns the result of `apply`.
-    // spec: MEDULLA-IDENTITY-R721.3
-    #[test]
-    fn no_writer_sets_state_outside_apply() {
-        let store = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/identity/store");
-        let mut assignments = Vec::new();
-        for entry in std::fs::read_dir(&store).unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().is_none_or(|ext| ext != "rs") {
-                continue;
-            }
-            let text = std::fs::read_to_string(&path).unwrap();
-            let production = text.split("#[cfg(test)]").next().unwrap();
-            for line in production.lines().map(str::trim) {
-                if line.starts_with("//") {
-                    continue;
-                }
-                if line.contains(".status = ") {
-                    assignments.push((
-                        path.file_name().unwrap().to_string_lossy().into_owned(),
-                        line.to_string(),
-                    ));
-                }
-            }
-        }
-        assert_eq!(
-            assignments,
-            vec![("users.rs".to_string(), "user.status = status;".to_string())]
-        );
-        let users = std::fs::read_to_string(store.join("users.rs")).unwrap();
-        assert!(users.contains(".apply(event, |guard| match guard {"));
     }
 }

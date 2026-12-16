@@ -51,13 +51,14 @@ use std::path::Path;
 
 use hmac::{Hmac, Mac};
 use medulla_result_types::{row_predicate::CmpOp, row_predicate::RowPredicate};
-use medulla_table_store::{tables::TableStore, tables::TableTxn, tables::TxnOp};
+use medulla_table_catalog::{TableTxn, TxnOp};
+use medulla_table_store::tables::TableStore;
 use medulla_tables::{schema::Cell, schema::Column, schema::ColumnType, schema::TableSchema};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::sql_tables;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 // RF-019: the served projection's maintained-ANN narrowing, with this caller's
 // row-level security applied inside the probe.
@@ -160,7 +161,7 @@ pub enum SqlPrivilege {
 }
 
 /// Batch-local proof that `authority` may operate on exactly one table that an
-/// earlier `CREATE TABLE` in the same atomic [`medulla_table_store::tables::TableTxn`] will create.
+/// earlier `CREATE TABLE` in the same atomic [`medulla_table_catalog::TableTxn`] will create.
 ///
 /// The fields stay private so callers cannot manufacture or retarget this
 /// capability. It is issued only when the physical table and ACL owner are both
@@ -1240,7 +1241,7 @@ fn row_to_map(schema: &TableSchema, row: &[Cell]) -> serde_json::Map<String, Val
 /// AND `extra` (if any) with a `rls_column = principal` predicate (if `rls_column`
 /// is declared) — the ONE place this fold happens, shared by [`AuthorizedTable`]'s
 /// own methods (single-table open/select/update/delete) AND the wire-level
-/// pre-commit rewrite of a buffered multi-op [`medulla_table_store::tables::TxnOp::Update`]/`Delete`
+/// pre-commit rewrite of a buffered multi-op [`medulla_table_catalog::TxnOp::Update`]/`Delete`
 /// (CONCEPT:NE-046 — MEDULLA-WIRE-CATALOG), which cannot construct an [`AuthorizedTable`]
 /// at all (a batched `TableTxn` commits as ONE atomic redb write via
 /// `TableStore::commit_txn_batch`, never through this type's own one-shot
@@ -1272,7 +1273,7 @@ fn scoped_predicate(
 /// whatever value the caller DID supply otherwise (item 3: a caller can never
 /// insert a row visible to a different principal than themselves). Shared by
 /// the test-only authorized-table insert helper and the wire-level pre-commit rewrite of a
-/// buffered [`medulla_table_store::tables::TxnOp::Insert`] for the same reason [`scoped_predicate`]
+/// buffered [`medulla_table_catalog::TxnOp::Insert`] for the same reason [`scoped_predicate`]
 /// is shared.
 fn stamp_insert_rls(
     rls_column: Option<&str>,
@@ -2080,7 +2081,7 @@ pub fn authorized_graph_table_sql(
 pub(crate) fn authorized_property_graph_records(
     authority: &CarrierAuthority,
     persist_dir: &Path,
-) -> Result<Vec<medulla_table_store::tables::PropertyGraphCatalogRecord>, String> {
+) -> Result<Vec<medulla_table_catalog::PropertyGraphCatalogRecord>, String> {
     require_source_authority()?;
     let tenant_scope = authority.tenant_scope();
     let store = sql_tables::tenant_table_store(tenant_scope, persist_dir)?;
@@ -2283,7 +2284,7 @@ fn build_projection_file(
     }
     let projection_scope = file.store().index_scope().to_string();
     for record in property_graphs {
-        let definition = medulla_table_store::tables::PropertyGraphDefinition::new(
+        let definition = medulla_table_catalog::PropertyGraphDefinition::new(
             projection_scope.clone(),
             record.accepted_definition.name.clone(),
             false,
@@ -2461,7 +2462,7 @@ mod tests {
     use super::*;
     use crate::sql_tables::test_persist_dir;
     use medulla_kernel::test_rendezvous::{join_bounded, recv_within};
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
     const SEMANTIC_CURSOR_SECRET: &[u8; 32] = b"semantic-cursor-test-secret-0001";
     const OTHER_SEMANTIC_CURSOR_SECRET: &[u8; 32] = &[7; 32];
@@ -4422,7 +4423,7 @@ mod tests {
         let ddl = "CREATE PROPERTY GRAPH shop VERTEX TABLES (\
                    customers KEY (customer_id) LABEL customer PROPERTIES (name), \
                    orders KEY (order_id) LABEL \"order\" PROPERTIES (ordered_when))";
-        let medulla_table_store::tables::PropertyGraphStatement::Create(definition) =
+        let medulla_table_catalog::PropertyGraphStatement::Create(definition) =
             medulla_sql_lang::sql::pgq::parse_property_graph_ddl(ddl, owner.tenant_scope())
                 .unwrap()
         else {
@@ -4502,9 +4503,9 @@ mod tests {
             .property_graph(alice.tenant_scope(), &graph_table_query("shop").graph)
             .unwrap()
             .unwrap();
-        let mut txn = medulla_table_store::tables::TableTxn::new();
-        txn.push(medulla_table_store::tables::TxnOp::PropertyGraphDdl(
-            medulla_table_store::tables::PropertyGraphTxnOp::GrantSelect {
+        let mut txn = medulla_table_catalog::TableTxn::new();
+        txn.push(medulla_table_catalog::TxnOp::PropertyGraphDdl(
+            medulla_table_catalog::PropertyGraphTxnOp::GrantSelect {
                 tenant_scope: alice.tenant_scope().to_string(),
                 name: graph_table_query("shop").graph,
                 expected_object_id: record.object_id,
@@ -4558,9 +4559,9 @@ mod tests {
             .property_graph(alice.tenant_scope(), &query.graph)
             .unwrap()
             .unwrap();
-        let mut txn = medulla_table_store::tables::TableTxn::new();
-        txn.push(medulla_table_store::tables::TxnOp::PropertyGraphDdl(
-            medulla_table_store::tables::PropertyGraphTxnOp::GrantSelect {
+        let mut txn = medulla_table_catalog::TableTxn::new();
+        txn.push(medulla_table_catalog::TxnOp::PropertyGraphDdl(
+            medulla_table_catalog::PropertyGraphTxnOp::GrantSelect {
                 tenant_scope: alice.tenant_scope().to_string(),
                 name: query.graph,
                 expected_object_id: record.object_id,

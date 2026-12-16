@@ -20,10 +20,13 @@ use medulla_protocol_types::{
     mutation_batch::MutationBatchStatus, mutation_batch::VersionExpectation,
 };
 use medulla_protocol_types::{mutation_batch::MutationEnvelope, mutation_batch::OperationEnvelope};
-use medulla_storage::{
+use medulla_storage::{ledger_scope_key, owner_table_names, OwnerDomain, OwnerPayloadRetirement};
+use medulla_storage_recovery::codec::{
     decode_batch_record, decode_ledger_record, decode_outbox_record, encode_bounded,
-    ledger_scope_key, owner_table_names, CollectionBudget, MutationClass, MutationClassRow,
-    OwnerDomain, OwnerPayloadRetirement, RecordedOperation, ScopeFence,
+    CollectionBudget,
+};
+use medulla_storage_recovery::tables::{
+    MutationClass, MutationClassRow, RecordedOperation, ScopeFence,
 };
 
 /// The certification fault points, compiled only under `fault-injection`.
@@ -134,8 +137,8 @@ fn begin_operation<D: OwnerDomain>(
 pub(crate) fn begin_with_replay_identity<D: OwnerDomain>(
     write: &AdmittedMutation<'_, D>,
     batch: &MutationBatch,
-    operation: &medulla_identity_core_types::authority::OperationReplayIdentity,
-    nonce: &medulla_identity_core_types::authority::NonceReplayKey,
+    operation: &medulla_identity_core_types_relations::authority::OperationReplayIdentity,
+    nonce: &medulla_identity_core_types_relations::authority::NonceReplayKey,
 ) -> Result<Begin, String> {
     batch.validate_write_budget()?;
     write.verify_scope(&batch.identity)?;
@@ -158,8 +161,8 @@ pub(crate) fn begin_with_replay_identity<D: OwnerDomain>(
 fn begin_operation_with_identity<D: OwnerDomain>(
     write: &AdmittedMutation<'_, D>,
     batch: &MutationBatch,
-    operation: &medulla_identity_core_types::authority::OperationReplayIdentity,
-    nonce: &medulla_identity_core_types::authority::NonceReplayKey,
+    operation: &medulla_identity_core_types_relations::authority::OperationReplayIdentity,
+    nonce: &medulla_identity_core_types_relations::authority::NonceReplayKey,
 ) -> Result<Begin, String> {
     match resolve_replay_in(write, operation, nonce)? {
         // A duplicated attempt nonce inside one transaction is a caller bug, not
@@ -448,8 +451,8 @@ pub(crate) fn finish_with_replay<D: OwnerDomain>(
     // and the receipt itself. These three are never meaningful apart, so
     // they travel as one group rather than as three positional parameters.
     replay_receipt: (
-        &medulla_identity_core_types::authority::OperationReplayIdentity,
-        &medulla_identity_core_types::authority::NonceReplayKey,
+        &medulla_identity_core_types_relations::authority::OperationReplayIdentity,
+        &medulla_identity_core_types_relations::authority::NonceReplayKey,
         &medulla_mutation_types::mutation::MutationReceipt,
     ),
 ) -> Result<MutationBatchRecord, String> {
@@ -480,8 +483,8 @@ fn finish_inner<D: OwnerDomain>(
     source_version: Option<u64>,
     installed: Option<u64>,
     replay: Option<(
-        &medulla_identity_core_types::authority::OperationReplayIdentity,
-        &medulla_identity_core_types::authority::NonceReplayKey,
+        &medulla_identity_core_types_relations::authority::OperationReplayIdentity,
+        &medulla_identity_core_types_relations::authority::NonceReplayKey,
         &medulla_mutation_types::mutation::MutationReceipt,
     )>,
 ) -> Result<MutationBatchRecord, String> {
@@ -731,7 +734,7 @@ fn write_outbox<D: OwnerDomain>(
 
 fn is_terminal_topic(topic: &str) -> bool {
     topic == medulla_result_types::outcome_bundle::RUN_EVENT_OUTBOX_TOPIC
-        || topic == medulla_work_types::run_completion::RUN_COMPLETION_TOPIC
+        || topic == medulla_work_types_orchestration::run_completion::RUN_COMPLETION_TOPIC
 }
 
 fn terminal_outbox_intent_applies(
@@ -744,10 +747,12 @@ fn terminal_outbox_intent_applies(
     let Some(result_msgpack) = result_msgpack else {
         return Err("terminal run-event outbox requires a native WorkItem result".to_string());
     };
-    let payload =
-        rmp_serde::from_slice::<medulla_protocol_types::protocol::ResultPayload>(result_msgpack)
-            .map_err(|_| "terminal WorkItem result is not a decodable payload".to_string())?;
-    let medulla_protocol_types::protocol::ResultPayload::Json(value) = payload else {
+    let payload = rmp_serde::from_slice::<
+        medulla_protocol_types_result_contract::support_04::ResultPayload,
+    >(result_msgpack)
+    .map_err(|_| "terminal WorkItem result is not a decodable payload".to_string())?;
+    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) = payload
+    else {
         return Err("terminal WorkItem result does not carry an outcome object".to_string());
     };
     match value.get("outcome").and_then(|outcome| outcome.as_str()) {

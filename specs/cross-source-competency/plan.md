@@ -12,7 +12,7 @@ caller (arbora ask)
   -> try_handle                                                crates/medulla-h-sparql/src/foreign_source_handlers.rs
   -> handle (new)                                              crates/medulla-h-sparql/src/supply_chain_impact.rs, cross_source_question.rs
   -> select_sources_with                                       crates/medulla-virtual-graph/src/source_selection.rs
-  -> report assembly                                           crates/medulla-source-types/src/supply_chain_report.rs
+  -> report assembly                                           crates/medulla-source-types-machine/src/supply_chain_report.rs
 ```
 
 ## Technical Context
@@ -57,6 +57,17 @@ New files that rows add are marked `new` in their own `Shape:` sentence.
 No unknowns that block planning; no research.md. Which connected sources exist on the day of the live run is unknown from this repository; that run belongs to Arbora (`ARBORA-FLEET-R052.2`).
 
 ## Phase 1: Design
+
+Design answers:
+
+- **Owner.** Medulla. Source selection and the authority resolution live in `crates/medulla-virtual-graph` (`src/source_selection.rs`, `src/supply_chain_impact.rs`); report shapes in `crates/medulla-source-types-machine` (`src/supply_chain_report.rs`); served dispatch in `crates/medulla-h-query` (`src/query/dispatch.rs`). The `vg:SourceAuthority` vocabulary is owned by specs/source-authority.
+- **Cohesion.** One class-only selection path: every competency question resolves through `select_sources_with`, and one answer family per question, so all reports share the same authority resolution and abstention.
+- **Dependency direction.** `medulla-h-query` and the report builders point down into `medulla-virtual-graph` and `medulla-source-types-machine`; no kernel crate depends on a handler.
+- **Interface depth.** Few entry points: `select_sources_with` for selection and the served competency answer. A new question family adds a case to the existing dispatch, not a new method.
+- **Special cases.** An unconnected rank-1 source abstains as `Unconnected`; a fallback needs `vg:allowFallback`; a subclass declaration serves its subclasses through entailment; effective only while its mapping is approved.
+- **State.** The graph holds all state: source connections, authority links and approved mappings. Selection and report building keep nothing between calls.
+- **Environment.** Authority rank and fallback are graph data, not environment knobs; the plan reads no environment variable.
+
 
 The rules below bind every row.
 
@@ -150,7 +161,7 @@ none
 
 ## Production caller chain
 
-- `Method::UnifiedQuery` to `route_query_gateway` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/gateway.rs`) to `medulla_h_query::query::try_handle` to `dispatch_sql_query` (`crates/medulla-h-query/src/query/dispatch.rs:127`) to `handle_unified_query` (`crates/medulla-h-query-read/src/query/sql_read.rs:309`) to `foreign_scan` (`crates/medulla-federation/src/federation_opt/run.rs:26`), which reads the approved virtual mappings.
+- `Method::UnifiedQuery` to `route_query_gateway` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/gateway.rs`) to `medulla_h_query::query::try_handle` to `dispatch_sql_query` (`crates/medulla-h-query/src/query/dispatch.rs:127`) to `handle_unified_query` (`crates/medulla-h-query-read-explain-handlers/src/query/sql_read.rs:309`) to `foreign_scan` (`crates/medulla-federation/src/federation_opt/run.rs:26`), which reads the approved virtual mappings.
 - `Method::Uql` to `dispatch_sql_query` to `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`), the entry of the agent-claims program.
 - `Method::SourceCoverage` (planned, `MEDULLA-SRC-AUTH-R004.6.1`) to `crates/medulla-server-graph/src/dispatch/graph_pipeline/pipeline.rs` to `medulla_h_sparql::foreign_source_handlers::try_handle` to `source_coverage.rs::handle` (planned) to `select_sources_with` (`crates/medulla-virtual-graph/src/source_selection.rs:596`), the first production caller of source selection.
 - `Method::SupplyChainImpact` and `Method::CrossSourceQuestion` (new) to the same `try_handle` to `supply_chain_impact.rs::handle` and `cross_source_question.rs::handle` (new) to `select_sources_with` and the report assemblers of `crates/medulla-source-types/src/`.

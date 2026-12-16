@@ -12,7 +12,7 @@
 
 use medulla_modality::ModalityContract;
 
-use crate::rowset::{Row, RowSet};
+use medulla_exec_incremental::rowset::{Row, RowSet};
 
 /// A value handed to [`fold_modality`] that does not belong to the modality being folded.
 #[derive(Debug, Clone, PartialEq, Eq)]

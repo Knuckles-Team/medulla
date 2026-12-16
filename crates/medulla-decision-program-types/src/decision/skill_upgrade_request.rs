@@ -6,8 +6,8 @@
 //! sealed receipt records. Nothing here reads a clock or a store.
 
 use medulla_catalog_source_types::consumer_contract::ConsumerContractSchema;
-use medulla_types::contract::{Digest256, OpaqueId};
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::{Digest256, OpaqueId};
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 
 /// A breaking upgrade names no migration (MEDULLA-DECISION-ENGINE-R167.4).

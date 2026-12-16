@@ -1,7 +1,7 @@
 //! medulla-competency: Connector competency questions answered through the served query path.
 //!
 //! Layer L6 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: connector-competency.
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: connector-competency.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

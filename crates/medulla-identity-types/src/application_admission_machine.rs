@@ -10,7 +10,7 @@
 //! `ApplicationAdmissionMachine` in `state-machines-v1.ttl`.
 
 use crate::platform_admission::AdmissionStage;
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -127,7 +127,7 @@ impl AdmissionStage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-IDENTITY-R724.1
     #[test]

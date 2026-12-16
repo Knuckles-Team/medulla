@@ -1,0 +1,26 @@
+[package]
+name = "medulla-table-constraints"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: user-table write-path constraint rules (NOT NULL and CHECK evaluation, foreign keys, PRIMARY KEY/UNIQUE, cell coercion), split from medulla-table-store"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_table_constraints"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-table-catalog = { path = "../medulla-table-catalog" }
+medulla-tables = { path = "../medulla-tables" }
+redb = { workspace = true, optional = true }
+serde_json = "1.0"
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+# The constraint rules need the SQL table model; they are compiled exactly when the table store's `sql` is.
+sql = ["medulla-table-catalog/sql", "medulla-tables/sql", "dep:redb"]
+
+[dev-dependencies]
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

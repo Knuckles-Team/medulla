@@ -1,30 +1,5 @@
 use super::*;
 
-/// Same boundary as [`commit_gateway`](medulla_server::api::ingest::graph::commit_gateway), for the five coalescable structural
-/// writes (`AddNode`/`RemoveNode`/`AddEdge`/`RemoveEdge`/CAS) — routed through
-/// `mutation::commit_coalescable_mutation` instead of `commit_mutation` so
-/// their prepare→durable-commit→RAM-publish sequence can be queued onto the
-/// per-graph routed-write-coalescer worker (CONCEPT:MEDULLA-KG.sharding.per-graph-write-coalescer, L18
-/// rewrite) rather than run inline under this request's own lock hold. `apply`
-/// must be `Send + 'static`: it may run on the worker task, after this
-/// request's own stack frame is gone — every call site below already passes an
-/// owned `move` closure over cloned `String`/`Vec<u8>` fields, so this is not a
-/// new constraint on what those closures may capture.
-pub async fn commit_gateway_coalescable<F>(
-    ctx: &MutationCtx<'_>,
-    plan: &MutationPlan,
-    method: &Method,
-    apply: F,
-) -> Response
-where
-    F: FnOnce(&GraphCore) -> Result<ResultPayload, String> + Send + 'static,
-{
-    Box::pin(mutation::commit_coalescable_mutation(
-        ctx, plan, method, apply,
-    ))
-    .await
-}
-
 /// Shared conversion tail for graph, query, and RDF gateway closures
 /// (CONCEPT:MEDULLA-KG.mining.tsdb-typed-absent): a handler `Response` carries its own
 /// refusal/result, so folding it into the
@@ -54,11 +29,13 @@ pub fn mining_response_to_gateway_result(resp: Response) -> Result<ResultPayload
 /// straight back (`Err(method)`), unchanged, exactly like every other domain
 /// router in `dispatch.rs`'s routing chain.
 #[allow(clippy::too_many_arguments)]
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle_gateway(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     caller: Option<&str>,
-    attempt_nonce: Option<medulla_types::contract::Nonce>,
+    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     idempotency_key: &str,
     tenant_scope: &str,
     tenant_id: &str,
@@ -71,7 +48,7 @@ pub async fn try_handle_gateway(
     persistence: Option<&Arc<dyn PersistenceBackend>>,
     #[cfg(feature = "streaming")] cdc: Option<&Arc<medulla_server_cdc::cdc::CdcHub>>,
     write_coalescer: Option<
-        &Arc<medulla_server_api::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
+        &Arc<medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
     >,
     authz_ctx: Option<&GatewayAuthzCtx>,
     // CONCEPT:MEDULLA-KG.mining.tsdb-typed-absent — the server's live tsdb store, needed ONLY by
@@ -117,18 +94,31 @@ pub async fn try_handle_gateway(
     );
 
     #[cfg(feature = "security")]
-    let method = super::gateway_graph::stamp_owner_id_if_applicable(method, caller, isolation);
+    let method = medulla_h_graph_ops::graph_ops::gateway_graph::stamp_owner_id_if_applicable(
+        method, caller, isolation,
+    );
+
+    // MEDULLA-IDENTITY-R727.1: a node a verified writer creates carries the writer's tenant and
+    // owner before it is applied, so the live graph and the durable batch agree on the stamp.
+    let method = medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_one(
+        method,
+        &medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
+            principal: caller,
+            tenant: tenant_scope,
+            owner: gateway_owner_stamp(caller, isolation),
+        },
+    );
 
     // MEDULLA-SRC-AUTH-R011.3: the trust mark is stamped (AddNode) or change-checked
     // (CompareAndSetNodeFields) at the same pre-commit point, so the persisted blob and the
     // applied one carry the same mark.
     #[cfg(feature = "security")]
-    let method =
-        match super::gateway_graph::stamp_trust_mark_if_applicable(method, core, caller, isolation)
-        {
-            Ok(stamped) => stamped,
-            Err(error) => return Ok(Response::err(req_id, error)),
-        };
+    let method = match medulla_h_graph_ops::graph_ops::gateway_graph::stamp_trust_mark_if_applicable(
+        method, core, caller, isolation,
+    ) {
+        Ok(stamped) => stamped,
+        Err(error) => return Ok(Response::err(req_id, error)),
+    };
 
     // MEDULLA-ORCH-VOCAB-R801.3: a harness-component version write is admitted at
     // the SAME pre-commit point — validated, bitemporally stamped and linked
@@ -145,14 +135,16 @@ pub async fn try_handle_gateway(
         let blob_owner = read_authority
             .and_then(|authority| authority.carrier())
             .map_or("", |carrier| carrier.owner_scope());
-        crate::harness_admission::resolve_walkthrough_checks(
+        medulla_h_graph_ops::harness_admission::resolve_walkthrough_checks(
             &method,
             tenant_id,
             blob_owner,
             readers.as_ref(),
         )
     };
-    if let crate::harness_admission::WalkthroughChecks::Refused(refusal) = walkthrough_checks {
+    if let medulla_h_graph_ops::harness_admission::WalkthroughChecks::Refused(refusal) =
+        walkthrough_checks
+    {
         return Ok(Response::err(
             req_id,
             format!(
@@ -161,7 +153,7 @@ pub async fn try_handle_gateway(
             ),
         ));
     }
-    let method = match crate::harness_admission::direct_add_node_checked(
+    let method = match medulla_h_graph_ops::harness_admission::direct_add_node_checked(
         &method,
         core,
         medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
@@ -184,7 +176,7 @@ pub async fn try_handle_gateway(
     // The verified request principal, hashed for persistence: ownership
     // bindings (the runtime ontology importer, R103.3) key on it, not on the agent.
     let principal = read_authority.map(|authority| {
-        medulla_server_api::mutation_batch::identity_metadata::principal_persistence_id(
+        medulla_server_api_knob_config::mutation_batch::identity_metadata::principal_persistence_id(
             authority.verified_principal(),
         )
     });
@@ -227,20 +219,22 @@ pub async fn try_handle_gateway(
     // MEDULLA-SRC-AUTH-R801: a policy source bind reads the head component of its
     // tenant and commits the one activation node.
     if matches!(method, Method::PolicySourceBind { .. }) {
-        return Ok(super::policy_source::handle_policy_source_bind(
-            state, &ctx, tenant_id, &method,
-        )
-        .await);
+        return Ok(
+            medulla_h_graph_ops::graph_ops::policy_source::handle_policy_source_bind(
+                state, &ctx, tenant_id, &method,
+            )
+            .await,
+        );
     }
-    // MEDULLA-DURABLE-KERNEL-R700.3: a cleanup step removes under the engine actor,
-    // never under the caller that asked for it.
+    // MEDULLA-DURABLE-KERNEL-R700.3: the step commits under the request's own verified
+    // caller — the sweep's originator (the policy's installer, MEDULLA-IDENTITY-R761.1)
+    // or the calling principal — with `engine:retention-cleanup` riding as the acting
+    // host. The actor inventory (specs/engine-identity-and-scope/research.md, the
+    // Retention-cleanup row) rules the cleanup is not housekeeping: a maintenance
+    // principal must not do it, and no standing service identity commits its removals.
+    // Handing the commit chokepoint the acting-host id as its caller would ask it to
+    // authorize an identity the engine provisions nowhere, refusing every real run.
     if matches!(method, Method::RetentionCleanupRun { .. }) {
-        let ctx = MutationCtx {
-            status_writer: medulla_types::edit_machine::StatusWriter::Caller,
-            caller: Some(super::retention_cleanup::RETENTION_ACTOR),
-            principal: None,
-            ..ctx
-        };
         return Ok(super::retention_cleanup::handle_retention_cleanup_run(&ctx, &method).await);
     }
     // MEDULLA-MEDIA-VOCAB-R650.3: the attachment digests of a remember that the carrier's owner
@@ -262,8 +256,10 @@ pub async fn try_handle_gateway(
     // written in the same batch, so the trace and its defect commit together or not at all.
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let (method, plan, folded) =
-        match super::run_failure_defect::plan_failed_run(state, tenant_id, &ctx, &method, now_ms)
-            .await
+        match medulla_h_graph_ops::graph_ops::run_failure_defect::plan_failed_run(
+            state, tenant_id, &ctx, &method, now_ms,
+        )
+        .await
         {
             Ok(Some(batch)) => {
                 let batch_plan = MutationPlan::for_method(&batch);
@@ -272,12 +268,18 @@ pub async fn try_handle_gateway(
             Ok(None) => (method, plan, false),
             Err(error) => return Ok(Response::err(req_id, error)),
         };
-    if let Some(resp) =
-        super::gateway_graph::try_handle(state, tenant_id, &ctx, &plan, &method, &known_digests)
-            .await
+    if let Some(resp) = crate::graph_ops::gateway_graph_routes::try_handle(
+        state,
+        tenant_id,
+        &ctx,
+        &plan,
+        &method,
+        &known_digests,
+    )
+    .await
     {
         return Ok(if folded {
-            super::run_failure_defect::answer_as_add_node(resp)
+            medulla_h_graph_ops::graph_ops::run_failure_defect::answer_as_add_node(resp)
         } else {
             resp
         });
@@ -325,7 +327,7 @@ fn admit_metadata_write(
     read_authority: Option<&GraphReadAuthority>,
     tenant_scope: &str,
 ) -> Result<Method, String> {
-    use medulla_server_api::mutation_batch::identity_metadata::{
+    use medulla_server_api_knob_config::mutation_batch::identity_metadata::{
         admit, principal_persistence_id, MetadataCaller,
     };
     // The owner is the verified request principal (MEDULLA-IDENTITY-R023.3),
@@ -354,4 +356,19 @@ fn admit_metadata_write(
     // The first method is the node write itself; the interaction edges an
     // `InteractionNetwork` adds are compiled from it again at commit.
     Ok(admitted.swap_remove(0))
+}
+
+/// Whether a gateway write names its writer as owner: not a `System` writer (BUG-193).
+fn gateway_owner_stamp(
+    caller: Option<&str>,
+    isolation: &medulla_isolation::isolation::IsolationLayer,
+) -> medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp {
+    use medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp;
+    #[cfg(feature = "security")]
+    if caller.is_some_and(|agent| isolation.is_system(agent)) {
+        return OwnerStamp::Never;
+    }
+    #[cfg(not(feature = "security"))]
+    let _ = (caller, isolation);
+    OwnerStamp::Always
 }

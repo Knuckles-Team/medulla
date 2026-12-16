@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use medulla_protocol_types::result_contract::security::Identity as IdentityResult;
+use medulla_protocol_types_result_contract::result_contract::security::Identity as IdentityResult;
 use tokio::sync::RwLock;
 use {
     medulla_identity_core_types::identity::IdentityOp,
@@ -22,11 +22,11 @@ use {
 
 use super::elevation::ElevationStampAuthority;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::identity_view::identity_actor;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::identity_view::identity_actor;
 
 pub mod exposure;
 pub mod mfa_totp;
@@ -59,7 +59,8 @@ pub async fn stamp_identity(
     let server = state.read().await.context.clone();
     derived.session_tenant = resolution_context::record_tenant(&server, context);
     let (store, service_secret) = {
-        let guard = medulla_server_graph::dispatch::shared::timed_read(state).await;
+        let guard =
+            medulla_server_graph_request_boundary::dispatch::shared::timed_read(state).await;
         (
             guard.isolation.rbac().identity_store().clone(),
             guard.auth_secret.clone(),

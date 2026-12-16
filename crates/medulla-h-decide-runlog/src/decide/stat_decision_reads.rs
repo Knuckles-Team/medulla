@@ -4,12 +4,12 @@
 //! filter by each record's own visibility and write nothing.
 
 use medulla_decision_program_types::decision::knob_families::decision_reads::list_page_max;
-use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
-use medulla_decision_types::decision::record::DecisionRecord;
-use medulla_decision_types::decision::statistical::log::{
+use medulla_decision_run_types::decision::statistical::log::{
     AssemblyOutcomeState, DecisionListItem, DecisionLogList, DecisionProvenance, DecisionWhyNot,
     InputsState, ProvenanceFact, ProvenancePremise, ProvenanceRule, RecordKind,
 };
+use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
+use medulla_decision_types::decision::record::DecisionRecord;
 use medulla_graph_core::graph::GraphCore;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use serde_json::Value;
@@ -19,6 +19,7 @@ use {
     medulla_decision_types::decision::record::ResolutionKind,
 };
 
+use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 use {
     medulla_h_decide_base::decide::stat_log_reader::visible_entries,
     medulla_h_decide_base::decide::stat_log_reader::visible_entry,
@@ -285,7 +286,7 @@ fn assembly_provenance(
         .and_then(|component| {
             component
                 .attributes
-                .get(medulla_persistence_records::decision_record::APPROVAL_ATTRIBUTE)
+                .get(medulla_persistence_catalog_ledgers::decision_record::APPROVAL_ATTRIBUTE)
                 .cloned()
         })
         .and_then(|receipt| {
@@ -311,7 +312,7 @@ fn assembly_provenance(
 /// the record is not visible. The async half of [`provenance`].
 pub async fn provenance_graphs(
     state: &medulla_h_decide_base::decide::SharedState,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     store: &AgentLibraryStore,
     reader: &LogReader,
     record_id: &str,

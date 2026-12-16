@@ -63,8 +63,10 @@ MODULE = "medulla_method_codec.wasm"
 CLIENT_DIRS = ("clients/go", "clients/js")
 PROVENANCE = "medulla_method_codec.provenance.json"
 # Release gate (MEDULLA-CONTRACT-R006): lowered freely; raised only by an
-# owner-approved change to that row.
-MAX_BYTES = 14_000_000
+# owner-approved change to that row. Re-baselined 2026-12-08 by owner approval:
+# the first artifact to reach the gate since the 2026-11-28 wasm32 closure
+# break measured 16.64 MB; 17.5 MB leaves headroom over the measurement.
+MAX_BYTES = 17_500_000
 CANONICAL_BUILDS = 2
 BUILD_COMMAND = (
     "cargo",

@@ -57,10 +57,9 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use medulla_exec::dag::NodeId as DagNodeId;
-use medulla_exec::{
-    dag::PlanDag, dag_exec::execute_dag, dag_exec::execute_dag_with, exec::PlanCtx, rowset::RowSet,
-};
+use medulla_exec::{dag_exec::execute_dag, dag_exec::execute_dag_with};
+use medulla_exec_incremental::dag::NodeId as DagNodeId;
+use medulla_exec_incremental::{dag::PlanDag, exec::PlanCtx, rowset::RowSet};
 
 use medulla_direct_state::direct_state::GroupId;
 use medulla_raft::raft::multi::GroupRouter;
@@ -376,7 +375,7 @@ pub fn execute_dag_distributed(
         }
     }
 
-    execute_dag_with(dag, ctx, |id, _node, _joined_input| {
+    execute_dag_with(dag, ctx, |id, _node, _joined_input, _node_ctx| {
         if let Some((graph, group)) = remote_root.get(&id) {
             let addr = endpoints
                 .get(group)
@@ -400,7 +399,7 @@ mod tests {
     //! separate physical node per CONCEPT:MEDULLA-KG.txn.harness-crash's documented
     //! cross-NODE-participant remainder).
     use super::*;
-    use medulla_exec::dag::PlanNode;
+    use medulla_exec_incremental::dag::PlanNode;
     use medulla_graph_core::graph::GraphCore;
     use medulla_query_types::wire::Op;
     use medulla_semantic_index::semantic::SemanticStore;

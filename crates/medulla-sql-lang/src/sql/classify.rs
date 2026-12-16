@@ -46,9 +46,7 @@ use datafusion::sql::sqlparser::ast::{
 };
 // The Postgres-family extension plan shapes classify routes to.
 use super::pgfamily::ContinuousAggPlan;
-use medulla_table_store::{
-    tables::ann_plan::AnnIndexPlan, tables::ann_plan::HypertablePlan, tables::IndexPlan,
-};
+use medulla_table_catalog::{ann_plan::AnnIndexPlan, ann_plan::HypertablePlan, IndexPlan};
 // CONCEPT:MEDULLA-KG.compute.json-deep-indexing — the wire predicate the JSON operators lower onto. Surfaced by
 // `medulla-types/query`, which the `sql` feature (this module's gate) always enables.
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
@@ -57,9 +55,8 @@ use medulla_query_types::wire::{JsonPathOp, Pred};
 use serde_json::{Map, Value};
 
 use super::pgq::GraphTableQuery;
-use medulla_table_store::{
-    tables::property_graph::PropertyGraphPrivilegeStatement,
-    tables::property_graph::PropertyGraphStatement, tables::property_graph::SqlName,
+use medulla_table_catalog::property_graph::{
+    PropertyGraphPrivilegeStatement, PropertyGraphStatement, SqlName,
 };
 use medulla_tables::schema::CheckExpr;
 use medulla_tables::schema::CmpOp;
@@ -711,14 +708,16 @@ fn statement_form_name(stmt: &Statement) -> String {
 /// whose particular shape no arm decodes keeps the detail.
 fn refuse_form(form: &str, detail: &str) -> String {
     static MATRIX: std::sync::OnceLock<
-        medulla_mutation_types::pg_operational_surface::PgCompatibilityMatrix,
+        medulla_mutation_types_harness_metrics::pg_operational_surface::PgCompatibilityMatrix,
     > = std::sync::OnceLock::new();
     let state = MATRIX
         .get_or_init(
-            medulla_mutation_types::pg_operational_surface::PgCompatibilityMatrix::with_served_forms,
+            medulla_mutation_types_harness_metrics::pg_operational_surface::PgCompatibilityMatrix::with_served_forms,
         )
         .resolve_form(form);
-    if state == medulla_mutation_types::pg_operational_surface::SqlFormState::Refused {
+    if state
+        == medulla_mutation_types_harness_metrics::pg_operational_surface::SqlFormState::Refused
+    {
         format!("FEATURE_NOT_SUPPORTED: {form} is not supported")
     } else {
         format!("FEATURE_NOT_SUPPORTED: {form}: unsupported statement shape: {detail}")
@@ -797,6 +796,16 @@ fn classify_copy_stmt(
 /// silently mis-routed to the parser); `None` to fall through to the ordinary
 /// parse path.
 fn classify_textual_precheck(sql: &str) -> Option<Result<StatementKind, String>> {
+    // Logical-replication DDL has no `sqlparser` AST and is not a served form
+    // (the engine's replication surface is the replication-protocol connection):
+    // recognize the shapes textually so they refuse as the closed matrix's
+    // `FEATURE_NOT_SUPPORTED` (SQLSTATE `0A000`) instead of a parse error.
+    if let Some(result) = classify_replication_ddl_precheck(sql) {
+        return Some(result);
+    }
+    if let Some(result) = classify_matrix_refused_ddl_precheck(sql) {
+        return Some(result);
+    }
     // CONCEPT:MEDULLA-KG.query.create-drop-extension-over — `DROP EXTENSION` has no `sqlparser` AST node (no
     // `ObjectType::Extension`), so recognize it textually and route it to the extension
     // catalog. SQL/PGQ shares this existing first precheck branch, preserving the
@@ -874,6 +883,52 @@ fn classify_matview_precheck(sql: &str) -> Option<Result<StatementKind, String>>
     super::pgfamily::parse_drop_matview(sql).map(|parsed| {
         parsed.map(|(name, if_exists)| StatementKind::DropMatView { name, if_exists })
     })
+}
+
+/// The logical-replication DDL family: `CREATE`, `ALTER` and `DROP` of a
+/// `PUBLICATION` or a `SUBSCRIPTION`. No member has a `sqlparser` AST, and the
+/// closed compatibility matrix serves no such form, so the shape is recognized
+/// textually before the parser runs and refuses as the matrix's
+/// `FEATURE_NOT_SUPPORTED` (SQLSTATE `0A000`) instead of a parse error.
+fn classify_replication_ddl_precheck(sql: &str) -> Option<Result<StatementKind, String>> {
+    const VERBS: [&str; 3] = ["create", "alter", "drop"];
+    const OBJECTS: [&str; 2] = ["publication", "subscription"];
+    let trimmed = sql.trim().trim_end_matches(';').trim();
+    let mut words = trimmed.split_ascii_whitespace();
+    let verb = words.next()?.to_ascii_lowercase();
+    if !VERBS.contains(&verb.as_str()) {
+        return None;
+    }
+    let object = words.next()?.to_ascii_lowercase();
+    if !OBJECTS.contains(&object.as_str()) {
+        return None;
+    }
+    let form = format!("{verb}_{object}");
+    Some(Err(refuse_form(
+        &form,
+        "logical replication DDL is not served",
+    )))
+}
+
+/// The closed compatibility matrix also refuses `CREATE RULE` and `CREATE TYPE`, and
+/// neither shape reaches a typed refusal through the parser (`RULE` has no AST at
+/// all; `CREATE TYPE ... AS ENUM` parses into an AST the served surface has no
+/// route for). The shape is recognized textually before the parser runs and refused
+/// as the matrix's `FEATURE_NOT_SUPPORTED` (SQLSTATE `0A000`).
+fn classify_matrix_refused_ddl_precheck(sql: &str) -> Option<Result<StatementKind, String>> {
+    const OBJECTS: [&str; 2] = ["rule", "type"];
+    let trimmed = sql.trim().trim_end_matches(';').trim();
+    let mut words = trimmed.split_ascii_whitespace();
+    let verb = words.next()?.to_ascii_lowercase();
+    if verb != "create" {
+        return None;
+    }
+    let object = words.next()?.to_ascii_lowercase();
+    if !OBJECTS.contains(&object.as_str()) {
+        return None;
+    }
+    let form = format!("{verb}_{object}");
+    Some(Err(refuse_form(&form, "the statement shape is not served")))
 }
 
 fn classify_pgq_precheck(sql: &str) -> Option<Result<StatementKind, String>> {
@@ -1856,28 +1911,36 @@ fn classify_insert_nodes_select(insert: &Insert) -> Result<StatementKind, String
 
 /// Decode an `INSERT INTO <user_table> …` into either a literal [`InsertTable`] (a
 /// `VALUES` body) or an [`InsertSelect`] (a `SELECT`/`WITH` body run through DataFusion).
+///
+/// A `VALUES` insert without a column list is positional, as in Postgres: its
+/// `columns` are empty and the table store targets the table's leading columns in
+/// declaration order, one per value (the store holds the schema; this layer does not).
 fn classify_insert_table(insert: &Insert, table: String) -> Result<StatementKind, String> {
-    if insert.columns.is_empty() {
-        return Err(format!(
-            "INSERT INTO {table} requires an explicit column list"
-        ));
-    }
     let columns: Vec<String> = insert.columns.iter().map(last_ident).collect();
     let source = insert
         .source
         .as_ref()
         .ok_or_else(|| format!("INSERT INTO {table} requires a VALUES or SELECT source"))?;
+    if columns.is_empty() && !matches!(source.body.as_ref(), SetExpr::Values(_)) {
+        return Err(format!(
+            "INSERT INTO {table} … SELECT requires an explicit column list"
+        ));
+    }
     match source.body.as_ref() {
         SetExpr::Values(Values { rows, .. }) => {
             if rows.is_empty() {
                 return Err(format!("INSERT INTO {table} VALUES has no rows"));
             }
+            let width = if columns.is_empty() {
+                rows[0].len()
+            } else {
+                columns.len()
+            };
             let mut out_rows = Vec::with_capacity(rows.len());
             for row in rows {
-                if row.len() != columns.len() {
+                if row.len() != width {
                     return Err(format!(
-                        "INSERT column/value count mismatch: {} columns, {} values",
-                        columns.len(),
+                        "INSERT column/value count mismatch: {width} columns, {} values",
                         row.len()
                     ));
                 }
@@ -4349,6 +4412,27 @@ mod tests {
         assert_eq!(ins.columns, vec!["symbol".to_string(), "px".to_string()]);
         assert_eq!(ins.rows.len(), 2);
         assert_eq!(ins.rows[1][0], Value::String("MSFT".into()));
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R026.3.2
+    #[test]
+    fn a_positional_values_insert_classifies_without_a_column_list() {
+        let k = classify("INSERT INTO person VALUES ('p-0', 'I0', 1), ('p-1', 'I1', 0)").unwrap();
+        let StatementKind::InsertTable(ins) = k else {
+            panic!("expected InsertTable, got {k:?}");
+        };
+        assert!(
+            ins.columns.is_empty(),
+            "the store targets the leading columns"
+        );
+        assert_eq!(ins.rows.len(), 2);
+        let ragged = classify("INSERT INTO person VALUES ('p-0', 'I0'), ('p-1')").unwrap_err();
+        assert!(ragged.contains("count mismatch"), "{ragged}");
+        let select = classify("INSERT INTO person SELECT id FROM nodes").unwrap_err();
+        assert!(
+            select.contains("requires an explicit column list"),
+            "{select}"
+        );
     }
 
     #[test]

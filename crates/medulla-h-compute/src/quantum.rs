@@ -74,7 +74,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use medulla_protocol_types::result_contract::ingestion as results;
+use medulla_protocol_types_result_contract::result_contract::ingestion as results;
 use medulla_quantum_core::backend::{BackendDescriptor, BackendId, QuantumBackend, RunOptions};
 use medulla_quantum_core::estimate::{estimate, EstimateOptions};
 use medulla_quantum_core::ir::{
@@ -91,8 +91,8 @@ use medulla_query_types::quantum::{
     QuantumRankResult, QuantumRankedCandidate, QuantumRunMetadata,
 };
 
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 #[cfg(test)]
 #[path = "quantum/tests.rs"]

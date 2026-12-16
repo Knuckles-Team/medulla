@@ -12,6 +12,7 @@ name = "medulla_server_obs"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-sql-lang = { path = "../medulla-sql-lang" }
 medulla-sql = { path = "../medulla-sql" }
 arrow = { version = "58.4", optional = true }
@@ -67,6 +68,7 @@ medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-resource = { path = "../medulla-resource" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 blob = ["server", "redb", "medulla-server-api/blob", "medulla-server-blob/blob", "medulla-types/blob"]
 federation = ["dep:medulla-plan", "medulla-plan/federation", "query", "server", "medulla-graphql?/federation", "medulla-server-api/federation", "medulla-types/federation", "medulla-query-types/federation"]

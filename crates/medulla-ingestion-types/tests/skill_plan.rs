@@ -1,7 +1,7 @@
 //! The staleness rule of a stored skill binding (MEDULLA-REPO-INGEST-R002.1.3).
 
 use medulla_ingestion_types::skill_plan::skill_binding_stale;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 fn digest(byte: u8) -> Digest256 {
     Digest256::from_bytes([byte; 32])

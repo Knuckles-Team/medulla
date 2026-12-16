@@ -11,8 +11,10 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use medulla_exec::exec::{HashEmbedder, TextEmbedder};
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_exec::exec::HashEmbedder;
+use medulla_exec_incremental::exec::TextEmbedder;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::wire::{Op, Plan};
 use medulla_result_types::retrieval_arbitration::{
     AnswerGrounding, ArbitrationChoice, Candidate, Citation, Claim, SupportState,
@@ -1155,7 +1157,7 @@ use medulla_result_types::retrieval_round::{BudgetUsage, CallerLimits, RoundAnsw
 use medulla_result_types::retrieval_stop::{
     CalibrationRefusal, CalibrationTable, RoundCalibration, StopReason,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 fn calibration(rounds: &[u32]) -> CalibrationTable {
     CalibrationTable {
@@ -1741,7 +1743,7 @@ async fn feedback_continuation_is_validated_and_bounded() {
     // Round 2 carries the weights forward and stays inside the knob bounds.
     let mut second = request(None);
     let mut part = feedback_part(2, &outcome.next_query);
-    part.prior_terms = medulla_types::contract::BoundedVec::new(vec![
+    part.prior_terms = medulla_types_contract::contract::BoundedVec::new(vec![
         medulla_result_types::retrieval_verdict::TermFeedback {
             term: "snapshot".into(),
             tier: medulla_result_types::retrieval_verdict::FeedbackTier::Reinforce,
@@ -1791,9 +1793,11 @@ async fn feedback_continuation_is_validated_and_bounded() {
         .starts_with("RETRIEVAL_BUDGET_EXCEEDED"));
 }
 
-fn bounded_ids(ids: &[&str]) -> medulla_types::contract::BoundedVec<String, 4096> {
-    medulla_types::contract::BoundedVec::new(ids.iter().map(|id| (*id).to_string()).collect())
-        .expect("ids fit")
+fn bounded_ids(ids: &[&str]) -> medulla_types_contract::contract::BoundedVec<String, 4096> {
+    medulla_types_contract::contract::BoundedVec::new(
+        ids.iter().map(|id| (*id).to_string()).collect(),
+    )
+    .expect("ids fit")
 }
 
 // spec: MEDULLA-FEDERATED-QUERY-R081.8.4
@@ -1960,8 +1964,8 @@ async fn feedback_premise_links_next_query_to_feedback() {
     assert!(result.premises.iter().any(|p| p.name == "retrieval.stop"));
 }
 
-fn digest_of(text: &str) -> medulla_types::contract::Digest256 {
-    medulla_types::contract::Digest256::sha256(text.as_bytes())
+fn digest_of(text: &str) -> medulla_types_contract::contract::Digest256 {
+    medulla_types_contract::contract::Digest256::sha256(text.as_bytes())
 }
 
 fn strategy_reuse(
@@ -2387,8 +2391,8 @@ fn distilled_head_activates_only_above_threshold() {
 
 // ---- R081.10: clock basis and the bounded second pass ----
 
-fn clock(value_ms: i64, source: &str) -> medulla_plan::retrieval_clock::ClockValue {
-    medulla_plan::retrieval_clock::ClockValue {
+fn clock(value_ms: i64, source: &str) -> medulla_plan_uql::retrieval_clock::ClockValue {
+    medulla_plan_uql::retrieval_clock::ClockValue {
         value_ms,
         source: source.into(),
         provenance: format!("{source}-provenance"),
@@ -2398,7 +2402,7 @@ fn clock(value_ms: i64, source: &str) -> medulla_plan::retrieval_clock::ClockVal
 // spec: MEDULLA-FEDERATED-QUERY-R081.10
 #[test]
 fn clock_basis_and_second_pass_are_bounded() {
-    use medulla_plan::retrieval_clock::{
+    use medulla_plan_uql::retrieval_clock::{
         choose_clock, clock_premise, plan_second_pass, Clock, EvidenceClocks, RequestedSlot,
         CLOCK_POLICY_REVISION,
     };

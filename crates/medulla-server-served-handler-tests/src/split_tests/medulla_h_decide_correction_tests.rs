@@ -4,9 +4,10 @@
 //! tenant never sees it (MEDULLA-DECISION-ENGINE-R702.6).
 
 use medulla_h_decide::decide::stat_test_support::{decode, Harness, TENANT};
-use medulla_protocol_types::protocol::{Method, Request, Response};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_policy_types::correction::CorrectionInput,
     medulla_decision_policy_types::correction::CorrectionNearest,

@@ -18,15 +18,17 @@ use super::registry::{
     SQL_SEQUENCES, SQL_SOURCE_CHECKPOINTS, SQL_TRIGGER_REACTIONS,
 };
 use super::validate_declared_tables_write;
-use crate::codec::encode_bounded;
-use crate::physical::incarnation::StoreIncarnation;
-use crate::physical::integrity::{authenticate_with, PrivatePayloadIntegrity, StoredRowCipher};
 use crate::physical::manifest::OwnerManifest;
 use crate::physical::root::{store_handle, validate_handle_write, validate_incarnation_read};
 use crate::recovery::evidence::{HashSnapshot, StrictRecoveryEvidence};
 use crate::recovery::validate::validate_recovery_content;
-use crate::tables::OWNER_MANIFEST;
 use crate::{StorageKernel, StoreOpenOptions};
+use medulla_storage_recovery::codec::encode_bounded;
+use medulla_storage_recovery::physical::incarnation::StoreIncarnation;
+use medulla_storage_recovery::physical::integrity::{
+    authenticate_with, PrivatePayloadIntegrity, StoredRowCipher,
+};
+use medulla_storage_recovery::tables::OWNER_MANIFEST;
 use redb::{
     Database, MultimapTableHandle, ReadTransaction, ReadableDatabase, TableHandle, WriteTransaction,
 };
@@ -37,8 +39,8 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-mod contract;
-pub(crate) mod preview;
+pub mod contract;
+pub mod preview;
 mod sequences;
 
 // Both inspection and the exclusive upgrade have an explicit small page cache.
@@ -90,12 +92,12 @@ pub struct ValidatedSqlSourceCheckpointUpgrade {
 /// The exact read-only source evidence shared by both offline owner upgrades.
 /// No clone or public constructor can duplicate the pinned descriptor.
 pub(super) struct ValidatedUpgradeSource {
-    pub(super) path: PathBuf,
+    pub path: PathBuf,
     pub(super) physical_path: PathBuf,
     pub(super) pinned_file: File,
-    pub(super) incarnation: StoreIncarnation,
-    pub(super) manifest: OwnerManifest,
-    pub(super) evidence: StrictRecoveryEvidence,
+    pub incarnation: StoreIncarnation,
+    pub manifest: OwnerManifest,
+    pub evidence: StrictRecoveryEvidence,
     pub(super) source_fingerprint: [u8; 32],
     pub(super) source_bytes: u64,
     pub(super) private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,
@@ -103,7 +105,7 @@ pub(super) struct ValidatedUpgradeSource {
 }
 
 impl ValidatedUpgradeSource {
-    pub(super) fn new(
+    pub fn new(
         path: &Path,
         pinned: (File, StoreIncarnation, PathBuf),
         inspected: (OwnerManifest, StrictRecoveryEvidence, [u8; 32]),
@@ -124,7 +126,7 @@ impl ValidatedUpgradeSource {
         }
     }
 
-    pub(super) fn with_row_cipher(mut self, row_cipher: Option<Arc<dyn StoredRowCipher>>) -> Self {
+    pub fn with_row_cipher(mut self, row_cipher: Option<Arc<dyn StoredRowCipher>>) -> Self {
         self.row_cipher = row_cipher;
         self
     }
@@ -633,8 +635,8 @@ fn commit_checkpoint_layout(
     // all staging, immediately before the only durable commit.
     validate_upgrade_descriptor(token, opened_file)?;
     write.commit().map_err(|error| error.to_string())?;
-    #[cfg(test)]
-    tests::crash_at("after_commit");
+    #[cfg(any(test, feature = "test-support"))]
+    crash_at("after_commit");
     Ok(current)
 }
 
@@ -681,8 +683,8 @@ fn stage_checkpoint_layout(
     write: &WriteTransaction,
     current: &OwnerManifest,
 ) -> Result<(), String> {
-    #[cfg(test)]
-    tests::crash_at("before_table");
+    #[cfg(any(test, feature = "test-support"))]
+    crash_at("before_table");
     write
         .open_table(SQL_SOURCE_CHECKPOINTS)
         .map_err(|error| error.to_string())?;
@@ -708,11 +710,11 @@ fn stage_checkpoint_layout(
     write
         .open_table(SQL_MATVIEWS)
         .map_err(|error| error.to_string())?;
-    #[cfg(test)]
-    tests::crash_at("after_table");
+    #[cfg(any(test, feature = "test-support"))]
+    crash_at("after_table");
     stage_upgrade_manifest(write, current, "SQL checkpoint upgraded owner manifest")?;
-    #[cfg(test)]
-    tests::crash_at("after_manifest");
+    #[cfg(any(test, feature = "test-support"))]
+    crash_at("after_manifest");
     super::validate_manifest_write(write, &current.physical_identity, OwnerLayout::Sql)?;
     validate_declared_tables_write(write, OwnerLayout::Sql)
 }
@@ -734,5 +736,16 @@ fn upgrade_report(
     }
 }
 
-#[cfg(test)]
-mod tests;
+/// The crash hook of the layout-upgrade crash tests: a subprocess they spawn
+/// sets `MEDULLA_SQL_LAYOUT_UPGRADE_CRASH` to one stage and exits there without
+/// unwinding, which exercises redb's committed versus uncommitted boundary.
+#[cfg(any(test, feature = "test-support"))]
+pub fn crash_at(stage: &str) {
+    if std::env::var("MEDULLA_SQL_LAYOUT_UPGRADE_CRASH")
+        .ok()
+        .as_deref()
+        == Some(stage)
+    {
+        std::process::exit(73);
+    }
+}

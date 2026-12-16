@@ -1,7 +1,7 @@
 {
   "connector": "paperless-ngx",
   "rollup": "MEDULLA-CQ-CONN-R046",
-  "vocabulary_module": "personal-v1.ttl",
+  "vocabulary_module": ["personal-v1.ttl", "commercial-v1.ttl", "finance-v1.ttl"],
   "terms": [
     "Correspondent",
     "PurchaseInvoice",
@@ -36,7 +36,7 @@
       "id": "paperless-ngx.q2",
       "kind": "cross",
       "question": "Which Paperless-ngx invoices have no matching ERPNext purchase invoice or Firefly III expense?",
-      "uql": "LET s0 = FOREIGN SCAN 'paperless-ngx-mcp'; LET s1 = FOREIGN SCAN 'erpnext-agent'; LET s2 = FOREIGN SCAN 'firefly-iii-mcp'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'paperless-ngx-mcp'; LET s1 = FOREIGN SCAN 'erpnext-agent'; LET s2 = FOREIGN SCAN 'firefly-iii-mcp'; JOIN s0, s1, s2 |> LIMIT 100000",
       "sources": [
         "paperless-ngx-mcp",
         "erpnext-agent",

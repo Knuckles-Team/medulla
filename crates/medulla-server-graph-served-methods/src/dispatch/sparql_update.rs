@@ -1,0 +1,1857 @@
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+use crate::dispatch::*;
+#[cfg(feature = "redb")]
+use medulla_persistence::AsRedb;
+#[cfg(all(feature = "redb", feature = "security", feature = "sparql-http"))]
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+const MAX_PRIVATE_COORDINATOR_PLAN_BYTES: usize = 256 * 1024 * 1024;
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn seal_private_coordinator_plan<T: serde::Serialize>(
+    backend: &medulla_persistence::redb_backend::RedbBackend,
+    plan: &T,
+) -> Result<(String, Vec<u8>), String> {
+    let cipher = backend.transaction_recovery_cipher().ok_or_else(|| {
+        format!(
+            "coordinator recovery requires {} to be configured",
+            medulla_kernel::crypto::ENCRYPTION_KEY_ENV
+        )
+    })?;
+    seal_private_coordinator_plan_with_cipher(&cipher, plan)
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn seal_private_coordinator_plan_with_cipher<T: serde::Serialize>(
+    cipher: &medulla_kernel::crypto::ValueCipher,
+    plan: &T,
+) -> Result<(String, Vec<u8>), String> {
+    use sha2::{Digest, Sha256};
+    let plaintext = rmp_serde::to_vec_named(plan).map_err(|error| error.to_string())?;
+    if plaintext.is_empty() || plaintext.len() > MAX_PRIVATE_COORDINATOR_PLAN_BYTES {
+        return Err("coordinator recovery plan exceeds resource limits".to_string());
+    }
+    let digest = hex::encode(Sha256::digest(&plaintext));
+    Ok((digest, cipher.seal(&plaintext)))
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn private_coordinator_plan_digest(
+    batch: &medulla_protocol_types::mutation_batch::MutationBatch,
+    event_type: &str,
+) -> Result<String, String> {
+    let [operation] = batch.operations.as_slice() else {
+        return Err("coordinator parent has an invalid operation inventory".to_string());
+    };
+    let Method::ApplyMutation {
+        event_type: observed,
+        query,
+        ..
+    } = &operation.method
+    else {
+        return Err("coordinator parent has an invalid operation".to_string());
+    };
+    let digest = query
+        .strip_prefix("sha256:")
+        .filter(|digest| digest.len() == 64)
+        .ok_or_else(|| "coordinator parent has an invalid plan digest".to_string())?;
+    if observed != event_type
+        || !digest
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
+    {
+        return Err("coordinator parent has an invalid plan binding".to_string());
+    }
+    Ok(digest.to_string())
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn open_private_coordinator_plan<T: serde::de::DeserializeOwned>(
+    backend: &medulla_persistence::redb_backend::RedbBackend,
+    batch: &medulla_protocol_types::mutation_batch::MutationBatch,
+    event_type: &str,
+    encrypted: &[u8],
+) -> Result<T, String> {
+    let cipher = backend.transaction_recovery_cipher().ok_or_else(|| {
+        format!(
+            "coordinator recovery requires {} to be configured",
+            medulla_kernel::crypto::ENCRYPTION_KEY_ENV
+        )
+    })?;
+    open_private_coordinator_plan_with_cipher(&cipher, batch, event_type, encrypted)
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn open_private_coordinator_plan_with_cipher<T: serde::de::DeserializeOwned>(
+    cipher: &medulla_kernel::crypto::ValueCipher,
+    batch: &medulla_protocol_types::mutation_batch::MutationBatch,
+    event_type: &str,
+    encrypted: &[u8],
+) -> Result<T, String> {
+    use sha2::{Digest, Sha256};
+    if !medulla_kernel::crypto::is_sealed(encrypted) {
+        return Err("coordinator recovery plan is not authenticated ciphertext".to_string());
+    }
+    let plaintext = cipher
+        .unseal(encrypted)
+        .map_err(|_| "coordinator recovery plan authentication failed".to_string())?;
+    if plaintext.is_empty() || plaintext.len() > MAX_PRIVATE_COORDINATOR_PLAN_BYTES {
+        return Err("coordinator recovery plan exceeds resource limits".to_string());
+    }
+    let observed = hex::encode(Sha256::digest(&plaintext));
+    if observed != private_coordinator_plan_digest(batch, event_type)? {
+        return Err("coordinator recovery plan digest mismatch".to_string());
+    }
+    medulla_types::msgpack::decode_bounded(
+        &plaintext,
+        medulla_types::msgpack::MsgpackLimits::new(
+            MAX_PRIVATE_COORDINATOR_PLAN_BYTES,
+            4_000_000,
+            medulla_types::msgpack::DEFAULT_MAX_DEPTH,
+        ),
+    )
+    .map_err(|_| "coordinator recovery plan is invalid".to_string())
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+const SPARQL_RECOVERY_EVENT: &str = "sparql_http_recovery_plan_v1";
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+const SPARQL_COMPENSATION_EVENT: &str = "sparql_http_compensation_v1";
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SparqlRecoveryPlan {
+    schema_version: u8,
+    graphs: Vec<medulla_server_blob::sparql_http::PlannedGraphUpdate>,
+    /// The planner's operation counts, sealed with the plan so a resumed saga answers
+    /// the same `ApplyMutation` report as the attempt that planned it. A plan sealed
+    /// before this field existed decodes with zero counts.
+    #[serde(default)]
+    counts: medulla_query_types::rdf_report::UpdateReport,
+    /// SHA-256 of the request text the plan answers (MEDULLA-FEDERATED-QUERY-R707.5), sealed
+    /// with the plan so a resumed saga reports the same digest. Empty on a plan sealed before
+    /// the field existed and on a compensation marker.
+    #[serde(default)]
+    request_sha256: String,
+}
+
+#[cfg(all(feature = "redb", feature = "security", feature = "sparql-http"))]
+fn coordinator_result_is_compensated(result: &ResultPayload) -> bool {
+    matches!(result, ResultPayload::Json(value)
+        if value.get("outcome").and_then(serde_json::Value::as_str) == Some("compensated"))
+}
+
+/// The refusal text of a saga that closed because a planned graph moved
+/// (MEDULLA-FEDERATED-QUERY-R749.1), or `None` for any other outcome.
+#[cfg(all(feature = "redb", feature = "security", feature = "sparql-http"))]
+fn coordinator_result_base_stale(result: &ResultPayload) -> Option<String> {
+    let ResultPayload::Json(value) = result else {
+        return None;
+    };
+    if value.get("outcome").and_then(serde_json::Value::as_str) != Some("base_stale") {
+        return None;
+    }
+    value
+        .get("message")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
+}
+
+/// The graph a `SPARQL_UPDATE_BASE_STALE` refusal names.
+#[cfg(all(feature = "redb", feature = "security", feature = "sparql-http"))]
+fn base_stale_graph(message: &str) -> Option<&str> {
+    let named = message.split_once("graph '")?.1;
+    named
+        .rsplit_once("' was planned at version ")
+        .map(|(graph, _)| graph)
+}
+
+#[cfg(all(
+    feature = "sparql-http",
+    feature = "redb",
+    feature = "security",
+    feature = "raft"
+))]
+async fn clear_coordinated_graph_decision(
+    backend: &medulla_persistence::redb_backend::RedbBackend,
+    coordinator_id: &str,
+) -> Result<(), String> {
+    backend.xshard_decision_clear(coordinator_id).await
+}
+
+#[cfg(all(
+    feature = "sparql-http",
+    feature = "redb",
+    feature = "security",
+    not(feature = "raft")
+))]
+async fn clear_coordinated_graph_decision(
+    _backend: &medulla_persistence::redb_backend::RedbBackend,
+    _coordinator_id: &str,
+) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// Longest accepted idempotency key, in bytes.
+const MAX_IDEMPOTENCY_KEY_BYTES: usize = 256;
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// The most expired generations of one key the lookup walks past.
+const MAX_KEY_GENERATIONS: u32 = 1_024;
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// The refusal of a key that cannot name a replay (MEDULLA-CONTRACT-R072.1).
+const IDEMPOTENCY_KEY_INVALID: &str = "IDEMPOTENCY_KEY_INVALID";
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// The refusal of a key already used by a different update text.
+const IDEMPOTENCY_KEY_REUSED: &str = "IDEMPOTENCY_KEY_REUSED";
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// A supplied key is non-blank, at most [`MAX_IDEMPOTENCY_KEY_BYTES`] and free of control
+/// characters; an absent key stays absent (no replay identity).
+fn validated_idempotency_key(key: Option<&str>) -> Result<Option<&str>, String> {
+    let Some(key) = key else { return Ok(None) };
+    if key.trim().is_empty()
+        || key.len() > MAX_IDEMPOTENCY_KEY_BYTES
+        || key.chars().any(char::is_control)
+    {
+        return Err(format!(
+            "{IDEMPOTENCY_KEY_INVALID}: the key must be non-blank text of at most \
+             {MAX_IDEMPOTENCY_KEY_BYTES} bytes without control characters"
+        ));
+    }
+    Ok(Some(key))
+}
+
+/// The retention window of an idempotency key (`sparql_update.idempotency_retention_ms`).
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn idempotency_retention_ms() -> u64 {
+    medulla_server_api_knob_config::knob_config::knobs().sparql_update_idempotency_retention_ms
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// The saga id of one key generation. The id is a digest over the verified tenant, the
+/// verified principal, the key and the generation, so two principals (or tenants) that
+/// use the same key never share a record.
+fn keyed_parent_id(tenant: &str, principal: &str, key: &str, generation: u32) -> String {
+    medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
+        "sparql-http-key-parent",
+        tenant,
+        &format!("generation:{generation}"),
+        Some(principal),
+        key,
+    )
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// Whether a recorded key still answers for its update: a prepared saga always does (it must
+/// finish), a committed one only inside the retention window.
+fn key_is_current(committed: bool, recorded_at_ms: u64, now_ms: u64, retention_ms: u64) -> bool {
+    !committed || now_ms.saturating_sub(recorded_at_ms) <= retention_ms
+}
+
+/// The saga id that answers for `key` now: the first generation whose record is absent or
+/// still current. An expired record is skipped, so the key names a new update after its
+/// window, and the ledger's archive pass retires the old row.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn resolve_keyed_parent_id(
+    redb: &medulla_persistence::redb_backend::RedbBackend,
+    tenant: &str,
+    principal: &str,
+    key: &str,
+    retention_ms: u64,
+    now_ms: u64,
+) -> Result<String, String> {
+    let read = redb.admin_mutations_read()?;
+    for generation in 0..MAX_KEY_GENERATIONS {
+        let id = keyed_parent_id(tenant, principal, key, generation);
+        let Some(record) = medulla_transaction::read_ledger(&read, &id)? else {
+            return Ok(id);
+        };
+        let committed =
+            record.status == medulla_protocol_types::mutation_batch::MutationBatchStatus::Committed;
+        if key_is_current(committed, record.committed_at_ms, now_ms, retention_ms) {
+            return Ok(id);
+        }
+    }
+    Err(format!(
+        "{IDEMPOTENCY_KEY_INVALID}: the key has no free generation inside its retention window"
+    ))
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// A repeated key over other update text refuses before any write.
+fn check_keyed_text(recorded_sha256: &str, request_sha256: &str) -> Result<(), String> {
+    if !recorded_sha256.is_empty() && recorded_sha256 != request_sha256 {
+        return Err(format!(
+            "{IDEMPOTENCY_KEY_REUSED}: the key was already used by a different update"
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// Judge the first result of a key against this request: the same text answers the first
+/// report marked `replayed`, other text refuses. A compensated outcome carries no digest and
+/// replays unchanged.
+fn judge_keyed_replay(
+    result: ResultPayload,
+    request_sha256: &str,
+) -> Result<ResultPayload, String> {
+    let ResultPayload::Json(mut value) = result else {
+        return Ok(result);
+    };
+    let recorded = value
+        .get("request_sha256")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    if let Some(recorded) = recorded {
+        check_keyed_text(&recorded, request_sha256)?;
+        if let Some(object) = value.as_object_mut() {
+            object.insert("replayed".to_string(), serde_json::Value::Bool(true));
+        }
+    }
+    Ok(ResultPayload::Json(value))
+}
+
+/// Everything the SPARQL-HTTP update coordinator's phases share: the verified
+/// caller, the durable redb backend, and the two saga ids (the parent that
+/// carries the sealed plan and the compensation marker that makes a restart
+/// choose one direction forever). Bundled so each phase helper stays inside the
+/// parameter cap.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+struct SparqlUpdateCoordination<'a> {
+    state: &'a Arc<RwLock<ServerState>>,
+    req_id: u64,
+    verified_context: &'a VerifiedRequestContext,
+    verified_actor: &'a str,
+    redb: &'a medulla_persistence::redb_backend::RedbBackend,
+    parent_id: &'a str,
+    compensation_id: &'a str,
+    /// SHA-256 of this request's update text.
+    request_sha256: &'a str,
+    /// Whether the caller supplied an idempotency key (MEDULLA-CONTRACT-R072.1): a repeated
+    /// key answers the first report, and the same key over other text refuses.
+    keyed: bool,
+}
+
+/// A resumed saga that already carries its committed result: clear BOTH
+/// retained decisions, then replay the recorded outcome verbatim — a compensated
+/// outcome still answers as the compensation error, never as success.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn replay_sparql_update(
+    coord: &SparqlUpdateCoordination<'_>,
+    result: ResultPayload,
+) -> Response {
+    let result = if coord.keyed {
+        match judge_keyed_replay(result, coord.request_sha256) {
+            Ok(result) => result,
+            Err(refusal) => return Response::err(coord.req_id, refusal),
+        }
+    } else {
+        result
+    };
+    if let Err(error) = clear_coordinated_graph_decision(coord.redb, coord.parent_id).await {
+        return Response::err(coord.req_id, error);
+    }
+    if let Err(error) = clear_coordinated_graph_decision(coord.redb, coord.compensation_id).await {
+        return Response::err(coord.req_id, error);
+    }
+    if let Some(message) = coordinator_result_base_stale(&result) {
+        Response::err(coord.req_id, message)
+    } else if coordinator_result_is_compensated(&result) {
+        Response::err(coord.req_id, "SPARQL update was durably compensated")
+    } else {
+        Response::ok(coord.req_id, result)
+    }
+}
+
+/// Recover the sealed plan of a saga that was already begun by an earlier
+/// attempt. `Err` is this request's final response — either the replayed
+/// outcome or a recovery failure.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn resume_sparql_update_plan(
+    coord: &SparqlUpdateCoordination<'_>,
+    saga: medulla_server_ops::api::admin::saga::AdminSaga,
+) -> Result<
+    (
+        medulla_server_ops::api::admin::saga::AdminSaga,
+        SparqlRecoveryPlan,
+    ),
+    Box<Response>,
+> {
+    if let Some(result) = saga.replayed.clone() {
+        return Err(Box::new(replay_sparql_update(coord, result).await));
+    }
+    let read = match coord.redb.admin_mutations_read() {
+        Ok(read) => read,
+        Err(error) => return Err(Box::new(Response::err(coord.req_id, error))),
+    };
+    let encrypted = match medulla_transaction::read_private_payload(&read, coord.parent_id) {
+        Ok(Some(value)) => value,
+        Ok(None) => {
+            return Err(Box::new(Response::err(
+                coord.req_id,
+                "SPARQL recovery plan is missing",
+            )))
+        }
+        Err(error) => return Err(Box::new(Response::err(coord.req_id, error))),
+    };
+    let plan: SparqlRecoveryPlan = match open_private_coordinator_plan(
+        coord.redb,
+        &saga.batch,
+        SPARQL_RECOVERY_EVENT,
+        &encrypted,
+    ) {
+        Ok(value) => value,
+        Err(error) => return Err(Box::new(Response::err(coord.req_id, error))),
+    };
+    if coord.keyed {
+        // An earlier attempt crashed after it prepared: the same update completes it once,
+        // any other text under the key refuses before anything is written.
+        check_keyed_text(&plan.request_sha256, coord.request_sha256)
+            .map_err(|refusal| Box::new(Response::err(coord.req_id, refusal)))?;
+    }
+    Ok((saga, plan))
+}
+
+/// The complete graph set this update may address. An update whose graph is a
+/// variable can reach every resident graph, so the registry is folded in and the
+/// set deduplicated.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn resolve_sparql_update_graphs(
+    coord: &SparqlUpdateCoordination<'_>,
+    query: &str,
+    default_graph: &str,
+) -> Result<Vec<String>, Box<Response>> {
+    let mut graphs = match medulla_server_blob::sparql_http::update_graphs(query, default_graph) {
+        Ok(graphs) => graphs,
+        Err(error) => return Err(Box::new(Response::err(coord.req_id, error))),
+    };
+    if medulla_server_blob::sparql_http::update_uses_variable_graph(query) {
+        graphs.extend(
+            coord
+                .state
+                .read()
+                .await
+                .registry
+                .list()
+                .into_iter()
+                .map(|(name, _)| name),
+        );
+        graphs.sort();
+        graphs.dedup();
+    }
+    Ok(graphs)
+}
+
+/// Write access is checked against every graph that ALREADY exists, under one
+/// read lock; the names that do not yet exist are returned so the caller can
+/// gate creation separately.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn check_sparql_update_graph_access(
+    coord: &SparqlUpdateCoordination<'_>,
+    graphs: &[String],
+) -> Result<Vec<String>, Box<Response>> {
+    let current = timed_read(coord.state).await;
+    for graph in graphs {
+        let Some(entry) = current.registry.get(graph) else {
+            continue;
+        };
+        if let Err(error) = check_graph_access(
+            &current.isolation,
+            Some(coord.verified_actor),
+            graph,
+            entry.graph_type,
+            entry.owner.as_deref(),
+            entry.importing.as_deref(),
+            AccessLevel::Write,
+        ) {
+            return Err(Box::new(Response::err(
+                coord.req_id,
+                format!("SPARQL_UPDATE_FORBIDDEN: {error}"),
+            )));
+        }
+    }
+    Ok(graphs
+        .iter()
+        .filter(|graph| !current.registry.exists(graph))
+        .cloned()
+        .collect::<Vec<_>>())
+}
+
+/// Bring every existing graph's serving projection up to its durable version, so the version a
+/// plan records is the one the commit compares (MEDULLA-FEDERATED-QUERY-R749.1). A durable
+/// commit the projection did not account would otherwise make a plan look stale on its own.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn sync_projection_to_authority(
+    coord: &SparqlUpdateCoordination<'_>,
+    graphs: &[String],
+) -> Result<(), Box<Response>> {
+    let (persistence, cores) = {
+        let current = timed_read(coord.state).await;
+        let cores = graphs
+            .iter()
+            .filter_map(|graph| {
+                current
+                    .registry
+                    .get(graph)
+                    .map(|entry| (graph.clone(), entry.core.clone()))
+            })
+            .collect::<Vec<_>>();
+        (current.persistence.clone(), cores)
+    };
+    let Some(persistence) = persistence else {
+        return Ok(());
+    };
+    for (graph, core) in cores {
+        medulla_server_api::batch_compile::authoritative_graph_version(
+            &persistence,
+            &medulla_kernel::persist::sanitize(&graph),
+            &core,
+        )
+        .await
+        .map_err(|error| Box::new(Response::err(coord.req_id, error)))?;
+    }
+    Ok(())
+}
+
+/// Seal a plan as authenticated ciphertext and open the named saga that binds
+/// only its digest. Shared by the parent plan and the compensation marker.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn begin_sealed_sparql_saga(
+    coord: &SparqlUpdateCoordination<'_>,
+    plan: &SparqlRecoveryPlan,
+    batch_id: &str,
+    event_type: &str,
+) -> Result<medulla_server_ops::api::admin::saga::AdminSaga, Box<Response>> {
+    let (digest, encrypted) = match seal_private_coordinator_plan(coord.redb, plan) {
+        Ok(value) => value,
+        Err(error) => return Err(Box::new(Response::err(coord.req_id, error))),
+    };
+    medulla_server_ops::api::admin::saga::begin_named_admin_saga_with_private_payload_and_nonce(
+        coord.redb,
+        coord.req_id,
+        Some(coord.verified_actor),
+        coord.verified_context.attempt_nonce(),
+        medulla_server_ops::api::admin::saga::AdminSagaPayload {
+            domain: medulla_mutation_types::mutation_scope::DurabilityDomain::MultiGraph,
+            batch_id,
+            event_type,
+            payload_digest: &digest,
+            encrypted_payload: &encrypted,
+        },
+    )
+    .map_err(|error| Box::new(Response::err(coord.req_id, error)))
+}
+
+/// First attempt: resolve the graph set, gate access, plan the before/after
+/// images, and seal them into a fresh parent saga.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn build_sparql_update_plan(
+    coord: &SparqlUpdateCoordination<'_>,
+    query: &str,
+    default_graph: &str,
+) -> Result<
+    (
+        medulla_server_ops::api::admin::saga::AdminSaga,
+        SparqlRecoveryPlan,
+    ),
+    Box<Response>,
+> {
+    let graphs = resolve_sparql_update_graphs(coord, query, default_graph).await?;
+    // A `LOAD` from a private address refuses through the shared outbound guard, with its own
+    // code, before anything is planned (MEDULLA-FEDERATED-QUERY-R707.4).
+    let allow = coord.state.read().await.federation_allow.clone();
+    medulla_server_blob::sparql_http::check_load_sources(query, &allow)
+        .map_err(|error| Box::new(Response::err(coord.req_id, error)))?;
+    let missing = check_sparql_update_graph_access(coord, &graphs).await?;
+    if !missing.is_empty() && !coord.verified_context.allows_method("graph:admin", true) {
+        return Err(Box::new(Response::err(
+            coord.req_id,
+            "ACCESS_DENIED: SPARQL graph creation requires graph:admin",
+        )));
+    }
+    sync_projection_to_authority(coord, &graphs).await?;
+    let (planned, counts) = match medulla_server_blob::sparql_http::plan_update(
+        coord.state,
+        query,
+        default_graph,
+        &graphs,
+    )
+    .await
+    {
+        Ok(planned) => planned,
+        Err(error) => return Err(Box::new(Response::err(coord.req_id, error))),
+    };
+    let plan = SparqlRecoveryPlan {
+        schema_version: 1,
+        graphs: planned,
+        counts,
+        request_sha256: sparql_request_sha256(query),
+    };
+    let saga = begin_sealed_sparql_saga(coord, &plan, coord.parent_id, SPARQL_RECOVERY_EVENT)?;
+    if coord.keyed {
+        if let Some(result) = saga.replayed.clone() {
+            // A concurrent request with the same key committed between the lookup and the begin.
+            return Err(Box::new(replay_sparql_update(coord, result).await));
+        }
+    }
+    Ok((saga, plan))
+}
+
+/// Resolve this request's parent saga and its sealed plan: resume the one an
+/// earlier attempt began, or build a new one.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn stage_sparql_update(
+    coord: &SparqlUpdateCoordination<'_>,
+    query: &str,
+    default_graph: &str,
+) -> Result<
+    (
+        medulla_server_ops::api::admin::saga::AdminSaga,
+        SparqlRecoveryPlan,
+    ),
+    Box<Response>,
+> {
+    let resumed = match medulla_server_ops::api::admin::saga::resume_named_admin_saga(
+        coord.redb,
+        coord.parent_id,
+        Some(coord.verified_actor),
+    ) {
+        Ok(value) => value,
+        Err(error) => return Err(Box::new(Response::err(coord.req_id, error))),
+    };
+    let (saga, plan) = match resumed {
+        Some(saga) => resume_sparql_update_plan(coord, saga).await?,
+        None => build_sparql_update_plan(coord, query, default_graph).await?,
+    };
+    if plan.schema_version != 1 {
+        return Err(Box::new(Response::err(
+            coord.req_id,
+            "unsupported SPARQL recovery plan",
+        )));
+    }
+    Ok((saga, plan))
+}
+
+/// Create every graph the plan introduces that is not already resident, through
+/// the ordinary dispatch path so lifecycle stays durable and authorized.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn create_missing_sparql_graphs(
+    coord: &SparqlUpdateCoordination<'_>,
+    plan: &SparqlRecoveryPlan,
+) -> Result<Vec<String>, Box<Response>> {
+    let mut created = Vec::new();
+    for update in plan.graphs.iter().filter(|update| !update.existed_before) {
+        if timed_read(coord.state).await.registry.exists(&update.graph) {
+            continue;
+        }
+        let request = Request {
+            id: coord.req_id,
+            graph: "__commons__".to_string(),
+            auth_token: String::new(),
+            agent_id: Some(coord.verified_actor.to_string()),
+            method: Method::CreateGraph {
+                graph_name: update.graph.clone(),
+                graph_type: update.graph_type,
+            },
+            trace_id: None,
+        };
+        let response = Box::pin(medulla_server_api::api::reentry::dispatch_verified_request(
+            coord.state,
+            request,
+            VerifiedRequestContext::clone(coord.verified_context),
+        ))
+        .await;
+        if let Some(refusal) = response.refusal_text() {
+            return Err(Box::new(Response::err(coord.req_id, refusal)));
+        }
+        created.push(update.graph.clone());
+    }
+    Ok(created)
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn sparql_forward_methods(
+    plan: &SparqlRecoveryPlan,
+) -> Vec<medulla_h_txn::txn::CoordinatedGraphWrite> {
+    plan.graphs
+        .iter()
+        .map(|update| medulla_h_txn::txn::CoordinatedGraphWrite {
+            graph_name: update.graph.clone(),
+            graph_type: update.graph_type,
+            methods: vec![Method::FromMsgpack {
+                msgpack: update.after_msgpack.clone(),
+            }],
+            // The sealed base version travels with the plan, so a resumed saga checks the
+            // version the first attempt planned on (MEDULLA-FEDERATED-QUERY-R749.1).
+            expected_version: Some(update.base_version),
+        })
+        .collect()
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn sparql_rollback_methods(
+    plan: &SparqlRecoveryPlan,
+) -> Vec<medulla_h_txn::txn::CoordinatedGraphWrite> {
+    plan.graphs
+        .iter()
+        .filter(|update| update.existed_before)
+        .map(|update| medulla_h_txn::txn::CoordinatedGraphWrite {
+            graph_name: update.graph.clone(),
+            graph_type: update.graph_type,
+            methods: vec![Method::FromMsgpack {
+                msgpack: update.before_msgpack.clone(),
+            }],
+            expected_version: None,
+        })
+        .collect::<Vec<_>>()
+}
+
+/// SHA-256 of the update request text, 64 lowercase hex characters (MEDULLA-FEDERATED-QUERY-R707.5).
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn sparql_request_sha256(query: &str) -> String {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(query.as_bytes()))
+}
+
+/// Close the parent saga on the roll-forward path and clear its retained
+/// decision.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn finish_sparql_commit(
+    coord: &SparqlUpdateCoordination<'_>,
+    saga: medulla_server_ops::api::admin::saga::AdminSaga,
+    plan: &SparqlRecoveryPlan,
+) -> Response {
+    let committed = match finish_sparql_parent_saga(coord.redb, saga, plan) {
+        Ok(committed) => committed,
+        Err(error) => return Response::err(coord.req_id, error),
+    };
+    match clear_coordinated_graph_decision(coord.redb, coord.parent_id).await {
+        Ok(_) => Response::ok(coord.req_id, committed),
+        Err(error) => Response::err(coord.req_id, error),
+    }
+}
+
+/// Close the parent saga over the committed update's declared `ApplyMutation` report.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn finish_sparql_parent_saga(
+    redb: &medulla_persistence::redb_backend::RedbBackend,
+    saga: medulla_server_ops::api::admin::saga::AdminSaga,
+    plan: &SparqlRecoveryPlan,
+) -> Result<ResultPayload, String> {
+    let report =
+        medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport {
+            operations: plan.counts.operations as u64,
+            inserted: plan.counts.inserted as u64,
+            deleted: plan.counts.deleted as u64,
+            updated_graphs: plan.graphs.len() as u64,
+            created_graphs: plan
+                .graphs
+                .iter()
+                .filter(|graph| !graph.existed_before)
+                .count() as u64,
+            request_sha256: plan.request_sha256.clone(),
+            batch_id: saga.batch.batch_id.clone(),
+            replayed: false,
+        };
+    let result = ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::graph::ApplyMutation,
+    >(report)?;
+    medulla_server_ops::api::admin::saga::finish_admin_saga(
+        redb,
+        saga.batch,
+        saga.created_at_ms,
+        result,
+    )
+}
+
+/// What the roll-forward attempt decided.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+enum SparqlForwardOutcome {
+    /// This request is finished; the response is final.
+    Settled(Box<Response>),
+    /// The forward commit did not take. Compensate, carrying the parent saga
+    /// and the durable compensation marker that pins the direction.
+    Compensate(
+        Box<(
+            medulla_server_ops::api::admin::saga::AdminSaga,
+            medulla_server_ops::api::admin::saga::AdminSaga,
+        )>,
+    ),
+}
+
+/// The plan with each graph THIS request created based on the version its own creation left it
+/// at (MEDULLA-FEDERATED-QUERY-R749.1). The plan sealed `0` for a graph that did not exist,
+/// but creating a graph is itself a durable commit that advances its scope, so a forward
+/// commit checking `0` refused its own creation as `SPARQL_UPDATE_BASE_STALE`. A graph a
+/// concurrent request created first keeps base `0`: two updates that both planned on its
+/// absence still conflict, and exactly one commits.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn rebase_created_graphs(
+    coord: &SparqlUpdateCoordination<'_>,
+    plan: &SparqlRecoveryPlan,
+    created: &[String],
+) -> Result<SparqlRecoveryPlan, Box<Response>> {
+    if created.is_empty() {
+        return Ok(plan.clone());
+    }
+    sync_projection_to_authority(coord, created).await?;
+    let current = timed_read(coord.state).await;
+    let mut rebased = plan.clone();
+    for update in rebased
+        .graphs
+        .iter_mut()
+        .filter(|update| created.contains(&update.graph))
+    {
+        if let Some(entry) = current.registry.get(&update.graph) {
+            update.base_version = entry.core.version();
+        }
+    }
+    Ok(rebased)
+}
+
+/// Roll forward: create the plan's new graphs, commit every after-image, and on
+/// success close the parent saga. Anything else opens the compensation marker.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn try_sparql_forward_commit(
+    coord: &SparqlUpdateCoordination<'_>,
+    plan: &SparqlRecoveryPlan,
+    saga: medulla_server_ops::api::admin::saga::AdminSaga,
+) -> SparqlForwardOutcome {
+    let created = match create_missing_sparql_graphs(coord, plan).await {
+        Ok(created) => created,
+        Err(response) => return SparqlForwardOutcome::Settled(response),
+    };
+    let forward_plan = match rebase_created_graphs(coord, plan, &created).await {
+        Ok(rebased) => rebased,
+        Err(response) => return SparqlForwardOutcome::Settled(response),
+    };
+    let forward = medulla_h_txn::txn::commit_coordinated_graph_methods_with_nonce(
+        coord.state,
+        coord.req_id,
+        Some(coord.verified_actor),
+        coord.parent_id,
+        sparql_forward_methods(&forward_plan),
+        coord.verified_context.attempt_nonce(),
+    )
+    .await;
+    if forward.error.is_none() && !matches!(forward.result, Some(ResultPayload::Bool(false))) {
+        return SparqlForwardOutcome::Settled(Box::new(
+            finish_sparql_commit(coord, saga, plan).await,
+        ));
+    }
+    // The wire carries the code in `error` and the graph and versions in `error_detail`; the
+    // refusal text joins them, and `base_stale_graph` reads the stale graph out of it.
+    if let Some(message) = forward
+        .refusal_text()
+        .filter(|text| text.starts_with("SPARQL_UPDATE_BASE_STALE"))
+    {
+        return SparqlForwardOutcome::Settled(Box::new(
+            settle_base_stale_update(coord, plan, saga, &message).await,
+        ));
+    }
+    let marker_plan = SparqlRecoveryPlan {
+        schema_version: 1,
+        graphs: Vec::new(),
+        counts: medulla_query_types::rdf_report::UpdateReport::default(),
+        request_sha256: String::new(),
+    };
+    match begin_sealed_sparql_saga(
+        coord,
+        &marker_plan,
+        coord.compensation_id,
+        SPARQL_COMPENSATION_EVENT,
+    ) {
+        Ok(marker) => SparqlForwardOutcome::Compensate(Box::new((saga, marker))),
+        Err(response) => SparqlForwardOutcome::Settled(response),
+    }
+}
+
+/// A planned graph moved before the commit reached it (MEDULLA-FEDERATED-QUERY-R749.1). The
+/// graph that moved was never written, and the graphs sorted before it (the commit order) may
+/// have been, so those alone are restored. The graph that moved is NOT restored: its current
+/// content belongs to the writer that won. The parent saga closes with the refusal so a restart
+/// can never roll the stale plan forward; a retry plans again on the new state.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn settle_base_stale_update(
+    coord: &SparqlUpdateCoordination<'_>,
+    plan: &SparqlRecoveryPlan,
+    saga: medulla_server_ops::api::admin::saga::AdminSaga,
+    message: &str,
+) -> Response {
+    // The refusal text names the graph and the versions on both sides.
+    tracing::warn!(
+        refusal = message,
+        "guarded SPARQL update refused: its graph moved"
+    );
+    let stale = base_stale_graph(message).unwrap_or_default();
+    let mut written = Vec::new();
+    let mut created = Vec::new();
+    for update in plan
+        .graphs
+        .iter()
+        .filter(|update| update.graph.as_str() < stale)
+    {
+        written.push(update.clone());
+    }
+    for update in plan.graphs.iter().filter(|update| !update.existed_before) {
+        let untouched = timed_read(coord.state)
+            .await
+            .registry
+            .get(&update.graph)
+            .is_some_and(|entry| entry.core.version() == 0);
+        if untouched {
+            created.push(update.clone());
+        }
+    }
+    let restore = SparqlRecoveryPlan {
+        schema_version: 1,
+        graphs: written,
+        counts: medulla_query_types::rdf_report::UpdateReport::default(),
+        request_sha256: String::new(),
+    };
+    if let Err(response) = apply_sparql_rollback(coord, &restore).await {
+        return *response;
+    }
+    let drop_created = SparqlRecoveryPlan {
+        schema_version: 1,
+        graphs: created,
+        counts: medulla_query_types::rdf_report::UpdateReport::default(),
+        request_sha256: String::new(),
+    };
+    if let Err(response) = delete_created_sparql_graphs(coord, &drop_created).await {
+        return *response;
+    }
+    let result = ResultPayload::Json(serde_json::json!({
+        "outcome": "base_stale",
+        "message": message,
+    }));
+    if let Err(error) = medulla_server_ops::api::admin::saga::finish_admin_saga(
+        coord.redb,
+        saga.batch,
+        saga.created_at_ms,
+        result,
+    ) {
+        return Response::err(coord.req_id, error);
+    }
+    if let Err(error) = clear_coordinated_graph_decision(coord.redb, coord.parent_id).await {
+        return Response::err(coord.req_id, error);
+    }
+    Response::err(coord.req_id, message)
+}
+
+/// Restore every before-image of a graph that already existed.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn apply_sparql_rollback(
+    coord: &SparqlUpdateCoordination<'_>,
+    plan: &SparqlRecoveryPlan,
+) -> Result<(), Box<Response>> {
+    let rollback_methods = sparql_rollback_methods(plan);
+    if rollback_methods.is_empty() {
+        return Ok(());
+    }
+    let rollback = medulla_h_txn::txn::commit_coordinated_graph_methods_with_nonce(
+        coord.state,
+        coord.req_id,
+        Some(coord.verified_actor),
+        coord.compensation_id,
+        rollback_methods,
+        coord.verified_context.attempt_nonce(),
+    )
+    .await;
+    if let Some(error) = rollback.error {
+        return Err(Box::new(Response::err(
+            coord.req_id,
+            format!("SPARQL compensation pending: {error}"),
+        )));
+    }
+    if matches!(rollback.result, Some(ResultPayload::Bool(false))) {
+        return Err(Box::new(Response::err(
+            coord.req_id,
+            "SPARQL compensation decision aborted",
+        )));
+    }
+    Ok(())
+}
+
+/// Drop every graph the plan created, in REVERSE plan order.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn delete_created_sparql_graphs(
+    coord: &SparqlUpdateCoordination<'_>,
+    plan: &SparqlRecoveryPlan,
+) -> Result<(), Box<Response>> {
+    for update in plan
+        .graphs
+        .iter()
+        .rev()
+        .filter(|update| !update.existed_before)
+    {
+        if !timed_read(coord.state).await.registry.exists(&update.graph) {
+            continue;
+        }
+        let request = Request {
+            id: coord.req_id,
+            graph: "__commons__".to_string(),
+            auth_token: String::new(),
+            agent_id: Some(coord.verified_actor.to_string()),
+            method: Method::DeleteGraph {
+                graph_name: update.graph.clone(),
+            },
+            trace_id: None,
+        };
+        let response = Box::pin(medulla_server_api::api::reentry::dispatch_verified_request(
+            coord.state,
+            request,
+            VerifiedRequestContext::clone(coord.verified_context),
+        ))
+        .await;
+        if let Some(error) = response.error {
+            return Err(Box::new(Response::err(
+                coord.req_id,
+                format!("SPARQL compensation pending: {error}"),
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Close the compensation marker, then the parent saga, then clear both
+/// retained decisions. The request answers as a durable compensation.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn finish_sparql_compensation(
+    coord: &SparqlUpdateCoordination<'_>,
+    saga: medulla_server_ops::api::admin::saga::AdminSaga,
+    compensation_saga: Option<medulla_server_ops::api::admin::saga::AdminSaga>,
+) -> Response {
+    if let Some(marker) = compensation_saga {
+        if let Err(error) = medulla_server_ops::api::admin::saga::finish_admin_saga(
+            coord.redb,
+            marker.batch,
+            marker.created_at_ms,
+            ResultPayload::Bool(true),
+        ) {
+            return Response::err(coord.req_id, error);
+        }
+    }
+    let result = ResultPayload::Json(serde_json::json!({
+        "outcome": "compensated",
+        "updated_graphs": 0,
+        "created_graphs": 0,
+    }));
+    if let Err(error) = medulla_server_ops::api::admin::saga::finish_admin_saga(
+        coord.redb,
+        saga.batch,
+        saga.created_at_ms,
+        result,
+    ) {
+        return Response::err(coord.req_id, error);
+    }
+    if let Err(error) = clear_coordinated_graph_decision(coord.redb, coord.parent_id).await {
+        return Response::err(coord.req_id, error);
+    }
+    if let Err(error) = clear_coordinated_graph_decision(coord.redb, coord.compensation_id).await {
+        return Response::err(coord.req_id, error);
+    }
+    Response::err(coord.req_id, "SPARQL update was durably compensated")
+}
+
+/// Drive the staged saga: roll forward once, and otherwise compensate. A
+/// compensation marker that ALREADY exists pins the direction — the forward
+/// attempt is skipped entirely, so a restart can never alternate.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+async fn run_coordinated_sparql_http_update(
+    coord: &SparqlUpdateCoordination<'_>,
+    query: &str,
+    default_graph: &str,
+) -> Response {
+    let (saga, plan) = match stage_sparql_update(coord, query, default_graph).await {
+        Ok(value) => value,
+        Err(response) => return *response,
+    };
+    let existing_marker = match medulla_server_ops::api::admin::saga::resume_named_admin_saga(
+        coord.redb,
+        coord.compensation_id,
+        Some(coord.verified_actor),
+    ) {
+        Ok(value) => value,
+        Err(error) => return Response::err(coord.req_id, error),
+    };
+    let (saga, compensation_saga) = match existing_marker {
+        Some(marker) => (saga, Some(marker)),
+        None => match try_sparql_forward_commit(coord, &plan, saga).await {
+            SparqlForwardOutcome::Settled(response) => return *response,
+            SparqlForwardOutcome::Compensate(pair) => {
+                let (saga, marker) = *pair;
+                (saga, Some(marker))
+            }
+        },
+    };
+    if let Err(response) = apply_sparql_rollback(coord, &plan).await {
+        return *response;
+    }
+    if let Err(response) = delete_created_sparql_graphs(coord, &plan).await {
+        return *response;
+    }
+    finish_sparql_compensation(coord, saga, compensation_saga).await
+}
+
+/// Coordinate one signed SPARQL HTTP update over detached graph images. The
+/// complete before/after plan is authenticated ciphertext bound to a digest-only
+/// parent before lifecycle or graph state changes. Clustered graph spans use the
+/// retained-decision cross-shard 2PC authority; local spans use its deterministic
+/// child MutationBatches. A durable compensation marker makes restart choose one
+/// direction forever, so a crash cannot alternate roll-forward and rollback.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+pub async fn coordinated_sparql_http_update(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    _caller: Option<&str>,
+    verified_context: &VerifiedRequestContext,
+    default_graph: &str,
+    query: String,
+    idempotency_key: Option<&str>,
+) -> Response {
+    let verified_actor = verified_context.agent_id().trim();
+    if verified_actor.is_empty() {
+        return Response::err(req_id, "ACCESS_DENIED: SPARQL update has no verified actor");
+    }
+    let idempotency_key = match validated_idempotency_key(idempotency_key) {
+        Ok(key) => key,
+        Err(refusal) => return Response::err(req_id, refusal),
+    };
+    let parent_method = Method::ApplyMutation {
+        event_type: medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT.to_string(),
+        query: query.clone(),
+        idempotency_key: None,
+    };
+    let backend = timed_read(state).await.persistence.clone();
+    let Some(backend) = backend else {
+        return Response::err(req_id, "SPARQL HTTP update requires durable persistence");
+    };
+    let Some(redb) = backend.as_redb() else {
+        return Response::err(req_id, "SPARQL HTTP update requires durable redb");
+    };
+    let parent_id = match idempotency_key {
+        Some(key) => {
+            let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+            match resolve_keyed_parent_id(
+                redb,
+                verified_context.tenant(),
+                verified_context.principal(),
+                key,
+                idempotency_retention_ms(),
+                now_ms,
+            ) {
+                Ok(parent_id) => parent_id,
+                Err(error) => return Response::err(req_id, error),
+            }
+        }
+        None => medulla_server_api::batch_compile::opaque_request_key(
+            "sparql-http-parent",
+            default_graph,
+            req_id,
+            &parent_method,
+        ),
+    };
+    let request_sha256 = sparql_request_sha256(&query);
+    let compensation_id = medulla_server_api::batch_compile::opaque_coordinator_key(
+        "sparql-http-compensation",
+        default_graph,
+        &parent_id,
+    );
+    let coord = SparqlUpdateCoordination {
+        state,
+        req_id,
+        verified_context,
+        verified_actor,
+        redb,
+        parent_id: &parent_id,
+        compensation_id: &compensation_id,
+        request_sha256: &request_sha256,
+        keyed: idempotency_key.is_some(),
+    };
+    run_coordinated_sparql_http_update(&coord, &query, default_graph).await
+}
+
+/// Write one RDF body to one graph (MEDULLA-FEDERATED-QUERY-R740.3, R740.5). `query` is the
+/// JSON envelope `{media_type, mode, body, graph?}` of the `RDF_GRAPH_WRITE_EVENT`; the
+/// optional `graph` names the target, else the request graph is written.
+///
+/// The body is parsed by the function the graph-store route calls, so both entries refuse
+/// the same bodies with the same codes before anything is planned. The resulting update
+/// text then commits through [`coordinated_sparql_http_update`]: there is no second write
+/// path, and an unauthorized caller refuses `SPARQL_UPDATE_FORBIDDEN` there.
+#[cfg(feature = "sparql-http")]
+pub async fn coordinated_rdf_graph_write(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    caller: Option<&str>,
+    verified_context: &VerifiedRequestContext,
+    graph: &str,
+    query: String,
+    idempotency_key: Option<&str>,
+) -> Response {
+    let write = match medulla_server_blob::sparql_http::rdf_graph_write_event(&query, graph) {
+        Ok(write) => write,
+        Err(refusal) => return Response::err(req_id, refusal.message()),
+    };
+    // MEDULLA-FEDERATED-QUERY-R740.5: a delete names a graph that exists; the write check
+    // of the coordinator is the only access check.
+    if write.mode == medulla_server_blob::sparql_http::RdfWriteMode::Delete {
+        medulla_server_api::api::reentry::ensure_graph_resident(state, &write.graph).await;
+        if !timed_read(state).await.registry.exists(&write.graph) {
+            return Response::err(
+                req_id,
+                format!(
+                    "{}: no such graph",
+                    medulla_types_contract::contract::ServerErrorCode::GraphNotFound.as_str()
+                ),
+            );
+        }
+    }
+    coordinated_sparql_http_update(
+        state,
+        req_id,
+        caller,
+        verified_context,
+        &write.graph,
+        write.update,
+        idempotency_key,
+    )
+    .await
+}
+
+/// `AddTriples` over an N-Quads or TriG dataset that names graphs other than the request graph
+/// (MEDULLA-FEDERATED-QUERY-R752.1). Returns `None` when the request is not such a write (one text
+/// field is not exactly `nquads` or `trig`, the body does not parse, or it names no other graph),
+/// so the ordinary `AddTriples` handler answers it.
+///
+/// The quads become one `INSERT DATA` update with a `GRAPH` block per named graph, and that update
+/// commits through [`coordinated_sparql_http_update`]: one atomic write across every graph it
+/// names, validated against each graph's integrity policy before any graph changes, so one
+/// refusal writes nothing. A graph the caller cannot write refuses `RDF_DATASET_GRAPH_MISMATCH`
+/// before anything is planned; a graph that does not exist is created only for `graph:admin`.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+pub async fn coordinated_dataset_add_triples(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    verified_context: &VerifiedRequestContext,
+    graph: &str,
+    texts: [&str; 4],
+) -> Option<Response> {
+    use medulla_rdf::oxrdf::{GraphName, Triple};
+    use medulla_types_contract::contract::ServerErrorCode as Code;
+    let [_, _, nquads, trig] = texts;
+    let given = texts.iter().filter(|text| !text.trim().is_empty()).count();
+    if given != 1 || (nquads.trim().is_empty() && trig.trim().is_empty()) {
+        return None;
+    }
+    let parsed = if nquads.trim().is_empty() {
+        medulla_rdf::mapping::parse_trig(trig)
+    } else {
+        medulla_rdf::mapping::parse_nquads(nquads)
+    };
+    let quads = parsed.ok()?;
+    let mut groups: std::collections::BTreeMap<Option<String>, Vec<Triple>> =
+        std::collections::BTreeMap::new();
+    for quad in quads {
+        let key = match &quad.graph_name {
+            GraphName::DefaultGraph => None,
+            GraphName::NamedNode(name) if name.as_str() == graph => None,
+            GraphName::NamedNode(name) => Some(name.as_str().to_string()),
+            _ => return None,
+        };
+        groups.entry(key).or_default().push(Triple {
+            subject: quad.subject,
+            predicate: quad.predicate,
+            object: quad.object,
+        });
+    }
+    if groups.keys().all(Option::is_none) {
+        return None;
+    }
+    let total: usize = groups.values().map(Vec::len).sum();
+    if total > medulla_server_blob::sparql_http::RDF_BODY_MAX_TRIPLES {
+        return Some(Response::err(
+            req_id,
+            format!(
+                "{}: the body holds more than {} triples",
+                Code::RdfBodyTooLarge.as_str(),
+                medulla_server_blob::sparql_http::RDF_BODY_MAX_TRIPLES
+            ),
+        ));
+    }
+    let mismatch = || {
+        Response::err(
+            req_id,
+            format!(
+                "{}: a quad names a graph the caller cannot write",
+                Code::RdfDatasetGraphMismatch.as_str()
+            ),
+        )
+    };
+    {
+        let current = timed_read(state).await;
+        let admin = verified_context.allows_method("graph:admin", true);
+        for target in groups.keys().flatten() {
+            match current.registry.get(target) {
+                Some(entry) => {
+                    if check_graph_access(
+                        &current.isolation,
+                        Some(verified_context.agent_id()),
+                        target,
+                        entry.graph_type,
+                        entry.owner.as_deref(),
+                        entry.importing.as_deref(),
+                        AccessLevel::Write,
+                    )
+                    .is_err()
+                    {
+                        return Some(mismatch());
+                    }
+                }
+                None if !admin => return Some(mismatch()),
+                None => {}
+            }
+        }
+    }
+    // The catalog guards every own-graph write runs, on every graph this write touches
+    // (MEDULLA-FEDERATED-QUERY-R752): one function, the target graph's own core (a graph the
+    // write creates has none yet, so it is guarded against an empty one).
+    {
+        let current = timed_read(state).await;
+        let authority =
+            match medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
+                verified_context,
+                &current.isolation,
+            ) {
+                Ok(authority) => authority,
+                Err(error) => return Some(Response::err(req_id, error)),
+            };
+        for (target, triples) in groups.iter_mut() {
+            let name = target.as_deref().unwrap_or(graph);
+            let core = match current.registry.get(name) {
+                Some(entry) => entry.core.clone(),
+                None => std::sync::Arc::new(medulla_graph_core::graph::GraphCore::new()),
+            };
+            if let Err(refusal) =
+                medulla_h_sparql::rdf::guard_graph_write(triples, &core, Some(&authority))
+            {
+                return Some(Response::err(req_id, refusal));
+            }
+        }
+    }
+    let mut update = String::from("INSERT DATA {\n");
+    for (target, triples) in &groups {
+        let body = match medulla_rdf::mapping::to_ntriples(triples) {
+            Ok(body) => body,
+            Err(error) => {
+                return Some(Response::err(
+                    req_id,
+                    format!("{}: {error}", Code::RdfParseFailed.as_str()),
+                ))
+            }
+        };
+        match target {
+            None => update.push_str(&body),
+            Some(name) => update.push_str(&format!("GRAPH <{name}> {{\n{body}}}\n")),
+        }
+    }
+    update.push('}');
+    let response = coordinated_sparql_http_update(
+        state,
+        req_id,
+        Some(verified_context.agent_id()),
+        verified_context,
+        graph,
+        update,
+        None,
+    )
+    .await;
+    if response.refusal_text().is_some() {
+        return Some(response);
+    }
+    let report = medulla_query_types::rdf_report::LoadReport {
+        triples: total,
+        multivalue: 0,
+    };
+    Some(Response::ok(
+        req_id,
+        ResultPayload::of_ref::<
+            medulla_protocol_types_result_contract::result_contract::graph::AddTriples,
+        >(&report),
+    ))
+}
+
+/// Refuse a SPARQL HTTP update in a build without durable redb and security support.
+#[cfg(all(
+    feature = "sparql-http",
+    not(all(feature = "redb", feature = "security"))
+))]
+pub async fn coordinated_sparql_http_update(
+    _state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    _caller: Option<&str>,
+    _verified_context: &VerifiedRequestContext,
+    _default_graph: &str,
+    _query: String,
+    _idempotency_key: Option<&str>,
+) -> Response {
+    Response::err(
+        req_id,
+        "SPARQL HTTP update requires a build with durable redb support",
+    )
+}
+
+#[cfg(all(test, feature = "redb", feature = "security", feature = "sparql-http"))]
+mod coordinator_restart_tests {
+    use super::*;
+    use medulla_mutation_types::mutation_scope::DurabilityDomain;
+    use medulla_mutation_types::mutation_scope::MutationSurface;
+    use medulla_protocol_types::mutation_batch::MutationBatchStatus;
+    use medulla_transaction::{read_ledger, read_private_payload};
+
+    /// The coordinator owner file is ledger-only: receipts and sealed payloads.
+    type Owner = medulla_storage::LedgerOnlyOwner;
+
+    /// The ONE physical owner file each test opens, and the principal + proof
+    /// bytes this module's grant authority accepts for it.
+    const TEST_PHYSICAL_STORE: &str = "epistemic-graph:sparql-coordinator-test";
+    const TEST_PRINCIPAL: &str = "principal:epistemic-graph:sparql-coordinator-test";
+    const TEST_PROOF: &[u8] = b"sparql-coordinator-test-scope-grant";
+
+    /// Test-local [`medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity`], mirroring
+    /// `persistence::redb_backend::TxnRecoveryPrivateIntegrity` exactly (same
+    /// unseal-then-compare-SHA-256 check) but keyed off the test's own in-memory
+    /// cipher. These tests seal and read real private (encrypted) coordinator
+    /// recovery payloads, so — exactly like production — the store needs a real
+    /// authority; `None` here would not be a stub, it would silently disable the
+    /// authentication these tests exist to exercise.
+    struct TestPrivateIntegrity(medulla_kernel::crypto::ValueCipher);
+
+    impl medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity
+        for TestPrivateIntegrity
+    {
+        fn authenticate(
+            &self,
+            sealed: &[u8],
+            expected_plaintext_digest: &str,
+        ) -> Result<(), String> {
+            medulla_persistence_shardops::admin_integrity::authenticate_private_payload(
+                &self.0,
+                sealed,
+                expected_plaintext_digest,
+            )
+        }
+    }
+
+    /// This module's composition root for scope grants (RF-RULING-004): these
+    /// tests have no engine root, so they decide their own. Not a permissive
+    /// stub — it is built for ONE layout and checks that layout, the scope
+    /// tenant, the principal AND the proof bytes, so any other layout, tenant,
+    /// principal or proof still fails closed.
+    struct TestScopeVerifier;
+
+    impl medulla_storage::ScopeGrantVerifier for TestScopeVerifier {
+        fn verify(
+            &self,
+            _physical: &medulla_storage::PhysicalStoreIdentity,
+            layout: medulla_storage::OwnerLayout,
+            identity: &medulla_mutation_types::mutation_scope::MutationScopeIdentity,
+            principal: &str,
+            proof: &[u8],
+        ) -> Result<(), String> {
+            if layout != medulla_storage::OwnerLayout::LedgerOnly
+                || identity.tenant().as_str() != "native"
+                || principal != TEST_PRINCIPAL
+                || proof != TEST_PROOF
+            {
+                return Err("sparql coordinator test scope grant rejected".to_string());
+            }
+            Ok(())
+        }
+    }
+
+    /// Open (creating when absent) the coordinator owner file at `path` exactly
+    /// as a composition root does: the storage kernel, the one mutation kernel
+    /// it issues once, and the single authenticated, ledger-bootstrapped scope.
+    fn open_coordinator_store(
+        path: &std::path::Path,
+        identity: &medulla_mutation_types::mutation_scope::MutationScopeIdentity,
+        cipher: &medulla_kernel::crypto::ValueCipher,
+    ) -> (
+        medulla_storage::StorageKernel,
+        medulla_transaction::MutationKernel,
+        medulla_storage::OwnedStoreHandle<Owner>,
+    ) {
+        let physical = medulla_storage::PhysicalStoreIdentity::new(TEST_PHYSICAL_STORE).unwrap();
+        let integrity: Option<
+            Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>,
+        > = Some(Arc::new(TestPrivateIntegrity(cipher.clone())));
+        let kernel = if path.exists() {
+            medulla_storage::StorageKernel::open_owner::<Owner>(path, physical, integrity)
+        } else {
+            medulla_storage::StorageKernel::create_owner::<Owner>(path, physical, integrity)
+        }
+        .unwrap();
+        let (kernel, authority) = kernel.into_read_and_mutation_authority().unwrap();
+        let mutations = medulla_transaction::MutationKernel::new(authority);
+        let grant = kernel
+            .authenticate_scope::<Owner>(
+                &TestScopeVerifier,
+                identity.clone(),
+                TEST_PRINCIPAL.to_string(),
+                TEST_PROOF,
+            )
+            .unwrap();
+        let owner = kernel.bind_serving_scope(grant, 0).unwrap();
+        mutations.bootstrap_ledger(&owner).unwrap();
+        (kernel, mutations, owner)
+    }
+
+    fn parent_batch(
+        id: &str,
+        digest: &str,
+        event_type: &str,
+    ) -> medulla_protocol_types::mutation_batch::MutationBatch {
+        medulla_server_api::batch_compile::compile_opaque_digest(
+            medulla_server_api::batch_compile::CompileBatch {
+                status_writer: medulla_types::edit_machine::StatusWriter::Caller,
+                batch_id: id,
+                request_id: 41,
+                attempt_nonce: None,
+                principal: Some("system"),
+                tenant: "native",
+                graph: "cluster-admin",
+                placement_epoch: 0,
+                idempotency_key: id,
+                expected_graph_version: Some(0),
+                fencing_token: None,
+                created_at_ms: 1,
+                default_surface: MutationSurface::Other,
+                authoritative_state: None,
+            },
+            digest,
+            MutationSurface::Other,
+            DurabilityDomain::MultiGraph,
+            event_type,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn encrypted_sparql_preimages_survive_process_restart_and_tamper_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("coordinator.redb");
+        let cipher = medulla_kernel::crypto::ValueCipher::from_key_material(b"restart-test-key");
+        let plan = SparqlRecoveryPlan {
+            schema_version: 1,
+            graphs: vec![medulla_server_blob::sparql_http::PlannedGraphUpdate {
+                graph: "graph-opaque".to_string(),
+                graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
+                existed_before: true,
+                base_version: 0,
+                before_msgpack: vec![0x91, 0x01],
+                after_msgpack: vec![0x91, 0x02],
+            }],
+            counts: medulla_query_types::rdf_report::UpdateReport::default(),
+            request_sha256: String::new(),
+        };
+        let (digest, encrypted) =
+            seal_private_coordinator_plan_with_cipher(&cipher, &plan).unwrap();
+        let batch = parent_batch("sparql-parent", &digest, SPARQL_RECOVERY_EVENT);
+        let identity = batch.identity.clone();
+        {
+            let (_kernel, mutations, owner) = open_coordinator_store(&path, &identity, &cipher);
+            let begun = mutations.saga_step(&owner, &batch, 1, Some(&encrypted));
+            assert!(matches!(
+                begun.unwrap(),
+                medulla_transaction::SagaBegin::Execute
+            ));
+        }
+        let (kernel, _mutations, owner) = open_coordinator_store(&path, &identity, &cipher);
+        let read = kernel.read_scope(&owner).unwrap();
+        let record = read_ledger(&read, &batch.batch_id).unwrap().unwrap();
+        assert_eq!(record.status, MutationBatchStatus::Prepared);
+        let recovered = read_private_payload(&read, &batch.batch_id)
+            .unwrap()
+            .unwrap();
+        let opened: SparqlRecoveryPlan = open_private_coordinator_plan_with_cipher(
+            &cipher,
+            &record.batch,
+            SPARQL_RECOVERY_EVENT,
+            &recovered,
+        )
+        .unwrap();
+        assert_eq!(opened.graphs[0].before_msgpack, vec![0x91, 0x01]);
+        let mut tampered = recovered;
+        let last = tampered.len() - 1;
+        tampered[last] ^= 1;
+        assert!(
+            open_private_coordinator_plan_with_cipher::<SparqlRecoveryPlan>(
+                &cipher,
+                &record.batch,
+                SPARQL_RECOVERY_EVENT,
+                &tampered,
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn durable_compensation_marker_fixes_restart_direction_and_erases_its_plan() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("compensation.redb");
+        let cipher =
+            medulla_kernel::crypto::ValueCipher::from_key_material(b"compensation-test-key");
+        let parent_plan = SparqlRecoveryPlan {
+            schema_version: 1,
+            graphs: Vec::new(),
+            counts: medulla_query_types::rdf_report::UpdateReport::default(),
+            request_sha256: String::new(),
+        };
+        let (parent_digest, parent_encrypted) =
+            seal_private_coordinator_plan_with_cipher(&cipher, &parent_plan).unwrap();
+        let parent = parent_batch("sparql-parent", &parent_digest, SPARQL_RECOVERY_EVENT);
+        let (marker_digest, marker_encrypted) =
+            seal_private_coordinator_plan_with_cipher(&cipher, &parent_plan).unwrap();
+        let marker = parent_batch(
+            "sparql-compensation",
+            &marker_digest,
+            SPARQL_COMPENSATION_EVENT,
+        );
+        let identity = parent.identity.clone();
+        {
+            let (_kernel, mutations, owner) = open_coordinator_store(&path, &identity, &cipher);
+            mutations
+                .saga_step(&owner, &parent, 1, Some(&parent_encrypted))
+                .unwrap();
+            mutations
+                .saga_step(&owner, &marker, 2, Some(&marker_encrypted))
+                .unwrap();
+            let result = rmp_serde::to_vec_named(&ResultPayload::Bool(true)).unwrap();
+            mutations.saga_end(&owner, &marker, result, 3).unwrap();
+        }
+        let (kernel, _mutations, owner) = open_coordinator_store(&path, &identity, &cipher);
+        let read = kernel.read_scope(&owner).unwrap();
+        let status = |id: &str| read_ledger(&read, id).unwrap().unwrap().status;
+        assert_eq!(status(&parent.batch_id), MutationBatchStatus::Prepared);
+        assert_eq!(status(&marker.batch_id), MutationBatchStatus::Committed);
+        let sealed = |id: &str| read_private_payload(&read, id).unwrap();
+        assert!(sealed(&parent.batch_id).is_some());
+        assert!(sealed(&marker.batch_id).is_none());
+    }
+}
+
+#[cfg(all(test, feature = "redb", feature = "security", feature = "sparql-http"))]
+mod tests {
+    use super::*;
+    use medulla_persistence::AsRedb;
+    use medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
+
+    fn first_report(text: &str) -> ResultPayload {
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::graph::ApplyMutation,
+        >(SparqlUpdateReport {
+            operations: 1,
+            inserted: 2,
+            request_sha256: sparql_request_sha256(text),
+            batch_id: "first".to_string(),
+            ..SparqlUpdateReport::default()
+        })
+        .unwrap()
+    }
+
+    // spec: MEDULLA-CONTRACT-R072.1
+    #[test]
+    fn a_replayed_key_answers_the_first_report_and_a_different_text_conflicts() {
+        let text = "INSERT DATA { <a> <b> <c> }";
+        let digest = sparql_request_sha256(text);
+        // Same text: the first report comes back, marked replayed, otherwise unchanged.
+        let ResultPayload::Json(replayed) =
+            judge_keyed_replay(first_report(text), &digest).unwrap()
+        else {
+            panic!("a replay answers JSON");
+        };
+        assert_eq!(replayed["replayed"], true);
+        assert_eq!(replayed["batch_id"], "first");
+        assert_eq!(replayed["inserted"], 2);
+        // Different text under the same key: refused before any write.
+        let other = sparql_request_sha256("INSERT DATA { <a> <b> <d> }");
+        let refusal = judge_keyed_replay(first_report(text), &other).unwrap_err();
+        assert!(refusal.starts_with("IDEMPOTENCY_KEY_REUSED"), "{refusal}");
+        assert!(check_keyed_text(&digest, &other)
+            .unwrap_err()
+            .starts_with("IDEMPOTENCY_KEY_REUSED"));
+        assert!(check_keyed_text(&digest, &digest).is_ok());
+    }
+
+    // spec: MEDULLA-CONTRACT-R072.1
+    #[test]
+    fn a_key_is_scoped_to_its_tenant_and_principal_and_generation() {
+        let base = keyed_parent_id("t1", "alice", "k", 0);
+        assert_eq!(base, keyed_parent_id("t1", "alice", "k", 0));
+        assert_ne!(base, keyed_parent_id("t1", "bob", "k", 0));
+        assert_ne!(base, keyed_parent_id("t2", "alice", "k", 0));
+        assert_ne!(base, keyed_parent_id("t1", "alice", "k2", 0));
+        assert_ne!(base, keyed_parent_id("t1", "alice", "k", 1));
+    }
+
+    // spec: MEDULLA-CONTRACT-R072.1
+    #[test]
+    fn keys_expire_after_retention_and_bad_keys_refuse() {
+        assert!(key_is_current(true, 1_000, 1_500, 600));
+        assert!(!key_is_current(true, 1_000, 1_601, 600));
+        assert!(
+            key_is_current(false, 0, u64::MAX, 600),
+            "a prepared saga must finish"
+        );
+        assert_eq!(validated_idempotency_key(None), Ok(None));
+        assert_eq!(validated_idempotency_key(Some("ok")), Ok(Some("ok")));
+        for bad in ["", "  ", "a\nb", &"x".repeat(257)] {
+            assert!(validated_idempotency_key(Some(bad))
+                .unwrap_err()
+                .starts_with("IDEMPOTENCY_KEY_INVALID"));
+        }
+    }
+
+    const ACTOR: &str = "base-stale-actor";
+    const GRAPH: &str = "release-pointer";
+    const GUARDED: &str = "DELETE { <http://ex/release> <http://ex/current> \"v1\" } \
+         INSERT { <http://ex/release> <http://ex/current> \"{next}\" } \
+         WHERE { <http://ex/release> <http://ex/current> \"v1\" }";
+
+    /// A state over a durable store holding one graph that carries the release pointer triple.
+    async fn state_with_pointer(
+        dir: &std::path::Path,
+    ) -> (Arc<RwLock<ServerState>>, VerifiedRequestContext) {
+        let mut state =
+            ServerState::new_for_test("base-stale-secret", ServerState::test_isolation(ACTOR));
+        state.persist_dir = Some(dir.to_string_lossy().into_owned());
+        let root = dir.join("graphs");
+        std::fs::create_dir_all(&root).unwrap();
+        let backend = medulla_persistence::redb_backend::RedbBackend::open_with_crypto(
+            root.to_string_lossy().into_owned(),
+            64,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        )
+        .unwrap();
+        state.persistence = Some(Arc::new(backend));
+        state
+            .registry
+            .create_graph(GRAPH, GraphType::Global, None)
+            .unwrap();
+        let state = Arc::new(RwLock::new(state));
+        let context =
+            VerifiedRequestContext::verified_for_test_with_scopes(ACTOR, "tenant", &["*"]);
+        let seeded = coordinated_sparql_http_update(
+            &state,
+            1,
+            Some(ACTOR),
+            &context,
+            GRAPH,
+            "INSERT DATA { <http://ex/release> <http://ex/current> \"v1\" }".to_string(),
+            None,
+        )
+        .await;
+        assert!(seeded.error.is_none(), "{seeded:?}");
+        (state, context)
+    }
+
+    fn guarded(next: &str) -> String {
+        GUARDED.replace("{next}", next)
+    }
+
+    async fn image(state: &Arc<RwLock<ServerState>>) -> Vec<u8> {
+        let core = state.read().await.registry.get(GRAPH).unwrap().core.clone();
+        core.to_msgpack().unwrap()
+    }
+
+    /// One coordination over `state`, named by `tag` so two updates hold distinct sagas.
+    fn coordination<'a>(
+        state: &'a Arc<RwLock<ServerState>>,
+        context: &'a VerifiedRequestContext,
+        redb: &'a medulla_persistence::redb_backend::RedbBackend,
+        ids: (&'a str, &'a str),
+        req_id: u64,
+    ) -> SparqlUpdateCoordination<'a> {
+        SparqlUpdateCoordination {
+            state,
+            req_id,
+            verified_context: context,
+            verified_actor: ACTOR,
+            redb,
+            parent_id: ids.0,
+            compensation_id: ids.1,
+            request_sha256: "",
+            keyed: false,
+        }
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R749.1
+    #[tokio::test]
+    async fn a_commit_on_a_moved_graph_refuses_base_stale_and_writes_nothing() {
+        let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let dir = tempfile::tempdir().unwrap();
+        let (state, context) = state_with_pointer(dir.path()).await;
+        let backend = state.read().await.persistence.clone().unwrap();
+        let redb = backend.as_redb().unwrap();
+        let first = coordination(&state, &context, redb, ("parent-a", "comp-a"), 11);
+        let second = coordination(&state, &context, redb, ("parent-b", "comp-b"), 12);
+
+        // Both updates are planned on the snapshot the seed left, before either commits.
+        let (saga_a, plan_a) = build_sparql_update_plan(&first, &guarded("v2"), GRAPH)
+            .await
+            .map_err(|r| r.error)
+            .unwrap();
+        let (saga_b, plan_b) = build_sparql_update_plan(&second, &guarded("v3"), GRAPH)
+            .await
+            .map_err(|r| r.error)
+            .unwrap();
+        assert_eq!(plan_a.graphs[0].base_version, plan_b.graphs[0].base_version);
+        assert!(plan_a.graphs[0].base_version > 0);
+
+        // The first commit takes the snapshot; the graph moves one version.
+        match try_sparql_forward_commit(&first, &plan_a, saga_a).await {
+            SparqlForwardOutcome::Settled(response) => {
+                assert!(response.error.is_none(), "{response:?}")
+            }
+            SparqlForwardOutcome::Compensate(_) => panic!("the first commit must settle"),
+        }
+        let after_first = image(&state).await;
+
+        // The second plan was made on the old snapshot: it refuses and the graph is untouched.
+        match try_sparql_forward_commit(&second, &plan_b, saga_b).await {
+            SparqlForwardOutcome::Settled(response) => {
+                // The wire carries the code in `error` and the versions in `error_detail`.
+                let error = response
+                    .refusal_text()
+                    .expect("the second commit must refuse");
+                assert!(error.starts_with("SPARQL_UPDATE_BASE_STALE"), "{error}");
+                assert!(error.contains(GRAPH), "{error}");
+            }
+            SparqlForwardOutcome::Compensate(_) => panic!("a stale plan must not compensate"),
+        }
+        assert_eq!(image(&state).await, after_first);
+
+        // A retry replans on the new state: its guard is false, so it reports zero changes.
+        let retried = coordinated_sparql_http_update(
+            &state,
+            13,
+            Some(ACTOR),
+            &context,
+            GRAPH,
+            guarded("v3"),
+            None,
+        )
+        .await;
+        assert!(retried.error.is_none(), "{retried:?}");
+        assert_eq!(image(&state).await, after_first);
+    }
+}

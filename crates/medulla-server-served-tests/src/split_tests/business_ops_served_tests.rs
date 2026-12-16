@@ -4,7 +4,8 @@
 //! `Method::StoredQueryPut` and called with `Method::StoredQueryCall` through the real
 //! signed dispatch. The row id of each answer is the supporting node.
 
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_source_types::business_digest::{
     digest_queries, DIGEST_CHANGED_SINCE, DIGEST_OVERDUE, DIGEST_PENDING_APPROVALS,
 };
@@ -280,7 +281,7 @@ async fn digest_hides_out_of_scope_nodes() {
                 .registry
                 .create_graph(
                     GRAPH,
-                    medulla_protocol_types::protocol::GraphType::Team,
+                    medulla_protocol_types_result_contract::support_04::GraphType::Team,
                     None,
                 )
                 .unwrap();
@@ -382,7 +383,7 @@ fn single_row(response: &Response) -> (String, std::collections::BTreeMap<String
 #[cfg(feature = "numeric")]
 #[tokio::test]
 async fn evaluate_rule_stage_serves_recurrence_with_inputs() {
-    use medulla_numeric::business::rule_spec;
+    use medulla_numeric_business::business::rule_spec;
 
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let state = test_state();

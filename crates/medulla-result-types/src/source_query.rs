@@ -218,8 +218,12 @@ impl SourceQueryLimits {
     /// Clamp every caller value to the tenant `ceiling` (MEDULLA-FEDERATED-QUERY-R085.6).
     /// A zero caller value stays zero and refuses, as does a clamped set that
     /// [`Self::validate`] refuses; a value under its ceiling is kept as asked.
+    ///
+    /// The ceiling is a set of independent per-field maxima (each knob has its own range), so
+    /// it is not itself a request and is not held to the request's chunk-within-total rule: a
+    /// lowered `max_rows` ceiling under the default `chunk_rows` ceiling still clamps. Only the
+    /// clamped set is validated.
     pub fn clamp_to_ceiling(&self, ceiling: &SourceQueryLimits) -> Result<Self, SourceQueryError> {
-        ceiling.validate()?;
         let clamped = Self {
             max_rows: self.max_rows.min(ceiling.max_rows),
             max_bytes: self.max_bytes.min(ceiling.max_bytes),
@@ -390,7 +394,7 @@ impl ApprovedSourceQuery {
 }
 
 fn digest_of(domain: &[u8], fields: &[&[u8]]) -> Result<String, SourceQueryError> {
-    medulla_types::contract::Digest256::framed(domain, fields)
+    medulla_types_contract::contract::Digest256::framed(domain, fields)
         .map(|digest| digest.to_hex())
         .map_err(|_| SourceQueryError::InvalidQuery)
 }

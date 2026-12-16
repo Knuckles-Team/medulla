@@ -11,11 +11,12 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_mutation_types::write_back::{SourceChangeSet, WriteBackOp};
+use medulla_persistence_catalog_ledgers::write_back::WriteBackExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 pub async fn handle_write_back(
     state: &Arc<RwLock<ServerState>>,
@@ -91,10 +92,10 @@ fn create_change_set(
     if let Some(class) = change_set.target_class.as_deref() {
         // An engine record class lives only in the engine (MEDULLA-ENGINE-PARITY-R019.2):
         // refused before any row is written, naming the class.
-        if medulla_persistence::durable_stores::engine_record_class(class).is_some() {
+        if medulla_persistence_shardops::durable_stores::engine_record_class(class).is_some() {
             return Err(format!(
                 "{}: record class `{class}` is a durable engine store and is never placed in or written back to an outside source",
-                medulla_storage::EXTERNAL_PLACEMENT_FORBIDDEN
+                medulla_storage_backend_spec::EXTERNAL_PLACEMENT_FORBIDDEN
             ));
         }
     }

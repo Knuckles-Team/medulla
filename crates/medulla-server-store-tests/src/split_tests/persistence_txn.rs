@@ -69,24 +69,18 @@ fn current_request(secret: &str, id: u64, graph: &str, method: Method) -> Reques
 }
 
 use medulla_h_txn::txn::try_handle as txn_try_handle;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+// MEDULLA-CONTRACT-R076.3 row 8: GraphType moved down; this file's
+// `protocol::*` glob no longer provides it, so import it explicitly.
+use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 fn cm_dir(tag: &str) -> String {
     // The cross-modal handler-commit path seals its transaction recovery plan
-    // (`medulla_h_txn::txn::seal_txn_recovery_plan`), which fail-closed REQUIRES
-    // `MEDULLA_ENCRYPTION_KEY` to be configured — the same seal requirement
-    // the xshard harness hit. Provision it ONCE before any backend opens. Encryption
-    // is symmetric and transparent to every durable round-trip these tests make, so
-    // a keyed store behaves identically for their assertions. The env var is
-    // process-global, and it is now ONE shared value for the whole binary (see
-    // `medulla_kernel::crypto::TEST_AT_REST_KEY`'s doc -- a per-module value is what made
-    // the ambient key change up to seven times over one run). Every caller of
-    // `cm_dir` holds `medulla_kernel::crypto::acquire_test_env_lock()` for its entire test
-    // body (see each call site), so the provisioning below always runs under that
-    // lock -- do NOT acquire it here, `tokio::sync::RwLock` is not reentrant.
-    medulla_kernel::crypto::provision_test_at_rest_key_under_write_guard();
+    // (`medulla_h_txn::txn::seal_txn_recovery_plan`), which fail-closed REQUIRES an at-rest key.
+    // Every backend these tests open is keyed through
+    // `medulla_kernel::crypto::test_at_rest_config()`; the process environment is never touched.
     let d = std::env::temp_dir().join(format!("medulla-crossmodal-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
@@ -109,9 +103,11 @@ async fn txn_handle(
     req_id: u64,
     _caller: Option<&str>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     let context = VerifiedRequestContext::verified_for_test(TEST_AGENT);
-    txn_try_handle(state, req_id, TEST_AGENT, &context, method).await
+    txn_try_handle(state, req_id, TEST_AGENT, &context, method)
+        .await
+        .map_err(Box::new)
 }
 
 /// Drive BeginTxn(g) → TxnAddNode(node) → TxnAddEmbedding → TxnBlobRef, returning
@@ -203,8 +199,14 @@ async fn crossmodal_txn_commits_all_modalities_atomically() {
     // throughout — see `medulla_kernel::crypto::acquire_test_env_lock`'s doc.
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
     let dir = cm_dir("happy");
-    let backend: Arc<dyn PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir.clone(), 64).unwrap());
+    let backend: Arc<dyn PersistenceBackend> = Arc::new(
+        RedbBackend::open_with_crypto(
+            dir.clone(),
+            64,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        )
+        .unwrap(),
+    );
     let state = new_state(Some(dir.clone()));
     {
         let mut s = state.write().await;
@@ -264,8 +266,14 @@ async fn crossmodal_txn_commits_all_modalities_atomically() {
     drop(state);
 
     // Reload from redb: every modality is DURABLE (the one WriteTransaction).
-    let backend2: Arc<dyn PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir.clone(), 64).unwrap());
+    let backend2: Arc<dyn PersistenceBackend> = Arc::new(
+        RedbBackend::open_with_crypto(
+            dir.clone(),
+            64,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        )
+        .unwrap(),
+    );
     let state2 = new_state(Some(dir.clone()));
     backend2.load_all(&state2).await.unwrap();
     {
@@ -357,7 +365,14 @@ async fn crossmodal_txn_rolls_back_all_modalities_on_failure() {
     // whole test.
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
     let dir = cm_dir("rollback");
-    let inner = Arc::new(RedbBackend::open(dir.clone(), 64).unwrap());
+    let inner = Arc::new(
+        RedbBackend::open_with_crypto(
+            dir.clone(),
+            64,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        )
+        .unwrap(),
+    );
     let backend: Arc<dyn PersistenceBackend> = Arc::new(FailingBackend {
         inner: inner.clone(),
     });
@@ -400,8 +415,14 @@ async fn crossmodal_txn_rolls_back_all_modalities_on_failure() {
     // `state` holds a clone of the wrapper backend (which owns `inner`); drop it so
     // the last handle is gone and the redb file lock releases before the reopen.
     drop(state);
-    let backend2: Arc<dyn PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir.clone(), 64).unwrap());
+    let backend2: Arc<dyn PersistenceBackend> = Arc::new(
+        RedbBackend::open_with_crypto(
+            dir.clone(),
+            64,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        )
+        .unwrap(),
+    );
     let state2 = new_state(Some(dir.clone()));
     backend2.load_all(&state2).await.unwrap();
     {
@@ -542,8 +563,14 @@ async fn five_modality_atomic_commit() {
         (1_000_000_000i64, vec![10.0]),
         (2_000_000_000i64, vec![20.0]),
     ];
-    let backend: Arc<dyn PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir.clone(), 64).unwrap());
+    let backend: Arc<dyn PersistenceBackend> = Arc::new(
+        RedbBackend::open_with_crypto(
+            dir.clone(),
+            64,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        )
+        .unwrap(),
+    );
     // The measurement modality of this cross-modal commit is written to the tsdb
     // SeriesStore, so the state MUST carry one (same setup the measurement +
     // reconciliation tests use) — without it the Commit fails writing the tsdb leg.
@@ -648,8 +675,14 @@ async fn five_modality_atomic_commit() {
     }
 
     // Reload the graph tier: node + vector + blob-ref + CONSTRUCT triple all durable.
-    let backend2: Arc<dyn PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir.clone(), 64).unwrap());
+    let backend2: Arc<dyn PersistenceBackend> = Arc::new(
+        RedbBackend::open_with_crypto(
+            dir.clone(),
+            64,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        )
+        .unwrap(),
+    );
     let state2 = new_state(Some(dir.clone()));
     backend2.load_all(&state2).await.unwrap();
     {
@@ -684,7 +717,14 @@ async fn five_modality_rolls_back_all_on_failure() {
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
     let dir = cm_dir("five-rollback");
     let points = vec![(1_000_000_000i64, vec![10.0])];
-    let inner = Arc::new(RedbBackend::open(dir.clone(), 64).unwrap());
+    let inner = Arc::new(
+        RedbBackend::open_with_crypto(
+            dir.clone(),
+            64,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        )
+        .unwrap(),
+    );
     let backend: Arc<dyn PersistenceBackend> = Arc::new(FailingBackend {
         inner: inner.clone(),
     });
@@ -760,7 +800,7 @@ async fn five_modality_rolls_back_all_on_failure() {
 #[cfg(feature = "tsdb")]
 #[tokio::test(flavor = "multi_thread")]
 async fn crossmodal_measurement_visible_via_public_tsrange_post_commit_and_restart() {
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_tsdb::store::SeriesStore;
 
     const SECRET: &str = "ts-unify-secret";
@@ -776,8 +816,14 @@ async fn crossmodal_measurement_visible_via_public_tsrange_post_commit_and_resta
         (3_000_000_000i64, vec![30.0]),
     ];
 
-    let backend: Arc<dyn PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir.clone(), 64).unwrap());
+    let backend: Arc<dyn PersistenceBackend> = Arc::new(
+        RedbBackend::open_with_crypto(
+            dir.clone(),
+            64,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        )
+        .unwrap(),
+    );
     let series_store = Arc::new(
         SeriesStore::open_in_dir(
             std::path::Path::new(&dir),
@@ -913,8 +959,14 @@ async fn crossmodal_measurement_visible_via_public_tsrange_post_commit_and_resta
     drop(series_store);
     drop(state);
 
-    let backend2: Arc<dyn PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir.clone(), 64).unwrap());
+    let backend2: Arc<dyn PersistenceBackend> = Arc::new(
+        RedbBackend::open_with_crypto(
+            dir.clone(),
+            64,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        )
+        .unwrap(),
+    );
     let state2 = new_state(Some(dir.clone()));
     backend2.load_all(&state2).await.unwrap();
     let series_store2 = Arc::new(
@@ -958,7 +1010,7 @@ async fn crossmodal_measurement_visible_via_public_tsrange_post_commit_and_resta
 #[cfg(feature = "tsdb")]
 #[tokio::test(flavor = "multi_thread")]
 async fn startup_reconciliation_closes_the_crash_window_gap() {
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_tsdb::store::SeriesStore;
 
     const SECRET: &str = "ts-reconcile-secret";
@@ -974,8 +1026,14 @@ async fn startup_reconciliation_closes_the_crash_window_gap() {
     const SERIES: &str = "sensor.ts-reconcile";
     const BUCKET_NS: u64 = 3_600_000_000_000; // 1h — matches DEFAULT_MEASUREMENT_BUCKET_NS.
 
-    let backend: Arc<dyn PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir.clone(), 64).unwrap());
+    let backend: Arc<dyn PersistenceBackend> = Arc::new(
+        RedbBackend::open_with_crypto(
+            dir.clone(),
+            64,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        )
+        .unwrap(),
+    );
     let series_store = Arc::new(
         SeriesStore::open_in_dir(
             std::path::Path::new(&dir),

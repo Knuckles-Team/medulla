@@ -223,7 +223,9 @@ async def _fast_forward_scenario(graph: str) -> None:
         found = await client._send(
             "Uql", {"text": "MATCH (:Doc)", "params": {}}, graph=graph_of_target
         )
-        assert node in [row["id"] for row in found["rows"]]
+        # The served Uql answer is the externally tagged wire enum; the rows
+        # ride the "Rows" variant (the shape test_uql_budget_client pins).
+        assert node in [row["id"] for row in found["Rows"]["rows"]]
         after = await client._send("ReadPathHistory", history)
         assert [entry["commit"] for entry in after["entries"]] == [
             submitted["branch_head"]

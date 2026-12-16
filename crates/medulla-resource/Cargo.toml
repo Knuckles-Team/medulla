@@ -10,5 +10,6 @@ license = "MIT"
 name = "medulla_resource"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

@@ -8,37 +8,13 @@ use std::sync::atomic::AtomicUsize;
 #[cfg(test)]
 use std::sync::atomic::Ordering;
 
-#[cfg(test)]
-use super::learning_tests::axis;
-#[cfg(test)]
-use super::learning_tests::graph_with;
-#[cfg(test)]
-use super::learning_tests::plus;
-#[cfg(test)]
-use super::learning_tests::q16;
-#[cfg(test)]
-use super::learning_tests::space_of;
-#[cfg(test)]
-use super::retrieval_tests::attest;
-#[cfg(test)]
-use super::retrieval_tests::clone_executed;
-#[cfg(test)]
-use super::retrieval_tests::evaluate_by;
-#[cfg(test)]
-use super::retrieval_tests::executed_template;
-#[cfg(test)]
-use super::retrieval_tests::learn;
-#[cfg(test)]
-use super::retrieval_tests::outcome;
-#[cfg(test)]
-use super::retrieval_tests::sql;
 use super::*;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::log::DecisionLogOp;
+use medulla_decision_run_types::decision::statistical::log::DecisionLogOp;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::retrieval::LearningRecorded;
+use medulla_decision_run_types::decision::statistical::retrieval::LearningRecorded;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::retrieval::LearningWrite;
+use medulla_decision_run_types::decision::statistical::retrieval::LearningWrite;
 #[cfg(test)]
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleJob;
 #[cfg(test)]
@@ -52,18 +28,42 @@ use medulla_decision_types::decision::statistical::retrieval_generation::Generat
 #[cfg(test)]
 use medulla_decision_types::decision::statistical::retrieval_generation::ModelRef;
 #[cfg(test)]
-use medulla_exec::exec::TextEmbedder;
+use medulla_exec_incremental::exec::TextEmbedder;
+#[cfg(test)]
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::axis;
+#[cfg(test)]
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::graph_with;
+#[cfg(test)]
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::plus;
+#[cfg(test)]
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::q16;
+#[cfg(test)]
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::space_of;
+#[cfg(test)]
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::attest;
+#[cfg(test)]
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_executed;
+#[cfg(test)]
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::evaluate_by;
+#[cfg(test)]
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::executed_template;
+#[cfg(test)]
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
+#[cfg(test)]
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::outcome;
+#[cfg(test)]
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::sql;
 use medulla_mutation_types::{capacity_lease::CapacityCell, capacity_lease::CapacityResourceClass};
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
 #[cfg(test)]
-use medulla_work_types::native_control::CapacityStatusRequest;
+use medulla_work_types_orchestration::native_control::CapacityStatusRequest;
 #[cfg(test)]
 use serde_json::json;
 use {
-    medulla_work_types::native_control::CapacityCellUpdateRequest,
-    medulla_work_types::native_control::NativeControlSchemaVersion,
+    medulla_work_types_orchestration::native_control::CapacityCellUpdateRequest,
+    medulla_work_types_orchestration::native_control::NativeControlSchemaVersion,
 };
 
 #[cfg(test)]
@@ -75,11 +75,11 @@ use medulla_h_decide_base::decide::stat_log_reader::LogReader;
 #[cfg(test)]
 use medulla_h_decide_base::decide::stat_vectors::graph_vectors;
 #[cfg(test)]
-use medulla_h_decide_runlog::decide::stat_generation_cycle::run_cycle;
+use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::run_cycle;
 #[cfg(test)]
-use medulla_h_decide_runlog::decide::stat_generation_cycle::CycleRun;
+use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::CycleRun;
 #[cfg(test)]
-use medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder;
+use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder;
 
 #[cfg(test)]
 const ACTIVE: &str = "kg-cycle";
@@ -191,7 +191,7 @@ fn request(items: Vec<GenerationEvalItem>, max_batches: Option<u32>) -> Generati
 /// the `decision_pointers` view reads.
 #[cfg(test)]
 fn served_scope() -> String {
-    medulla_server_api::carrier::tenant_scope_of(TENANT)
+    medulla_types::tenant_identity::tenant_scope_of(TENANT)
 }
 
 #[cfg(test)]
@@ -415,7 +415,9 @@ async fn submit_creates_a_job_and_holds_a_lease() {
         format!("{status:?}").contains(&lease),
         "the ledger holds the job's lease: {status:?}"
     );
-    let key = medulla_h_decide_runlog::decide::stat_generation_cycle::job_key(&job.job_id);
+    let key = medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::job_key(
+        &job.job_id,
+    );
     assert!(h
         .store
         .decision_artifact(&served_scope(), &key)
@@ -435,8 +437,12 @@ async fn submit_creates_a_job_and_holds_a_lease() {
             request: Box::new(request(items, Some(1))),
         },
     };
-    let refused =
-        decode::<LearningRecorded>(super::log_tests::log_op(&h, "decider", foreign).await);
+    let refused = decode::<LearningRecorded>(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
+            &h, "decider", foreign,
+        )
+        .await,
+    );
     assert!(refused.unwrap_err().starts_with("ACCESS_DENIED"));
 }
 
@@ -516,7 +522,7 @@ async fn refusal_codes() {
     with_ledger(&h, ledger.path()).await;
     two_graphs(&h).await;
     let items = judged_items(&h).await;
-    let declared = medulla_protocol_types::error_registry::declared_error_code;
+    let declared = medulla_protocol_types_result_contract::error_registry::declared_error_code;
 
     // A caller without admin:decision-head.
     let stranger = DecisionLogOp::Learn {
@@ -525,8 +531,12 @@ async fn refusal_codes() {
             request: Box::new(request(items.clone(), None)),
         },
     };
-    let refused =
-        decode::<LearningRecorded>(super::log_tests::log_op(&h, "stranger", stranger).await);
+    let refused = decode::<LearningRecorded>(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
+            &h, "stranger", stranger,
+        )
+        .await,
+    );
     assert!(refused.unwrap_err().starts_with("ACCESS_DENIED"));
 
     // A model of another dimension than the shadow generation.
@@ -634,7 +644,7 @@ async fn first_generation_bootstraps_without_an_evaluation() {
         .registry
         .create_graph(
             ACTIVE,
-            medulla_protocol_types::protocol::GraphType::Team,
+            medulla_protocol_types_result_contract::support_04::GraphType::Team,
             None,
         )
         .unwrap();

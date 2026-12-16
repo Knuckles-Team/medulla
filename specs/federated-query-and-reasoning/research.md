@@ -64,14 +64,14 @@ no projection to see its counts. The `uql.group.max_groups` knob reaches the exe
 
 - **Template.** `StoredQueryPut` and `StoredQueryCall` follow the live-artifact methods end to end: handler family in `crates/medulla-h-query/src/query/stored_query.rs` routed by an `is_stored_query_method` check in `dispatch_query_family`; node writes through the staged query gateway (`is_query_gateway_method`, `GATEWAY_ROUTED`, `query_method_name`); write classification; capability descriptors with the `query:write` and `query:read` scopes; result contract entries; `ServerErrorCode` variants and the `STORED_QUERY_` method prefix; audit control line; capability snapshot lists; wire vector fixture; served Python test.
 - **Where the model lives.** The wire request carries `StoredQuery`, and `medulla-protocol-types` cannot depend on `medulla-exec`. The model moves to `crates/medulla-source-types/src/stored_query.rs` beside `LiveArtifact`, which already depends on `medulla-identity-types` for the sharing enum. `medulla-exec` drops its copy; the R708.1 test binding moves with it.
-- **Sharing enum.** The sharing enum is `ShareScope` in `crates/medulla-identity-core-types/src/identity/segment.rs`; the row text "SharingScope" names it. Visibility reuses `owner_or_matching_scope` with the author's tenant and placement stored on the node, so a stored query follows the same rule as every other unit. When MEDULLA-IDENTITY-R610 renames the values to `private`, `org` and `commons`, the codemod covers this field.
+- **Sharing enum.** The sharing enum is `ShareScope` in `crates/medulla-identity-core-types-relations/src/segment.rs`; the row text "SharingScope" names it. Visibility reuses `owner_or_matching_scope` with the author's tenant and placement stored on the node, so a stored query follows the same rule as every other unit. When MEDULLA-IDENTITY-R610 renames the values to `private`, `org` and `commons`, the codemod covers this field.
 - **Languages.** The call executes UQL through `handle_uql` with typed `UqlParam` values bound by name; text never splices. SQL and SPARQL stored queries (row MEDULLA-FEDERATED-QUERY-R708.10) run through the served SQL and SPARQL handlers; neither language has native parameters, so each `$name` outside quoted text and comments is replaced by one typed literal (a string quoted and escaped, a number or boolean as its canonical token), which keeps the value one literal and never query text. A put refuses text that does not parse, that names an undeclared `$name`, or that is a SQL write. Rows come back as one object per row keyed by column, as UQL rows do.
 - **Materialized reads.** `MEDULLA-FEDERATED-QUERY-R708.6` benches a materialized result, so it follows `MEDULLA-FEDERATED-QUERY-R708.2` (materialization and refresh) and `MEDULLA-FEDERATED-QUERY-R708.5` (staleness evidence).
 - **A call can write.** `StoredQueryCall` rewrites the materialized result when it recomputes, so it is a gateway-routed, write-classified method with scope `query:write`, like `LiveArtifactRefresh`; it is not a read method. The record is one node per (version, argument binding): `stored_query_result:<name>:<version>:<args digest>`.
 - **Reuse and recompute.** `serve_materialized` (`crates/medulla-source-types/src/stored_query.rs`) is the one decision. The input generation is the snapshot revision the UQL result reports. `OnChange` runs the query on every call through `handle_uql`; the dependency-keyed result cache (MEDULLA-FEDERATED-QUERY-R017) answers without work while no input changed and reports the old revision, and the record is rewritten only when the revision differs. A graph-wide revision would rewrite the result on every call, because the handler's own result write advances it. `Period` returns the stored record untouched until the period has elapsed. The engine has no maintenance tick, so due-ness is decided on the call; a scheduled job that calls the same function can be added without changing the model.
 - **Versions.** Every put publishes one immutable version (`stored_query:<name>:<version>`); a head node (`stored_query_head:<name>`) holds the first author and the highest version. Only the first author publishes later versions of a name (`ACCESS_DENIED` otherwise). A call without a version reads the head. An unknown name or version refuses `STORED_QUERY_NOT_FOUND`.
 - **UQL form.** `CALL STORED name@version(arg = literal, ...)` is a statement of its own, not a pipeline stage: `medulla_uql::parse_call_stored` recognises it before `parse_statement`, and `handle_uql` hands it to the same `handle_stored_call` as the method. Arguments are string, number or boolean literals, never text spliced into a query.
-- **Retrieval chain.** `MEDULLA-FEDERATED-QUERY-R653.8` needs `expand_hops` below `medulla-plan`: it moves from `crates/medulla-h-graph-gateway/src/graph_ops/discover_plan.rs` to `crates/medulla-graph-core/src/hop_expand.rs` (both crates depend on graph-core), and its R090.8 unit test moves with it. Its L4 test needs the served `CorpusRetrieve` method of R653.3. `MEDULLA-FEDERATED-QUERY-R650.6` and `MEDULLA-FEDERATED-QUERY-R703.5` need the served `ContextCompile` method and `context_compile.rs`.
+- **Retrieval chain.** `MEDULLA-FEDERATED-QUERY-R653.8` needs `expand_hops` below `medulla-plan`: it moves from `crates/medulla-h-graph-ops/src/graph_ops/discover_plan.rs` to `crates/medulla-graph-core/src/hop_expand.rs` (both crates depend on graph-core), and its R090.8 unit test moves with it. Its L4 test needs the served `CorpusRetrieve` method of R653.3. `MEDULLA-FEDERATED-QUERY-R650.6` and `MEDULLA-FEDERATED-QUERY-R703.5` need the served `ContextCompile` method and `context_compile.rs`.
 
 ## Context bundle compile decisions (R650.1, R650.2, R652.2, DECISION-ENGINE R137.8)
 
@@ -154,7 +154,7 @@ no projection to see its counts. The `uql.group.max_groups` knob reaches the exe
 - Decision: corpus evidence is built in `dispatch` from the mode's own counts; the handler only names the row-level projection (`caller-row-projection`), because the handler owns the projected core.
 ## Chunk-encoding steps are pure functions with registry knobs (R039.2.2 to R039.2.4)
 Decision: window splitting, per-window encoder calls and `mean_chunks` aggregation are pure functions in
-`crates/medulla-core/src/compute/chunk_windows.rs`. Window size and overlap are registry knobs
+`crates/medulla-core-lifecycle/src/compute/chunk_windows.rs`. Window size and overlap are registry knobs
 (`retrieval.encode_window_tokens`, `retrieval.encode_window_overlap`), never environment variables or
 scheduler fields; the semantic index worker reads them and passes them in. Chunk refusal codes are
 `ServerErrorCode` variants so they join the one published refusal registry, routed to `SemanticIndex`.
@@ -317,7 +317,7 @@ Decision: the constraint trace is computed by `compile_constraints` together wit
 
 ## R040.2.5: the topic receipt and where its numbers come from
 
-`fuse_topic_dense_scored` (`crates/medulla-exec/src/exec/topic.rs`) is the one scorer; `fuse_topic_dense` is its projection to `(id, score)`. It keeps each row's min-max normalized dense part and its weighted centroid similarity, so the receipt reports exactly the numbers the score was computed from and a caller recomputes `score = (1 - weight) * dense + weight * topic` from the receipt alone. The plan-level fusion step in `execute` attaches the `TopicReceipt` to the final `RowSet` after the limit cut, so `component_scores` lists exactly the returned rows in result order; `execute_ranked` carries it into `RetrievalReceipt.topic` beside the constraint trace. `backend_revision` is the revision of the stored-centroid scoring contract (`STORED_CENTROID_BACKEND_REVISION`), raised when the weighing rule changes; `centroid_generation` is the corpus revision the centroids describe; `source_vector_generation` is the store's embedded-through version the candidate vectors were read at. `RetrievalReceipt` loses `Eq` because the receipt carries scores. WIRE-REGEN needed (`RetrievalReceipt.topic` and the `Topic*` receipt types; models.py edited by hand). LAYOUT-REGEN: not needed.
+`fuse_topic_dense_scored` (`crates/medulla-exec-incremental/src/exec/topic.rs`) is the one scorer; `fuse_topic_dense` is its projection to `(id, score)`. It keeps each row's min-max normalized dense part and its weighted centroid similarity, so the receipt reports exactly the numbers the score was computed from and a caller recomputes `score = (1 - weight) * dense + weight * topic` from the receipt alone. The plan-level fusion step in `execute` attaches the `TopicReceipt` to the final `RowSet` after the limit cut, so `component_scores` lists exactly the returned rows in result order; `execute_ranked` carries it into `RetrievalReceipt.topic` beside the constraint trace. `backend_revision` is the revision of the stored-centroid scoring contract (`STORED_CENTROID_BACKEND_REVISION`), raised when the weighing rule changes; `centroid_generation` is the corpus revision the centroids describe; `source_vector_generation` is the store's embedded-through version the candidate vectors were read at. `RetrievalReceipt` loses `Eq` because the receipt carries scores. WIRE-REGEN needed (`RetrievalReceipt.topic` and the `Topic*` receipt types; models.py edited by hand). LAYOUT-REGEN: not needed.
 
 Topic backend interchange (R040.2.6): the second backend is the fixture promoted to a production backend, `in_memory`: the request declares its centroids in `TopicFusion.centroids` (bounded by the registry knob `retrieval.topic_max_declared`, refused `TOPIC_BACKEND_UNAVAILABLE` when absent, duplicated, non-finite or over the bound; a `stored_centroid` plan that declares centroids is refused the same way). The backend is selected by the plan field that already selects the stored backend, never by a test-only hook. Both backends share `weigh`, so the served journey selects each backend through `UnifiedQuery` over one corpus with identical centroids and compares every row and receipt component score; the L1 `two_backends_one_result_contract` runs the same comparison without the wire. Cross-tenant: a second tenant fusing topics on the same graph name sees none of the first tenant's stored centroids.
 ## R053.701 job-form submission: where the served path lives
@@ -358,7 +358,7 @@ A deployment admits one tenant, so a served call for another graph is refused at
 - The rollup R722 root test reuses the contract-kind journey with a native fact seeded and the text `MATCH (:Label) FOREIGN SCAN 'items' JOIN`; the journey's before/after store audit is the zero-copy proof.
 
 ## R722.2 proof host and the R722.3/R722.9 split
-The R722.2 proof is served: it imports a pack, approves the source, and reads it through `ForeignReadOpen` and `UnifiedQuery`. `medulla-plan` cannot reach the served import, so the test lives in `crates/medulla-h-admin/src/admin/connector_pack/tests/pack_source.rs` (rule FQ-R707.6: move the test up to a crate that can host it, never down a level). R722.3 needs only the registry precedence of a verified bound driver, while R722.9 (payload-authority refusal at the bind) depends on R722.3. That precedence is its own row, R722.9.1, so R722.3 depends on R722.2 and R722.9.1 and the dependency cycle is gone.
+The R722.2 proof is served: it imports a pack, approves the source, and reads it through `ForeignReadOpen` and `UnifiedQuery`. `medulla-plan` cannot reach the served import, so the test lives in `crates/medulla-h-admin-tests/src/connector_pack_served/pack_source.rs` (rule FQ-R707.6: move the test up to a crate that can host it, never down a level). R722.3 needs only the registry precedence of a verified bound driver, while R722.9 (payload-authority refusal at the bind) depends on R722.3. That precedence is its own row, R722.9.1, so R722.3 depends on R722.2 and R722.9.1 and the dependency cycle is gone.
 ## R072.2 source plan: where the planner is reached
 
 `UnifiedQuery` has no other place that knows the classes of a question, so the request gains one optional field, `source_plan` (`SourcePlanRequest`), the way `code_map` selects a different answer encoding (`UnifiedQueryCodeMap`). The answer is a typed `SourcePlan` (`UnifiedQuerySourcePlan`): `scans` (one `PlannedScan` per covered class, with the winner, mapping, mode and premises), `skipped` (the resolver's own `CoverageVerdict` values for every class that plans no scan) and the resolver's `audit`. Reusing the verdict type keeps one reason vocabulary and no second selection rule. `SourceCoverage` and the planner call one function, `source_coverage::resolve`, so the refusals (`SOURCE_COVERAGE_*`) and the owner-scoped connection check are shared. A request carrying `source_plan` has an empty plan and no foreign executions; it is refused otherwise. The planner is a pure function in `medulla-federation` (`federation_opt/source_plan.rs`), which now depends on `medulla-identity-types` for the verdict types.
@@ -511,22 +511,22 @@ Decisions and rejected options.
 
 - Entry point (UQL): `crates/medulla-h-query/src/query/uql_statement.rs:28` (`handle_uql`).
 - Query family dispatch: `crates/medulla-h-query/src/query/dispatch.rs:83` (`dispatch_query_family`).
-- Statement runner: `crates/medulla-plan/src/uql/serve.rs:52` (`run_statement`).
+- Statement runner: `crates/medulla-plan-uql/src/uql/serve.rs` (`run_statement`).
 - Executor: `crates/medulla-exec/src/exec.rs:941` (`execute`).
 - Grammar: `crates/medulla-uql/src/grammar.rs:212` (`traverse` production).
 - Existing walker: `crates/medulla-uql/src/parser/traverse.rs:235` and row `MEDULLA-FEDERATED-QUERY-R032.100`.
-- Unified read: `crates/medulla-h-query-read/src/query/sql_read.rs:483` (`handle_unified_query`).
-- SPARQL: `crates/medulla-h-sparql/src/rdf/sparql.rs:195` (`handle_sparql`) and `crates/medulla-server-graph/src/dispatch/sparql_update.rs:1072` (`coordinated_sparql_http_update`).
+- Unified read: `crates/medulla-h-query-read-explain-handlers/src/query/sql_read.rs:483` (`handle_unified_query`).
+- SPARQL: `crates/medulla-h-sparql/src/rdf/sparql.rs:195` (`handle_sparql`) and `crates/medulla-server-graph-served-methods/src/dispatch/sparql_update.rs` (`coordinated_sparql_http_update`).
 - Retrieval round: `crates/medulla-h-query/src/query/retrieval_round.rs:117` (`handle_retrieval_round`) and `crates/medulla-plan/src/retrieval_round.rs:746` (`run_round`).
-- Context compile: `crates/medulla-h-query/src/query/context_compile.rs:653`; corpus retrieval: `crates/medulla-h-query-read/src/query/corpus_retrieve.rs:63`.
-- Discover: `crates/medulla-h-graph-gateway/src/graph_ops/semantic.rs:106` (`discover`) and `:751` (`try_handle_semantic_compute`).
+- Context compile: `crates/medulla-h-query/src/query/context_compile.rs:653`; corpus retrieval: `crates/medulla-h-query-read-explain-handlers/src/query/corpus_retrieve.rs`.
+- Discover: `crates/medulla-h-graph-ops/src/graph_ops/semantic.rs` (`discover`) and `:751` (`try_handle_semantic_compute`).
 - NL planning: `crates/medulla-h-query/src/query/nl.rs:122` (`handle_nl_query_plan`).
 - Stored queries: `crates/medulla-h-query/src/query/stored_query.rs:69` (`dispatch_stored_query`).
 - Reasoning budget: `crates/medulla-reasoner/src/owl/budget.rs:17` (`DerivationBudget`) and `:106` (`classify_within`); tableau: `crates/medulla-reasoner/src/tableau/engine.rs:358`.
-- Topology and causal methods: `crates/medulla-h-graph/src/graph_ops/algorithms.rs:664` and `crates/medulla-h-query-read/src/query/explain_handlers.rs:644`.
-- Outbound guard: `crates/medulla-federation/src/federation_ssrf.rs:80` and `:405`.
-- Policy masks: `crates/medulla-exec/src/policy_mask.rs:277` (`apply_policies`).
-- Source coverage: `crates/medulla-h-query-read/src/query/source_coverage.rs:137`.
+- Topology and causal methods: `crates/medulla-h-graph/src/graph_ops/algorithms.rs:664` and `crates/medulla-h-query-read-explain-handlers/src/query/explain_handlers.rs`.
+- Outbound guard: `crates/medulla-federation-engine/src/federation_ssrf.rs` and `:405`.
+- Policy masks: `crates/medulla-exec-incremental/src/policy_mask.rs` (`apply_policies`).
+- Source coverage: `crates/medulla-h-query-read-explain-handlers/src/query/source_coverage.rs`.
 - Refusal routing: `crates/medulla-capabilities/src/error_routing.rs:2999` (`add_typed_handler_errors`).
 - Consumer rows: `MEDULLA-REPO-INGEST-R806.4`, `MEDULLA-SRC-AUTH-R004.6.1`, `MEDULLA-DECISION-ENGINE-R010.100.3`.
 - Cross-repo rows: `ARBORA-FLEET-R015.4` (MCP source fleet call), `ARBORA-OPS-R006`, `SCION-SOURCE-INGEST-R004.12`, `MERISTEM-HARNESS-CYCLE-R079`.
@@ -587,6 +587,15 @@ Decisions and rejected options.
 
 ## Review
 
+- Author: the authoring agent of the medulla spec lane
+- Reviewer: an independent read-only review agent; crate-split pass by independent-review-split-B
+- R-1: the executor line citation was stale. Closed by: MEDULLA-FEDERATED-QUERY-R754
+- R-2: the new codes and knobs were unmarked. Closed by: MEDULLA-FEDERATED-QUERY-R754
+- R-3: R077.2 line cites in `binding.rs`, `sql_catalog_acl.rs` and `embedding_binding.rs` were stale. Closed by: MEDULLA-FEDERATED-QUERY-R077.2
+- R-4: R085.3 read `now` from `txn::now_ms()`; the handler reads the injected `target.clock`. Closed by: MEDULLA-FEDERATED-QUERY-R085.3
+- R-5: R085.3 line cites for `route_process_global_domains`, `try_handle` and `read_control_lease` were stale. Closed by: MEDULLA-FEDERATED-QUERY-R085.3
+- R-6: R707.3 line cites in `router.rs` and `sparql_update.rs` were stale. Closed by: MEDULLA-FEDERATED-QUERY-R707.3
+- R-7: R722.11 said `handle_uql` takes a slice; it takes a `BoundedVec` of 16. Closed by: MEDULLA-FEDERATED-QUERY-R722.11
 - Author: spec-readiness author agent F
 - Reviewer: spec-readiness reviewer agent FQR-R
 - R-1: the executor line citation was stale. Closed by: MEDULLA-FEDERATED-QUERY-R754

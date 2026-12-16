@@ -12,14 +12,14 @@
 
 use super::finance_regime_gate::{calibrate, digest_of, size, GateModel, Refusal};
 use super::*;
-use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use {
-    medulla_h_graph_gateway::graph_ops::finance_accounting::datetime_ns,
-    medulla_h_graph_gateway::graph_ops::finance_accounting::literal,
+    medulla_h_graph_ops::graph_ops::finance_accounting::datetime_ns,
+    medulla_h_graph_ops::graph_ops::finance_accounting::literal,
 };
 
 use medulla_numeric::evaluation::regime_forecast::{forecast, RegimeForecastRefusal};
-use medulla_types::regime_forecast::{
+use medulla_types_contract::regime_forecast::{
     RegimeForecastRequest, RegimeForecastResult, RegimeRevisions, RegimeSizingPolicy,
     RegimeSizingResult, SizingAbstainReason, FORECAST_INPUT_SUPPLIED, FORECAST_MODEL_STALE,
     REGIME_MODEL_NOT_FOUND, SIZING_ABSTAIN,
@@ -106,10 +106,10 @@ struct Forecasted {
 fn from_numeric(refusal: RegimeForecastRefusal) -> Refusal {
     let code = match refusal {
         RegimeForecastRefusal::HorizonInvalid(_) => {
-            medulla_types::regime_forecast::FORECAST_HORIZON_INVALID
+            medulla_types_contract::regime_forecast::FORECAST_HORIZON_INVALID
         }
         RegimeForecastRefusal::MatrixInvalid(_) => {
-            medulla_types::regime_forecast::FORECAST_MATRIX_INVALID
+            medulla_types_contract::regime_forecast::FORECAST_MATRIX_INVALID
         }
     };
     (code, refusal.detail().to_owned())
@@ -126,7 +126,7 @@ fn run_forecast(
             "p0 and the transition matrix come only from the pinned model".to_owned(),
         ));
     }
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let max_horizon = u32::try_from(knobs.finance_regime_forecast_max_horizon).unwrap_or(u32::MAX);
     let tolerance = knobs.finance_regime_forecast_sum_tolerance;
     medulla_numeric::evaluation::regime_forecast::validate_horizons(&request.horizons, max_horizon)
@@ -242,9 +242,9 @@ fn handle_forecast(ctx: GraphOpsContext<'_>, request: &RegimeForecastRequest) ->
     match run_forecast(ctx.core, &scope, request) {
         Ok(forecasted) => Response::ok(
             ctx.req_id,
-            ResultPayload::of_ref::<medulla_protocol_types::result_contract::graph::RegimeForecast>(
-                &forecasted.result,
-            ),
+            ResultPayload::of_ref::<
+                medulla_protocol_types_result_contract::result_contract::graph::RegimeForecast,
+            >(&forecasted.result),
         ),
         Err(("INVALID_ARGUMENT", detail)) => invalid(ctx.req_id, detail),
         Err(refusal) => refuse(ctx.req_id, refusal),
@@ -322,9 +322,9 @@ fn handle_sizing(
     };
     Response::ok(
         ctx.req_id,
-        ResultPayload::of_ref::<medulla_protocol_types::result_contract::graph::RegimeSizingInput>(
-            &sized,
-        ),
+        ResultPayload::of_ref::<
+            medulla_protocol_types_result_contract::result_contract::graph::RegimeSizingInput,
+        >(&sized),
     )
 }
 

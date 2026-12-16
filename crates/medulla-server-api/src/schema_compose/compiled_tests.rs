@@ -8,11 +8,11 @@ use std::time::Duration;
 use super::super::{compose_validated_sources, ComposedSchema};
 use super::CompiledCache;
 use medulla_graph_core::graph::GraphCore;
-use medulla_graph_core::graph::GraphSchemaSource;
-use medulla_graph_core::graph::GraphSchemaSources;
-use medulla_graph_core::graph::SchemaSourceOrigin;
+use medulla_graph_schema_sources::GraphSchemaSource;
+use medulla_graph_schema_sources::GraphSchemaSources;
+use medulla_graph_schema_sources::SchemaSourceOrigin;
 use medulla_kernel::test_rendezvous::{join_bounded, meet};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 const ONTOLOGY_A: &str = "@prefix ex: <http://example/eh382/> . \
     @prefix owl: <http://www.w3.org/2002/07/owl#> . ex:A a owl:Class .";

@@ -28,7 +28,8 @@ use crate::test_support;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use medulla_protocol_types::protocol::{GraphType, Method, Request, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_auth::auth::{compute_verified_envelope_token, VerifiedEnvelopeParams};
 use medulla_server_blob::blob::store::RedbChunkStore;
 use medulla_server_blob::blob::{BlobCursors, BlobStateExt};
@@ -37,14 +38,13 @@ use medulla_source_types::source_changeset::{
     ReadTreeRequest, SubmitChangesetReceipt, SubmitChangesetRequest, SubmittedBlobRef,
     SubmittedPath, TreeEntry,
 };
-use medulla_source_types::source_path_grant::SetPathGrantRequest;
+use medulla_source_types_machine::source_path_grant::SetPathGrantRequest;
 use {
     medulla_compute_assemble::line_merge::merge_lines,
     medulla_compute_assemble::line_merge::LineMerge,
 };
 
 const SECRET: &str = "scm-r011-simulation-secret";
-const ENCRYPTION_KEY: &str = "scm-r011-simulation-encryption-key-0123456789";
 const MODE: u32 = 0o100644;
 const POOL: [&str; 4] = ["a", "b", "dir/c", "dir/d"];
 const LINES: usize = 8;
@@ -202,7 +202,9 @@ fn signed(id: u64, graph: &str, idempotency_key: &str, method: Method) -> Reques
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs())
         .unwrap_or(0);
-    let nonce = format!("sim-{}-{id}-{idempotency_key}", std::process::id());
+    // One nonce per request across every seed of the process: the seeds verify
+    // against one shared replay ledger, and each seed restarts its ids and keys.
+    let nonce = format!("sim-{}-{graph}-{id}-{idempotency_key}", std::process::id());
     request.auth_token = compute_verified_envelope_token(
         SECRET,
         &request,
@@ -227,7 +229,6 @@ impl Sim {
     /// generator refuses records no state: nothing is created before it.
     async fn new(seed: u64) -> Result<Self, String> {
         let rng = Rng::new(seed)?;
-        test_support::provision_encryption_key_once(ENCRYPTION_KEY);
         let dir = test_support::fresh_dir("medulla-scm-r011");
         let dir_s = dir.to_string_lossy().to_string();
         let (_backend, state) =

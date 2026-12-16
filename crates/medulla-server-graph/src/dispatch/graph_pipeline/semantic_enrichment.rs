@@ -10,7 +10,7 @@
 //! authority, exactly like `EnrichDocument`. A refusal writes nothing.
 
 #[cfg(all(feature = "query", feature = "modality-serving"))]
-use super::repository_index::commit_context;
+use super::repository_index::commit_labelled_write_set;
 use super::*;
 
 /// Serve one `SemanticEnrich` op.
@@ -25,8 +25,10 @@ pub async fn serve(
 mod imp {
     use std::collections::{BTreeMap, BTreeSet};
 
+    use medulla_decision_run_types::decision::statistical::log::{
+        DecisionLogEntry, RecordVisibility,
+    };
     use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
-    use medulla_decision_types::decision::statistical::log::{DecisionLogEntry, RecordVisibility};
     use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
     use medulla_enrich::semantic::{
         classify_with_floor, fit_topics, project_edges, rank_candidates_top, store_card,
@@ -38,13 +40,13 @@ mod imp {
     use medulla_h_ingest_repository::semantic_enrichment as lower;
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
     use medulla_persistence_records::decision_jobs::{decode_artifact, record_key};
-    use medulla_server_api::knob_config::knobs;
+    use medulla_server_api_knob_config::knob_config::knobs;
     use medulla_types::semantic_enrichment::{
         FittedTopicWire, SemanticEnrichOp, SemanticEnrichReceipt, ENRICHMENT_NOT_SCHEDULED,
     };
 
     use super::super::*;
-    use super::commit_context;
+    use super::commit_labelled_write_set;
 
     fn visible(ctx: &GraphOpRouting<'_>, node_id: &str) -> bool {
         ctx.read_authority
@@ -484,19 +486,16 @@ mod imp {
     ) -> Response {
         let (placement_epoch, fencing_token) = match source_ingestion_route_fence(&ctx).await {
             Ok(fence) => fence,
-            Err(response) => return response,
+            Err(response) => return *response,
         };
-        let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
-        let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
-            &commit_ctx,
+        let committed = commit_labelled_write_set(
+            ctx,
             write_set,
             &lower::LABELS,
-        ) {
-            Ok(envelope) => envelope,
-            Err(error) => return Response::err(ctx.req_id, error),
-        };
-        let committed =
-            crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await;
+            placement_epoch,
+            fencing_token,
+        )
+        .await;
         match committed.refusal_text() {
             Some(refusal) => Response::err(committed.id, refusal),
             None => respond(committed.id, receipt),
@@ -506,9 +505,9 @@ mod imp {
     fn respond(req_id: u64, receipt: SemanticEnrichReceipt) -> Response {
         Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::SemanticEnrich>(
-                receipt,
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::ingestion::SemanticEnrich,
+            >(receipt),
         )
     }
 }

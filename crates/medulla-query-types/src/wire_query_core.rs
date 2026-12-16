@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "query")]
 use super::{AttributionInput, AttributionMethod, AttributionValue};
 #[cfg(feature = "query")]
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// MEDULLA-FEDERATED-QUERY-R040.1.1: the most predicates one constraint list carries.
 #[cfg(feature = "query")]
@@ -1057,7 +1057,11 @@ pub enum Op {
     /// attack neighbourhood), re-ordering descending — the `CONFIDENCE` UQL keyword with no
     /// argument. Mirrors `Op::Probabilistic`'s "score-then-rank" shape but over the belief
     /// graph instead of a stored `Distribution`. With `threshold` (`CONFIDENCE 0.6`,
-    /// MEDULLA-FEDERATED-QUERY-R720.2) rows scoring below it are dropped. Gated by `epistemic`.
+    /// MEDULLA-FEDERATED-QUERY-R720.2, amendment 2026-12-14) rows whose OWN stored
+    /// confidence (`BeliefGraph::priors` for the row's id, `1.0` when the row carries no
+    /// stored prior) is below it are dropped — the threshold judges the row's own stored
+    /// confidence while the score column stays the propagated posterior. Gated by
+    /// `epistemic`.
     #[cfg(feature = "epistemic")]
     ConfidenceOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1189,7 +1193,7 @@ pub enum PlanScopeLeaf {
 
 /// The caller scope a plan carries into execution (MEDULLA-FEDERATED-QUERY-R078.2):
 /// the closed tenant and clearance predicate set every scoped scan leaf enforces.
-/// The validated owner is `medulla_table_store::plan_scope::PlanScope`; this wire
+/// The validated owner is `medulla_table_scope::plan_scope::PlanScope`; this wire
 /// form is what `inject_scope` stamps onto the plan so the statement that reaches
 /// execution carries the predicate.
 #[cfg(feature = "query")]
@@ -1209,6 +1213,10 @@ pub struct PlanScope {
     /// `scan_all_leaves` names all three.
     #[serde(default)]
     pub leaves: Vec<PlanScopeLeaf>,
+    /// The canonical scopes of the other tenants the reader may read (its sharing ancestors),
+    /// resolved once per request from the stored tenant tree.
+    #[serde(default)]
+    pub tenant_reach: Vec<String>,
 }
 
 #[cfg(feature = "query")]
@@ -1529,12 +1537,12 @@ pub enum UqlResult {
         /// authenticated server fills it before returning an EXPLAIN so a
         /// foreign-read host never has to reproduce planner serialization.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        plan_digest: Option<medulla_types::contract::Digest256>,
+        plan_digest: Option<medulla_types_contract::contract::Digest256>,
         /// Server-computed digest of the exact UQL text and typed parameter map.
         /// A host must use this value when opening the correlated foreign read;
         /// it must not locally reconstruct the MessagePack/framing convention.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        query_digest: Option<medulla_types::contract::Digest256>,
+        query_digest: Option<medulla_types_contract::contract::Digest256>,
         canonical: String,
         optimized: String,
         stages: Vec<UqlStageReport>,

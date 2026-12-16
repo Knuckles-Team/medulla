@@ -6,7 +6,7 @@ use super::*;
 
 /// The wire field of `Method::BisectStep`.
 pub struct BisectStepFields {
-    pub request: Box<medulla_source_types::source_bisect::BisectStepRequest>,
+    pub request: Box<medulla_source_types_machine::source_bisect::BisectStepRequest>,
 }
 
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -16,14 +16,14 @@ mod served {
     use medulla_h_graph::graph_ops::branch as ops;
     use medulla_mutation_types::branch::BranchRef;
     use medulla_server_auth::access::path_grant;
-    use medulla_server_graph::dispatch::shared::{
+    use medulla_server_graph_request_boundary::dispatch::shared::{
         authorized_graph_read, ensure_graph_resident, timed_read,
     };
     use medulla_source_types::gate_verdict::{
         gate_verdict_node_id, GateVerdictRecord, GATE_VERDICT_RECORD_PROPERTY,
     };
-    use medulla_source_types::source_bisect::BisectStepReceipt;
-    use medulla_source_types::source_path_grant::PathAccess;
+    use medulla_source_types_machine::source_bisect::BisectStepReceipt;
+    use medulla_source_types_machine::source_path_grant::PathAccess;
     use medulla_work_types::step_verdict::VerificationVerdict;
     use serde_json::Value;
     use std::collections::BTreeMap;
@@ -117,9 +117,10 @@ mod served {
     }
 
     fn typed_response_of(req_id: u64, receipt: BisectStepReceipt) -> Response {
-        match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::BisectStep>(
-            receipt,
-        ) {
+        match ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::BisectStep,
+        >(receipt)
+        {
             Ok(payload) => Response::ok(req_id, payload),
             Err(error) => Response::err(req_id, error),
         }

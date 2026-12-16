@@ -1,9 +1,14 @@
 //! Private implementation module for the analytics job handler.
 
-use super::prelude_jobs::*;
-use super::prelude_server::*;
-use super::prelude_std::*;
+use medulla_jobs::model::{AlgoVersion, AnalyticsJob, InputSnapshotHandle, JobPolicy, JobState};
+use medulla_jobs::store::JobStore;
+use medulla_jobs::TypedJobResult;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_types_contract::contract::Nonce;
+
 use super::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 
@@ -43,7 +48,7 @@ pub(super) fn open_job_store(persist_path: &Path) -> Result<Arc<JobStore>, Strin
 /// The startup-loaded `claim_pacing.*` knobs (MEDULLA-PLACEMENT-R750.753),
 /// indexed like `PriorityClass::ALL`: foreground, normal, low, background.
 fn claim_pacing_from_knobs() -> medulla_jobs::ClaimPacing {
-    let k = medulla_server_api::knob_config::knobs();
+    let k = medulla_server_api_knob_config::knob_config::knobs();
     medulla_jobs::ClaimPacing {
         per_class: [
             (
@@ -60,42 +65,6 @@ fn claim_pacing_from_knobs() -> medulla_jobs::ClaimPacing {
                 k.claim_pacing_background_refill_per_s,
             ),
         ],
-    }
-}
-
-pub(super) fn reproducibility_manifest(
-    snapshot: &InputSnapshotHandle,
-    algorithm: &AlgoVersion,
-    policy: &JobPolicy,
-) -> ReproducibilityManifest {
-    let mut manifest = ReproducibilityManifest::default();
-    manifest.input_dataset_ref.clone_from(&snapshot.dataset_ref);
-    manifest
-        .input_content_digest
-        .clone_from(&snapshot.content_digest);
-    manifest.input_snapshot_version = snapshot.version;
-    manifest.algorithm_ref = format!("{}:{}", algorithm.family, algorithm.algorithm);
-    manifest.params_digest.clone_from(&algorithm.params_digest);
-    manifest
-        .implementation_version
-        .clone_from(&algorithm.code_version);
-    manifest
-        .environment_version
-        .clone_from(&algorithm.env_version);
-    manifest
-        .policy_fingerprint
-        .clone_from(&policy.policy_fingerprint);
-    manifest
-}
-
-pub(super) fn parse_algorithm(name: &str) -> Result<Algorithm, String> {
-    match name.to_ascii_lowercase().as_str() {
-        "apriori" => Ok(Algorithm::Apriori),
-        "fpgrowth" | "fp-growth" | "fp_growth" => Ok(Algorithm::FpGrowth),
-        "eclat" => Ok(Algorithm::Eclat),
-        other => Err(format!(
-            "unknown MineAssociate job algorithm '{other}' (expected apriori|fpgrowth|eclat)"
-        )),
     }
 }
 
@@ -180,8 +149,8 @@ pub(super) fn compile_job_batch(
 
 pub(super) fn job_response<M>(req_id: u64, job: &medulla_jobs::AnalyticsJob) -> Response
 where
-    M: medulla_protocol_types::result_contract::MethodResult<
-        Body = medulla_protocol_types::result_contract::coordination::AnalyticsJobRecord,
+    M: medulla_protocol_types_result_contract::result_contract::MethodResult<
+        Body = medulla_protocol_types_result_contract::result_contract::coordination::AnalyticsJobRecord,
     >,
 {
     match job_result_payload::<M>(job) {
@@ -194,22 +163,31 @@ pub(super) fn job_result_payload<M>(
     job: &medulla_jobs::AnalyticsJob,
 ) -> Result<ResultPayload, String>
 where
-    M: medulla_protocol_types::result_contract::MethodResult<
-        Body = medulla_protocol_types::result_contract::coordination::AnalyticsJobRecord,
+    M: medulla_protocol_types_result_contract::result_contract::MethodResult<
+        Body = medulla_protocol_types_result_contract::result_contract::coordination::AnalyticsJobRecord,
     >,
 {
     let (record, _input_payload) = job_record(job)?;
     ResultPayload::of::<M>(record)
 }
 
+/// The durable `JobPolicy` fields the declared wire record does not carry: the
+/// originator's authority record (MEDULLA-PLACEMENT-R790.1: captured at enqueue and
+/// stored with the job, read only by the runner's re-check, MEDULLA-IDENTITY-R761.1)
+/// and the housekeeping marker (MEDULLA-PLACEMENT-R790.2). Both are engine-internal:
+/// a job reader never sees the originator's scope set or delegation chain.
+const ENGINE_INTERNAL_POLICY_FIELDS: [&str; 2] = ["authority", "housekeeping"];
+
 /// Project a durable job onto its declared wire record, strictly, split from its
 /// executor payload. Executor payloads are durable implementation detail: even
 /// governed, pseudonymized inputs are only ever handed to the claiming worker.
+/// The policy's engine-internal fields ([`ENGINE_INTERNAL_POLICY_FIELDS`]) are
+/// dropped the same way; every other durable field must match the declared record.
 pub(super) fn job_record(
     job: &medulla_jobs::AnalyticsJob,
 ) -> Result<
     (
-        medulla_protocol_types::result_contract::coordination::AnalyticsJobRecord,
+        medulla_protocol_types_result_contract::result_contract::coordination::AnalyticsJobRecord,
         Option<Vec<u8>>,
     ),
     String,
@@ -217,6 +195,14 @@ pub(super) fn job_record(
     let mut value = serde_json::to_value(job).map_err(|error| error.to_string())?;
     if let Some(object) = value.as_object_mut() {
         object.remove("input_payload");
+        if let Some(policy) = object
+            .get_mut("policy")
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            for field in ENGINE_INTERNAL_POLICY_FIELDS {
+                policy.remove(field);
+            }
+        }
     }
     let record = serde_json::from_value(value)
         .map_err(|error| format!("job record does not match its declared projection: {error}"))?;
@@ -247,4 +233,110 @@ pub(crate) fn knowledge_stream_result(
         .ok_or_else(|| "analytics result is missing".to_string())?;
     result.validate()?;
     Ok((job, result))
+}
+
+#[cfg(test)]
+mod job_record_tests {
+    use super::job_record;
+    use medulla_jobs::model::{
+        AlgoVersion, AnalyticsJob, InputSnapshotHandle, JobAuthority, JobPolicy, JobState,
+        RetryPolicy,
+    };
+
+    fn job(policy: JobPolicy) -> AnalyticsJob {
+        AnalyticsJob {
+            job_id: "job-record-projection".to_string(),
+            input_snapshot: InputSnapshotHandle::new("eg:graph:job-record", 1),
+            policy,
+            algo: AlgoVersion {
+                family: "mining.association".to_string(),
+                algorithm: "fpgrowth".to_string(),
+                params_digest: "params".to_string(),
+                code_version: "test".to_string(),
+                env_version: "test".to_string(),
+            },
+            input_payload: Some(b"executor-only".to_vec()),
+            retry: RetryPolicy::default(),
+            state: JobState::Submitted { checkpoint: None },
+            lease_epoch: 0,
+            last_worker_ref: String::new(),
+            routing: Vec::new(),
+            output: None,
+            created_at_ms: 0,
+            updated_at_ms: 0,
+        }
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.1
+    #[test]
+    fn a_job_with_an_authority_record_projects_onto_the_declared_record_without_it() {
+        let authority = JobAuthority {
+            originator: "principal:originator".to_string(),
+            tenant: "tenant-a".to_string(),
+            scopes: vec!["jobs:submit".to_string()],
+            delegation: vec!["engine:runner".to_string()],
+        };
+        for (authority, housekeeping) in [(Some(authority), false), (None, true)] {
+            let durable = job(JobPolicy {
+                tenant: "tenant-a".to_string(),
+                actor: "principal:originator".to_string(),
+                authority,
+                housekeeping,
+                ..JobPolicy::default()
+            });
+            let (record, payload) = job_record(&durable).expect("the record projects");
+            assert_eq!(record.job_id, durable.job_id);
+            assert_eq!(record.policy.tenant, "tenant-a");
+            assert_eq!(payload, durable.input_payload);
+            let wire = serde_json::to_value(&record).unwrap();
+            let policy = wire["policy"].as_object().unwrap();
+            assert!(!policy.contains_key("authority"), "{wire}");
+            assert!(!policy.contains_key("housekeeping"), "{wire}");
+            assert!(!wire.to_string().contains("jobs:submit"), "{wire}");
+        }
+    }
+
+    /// The served job status — the record a job reader gets — never carries the
+    /// authority record or the housekeeping marker, even when the durable policy
+    /// holds both.
+    // spec: MEDULLA-PLACEMENT-R790.1
+    #[test]
+    fn the_served_job_status_never_carries_the_authority_or_the_housekeeping_marker() {
+        use medulla_protocol_types_result_contract::result_contract::coordination::JobStatus;
+        use medulla_protocol_types_result_contract::support_04::ResultPayload;
+        let durable = job(JobPolicy {
+            tenant: "tenant-a".to_string(),
+            actor: "principal:originator".to_string(),
+            authority: Some(JobAuthority {
+                originator: "principal:originator".to_string(),
+                tenant: "tenant-a".to_string(),
+                scopes: vec!["jobs:submit".to_string()],
+                delegation: vec!["engine:runner".to_string()],
+            }),
+            housekeeping: true,
+            ..JobPolicy::default()
+        });
+        let response = super::job_response::<JobStatus>(7, &durable);
+        assert!(response.error.is_none(), "{response:?}");
+        let wire: serde_json::Value = match response.result {
+            Some(ResultPayload::Json(value)) => value,
+            Some(ResultPayload::Raw(bytes)) => {
+                rmp_serde::from_slice(&bytes).expect("the record decodes")
+            }
+            other => panic!("the status answers one typed record: {other:?}"),
+        };
+        let policy = wire["policy"]
+            .as_object()
+            .expect("the record carries its policy");
+        assert_eq!(policy["tenant"], "tenant-a");
+        assert!(!policy.contains_key("authority"), "{wire}");
+        assert!(!policy.contains_key("housekeeping"), "{wire}");
+        let text = wire.to_string();
+        for internal in ["jobs:submit", "engine:runner"] {
+            assert!(
+                !text.contains(internal),
+                "{internal} reached a reader: {wire}"
+            );
+        }
+    }
 }

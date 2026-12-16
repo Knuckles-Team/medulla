@@ -6,7 +6,7 @@ use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_agent_types::{
     agent_component::AgentComponentKind, agent_component::ComponentDependency,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,
     medulla_decision_types::decision::statistical::CandidateSource,

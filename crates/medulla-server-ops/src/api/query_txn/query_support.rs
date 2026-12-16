@@ -11,7 +11,7 @@ use medulla_protocol_types::protocol::Method;
 /// deterministic `HashEmbedder` fallback (offline/testing — arbitrary ranking). A real
 /// embedding model (an ONNX/remote-service impl of `medulla_plan::TextEmbedder`) is wired in HERE.
 #[cfg(feature = "query")]
-pub fn uql_text_embedder() -> Option<&'static dyn medulla_exec::exec::TextEmbedder> {
+pub fn uql_text_embedder() -> Option<&'static dyn medulla_exec_incremental::exec::TextEmbedder> {
     bound_text_embedder().map(|(embedder, _)| embedder)
 }
 
@@ -117,7 +117,7 @@ pub const BINDABLE_MODALITIES: [&str; 3] = ["image", "audio", "video"];
 #[cfg(all(feature = "query", feature = "modality-serving"))]
 pub fn bound_modality_encoders() -> Vec<(
     TextEncoderIdentity,
-    Box<dyn medulla_exec::exec::TextEmbedder>,
+    Box<dyn medulla_exec_incremental::exec::TextEmbedder>,
 )> {
     BINDABLE_MODALITIES
         .into_iter()
@@ -133,7 +133,7 @@ pub fn bound_modality_encoders() -> Vec<(
             );
             Some((
                 identity,
-                Box::new(config) as Box<dyn medulla_exec::exec::TextEmbedder>,
+                Box::new(config) as Box<dyn medulla_exec_incremental::exec::TextEmbedder>,
             ))
         })
         .collect()
@@ -163,60 +163,81 @@ pub fn state_text_encoder_identity(
 }
 
 #[cfg(feature = "query")]
+type BoundTextEmbedder = Option<(
+    Box<dyn medulla_exec_incremental::exec::TextEmbedder>,
+    TextEncoderIdentity,
+)>;
+
+#[cfg(feature = "query")]
+static TEXT_EMBEDDER: std::sync::OnceLock<BoundTextEmbedder> = std::sync::OnceLock::new();
+
+/// Bind the process-wide text embedder from `lookup`, the configuration the composition resolved
+/// (`MEDULLA_UQL_TEXT_EMBEDDER`), before the first query resolves it lazily from the process
+/// environment. Returns whether this call bound it: the binding is one-shot, so a later call (or
+/// one after a query already resolved it) changes nothing. A bench or test that needs the
+/// deterministic hash embedder calls this instead of setting an environment variable.
+#[cfg(feature = "query")]
+pub fn bind_text_embedder_from(lookup: &dyn Fn(&str) -> Option<String>) -> bool {
+    let mut bound = false;
+    TEXT_EMBEDDER.get_or_init(|| {
+        bound = true;
+        resolve_text_embedder(lookup)
+    });
+    bound
+}
+
+#[cfg(feature = "query")]
 fn bound_text_embedder() -> Option<(
-    &'static dyn medulla_exec::exec::TextEmbedder,
+    &'static dyn medulla_exec_incremental::exec::TextEmbedder,
     TextEncoderIdentity,
 )> {
-    use std::sync::OnceLock;
-    type Bound = Option<(
-        Box<dyn medulla_exec::exec::TextEmbedder>,
-        TextEncoderIdentity,
-    )>;
-    static EMBEDDER: OnceLock<Bound> = OnceLock::new();
-    EMBEDDER
-        .get_or_init(|| {
-            // The configured chunk embedder (MEDULLA-UNIFIED-DATA-PLANE-R651.7.2) when an
-            // endpoint is set, so query vectors share the stored chunks' space.
-            #[cfg(feature = "modality-serving")]
-            {
-                let config = crate::api::ingest::embedder::EmbedderConfig::from_env();
-                if config.name() == crate::api::ingest::embedder::REMOTE {
-                    let identity = TextEncoderIdentity::new(
-                        REMOTE_ENCODER_ID,
-                        config
-                            .model
-                            .clone()
-                            .unwrap_or_else(|| crate::api::ingest::embedder::REMOTE.to_string()),
-                        config.dims,
-                        TEXT_ENCODER_REVISION,
-                    );
-                    return Some((
-                        Box::new(config) as Box<dyn medulla_exec::exec::TextEmbedder>,
-                        identity,
-                    ));
-                }
-            }
-            match std::env::var("MEDULLA_UQL_TEXT_EMBEDDER").ok().as_deref() {
-                Some("hash") => {
-                    let embedder = medulla_exec::exec::HashEmbedder::default();
-                    let dimensions = medulla_exec::exec::TextEmbedder::embed(&embedder, "")
-                        .map(|vector| vector.len())
-                        .unwrap_or_default();
-                    Some((
-                        Box::new(embedder) as Box<dyn medulla_exec::exec::TextEmbedder>,
-                        TextEncoderIdentity::new(
-                            HASH_ENCODER_ID,
-                            HASH_ENCODER_ID,
-                            dimensions,
-                            TEXT_ENCODER_REVISION,
-                        ),
-                    ))
-                }
-                _ => None,
-            }
-        })
+    TEXT_EMBEDDER
+        .get_or_init(|| resolve_text_embedder(&|name| std::env::var(name).ok()))
         .as_ref()
         .map(|(embedder, identity)| (&**embedder, identity.clone()))
+}
+
+#[cfg(feature = "query")]
+fn resolve_text_embedder(lookup: &dyn Fn(&str) -> Option<String>) -> BoundTextEmbedder {
+    // The configured chunk embedder (MEDULLA-UNIFIED-DATA-PLANE-R651.7.2) when an
+    // endpoint is set, so query vectors share the stored chunks' space.
+    #[cfg(feature = "modality-serving")]
+    {
+        let config = crate::api::ingest::embedder::EmbedderConfig::from_env();
+        if config.name() == crate::api::ingest::embedder::REMOTE {
+            let identity = TextEncoderIdentity::new(
+                REMOTE_ENCODER_ID,
+                config
+                    .model
+                    .clone()
+                    .unwrap_or_else(|| crate::api::ingest::embedder::REMOTE.to_string()),
+                config.dims,
+                TEXT_ENCODER_REVISION,
+            );
+            return Some((
+                Box::new(config) as Box<dyn medulla_exec_incremental::exec::TextEmbedder>,
+                identity,
+            ));
+        }
+    }
+    match lookup("MEDULLA_UQL_TEXT_EMBEDDER").as_deref() {
+        Some("hash") => {
+            let embedder = medulla_exec::exec::HashEmbedder::default();
+            let dimensions = medulla_exec_incremental::exec::TextEmbedder::embed(&embedder, "")
+                .map(|vector| vector.len())
+                .unwrap_or_default();
+            Some((
+                Box::new(embedder) as Box<dyn medulla_exec_incremental::exec::TextEmbedder>,
+                TextEncoderIdentity::new(
+                    HASH_ENCODER_ID,
+                    HASH_ENCODER_ID,
+                    dimensions,
+                    TEXT_ENCODER_REVISION,
+                ),
+            ))
+        }
+        _ => None,
+    }
 }
 
 /// Bind the SQL `medulla_embed(text)` function's process-wide embedder to the SAME
@@ -267,7 +288,7 @@ pub struct TsdbLegBind<'a> {
     /// In-txn tsdb read-your-own-writes (CONCEPT:MEDULLA-KG.query.txn-tsdb-read-your): the resolved txn's OWN staged,
     /// uncommitted series points, overlaid onto `Op::TsScan` BEFORE the committed store so
     /// an in-txn UQL reads its own measurements. `None` off-txn ⇒ committed series only.
-    pub staged_series: Option<&'a medulla_exec::exec::StagedSeries>,
+    pub staged_series: Option<&'a medulla_exec_incremental::exec::StagedSeries>,
 }
 
 /// Execute a unified cross-modal plan (CONCEPT:AU-KG.compute.vector/209) over
@@ -276,7 +297,7 @@ pub struct TsdbLegBind<'a> {
 #[cfg(feature = "query")]
 pub fn execute_rows(
     plan: &medulla_query_types::wire::Plan,
-    ctx: &medulla_exec::exec::PlanCtx,
+    ctx: &medulla_exec_incremental::exec::PlanCtx,
 ) -> Result<Vec<medulla_types::unified_row::UnifiedRow>, String> {
     Ok(unified_rows(&medulla_exec::exec::execute(plan, ctx)?))
 }
@@ -286,7 +307,7 @@ pub fn execute_rows(
 #[cfg(feature = "query")]
 pub fn execute_ranked(
     plan: &medulla_query_types::wire::Plan,
-    ctx: &medulla_exec::exec::PlanCtx,
+    ctx: &medulla_exec_incremental::exec::PlanCtx,
 ) -> Result<medulla_types::retrieval::RankedRows, String> {
     let result = medulla_exec::exec::execute(plan, ctx)?;
     let shortfall = result.shortfall().copied();
@@ -378,7 +399,7 @@ fn modality_name(modality: &impl std::fmt::Debug) -> String {
 
 #[cfg(feature = "query")]
 fn unified_rows(
-    result: &medulla_exec::rowset::RowSet,
+    result: &medulla_exec_incremental::rowset::RowSet,
 ) -> Vec<medulla_types::unified_row::UnifiedRow> {
     let (texts, values) = (result.texts(), result.values());
     result
@@ -485,6 +506,25 @@ pub fn plan_needs_foreign(ops: &[medulla_query_types::wire::Op]) -> bool {
     })
 }
 
+/// Does `ops` hold ANY foreign op — a named one OR a self-describing (inline-spec)
+/// `Op::ForeignScan`, at the top level or nested inside an `Op::FuseRrf` branch?
+/// `plan_needs_foreign` answers the narrower question "does the plan NAME a source, so a
+/// registry binding resolves it"; this one answers "will the federation executor dial a
+/// foreign destination at all", which is when the served leg must carry the catalog's
+/// injected outbound allow even though no registry resolves the plan
+/// (MEDULLA-FEDERATED-QUERY-R043, MEDULLA-UNIFIED-DATA-PLANE-R038.5.3).
+#[cfg(all(feature = "query", feature = "federation"))]
+pub fn plan_has_foreign_op(ops: &[medulla_query_types::wire::Op]) -> bool {
+    ops.iter().any(|op| match op {
+        medulla_query_types::wire::Op::Foreign { .. }
+        | medulla_query_types::wire::Op::ForeignScan { .. } => true,
+        medulla_query_types::wire::Op::FuseRrf { branches, .. } => {
+            branches.iter().any(|b| plan_has_foreign_op(b))
+        }
+        _ => false,
+    })
+}
+
 /// The distinct foreign source names a plan reads, in plan order (MEDULLA-CQ-CONN-R090).
 #[cfg(all(feature = "query", feature = "federation"))]
 pub fn plan_foreign_names(ops: &[medulla_query_types::wire::Op]) -> Vec<String> {
@@ -525,10 +565,12 @@ pub fn plan_foreign_names(ops: &[medulla_query_types::wire::Op]) -> Vec<String> 
 #[cfg(feature = "query")]
 pub fn canonical_plan_digest(
     plan: &medulla_query_types::wire::Plan,
-) -> Result<medulla_types::contract::Digest256, String> {
+) -> Result<medulla_types_contract::contract::Digest256, String> {
     let plan_bytes = rmp_serde::to_vec_named(plan)
         .map_err(|error| format!("INTERNAL: plan digest serialization failed: {error}"))?;
-    Ok(medulla_types::contract::Digest256::sha256(&plan_bytes))
+    Ok(medulla_types_contract::contract::Digest256::sha256(
+        &plan_bytes,
+    ))
 }
 
 #[cfg(all(test, feature = "query"))]

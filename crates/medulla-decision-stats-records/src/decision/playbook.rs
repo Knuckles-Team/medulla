@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use medulla_decision_outcome_types::decision::derivation::classification_chain;
 use medulla_decision_statistical_types::decision::record::premise::DerivationEdge;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::playbook::EventCorrelation,
     medulla_decision_policy_types::decision::playbook::Playbook,

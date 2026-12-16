@@ -1,8 +1,8 @@
 //! Framed ingress and the single response-writer loop for one native connection.
 
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types::protocol::Response;
-use medulla_server_graph::{
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_graph_request_boundary::{
     dispatch::request_boundary::preflight::HARD_MAX_MSGPACK_ITEMS,
     dispatch::request_boundary::preflight::MAX_MSGPACK_NESTING_DEPTH,
 };
@@ -206,8 +206,8 @@ impl ConnectionLimits {
 }
 
 pub(super) enum FrameReadError {
-    Rejected(Response),
-    Closed(Option<Response>),
+    Rejected(Box<Response>),
+    Closed(Option<Box<Response>>),
     /// The peer closed (or reset) the connection between frames.
     PeerClosed,
 }
@@ -242,10 +242,10 @@ where
     }
     let len = u32::from_be_bytes(prefix) as usize;
     if len == 0 || len > limits.request_bytes {
-        return Err(FrameReadError::Closed(Some(Response::err(
+        return Err(FrameReadError::Closed(Some(Box::new(Response::err(
             0,
             "request frame exceeds the configured resource limit",
-        ))));
+        )))));
     }
     let mut payload = vec![0u8; len];
     if !matches!(
@@ -254,8 +254,7 @@ where
     ) {
         return Err(FrameReadError::Closed(None));
     }
-    decode_request_payload(&payload, limits.msgpack_items)
-        .map_err(|response| FrameReadError::Rejected(*response))
+    decode_request_payload(&payload, limits.msgpack_items).map_err(FrameReadError::Rejected)
 }
 
 /// Decode the bounded native request body, preserving typed refusal and correlation.

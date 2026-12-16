@@ -10,7 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -163,7 +163,7 @@ impl MaterializationStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // proves R016.1: The materialization status (Fresh, Stale, Retracted) is one explicit state ...
     // spec: MEDULLA-INCREMENTAL-VIEWS-R016.1

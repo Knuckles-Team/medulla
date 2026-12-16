@@ -4,7 +4,7 @@
 //! This implementation keeps that ordering for every tie break and canonicalizes
 //! the two sides of the cut, so a repeated run produces the same community ids.
 
-use super::AdjacencyGraph;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::hash::Hash;
 
 /// The two sides and weight of a global undirected cut.

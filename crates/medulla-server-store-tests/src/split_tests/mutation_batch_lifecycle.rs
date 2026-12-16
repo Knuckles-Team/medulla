@@ -3,9 +3,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_protocol_types::protocol::{GraphType, Method, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{GraphType, ResultPayload};
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 use medulla_server_api::batch_compile::lifecycle_batch_id;
 use medulla_server_mutation::mutation_batch::commit_lifecycle;
@@ -43,6 +44,7 @@ async fn assert_stable_lifecycle_replay(
                 medulla_server_mutation::mutation_batch::CommitOrigin {
                     request_id: 101,
                     principal,
+                    tenant: None,
                 },
                 idempotency_key,
                 graph,
@@ -80,6 +82,7 @@ async fn assert_stable_lifecycle_replay(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 202,
                 principal,
+                tenant: None,
             },
             idempotency_key,
             graph,
@@ -108,6 +111,7 @@ async fn assert_stable_lifecycle_replay(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 303,
                 principal,
+                tenant: None,
             },
             idempotency_key,
             graph,
@@ -129,6 +133,7 @@ async fn assert_stable_lifecycle_replay(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 304,
                 principal,
+                tenant: None,
             },
             idempotency_key,
             graph,
@@ -202,6 +207,7 @@ async fn delete_lifecycle_replay_keeps_one_stable_receipt() {
                 medulla_server_mutation::mutation_batch::CommitOrigin {
                     request_id: 1,
                     principal: Some("principal:lifecycle-test"),
+                    tenant: None,
                 },
                 "setup-create",
                 graph,
@@ -266,6 +272,7 @@ async fn delete_purges_receipts_of_a_prior_incarnation() {
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 1,
                 principal,
+                tenant: None,
             },
             "reused-create-key",
             graph,
@@ -287,6 +294,7 @@ async fn delete_purges_receipts_of_a_prior_incarnation() {
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 2,
                 principal,
+                tenant: None,
             },
             "delete-key",
             graph,
@@ -326,6 +334,7 @@ async fn delete_purges_receipts_of_a_prior_incarnation() {
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 3,
                 principal,
+                tenant: None,
             },
             "reused-create-key",
             graph,
@@ -381,6 +390,7 @@ async fn delete_purges_receipts_of_a_prior_incarnation() {
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 4,
                 principal,
+                tenant: None,
             },
             "reused-create-key",
             graph,
@@ -433,6 +443,7 @@ async fn lifecycle_receipt_is_not_replayed_across_tenants() {
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 1,
                 principal,
+                tenant: None,
             },
             "same-key",
             graph,
@@ -502,6 +513,7 @@ async fn lifecycle_replay_compares_identity_not_recompiled_bytes() {
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 1,
                 principal,
+                tenant: None,
             },
             "identity-key",
             graph,
@@ -526,7 +538,7 @@ async fn lifecycle_replay_compares_identity_not_recompiled_bytes() {
         &mut stored.batch.envelope
     {
         operation.authority.catalog_digest =
-            medulla_types::contract::Digest256::from_bytes([9; 32]);
+            medulla_types_contract::contract::Digest256::from_bytes([9; 32]);
     }
     stored.result_msgpack = Some(vec![0xc0]);
     stored.batch.created_at_ms += 1;
@@ -629,6 +641,7 @@ async fn branch_graph_lifecycle_commit_carries_the_owning_tenant() {
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 7,
                 principal: Some("principal:lifecycle-test"),
+                tenant: None,
             },
             "branch-create-key",
             graph,

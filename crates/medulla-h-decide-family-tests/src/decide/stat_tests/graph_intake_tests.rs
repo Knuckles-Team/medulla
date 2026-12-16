@@ -4,9 +4,9 @@
 //! that does not resolve refuses the whole request with its registered code, and
 //! a node of another owner resolves as failed.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_types::contract::Digest256;
+use super::*;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_policy_types::decision::graph_intake::GraphReference,
     medulla_decision_policy_types::decision::graph_intake::IntakeSource,
@@ -33,7 +33,7 @@ async fn harness() -> (Harness, Digest256) {
             .registry
             .create_graph(
                 GRAPH,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();

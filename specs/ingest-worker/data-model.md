@@ -7,7 +7,7 @@ This file lists the entities that the ingest worker rows add. Each is a typed Ru
 ### IngestJobEnvelope
 
 - Fields: `job_id`, `tenant`, `corpus_key`, `kind`, `target`, `attempt`, and an optional `page` for drains.
-- Owner: `crates/medulla-source-types/src/ingest_job.rs`.
+- Owner: `crates/medulla-source-types-machine/src/ingest_job.rs`.
 - Rule: a blank id or target, an unknown kind or an attempt above the retry ceiling is refused with `IngestJobError`.
 
 ### IngestRetryPolicy
@@ -40,17 +40,17 @@ This file lists the entities that the ingest worker rows add. Each is a typed Ru
 ### SourceBatchKind and SourceBatchExtension
 
 - Fields: `Records`, `Access`, `Groups`, `Enumeration`, `Containers`, `Proposals`, `Facts`, `Transcripts`, each non-record kind with one extension variant.
-- Owner: `crates/medulla-source-types/src/source_ingestion.rs`.
+- Owner: `crates/medulla-source-types-machine/src/source_ingestion.rs`.
 
 ### KnowledgeAtom, NormalizedDocument and QuarantineReceipt
 
 - Fields: atom id, kind, text, provenance key and tenant; document id, source digest and atom ids; typed reason and replay disposition.
-- Owners: `crates/medulla-ingestion-types/src/knowledge_atom.rs` and `crates/medulla-source-types/src/source_document.rs`.
+- Owners: `crates/medulla-ingestion-types/src/knowledge_atom.rs` and `crates/medulla-source-types-machine/src/source_document.rs`.
 
 ### TranscriptThread and TranscriptMessage
 
 - Fields: connector, stream, session id, message id, role, event and storage time, concept references.
-- Owner: `crates/medulla-source-types/src/source_transcript.rs`.
+- Owner: `crates/medulla-source-types-machine/src/source_transcript.rs`.
 
 ### Fragment
 
@@ -77,7 +77,7 @@ This file lists the entities that the ingest worker rows add. Each is a typed Ru
 - `StructuredChunk{ordinal, text, span, kind: ChunkKind, context: Vec<ChunkContext>}` and `BlockKind` on `Fragment`: `crates/medulla-document/src/structured.rs` and `fragment.rs` (MEDULLA-INGEST-WORKER-R920.1).
 - `AdmissionMode{Grounded, Ontology}`, `ExtractionProvenance`, `RejectReason` and the `RejectedCandidate` node: `crates/medulla-ingestion-types/src/extracted_fact.rs` (MEDULLA-INGEST-WORKER-R921.1).
 - `FactProvenance` node `fact_provenance:<digest>`: one per admitted triple, linked to each claim's atom (MEDULLA-INGEST-WORKER-R921.4).
-- `VisualUnit`, `DerivedFragmentBatch`, `DerivedFragment`, `ModelProvenance`: `crates/medulla-document/src/fragment.rs` and `crates/medulla-source-types/src/source_ingestion/batch_kind.rs` (MEDULLA-INGEST-WORKER-R922.1).
+- `VisualUnit`, `DerivedFragmentBatch`, `DerivedFragment`, `ModelProvenance`: `crates/medulla-document/src/fragment.rs` and `crates/medulla-source-types-machine/src/source_ingestion/batch_kind.rs` (MEDULLA-INGEST-WORKER-R922.1).
 - `DocumentSetScope`, `DocumentRef`, `DrainStage`, `FailedDocument`: `crates/medulla-ingestion-types/src/ingest_drain.rs` (MEDULLA-INGEST-WORKER-R605.7, R605.8).
 - `OntologySample`, `SampleScope`, `SampleStratum`, `SampleUnit`: `crates/medulla-ingestion-types/src/ontology_sample.rs` (MEDULLA-INGEST-WORKER-R002.11). `ProposalEdit` and `ProposalRevision`: `crates/medulla-ingestion-types/src/ontology_proposal.rs` (R002.12). `CompetencyQuestion`, `CqExpect` and `CqVerdict`: `crates/medulla-ingestion-types/src/competency_check.rs` (R002.13).
 

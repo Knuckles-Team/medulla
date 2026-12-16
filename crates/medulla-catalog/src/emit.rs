@@ -8,8 +8,10 @@
 
 use medulla_agent_types::agent_library::AgentLibraryEntry;
 use medulla_source_types::stored_query::{StoredQuery, StoredQueryLanguage};
-use medulla_work_types::orchestration::org::OrgChart;
-use medulla_work_types::orchestration::workflows::{WorkflowIdentity, WorkflowRegistrationEntry};
+use medulla_work_types_orchestration::orchestration::org::OrgChart;
+use medulla_work_types_orchestration::orchestration::workflows::{
+    WorkflowIdentity, WorkflowRegistrationEntry,
+};
 
 /// Catalog vocabulary namespace.
 pub const CAT: &str = "https://knuckles-team.github.io/ontology/catalog#";
@@ -406,7 +408,7 @@ pub fn emit_asset(
             let id = format!("{}@{}", product.product_id, product.version);
             let node_id = node(
                 &mut out,
-                "Product",
+                "ProductAsset",
                 "product",
                 &id,
                 &format!("data-product:{}", product.product_id),
@@ -490,8 +492,8 @@ mod tests {
     use super::*;
     use medulla_agent_types::agent_component::{AgentComponentKind, ComponentDependency};
     use medulla_agent_types::agent_library::AgentLibraryEntryDraft;
-    use medulla_work_types::orchestration::org::RoleSpec;
-    use medulla_work_types::orchestration::workflows::WorkflowLifecycle;
+    use medulla_work_types_orchestration::orchestration::org::RoleSpec;
+    use medulla_work_types_orchestration::orchestration::workflows::WorkflowLifecycle;
 
     // spec: MEDULLA-TYPED-PACKS-R108.6
     #[test]
@@ -502,14 +504,14 @@ mod tests {
         };
         let mut definition = workflow();
         definition.steps = vec![
-            medulla_work_types::orchestration::workflows::WorkflowStep {
+            medulla_work_types_orchestration::orchestration::workflows::WorkflowStep {
                 step_id: "summarize".into(),
                 served_by: vec![
                     "urn:medulla:asset:agent-version:agent%3A1%401".into(),
                     "urn:medulla:r1066:tool-list-orders".into(),
                 ],
             },
-            medulla_work_types::orchestration::workflows::WorkflowStep {
+            medulla_work_types_orchestration::orchestration::workflows::WorkflowStep {
                 step_id: "publish".into(),
                 served_by: Vec::new(),
             },
@@ -601,7 +603,7 @@ mod tests {
         )
         .expect("a product emits");
         let subject = asset_node("product", "orders-product@1.2.0");
-        assert!(triples.contains(&iri(&subject, RDF_TYPE, &format!("{CAT}Product"))));
+        assert!(triples.contains(&iri(&subject, RDF_TYPE, &format!("{CAT}ProductAsset"))));
         assert!(triples.contains(&literal(
             &subject,
             &format!("{CAT}sourceRecord"),
@@ -915,7 +917,7 @@ mod tests {
             materialize: false,
             refresh: RefreshPolicy::OnChange,
             author: "alice".into(),
-            share: medulla_identity_core_types::identity::ShareScope::Private,
+            share: medulla_identity_core_types_relations::segment::ShareScope::Private,
         };
         let triples = emit_asset(AssetRecord::StoredQuery(&query), &AssetLinks::default()).unwrap();
         let node = asset_node("stored-query", "sales-by-region:2");

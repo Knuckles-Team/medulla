@@ -110,7 +110,8 @@ pub async fn reap_expired_servers(state: &Arc<RwLock<ServerState>>, now_ms: u64)
         // Serialize against a concurrent RegisterServer renewal of the SAME node
         // (the same per-graph lane every routed mutation takes) and re-check
         // under the lock: a heartbeat may have renewed the lease since the scan.
-        let _guard = medulla_server_api::routed_write_coalescer::lock_graph("__commons__").await;
+        let _guard =
+            medulla_server_api_knob_config::routed_write_coalescer::lock_graph("__commons__").await;
         let still_expired = core
             .get_node_properties(&node_id)
             .and_then(|blob| is_expired_server_node(&blob, now_ms))
@@ -176,7 +177,7 @@ mod tests {
     const TEST_AGENT: &str = "unit-test-agent";
 
     async fn redb_state(dir_s: &str) -> Arc<RwLock<ServerState>> {
-        let state = medulla_persistence::cold_offload::test_redb_state(
+        let state = medulla_persistence::test_redb_state(
             SECRET,
             dir_s,
             ServerState::test_isolation(TEST_AGENT),

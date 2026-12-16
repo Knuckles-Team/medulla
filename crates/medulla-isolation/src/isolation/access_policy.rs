@@ -3,8 +3,9 @@ use super::*;
 use std::collections::HashSet;
 
 /// One graph-access question, as the chokepoint receives it. `now_ms` is the
-/// clock an elevation's hard expiry is checked against; the ownership fields
-/// matter only to the non-RBAC ACL build.
+/// clock an elevation's hard expiry is checked against; `graph_owner` decides
+/// the tenant graph in the security build's tenant-role leg
+/// (MEDULLA-IDENTITY-R765.3) and the Agent owner ACL in the non-RBAC build.
 #[derive(Debug, Clone, Copy)]
 pub struct AccessQuery<'a> {
     pub agent_id: &'a str,
@@ -148,6 +149,32 @@ impl IsolationLayer {
         }
     }
 
+    /// Whether `agent_id` is a provisioned identity holding a tenant role
+    /// (MEDULLA-IDENTITY-R763). Read from the same identity source the graph decision
+    /// above reads, so an identity the chokepoint does not know holds no role here either.
+    pub fn holds_tenant_role(&self, agent_id: &str) -> bool {
+        let holds = |identity: &AgentIdentity| {
+            identity
+                .roles
+                .iter()
+                .any(|role| medulla_identity_core_types_store::store::is_tenant_role(role))
+        };
+        #[cfg(feature = "security")]
+        {
+            let Some(store) = self.persist.as_ref() else {
+                return false;
+            };
+            let Ok(authority) = store.authority_snapshot() else {
+                return false;
+            };
+            authority.identities().get(agent_id).is_some_and(holds)
+        }
+        #[cfg(not(feature = "security"))]
+        {
+            self.agents.get(agent_id).is_some_and(holds)
+        }
+    }
+
     #[cfg(feature = "security")]
     fn check_non_system_access(
         policy: &crate::rbac::RbacPolicy,
@@ -169,18 +196,58 @@ impl IsolationLayer {
         match policy.evaluate(&identity.roles, &context, action) {
             Some(medulla_identity_core_types::acl::GrantEffect::Allow) => AccessBasis::Standing,
             Some(medulla_identity_core_types::acl::GrantEffect::Deny) => AccessBasis::Denied,
-            None => policy
-                .elevations()
-                .permitting(
-                    query.agent_id,
-                    query.graph_name,
-                    elevation_action,
-                    query.now_ms,
-                )
-                .map_or(AccessBasis::Denied, |id| {
-                    AccessBasis::Elevation(id.to_string())
-                }),
+            None => {
+                // MEDULLA-IDENTITY-R765.3: a tenant graph is decided by the
+                // caller's role in its recorded owning tenant. The engine's
+                // tenant role is that authority, so a member of the owning
+                // tenant reads another member's graph with no per-graph
+                // grant. The explicit Deny above is absolute — no tenant
+                // role, share or elevation overrides it — and the standing
+                // Allow above carries the tenant-tree shared-link exception.
+                // A Tenant graph whose entry records no owning tenant decides
+                // nothing here: it refuses unless an explicit elevation
+                // excepts it, and never falls back to the graph name.
+                if query.graph_type == GraphType::Tenant
+                    && Self::holds_tenant_role_for_owner(identity, query.graph_owner)
+                {
+                    return AccessBasis::Standing;
+                }
+                policy
+                    .elevations()
+                    .permitting(
+                        query.agent_id,
+                        query.graph_name,
+                        elevation_action,
+                        query.now_ms,
+                    )
+                    .map_or(AccessBasis::Denied, |id| {
+                        AccessBasis::Elevation(id.to_string())
+                    })
+            }
         }
+    }
+
+    /// MEDULLA-IDENTITY-R765.3: whether `identity` holds the engine-issued
+    /// tenant role of the graph's recorded owning tenant — the role of
+    /// [`medulla_identity_core_types_store::store::tenant_role_id`] in either
+    /// naming an identity carries it in: the store role id itself, or its RBAC
+    /// projection under the identity crate's RBAC role prefix. A graph whose
+    /// entry records no owning tenant holds no tenant here: the leg never
+    /// falls back to a name.
+    #[cfg(feature = "security")]
+    fn holds_tenant_role_for_owner(identity: &AgentIdentity, owner: Option<&str>) -> bool {
+        let Some(owner) = owner.filter(|owner| !owner.trim().is_empty()) else {
+            return false;
+        };
+        let role_id = medulla_identity_core_types_store::store::tenant_role_id(owner);
+        let projected = format!(
+            "{}{role_id}",
+            medulla_identity_core_types::identity::RBAC_ROLE_PREFIX
+        );
+        identity
+            .roles
+            .iter()
+            .any(|role| role == role_id || role == projected)
     }
 
     #[cfg(not(feature = "security"))]
@@ -192,6 +259,13 @@ impl IsolationLayer {
         let allowed = match query.graph_type {
             GraphType::Commons => true,
             GraphType::Global => query.access == AccessLevel::Read,
+            GraphType::Tenant => {
+                // MEDULLA-IDENTITY-R765.3 decides tenant graphs by the caller's
+                // role in the owning tenant, which only exists under the
+                // security feature's policy store. Without it there is no
+                // recorded role to decide on, so a tenant graph denies.
+                false
+            }
             GraphType::Agent => {
                 query.graph_owner == Some(query.agent_id)
                     || query
@@ -223,6 +297,14 @@ impl IsolationLayer {
                     if subordinates.iter().any(|id| id == subordinate_id)
             )
         })
+    }
+
+    /// Every registered agent id, sorted. The connector-pack importer migration matches stored
+    /// bindings against them (MEDULLA-TYPED-PACKS-R074.2).
+    pub fn registered_agent_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self.agents.keys().cloned().collect();
+        ids.sort();
+        ids
     }
 
     /// The agent ids registered with the `System` role, sorted (MEDULLA-IDENTITY-R760.1).
@@ -393,5 +475,114 @@ impl IsolationLayer {
         self.agents
             .get(agent_id)
             .is_some_and(|identity| identity.role == AgentRole::System)
+    }
+}
+
+/// MEDULLA-IDENTITY-R765.3: the tenant-role leg of the one access decision.
+#[cfg(feature = "security")]
+mod tests {
+    use super::*;
+    use medulla_identity_core_types::acl::{
+        Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+    };
+
+    fn member(layer: &mut IsolationLayer, id: &str, roles: &[&str]) {
+        layer
+            .try_register_agent(AgentIdentity {
+                agent_id: id.to_string(),
+                role: AgentRole::Agent,
+                teams: Vec::new(),
+                roles: roles.iter().map(|role| role.to_string()).collect(),
+            })
+            .unwrap();
+    }
+
+    // spec: MEDULLA-IDENTITY-R765.3
+    #[test]
+    fn a_member_reads_another_members_tenant_graph_and_an_explicit_deny_wins() {
+        let mut layer = IsolationLayer::new();
+        // The graph member-c created: its registry entry records the owning
+        // tenant (MEDULLA-IDENTITY-R765.1), never the creator.
+        let graph = "tenant__acme__default";
+        // member-a and member-c hold the engine tenant role of `acme`;
+        // member-b holds the tenant role of another tenant; admin-a holds an
+        // ordinary admin role beside its tenant role.
+        member(&mut layer, "member-a", &["tenant:acme"]);
+        member(&mut layer, "member-c", &["tenant:acme"]);
+        member(&mut layer, "member-b", &["tenant:bravo"]);
+        member(&mut layer, "admin-a", &["tenant:acme", "tenant-admin:acme"]);
+        layer.try_add_role(Role::new("tenant-admin:acme")).unwrap();
+
+        // A member of the owning tenant reads another member's graph with no
+        // per-graph grant: the recorded owner and the caller's tenant role
+        // decide the access.
+        assert!(
+            layer.check_access(
+                "member-a",
+                graph,
+                GraphType::Tenant,
+                Some("acme"),
+                AccessLevel::Read
+            ),
+            "a member of the owning tenant reads the tenant's graph"
+        );
+
+        // A member of another tenant is refused ACCESS_DENIED.
+        assert!(
+            !layer.check_access(
+                "member-b",
+                graph,
+                GraphType::Tenant,
+                Some("acme"),
+                AccessLevel::Read
+            ),
+            "another tenant's member is refused"
+        );
+
+        // A Tenant graph whose entry records no owning tenant refuses: the
+        // decision never falls back to the graph name.
+        assert!(
+            !layer.check_access(
+                "member-a",
+                graph,
+                GraphType::Tenant,
+                None,
+                AccessLevel::Read
+            ),
+            "a graph without a recorded owner refuses"
+        );
+
+        // An explicit RBAC Deny refuses even the owning tenant's admin: the
+        // Deny is evaluated before the tenant role decides, and no tenant
+        // role overrides it. The Deny names the admin's own role, so the
+        // ordinary member's tenant role stands.
+        layer
+            .try_add_grant(Grant {
+                role: "tenant-admin:acme".to_string(),
+                resource: ResourceSelector::Graph(graph.to_string()),
+                action: RbacAction::Read,
+                effect: GrantEffect::Deny,
+            })
+            .unwrap();
+        assert!(
+            !layer.check_access(
+                "admin-a",
+                graph,
+                GraphType::Tenant,
+                Some("acme"),
+                AccessLevel::Read
+            ),
+            "an explicit Deny refuses even the owning tenant's admin"
+        );
+        assert!(
+            layer.check_access(
+                "member-a",
+                graph,
+                GraphType::Tenant,
+                Some("acme"),
+                AccessLevel::Read
+            ),
+            "the Deny is the admin role's and leaves the ordinary member standing"
+        );
     }
 }

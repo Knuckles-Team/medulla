@@ -5,10 +5,10 @@
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 #[cfg(feature = "raft")]
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;
 #[cfg(feature = "raft")]
 use medulla_server_auth::auth::verify_multisig_mutation_signatures;
@@ -26,8 +26,8 @@ use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types::protocol::Method;
 #[cfg(feature = "raft")]
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

@@ -6,7 +6,7 @@ Part: eg.query.retrieve — Retrieval
 ## Delivery mapping
 
 - Depends-on: `MEDULLA-FEDERATED-QUERY-R007` (semantic-index reconciliation), `MEDULLA-FEDERATED-QUERY-R008` (edge-native text and vector search), `MEDULLA-FEDERATED-QUERY-R009` (durable graph-index lifecycle), `MEDULLA-FEDERATED-QUERY-R039` (mixed traversal and vector `k` or typed shortfall).
-- Extends: the ANN beam search (`crates/medulla-ann/src/hnsw/search.rs`), the traversal expansion (`crates/medulla-graph-core/src/graph/core_expand.rs`) and the semantic-index service (`crates/medulla-ann-codes/src/semantic_index_service.rs`).
+- Extends: the ANN beam search (`crates/medulla-ann/src/hnsw/search.rs`), the traversal expansion (`crates/medulla-graph-core/src/graph/core_expand.rs`) and the semantic-index service (`crates/medulla-semantic-index-service/src/lib.rs`).
 - Code: `crates/medulla-kvcache/src/policy.rs` (generation-marking precedent), `crates/medulla-persistence/src/redb_backend.rs` (durability authority).
 
 ## Outcome and scope

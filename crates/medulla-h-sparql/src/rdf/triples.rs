@@ -4,8 +4,8 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 #[cfg(feature = "shacl")]
 use medulla_server_api::state::ServerState;
 
@@ -25,7 +25,7 @@ pub(super) async fn handle_add_triples(
     req_id: u64,
     graph_name: &str,
     core: &Arc<GraphCore>,
-    read_authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    read_authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     bodies: &AddTriplesBodies<'_>,
     #[cfg(feature = "shacl")] entailments: medulla_server_api::icv_guard::EntailmentFreshness,
 ) -> Response {
@@ -90,7 +90,9 @@ pub(super) async fn handle_add_triples(
     match report {
         Ok(r) => Response::ok(
             req_id,
-            ResultPayload::of_ref::<medulla_protocol_types::result_contract::graph::AddTriples>(&r),
+            ResultPayload::of_ref::<
+                medulla_protocol_types_result_contract::result_contract::graph::AddTriples,
+            >(&r),
         ),
         Err(e) => Response::err(req_id, format!("AddTriples error: {e}")),
     }
@@ -107,7 +109,9 @@ pub(super) async fn handle_get_rdf(
     match exported.and_then(|t| medulla_rdf::mapping::to_ntriples(&t)) {
         Ok(nt) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::GetRdf>(nt),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::GetRdf,
+            >(nt),
         ),
         Err(e) => Response::err(req_id, format!("GetRdf error: {e}")),
     }
@@ -155,9 +159,9 @@ pub(super) async fn handle_remove_triples(
     let removed = medulla_rdf::update::remove_triples(core, &triples);
     Response::ok(
         req_id,
-        ResultPayload::scalar::<medulla_protocol_types::result_contract::graph::RemoveTriples>(
-            removed as u64,
-        ),
+        ResultPayload::scalar::<
+            medulla_protocol_types_result_contract::result_contract::graph::RemoveTriples,
+        >(removed as u64),
     )
 }
 
@@ -215,7 +219,8 @@ fn dataset_triples(
             _ => {
                 return Err(format!(
                     "{}: a quad names a graph other than the default graph and the target graph",
-                    medulla_types::contract::ServerErrorCode::RdfDatasetGraphMismatch.as_str()
+                    medulla_types_contract::contract::ServerErrorCode::RdfDatasetGraphMismatch
+                        .as_str()
                 ))
             }
         }
@@ -240,7 +245,7 @@ fn parse_one_of(
     nquads: &str,
     trig: &str,
 ) -> Result<Vec<medulla_rdf::oxrdf::Triple>, String> {
-    use medulla_types::contract::ServerErrorCode as Code;
+    use medulla_types_contract::contract::ServerErrorCode as Code;
     let given: Vec<&str> = [
         ("turtle", turtle),
         ("ntriples", ntriples),

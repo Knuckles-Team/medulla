@@ -2,7 +2,7 @@
 //! (MEDULLA-FEDERATED-QUERY-R085.2). External SQL never runs during approval; the grant
 //! holds identity and digests only.
 use super::*;
-use medulla_work_types::source_query_approval::{
+use medulla_work_types_orchestration::source_query_approval::{
     ApproveSourceQueryRequest, SourceQueryApprovalIssued,
 };
 

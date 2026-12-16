@@ -19,11 +19,11 @@
 use medulla_persistence::AsRedb;
 use std::sync::OnceLock;
 
-use medulla_work_types::control_lease::ControlLeaseKindPolicy;
+use medulla_work_types_orchestration::control_lease::ControlLeaseKindPolicy;
 
 use super::HandleContext;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 const POLICY_ENV: &str = "MEDULLA_CONTROL_LEASE_KIND_POLICY_JSON";
 
@@ -49,10 +49,10 @@ enum LeaseTarget<'a> {
 fn lease_target(method: &Method) -> Option<LeaseTarget<'_>> {
     match method {
         Method::IssueHostStartGrant { .. } => Some(LeaseTarget::Kind(
-            medulla_work_types::host_start::HOST_START_KIND,
+            medulla_work_types_orchestration::host_start::HOST_START_KIND,
         )),
         Method::ApproveSourceQuery { .. } => Some(LeaseTarget::Kind(
-            medulla_work_types::source_query_approval::SOURCE_QUERY_APPROVAL_KIND,
+            medulla_work_types_orchestration::source_query_approval::SOURCE_QUERY_APPROVAL_KIND,
         )),
         Method::IssueControlLease { request } => Some(LeaseTarget::Kind(&request.kind)),
         Method::TransitionControlLease { request } => Some(LeaseTarget::Stored {
@@ -93,7 +93,7 @@ async fn check(
 }
 
 fn check_resolved_kind(
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     policy: &ControlLeaseKindPolicy,
     kind: Option<&str>,
 ) -> Result<(), String> {
@@ -107,9 +107,9 @@ fn check_resolved_kind(
 /// A pending-call lease also mutates a WorkItem; lease-write alone is insufficient.
 fn require_pending_work_authority(
     kind: &str,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
 ) -> Result<(), String> {
-    if kind == medulla_work_types::control_lease::PENDING_CALL_KIND
+    if kind == medulla_work_types_orchestration::control_lease::PENDING_CALL_KIND
         && !verified.allows_method("work:write", true)
     {
         return Err("ACCESS_DENIED: pending-call storage requires work:write authority".into());
@@ -164,13 +164,13 @@ pub(super) async fn refuse_unpermitted_lease_kind(
 
 // A generic aggregate, wildcard, or lease-writing grant cannot mint issuer records.
 fn require_host_start_issuer(
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
 ) -> Result<(), String> {
     if !verified
         .claims()
         .scopes
         .iter()
-        .any(|scope| scope == medulla_work_types::host_start::HOST_START_ISSUE_SCOPE)
+        .any(|scope| scope == medulla_work_types_orchestration::host_start::HOST_START_ISSUE_SCOPE)
     {
         return Err("ACCESS_DENIED: host-start issuance requires exact host:issue-start".into());
     }
@@ -190,7 +190,7 @@ mod tests {
 
     #[test]
     fn host_issuer_requires_dedicated_scope_not_generic_or_wildcard_authority() {
-        use medulla_server_api::authority_context::VerifiedRequestContext;
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
         for scope in ["lease:write", "kg:write", "kg:admin", "host:*", "*"] {
             let verified = VerifiedRequestContext::verified_for_test_with_scopes(
                 "issuer",
@@ -223,8 +223,8 @@ mod tests {
     // spec: MEDULLA-DURABLE-KERNEL-R039.3
     #[test]
     fn lease_write_alone_cannot_change_pending_work_item_state() {
-        use medulla_server_api::authority_context::VerifiedRequestContext;
-        use medulla_work_types::control_lease::PENDING_CALL_KIND;
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+        use medulla_work_types_orchestration::control_lease::PENDING_CALL_KIND;
         let lease_only = VerifiedRequestContext::verified_for_test_with_scopes(
             "worker-a",
             "tenant-a",
@@ -243,8 +243,10 @@ mod tests {
     // spec: MEDULLA-DURABLE-KERNEL-R039.3
     #[test]
     fn absent_lookup_returns_a_terminal_refusal_before_any_later_registration() {
-        use medulla_server_api::authority_context::VerifiedRequestContext;
-        use medulla_work_types::control_lease::{ControlLeaseKindPolicy, PENDING_CALL_KIND};
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+        use medulla_work_types_orchestration::control_lease::{
+            ControlLeaseKindPolicy, PENDING_CALL_KIND,
+        };
         let verified = VerifiedRequestContext::verified_for_test_with_scopes(
             "worker-a",
             "tenant-a",

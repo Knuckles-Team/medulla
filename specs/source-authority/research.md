@@ -14,29 +14,37 @@
 
 ## Decision: where the served sync proof runs, and how an approver finds the queue
 
-**Decision.** The L3 proof of `SourceSync` runs in `medulla-h-admin`'s served connector-pack harness, not in `medulla-h-graph`: it needs the real signed dispatch, a pack import, source approval and the bounded foreign read, and that harness already hosts them with the full server. The test file sits at `crates/medulla-h-admin/src/admin/connector_pack/tests/source_sync.rs`. The router names the write-back queue in `SyncReport.queue_id` next to the queued proposal ids, because an approver must name the queue to approve and release it. A conflict is recorded as a `vg:SyncConflict` node (a `vg:SyncState` subclass carrying `vg:graphDigest`, `vg:sourceDigest` and `vg:conflictRuleApplied`) written inside the sync batch, so a failed batch leaves neither the state nor the conflict.
+**Decision.** The L3 proof of `SourceSync` runs in `medulla-h-admin`'s served connector-pack harness, not in `medulla-h-graph`: it needs the real signed dispatch, a pack import, source approval and the bounded foreign read, and that harness already hosts them with the full server. The test file sits at `crates/medulla-h-admin-tests/src/connector_pack_served/source_sync.rs`. The router names the write-back queue in `SyncReport.queue_id` next to the queued proposal ids, because an approver must name the queue to approve and release it. A conflict is recorded as a `vg:SyncConflict` node (a `vg:SyncState` subclass carrying `vg:graphDigest`, `vg:sourceDigest` and `vg:conflictRuleApplied`) written inside the sync batch, so a failed batch leaves neither the state nor the conflict.
+
+## Review
+
+- Author: the crate-split spec lane, which re-pointed paths and added row clauses
+- Reviewer: independent-review-split-B
+- R-1: R012.9 named `Harness`, `pub(in crate::admin)` and `source_sync.rs:187`; the code has `SyncHarness`, `pub(crate)` and line 249. Closed by: MEDULLA-SRC-AUTH-R012.9
+- R-2: R012.10 cited `reconcile` at `source_sync.rs:187` and named no Shape; `reconcile` is at line 249. Closed by: MEDULLA-SRC-AUTH-R012.10
+**Decision.** The L3 proof of `SourceSync` runs in `medulla-h-admin`'s served connector-pack harness, not in `medulla-h-graph`: it needs the real signed dispatch, a pack import, source approval and the bounded foreign read, and that harness already hosts them with the full server. The test file sits at `crates/medulla-h-admin-tests/src/connector_pack_served/source_sync.rs`. The router names the write-back queue in `SyncReport.queue_id` next to the queued proposal ids, because an approver must name the queue to approve and release it. A conflict is recorded as a `vg:SyncConflict` node (a `vg:SyncState` subclass carrying `vg:graphDigest`, `vg:sourceDigest` and `vg:conflictRuleApplied`) written inside the sync batch, so a failed batch leaves neither the state nor the conflict.
 
 ## Grounding
 
 - Vocabulary: `crates/medulla-core/ontology/virtual_graph-v1.ttl:103` declares `vg:authoritativeSource`; `:165` declares `vg:trustMark`; `:173` declares `vg:NativeGraph`.
 - Shapes: `crates/medulla-core/ontology/virtual_graph-v1.shapes.ttl:132` declares `vg:SourceAuthorityShape`.
-- Attach seam: `crates/medulla-graph-core/src/graph/schema_sources.rs:515` (`attach_dynamic`) refuses `APPROVAL_CLAIM_REFUSED` at `:675` and `SOURCE_ROLE_UNKNOWN` at `:698`.
+- Attach seam: `crates/medulla-graph-schema-sources/src/lib.rs` (`attach_dynamic`) refuses `APPROVAL_CLAIM_REFUSED` at `:675` and `SOURCE_ROLE_UNKNOWN` at `:698`.
 - Approved attach entry: `crates/medulla-h-admin-schema/src/graph_schema/approved.rs:43` (`handle_gateway`) calls `crates/medulla-catalog-types/src/graph_schema/approval.rs:109` (`verify_schema_approval`).
-- Governed kind: `crates/medulla-mutation-types/src/governed_change.rs:42` (`SOURCE_AUTHORITY_KIND`).
+- Governed kind: `crates/medulla-mutation-types-harness-metrics/src/governed_change.rs` (`SOURCE_AUTHORITY_KIND`).
 - Selection: `crates/medulla-virtual-graph/src/source_selection.rs:280` (`row_is_effective`), `:287` (`AuthorityRow`), `:675` (`select_sources_with`) and `:1277` (`audit_from`).
 - Live read: `crates/medulla-virtual-graph/src/source_selection/live.rs:267` (`fixture_from_schema_sources`) and `:293` (`connected_sources_from_turtle`).
-- Served SourceCoverage: `crates/medulla-protocol-types/src/protocol/method/method_10.rs:732` (variant), `crates/medulla-h-query/src/query/dispatch.rs:273` (dispatch arm), `crates/medulla-h-query-read/src/query/source_coverage.rs:137` (handler).
+- Served SourceCoverage: `crates/medulla-protocol-types/src/protocol/method/method_10.rs:732` (variant), `crates/medulla-h-query/src/query/dispatch.rs:273` (dispatch arm), `crates/medulla-h-query-read-explain-handlers/src/query/source_coverage.rs` (handler).
 - Served route: `crates/medulla-server-graph/src/dispatch/graph_pipeline/pipeline.rs:264` calls `route_query_gateway`, which calls `medulla_h_query::query::try_handle` at `crates/medulla-server-graph/src/dispatch/graph_pipeline/gateway.rs:125`. That reaches the arm at `crates/medulla-h-query/src/query/dispatch.rs:273`.
 - Served proof: `crates/medulla-server-served-tests/src/tests/foreign_tenancy.rs:558` sends `Method::SourceCoverage` through the full server.
-- Owner-scoped registry: `crates/medulla-h-query-read/src/query/source_coverage.rs:184` calls `registry_for`.
-- Knobs: `crates/medulla-server-api/src/knob_config.rs:403` (`source_coverage.hop_budget`) and `:405` (`source_coverage.max_classes`).
-- Wire types: `crates/medulla-identity-core-types/src/authority_audit.rs:91` (`AuthorityAudit`) and `crates/medulla-identity-core-types/src/source_coverage.rs:104` (the reply).
+- Owner-scoped registry: `crates/medulla-h-query-read-explain-handlers/src/query/source_coverage.rs` calls `registry_for`.
+- Knobs: `crates/medulla-server-api-knob-config/src/knob_config.rs` (`source_coverage.hop_budget`) and `:405` (`source_coverage.max_classes`).
+- Wire types: `crates/medulla-identity-core-types-relations/src/authority_audit.rs` (`AuthorityAudit`) and `crates/medulla-identity-core-types-relations/src/source_coverage.rs` (the reply).
 - Trust mark: `crates/medulla-virtual-graph/src/source_selection/trust.rs:28` (`TrustMark`), `:85` (`mark_for_origin`), `:15` (`TRUST_MARK_DOWNGRADE_REFUSED`).
-- Trust stamp caller: `crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:127` calls `crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph.rs:160` (`stamp_trust_mark_if_applicable`).
+- Trust stamp caller: `crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:127` calls `crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs` (`stamp_trust_mark_if_applicable`).
 - Sync rule: `crates/medulla-virtual-graph/src/source_sync.rs:209` (`SyncAdapter`), `:249` (`reconcile`), `:293` (`sync_batch`).
 - Sync entry: `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:92` routes `Method::SourceSync` to `crates/medulla-h-graph-gateway/src/graph_ops/source_sync.rs:100` (`handle_source_sync`).
-- Sync reply and refusals: `crates/medulla-source-types/src/source_sync.rs:72` (`SyncReport`) and `crates/medulla-types/src/contract/server_error_code.rs:281` (`SYNC_SOURCE_NOT_SECONDARY` and siblings).
-- Policy source bind: `crates/medulla-protocol-types/src/protocol/method/method_11.rs:1122` (variant), `crates/medulla-h-graph-gateway/src/graph_ops/policy_source.rs:75` (`bind`) and `:215` (handler).
+- Sync reply and refusals: `crates/medulla-source-types/src/source_sync.rs:72` (`SyncReport`) and `crates/medulla-types-contract/src/contract/server_error_code.rs` (`SYNC_SOURCE_NOT_SECONDARY` and siblings).
+- Policy source bind: `crates/medulla-protocol-types/src/protocol/method/method_11.rs:1122` (variant), `crates/medulla-h-graph-ops/src/graph_ops/policy_source.rs` (`bind`) and `:215` (handler).
 - Data locations: `crates/medulla-virtual-graph/src/source_selection/live.rs:204` (`absorb`) and `crates/medulla-virtual-graph/src/source_selection.rs:325` (`DATA_LOCATION_INCOMPLETE`).
 - Store: the graph is the only store; sync state is graph facts (MEDULLA-SRC-AUTH-R012.4).
 - Contracts: `contracts/arbora-sources-used-block.md:3`, `contracts/arbora-policy-source-bind.md:3`, `contracts/scion-data-locations.md:3`.
@@ -46,10 +54,10 @@
 
 ## Assumptions
 
-- A-1: Arbora supplies a verified principal and tenant on every served request. Status: resolved-by-fact `crates/medulla-h-query-read/src/query/source_coverage.rs:184`. Decision: the handler scopes the registry by the verified carrier.
+- A-1: Arbora supplies a verified principal and tenant on every served request. Status: resolved-by-fact `crates/medulla-h-query-read-explain-handlers/src/query/source_coverage.rs`. Decision: the handler scopes the registry by the verified carrier.
 - A-2: The owner-scoped foreign catalog is the only registry of connected sources. Status: resolved-by-fact MEDULLA-FEDERATED-QUERY-R013. Decision: MEDULLA-SRC-AUTH-R004.6 builds the connected view from it only.
 - A-3: The identity registry generates the approver scope. Status: resolved-by-fact `crates/medulla-identity-core-types/src/identity.rs:178`. Decision: MEDULLA-SRC-AUTH-R003.1 names the generated scope.
-- A-4: A connector never makes an authority row effective. Status: resolved-by-fact `crates/medulla-graph-core/src/graph/schema_sources.rs:675`. Decision: pack and ingestion origins stay proposals.
+- A-4: A connector never makes an authority row effective. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs`. Decision: pack and ingestion origins stay proposals.
 - A-5: The served hot-path tests need a governed-ledger harness. Status: decided D-1. Decision: MEDULLA-SRC-AUTH-R003.6 builds it as test code only.
 - A-6: Sync keeps no second store. Status: resolved-by-fact `crates/medulla-virtual-graph/src/source_sync.rs:293`. Decision: the sync batch carries state and changes as one graph write.
 
@@ -72,14 +80,14 @@
 - constitution: C-3
 - ecosystem-boundaries: none found; the engine owns authority facts and decisions, and arbora only renders the block
 - C-1: `plan.md` places the SourceCoverage handler in `medulla-h-sparql` and cites stale lines. The code and this file place it in `medulla-h-query-read`. Resolution: decided D-2.
-- C-2: `data-model.md` named `crates/medulla-types/src/source_coverage.rs` for the reply. The reply lives in `crates/medulla-identity-core-types/src/source_coverage.rs:104`. Resolution: resolved `data-model.md` now names the real file.
+- C-2: `data-model.md` named `crates/medulla-types/src/source_coverage.rs` for the reply. The reply lives in `crates/medulla-identity-core-types-relations/src/source_coverage.rs`. Resolution: resolved `data-model.md` now names the real file.
 - C-3: Constitution R-III asks each row for latency and memory budgets. Most rows here are vocabulary, shapes or pure functions. Resolution: decided D-3.
 - C-4: `vg:allowFallback` is declared twice in `crates/medulla-core/ontology/virtual_graph-v1.ttl:115` and `:145`. Resolution: decided D-4.
 - C-5: MEDULLA-SRC-AUTH-R003.4 says effectiveness comes from origin, not the flag. `crates/medulla-virtual-graph/src/source_selection.rs:280` also requires `approved`. Resolution: decided D-5.
 - C-6: MEDULLA-SRC-AUTH-R006.5 names typed reasons. `select_implicit` at `crates/medulla-virtual-graph/src/source_selection.rs:1187` always abstains `Unconnected` for one failing mapping. Resolution: decided D-6.
 - C-7: MEDULLA-SRC-AUTH-R010.3 ranks an unroled connection after the three roles. `crates/medulla-virtual-graph/src/source_selection.rs:639` defaults it to `LiveTruth`. Resolution: decided D-6.
-- C-8: MEDULLA-SRC-AUTH-R007.4 carries mode and reason into `sources_used`. `crates/medulla-source-types/src/supply_chain_report.rs:246` passes no watermark and drops the reason. Resolution: decided D-6.
-- C-9: MEDULLA-SRC-AUTH-R011.3 stamps `BatchUpdate` ops. `crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph.rs:160` has no `BatchUpdate` branch. Resolution: decided D-6.
+- C-8: MEDULLA-SRC-AUTH-R007.4 carries mode and reason into `sources_used`. `crates/medulla-source-types-machine/src/supply_chain_report.rs` passes no watermark and drops the reason. Resolution: decided D-6.
+- C-9: MEDULLA-SRC-AUTH-R011.3 stamps `BatchUpdate` ops. `crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs` has no `BatchUpdate` branch. Resolution: decided D-6.
 - C-10: MEDULLA-SRC-AUTH-R012.8 says the report premises equal the authority premises. `crates/medulla-source-types/src/source_sync.rs:72` has no premises field. Resolution: decided D-6.
 - C-11: MEDULLA-SRC-AUTH-R012.10 states time budgets. The bench asserts only the memory budget and reports the times. Resolution: decided D-7.
 - C-12: The rows named stale lines, a removed function and wrong handler paths for SourceCoverage, SourceSync, queue_outbound and PolicySourceBind. Resolution: resolved the rows now cite the code, for example `crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:215`.

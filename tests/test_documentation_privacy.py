@@ -23,6 +23,10 @@ PUBLIC_SURFACES = (
     # dropped this file from its PUBLIC_EXAMPLES tuple on the assumption
     # this file already covered it -- it did not, until now.
     "docs/architecture/graph-backends.md",
+    # The narrated onboarding video source (MEDULLA-VIDEO-R001.1): committed
+    # JSON that the Pages deploy serves, so it is a public surface like the docs.
+    "docs/video/script.json",
+    "docs/video/scene.json",
 )
 PRIVATE_IPV4 = re.compile(
     r"\b(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|"

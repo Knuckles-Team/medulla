@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use medulla_catalog_source_types::web_source::WebSearchCapability;
-use medulla_exec::rowset::{RowSet, TextChannels, ValueChannels};
+use medulla_exec_incremental::rowset::{RowSet, TextChannels, ValueChannels};
 use serde_json::{json, Value};
 
 use super::mcp::{
@@ -33,7 +33,7 @@ const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 
 /// The gateway the environment names, if any.
 pub(crate) fn from_env(
-    allow: &crate::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Option<Arc<dyn ConnectorRowSource>> {
     let url = std::env::var(GATEWAY_URL_ENV)
         .ok()
@@ -47,14 +47,17 @@ pub(crate) fn from_env(
 /// A connector port that posts each call to one gateway URL.
 pub(crate) struct HttpConnectorGateway {
     url: String,
-    allow: crate::federation_ssrf::OutboundAllow,
+    allow: medulla_federation_engine::federation_ssrf::OutboundAllow,
 }
 
 impl HttpConnectorGateway {
     fn post(&self, body: &Value) -> Result<Value, String> {
-        let target = crate::federation_ssrf::validate_http_json_target(&self.url, &self.allow)?;
+        let target = medulla_federation_engine::federation_ssrf::validate_http_json_target(
+            &self.url,
+            &self.allow,
+        )?;
         let builder = ureq::Agent::config_builder().timeout_global(Some(IO_TIMEOUT));
-        let agent = crate::federation_ssrf::pinned_agent(&target, builder);
+        let agent = medulla_federation_engine::federation_ssrf::pinned_agent(&target, builder);
         let response = agent
             .post(&self.url)
             .header("Content-Type", "application/json")

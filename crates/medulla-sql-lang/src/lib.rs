@@ -1,7 +1,7 @@
 //! medulla-sql-lang: SQL language front end: statement classification, SQL/PGQ graph tables, PL/pgSQL bodies, vector and hypertable DDL, function expansion and the typed result shapes.
 //!
 //! Layer L4c (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust.
+//! on crates of a lower level. Budget: 15,000 lines of Rust.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

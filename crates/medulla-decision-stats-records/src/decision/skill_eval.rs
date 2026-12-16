@@ -7,8 +7,8 @@
 
 use std::collections::BTreeSet;
 
-use medulla_decision_statistical_types::knowledge_flag::target_form;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_decision_knowledge_flag::knowledge_flag::target_form;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_policy_types::correction::CorrectionSource,
     medulla_decision_policy_types::correction::EvalCase,
@@ -293,7 +293,7 @@ pub fn ablation_verdict(with: &[u64], without: &[u64], band_ppm: u64) -> Ablatio
 /// The canary bucket of one run: the first 8 bytes of the framed SHA-256 of the run id and the
 /// skill, as a big-endian number modulo one million (MEDULLA-DECISION-ENGINE-R712.2).
 pub fn canary_bucket(run_id: &str, skill_ref: &str) -> u64 {
-    let digest = medulla_types::contract::Digest256::framed(
+    let digest = medulla_types_contract::contract::Digest256::framed(
         b"medulla.skill.canary.v1",
         &[run_id.as_bytes(), skill_ref.as_bytes()],
     )

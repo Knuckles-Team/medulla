@@ -1874,11 +1874,30 @@ class ViolationInfeasibleWhenForced(BaseModel):
     violation: Literal["infeasible_when_forced"]
 
 
+class ViolationPlacement(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    reason: str
+    violation: Literal["placement"]
+
+
 class ViolationPrimitiveContract(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     code: str
     violation: Literal["primitive_contract"]
+
+
+class ViolationInadequate(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    violation: Literal["inadequate"]
+
+
+class ViolationUnknownAdequacy(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    violation: Literal["unknown_adequacy"]
 
 
 Violation = Annotated[
@@ -1895,7 +1914,10 @@ Violation = Annotated[
     | ViolationTemplateValidation
     | ViolationUnknownLatencyUnderBudget
     | ViolationInfeasibleWhenForced
-    | ViolationPrimitiveContract,
+    | ViolationPlacement
+    | ViolationPrimitiveContract
+    | ViolationInadequate
+    | ViolationUnknownAdequacy,
     Field(discriminator="violation"),
 ]
 
@@ -3131,14 +3153,17 @@ __all__ = [
     "Violation",
     "ViolationContextWindowTooSmall",
     "ViolationDenied",
+    "ViolationInadequate",
     "ViolationIneligibleExternalAgent",
     "ViolationInfeasibleWhenForced",
     "ViolationMissingModality",
     "ViolationMissingStructuredOutput",
     "ViolationMissingToolSupport",
     "ViolationOverBudget",
+    "ViolationPlacement",
     "ViolationRetired",
     "ViolationTemplateValidation",
+    "ViolationUnknownAdequacy",
     "ViolationUnknownCostUnderStrictBudget",
     "ViolationUnknownLatencyUnderBudget",
     "ViolationWithdrawn",

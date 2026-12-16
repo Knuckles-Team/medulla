@@ -9,14 +9,14 @@ use medulla_catalog_types::{
     connector_pack::ConnectorPackImportRequest, connector_pack::PackImportResult,
 };
 #[cfg(test)]
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 #[cfg(test)]
 use sha2::{Digest, Sha256};
 
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::request_scope::interruptible;
 use medulla_server_api::request_scope::RequestCancel;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_blob::blob::engine_bodies::EngineBody;
 use medulla_server_blob::blob::BlobCursors;
 
@@ -60,12 +60,16 @@ pub mod vocabulary;
 
 #[cfg(test)]
 use json::{json_size, parse_bounded_json, MAX_JSON_DEPTH};
+use medulla_persistence_catalog_ledgers::connector_pack::commit::ConnectorPackCommitExt;
+use medulla_persistence_catalog_ledgers::connector_pack::undecodable::ConnectorPackUndecodableExt;
+#[cfg(all(test, feature = "rdf"))]
+use medulla_rdf::pack::{declared_shape_iris, validate_ontology_imports};
 use planning::{prepare, Prepared};
 use release::{ClassUsage, Verdict};
 #[cfg(test)]
 use validation::section_bytes;
 #[cfg(test)]
-use validation::{declared_shape_iris, valid_skill_frontmatter, validate_ontology_imports};
+use validation::valid_skill_frontmatter;
 
 /// Validate, copy bodies and commit one import (EH-536).
 ///
@@ -78,7 +82,7 @@ use validation::{declared_shape_iris, valid_skill_frontmatter, validate_ontology
 pub async fn validate_and_commit(
     store: Arc<AgentLibraryStore>,
     blob: Arc<BlobCursors>,
-    _verified: &VerifiedRequestContext,
+    verified: &VerifiedRequestContext,
     request: ConnectorPackImportRequest,
     archive: Vec<u8>,
     tenant_pack_guard: tokio::sync::OwnedMutexGuard<()>,
@@ -86,30 +90,49 @@ pub async fn validate_and_commit(
 ) -> Result<PackImportResult, String> {
     let cancel = medulla_server_api::request_scope::current();
     let chunks = blob.store.clone();
+    // The import record names the verified agent, which the projection commits as
+    // (MEDULLA-TYPED-PACKS-R074.2).
+    let importer = verified.agent_id().to_string();
     tokio::task::spawn_blocking(move || {
         let _held = tenant_pack_guard;
-        run_import(&store, &*chunks, request, &archive, &cancel, &*usage, None)
+        let source = ImportSource {
+            request,
+            importer: &importer,
+            archive: &archive,
+        };
+        run_import(&store, &*chunks, source, &cancel, &*usage, None)
     })
     .await
     .map_err(|error| format!("connector pack import task failed: {error}"))?
 }
 
+/// The request one import runs, the verified agent its record names, and its archive.
+struct ImportSource<'a> {
+    request: ConnectorPackImportRequest,
+    importer: &'a str,
+    archive: &'a [u8],
+}
+
 fn run_import(
     store: &AgentLibraryStore,
     chunks: &dyn medulla_server_blob::blob::ChunkStore,
-    request: ConnectorPackImportRequest,
-    archive: &[u8],
+    source: ImportSource<'_>,
     cancel: &RequestCancel,
     usage: &dyn ClassUsage,
     approval: Option<&PendingPackRelease>,
 ) -> Result<PackImportResult, String> {
+    let ImportSource {
+        request,
+        importer,
+        archive,
+    } = source;
     let prior = store.connector_pack_members_with(
         &request.context.tenant_id,
         &request.index.connector,
-        medulla_persistence_records::connector_pack::undecodable::UndecodableRows::Replace,
+        medulla_persistence_catalog_ledgers::connector_pack::undecodable::UndecodableRows::Replace,
     )?;
     let prepared = interruptible(cancel, || {
-        prepare(store, chunks, &request, archive, prior.clone())
+        prepare(store, chunks, &request, importer, archive, prior.clone())
     })??;
     let prepared = match prepared {
         Prepared::Rejected(result) => return Ok(result),
@@ -187,6 +210,7 @@ pub fn commit_staged(
     chunks: &dyn medulla_server_blob::blob::ChunkStore,
     context: medulla_agent_types::agent_library::AgentLibraryMutationContext,
     held: &PendingPackRelease,
+    importer: &str,
     cancel: &RequestCancel,
     usage: &dyn ClassUsage,
 ) -> Result<PackImportResult, String> {
@@ -195,7 +219,12 @@ pub fn commit_staged(
     })?;
     let (mut request, archive) = release::read_staged(chunks, &context.tenant_id, staged)?;
     request.context = context;
-    run_import(store, chunks, request, &archive, cancel, usage, Some(held))
+    let source = ImportSource {
+        request,
+        importer,
+        archive: &archive,
+    };
+    run_import(store, chunks, source, cancel, usage, Some(held))
 }
 
 fn still_wanted(cancel: &RequestCancel) -> Result<(), String> {

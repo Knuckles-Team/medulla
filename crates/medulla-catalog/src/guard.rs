@@ -15,7 +15,7 @@
 
 use std::collections::BTreeSet;
 
-use medulla_identity_core_types::tenancy::Marking;
+use medulla_identity_core_types_relations::tenancy::Marking;
 
 use crate::emit::{Object, Triple, ASSET_NODE_PREFIX, CAT, OWNER_MISSING_FLAG};
 
@@ -209,7 +209,7 @@ mod tests {
         let held: BTreeSet<Marking> = [marking("internal")].into();
         let email = format!("{CAT}email");
         let is_asset =
-            |class: &str| class == format!("{CAT}Product") || class == format!("{CAT}PersonAsset");
+            |class: &str| class == format!("{CAT}ProductAsset") || class == format!("{CAT}PersonAsset");
         let field_marking = |predicate: &str| (predicate == email).then(|| marking("pii"));
         let context = CatalogGuardContext {
             is_asset_class: &is_asset,
@@ -219,7 +219,7 @@ mod tests {
         let product = format!("{ASSET_NODE_PREFIX}product:p1");
         let person = format!("{ASSET_NODE_PREFIX}person:alice");
 
-        let ok = vec![typed(&product, &format!("{CAT}Product"))];
+        let ok = vec![typed(&product, &format!("{CAT}ProductAsset"))];
         assert_eq!(check_catalog_write(&ok, &context), Ok(()));
 
         let orphan = vec![typed(&product, &format!("{CAT}Widget"))];
@@ -253,7 +253,7 @@ mod tests {
         let ownerless = format!("{ASSET_NODE_PREFIX}product:p1");
         let owned = format!("{ASSET_NODE_PREFIX}product:p2");
         let flagged = format!("{ASSET_NODE_PREFIX}product:p3");
-        let product = format!("{CAT}Product");
+        let product = format!("{CAT}ProductAsset");
         let triples = vec![
             typed(&ownerless, &product),
             typed(&owned, &product),

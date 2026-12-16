@@ -1,8 +1,8 @@
 //! Fixtures shared by the decision tests.
 
 use medulla_query_types::solve_scalar::Scalar;
-use medulla_types::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,
     medulla_decision_policy_types::decision::statistical::dataset::LabelSource,
@@ -15,6 +15,7 @@ use {
     medulla_decision_policy_types::decision::statistical::dataset::LABELLED_DATASET_SCHEMA_VERSION,
 };
 use {
+    medulla_decision_run_types::decision::jobs::RecordWindow,
     medulla_decision_statistical_types::decision::ColdStart,
     medulla_decision_statistical_types::decision::DecisionPolicy,
     medulla_decision_statistical_types::decision::ObjectiveLevelKind,
@@ -26,7 +27,6 @@ use {
     medulla_decision_statistical_types::decision::UnitRationalWire,
     medulla_decision_statistical_types::decision::UnknownCostRule,
     medulla_decision_statistical_types::decision::DECISION_POLICY_SCHEMA_VERSION,
-    medulla_decision_types::decision::jobs::RecordWindow,
 };
 
 pub const OPTIONS: usize = 3;

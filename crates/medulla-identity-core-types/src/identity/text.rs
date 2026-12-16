@@ -1,7 +1,16 @@
 //! Field validation shared by every identity record.
 
 use super::{IdentityRefusal, MIN_TOKEN_CHARS};
-use medulla_types::contract::bounded_text_or;
+use medulla_types_contract::contract::bounded_text_or;
+use sha2::{Digest, Sha256};
+
+/// A domain-separated SHA-256 hex digest.
+pub fn digest_hex(domain: &[u8], body: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(domain);
+    hasher.update(body.as_bytes());
+    hex::encode(hasher.finalize())
+}
 
 /// Longest username (after normalization).
 pub const MAX_USERNAME_BYTES: usize = 64;
@@ -64,7 +73,7 @@ pub fn bounded(value: &str, max: usize) -> Result<(), IdentityRefusal> {
 }
 
 /// An optional bounded text field.
-pub(crate) fn bounded_opt(value: Option<&str>, max: usize) -> Result<(), IdentityRefusal> {
+pub fn bounded_opt(value: Option<&str>, max: usize) -> Result<(), IdentityRefusal> {
     value.map_or(Ok(()), |text| bounded(text, max))
 }
 
@@ -112,7 +121,7 @@ pub fn check_recovery_code(value: &str) -> Result<(), IdentityRefusal> {
 }
 
 /// A minimal e-mail shape check: one `@`, non-empty local part and domain.
-pub(crate) fn email(value: &str) -> Result<(), IdentityRefusal> {
+pub fn email(value: &str) -> Result<(), IdentityRefusal> {
     bounded(value, MAX_EMAIL_BYTES)?;
     match value.split_once('@') {
         Some((local, domain))

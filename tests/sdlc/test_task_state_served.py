@@ -2,7 +2,7 @@
 
 L3: the engine derives each task state from its Task record (R014.1). The
 served read is `derive_task_state`, beside `derive_spec_status` in
-`crates/medulla-core/src/lifecycle/status.rs`. The state is derived, never
+`crates/medulla-core-lifecycle/src/lifecycle/status.rs`. The state is derived, never
 stored in any file. A task is `done` when its box is ticked on the
 default-branch tree, `blocked` when its row has an unresolved `dependsOn`
 target or is touched by an unresolved contract (R014.4), and `open`
@@ -24,7 +24,9 @@ pytestmark = (
 )  # The derivation runs in the scoped crate test, not the shared engine.
 
 ROOT = Path(__file__).resolve().parents[2]
-STATUS_RS = ROOT / "crates" / "medulla-core" / "src" / "lifecycle" / "status.rs"
+STATUS_RS = (
+    ROOT / "crates" / "medulla-core-lifecycle" / "src" / "lifecycle" / "status.rs"
+)
 DERIVE_TEST = "lifecycle::status::tests::task_state_follows_checkbox_and_blockers"
 
 
@@ -35,7 +37,7 @@ def _run_engine_derivation() -> dict[str, str]:
             "cargo",
             "test",
             "-p",
-            "medulla-core",
+            "medulla-core-lifecycle",
             "--lib",
             "--",
             "--exact",

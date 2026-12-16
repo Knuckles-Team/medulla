@@ -1,6 +1,6 @@
 //! RF-RULING-007 layer (c), the root binary's half of the call-graph gate.
 //!
-//! `crates/medulla-core/src/compute/semantic_arch_gate.rs` owns the same scan over
+//! `crates/medulla-core-lifecycle/src/compute/semantic_arch_gate.rs` owns the same scan over
 //! the two CRATE regions the semantic slice cleared. It cannot own this one:
 //! its regions are workspace-relative paths under `crates/`, and the root
 //! binary's semantic surface lives in `src/`. This is that sibling, with the

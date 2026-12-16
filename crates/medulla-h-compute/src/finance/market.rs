@@ -11,13 +11,13 @@ use medulla_finance_market::{
     market::signal, market::snapshot, market::MarketError, market::MarketResult,
     market::INVALID_REQUEST,
 };
-use medulla_protocol_types::result_contract::compute as results;
-use medulla_protocol_types::result_contract::MethodResult;
+use medulla_protocol_types_result_contract::result_contract::compute as results;
+use medulla_protocol_types_result_contract::result_contract::MethodResult;
 use medulla_result_types::compute_result::market::FinanceMarketOp;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 pub(super) fn answer<M: MethodResult>(req_id: u64, result: MarketResult<M::Body>) -> Response {
     match result {

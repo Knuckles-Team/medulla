@@ -6,7 +6,7 @@
 //! the read never reaches it and answers exactly like an absent node. Nothing here writes.
 
 use super::*;
-use medulla_protocol_types::result_contract::coordination::NodeBody;
+use medulla_protocol_types_result_contract::result_contract::coordination::NodeBody;
 use medulla_types::node_body::{answer_for, NodeBodyRequest, NODE_BODY_UNAVAILABLE};
 
 /// Serve one `NodeBody` request over the caller's projection of the request graph.
@@ -24,7 +24,9 @@ pub fn handle_node_body(ctx: &QueryHandlerCtx<'_>, request: NodeBodyRequest) -> 
         return Response::err(ctx.req_id, error);
     }
     // A tenant other than the verified one is refused alike whether or not it exists.
-    if medulla_server_api::carrier::tenant_scope_of(&request.tenant) != carrier.tenant_scope() {
+    if medulla_types::tenant_identity::tenant_scope_of(&request.tenant)
+        != carrier.tenant_scope()
+    {
         return Response::err(
             ctx.req_id,
             "ACCESS_DENIED: node body tenant must match the verified request tenant",

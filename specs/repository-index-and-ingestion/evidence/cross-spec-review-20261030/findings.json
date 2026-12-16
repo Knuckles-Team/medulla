@@ -3,7 +3,7 @@
  "orphan_verified": [
   {
    "row": "MEDULLA-REPO-INGEST-R001",
-   "module": "crates/medulla-core/src/compute/semantic_index_service/reconciliation_regression.rs"
+   "module": "crates/medulla-core-lifecycle/src/compute/semantic_index_service/reconciliation_regression.rs"
   },
   {
    "row": "MEDULLA-REPO-INGEST-R011",

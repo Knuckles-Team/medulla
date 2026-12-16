@@ -28,6 +28,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T021 [US5] MEDULLA-SCM-R013.7 Hot-path proof
 - [ ] T022 [US2] MEDULLA-SCM-R014 Served git export of wants and haves
 - [ ] T023 MEDULLA-SCM-R851 Served git ref listing
+- [ ] T024 [US2] MEDULLA-SCM-R007.1 Read a principal's path grants.
 - [ ] T024 [US2] MEDULLA-SCM-R006.1 Embeddings follow the changeset
 - [ ] T025 [US2] MEDULLA-SCM-R006.2 Code graph footprint is bounded by source size
 - [ ] T026 [US6] MEDULLA-SCM-R015 The engine executes, schedules and records every declared gate (rollup)
@@ -44,3 +45,5 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T037 [US7] MEDULLA-SCM-R016.1 A build is a gate with artifact outputs
 - [ ] T038 [US7] MEDULLA-SCM-R016.2 A release tags through the mirror and publishes on public CI
 - [ ] T039 [US7] MEDULLA-SCM-R016.3 The published artifact matches the engine build
+- [ ] T040 [US3] MEDULLA-SCM-R009.1 RevertChangeset restores the tree and is idempotent
+- [ ] T042 [US1] MEDULLA-SCM-R852.1 model the subsystem in the planned model file, prove `scm/changeset_identity_is_content` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_changeset_identity.py::test_same_content_is_same_changeset` (planned).

@@ -22,8 +22,8 @@ use medulla_catalog_types::connector_pack::{
 };
 use medulla_core::stewardship::TargetScopes;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_persistence_records::connector_pack::ConnectorPackMemberRow;
-use medulla_types::contract::{BoundedVec, Digest256, ResourceId};
+use medulla_persistence_records::connector_pack_rows::ConnectorPackMemberRow;
+use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 use tokio::sync::RwLock;
 use {
     medulla_catalog_source_types::stewardship::StewardRole,
@@ -36,6 +36,7 @@ use super::validation::section_bytes;
 use crate::admin::connector_pack::contract_diff::{
     diff_release, ContractHistory, ReleaseContract, ReleaseDisposition,
 };
+use medulla_persistence_catalog_ledgers::connector_pack::release::ConnectorPackReleaseExt;
 use medulla_server_api::state::ServerState;
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -132,7 +133,7 @@ impl GraphClassUsage {
 /// Whether `sources` holds `pack:<connector>` composed from `record_id` for
 /// `tenant`. A source with no recorded tenant counts for every tenant.
 fn composes_tenant_pack(
-    sources: &medulla_graph_core::graph::GraphSchemaSources,
+    sources: &medulla_graph_schema_sources::GraphSchemaSources,
     source_id: &str,
     tenant: &str,
     record_id: &str,
@@ -140,7 +141,7 @@ fn composes_tenant_pack(
     sources.dynamic.get(source_id).is_some_and(|source| {
         matches!(
             &source.origin,
-            medulla_graph_core::graph::SchemaSourceOrigin::Pack {
+            medulla_graph_schema_sources::SchemaSourceOrigin::Pack {
                 record_id: composed,
                 tenant: recorded,
                 ..
@@ -213,14 +214,14 @@ impl ClassUsage for GraphClassUsage {
         tenant: &str,
         principal: &str,
     ) -> Result<super::target_vocabulary::TenantVocabularies, String> {
-        let owned = medulla_identity_core_types::tenancy::TenantId::new(tenant)
-            .map(|id| medulla_identity_core_types::tenancy::tenant_graph(&id))
+        let owned = medulla_identity_core_types_relations::tenancy::TenantId::new(tenant)
+            .map(|id| medulla_identity_core_types_relations::tenancy::tenant_graph(&id))
             .map_err(|error| format!("tenant id is invalid: {error:?}"))?;
         let (candidates, persistence) = self.candidates();
         let mut found = super::target_vocabulary::TenantVocabularies::new();
         for candidate in candidates {
             let belongs = candidate.name == owned
-                || medulla_persistence::cost::tenant_of(&candidate.name) == tenant
+                || medulla_persistence_auxiliary_stores::cost::tenant_of(&candidate.name) == tenant
                 || candidate
                     .owner
                     .as_deref()
@@ -237,7 +238,7 @@ impl ClassUsage for GraphClassUsage {
                 (None, None) => continue,
             };
             for source in sources.dynamic.values() {
-                let medulla_graph_core::graph::SchemaSourceOrigin::Ontology {
+                let medulla_graph_schema_sources::SchemaSourceOrigin::Ontology {
                     ontology_iri,
                     importer,
                     ..

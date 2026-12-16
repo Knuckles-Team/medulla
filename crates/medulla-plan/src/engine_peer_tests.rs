@@ -11,16 +11,16 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_protocol_types::{
-    protocol::Method, protocol::Request, protocol::Response, protocol::ResultPayload,
-};
+use medulla_protocol_types::{protocol::Method, protocol::Request};
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_query_types::wire::{ForeignSourceSpec, UqlResult};
 
-use medulla_exec::budget::FederationBudget;
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_federation::federation_opt::{
-    FederationSession, FetchStrategy, FragmentTrace, BUDGET_EXCEEDED,
-};
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::budget::FederationBudget;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_federation_engine::federation_opt::trace::{FetchStrategy, FragmentTrace};
+use medulla_federation_engine::federation_opt::{FederationSession, BUDGET_EXCEEDED};
 use medulla_query_types::wire::Op;
 use medulla_query_types::wire::Plan;
 
@@ -117,7 +117,8 @@ impl Policy {
         match &request.method {
             Method::Uql { text, params, .. } if self.pushdown || text == BASE => {
                 let statement = medulla_uql::parse_statement(text, params).expect("peer UQL");
-                let result = crate::uql::serve::run_statement(&statement, ctx).expect("peer run");
+                let result =
+                    medulla_plan_uql::uql::serve::run_statement(&statement, ctx).expect("peer run");
                 self.serve(text, result)
             }
             _ => (Judged::Unsupported, None),
@@ -452,11 +453,12 @@ mod engine_remote_tests {
     use medulla_query_types::wire::ForeignSourceSpec;
 
     use super::verified_claims;
-    use medulla_exec::exec::{execute, PlanCtx};
-    use medulla_federation::federation_opt::capability::RemoteRequest;
+    use medulla_exec::exec::execute;
+    use medulla_exec_incremental::exec::PlanCtx;
     use medulla_federation::federation_opt::engine::EngineRemote;
     use medulla_federation::federation_opt::remote::Identity;
     use medulla_federation::federation_opt::remote::RemoteFetch;
+    use medulla_federation_engine::federation_opt::capability::RemoteRequest;
 
     fn remote(query: &str) -> ForeignSourceSpec {
         ForeignSourceSpec::RemoteEngine {
@@ -531,9 +533,9 @@ mod engine_remote_tests {
 
     #[test]
     fn framed_peer_serves_equivalent_rows_with_less_transfer() {
-        use medulla_protocol_types::{
-            protocol::Method, protocol::Request, protocol::Response, protocol::ResultPayload,
-        };
+        use medulla_protocol_types::{protocol::Method, protocol::Request};
+        use medulla_protocol_types_result_contract::support_04::Response;
+        use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let endpoint = listener.local_addr().unwrap().to_string();
@@ -565,7 +567,7 @@ mod engine_remote_tests {
                 };
                 assert!(params.is_empty());
                 let statement = medulla_uql::parse_statement(&text, &params).unwrap();
-                let result = crate::uql::serve::run_statement(&statement, &ctx).unwrap();
+                let result = medulla_plan_uql::uql::serve::run_statement(&statement, &ctx).unwrap();
                 let medulla_query_types::wire::UqlResult::Rows { rows, .. } = &result else {
                     panic!("rows expected");
                 };

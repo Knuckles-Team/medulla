@@ -10,7 +10,7 @@ pub struct GatewayRouteCtx<'a> {
     pub req_id: u64,
     pub graph_name: &'a str,
     pub caller: Option<&'a str>,
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     pub idempotency_key: &'a str,
     pub tenant_scope: &'a str,
     pub core: Arc<medulla_graph_core::graph::GraphCore>,
@@ -116,7 +116,7 @@ async fn commit_query_gateway(ctx: GatewayRouteCtx<'_>, method: Method) -> Respo
 pub async fn route_query_gateway(
     ctx: GatewayRouteCtx<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     if medulla_server_mutation::mutation::is_query_gateway_method(&method)
         && !medulla_server_mutation::mutation::is_query_native_coordinator(&method)
     {
@@ -138,7 +138,7 @@ pub async fn route_query_gateway(
     .await
     {
         Ok(r) => Ok(r),
-        Err(m) => Err(m),
+        Err(m) => Err(Box::new(m)),
     }
 }
 #[cfg(feature = "rdf")]
@@ -214,7 +214,7 @@ async fn commit_rdf_gateway(ctx: GatewayRouteCtx<'_>, method: Method) -> Respons
 pub async fn route_rdf_gateway(
     ctx: GatewayRouteCtx<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     if medulla_server_mutation::mutation::is_rdf_gateway_method(&method) {
         return Ok(commit_rdf_gateway(ctx, method).await);
     }
@@ -234,6 +234,6 @@ pub async fn route_rdf_gateway(
     .await
     {
         Ok(r) => Ok(r),
-        Err(m) => Err(m),
+        Err(m) => Err(Box::new(m)),
     }
 }

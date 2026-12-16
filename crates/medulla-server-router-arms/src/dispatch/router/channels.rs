@@ -1,11 +1,10 @@
 use super::*;
-use medulla_server_graph::dispatch::shared::timed_read;
+use medulla_server_graph_request_boundary::dispatch::shared::timed_read;
 
-use medulla_protocol_types::result_contract::messaging as results;
-use medulla_protocol_types::{
-    messaging_wire::ChannelCreated, messaging_wire::ChannelDeparture,
-    messaging_wire::ChannelDepartureStatus, messaging_wire::ChannelSummary,
+use medulla_protocol_types_result_contract::messaging_wire::{
+    ChannelCreated, ChannelDeparture, ChannelDepartureStatus, ChannelSummary,
 };
+use medulla_protocol_types_result_contract::result_contract::messaging as results;
 
 /// Channel and messaging operations: channel lifecycle, membership and message
 /// send/read.
@@ -79,7 +78,7 @@ pub async fn dispatch_channel_methods(
 async fn create_channel(
     ctx: DispatchCtx<'_>,
     channel_id: String,
-    channel_type: medulla_protocol_types::protocol::ChannelType,
+    channel_type: medulla_protocol_types_result_contract::support_04::ChannelType,
     creator: String,
     initial_members: Vec<String>,
 ) -> Response {

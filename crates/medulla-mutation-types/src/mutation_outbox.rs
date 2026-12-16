@@ -12,7 +12,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// Format identity (RF-ADR-006) of the outbox views.
 pub const MUTATION_OUTBOX_VIEW_SCHEMA_VERSION: u16 = 1;
@@ -266,7 +266,7 @@ pub struct OutboxHeadView {
 /// One consumer's standing on one outbox -- the fields that mean the same
 /// thing regardless of WHICH durable outbox backs the view. Shared by
 /// [`MutationOutboxStatusView`] (this generic outbox) and
-/// `medulla_protocol_types::result_contract::ingestion::SemanticOutboxStatus` (the
+/// `medulla_protocol_types_result_contract::result_contract::ingestion::SemanticOutboxStatus` (the
 /// semantic-index stage queue's own outbox), which otherwise built an
 /// identical 13-field struct independently; each view keeps its own
 /// system-specific fields (a schema version and the head-of-queue detail

@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 /// The typed reason a proof backend refused a check.
 ///
 /// Each code is the exact wire token registered in
-/// `medulla_types::contract::ServerErrorCode` and routed in
+/// `medulla_types_contract::contract::ServerErrorCode` and routed in
 /// `medulla_capabilities::error_routing` (MEDULLA-LEAN-JUSTIFICATION-R002,
 /// -R004, and the R006 `PROOF_GENERATION_STALE` refusal). `BackendAlreadyRegistered`
 /// is the registry's own refusal of a second adapter and never reaches the wire.
@@ -344,7 +344,6 @@ impl ProverRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// A well-formed receipt in the pinned checker vocabulary.
     fn receipt(toolchain_version: &str, verdict: ProofVerdict) -> ProofReceipt {
@@ -361,24 +360,18 @@ mod tests {
 
     /// A test-only backend implementing the port. The receipt-bound check
     /// path is exercised through this double in unit tests; the production
-    /// registry still refuses a second adapter. It counts how many checks
-    /// reached it.
+    /// registry still refuses a second adapter.
     #[derive(Default)]
-    struct TestBackend {
-        checks: AtomicUsize,
-    }
+    struct TestBackend;
 
     impl TestBackend {
         fn new() -> Self {
-            Self {
-                checks: AtomicUsize::new(0),
-            }
+            Self
         }
     }
 
     impl ProverBackend for TestBackend {
         fn check(&self, request: &CheckRequest) -> Result<ProofCheck, CheckFailure> {
-            self.checks.fetch_add(1, Ordering::SeqCst);
             Ok(ProofCheck {
                 theorem_digest: format!("digest-of:{}", request.theorem_statement),
                 receipt: Some(receipt("Lean 4.0.0-test", ProofVerdict::Pass)),

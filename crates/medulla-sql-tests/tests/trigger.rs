@@ -527,7 +527,8 @@ impl medulla_table_store::tables::TriggerMachineSource for FixedMachine {
 #[test]
 fn create_trigger_statement_runs_the_named_machine() {
     use medulla_sql_lang::sql::classify::{classify, StatementKind};
-    use medulla_table_store::tables::{resolve_trigger_spec, TableTxn, TxnOp};
+    use medulla_table_catalog::{TableTxn, TxnOp};
+    use medulla_table_store::tables::resolve_trigger_spec;
 
     let machine = chart(
         "before_insert",

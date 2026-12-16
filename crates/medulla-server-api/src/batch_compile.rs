@@ -2,21 +2,10 @@
 //!
 //! Public mutation surfaces lower their already-validated `Method` values here;
 //! persistence (see [`crate::mutation_batch`]) owns the atomic commit.
-
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod canonical;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod compile;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod digest;
-mod terminal_outcome;
-
-#[cfg(feature = "raft")]
-pub use canonical::is_work_item_method;
-pub use canonical::{
-    domain_for, is_capacity_method, is_resource_reservation_method,
-    is_resource_reservation_query_method, is_work_item_mutation_method,
-};
 #[cfg(feature = "redb")]
 pub use compile::compile_opaque_digest;
 #[cfg(feature = "redb")]
@@ -46,7 +35,6 @@ pub use digest::{
     batch_actor, branch_batch_id, lifecycle_batch_id, opaque_coordinator_key,
     opaque_idempotency_key_for_context, principal_fingerprint,
 };
-
 /// The verified coordinates one governed graph-row write is compiled under:
 /// the request, the verified caller, the tenant/graph it targets and the
 /// placement fence (epoch, graph version, fencing token) it commits behind.
@@ -54,12 +42,11 @@ pub struct GraphWriteScope<'a> {
     pub request_id: u64,
     pub graph_name: &'a str,
     pub tenant_scope: &'a str,
-    pub verified: &'a crate::authority_context::VerifiedRequestContext,
+    pub verified: &'a medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     pub graph_version: u64,
     pub placement_epoch: u64,
     pub fencing_token: Option<u64>,
 }
-
 impl GraphWriteScope<'_> {
     /// Compile `methods` as one graph-surface batch `batch_id` under this scope.
     pub fn compile(

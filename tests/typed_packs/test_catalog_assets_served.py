@@ -83,7 +83,9 @@ def test_orphan_class_missing_owner_and_marked_field_are_handled(catalog_graph):
 
     # A node with no owner commits flagged owner_missing.
     ownerless = "urn:medulla:asset:product:ownerless"
-    report = admin.rdf.add_triples(turtle=f"{PREFIX}<{ownerless}> a cat:Product .\n")
+    report = admin.rdf.add_triples(
+        turtle=f"{PREFIX}<{ownerless}> a cat:ProductAsset .\n"
+    )
     assert report["triples"] >= 2
     assert _rows(admin, ownerless, f"{CATALOG}flag") == ["owner_missing"]
 
@@ -91,7 +93,7 @@ def test_orphan_class_missing_owner_and_marked_field_are_handled(catalog_graph):
     owned = "urn:medulla:asset:product:owned"
     admin.rdf.add_triples(
         turtle=(
-            f"{PREFIX}<{owned}> a cat:Product ; "
+            f"{PREFIX}<{owned}> a cat:ProductAsset ; "
             "cat:hasOwner <urn:principal:data-team> .\n"
         )
     )
@@ -122,27 +124,104 @@ def _digest(seed: str) -> str:
     return "sha256:" + seed * 64
 
 
-def _dependency(component_id: str, kind: str, seed: str) -> dict:
+def _dependency(component_id: str, kind: str, digest: str) -> dict:
     return {
         "component_id": component_id,
         "kind": kind,
-        "definition_digest": _digest(seed),
+        "definition_digest": digest,
     }
 
 
-def _agent_draft(agent_id: str) -> dict:
+#: The components the agent drafts below pin, (component_id, kind). A publish
+#: resolves every pin against the tenant's component heads (RF-ADR-008), so
+#: each component is published once per engine session and the draft pins the
+#: definition digest the engine minted for it — a fabricated digest never
+#: resolves.
+PINS = (
+    ("prompt:catalog-emit", "system_prompt"),
+    ("tool:search", "tool"),
+    ("skill:research", "skill"),
+    ("model-profile:default", "model_profile"),
+    ("ontology:core", "ontology"),
+)
+
+_PIN_DIGESTS: dict[str, str] = {}
+
+
+def _component_request(component_id: str, kind: str, seed: str) -> dict:
+    context = _publish_context()
+    context["purpose_id"] = "agent-component:publish"
+    context["idempotency_key"] = f"request:component:{component_id}"
+    return {
+        "op": {
+            "op": "publish",
+            "request": {
+                "context": context,
+                "component": {
+                    "component_id": component_id,
+                    "kind": kind,
+                    "version": "1.0.0",
+                    "content_digest": _digest(seed),
+                    "content_ref": None,
+                    "facts": {"facts": "opaque"},
+                    "provenance": {"origin": "native"},
+                    "summary": component_id,
+                    "classification": [],
+                    "requires": [],
+                    "declared_capabilities": [],
+                    "required_capabilities": [],
+                    "declared_required_capabilities": [],
+                    "attributes": {},
+                    "tenant_id": TEST_TENANT,
+                    "actor_scope": "agent-builder",
+                    "purpose_id": "agent-component:publish",
+                    "policy_digest": _digest("7"),
+                    "source_revision": "source-revision:1",
+                    "source_revision_digest": _digest("8"),
+                },
+                "evaluation_receipt_digest": None,
+            },
+        }
+    }
+
+
+def _ensure_components(admin) -> dict[str, str]:
+    """Publish the components the agent drafts pin; their minted digests pin them.
+
+    The component table is tenant-scoped and the served engine is fresh per
+    session, so one publish per component per session serves every test here.
+    """
+    for index, (component_id, kind) in enumerate(PINS):
+        if component_id not in _PIN_DIGESTS:
+            result = support.decode(
+                admin._send(
+                    "AgentComponent",
+                    _component_request(component_id, kind, "abcde"[index]),
+                )
+            )
+            _PIN_DIGESTS[component_id] = result["component"]["definition_digest"]
+    return dict(_PIN_DIGESTS)
+
+
+def _agent_draft(agent_id: str, digests: dict[str, str]) -> dict:
     return {
         "agent_id": agent_id,
         "package_id": "package:catalog-emit",
         "version": "1.0.0",
         "role": "role:researcher",
         "role_digest": _digest("1"),
-        "system_prompt": _dependency("prompt:catalog-emit", "system_prompt", "2"),
-        "tools": [_dependency("tool:search", "tool", "3")],
-        "skills": [_dependency("skill:research", "skill", "4")],
-        "model_profile": _dependency("model-profile:default", "model_profile", "5"),
+        "system_prompt": _dependency(
+            "prompt:catalog-emit", "system_prompt", digests["prompt:catalog-emit"]
+        ),
+        "tools": [_dependency("tool:search", "tool", digests["tool:search"])],
+        "skills": [_dependency("skill:research", "skill", digests["skill:research"])],
+        "model_profile": _dependency(
+            "model-profile:default", "model_profile", digests["model-profile:default"]
+        ),
         "model_identity": "model:example",
-        "ontologies": [_dependency("ontology:core", "ontology", "6")],
+        "ontologies": [
+            _dependency("ontology:core", "ontology", digests["ontology:core"])
+        ],
         "tenant_id": TEST_TENANT,
         "actor_scope": "agent-builder",
         "purpose_id": "agent-construction",
@@ -186,7 +265,7 @@ def test_publish_register_and_create_reach_the_one_emitter(catalog_graph):
                     "operation": "publish",
                     "request": {
                         "context": _publish_context(),
-                        "entry": _agent_draft(agent_id),
+                        "entry": _agent_draft(agent_id, _ensure_components(admin)),
                     },
                 }
             },
@@ -249,7 +328,7 @@ def _publish_agent(admin, graph: str, agent_id: str, base: int, version: str) ->
     context["expected_revision"] = base
     context["idempotency_key"] = f"request:{agent_id}:{base}"
     context["attempt_nonce"] = f"{base + 1:02x}" * 32
-    draft = _agent_draft(agent_id)
+    draft = _agent_draft(agent_id, _ensure_components(admin))
     draft["version"] = version
     return support.decode(
         admin._send(
@@ -298,10 +377,10 @@ def test_node_carries_source_owner_steward_revision_and_history(catalog_graph):
     _publish_agent(admin, graph, agent_id, 0, "1.0.0")
 
     # The node carries its source record, owner, steward, graph revision and last change.
+    # The emitter keeps an IRI-form principal as it is (principal_iri); the suite's
+    # `service:test-suite` is one, so the node names the stewardship store's own value.
     assert _rows(admin, first_node, SOURCE_RECORD) == [f"agent-library:{agent_id}:1"]
-    assert _rows(admin, first_node, f"{CATALOG}hasOwner") == [
-        f"urn:medulla:principal:{owner}"
-    ]
+    assert _rows(admin, first_node, f"{CATALOG}hasOwner") == [owner]
     assert _rows(admin, first_node, f"{CATALOG}hasSteward") == [steward]
     assert not _rows(admin, first_node, f"{CATALOG}flag")
     revisions = _rows(admin, first_node, f"{CATALOG}graphRevision")
@@ -416,7 +495,7 @@ def test_one_query_returns_agents_business_workflows_graphs_and_connector_assets
         classes = {row["class"].strip("<>") for row in rows}
         assert f"{CATALOG}AgentVersion" in classes
         assert f"{CATALOG}WorkflowDefinitionAsset" in classes
-        assert f"{CATALOG}Product" in classes
+        assert f"{CATALOG}ProductAsset" in classes
         all_assets = {
             row["a"].strip("<>")
             for row in solution_values(

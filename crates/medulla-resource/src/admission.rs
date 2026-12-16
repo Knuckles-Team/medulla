@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     TransitionRefusalReason, TransitionRefused, TRANSITION_REFUSED,
 };
 

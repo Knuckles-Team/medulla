@@ -9,8 +9,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::refusal_code::RefusalCode;
-use crate::transition_refused::{
+use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -130,7 +130,7 @@ impl EditStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-DECISION-ENGINE-R173.7
     #[test]

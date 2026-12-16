@@ -22,13 +22,13 @@ use medulla_catalog_types::{
     foreign_read::ForeignReadExecutionRef, foreign_read::ForeignReadLimits,
     foreign_read::ForeignReadRow, foreign_read::ForeignReadSourceIdentity,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use super::foreign_catalog::{ForeignSourceCatalog, OwnedForeignRegistry};
 use super::session_machine::{SessionEvent, SessionState};
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_server_api::api::persistence::SourceApprovalStore;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 /// Owner-controlled dependencies used to revalidate and bind completed reads.
 pub struct ForeignBindingContext<'a> {
@@ -254,7 +254,7 @@ impl ForeignReadSessions {
     pub fn page_source(
         &self,
         execution_id: u64,
-    ) -> Result<medulla_federation::federation::SharedForeignSource, String> {
+    ) -> Result<medulla_federation_engine::federation::SharedForeignSource, String> {
         let record = self
             .sessions
             .get(&execution_id)
@@ -573,7 +573,7 @@ impl ForeignReadSessions {
             if !plan_names.contains(&record.source_name) {
                 return Err("FOREIGN_READ_UNUSED: execution source is absent from plan".into());
             }
-            let driver: medulla_federation::federation::SharedForeignSource =
+            let driver: medulla_federation_engine::federation::SharedForeignSource =
                 Arc::new(PageBackedSource {
                     record: Arc::downgrade(handle),
                 });
@@ -650,7 +650,7 @@ impl ForeignReadSessions {
         if Instant::now() >= record.expires_at {
             return Err(format!(
                 "{}: execution deadline elapsed",
-                medulla_types::contract::ServerErrorCode::ForeignReadExpired.as_str()
+                medulla_types_contract::contract::ServerErrorCode::ForeignReadExpired.as_str()
             ));
         }
         Ok(())
@@ -715,17 +715,32 @@ impl ForeignReadSessions {
     }
 }
 
+/// The text a mapped cell contributes to an answer row's text channels: the
+/// scalar's lexical form (MEDULLA-FEDERATED-QUERY-R722.5). Containers carry no
+/// text cell, and a null cell contributes none, so both are left out.
+fn scalar_cell_text(value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::String(text) => Some(text.clone()),
+        serde_json::Value::Number(number) => Some(number.to_string()),
+        serde_json::Value::Bool(flag) => Some(flag.to_string()),
+        serde_json::Value::Null
+        | serde_json::Value::Array(_)
+        | serde_json::Value::Object(_) => None,
+    }
+}
+
 /// The source callback is installed only after `ForeignSourceCatalog` has
 /// revalidated the durable approval and current owner registration.
-/// `fetch_columns` exposes only bounded connector/contract/mapping/fetch-time
-/// metadata through the existing `ForeignRows` projection; the legacy RowSet
-/// path remains id/score-only until the served R722.5 result contract is wired.
+/// `fetch_columns` exposes the bounded connector/contract/mapping/fetch-time
+/// metadata plus the mapped cells through the existing `ForeignRows`
+/// projection; the RowSet path attaches the same cells as text channels
+/// beside the provenance (MEDULLA-FEDERATED-QUERY-R722.5).
 struct PageBackedSource {
     record: Weak<Mutex<SessionRecord>>,
 }
 
-impl medulla_federation::federation::ForeignSource for PageBackedSource {
-    fn fetch(&self) -> Result<medulla_exec::rowset::RowSet, String> {
+impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
+    fn fetch(&self) -> Result<medulla_exec_incremental::rowset::RowSet, String> {
         let record = self
             .record
             .upgrade()
@@ -734,7 +749,7 @@ impl medulla_federation::federation::ForeignSource for PageBackedSource {
         if Instant::now() >= record.expires_at {
             return Err(format!(
                 "{}: execution deadline elapsed",
-                medulla_types::contract::ServerErrorCode::ForeignReadExpired.as_str()
+                medulla_types_contract::contract::ServerErrorCode::ForeignReadExpired.as_str()
             ));
         }
         if record.state != SessionState::Complete {
@@ -742,31 +757,44 @@ impl medulla_federation::federation::ForeignSource for PageBackedSource {
         }
         // Every answer row carries its provenance as text channels so the served answer
         // can show where it came from (MEDULLA-FEDERATED-QUERY-R722.5). Nothing is stored.
+        // The host-chunked mapping-approved scalar cells ride the same channels, so the
+        // served answer exposes the connector's own recorded fields beside them; a cell
+        // whose name a provenance name reserves is refused, the column path's own rule.
         let fetch_time_ms = now_ms().to_string();
         let connector = record.approval.connector.as_str().to_string();
         let contract_iri = record.approval.registration.contract_iri.clone();
-        let mut texts = medulla_exec::rowset::TextChannels::new();
+        let mut texts = medulla_exec_incremental::rowset::TextChannels::new();
         for row in &record.rows {
             let provenance = serde_json::to_string(&row.provenance)
                 .map_err(|error| format!("FOREIGN_READ_PROVENANCE: {error}"))?;
-            texts.insert(
-                row.id.clone(),
-                std::collections::BTreeMap::from([
-                    ("connector".to_string(), connector.clone()),
-                    ("contract_iri".to_string(), contract_iri.clone()),
-                    ("mapping_iri".to_string(), contract_iri.clone()),
-                    ("fetch_time_ms".to_string(), fetch_time_ms.clone()),
-                    ("provenance".to_string(), provenance),
-                ]),
-            );
+            let mut channels = std::collections::BTreeMap::from([
+                ("connector".to_string(), connector.clone()),
+                ("contract_iri".to_string(), contract_iri.clone()),
+                ("mapping_iri".to_string(), contract_iri.clone()),
+                ("fetch_time_ms".to_string(), fetch_time_ms.clone()),
+                ("provenance".to_string(), provenance),
+            ]);
+            for (name, value) in &row.columns {
+                let Some(text) = scalar_cell_text(value) else {
+                    continue;
+                };
+                if channels.insert(name.clone(), text).is_some() {
+                    return Err(format!(
+                        "FOREIGN_READ_COLUMN_COLLISION: mapped cell '{name}' is reserved for answer provenance"
+                    ));
+                }
+            }
+            texts.insert(row.id.clone(), channels);
         }
-        Ok(medulla_exec::rowset::RowSet::from_rows(
+        Ok(medulla_exec_incremental::rowset::RowSet::from_rows(
             record.rows.iter().map(|row| (row.id.clone(), row.score)),
         )
         .with_texts(texts))
     }
 
-    fn fetch_columns(&self) -> Result<medulla_federation::federation_opt::ForeignRows, String> {
+    fn fetch_columns(
+        &self,
+    ) -> Result<medulla_federation_engine::federation_opt::ForeignRows, String> {
         let record = self
             .record
             .upgrade()
@@ -775,7 +803,7 @@ impl medulla_federation::federation::ForeignSource for PageBackedSource {
         if Instant::now() >= record.expires_at {
             return Err(format!(
                 "{}: execution deadline elapsed",
-                medulla_types::contract::ServerErrorCode::ForeignReadExpired.as_str()
+                medulla_types_contract::contract::ServerErrorCode::ForeignReadExpired.as_str()
             ));
         }
         if record.state != SessionState::Complete {
@@ -827,22 +855,20 @@ impl medulla_federation::federation::ForeignSource for PageBackedSource {
                         ));
                     }
                 }
-                Ok(medulla_federation::federation_opt::ForeignRow {
+                Ok(medulla_federation_engine::federation_opt::ForeignRow {
                     id: row.id.clone(),
                     score: row.score,
                     columns,
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
-        Ok(medulla_federation::federation_opt::ForeignRows::from_rows(
-            rows,
-        ))
+        Ok(medulla_federation_engine::federation_opt::ForeignRows::from_rows(rows))
     }
 
     fn fetch_projected(
         &self,
-        plan: &medulla_federation::federation_opt::ColumnPlan,
-    ) -> Result<medulla_federation::federation_opt::ForeignRows, String> {
+        plan: &medulla_federation_engine::federation_opt::ColumnPlan,
+    ) -> Result<medulla_federation_engine::federation_opt::ForeignRows, String> {
         // Reuse the same mapped-cell currency and local residual semantics as
         // SQL/HTTP foreign sources. The host has already supplied cells that
         // the approved connector mapping permits; this step only filters and
@@ -906,8 +932,8 @@ mod tests {
         CONNECTOR_PACK_SCHEMA_VERSION,
     };
     use medulla_identity_core_types::acl::RequestContextClaims;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_types::contract::ResourceId;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_types_contract::contract::ResourceId;
 
     fn limits() -> ForeignReadLimits {
         ForeignReadLimits {
@@ -1264,9 +1290,8 @@ mod tests {
 
     #[test]
     fn mapped_cells_use_existing_foreign_rows_residual_and_projection() {
-        use medulla_federation::{
-            federation_opt::ColumnPlan, federation_opt::ColumnPredicate,
-            federation_opt::Comparison, federation_opt::PushdownSupport,
+        use medulla_federation_engine::federation_opt::{
+            ColumnPlan, ColumnPredicate, Comparison, PushdownSupport,
         };
 
         let sessions = ForeignReadSessions::default();

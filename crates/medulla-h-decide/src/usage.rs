@@ -11,8 +11,8 @@
 //! answered with its stable R801.4 code before anything is written.
 
 use medulla_decision_policy_types::usage::UsageOp;
-use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 use medulla_h_decide_base::decide::SharedState;
 
@@ -41,13 +41,14 @@ pub async fn handle_usage(
 mod served {
     use super::{UsageOp, VerifiedRequestContext};
     use medulla_h_decide_base::decide::SharedState;
+    use medulla_persistence_catalog_ledgers::usage_ledger::UsageLedgerExt;
+    use medulla_persistence_catalog_ledgers::usage_ledger::UsageRefusal;
+    use medulla_persistence_catalog_ledgers::usage_ledger::{DAY_MS, USAGE_READ_PAGE};
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-    use medulla_persistence_records::usage_ledger::UsageRefusal;
-    use medulla_persistence_records::usage_ledger::{DAY_MS, USAGE_READ_PAGE};
-    use medulla_protocol_types::protocol::ResultPayload;
-    use medulla_protocol_types::result_contract::coordination::{
+    use medulla_protocol_types_result_contract::result_contract::coordination::{
         UsageAppend, UsagePutPrice, UsageRead,
     };
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use {
         medulla_decision_policy_types::usage::PriceCatalog,
         medulla_decision_policy_types::usage::UsageAppended,
@@ -129,7 +130,7 @@ mod served {
                             entries: store.price_entries(tenant).map_err(refused)?,
                         };
                         let wanted = model_key.as_deref().map(|raw| {
-                            medulla_persistence_records::usage_ledger::normalize_model_key(
+                            medulla_persistence_catalog_ledgers::usage_ledger::normalize_model_key(
                                 &catalog, raw,
                             )
                         });

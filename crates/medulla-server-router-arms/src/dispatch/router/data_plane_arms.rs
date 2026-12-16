@@ -245,7 +245,7 @@ fn envelope_context_mismatch(
     envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
     graph: &str,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
 ) -> Option<&'static str> {
     let identity = &envelope.mutation.identity;
     if identity

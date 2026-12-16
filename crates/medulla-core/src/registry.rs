@@ -41,7 +41,7 @@ use dashmap::DashMap;
 use crate::materialization_machine::{MaterializationEvent, MaterializationFacts};
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphSnapshot;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 
 /// Metadata for a registered graph.
 ///
@@ -77,6 +77,18 @@ pub struct CatalogRecord {
     pub importing: Option<String>,
     pub incarnation_id: String,
     cancellation: Arc<AtomicBool>,
+}
+
+impl GraphEntry {
+    /// The owning tenant recorded at creation, as the (kind, id) pair of
+    /// MEDULLA-IDENTITY-R765.1: a `GraphType::Tenant` entry's kind is
+    /// `Tenant` and its id is the recorded `owner`. `None` for an entry that
+    /// is not a tenant graph or records no owning tenant — and the access
+    /// chokepoint refuses such an entry rather than deriving an owner from
+    /// its name (MEDULLA-IDENTITY-R765.2).
+    pub fn owning_tenant(&self) -> Option<(&'static str, &str)> {
+        (self.graph_type == GraphType::Tenant).then(|| ("tenant", self.owner.as_deref()?))
+    }
 }
 
 /// Public, immutable graph handle.  Long-running work must retain this rather
@@ -201,7 +213,7 @@ pub struct GraphMaterial {
     pub edges: Vec<(String, String, Vec<u8>)>,
     pub semantic: Vec<u8>,
     /// Authoritative graph schema sources restored with the data image.
-    pub schema_sources: Option<Arc<medulla_graph_core::graph::GraphSchemaSources>>,
+    pub schema_sources: Option<Arc<medulla_graph_schema_sources::GraphSchemaSources>>,
     /// Durable incarnation read in the same source snapshot as the rows.
     pub incarnation_id: Option<String>,
     /// Authoritative graph version covered by this material.
@@ -344,7 +356,7 @@ pub struct MaterialPage {
     pub edges: Vec<(String, String, Vec<u8>)>,
     pub semantic: Vec<u8>,
     /// Authoritative graph-control state, attached to the first page only.
-    pub schema_sources: Option<Arc<medulla_graph_core::graph::GraphSchemaSources>>,
+    pub schema_sources: Option<Arc<medulla_graph_schema_sources::GraphSchemaSources>>,
     pub next_cursor: Option<MaterializeCursor>,
     /// Durable incarnation read with this page.  Production materializers must
     /// populate it; `None` is retained for in-memory/test materializers.
@@ -455,7 +467,8 @@ pub struct GraphRegistry {
     /// when present, every `GraphCore` the registry
     /// creates (and every existing one, via `attach_read_through_all`) gains a
     /// per-graph read-through so an evicted node still reads from authority.
-    read_through_factory: Option<Arc<dyn medulla_graph_core::read_through::ReadThroughFactory>>,
+    read_through_factory:
+        Option<Arc<dyn medulla_graph_durable_tier::read_through::ReadThroughFactory>>,
     /// Server-layer secondary-index factory (CONCEPT:MEDULLA-KG.storage.incremental-text /
     /// .incremental-temporal / .incremental-derived-owl). Set once at startup when the
     /// text/tsdb/owl features are active; when present, every `GraphCore` the registry
@@ -578,7 +591,7 @@ impl GraphRegistry {
     /// pick the factory up automatically.
     pub fn set_read_through_factory(
         &mut self,
-        factory: Arc<dyn medulla_graph_core::read_through::ReadThroughFactory>,
+        factory: Arc<dyn medulla_graph_durable_tier::read_through::ReadThroughFactory>,
     ) {
         for entry in self.graphs.values() {
             entry.core.set_read_through(factory.for_graph(&entry.name));
@@ -637,6 +650,17 @@ impl GraphRegistry {
         source_snapshot_version: u64,
     ) -> Result<(), String> {
         validate_graph_name(name)?;
+        // MEDULLA-IDENTITY-R765.1: a tenant graph records its owning tenant
+        // in the entry's `owner` at creation. A create that holds no verified
+        // tenant (no owner to record) refuses instead of committing an entry
+        // whose ownership could only ever be re-derived from its name.
+        if graph_type == GraphType::Tenant && owner.is_none() {
+            return Err(
+                "ACCESS_DENIED: a tenant graph is created by a caller holding a \
+                 verified tenant, which the registry entry records as its owner"
+                    .to_string(),
+            );
+        }
         if self.graphs.contains_key(name) || self.catalog.contains_key(name) {
             return Err(format!("INVALID_ARGUMENT: Graph '{}' already exists", name));
         }
@@ -1580,12 +1604,12 @@ mod tests {
         graph_name: String,
     }
 
-    impl medulla_graph_core::read_through::ReadThrough for RecordingReadThrough {
+    impl medulla_graph_durable_tier::read_through::ReadThrough for RecordingReadThrough {
         fn read_node_blob(
             &self,
             _node_id: &str,
-        ) -> medulla_graph_core::read_through::NodeReadOutcome {
-            medulla_graph_core::read_through::NodeReadOutcome::Present(
+        ) -> medulla_graph_durable_tier::read_through::NodeReadOutcome {
+            medulla_graph_durable_tier::read_through::NodeReadOutcome::Present(
                 self.graph_name.as_bytes().to_vec(),
             )
         }
@@ -1595,11 +1619,11 @@ mod tests {
         attached: Arc<Mutex<Vec<String>>>,
     }
 
-    impl medulla_graph_core::read_through::ReadThroughFactory for RecordingReadThroughFactory {
+    impl medulla_graph_durable_tier::read_through::ReadThroughFactory for RecordingReadThroughFactory {
         fn for_graph(
             &self,
             graph_name: &str,
-        ) -> Arc<dyn medulla_graph_core::read_through::ReadThrough> {
+        ) -> Arc<dyn medulla_graph_durable_tier::read_through::ReadThrough> {
             self.attached.lock().unwrap().push(graph_name.to_string());
             Arc::new(RecordingReadThrough {
                 graph_name: graph_name.to_string(),
@@ -1612,6 +1636,63 @@ mod tests {
         let reg = GraphRegistry::new();
         assert!(reg.exists("__commons__"));
         assert_eq!(reg.list().len(), 1);
+    }
+
+    // spec: MEDULLA-IDENTITY-R765.1
+    #[test]
+    fn a_tenant_graph_entry_records_its_owning_tenant_at_creation() {
+        let mut reg = GraphRegistry::new();
+        reg.create_graph_with_incarnation(
+            "tenant__acme__default",
+            GraphType::Tenant,
+            Some("acme".to_string()),
+            "incarnation:acme".to_string(),
+            0,
+        )
+        .expect("a tenant graph commits with its owning tenant");
+        let entry = reg
+            .get("tenant__acme__default")
+            .expect("the entry is resident");
+        // The committed entry names the owning tenant as the (kind, id) pair.
+        assert_eq!(entry.graph_type, GraphType::Tenant);
+        assert_eq!(entry.owning_tenant(), Some(("tenant", "acme")));
+        assert_eq!(entry.owner.as_deref(), Some("acme"));
+
+        // A create that holds no verified tenant refuses: nothing commits,
+        // because an owner could only ever be re-derived from the name.
+        let refused = reg.create_graph_with_incarnation(
+            "tenant__orphan__default",
+            GraphType::Tenant,
+            None,
+            "incarnation:orphan".to_string(),
+            0,
+        );
+        let refused = refused.expect_err("a tenant-less create refuses");
+        assert!(refused.starts_with("ACCESS_DENIED"), "{refused}");
+        assert!(!reg.exists("tenant__orphan__default"));
+
+        // A second tenant's create records that tenant.
+        reg.create_graph_with_incarnation(
+            "tenant__bravo__default",
+            GraphType::Tenant,
+            Some("bravo".to_string()),
+            "incarnation:bravo".to_string(),
+            0,
+        )
+        .expect("the second tenant's create commits");
+        assert_eq!(
+            reg.get("tenant__bravo__default")
+                .expect("the second entry is resident")
+                .owning_tenant(),
+            Some(("tenant", "bravo"))
+        );
+        // The first tenant's record is untouched by the second create.
+        assert_eq!(
+            reg.get("tenant__acme__default")
+                .expect("the first entry is resident")
+                .owning_tenant(),
+            Some(("tenant", "acme"))
+        );
     }
 
     #[test]
@@ -1792,7 +1873,7 @@ mod tests {
 
         let snapshot = GraphSnapshot {
             schema_version: medulla_graph_core::graph::GRAPH_SNAPSHOT_SCHEMA_VERSION,
-            schema_sources: Arc::new(medulla_graph_core::graph::GraphSchemaSources::default()),
+            schema_sources: Arc::new(medulla_graph_schema_sources::GraphSchemaSources::default()),
             nodes: vec![(
                 "restored".to_string(),
                 Arc::new(props(serde_json::json!({"v": 2}))),

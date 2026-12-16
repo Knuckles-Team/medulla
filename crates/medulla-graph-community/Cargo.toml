@@ -1,0 +1,22 @@
+[package]
+name = "medulla-graph-community"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: Graph algorithms and graph learning (split: graph, components, louvain, leiden)"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_graph_community"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-compute-assemble = { path = "../medulla-compute-assemble" }
+petgraph = { version = "0.8.3", features = ["serde-1"] }
+tracing = "0.1"
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[dev-dependencies]
+criterion = { version = "0.8", default-features = false }
+medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }

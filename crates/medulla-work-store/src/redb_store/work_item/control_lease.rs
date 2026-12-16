@@ -5,13 +5,11 @@
 //! one [`write_work_item_props`] maintains.
 //!
 //! The lifecycle rules and the row shape are owned by
-//! [`medulla_work_types::control_lease`]; this module only reads and writes rows.
+//! [`medulla_work_types_orchestration::control_lease`]; this module only reads and writes rows.
 
-use medulla_protocol_types::{
-    result_contract::coordination::IssueControlLease,
-    result_contract::coordination::TransitionControlLease,
-};
-use medulla_work_types::{
+use medulla_protocol_types_result_contract::result_contract::coordination::IssueControlLease;
+use medulla_protocol_types_result_contract::result_contract::coordination::TransitionControlLease;
+use medulla_work_types_orchestration::{
     control_lease::is_tenant_control_lease, control_lease::validate_control_lease_get,
     control_lease::ControlLeaseIssueOutcome, control_lease::ControlLeaseIssued,
     control_lease::ControlLeasePage, control_lease::ControlLeaseTarget,
@@ -53,7 +51,7 @@ pub fn apply_control_lease_rows(
     native_work_items: &NativeNodeRows<'_>,
     committed_at_ms: u64,
     crypto: DurableCrypto<'_>,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     pending_call::require_claim(graph, method, native_work_items, crypto)?;
     match method {
         Method::IssueControlLease { request } => apply_issue_control_lease_row(
@@ -85,16 +83,16 @@ pub fn apply_issue_control_lease_row(
     transitions: &mut NativeTransitionRows<'_>,
     committed_at_ms: u64,
     crypto: DurableCrypto<'_>,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     request.validate()?;
     if load_row(nodes, graph, &request.lease_id, crypto)?.is_some() {
-        return medulla_protocol_types::protocol::ResultPayload::of::<IssueControlLease>(
-            ControlLeaseIssued {
-                outcome: ControlLeaseIssueOutcome::Collision,
-                lease: None,
-                changed_work_item_ids: Vec::new(),
-            },
-        )
+        return medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
+            IssueControlLease,
+        >(ControlLeaseIssued {
+            outcome: ControlLeaseIssueOutcome::Collision,
+            lease: None,
+            changed_work_item_ids: Vec::new(),
+        })
         .map(Some);
     }
     let mut row = request.row();
@@ -112,11 +110,13 @@ pub fn apply_issue_control_lease_row(
     )?;
     let mut changed = pending_call::write_pair(graph, pair, nodes, transitions, crypto)?;
     changed.push(request.lease_id.clone());
-    medulla_protocol_types::protocol::ResultPayload::of::<IssueControlLease>(ControlLeaseIssued {
-        outcome: ControlLeaseIssueOutcome::Issued,
-        lease: Some(ControlLeaseView::from_row(&request.lease_id, &row)?),
-        changed_work_item_ids: changed,
-    })
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<IssueControlLease>(
+        ControlLeaseIssued {
+            outcome: ControlLeaseIssueOutcome::Issued,
+            lease: Some(ControlLeaseView::from_row(&request.lease_id, &row)?),
+            changed_work_item_ids: changed,
+        },
+    )
     .map(Some)
 }
 
@@ -129,7 +129,7 @@ pub fn apply_transition_control_lease_row(
     transitions: &mut NativeTransitionRows<'_>,
     committed_at_ms: u64,
     crypto: DurableCrypto<'_>,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     request.validate()?;
     let row = load_row(nodes, graph, &request.lease_id, crypto)?
         .filter(|row| is_tenant_control_lease(row, &request.tenant));
@@ -137,7 +137,7 @@ pub fn apply_transition_control_lease_row(
         return transition_result(ControlLeaseTransitionOutcome::NotFound, None, false);
     };
     let current = ControlLeaseView::from_row(&request.lease_id, &row)?;
-    if current.kind == medulla_work_types::host_start::HOST_START_KIND
+    if current.kind == medulla_work_types_orchestration::host_start::HOST_START_KIND
         && request.to == ControlLeaseTarget::Consumed
     {
         return Err(
@@ -163,7 +163,8 @@ pub fn apply_transition_control_lease_row(
     // Two-person approval is proven from the record: an approval is consumed only with the
     // verified decider the engine stamped, and the lease keeps it for every consumer.
     if request.to == ControlLeaseTarget::Consumed
-        && current.kind == medulla_work_types::control_lease::ACTION_APPROVAL_LEASE_KIND
+        && current.kind
+            == medulla_work_types_orchestration::control_lease::ACTION_APPROVAL_LEASE_KIND
         && request.decided_by.is_empty()
     {
         return Err("ACCESS_DENIED: deciding an approval requires a verified decider".into());
@@ -193,7 +194,7 @@ pub fn apply_transition_control_lease_row(
         crypto,
     )?);
     changed.push(request.lease_id.clone());
-    medulla_protocol_types::protocol::ResultPayload::of::<TransitionControlLease>(
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<TransitionControlLease>(
         ControlLeaseTransition {
             outcome: ControlLeaseTransitionOutcome::Applied,
             lease: Some(ended),
@@ -207,13 +208,13 @@ fn transition_result(
     outcome: ControlLeaseTransitionOutcome,
     lease: Option<ControlLeaseView>,
     changed: bool,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let changed_work_item_ids = lease
         .as_ref()
         .filter(|_| changed)
         .map(|lease| vec![lease.lease_id.clone()])
         .unwrap_or_default();
-    medulla_protocol_types::protocol::ResultPayload::of::<TransitionControlLease>(
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<TransitionControlLease>(
         ControlLeaseTransition {
             outcome,
             lease,

@@ -6,7 +6,8 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 
 const SECRET: &str = "medulla-fin-r900-3-served-sizing-secret";
 
@@ -162,12 +163,15 @@ mod forecast_served {
         McpCatalogSnapshotBinding, PackAnnotations, PackArchiveRef, PackEntry, PackEntryKind,
         PackImportResult, PackProducer, PackSection, CONNECTOR_PACK_SCHEMA_VERSION,
     };
-    use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
     #[allow(unused_imports)]
     use medulla_server_blob::blob::store::{ChunkStore, RedbChunkStore};
     use medulla_server_blob::blob::{BlobCursors, BlobStateExt};
-    use medulla_source_types::source_ingestion::{SourceIngestionReceipt, SourceIngestionRequest};
-    use medulla_types::contract::{BoundedVec, Digest256, ResourceId};
+    use medulla_source_types_machine::source_ingestion::{
+        SourceIngestionReceipt, SourceIngestionRequest,
+    };
+    use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 
     use super::{common, test_support};
 
@@ -239,7 +243,7 @@ mod forecast_served {
             request_id: 1,
             principal: "bound-by-engine".to_string(),
             caller_principal: "bound-by-engine".to_string(),
-            attempt_nonce: medulla_types::contract::Nonce::from_bytes([0; 32]),
+            attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes([0; 32]),
             tenant_id: common::TEST_TENANT.to_string(),
             actor_scope: "bound-by-engine".to_string(),
             purpose_id: "bound-by-engine".to_string(),
@@ -373,7 +377,6 @@ mod forecast_served {
 
     /// A durable store with the tenant graph, blob cursors and the imported pack.
     pub async fn harness() -> State {
-        test_support::provision_encryption_key_once("finance-r902-served-encryption-key");
         let dir = test_support::fresh_dir("medulla-fin-r902");
         let dir_s = dir.to_string_lossy().to_string();
         let (_backend, state) =
@@ -470,7 +473,7 @@ mod forecast_served {
         });
         let request: SourceIngestionRequest =
             serde_json::from_value(value).expect("a valid source ingestion request");
-        ok::<medulla_source_types::source_document::SourceIngestionOutcome>(
+        ok::<medulla_source_types_machine::source_document::SourceIngestionOutcome>(
             "SourceIngest",
             call(
                 state,
@@ -488,8 +491,8 @@ mod forecast_served {
 
     pub fn node_id(stream: &str, record_id: &str) -> String {
         // The engine keys a record node on the tenant's carrier scope, not the raw tenant name.
-        medulla_h_ingest::source_ingestion::source_record_node_id(
-            &medulla_server_api::carrier::tenant_scope_of(common::TEST_TENANT),
+        medulla_h_ingest_transcript::source_ingestion::source_record_node_id(
+            &medulla_types::tenant_identity::tenant_scope_of(common::TEST_TENANT),
             CONNECTOR,
             stream,
             record_id,
@@ -649,7 +652,7 @@ async fn probabilistic_forecast_flow() {
 
     // A forecast with an invalid control is refused at ingest and writes nothing.
     let bad = serde_json::from_value::<
-        medulla_source_types::source_ingestion::SourceIngestionRequest,
+        medulla_source_types_machine::source_ingestion::SourceIngestionRequest,
     >(json!({
         "connector": "forecast-source", "kind": "records", "mode": "delta", "strict_schema": true,
         "records": [{"stream": FORECAST_STREAM, "record_id": "sample-bad",

@@ -6,7 +6,7 @@
 //! indexes came up valid, and is `Failed` otherwise. A `Complete` image is never paged in again.
 //! The manifest's validity is derived from the phase: an image is valid exactly when `Complete`.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 

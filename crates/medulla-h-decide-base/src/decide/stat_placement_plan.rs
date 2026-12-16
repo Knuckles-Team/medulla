@@ -11,7 +11,7 @@
 //! written beyond the sealed decision record.
 
 use medulla_decision_policy::solve::placement::{plan_services, PlanOutcome};
-use medulla_decision_types::decision::knob_families::placement::plan_knobs;
+use medulla_decision_run_types::decision::knob_families::placement::plan_knobs;
 use medulla_decision_types::decision::statistical::placement::{
     HeavyCapability, PLACEMENT_FACTS_INVALID,
 };
@@ -22,8 +22,8 @@ use medulla_decision_types::decision::statistical::placement_plan::{
 use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, QuestionSafety, ScoredOption, StatisticalOutcome, TypedValue,
 };
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_types::contract::BoundedVec;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseProvenance,
@@ -44,7 +44,7 @@ const STORAGE_BYTES: &str = medulla_types::ontology_iri!("placement#storageBytes
 const CAPABILITIES: &str = medulla_types::ontology_iri!("placement#capabilities");
 
 /// The typed question of a `PlacementPlan` request, or why the request is not one.
-pub(super) fn question_of(request: &DecideRequest) -> Result<&PlacementPlanQuestion, String> {
+pub fn question_of(request: &DecideRequest) -> Result<&PlacementPlanQuestion, String> {
     if request.question.safety != QuestionSafety::Ordinary
         || request.head.is_some()
         || !request.belief_as_of.is_empty()
@@ -175,7 +175,7 @@ pub async fn with_read(
 /// ordinary scored ladder. A solved plan is the `Advisory` score of the one
 /// declared option, with the plan as the family answer; a program with no plan
 /// abstains with the solver's typed reasons and seals no answer.
-pub(super) fn placement_plan_outcome(
+pub fn placement_plan_outcome(
     request: &DecideRequest,
     policy: &DecisionPolicy,
 ) -> Result<(StatisticalOutcome, Option<PlacementPlan>), String> {
@@ -211,7 +211,7 @@ pub(super) fn placement_plan_outcome(
 }
 
 /// The recorded reads as premises: one observation per host read.
-pub(super) fn premises(request: &DecideRequest) -> Vec<PremiseRef> {
+pub fn premises(request: &DecideRequest) -> Vec<PremiseRef> {
     let Ok(question) = question_of(request) else {
         return Vec::new();
     };

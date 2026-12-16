@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 use medulla_storage::{
     classify_owner_store_format, offline_upgrades_for, InspectedStoreUpgrade, OfflineStoreUpgrade,
-    OfflineUpgradeInspectionOptions, OwnerLayoutUpgradeReport, OwnerStoreFormat,
+    OfflineUpgradeInspectionOptions, OwnerLayout, OwnerLayoutUpgradeReport, OwnerStoreFormat,
     PhysicalStoreIdentity, OFFLINE_UPGRADE_APPLY_COMMAND,
 };
 
@@ -31,6 +31,9 @@ mod auto_migrate;
 mod discover;
 #[cfg(feature = "graph-copy")]
 pub mod graph_copy;
+/// MEDULLA-IDENTITY-R765.6: the one content upgrade step that records the
+/// owning tenant of every existing tenant graph from its canonical name.
+mod owner_record;
 mod rebind;
 mod report;
 
@@ -38,6 +41,8 @@ pub use auto_migrate::{
     auto_migrate_enabled, migrate_on_open, AutoMigration, AutoMigrationError, Refused,
     AUTO_MIGRATE_ENV, AUTO_MIGRATE_STAGING_ENV,
 };
+
+pub use owner_record::record_tenant_graph_owners;
 
 pub use rebind::{rebind, RebindOptions};
 
@@ -126,7 +131,7 @@ fn upgrade_refusal(store: &StoreFile) -> Option<String> {
 
 fn inspect_stores(data_dir: &Path) -> Result<Vec<StoreReport>, String> {
     let data_dir = existing_directory(data_dir)?;
-    if medulla_core::persist_lock::is_held(&data_dir)? {
+    if medulla_core_lifecycle::persist_lock::is_held(&data_dir)? {
         return Err(
             "an engine is running on this data directory and holds its stores; stop it first"
                 .to_string(),
@@ -153,12 +158,16 @@ fn apply_stores(
     let data_dir = existing_directory(data_dir)?;
     // The same single-writer lock the engine holds for its whole lifetime: a
     // running engine makes this fail, and no engine can start during the run.
-    let _lease = medulla_core::persist_lock::acquire(&data_dir.to_string_lossy())?;
+    let _lease = medulla_core_lifecycle::persist_lock::acquire(&data_dir.to_string_lossy())?;
     let staging = Staging::new(&data_dir, options);
     let stores = discover(&data_dir)?;
     let mut reports = Vec::with_capacity(stores.len());
     for store in &stores {
         let report = apply_store(store, &staging);
+        // MEDULLA-IDENTITY-R765.6: the owner-record content step runs on
+        // every graph shard this run left current. A store whose layout
+        // upgrade failed, or that could not be inspected, keeps its records.
+        let report = owner_record_step(store, report);
         let failed = report.status == StoreStatus::Failed;
         reports.push(report);
         if failed {
@@ -275,6 +284,38 @@ fn apply_store(store: &StoreFile, staging: &Staging) -> StoreReport {
         ),
         Attempt::Failed(error) => failed(store, &candidates, error),
         Attempt::NotAdmitted(error) => not_admitted(store, &format, &candidates, error),
+    }
+}
+
+/// MEDULLA-IDENTITY-R765.6: the owner-record content step for one store. It
+/// runs only on a graph shard the run left current — upgraded by this run or
+/// already current — so a refused layout upgrade, an unregistered predecessor
+/// and an uninspectable file all keep their records untouched. A refused
+/// step fails the store's report, and the run stops at the first failure
+/// exactly like a refused layout upgrade: the file keeps its records, and a
+/// second run completes them.
+fn owner_record_step(store: &StoreFile, mut report: StoreReport) -> StoreReport {
+    if store.served_layout != Some(OwnerLayout::GraphShard)
+        || !matches!(report.status, StoreStatus::Upgraded | StoreStatus::Current)
+    {
+        return report;
+    }
+    match owner_record::record_tenant_graph_owners(&store.path) {
+        Ok(0) => report,
+        Ok(recorded) => {
+            report.detail = format!(
+                "{}; the tenant owner upgrade recorded {recorded} graph(s)",
+                report.detail
+            );
+            report
+        }
+        Err(error) => {
+            report.status = StoreStatus::Failed;
+            report.detail = format!(
+                "the owner upgrade was refused and the file keeps its previous records: {error}"
+            );
+            report
+        }
     }
 }
 

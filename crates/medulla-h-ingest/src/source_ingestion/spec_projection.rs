@@ -11,10 +11,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_mutation::mutation::{MutationCtx, MutationPlan};
 use medulla_source_types::source_changeset::Changeset;
-use medulla_types::contract::EngineErrorCode;
+use medulla_types_contract::contract::EngineErrorCode;
 use {
     medulla_catalog_source_types::ontology_inspection::RdfObject,
     medulla_catalog_source_types::ontology_inspection::RdfTriple,
@@ -1257,7 +1258,7 @@ fn row_ids_in(body: &str) -> impl Iterator<Item = &str> {
 /// `# spec: ID[, ID...]` comment, and a `mark.spec(...)` marker naming ids.
 pub fn parse_test_bindings(
     files: &[(String, Vec<u8>)],
-) -> Vec<medulla_core::lifecycle::derive::TestBinding> {
+) -> Vec<medulla_core_lifecycle::lifecycle::derive::TestBinding> {
     let mut bound: BTreeSet<(String, String)> = BTreeSet::new();
     for (path, bytes) in files {
         if !is_binding_source(path) {
@@ -1303,7 +1304,7 @@ pub fn parse_test_bindings(
     bound
         .into_iter()
         .map(
-            |(requirement, test)| medulla_core::lifecycle::derive::TestBinding {
+            |(requirement, test)| medulla_core_lifecycle::lifecycle::derive::TestBinding {
                 requirement,
                 test,
             },
@@ -1334,7 +1335,7 @@ pub struct SpecHistoryInput<'a> {
     /// The delta slice: the only changesets whose `implementedByCommit` and `commitHash`
     /// operations are emitted. On a first ingest it equals `chain`.
     pub new_changesets: &'a [Changeset],
-    pub bindings: &'a [medulla_core::lifecycle::derive::TestBinding],
+    pub bindings: &'a [medulla_core_lifecycle::lifecycle::derive::TestBinding],
     /// The test file paths on the default branch at the head.
     pub existing_test_paths: &'a BTreeSet<String>,
 }
@@ -1402,7 +1403,7 @@ pub fn link_history_to_rows(input: &SpecHistoryInput<'_>) -> Result<RequirementP
             links.push(edge(&source, &target, "verifiedBy"));
         }
     }
-    let status = medulla_core::lifecycle::status::derive_spec_status(
+    let status = medulla_core_lifecycle::lifecycle::status::derive_spec_status(
         input.repo,
         input.rev,
         input.ids,
@@ -1856,7 +1857,7 @@ pub fn spec_kind_node_id(repo: &str, path: &str) -> String {
 /// matches no rule is written as a plain `Document` with no kind and no rule, and its path is
 /// listed in `unknown`: an unknown file is not guessed.
 pub fn classify_spec_files(repo: &str, files: &[(String, Vec<u8>)]) -> ClassifiedSpecFiles {
-    use medulla_core::spec_folder::{classify_spec_file_by_rule, parse_front_matter};
+    use medulla_core_vocabulary::spec_folder::{classify_spec_file_by_rule, parse_front_matter};
 
     let mut seen = BTreeSet::new();
     let mut out = ClassifiedSpecFiles::default();
@@ -1910,7 +1911,7 @@ fn append_classified(
     result: &mut medulla_ingestion_types::ingestion_wire::IndexResult,
 ) {
     use medulla_ingestion_types::ingestion_wire::IndexDiagnostic;
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
 
     for op in &classified.operations {
         result.nodes.push(index_node(op));
@@ -1951,11 +1952,16 @@ fn append_policy_candidates(
         .filter_map(|op| op["properties"]["path"].as_str().map(str::to_owned))
         .collect();
     for op in
-        medulla_h_ingest_repository::source_ingestion::policy_candidates::synthesize_policy_candidates(repo, commit, files, &policy_paths)
+        medulla_h_ingest_source::source_ingestion::policy_candidates::synthesize_policy_candidates(
+            repo,
+            commit,
+            files,
+            &policy_paths,
+        )
     {
-        result
-            .nodes
-            .push(medulla_h_ingest_repository::source_ingestion::policy_candidates::candidate_index_node(&op));
+        result.nodes.push(
+            medulla_h_ingest_source::source_ingestion::policy_candidates::candidate_index_node(&op),
+        );
     }
 }
 
@@ -2319,10 +2325,10 @@ pub async fn commit_requirements(
     let plan = MutationPlan::for_method(&write);
     medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, &write, move |core| {
         let summary = medulla_graph_algos::algorithms::batch_update(core, &operations)?;
-        medulla_protocol_types::result_contract::transactions::BatchUpdateReport::decode(&summary)
+        medulla_protocol_types_result_contract::result_contract::transactions::BatchUpdateReport::decode(&summary)
             .and_then(
                 ResultPayload::of::<
-                    medulla_protocol_types::result_contract::transactions::BatchUpdate,
+                    medulla_protocol_types_result_contract::result_contract::transactions::BatchUpdate,
                 >,
             )
     })
@@ -3457,7 +3463,7 @@ Provider: demo DEMO-R001\nConsumer: other OTHER-R009\n\n\
         use medulla_ingestion_types::ingestion_wire::{
             IndexFileOutcome, IndexFileVerdict, IndexResult,
         };
-        use medulla_types::contract::BoundedVec;
+        use medulla_types_contract::contract::BoundedVec;
 
         let files: Vec<(String, Vec<u8>)> = vec![
             ("specs/x/notes.md".into(), b"just notes\n".to_vec()),

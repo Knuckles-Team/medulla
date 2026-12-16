@@ -67,24 +67,23 @@ use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::RwLock;
 use tokio::task::JoinHandle;
 
-use medulla_protocol_types::{
-    result_contract::messaging::CepEvent, result_contract::messaging::CepMatch,
-    result_contract::messaging::CepPoll,
-};
+use medulla_protocol_types_result_contract::result_contract::messaging::CepEvent;
+use medulla_protocol_types_result_contract::result_contract::messaging::CepMatch;
+use medulla_protocol_types_result_contract::result_contract::messaging::CepPoll;
 use medulla_stream::live::{CepEngine, CepSubscription, DEFAULT_MATCH_BUFFER};
 use medulla_stream::{AttrPredicate, CepPattern, Event, EventMatcher, Match, Window};
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_query_types::wire::CdcEvent;
 use medulla_query_types::wire::CdcKind;
 use medulla_query_types::wire::CepMatcherSpec;
 use medulla_query_types::wire::CepNodeSpec;
 use medulla_query_types::wire::CepPatternSpec;
 use medulla_query_types::wire::CepWindowSpec;
-use medulla_server_api::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 /// Bounded capacity of the CDC → CEP event bus. A CEP engine that falls this far behind
 /// the write firehose drops the OLDEST events (and `spawn_source` records the lag via
@@ -459,6 +458,8 @@ async fn forward_to_broker(
 
 /// Reach the lazily-created CEP surface off the CDC hub (creating it on first use), or an
 /// ERROR response if the engine somehow booted without a CDC hub.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn surface_of(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -476,6 +477,8 @@ async fn surface_of(
 /// Handle the live CEP standing-query methods (CONCEPT:MEDULLA-KG.query.protocol-types). Returns `Err(method)` for
 /// any non-CEP method so the dispatch chain falls through — though dispatch only routes the
 /// `Cep*` methods here.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -502,6 +505,8 @@ pub async fn try_handle(
 
 /// `CepSubscribe`: decode the bounded pattern, register it as a standing query, and
 /// answer its subscription id. `Err` carries the ERROR response to send instead.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn cep_subscribe(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -534,13 +539,15 @@ async fn cep_subscribe(
     forward_to_broker_if_configured(state, &surface, id).await;
     Ok(Response::ok(
         req_id,
-        ResultPayload::scalar::<medulla_protocol_types::result_contract::messaging::CepSubscribe>(
-            id,
-        ),
+        ResultPayload::scalar::<
+            medulla_protocol_types_result_contract::result_contract::messaging::CepSubscribe,
+        >(id),
     ))
 }
 
 /// `CepPoll`: long-poll one standing query for the matches it has accumulated.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn cep_poll(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -576,6 +583,8 @@ fn cep_match_payload(matched: Match) -> CepMatch {
 }
 
 /// `CepUnsubscribe`: drop a standing query, answering whether it existed.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn cep_unsubscribe(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -584,9 +593,9 @@ async fn cep_unsubscribe(
     let surface = surface_of(state, req_id).await?;
     Ok(Response::ok(
         req_id,
-        ResultPayload::scalar::<medulla_protocol_types::result_contract::messaging::CepUnsubscribe>(
-            surface.unsubscribe(sub_id),
-        ),
+        ResultPayload::scalar::<
+            medulla_protocol_types_result_contract::result_contract::messaging::CepUnsubscribe,
+        >(surface.unsubscribe(sub_id)),
     ))
 }
 
@@ -708,7 +717,7 @@ mod tests {
     async fn try_handle_pins_admin_gate_refusals_and_lifecycle() {
         let authority = |scopes: &[&str]| {
             CarrierAuthority::from_verified(
-                &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+                &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
                     "cep-admin",
                     "tenant-cep",
                     scopes,

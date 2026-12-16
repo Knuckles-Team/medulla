@@ -21,8 +21,8 @@ use neighbors::{
 
 #[cfg(test)]
 mod tests {
-    use super::super::graph::AdjacencyGraph;
     use super::*;
+    use medulla_graph_community::graph::AdjacencyGraph;
 
     #[test]
     fn eg144_jaccard_overlapping_neighbors() {

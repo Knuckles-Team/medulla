@@ -22,9 +22,9 @@ use medulla_decision_stats::decision::promotion::{
 use medulla_decision_stats_records::decision::promotion_tier::tier_gate;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::OpaqueId;
 use medulla_types::evidence_class::EvidenceClass;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::OpaqueId;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_policy_types::decision::held_out::HeldOutEvidence,
     medulla_decision_policy_types::decision::held_out::ReceiptKind,
@@ -75,17 +75,17 @@ use {
 use medulla_h_decide_base::decide::SharedState;
 use medulla_persistence_records::decision_jobs::read_pointer;
 use {
-    crate::decide::stat_promotion_hi::held_out_evidence,
-    medulla_h_decide_base::decide::stat_promotion::EvidenceError,
-    medulla_h_decide_base::decide::stat_promotion::EvidenceSources,
-    medulla_h_decide_base::decide::stat_promotion::PREMISE_PREFIX,
-};
-use {
     medulla_h_decide_base::decide::stat_executor::Executed,
     medulla_h_decide_base::decide::stat_executor::ExecutionContext,
     medulla_h_decide_base::decide::stat_executor::FamilyExecuted,
     medulla_h_decide_base::decide::stat_executor::FamilyPremise,
     medulla_h_decide_base::decide::stat_executor::FamilyPremiseSource,
+};
+use {
+    medulla_h_decide_base::decide::stat_promotion::EvidenceError,
+    medulla_h_decide_base::decide::stat_promotion::EvidenceSources,
+    medulla_h_decide_base::decide::stat_promotion::PREMISE_PREFIX,
+    medulla_h_decide_learning_stat_adapter::decide::stat_promotion_hi::held_out_evidence,
 };
 
 use medulla_h_decide_base::decide::family::DecisionFamily;
@@ -344,7 +344,7 @@ fn tier_verdict(
         medulla_h_decide_base::decide::stat_skill_tier::read_tiers,
         medulla_h_decide_base::decide::stat_skill_tier::teams_of,
     };
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let tiers = read_tiers(ctx.store, ctx.tenant_id)?;
     let always_on = always_on_set(&tiers)
         .into_iter()
@@ -619,7 +619,7 @@ fn canary(
             "the skill has no champion to run a canary against",
         );
     }
-    let knob_traffic = medulla_server_api::knob_config::knobs().canary_traffic_ppm;
+    let knob_traffic = medulla_server_api_knob_config::knob_config::knobs().canary_traffic_ppm;
     let traffic = match check_traffic(
         ask.traffic.unwrap_or(knob_traffic),
         CANARY_TRAFFIC_MIN_PPM,

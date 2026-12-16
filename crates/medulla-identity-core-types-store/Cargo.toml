@@ -1,0 +1,33 @@
+[package]
+name = "medulla-identity-core-types-store"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: the identity store (IdentityStore, its apply transitions, projection, SQL relations and policy bundle binding), split from medulla-identity-core-types"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_identity_core_types_store"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+sha2 = "0.10"
+hex = "0.4"
+schemars = { version = "1.2.3", optional = true }
+# MEDULLA-CONTRACT-R069.4: the unified feature set turns on tokio "full", whose `net`
+# feature compiles mio — mio does not build for wasm32-unknown-unknown. Keep the hack
+# out of the method-codec WASM closure; every native target keeps it.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+contract-schema = ["dep:schemars", "medulla-identity-core-types/contract-schema"]
+test-support = ["medulla-identity-core-types/test-support"]
+
+[dev-dependencies]
+medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }

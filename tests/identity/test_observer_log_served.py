@@ -11,21 +11,25 @@ from __future__ import annotations
 import os
 
 import pytest
-from conftest import request_context, tenant_request_context
+from conftest import request_context, second_tenant_engine, tenant_request_context
 
 from medulla.client import MedullaClient
 
+OTHER_TENANT = "tenant-observer-other"
 
-async def _connect(context: dict[str, object]) -> MedullaClient:
+
+async def _connect(
+    context: dict[str, object], socket_path: str | None = None
+) -> MedullaClient:
     return await MedullaClient.connect(
-        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        socket_path=socket_path or os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=context,
         timeout=60,
     )
 
 
 @pytest.mark.spec("MEDULLA-IDENTITY-R023.16")
-def test_append_and_list_keep_the_tenant_and_need_their_scopes(clean_graph):
+def test_append_and_list_keep_the_tenant_and_need_their_scopes(clean_graph, tmp_path):
     import asyncio
 
     async def scenario() -> None:
@@ -54,11 +58,6 @@ def test_append_and_list_keep_the_tenant_and_need_their_scopes(clean_graph):
                 await writer.events.list(limit=501)
         finally:
             await writer.close()
-        other = await _connect(tenant_request_context("tenant-observer-other"))
-        try:
-            assert (await other.events.list())["events"] == []
-        finally:
-            await other.close()
         plain = await _connect(request_context(scopes=["graph:read"]))
         try:
             with pytest.raises(Exception, match="ACCESS_DENIED|PERMISSION"):
@@ -69,3 +68,26 @@ def test_append_and_list_keep_the_tenant_and_need_their_scopes(clean_graph):
             await plain.close()
 
     asyncio.run(scenario())
+
+    # The second tenant: the deployment is single-tenant — the identity-binding
+    # boundary refuses an envelope claiming another tenant before any method
+    # runs — so the second tenant is its own deployment under its own
+    # MEDULLA_TENANT. Its log is its own: the writer's events never cross, and
+    # it appends and lists under its own verified tenant.
+    with second_tenant_engine(
+        tmp_path / "observer-other", OTHER_TENANT
+    ) as other_engine:
+
+        async def other_scenario() -> None:
+            other = await _connect(
+                tenant_request_context(OTHER_TENANT), other_engine.socket_path
+            )
+            try:
+                assert (await other.events.list())["events"] == []
+                appended = await other.events.append("sandbox", state="started")
+                page = await other.events.list(after_seq=appended["seq"] - 1)
+                assert [event["seq"] for event in page["events"]] == [appended["seq"]]
+            finally:
+                await other.close()
+
+        asyncio.run(other_scenario())

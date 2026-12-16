@@ -14,6 +14,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PlainSerializer,
+    StringConstraints,
 )
 
 from ._shared import (
@@ -311,14 +312,18 @@ from ._shared import (
     Violation,
     ViolationContextWindowTooSmall,
     ViolationDenied,
+    ViolationInadequate,
     ViolationIneligibleExternalAgent,
     ViolationInfeasibleWhenForced,
     ViolationMissingModality,
     ViolationMissingStructuredOutput,
     ViolationMissingToolSupport,
     ViolationOverBudget,
+    ViolationPlacement,
+    ViolationPrimitiveContract,
     ViolationRetired,
     ViolationTemplateValidation,
+    ViolationUnknownAdequacy,
     ViolationUnknownCostUnderStrictBudget,
     ViolationUnknownLatencyUnderBudget,
     ViolationWithdrawn,
@@ -691,6 +696,7 @@ from .source_ingestion import (
     BoundedVec_SourceRelationshipTombstoneReceipt_4096,
     BoundedVec_SourceTombstoneReceipt_16384,
     BoundedVec_SourceWithdrawal_1024,
+    QuarantineReadView,
     QuarantineReason,
     QuarantineReceipt,
     RawAdmissionReceipt,
@@ -717,6 +723,7 @@ from .source_ingestion import (
     SourceRelationshipTombstoneReceipt,
     SourceTombstoneReceipt,
     SourceWithdrawal,
+    TranscriptReadView,
 )
 from .write_back import (
     ReconciliationObservation,
@@ -1589,6 +1596,7 @@ class MfaCodeRequest(BaseModel):
 class MfaEnrollRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    hash_variant: str | None = None
     session: Secret
     tenant: str
 
@@ -3172,7 +3180,10 @@ class CodeMapQuery(BaseModel):
     behavior_text: str | None = None
     symbol: str | None = None
     relations: list[CodeRelation] = Field(default_factory=list)
-    page_limit: Annotated[int, Field(ge=1, le=1000)]
+    # The engine bounds the page at runtime (1..=MAX_CODE_MAP_PAGE_LIMIT), but
+    # the wire type is an unbounded u32: the vector carries 0 and the model
+    # mirrors the wire, not the runtime check.
+    page_limit: int
     cursor: str | None = None
 
 
@@ -9188,6 +9199,7 @@ class IntrospectSection(str, Enum):
 class GraphType(str, Enum):
     AGENT = "Agent"
     TEAM = "Team"
+    TENANT = "Tenant"
     GLOBAL = "Global"
     COMMONS = "Commons"
 
@@ -11346,6 +11358,19 @@ class JobKindQualityEvaluateBody(BaseModel):
     target: str
     tenant: str = ""
     tenant_scope: str = ""
+
+
+class JobKindDispatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    Dispatch: JobKindDispatchBody
+
+
+class JobKindDispatchBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    graph: str
+    method_msgpack: _EgOctets
 
 
 class JobKindProgramOptimize(BaseModel):
@@ -18892,6 +18917,986 @@ class MethodListPathGrants(BaseModel):
     params: MethodListPathGrantsParams
 
 
+class ScmFeedbackKind(str, Enum):
+    """The delivery-plane feedback kind (MEDULLA-SDLC-R019); the retrieval
+    plane's same-named enum stays `FeedbackKind`."""
+
+    check_changed = "check_changed"
+    review_submitted = "review_submitted"
+    review_comment = "review_comment"
+    conversation_comment = "conversation_comment"
+    proposal_merged = "proposal_merged"
+    proposal_closed = "proposal_closed"
+    proposal_reopened = "proposal_reopened"
+    head_pushed = "head_pushed"
+    policy_changed = "policy_changed"
+
+
+class LifecycleProposalKind(str, Enum):
+    """The spec-lifecycle proposal kind; the writeback plane's same-named enum
+    stays `ProposalKind`."""
+
+    row_add = "row_add"
+    row_update = "row_update"
+    row_split = "row_split"
+    row_prune = "row_prune"
+    row_retire = "row_retire"
+    edit_plan_section = "edit_plan_section"
+    task_add = "task_add"
+    task_reorder = "task_reorder"
+    task_split = "task_split"
+    add_contract = "add_contract"
+    resolve_clarification = "resolve_clarification"
+    tune_knob = "tune_knob"
+
+
+class LifecycleProposalState(str, Enum):
+    """The spec-lifecycle proposal state; the delivery plane's same-named enum
+    stays `ProposalState`."""
+
+    open = "open"
+    approved = "approved"
+    rejected = "rejected"
+    landed = "landed"
+
+
+class CodeQuestion(str, Enum):
+    how = "how"
+    usage = "usage"
+    impact = "impact"
+
+
+class InputSource(str, Enum):
+    person = "person"
+    automation = "automation"
+
+
+class DeliveryReportState(str, Enum):
+    progress = "progress"
+    waiting = "waiting"
+    ready = "ready"
+    blocked = "blocked"
+    failed = "failed"
+    dropped = "dropped"
+
+
+class ProposalOrigin(str, Enum):
+    requested = "requested"
+    unprompted = "unprompted"
+
+
+class ProposalDecision(str, Enum):
+    approve = "approve"
+    reject = "reject"
+
+
+class EvidenceKind(str, Enum):
+    code_graph_fact = "code_graph_fact"
+    research_citation = "research_citation"
+    gate_result = "gate_result"
+
+
+class AnnHubPruning(str, Enum):
+    disabled = "disabled"
+    enabled = "enabled"
+
+
+class TopologyAnalytic(str, Enum):
+    spectral = "spectral"
+    mincut = "mincut"
+    analogy = "analogy"
+    synergy = "synergy"
+    hyperedge_score = "hyperedge_score"
+
+
+class SpecQuestion(str, Enum):
+    """The closed `SpecQuestion` set, snake_case on the wire (R014.6)."""
+
+    unreachable_requirements = "unreachable_requirements"
+    uncovered_code_items = "uncovered_code_items"
+    tasks_blocked_by_contract = "tasks_blocked_by_contract"
+    principles_at_risk = "principles_at_risk"
+    changes_advancing_goal = "changes_advancing_goal"
+    next_unblocked_task = "next_unblocked_task"
+    unbound_requirements = "unbound_requirements"
+    deployment_of_requirement = "deployment_of_requirement"
+    open_defects_in_release = "open_defects_in_release"
+    changesets_between_deployments = "changesets_between_deployments"
+    open_tasks_of_bundle = "open_tasks_of_bundle"
+    task_context = "task_context"
+    plan_section = "plan_section"
+    contract = "contract"
+    seam_routing = "seam_routing"
+    plan_to_goal_phase = "plan_to_goal_phase"
+    plan_unknowns = "plan_unknowns"
+    research_tools = "research_tools"
+
+
+class CodeContextRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    anchor: str
+    depth: int | None = None
+    limit: int | None = None
+    question: CodeQuestion
+
+
+class DiagnoseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    symptom: str
+
+
+class CodeHealthSweepRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    entry_points: list[str]
+    repo: str
+    step_budget: int | None = None
+
+
+class ConfigLayersRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+
+class ScmFeedbackEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    admitted_principal: str | None = None
+    connector: str
+    event_id: str
+    failed: bool = False
+    kind: ScmFeedbackKind
+    observed_at: int
+    proposal_id: str
+    source: InputSource
+    summary: str
+
+
+class DeliveryListRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    repo: str | None = None
+
+
+class DeliveryOpenRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    dispatch_decision_id: str
+    evidence_digests: list[str] = Field(default_factory=list)
+    origin: ProposalOrigin
+    policy_version: str
+    repo: str
+    run_trace_id: str
+    scope_rows: list[str]
+    slice_root: str
+
+
+class DeliveryReportWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    assignment_id: str
+    delivery_id: str
+    evidence: list[str]
+    proposal: str | None = None
+    question: str | None = None
+    state: DeliveryReportState
+    summary: str
+
+
+class DeliveryRespondRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    answer: str
+    delivery_id: str
+
+
+class DeliveryRetryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    delivery_id: str
+    run_trace_id: str
+
+
+class DeliveryRef(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    delivery_id: str
+
+
+class GoalTargetRow(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    id: str
+    kind: Literal["row"]
+    repo: str
+
+
+class GoalTargetCompetencyQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    id: str
+    kind: Literal["competency_question"]
+
+
+GoalTarget = Annotated[
+    GoalTargetRow | GoalTargetCompetencyQuestion,
+    Field(discriminator="kind"),
+]
+
+
+class Goal(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    project: str
+    statement: str
+    targets: list[GoalTarget]
+
+
+class ProjectModeApproval(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    approver: str
+    approved_at_ms: int
+    reason: str
+
+
+class LandingPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    branch: str
+    repo: str
+    required_gates: list[str]
+
+
+class LandingPolicyPutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    approval: ProjectModeApproval | None = None
+    policy: LandingPolicy
+
+
+class ProjectModeGetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    project: str
+
+
+class ProjectModeSet(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    approval: ProjectModeApproval | None = None
+    mode: ProjectMode
+    project: str
+
+
+class PullRequestTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    base: str
+    head: str
+
+
+class ProposalDecideRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    decision: ProposalDecision
+    id: str
+    pull_request: PullRequestTarget | None = None
+    reason: str
+    reviewer: str
+
+
+class ProposalListRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    kind: LifecycleProposalKind | None = None
+    repo: str
+    state: LifecycleProposalState | None = None
+
+
+class ProposalEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    digest: str
+    kind: EvidenceKind
+    record_id: str
+
+
+class Proposal(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    evidence: list[ProposalEvidence] = Field(default_factory=list)
+    kind: LifecycleProposalKind
+    marker: str | None = None
+    origin: ProposalOrigin = ProposalOrigin.requested
+    project: str
+    statement: str
+    target: str
+
+
+class RetentionMark(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    retain_until_ms: int
+
+
+class InvalidationMark(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    invalidated_at_ms: int
+    reason: str
+
+
+class VisualObservation(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    captured_at: str
+    content_digest: str
+    content_ref: str
+    frame_id: str | None = None
+    invalidation: InvalidationMark | None = None
+    modality: str
+    observation_id: str
+    request_id: str
+    retention: RetentionMark | None = None
+    run_id: str
+    schema_revision: int
+    sequence: int | None = None
+    source_operation_id: str
+    tenant_id: str
+
+
+class OrchestrationLimits(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    projection_batch: int = 100
+
+
+class IngestRetryLimits(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    base_delay_ms: int = 1000
+    jitter_milli: int = 200
+    max_attempts: int = 5
+    max_delay_ms: int = 60000
+
+
+class SchedulerConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    """The scheduler knob bundle `SetSchedulerConfig` writes (R076.2)."""
+
+    admit_retry_ms: int = 500
+    analytics_lease_ms: int = 60000
+    analytics_poll_ms: int = 250
+    analytics_slots: int = 1
+    analytics_workers: int = 1
+    ann_hub_pruning: AnnHubPruning = AnnHubPruning.disabled
+    ann_storage_ceiling_bytes: int = 2147483648
+    architecture_view_max_containers: int = 512
+    changeset_max_blob_bytes: int = 134217728
+    cores_per_mille: int = 360
+    document_max_bytes: int = 67108864
+    enrich_timeout_ms: int = 5000
+    history_confidence_floor_milli: int = 300
+    history_max_commits: int = 100000
+    history_max_files_per_commit: int = 200
+    history_support_floor: int = 3
+    hydration_scope_cap: int = 10000
+    hydration_split_target_files: int = 2000
+    index_max_working_bytes: int = 1073741824
+    ingest_retry: IngestRetryLimits = Field(default_factory=IngestRetryLimits)
+    lane_floors: dict[str, int] = Field(default_factory=dict)
+    max_queue_depth: int
+    memory_per_worker_bytes: int = 3221225472
+    orchestration_limits: OrchestrationLimits = Field(
+        default_factory=lambda: OrchestrationLimits(projection_batch=100),
+    )
+    process_compile_max_nodes: int = 100000
+    process_document_max_bytes: int = 16777216
+    process_document_max_depth: int = 64
+    process_import_max_elements: int = 100000
+    retry_after_ms: int = 250
+    task_lease_ms: int = 60000
+    total_workers: int
+    tree_checkpoint_interval: int = 1000
+    worker_ttl_ms: int = 30000
+
+
+class ReadTreeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    branch: str
+    depth: int = 0
+    prefix: str = ""
+    repo: str
+    rev: str
+
+
+class RetentionCleanupRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    cursor: str | None = None
+    dry_run: bool = False
+    graph: str
+
+
+class CapacityRevokeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    lease_id: str
+    now_ms: Annotated[int, Field(ge=0)]
+    reason: str
+    schema_version: NativeControlSchemaVersion
+    tenant_ref: str
+
+
+class SchemaDriftRef(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    drift_id: str
+
+
+class SchemaDriftListRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    stream: str | None = None
+
+
+class SchemaRepairApproveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    approval_lease_id: str
+    drift_id: str
+    proposal_digest: str
+    stream: str
+
+
+class SchemaRepairTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    drift_id: str
+    stream: str
+
+
+class SynthesizeSearchTaskRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    answer_node: str
+    graph: str
+    schema_version: int
+    tenant_id: str
+
+
+class MethodCodeContextParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: CodeContextRequest
+
+
+class MethodCodeHealthSweepParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: CodeHealthSweepRequest
+
+
+class MethodConfigLayersParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: ConfigLayersRequest
+
+
+class MethodDeliveryFeedbackParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    event: ScmFeedbackEvent
+
+
+class MethodDeliveryListParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: DeliveryListRequest
+
+
+class MethodDeliveryOpenParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: DeliveryOpenRequest
+
+
+class MethodDeliveryReportParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    write: DeliveryReportWrite
+
+
+class MethodDeliveryRespondParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: DeliveryRespondRequest
+
+
+class MethodDeliveryRetryParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: DeliveryRetryRequest
+
+
+class MethodDeliveryStatusParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: DeliveryRef
+
+
+class MethodDeliveryStopParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: DeliveryRef
+
+
+class MethodDiagnoseParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: DiagnoseRequest
+
+
+class MethodGoalPutParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    goal: Goal
+
+
+class MethodIcvViolationsParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    limit: int
+
+
+class MethodLandingPolicyPutParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: LandingPolicyPutRequest
+
+
+class MethodMineTopologyParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    analytic: TopologyAnalytic
+    candidates: list[list[str]] = Field(default_factory=list)
+    k: int = 8
+    label: str | None = None
+    relationship: str | None = None
+    seed: int = 0
+
+
+class MethodProcessConformanceParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    process_model_id: str
+    traces: list[list[str]] = Field(default_factory=list)
+
+
+class MethodProjectModeGetParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: ProjectModeGetRequest
+
+
+class MethodProjectModeSetParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: ProjectModeSet
+
+
+class MethodProposalDecideParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: ProposalDecideRequest
+
+
+class MethodProposalListParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: ProposalListRequest
+
+
+class MethodProposalPutParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    proposal: Proposal
+
+
+class MethodPutObservationParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    observation: VisualObservation
+
+
+class MethodReadTreeParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: ReadTreeRequest
+
+
+class MethodRetentionCleanupRunParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: RetentionCleanupRunRequest
+
+
+class MethodRetrievalContextSearchParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: RetrievalContextSearchRequest
+
+
+class MethodRevokeCapacityParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: CapacityRevokeRequest
+
+
+class MethodSchemaDriftGetParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: SchemaDriftRef
+
+
+class MethodSchemaDriftListParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: SchemaDriftListRequest
+
+
+class MethodSchemaRepairApproveParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: SchemaRepairApproveRequest
+
+
+class MethodSchemaRepairProposeParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: SchemaRepairTarget
+
+
+class MethodSetSchedulerConfigParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    config: SchedulerConfig
+
+
+class MethodSpecQuestionParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    graph: str
+    question: SpecQuestion
+    subject: str | None = None
+
+
+class MethodStartCapacityParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: CapacityLeaseMutationRequest
+
+
+class MethodSynthesizeSearchTaskParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: SynthesizeSearchTaskRequest
+
+
+class MethodWorkerHeartbeatParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    worker_id: str
+
+
+class MethodCausalVerify(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["CausalVerify"]
+    params: MethodCausalVerifyParams
+
+
+class MethodCodeContext(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["CodeContext"]
+    params: MethodCodeContextParams
+
+
+class MethodCodeHealthSweep(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["CodeHealthSweep"]
+    params: MethodCodeHealthSweepParams
+
+
+class MethodConfigLayers(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ConfigLayers"]
+    params: MethodConfigLayersParams
+
+
+class MethodDeliveryFeedback(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["DeliveryFeedback"]
+    params: MethodDeliveryFeedbackParams
+
+
+class MethodDeliveryList(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["DeliveryList"]
+    params: MethodDeliveryListParams
+
+
+class MethodDeliveryOpen(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["DeliveryOpen"]
+    params: MethodDeliveryOpenParams
+
+
+class MethodDeliveryReport(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["DeliveryReport"]
+    params: MethodDeliveryReportParams
+
+
+class MethodDeliveryRespond(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["DeliveryRespond"]
+    params: MethodDeliveryRespondParams
+
+
+class MethodDeliveryRetry(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["DeliveryRetry"]
+    params: MethodDeliveryRetryParams
+
+
+class MethodDeliveryStatus(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["DeliveryStatus"]
+    params: MethodDeliveryStatusParams
+
+
+class MethodDeliveryStop(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["DeliveryStop"]
+    params: MethodDeliveryStopParams
+
+
+class MethodDiagnose(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["Diagnose"]
+    params: MethodDiagnoseParams
+
+
+class MethodEngineCapabilities(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["EngineCapabilities"]
+
+
+class MethodGetSchedulerConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["GetSchedulerConfig"]
+
+
+class MethodGoalPut(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["GoalPut"]
+    params: MethodGoalPutParams
+
+
+class MethodIcvViolations(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["IcvViolations"]
+    params: MethodIcvViolationsParams
+
+
+class MethodIngestWorkerStatus(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["IngestWorkerStatus"]
+
+
+class MethodJustifyClaim(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["JustifyClaim"]
+    params: MethodJustifyClaimParams
+
+
+class MethodLandingPolicyPut(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["LandingPolicyPut"]
+    params: MethodLandingPolicyPutParams
+
+
+class MethodMineTopology(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["MineTopology"]
+    params: MethodMineTopologyParams
+
+
+class MethodProcessConformance(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ProcessConformance"]
+    params: MethodProcessConformanceParams
+
+
+class MethodProjectModeGet(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ProjectModeGet"]
+    params: MethodProjectModeGetParams
+
+
+class MethodProjectModeSet(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ProjectModeSet"]
+    params: MethodProjectModeSetParams
+
+
+class MethodProposalDecide(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ProposalDecide"]
+    params: MethodProposalDecideParams
+
+
+class MethodProposalList(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ProposalList"]
+    params: MethodProposalListParams
+
+
+class MethodProposalPut(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ProposalPut"]
+    params: MethodProposalPutParams
+
+
+class MethodPutObservation(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["PutObservation"]
+    params: MethodPutObservationParams
+
+
+class MethodReadTree(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ReadTree"]
+    params: MethodReadTreeParams
+
+
+class MethodRetentionCleanupRun(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["RetentionCleanupRun"]
+    params: MethodRetentionCleanupRunParams
+
+
+class MethodRetrievalContextSearch(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["RetrievalContextSearch"]
+    params: MethodRetrievalContextSearchParams
+
+
+class MethodRevokeCapacity(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["RevokeCapacity"]
+    params: MethodRevokeCapacityParams
+
+
+class MethodSchemaDriftGet(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["SchemaDriftGet"]
+    params: MethodSchemaDriftGetParams
+
+
+class MethodSchemaDriftList(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["SchemaDriftList"]
+    params: MethodSchemaDriftListParams
+
+
+class MethodSchemaRepairApprove(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["SchemaRepairApprove"]
+    params: MethodSchemaRepairApproveParams
+
+
+class MethodSchemaRepairPropose(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["SchemaRepairPropose"]
+    params: MethodSchemaRepairProposeParams
+
+
+class MethodSetSchedulerConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["SetSchedulerConfig"]
+    params: MethodSetSchedulerConfigParams
+
+
+class MethodSpecQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["SpecQuestion"]
+    params: MethodSpecQuestionParams
+
+
+class MethodStartCapacity(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["StartCapacity"]
+    params: MethodStartCapacityParams
+
+
+class MethodSynthesizeSearchTask(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["SynthesizeSearchTask"]
+    params: MethodSynthesizeSearchTaskParams
+
+
+class MethodWorkerHeartbeat(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["WorkerHeartbeat"]
+    params: MethodWorkerHeartbeatParams
+
+
 Method = Annotated[
     Union[  # noqa: UP007
         MethodAddNode,
@@ -19618,6 +20623,47 @@ Method = Annotated[
         MethodTaskQueueAck,
         MethodIngestEnqueue,
         MethodIngestQueueDepth,
+        MethodCausalVerify,
+        MethodCodeContext,
+        MethodCodeHealthSweep,
+        MethodConfigLayers,
+        MethodDeliveryFeedback,
+        MethodDeliveryList,
+        MethodDeliveryOpen,
+        MethodDeliveryReport,
+        MethodDeliveryRespond,
+        MethodDeliveryRetry,
+        MethodDeliveryStatus,
+        MethodDeliveryStop,
+        MethodDiagnose,
+        MethodEngineCapabilities,
+        MethodGetSchedulerConfig,
+        MethodGoalPut,
+        MethodIcvViolations,
+        MethodIngestWorkerStatus,
+        MethodJustifyClaim,
+        MethodLandingPolicyPut,
+        MethodMineTopology,
+        MethodProcessConformance,
+        MethodProjectModeGet,
+        MethodProjectModeSet,
+        MethodProposalDecide,
+        MethodProposalList,
+        MethodProposalPut,
+        MethodPutObservation,
+        MethodReadTree,
+        MethodRetentionCleanupRun,
+        MethodRetrievalContextSearch,
+        MethodRevokeCapacity,
+        MethodSchemaDriftGet,
+        MethodSchemaDriftList,
+        MethodSchemaRepairApprove,
+        MethodSchemaRepairPropose,
+        MethodSetSchedulerConfig,
+        MethodSpecQuestion,
+        MethodStartCapacity,
+        MethodSynthesizeSearchTask,
+        MethodWorkerHeartbeat,
     ],
     Field(discriminator="method"),
 ]
@@ -19667,7 +20713,9 @@ class MethodAddSceneObjectParams(BaseModel):
 class MethodAddTriplesParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    nquads: str | None = None
     ntriples: str | None = None
+    trig: str | None = None
     turtle: str | None = None
 
 
@@ -21512,7 +22560,7 @@ class MethodDowntimeSelectionsParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     after: str | None = None
-    limit: Annotated[int, Field(ge=1, le=100)] = 20
+    limit: int = 20
 
 
 DowntimeJobState = Literal[
@@ -21692,6 +22740,7 @@ class MethodIcvConfigureParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     graph: str | None = None
+    inferences: bool = False
     mode: str
     shapes: str
 
@@ -25475,6 +26524,7 @@ class PlanScope(BaseModel):
     clearance_labels: list[str] = []
     verified: bool = False
     leaves: list[PlanScopeLeaf] = []
+    tenant_reach: list[str] = []
 
 
 class PlanScopeLeaf(str, Enum):
@@ -25908,6 +26958,16 @@ class PreferredExtensions(BaseModel):
     extensions: list[list[str]]
     node_budget: Annotated[int, Field(ge=0)]
     nodes_explored: Annotated[int, Field(ge=0)]
+
+
+class ExtensionResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    complete: bool
+    extensions: list[list[str]]
+    map_digest: str
+    nodes_used: Annotated[int, Field(ge=0)]
+    semantics: str
 
 
 class UserStatus(str, Enum):
@@ -35499,6 +36559,7 @@ JobKind = (
     | JobKindSourceQueryLogIngest
     | JobKindUsageCluster
     | JobKindAnalyticalQuery
+    | JobKindDispatch
 )
 
 JobOp = (
@@ -37451,7 +38512,10 @@ class EffectReceipt(BaseModel):
     job_id: str
     outcome: EffectOutcome
     principal_ref: str
-    receipt_ref: Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
+    # The wire type is the ReceiptId newtype, which serializes as a plain
+    # string and whose schema carries no pattern; the engine re-validates the
+    # sha256 form on receipt, so the model mirrors the wire, not the check.
+    receipt_ref: str
     request_ref: str
 
 
@@ -39918,17 +40982,12 @@ class ActivationBenchmark(BaseModel):
     digest: str
 
 
-class AttachedApplication(str, Enum):
-    GRAMPS = "gramps"
-    IMMICH = "immich"
-    TWENTY = "twenty"
-    FIREFLY = "firefly"
-    ERPNEXT = "erpnext"
-    LEANIX = "leanix"
-    DOCKERHUB = "dockerhub"
-    UPTIME = "uptime"
-    CONTAINER_MANAGER = "container_manager"
-    SERVICE_NOW = "servicenow"
+# An open validated application name (MEDULLA-UNIFIED-DATA-PLANE-R030.1): the
+# wire form is the plain string; the Rust newtype enforces the same rule.
+AttachedApplication = Annotated[
+    str,
+    StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$", min_length=1, max_length=64),
+]
 
 
 class BatchOperationClaimNext(BaseModel):
@@ -42593,7 +43652,10 @@ class DrainAck(BaseModel):
 class DrainHandle(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
-    drain_id: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    # As EffectReceipt.receipt_ref: the wire is a plain string (the Rust
+    # DrainHandle validates the id on construction, its schema states no
+    # pattern), so the model mirrors the wire.
+    drain_id: str
 
 
 class DrainState(str, Enum):
@@ -47108,7 +48170,9 @@ class TrajectoryAnswerBudget(BaseModel):
     decision: Literal["budget"]
     task_digest: str
     scorer_digest: str
-    score_micro: int
+    # The Rust field is an i128 that travels as a decimal string (MessagePack
+    # carries no 128-bit integer), so the wire name is a string here too.
+    score_micro: str
     threshold_micro: int
     branch: BudgetBranch
     k_min: Annotated[int, Field(ge=0, le=4294967295)]
@@ -48744,6 +49808,7 @@ __all__ = [
     "ExecutionAnswerPartAnswer",
     "ExecutionAnswerParts",
     "ExecutionRoutingCategory",
+    "ExtensionResult",
     "FactUseItem",
     "FailureIngestResult",
     "FailurePattern",
@@ -49916,6 +50981,8 @@ __all__ = [
     "TriageDecision",
     "TriageDefectReceipt",
     "TriageDefectRequest",
+    "LifecycleProposalKind",
+    "LifecycleProposalState",
     "LifecycleRecordKind",
     "LifecycleRecordQuery",
     "LifecycleRecordStored",
@@ -50168,6 +51235,8 @@ __all__ = [
     "JobCheckpoint",
     "JobInputSnapshot",
     "JobKind",
+    "JobKindDispatch",
+    "JobKindDispatchBody",
     "JobKindMineAssociate",
     "JobKindMineAssociateBody",
     "JobKindProgramOptimize",
@@ -50453,6 +51522,134 @@ __all__ = [
     "MethodDeclareEmbeddingSpaceParams",
     "MethodAddNode",
     "MethodAddNodeParams",
+    "AnnHubPruning",
+    "CapacityLeaseMutationRequest",
+    "CapacityRevokeRequest",
+    "CodeContextRequest",
+    "CodeHealthSweepRequest",
+    "CodeQuestion",
+    "ConfigLayersRequest",
+    "DeliveryListRequest",
+    "DeliveryOpenRequest",
+    "DeliveryRef",
+    "DeliveryReportState",
+    "DeliveryReportWrite",
+    "DeliveryRespondRequest",
+    "DeliveryRetryRequest",
+    "DiagnoseRequest",
+    "EvidenceKind",
+    "Goal",
+    "GoalTarget",
+    "GoalTargetCompetencyQuestion",
+    "GoalTargetRow",
+    "IngestRetryLimits",
+    "InputSource",
+    "InvalidationMark",
+    "LandingPolicy",
+    "LandingPolicyPutRequest",
+    "MethodCausalVerify",
+    "MethodCodeContext",
+    "MethodCodeContextParams",
+    "MethodCodeHealthSweep",
+    "MethodCodeHealthSweepParams",
+    "MethodConfigLayers",
+    "MethodConfigLayersParams",
+    "MethodDeliveryFeedback",
+    "MethodDeliveryFeedbackParams",
+    "MethodDeliveryList",
+    "MethodDeliveryListParams",
+    "MethodDeliveryOpen",
+    "MethodDeliveryOpenParams",
+    "MethodDeliveryReport",
+    "MethodDeliveryReportParams",
+    "MethodDeliveryRespond",
+    "MethodDeliveryRespondParams",
+    "MethodDeliveryRetry",
+    "MethodDeliveryRetryParams",
+    "MethodDeliveryStatus",
+    "MethodDeliveryStatusParams",
+    "MethodDeliveryStop",
+    "MethodDeliveryStopParams",
+    "MethodDiagnose",
+    "MethodDiagnoseParams",
+    "MethodEngineCapabilities",
+    "MethodGetSchedulerConfig",
+    "MethodGoalPut",
+    "MethodGoalPutParams",
+    "MethodIcvViolations",
+    "MethodIcvViolationsParams",
+    "MethodIngestWorkerStatus",
+    "MethodJustifyClaim",
+    "MethodLandingPolicyPut",
+    "MethodLandingPolicyPutParams",
+    "MethodMineTopology",
+    "MethodMineTopologyParams",
+    "MethodProcessConformance",
+    "MethodProcessConformanceParams",
+    "MethodProjectModeGet",
+    "MethodProjectModeGetParams",
+    "MethodProjectModeSet",
+    "MethodProjectModeSetParams",
+    "MethodProposalDecide",
+    "MethodProposalDecideParams",
+    "MethodProposalList",
+    "MethodProposalListParams",
+    "MethodProposalPut",
+    "MethodProposalPutParams",
+    "MethodPutObservation",
+    "MethodPutObservationParams",
+    "MethodReadTree",
+    "MethodReadTreeParams",
+    "MethodRetentionCleanupRun",
+    "MethodRetentionCleanupRunParams",
+    "MethodRetrievalContextSearch",
+    "MethodRetrievalContextSearchParams",
+    "MethodRevokeCapacity",
+    "MethodRevokeCapacityParams",
+    "MethodSchemaDriftGet",
+    "MethodSchemaDriftGetParams",
+    "MethodSchemaDriftList",
+    "MethodSchemaDriftListParams",
+    "MethodSchemaRepairApprove",
+    "MethodSchemaRepairApproveParams",
+    "MethodSchemaRepairPropose",
+    "MethodSchemaRepairProposeParams",
+    "MethodSetSchedulerConfig",
+    "MethodSetSchedulerConfigParams",
+    "MethodSpecQuestion",
+    "MethodSpecQuestionParams",
+    "MethodStartCapacity",
+    "MethodStartCapacityParams",
+    "MethodSynthesizeSearchTask",
+    "MethodSynthesizeSearchTaskParams",
+    "MethodWorkerHeartbeat",
+    "MethodWorkerHeartbeatParams",
+    "OrchestrationLimits",
+    "ProjectModeApproval",
+    "ProjectModeGetRequest",
+    "ProjectModeSet",
+    "Proposal",
+    "ProposalDecideRequest",
+    "ProposalDecision",
+    "ProposalEvidence",
+    "ProposalListRequest",
+    "ProposalOrigin",
+    "PullRequestTarget",
+    "ReadTreeRequest",
+    "RetentionCleanupRunRequest",
+    "RetentionMark",
+    "RetrievalContextSearchRequest",
+    "SchedulerConfig",
+    "SchemaDriftListRequest",
+    "SchemaDriftRef",
+    "SchemaRepairApproveRequest",
+    "SchemaRepairTarget",
+    "ScmFeedbackEvent",
+    "ScmFeedbackKind",
+    "SpecQuestion",
+    "SynthesizeSearchTaskRequest",
+    "TopologyAnalytic",
+    "VisualObservation",
     "MethodAddSceneObject",
     "MethodAddSceneObjectParams",
     "MethodAddTriples",
@@ -52754,6 +53951,7 @@ __all__ = [
     "SourceIngestionMode",
     "QuarantineReason",
     "QuarantineReceipt",
+    "QuarantineReadView",
     "ReplayDisposition",
     "SourceIngestionAccepted",
     "SourceIngestionOutcome",
@@ -52769,6 +53967,7 @@ __all__ = [
     "SourceRelationshipTombstoneReceipt",
     "SourceTombstoneReceipt",
     "SourceWithdrawal",
+    "TranscriptReadView",
     "SparqlObjectKind",
     "SparqlProofCoverage",
     "SparqlResult",
@@ -53124,14 +54323,18 @@ __all__ = [
     "Violation",
     "ViolationContextWindowTooSmall",
     "ViolationDenied",
+    "ViolationInadequate",
     "ViolationIneligibleExternalAgent",
     "ViolationInfeasibleWhenForced",
     "ViolationMissingModality",
     "ViolationMissingStructuredOutput",
     "ViolationMissingToolSupport",
     "ViolationOverBudget",
+    "ViolationPlacement",
+    "ViolationPrimitiveContract",
     "ViolationRetired",
     "ViolationTemplateValidation",
+    "ViolationUnknownAdequacy",
     "ViolationUnknownCostUnderStrictBudget",
     "ViolationUnknownLatencyUnderBudget",
     "ViolationWithdrawn",
@@ -54451,3 +55654,16 @@ __all__ = [
 DecisionCommitRequest.model_rebuild(
     force=True, _types_namespace={"TopologyCommitEvidence": TopologyCommitEvidence}
 )
+
+# The semantic stage mirrors and the claimed job name their state types below
+# their own definitions, so their annotations stay forward references until the
+# module has loaded; the mirrors must type state as the closed Rust enums
+# (MEDULLA-DURABLE-KERNEL-R875.6, MEDULLA-CQ-ORCH-R821.1), which the wire
+# gate reads off the resolved annotations.
+for _state_model in (
+    SemanticIndexErrorStageScopeMismatch,
+    SemanticGenerationCheckpoint,
+    SemanticGenerationDependencyCheckpoint,
+    ClaimedAnalyticsJob,
+):
+    _state_model.model_rebuild(force=True)

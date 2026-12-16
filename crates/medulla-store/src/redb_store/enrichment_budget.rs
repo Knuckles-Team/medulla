@@ -15,7 +15,7 @@
 use medulla_storage::{GraphShardOwner, PhysicalWriteCapability, ScopedOwnerTableMut};
 use redb::TableDefinition;
 
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::EnrichmentBudgetCheckpoint as BudgetCheckpoint,
     native_control::EnrichmentBudgetPark, native_control::EnrichmentBudgetReservation,
     native_control::NativeControlSchemaVersion, native_control::SubmitWorkItemsRequest,
@@ -152,7 +152,7 @@ fn validate_source_intent(
 }
 
 fn valid_digest(value: &str) -> bool {
-    medulla_types::contract::Digest256::parse(value).is_ok()
+    medulla_types_contract::contract::Digest256::parse(value).is_ok()
 }
 
 /// The three persisted accounting buckets must partition the committed total.

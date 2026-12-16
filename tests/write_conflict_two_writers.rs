@@ -13,7 +13,8 @@ use crate::test_support;
 use std::collections::BTreeMap;
 
 use medulla_mutation_types::write_conflict::MergeStrategy;
-use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use serde_json::{json, Value};
 
 const SECRET: &str = "write-conflict-two-writers-secret";
@@ -60,7 +61,9 @@ async fn graph(state: &test_support::SharedState, name: &str, strategy: MergeStr
 /// MEDULLA-DURABLE-KERNEL-R084's neighbour and is not exercised here.
 fn envelope(tag: &str, node: &str, properties: Value, expected: u64) -> Method {
     let mut draft =
-        medulla_server_graph::dispatch::change_envelope_draft::tests::draft_for(TENANT, properties);
+        medulla_server_graph_served_methods::dispatch::change_envelope_draft::tests::draft_for(
+            TENANT, properties,
+        );
     draft.envelope_id = format!("envelope:{tag}");
     draft.mutation.batch_id = format!("batch:{tag}");
     draft.mutation.expected_graph_version = Some(expected);

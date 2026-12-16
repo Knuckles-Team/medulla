@@ -1,6 +1,6 @@
 use super::*;
 #[cfg(feature = "raft")]
-use crate::writer_reply::await_writer_reply;
+use medulla_persistence_shardops::writer_reply::await_writer_reply;
 #[cfg(feature = "raft")]
 use tokio::sync::oneshot;
 

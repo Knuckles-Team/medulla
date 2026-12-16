@@ -27,10 +27,19 @@ RULES = [
 
 
 async def _connect() -> MedullaClient:
-    return await MedullaClient.connect(
+    client = await MedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(),
     )
+    # RunRules reasons over the whole graph view (its TBox, node types and edge
+    # roles ride into the fact base beside the request's Turtle), and the shared
+    # session graph carries every other test's writes on this worker. The proof
+    # compares the served fixpoint against an independent oracle on the chain
+    # fixture alone, so it starts from a cleared graph — the isolation the
+    # partition's other served suites take through `clean_graph` — and never
+    # writes, so the clear is the only state either test leaves behind.
+    await client.graph.clear()
+    return client
 
 
 def _chain_ttl() -> str:

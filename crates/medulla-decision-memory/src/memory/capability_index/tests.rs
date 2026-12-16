@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_types::contract::{OpaqueId, TenantId};
+use medulla_types_contract::contract::{OpaqueId, TenantId};
 use {
     medulla_decision_policy_types::decision::capability_designation::CapabilityRecord,
     medulla_decision_policy_types::decision::capability_designation::EntityKind,

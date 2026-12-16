@@ -11,11 +11,11 @@ use medulla_server_ops::api::query_txn::ForeignStateExt;
 use medulla_identity_core_types::acl::AgentIdentity;
 use medulla_identity_core_types::acl::AgentRole;
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_protocol_types::protocol::GraphType;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 #[cfg(feature = "query")]
 use medulla_query_types::wire::{Op, Pred};
 use medulla_server_api::compute::weight_semantic_results;
@@ -46,30 +46,6 @@ pub(crate) fn dispatch_on_heap<'a>(
     Box::pin(medulla_server_router::dispatch::request_boundary::dispatch(
         state, request,
     ))
-}
-
-/// Provision `MEDULLA_ENCRYPTION_KEY` for every test in this module that
-/// reaches a multi-op transaction `Commit` (`medulla_h_txn::txn::seal_txn_recovery_plan`
-/// fails closed without a configured key — see `crypto::TXN_RECOVERY_KEY_ENV`'s
-/// doc). Every caller MUST already hold `medulla_kernel::crypto::acquire_test_env_lock()`
-/// for its entire test body before calling this (see each call site) — this
-/// function does NOT acquire it itself (`std::sync::Mutex` is not reentrant).
-///
-/// Before this was centralized, several of these tests silently depended on
-/// EXECUTION-ORDER LUCK: some OTHER test in the binary (e.g. `redb_backend::
-/// tests::cm_dir`'s own `Once`) happening to have set this process-global var
-/// FIRST. That is not something a test may rely on — running it filtered/alone,
-/// or simply losing the race to be scheduled first, reproduces "transaction
-/// durability requires MEDULLA_ENCRYPTION_KEY to be configured" without
-/// this. Encryption is transparent to every one of these tests' assertions
-/// (they never inspect raw on-disk bytes), so provisioning it here is harmless.
-#[cfg(feature = "security")]
-fn ensure_txn_recovery_key() {
-    // ONE shared key value for the whole binary, provisioned through ONE `Once`
-    // (see `medulla_kernel::crypto::TEST_AT_REST_KEY`'s doc): a per-module value meant the
-    // ambient key CHANGED as each module's provisioning fired, which no guard can
-    // make safe for a store already open under the previous value.
-    medulla_kernel::crypto::provision_test_at_rest_key_under_write_guard();
 }
 
 pub(crate) fn test_state() -> Arc<RwLock<ServerState>> {
@@ -361,19 +337,19 @@ pub(crate) fn request(id: u64, graph: &str, agent_id: Option<&str>, method: Meth
 
 /// The signed claims [`request`] issues for `agent` in the deployment's one tenant.
 fn test_claims(agent: &str) -> RequestContextClaims {
-    medulla_server_api::authority_context::signed_test_claims(agent)
+    medulla_server_api_knob_config::authority_context::signed_test_claims(agent)
 }
 
 /// The verified carrier the server derives for a [`request`] made as `agent`
 /// (EH-373/EH-374 owner-scoped catalogs key on its `owner_scope`).
 #[cfg(any(feature = "federation", feature = "wasm-udf"))]
-fn carrier_as(agent: &str) -> medulla_server_api::carrier::CarrierAuthority {
+fn carrier_as(agent: &str) -> medulla_server_api_knob_config::carrier::CarrierAuthority {
     let context =
-        medulla_server_api::authority_context::VerifiedRequestContext::from_verified_claims(
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::from_verified_claims(
             test_claims(agent),
             "carrier-as".to_string(),
         );
-    medulla_server_api::carrier::CarrierAuthority::from_verified(&context)
+    medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&context)
         .expect("verified test carrier")
 }
 
@@ -584,7 +560,8 @@ async fn test_sql_select_returns_rows() {
         Some(ResultPayload::Raw(bytes)) => bytes,
         other => panic!("expected Raw(QueryResult), got {:?}", other),
     };
-    let qr: medulla_protocol_types::protocol::QueryResult = rmp_serde::from_slice(&raw).unwrap();
+    let qr: medulla_protocol_types_result_contract::support_01::QueryResult =
+        rmp_serde::from_slice(&raw).unwrap();
     assert_eq!(qr.columns, vec!["id".to_string()]);
     let ids: Vec<String> = qr
         .rows
@@ -661,7 +638,7 @@ async fn build_unified_fixture(state: &Arc<RwLock<ServerState>>) {
 
 /// Decode a `UnifiedQuery` response (`Raw([(id, score?)])`) to its id list.
 #[cfg(feature = "query")]
-fn unified_ids(resp: &medulla_protocol_types::protocol::Response) -> Vec<String> {
+fn unified_ids(resp: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<String> {
     let raw = match &resp.result {
         Some(ResultPayload::Raw(bytes)) => bytes,
         other => panic!("expected Raw rows, got {:?}", other),
@@ -774,7 +751,9 @@ async fn test_unified_query_matches_separate_surfaces_oracle() {
 /// Gated exactly like its callers (`query` + `tsdb`): a `query`-only build compiles no
 /// test that needs the scores, and an unused helper there would be dead code.
 #[cfg(all(feature = "query", feature = "tsdb"))]
-fn unified_rows(resp: &medulla_protocol_types::protocol::Response) -> Vec<(String, Option<f32>)> {
+fn unified_rows(
+    resp: &medulla_protocol_types_result_contract::support_04::Response,
+) -> Vec<(String, Option<f32>)> {
     let raw = match &resp.result {
         Some(ResultPayload::Raw(bytes)) => bytes,
         other => panic!("expected Raw rows, got {:?}", other),
@@ -1229,10 +1208,11 @@ async fn test_served_change_envelope_admits_document_text_and_codes_refusals() {
     let state = test_state();
     let tenant = test_claims("system").tenant;
     let apply = |id: u64, text: &str| {
-        let draft = medulla_server_graph::dispatch::change_envelope_draft::tests::draft_for(
-            &tenant,
-            serde_json::json!({"type": "Document", "text": text}),
-        );
+        let draft =
+            medulla_server_graph_served_methods::dispatch::change_envelope_draft::tests::draft_for(
+                &tenant,
+                serde_json::json!({"type": "Document", "text": text}),
+            );
         request(
             id,
             "__commons__",
@@ -1881,9 +1861,10 @@ async fn test_cypher_match_returns_rows() {
     .await;
     assert_ok(&resp);
     let qr = match resp.result {
-        Some(ResultPayload::Raw(bytes)) => {
-            rmp_serde::from_slice::<medulla_protocol_types::protocol::QueryResult>(&bytes).unwrap()
-        }
+        Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice::<
+            medulla_protocol_types_result_contract::support_01::QueryResult,
+        >(&bytes)
+        .unwrap(),
         other => panic!("expected Raw(QueryResult), got {:?}", other),
     };
     assert_eq!(qr.columns, vec!["a".to_string()]);
@@ -1910,9 +1891,10 @@ async fn test_cypher_match_returns_rows() {
     .await;
     assert_ok(&resp2);
     let qr2 = match resp2.result {
-        Some(ResultPayload::Raw(bytes)) => {
-            rmp_serde::from_slice::<medulla_protocol_types::protocol::QueryResult>(&bytes).unwrap()
-        }
+        Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice::<
+            medulla_protocol_types_result_contract::support_01::QueryResult,
+        >(&bytes)
+        .unwrap(),
         other => panic!("expected Raw(QueryResult), got {:?}", other),
     };
     assert_eq!(qr2.columns, vec!["a".to_string(), "b".to_string()]);
@@ -2069,10 +2051,10 @@ async fn test_graphql_routes_and_equals_cypher() {
         .await;
         assert_ok(&cy);
         let qr = match cy.result {
-            Some(ResultPayload::Raw(bytes)) => {
-                rmp_serde::from_slice::<medulla_protocol_types::protocol::QueryResult>(&bytes)
-                    .unwrap()
-            }
+            Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice::<
+                medulla_protocol_types_result_contract::support_01::QueryResult,
+            >(&bytes)
+            .unwrap(),
             other => panic!("expected Raw(QueryResult), got {:?}", other),
         };
         let cy_knows: Vec<String> = qr
@@ -2186,7 +2168,7 @@ async fn causal_estimate_and_rank_by_provenance_gated_out_return_not_built() {
     let method = Method::CausalEstimate {
         variables: vec![],
         do_values: std::collections::BTreeMap::new(),
-        mode: medulla_protocol_types::protocol::CausalQueryModeWire::Intervene,
+        mode: medulla_protocol_types_result_contract::support_03::CausalQueryModeWire::Intervene,
     };
     let resp = dispatch_on_heap(&state, request(1, "agent:worker1", Some("worker1"), method)).await;
     assert_not_built(&resp, "CausalEstimate");
@@ -2621,10 +2603,11 @@ async fn bug193_native_write_is_owner_stamped_and_visible_legacy_shape_stays_hid
     core.mark_dirty();
 
     let context =
-        medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test("worker1");
-    let authority =
-        medulla_server_api::carrier::GraphReadAuthority::from_verified(&context, &isolation)
-            .expect("worker1 is a registered non-System identity");
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test("worker1");
+    let authority = medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
+        &context, &isolation,
+    )
+    .expect("worker1 is a registered non-System identity");
     let projected = authority.project_core(&core);
     assert!(
         projected.has_node("native-write"),
@@ -2825,40 +2808,53 @@ async fn test_create_graph_records_caller_as_owner() {
     assert_denied(&resp);
 }
 
+// spec: MEDULLA-IDENTITY-R765.4
 #[cfg(all(feature = "redb", feature = "security"))]
 #[tokio::test]
-async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal() {
+async fn test_a_tenant_member_reaches_a_tenant_graph_with_no_grant_of_their_own() {
     // Reads the ambient encryption env at its durable open, so the env must hold
     // still for this whole body. READ guard: it excludes only a key MUTATOR, never
     // another opener. See `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    // P0 root-cause regression test: `tenant__homelab____commons__` was
-    // durably unreadable/unwritable by every ordinary principal because
-    // CreateGraph never provisioned an RBAC grant for anyone
-    // (`plans/au-medulla-program/HANDOFF-2026-07-22.md` §7-8). This proves the
-    // fix end-to-end through the REAL dispatch entrypoint (not just the
-    // isolation.rs unit tests): creating a tenant graph must make it
-    // reachable for a SEPARATE registered principal that merely carries
-    // the tenant's role — the exact "N webui end-users share one tenant"
-    // shape the live incident hit — with no manual grant ever issued.
+    // MEDULLA-IDENTITY-R765.1/.3/.4: the recorded owner decides the tenant
+    // graph. `tenant__homelab____commons__` used to be durably unreadable by
+    // every ordinary principal because CreateGraph provisioned nothing and no
+    // owner was recorded (`plans/au-medulla-program/HANDOFF-2026-07-22.md`
+    // §7-8); the creation-time grant provisioning that patched it is REMOVED.
+    // Creation now records the caller's verified tenant as the owning tenant,
+    // and the access chokepoint decides the graph by the caller's role in it.
+    // This proves the "N webui end-users share one tenant" shape end-to-end
+    // through the REAL dispatch entrypoint: a SEPARATE registered principal
+    // that merely holds the engine's tenant role reads and writes a graph
+    // created by a DIFFERENT identity, with no grant ever issued to it.
     let state = multi_tenant_state().await;
+
+    // The harness's verified tenant, and the engine's tenant role of the
+    // graph's recorded owner: the owner a tenant graph records is the carrier's
+    // tenant scope of the caller's verified tenant (MEDULLA-IDENTITY-R765.1),
+    // and the engine's one role for an identifier tenant is `tenant:<id>`
+    // (MEDULLA-IDENTITY-R765.3). The scope is lowercase/digits/`:`/`-` within
+    // the identifier byte cap, so the two compose verbatim.
+    let owner_scope = medulla_types::tenant_identity::tenant_scope_of("tenant-shared");
+    let member_role = format!("tenant:{owner_scope}");
 
     // A distinct principal, registered ahead of time (mirrors Tier-1
     // Keycloak provisioning already having run for this end-user), that
-    // carries ONLY the tenant role — never the graph's creator, and never
-    // System.
+    // carries ONLY the engine's tenant role — never the graph's creator, and
+    // never System.
     {
         let mut s = state.write().await;
         s.isolation.register_agent(AgentIdentity {
             agent_id: "webui-end-user".to_string(),
             role: AgentRole::Agent,
             teams: vec![],
-            roles: vec!["tenant:acme".to_string()],
+            roles: vec![member_role.clone()],
         });
     }
 
     // A DIFFERENT identity (the tenant's provisioning/bootstrap actor)
-    // creates the tenant's graph.
+    // creates the tenant's graph. The recorded owner is the caller's verified
+    // tenant — the carrier's scope of it.
     let resp = dispatch_on_heap(
         &state,
         request(
@@ -2866,8 +2862,8 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
             "__commons__",
             Some("worker1"),
             Method::CreateGraph {
-                graph_name: "tenant__acme____commons__".to_string(),
-                graph_type: GraphType::Agent,
+                graph_name: "tenant__shared__default".to_string(),
+                graph_type: GraphType::Tenant,
             },
         ),
     )
@@ -2875,13 +2871,14 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
     assert_ok(&resp);
 
     // The end-user who never created anything, and was never individually
-    // granted anything, can now read AND write it — purely because it
-    // carries the auto-provisioned `tenant:acme` role.
+    // granted anything, can now read AND write it — purely because it holds
+    // the engine's tenant role in the graph's recorded owning tenant. No
+    // per-graph grant exists anywhere.
     let resp = dispatch_on_heap(
         &state,
         request(
             2,
-            "tenant__acme____commons__",
+            "tenant__shared__default",
             Some("webui-end-user"),
             Method::GetNodes,
         ),
@@ -2892,7 +2889,7 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
         &state,
         request(
             3,
-            "tenant__acme____commons__",
+            "tenant__shared__default",
             Some("webui-end-user"),
             add_node("n1"),
         ),
@@ -2901,8 +2898,8 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
     assert_ok(&resp);
 
     // A SIBLING graph of the SAME tenant, created afterward by yet a THIRD
-    // identity, is covered by the SAME tenant-wide grant the FIRST
-    // CreateGraph provisioned -- no second manual grant needed.
+    // identity, is decided by the SAME recorded owner — no second grant and
+    // no second issuance needed.
     let resp = dispatch_on_heap(
         &state,
         request(
@@ -2910,8 +2907,8 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
             "__commons__",
             Some("worker2"),
             Method::CreateGraph {
-                graph_name: "tenant__acme__default".to_string(),
-                graph_type: GraphType::Agent,
+                graph_name: "tenant__shared__sibling".to_string(),
+                graph_type: GraphType::Tenant,
             },
         ),
     )
@@ -2921,7 +2918,7 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
         &state,
         request(
             5,
-            "tenant__acme__default",
+            "tenant__shared__sibling",
             Some("webui-end-user"),
             Method::GetNodes,
         ),
@@ -2929,7 +2926,8 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
     .await;
     assert_ok(&resp);
 
-    // A principal from a DIFFERENT tenant is still denied.
+    // A principal from a DIFFERENT tenant is still denied: it holds a
+    // different tenant role, and the recorded owner decides the graph.
     {
         let mut s = state.write().await;
         s.isolation.register_agent(AgentIdentity {
@@ -2943,7 +2941,7 @@ async fn test_create_graph_auto_provisions_tenant_rbac_for_a_different_principal
         &state,
         request(
             6,
-            "tenant__acme____commons__",
+            "tenant__shared__default",
             Some("other-tenant-user"),
             Method::GetNodes,
         ),
@@ -2985,7 +2983,8 @@ async fn test_channel_operations_unaffected_by_rules() {
             Some("worker1"),
             Method::CreateChannel {
                 channel_id: "channel:p2p:worker1:worker2".to_string(),
-                channel_type: medulla_protocol_types::protocol::ChannelType::PeerToPeer,
+                channel_type:
+                    medulla_protocol_types_result_contract::support_04::ChannelType::PeerToPeer,
                 creator: "worker1".to_string(),
                 initial_members: vec!["worker1".to_string(), "worker2".to_string()],
             },
@@ -3457,7 +3456,7 @@ async fn test_discover_verdict_ratio_counts_only_the_callers_graph() {
                 request(
                     id,
                     graph,
-                    Some(graph),
+                    None,
                     Method::Discover {
                         keywords: vec!["known".into()],
                         query_embedding: vec![1.0, 1.0, 2.0],
@@ -3770,7 +3769,8 @@ async fn dispatch_coalesces_concurrent_writes_to_one_graph() {
     // Force genuine contention deterministically (see doc above): hold the
     // per-graph lock every landing path needs before any of the N writers
     // can be spawned.
-    let hold = medulla_server_api::routed_write_coalescer::lock_graph("__commons__").await;
+    let hold =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph("__commons__").await;
 
     let started = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     let mut handles = Vec::with_capacity(N as usize);
@@ -3905,11 +3905,10 @@ async fn coalesced_write_and_transaction_commit_share_one_graph_lane() {
     // Held for the WHOLE test (not just the key provisioning): a `RedbBackend`
     // resolves its cipher once at `open()`, so `MEDULLA_ENCRYPTION_KEY`
     // must stay stable for the rest of this test too — a concurrent `crypto::
-    // tests::EnvGuard`-protected test transiently clearing/changing it mid-flight
+    // environment-mutating test transiently clearing/changing it mid-flight
     // would otherwise reproduce the "sealed framing"/"wrong key" failures. See
     // `medulla_kernel::crypto::acquire_test_env_lock`'s doc for the full mechanism.
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    ensure_txn_recovery_key();
 
     let state = test_state();
     const GRAPH: &str = "coalesce-txn-race";
@@ -3957,7 +3956,7 @@ async fn coalesced_write_and_transaction_commit_share_one_graph_lane() {
     );
 
     // Hold the SAME per-graph lane externally.
-    let held = medulla_server_api::routed_write_coalescer::lock_graph(GRAPH).await;
+    let held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(GRAPH).await;
 
     let st1 = state.clone();
     let coalesced = tokio::spawn(async move {
@@ -4237,6 +4236,7 @@ async fn begin_txn_iso(
     }
 }
 
+#[cfg(any(feature = "redb", feature = "security"))]
 fn node_props(v: serde_json::Value) -> Vec<u8> {
     rmp_serde::to_vec_named(&v).unwrap()
 }
@@ -4246,12 +4246,10 @@ fn node_props(v: serde_json::Value) -> Vec<u8> {
 #[tokio::test]
 async fn txn_commit_applies_staged_writes() {
     // Held for the whole test: this test's `Commit` reaches
-    // `seal_txn_recovery_plan`, which fails closed without a configured
-    // `MEDULLA_ENCRYPTION_KEY`. See `ensure_txn_recovery_key`'s doc.
+    // `seal_txn_recovery_plan`, which fails closed without a configured key; the store
+    // `test_state` opens is keyed through `test_at_rest_config`.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    #[cfg(feature = "security")]
-    ensure_txn_recovery_key();
     let state = test_state();
     let txn = begin_txn(&state, 1, "__commons__").await;
 
@@ -4350,8 +4348,6 @@ async fn txn_commit_applies_staged_writes() {
 async fn commit_without_idempotency_key_returns_bare_bool() {
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    #[cfg(feature = "security")]
-    ensure_txn_recovery_key();
     let state = test_state();
     let txn = begin_txn(&state, 1, "__commons__").await;
     let r = dispatch_on_heap(
@@ -4414,8 +4410,6 @@ async fn commit_without_idempotency_key_returns_bare_bool() {
 async fn commit_with_same_idempotency_key_applies_once_and_reports_replay() {
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    #[cfg(feature = "security")]
-    ensure_txn_recovery_key();
     let state = test_state();
     let key = "b9-caller-idempotency-key";
 
@@ -4594,8 +4588,6 @@ async fn txn_occ_conflict_second_commit_fails() {
     // See `txn_commit_applies_staged_writes` above: held for the whole test.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    #[cfg(feature = "security")]
-    ensure_txn_recovery_key();
     let state = test_state();
     // Seed the contended node.
     assert_ok(
@@ -4803,6 +4795,7 @@ async fn standalone_cas_still_works() {
 // ── Transaction isolation levels (CONCEPT:MEDULLA-KG.txn.serializable-zero-cost — M6b) ────────────
 
 /// Commit `txn` and return the Bool payload (true=committed, false=conflict).
+#[cfg(feature = "redb")]
 async fn commit_bool(state: &Arc<RwLock<ServerState>>, id: u64, graph: &str, txn: &str) -> bool {
     let r = dispatch_on_heap(
         state,
@@ -4827,6 +4820,7 @@ async fn commit_bool(state: &Arc<RwLock<ServerState>>, id: u64, graph: &str, txn
 }
 
 /// Stage an AddNode into `txn` (used by the phantom scenarios).
+#[cfg(feature = "redb")]
 async fn stage_add(
     state: &Arc<RwLock<ServerState>>,
     id: u64,
@@ -4862,8 +4856,6 @@ async fn txn_serializable_rejects_phantom() {
     // See `txn_commit_applies_staged_writes` above: held for the whole test.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    #[cfg(feature = "security")]
-    ensure_txn_recovery_key();
     let state = test_state();
     // Seed one Doc so the label set is non-empty at begin (not required, but
     // mirrors a real range read).
@@ -4934,8 +4926,6 @@ async fn txn_snapshot_allows_phantom() {
     // See `txn_commit_applies_staged_writes` above: held for the whole test.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    #[cfg(feature = "security")]
-    ensure_txn_recovery_key();
     let state = test_state();
     assert_ok(
         &dispatch_on_heap(
@@ -4999,8 +4989,6 @@ async fn txn_serializable_commits_when_predicate_unchanged() {
     // See `txn_commit_applies_staged_writes` above: held for the whole test.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    #[cfg(feature = "security")]
-    ensure_txn_recovery_key();
     let state = test_state();
     let a = begin_txn_iso(&state, 1, "__commons__", Some("serializable:label=Doc")).await;
     stage_add(
@@ -5381,7 +5369,8 @@ ex:bob   a ex:Person ; ex:name "Bob"@en .
 }
 
 /// The SPARQL result an OK response carries.
-fn sparql_result(r: Response) -> medulla_protocol_types::protocol::SparqlResult {
+#[cfg(any(feature = "sparql", feature = "obda"))]
+fn sparql_result(r: Response) -> medulla_protocol_types_result_contract::support_01::SparqlResult {
     assert_ok(&r);
     match r.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
@@ -5518,7 +5507,7 @@ ex:myHeart a ex:HumanHeart .
     )
     .await;
     assert_ok(&r);
-    let res: medulla_protocol_types::protocol::OwlReasonResult = match r.result {
+    let res: medulla_protocol_types_result_contract::support_01::OwlReasonResult = match r.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlReasonResult), got {other:?}"),
     };
@@ -5597,7 +5586,7 @@ async fn test_owl_reason_empty_target_class_uses_explicit_class_base() {
     )
     .await;
     assert_ok(&r);
-    let res: medulla_protocol_types::protocol::OwlReasonResult = match r.result {
+    let res: medulla_protocol_types_result_contract::support_01::OwlReasonResult = match r.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlReasonResult), got {other:?}"),
     };
@@ -5643,7 +5632,8 @@ async fn test_owl_reason_empty_target_class_uses_explicit_class_base() {
     )
     .await;
     assert_ok(&r2);
-    let res2: medulla_protocol_types::protocol::OwlReasonResult = match r2.result {
+    let res2: medulla_protocol_types_result_contract::support_01::OwlReasonResult = match r2.result
+    {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlReasonResult), got {other:?}"),
     };
@@ -5707,7 +5697,7 @@ ex:Animal rdfs:subClassOf ex:LivingThing .
     )
     .await;
     assert_ok(&r);
-    let res: medulla_protocol_types::protocol::OwlExplainResult = match r.result {
+    let res: medulla_protocol_types_result_contract::support_01::OwlExplainResult = match r.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlExplainResult), got {other:?}"),
     };
@@ -5742,7 +5732,8 @@ ex:Animal rdfs:subClassOf ex:LivingThing .
     )
     .await;
     assert_ok(&r2);
-    let res2: medulla_protocol_types::protocol::OwlExplainResult = match r2.result {
+    let res2: medulla_protocol_types_result_contract::support_01::OwlExplainResult = match r2.result
+    {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlExplainResult), got {other:?}"),
     };
@@ -5970,7 +5961,7 @@ ex:p1 a ex:Paper .
     )
     .await;
     assert_ok(&r);
-    let res: medulla_protocol_types::protocol::OwlReasonResult = match r.result {
+    let res: medulla_protocol_types_result_contract::support_01::OwlReasonResult = match r.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlReasonResult), got {other:?}"),
     };

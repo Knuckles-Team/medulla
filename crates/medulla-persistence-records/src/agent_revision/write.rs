@@ -11,8 +11,8 @@ use std::sync::Arc;
 use medulla_storage::OwnedStoreHandle;
 use medulla_transaction::{AdmittedMutation, Begin, MutationKernel};
 use {
-    medulla_identity_core_types::authority::NonceReplayKey,
-    medulla_identity_core_types::authority::OperationReplayIdentity,
+    medulla_identity_core_types_relations::authority::NonceReplayKey,
+    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
 };
 
 use super::super::agent_library::{
@@ -42,7 +42,7 @@ pub(crate) fn within_write<'a, T>(
 /// under, resolved before the write is opened.
 ///
 /// `noun` names the layer in the refusal.
-pub(crate) fn revision_scope(
+pub fn revision_scope(
     store: &AgentLibraryStore,
     context: &AgentLibraryMutationContext,
     noun: &str,
@@ -69,13 +69,13 @@ pub(crate) fn require_context_tenant<L: RevisionLayer>(
 }
 
 /// One publish or retire as the caller asked for it.
-pub(crate) struct RevisionWrite<'r, L: RevisionLayer> {
-    pub(crate) context: &'r AgentLibraryMutationContext,
-    pub(crate) kind: L::Kind,
-    pub(crate) record_id: &'r str,
-    pub(crate) expected_revision: u64,
+pub struct RevisionWrite<'r, L: RevisionLayer> {
+    pub context: &'r AgentLibraryMutationContext,
+    pub kind: L::Kind,
+    pub record_id: &'r str,
+    pub expected_revision: u64,
     /// The submitted definition's digest; `None` for a retire.
-    pub(crate) definition_digest: Option<&'r str>,
+    pub definition_digest: Option<&'r str>,
 }
 
 struct Admission<L: RevisionLayer> {
@@ -133,7 +133,7 @@ pub(crate) fn write_revision<'a, L: RevisionLayer>(
 /// [`write_revision`], plus `side_rows`: owner rows of the same batch that
 /// belong to the revision (a committed decision record's verbatim body), so
 /// the revision and everything it names land in ONE transaction or not at all.
-pub(crate) fn write_revision_with_rows<'a, L: RevisionLayer>(
+pub fn write_revision_with_rows<'a, L: RevisionLayer>(
     store: &AgentLibraryStore,
     txn: Write<'a>,
     owner: &OwnedStoreHandle<Owner>,
@@ -311,7 +311,8 @@ fn build_commit_plan<L: RevisionLayer>(
     let admitted_context =
         policy_admitted_context(context, &revision_operations::<L>(kind, &entry))?;
     let event_bytes = L::encode_outbox_event(kind, &entry, &admitted_context)?;
-    let entry_bytes = medulla_storage::encode_bounded(&entry, &format!("{} revision", L::NOUN))?;
+    let entry_bytes =
+        medulla_storage_recovery::codec::encode_bounded(&entry, &format!("{} revision", L::NOUN))?;
     let (batch_id, staged) = stage_batch(
         store,
         txn,

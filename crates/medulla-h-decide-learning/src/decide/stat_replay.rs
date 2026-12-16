@@ -98,7 +98,7 @@ pub fn verify_graph_rows(
                     row.node_id, row.graph, row.graph_version
                 ))
             })?;
-        let then = medulla_h_decide_base::decide::candidates::graph_row_provenance(
+        let then = medulla_h_decide_families::decide::candidates::graph_row_provenance(
             &row.graph,
             row.graph_version,
             &row.node_id,
@@ -341,7 +341,7 @@ pub fn replay_feedback_loop(
 /// scored, so replay re-declares those ids and no other attribute.
 fn declared_options_of(
     record: &StatisticalDecisionRecord,
-) -> medulla_types::contract::BoundedVec<
+) -> medulla_types_contract::contract::BoundedVec<
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,
     64,
 > {
@@ -365,12 +365,12 @@ fn declared_options_of(
         .into_iter()
         .map(|option_id| DeclaredOption {
             option_id,
-            classification: medulla_types::contract::BoundedVec::default(),
-            numbers: medulla_types::contract::BoundedVec::default(),
-            texts: medulla_types::contract::BoundedVec::default(),
+            classification: medulla_types_contract::contract::BoundedVec::default(),
+            numbers: medulla_types_contract::contract::BoundedVec::default(),
+            texts: medulla_types_contract::contract::BoundedVec::default(),
         })
         .collect();
-    medulla_types::contract::BoundedVec::new(options).unwrap_or_default()
+    medulla_types_contract::contract::BoundedVec::new(options).unwrap_or_default()
 }
 
 /// The request a logged record was decided from, as far as its stored inputs
@@ -380,7 +380,7 @@ pub fn replay_request(
     record: &StatisticalDecisionRecord,
 ) -> medulla_decision_types::decision::statistical::DecideRequest {
     use medulla_decision_types::decision::statistical::{CandidateSource, DecideRequest};
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     let inputs = &record.inputs;
     DecideRequest {
         tenant_id: record.tenant_id.clone(),
@@ -405,14 +405,14 @@ pub fn replay_request(
 /// replay reads no graph.
 pub async fn replay_view(
     state: &medulla_h_decide_base::decide::SharedState,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     record: &StatisticalDecisionRecord,
 ) -> Result<Option<GraphView>, String> {
     // A `merge_arming` answer re-reads the delivery, verdicts and approvals it concluded from.
     if matches!(record.outcome, StatisticalOutcome::Advisory { .. })
         && record.question.kind == QuestionKind::MergeArming
     {
-        return super::family::merge_arming::arming_view(
+        return medulla_h_decide_learning_stat_adapter::decide::family::merge_arming::arming_view(
             state,
             verified.agent_id(),
             &replay_request(record),

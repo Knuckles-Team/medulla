@@ -676,8 +676,8 @@ mod worker {
     use medulla_protocol_types::change_envelope::MaterialClass;
     use medulla_protocol_types::protocol::{Method, Request};
     use medulla_server_api::api::persistence::PersistenceBackend;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
     use medulla_server_api::state::ServerState;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_cdc::cdc::CdcStateExt;
     use tokio::sync::RwLock;
 
@@ -863,19 +863,6 @@ mod worker {
             let state = state.read().await;
             (state.local_anonymous, state.context.clone())
         };
-        #[cfg(feature = "security")]
-        if !anonymous {
-            let mut state = state.write().await;
-            if state.isolation.identity_bootstrap_pending() {
-                return Err("REPOSITORY_ENRICH_POLICY_UNBOOTSTRAPPED".into());
-            }
-            medulla_server_api::service_grant::ensure_exact_graph_grant(
-                &mut state.isolation,
-                &item.scope.graph,
-                &format!("service:{SERVICE}"),
-                format!("repository-enrich-code:{}", item.scope.graph),
-            )?;
-        }
         let verified = if anonymous {
             VerifiedRequestContext::anonymous_local(Some(key))
         } else {
@@ -888,7 +875,7 @@ mod worker {
             VerifiedRequestContext::from_verified_claims_with_nonce(
                 service.claims().clone(),
                 key,
-                Some(medulla_types::contract::Nonce::minted()),
+                Some(medulla_types_contract::contract::Nonce::minted()),
             )
         };
         // The envelope apply boundary binds the compiled tenant scope to this
@@ -909,21 +896,42 @@ mod worker {
         // scope; the envelope apply boundary binds an envelope to the verified
         // caller's own tenant. The work item must belong to that tenant, and
         // the envelope is compiled under it.
-        let carrier = medulla_server_api::carrier::CarrierAuthority::from_verified(&verified)?;
+        let carrier =
+            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified)?;
         if carrier.tenant_scope() != item.scope.tenant {
             return Err(
                 "REPOSITORY_ENRICH_TENANT_MISMATCH: the follow-on work item belongs to another tenant"
                     .into(),
             );
         }
-        let graph_version = state
-            .read()
+        // spec: MEDULLA-DURABLE-KERNEL-R031.4 (R031.2): stamp the envelope from
+        // the authoritative scope version. A background committer's maintenance
+        // commit can leave the serving projection behind, and an envelope stamped
+        // from the lagging projection is refused `STALE_VERSION` at the kernel —
+        // every retry stamps the same stale value. The authoritative read raises
+        // the projection to the durable version before anything stamps from it; a
+        // build without durable persistence stamps the projection.
+        let (core, persistence) = {
+            let guard = state.read().await;
+            let entry = guard
+                .registry
+                .get(graph)
+                .ok_or("CONFLICT: repository enrichment graph was retired")?;
+            (
+                std::sync::Arc::clone(&entry.core),
+                guard.persistence.clone(),
+            )
+        };
+        let graph_version = match persistence {
+            Some(persistence) => medulla_server_api::batch_compile::authoritative_graph_version(
+                &persistence,
+                &medulla_kernel::persist::sanitize(graph),
+                &core,
+            )
             .await
-            .registry
-            .get(graph)
-            .ok_or("CONFLICT: repository enrichment graph was retired")?
-            .core
-            .version();
+            .map_err(|error| format!("REPOSITORY_ENRICH_STAMP_FAILED: {error}"))?,
+            None => core.version(),
+        };
         let ctx = crate::repository_index::IndexCommitContext {
             request_id: 0,
             graph_name: graph,

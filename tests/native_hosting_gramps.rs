@@ -26,7 +26,8 @@ use medulla_catalog_types::gramps_baseline_digest::GrampsBaselineDigest;
 use medulla_catalog_types::schema_context::{
     SchemaContextAnswer, SchemaContextIntent, SCHEMA_CONTEXT_UNMAPPED,
 };
-use medulla_protocol_types::protocol::{GraphType, Method, Request, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{GraphType, ResultPayload};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -127,17 +128,12 @@ impl RunningServer {
             .env("MEDULLA_BACKUP_ROOT", &backup_root)
             .stdout(log.try_clone().expect("log handle"))
             .stderr(log);
-        for name in [
-            "MEDULLA_REQUIRE_OIDC",
-            "MEDULLA_AUDIENCE",
-            "MEDULLA_TENANT",
-            "MEDULLA_POLICY_VERSION",
-            "MEDULLA_SECURITY_STATE_DIR",
-        ] {
-            command.env(
-                name,
-                std::env::var(name).expect("authority env is configured"),
-            );
+        // The child server resolves its authority policy from the environment; it gets
+        // the values from the same injected constants the in-process latches bind
+        // from. The test process's own environment is never read or written
+        // (MEDULLA-CONTRACT-R076).
+        for (name, value) in common::authority_config() {
+            command.env(name, value);
         }
         std::fs::create_dir_all(persist).expect("persist dir");
         let child = command.spawn().expect("spawn medulla-server");
@@ -221,7 +217,7 @@ impl Native {
         context: &medulla_identity_core_types::acl::RequestContextClaims,
         method: Method,
         signer: Option<&str>,
-    ) -> medulla_protocol_types::protocol::Response {
+    ) -> medulla_protocol_types_result_contract::support_04::Response {
         self.send(graph, context, method, signer).await;
         self.recv().await
     }
@@ -311,7 +307,7 @@ impl Native {
     }
 
     /// Read one reply.
-    async fn recv(&mut self) -> medulla_protocol_types::protocol::Response {
+    async fn recv(&mut self) -> medulla_protocol_types_result_contract::support_04::Response {
         let mut length = [0u8; 4];
         self.stream
             .read_exact(&mut length)
@@ -632,7 +628,7 @@ async fn text_rows(client: &tokio_postgres::Client, sql: &str) -> Vec<String> {
     client
         .simple_query(sql)
         .await
-        .unwrap_or_else(|error| panic!("{sql}: {error}"))
+        .unwrap_or_else(|error| panic!("{sql}: {error:?}"))
         .iter()
         .filter_map(|message| match message {
             SimpleQueryMessage::Row(row) => Some(
@@ -832,12 +828,15 @@ async fn p4_restore_and_p5_schema() {
         )
         .await;
     assert!(probe.error.is_none(), "schema context: {:?}", probe.error);
-    let answer = |response: medulla_protocol_types::protocol::Response| match response.result {
-        Some(ResultPayload::Raw(bytes)) => {
-            rmp_serde::from_slice::<SchemaContextAnswer>(&bytes).expect("schema context answer")
-        }
-        other => panic!("SchemaContext answered {other:?} / {:?}", response.error),
-    };
+    let answer =
+        |response: medulla_protocol_types_result_contract::support_04::Response| match response
+            .result
+        {
+            Some(ResultPayload::Raw(bytes)) => {
+                rmp_serde::from_slice::<SchemaContextAnswer>(&bytes).expect("schema context answer")
+            }
+            other => panic!("SchemaContext answered {other:?} / {:?}", response.error),
+        };
     let definition = answer(
         native
             .call(
@@ -944,7 +943,7 @@ async fn p4_restore_and_p5_schema() {
             },
         )
         .await;
-    let result: medulla_protocol_types::protocol::SparqlResult = match sparql {
+    let result: medulla_protocol_types_result_contract::support_01::SparqlResult = match sparql {
         Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).expect("sparql result"),
         other => panic!("SparqlVirtual answered {other:?}"),
     };

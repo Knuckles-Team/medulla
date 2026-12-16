@@ -11,9 +11,9 @@ use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;
 
-use medulla_server_api::http1;
-use medulla_server_api::http1::HttpMessage;
-use medulla_server_api::http1::RequestLimits;
+use medulla_server_api_knob_config::http1;
+use medulla_server_api_knob_config::http1::HttpMessage;
+use medulla_server_api_knob_config::http1::RequestLimits;
 
 use super::parse::{doc_to_record, parse_es_bulk, parse_json_lines, parse_otlp_logs};
 use super::{IngestOutcome, LogRecord, ObsState};
@@ -197,7 +197,9 @@ fn admit(
     let operation = classify_observability_operation(path);
     let writer = match operation {
         // No carrier on this surface can prove tenant ownership of a read.
-        ObsOperation::Read if medulla_server_api::carrier::unauthenticated_carrier_denied(None) => {
+        ObsOperation::Read
+            if medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(None) =>
+        {
             None
         }
         ObsOperation::Read => return Ok(None),
@@ -310,7 +312,7 @@ async fn handle_ingest(
         Err(e) => return ("400 Bad Request", "text/plain", e),
     };
     // MEDULLA-CONTRACT-R050: `obs.max_batch_records` bounds one OTLP log batch.
-    let max_records = medulla_server_api::knob_config::knobs().obs_max_batch_records;
+    let max_records = medulla_server_api_knob_config::knob_config::knobs().obs_max_batch_records;
     if path == "/v1/logs" && records.len() as u64 > max_records {
         return log_batch_too_large(format!(
             "log batch of {} records exceeds obs.max_batch_records = {max_records}",
@@ -566,7 +568,7 @@ fn query_param(query: &str, key: &str) -> Option<String> {
 mod readyz_tests {
     use super::*;
     use medulla_observe::machine::readiness::ReadinessEvent;
-    use medulla_types::readiness_report::ReadinessReport;
+    use medulla_types_contract::readiness_report::ReadinessReport;
 
     // spec: MEDULLA-OBSERVE-R007.4
     #[test]

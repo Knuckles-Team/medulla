@@ -84,13 +84,9 @@ repos:
 - repo: https://github.com/Knuckles-Team/pipelines
   rev: main # sanctioned exception to immutable pins; shared gate repository tracked at head
   hooks:
-  - id: public-surface
-    stages: [pre-commit, manual]
-  - id: ste-staged
-    # Prose lint is advisory: it reports but never fails CI (fleet CI standard).
-    entry: bash -c 'pipelines-hook ste-staged || echo "ste-staged advisory findings above (non-blocking)"'
-    exclude: ^vendor/
-    stages: [pre-commit]
+  # public-surface and ste-staged are DEPRECATED in pipelines'
+  # .pre-commit-hooks.yaml; the fleet standard (reference/precommit-standard.md)
+  # keeps no reference to deprecated ids, so both entries are removed.
   # One spec check: standard, decomposition, status computed at read time, commit trailers.
   - id: spec
     stages: [pre-push, manual]
@@ -299,7 +295,7 @@ repos:
     always_run: true
     stages: [manual]  # compiles: `cargo xtask checks` runs it in CI
   - id: crate-size-budget
-    name: No workspace crate holds more than 25,000 lines of Rust
+    name: No workspace crate holds more than 15,000 lines of Rust
     entry: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE uvx --from git+https://github.com/Knuckles-Team/pipelines@main pipelines-hook run-check crate-size-budget -- cargo xtask crate-size-budget
     language: system
     pass_filenames: false

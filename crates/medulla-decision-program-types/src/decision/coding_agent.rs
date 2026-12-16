@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// A coding agent the caller discovered and verified.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

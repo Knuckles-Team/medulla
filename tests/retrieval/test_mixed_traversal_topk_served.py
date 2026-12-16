@@ -87,9 +87,13 @@ def test_k_or_typed_shortfall(start_medulla_server) -> None:
         # More than the permitted, embedded matches: a typed shortfall naming the count.
         short = _ranked(cl, graph, _plan(20))
         assert len(short["rows"]) == _LEAVES
+        # The wire's Shortfall always carries `missing` (R039.1.4): the two
+        # hop-one mids hold no embedding, and the traversal's reached set excludes
+        # the seed, so the shortfall names exactly those two candidates.
         assert short["shortfall"] == {
             "requested": 20,
             "found": _LEAVES,
+            "missing": 2,
             "reason": "missing_embedding",
         }
 
@@ -104,9 +108,11 @@ def test_k_or_typed_shortfall(start_medulla_server) -> None:
             ],
         )
         assert none["rows"] == []
+        # `missing` is 0 unless the reason is missing_embedding (R039.1.4).
         assert none["shortfall"] == {
             "requested": 5,
             "found": 0,
+            "missing": 0,
             "reason": "eligible_exhausted",
         }
 

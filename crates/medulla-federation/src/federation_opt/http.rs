@@ -17,12 +17,12 @@
 
 use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 
-use super::budget::RESULT_INCOMPLETE;
-use super::capability::{
+use super::remote::{Identity, RemoteFetch};
+use medulla_exec_incremental::rowset::RowSet;
+use medulla_federation_engine::federation_opt::budget::RESULT_INCOMPLETE;
+use medulla_federation_engine::federation_opt::capability::{
     FullFetch, KeyLookup, LimitPushdown, Paging, RemoteRequest, SourceCapabilities, SourceRate,
 };
-use super::remote::{Identity, RemoteFetch};
-use medulla_exec::rowset::RowSet;
 
 /// The longest concrete URL (mirrors the HTTP/JSON source's own cap).
 const MAX_URL_BYTES: usize = 2 * 1024;
@@ -85,7 +85,7 @@ pub(crate) struct HttpRemote<'a> {
     field_map: &'a HttpFieldMap,
     placeholders: Result<Placeholders, String>,
     identity: Identity,
-    allow: &'a crate::federation_ssrf::OutboundAllow,
+    allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
 }
 
 impl<'a> HttpRemote<'a> {
@@ -94,7 +94,7 @@ impl<'a> HttpRemote<'a> {
         json_path: &'a str,
         field_map: &'a HttpFieldMap,
         identity: Identity,
-        allow: &'a crate::federation_ssrf::OutboundAllow,
+        allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
     ) -> Self {
         Self {
             url,
@@ -115,11 +115,13 @@ impl<'a> HttpRemote<'a> {
         if p.limit {
             url = url.replace(LIMIT, &limit_value(p, request).to_string());
         }
-        let page = request.page.unwrap_or(super::capability::PageRequest {
-            index: 0,
-            offset: 0,
-            size: PAGE_SIZE,
-        });
+        let page = request.page.unwrap_or(
+            medulla_federation_engine::federation_opt::capability::PageRequest {
+                index: 0,
+                offset: 0,
+                size: PAGE_SIZE,
+            },
+        );
         url.replace(OFFSET, &page.offset.to_string())
             .replace(PAGE, &(page.index + 1).to_string())
     }
@@ -130,7 +132,7 @@ impl<'a> HttpRemote<'a> {
             json_path: self.json_path.to_string(),
             field_map: self.field_map.clone(),
         };
-        let source = crate::federation::source_for(&spec, self.allow);
+        let source = medulla_federation_engine::federation::source_for(&spec, self.allow);
         source.fetch()
     }
 }
@@ -179,8 +181,10 @@ impl RemoteFetch for HttpRemote<'_> {
         }
     }
 
-    fn protocol(&self) -> Option<super::capability::ConnectionProtocol> {
-        Some(super::capability::ConnectionProtocol::RestOpenApi)
+    fn protocol(
+        &self,
+    ) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol> {
+        Some(medulla_federation_engine::federation_opt::capability::ConnectionProtocol::RestOpenApi)
     }
 
     fn identity(&self) -> &Identity {

@@ -16,14 +16,14 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use medulla_graph_algos::graph_algos::AdjacencyGraph;
 use medulla_graph_algos::graphlearn::edge_fn::Basis;
 use medulla_graph_algos::graphlearn::nary;
 use medulla_graph_algos::{
     graphlearn::link_predict, graphlearn::link_predict::FeatureCtx,
     graphlearn::link_predict::KanLinkConfig, graphlearn::link_predict::KanLinkModel,
 };
-use medulla_protocol_types::result_contract::compute as results;
+use medulla_graph_community::graph::AdjacencyGraph;
+use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_query_types::graphlearn_nary::{NaryBounds, NaryHypothesis, NaryRefusal, NaryRequest};
 use medulla_result_types::{
     compute_result::graphlearn::EdgeFunctionRow, compute_result::graphlearn::LinkPrediction,
@@ -32,11 +32,11 @@ use medulla_result_types::{
 };
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::GraphLearnParams;
-use medulla_protocol_types::protocol::GraphSource;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_01::GraphLearnParams;
+use medulla_protocol_types_result_contract::support_01::GraphSource;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 /// Handle a `GraphLearn*` method. `Err(method)` hands a non-graphlearn method back to
 /// the dispatcher (routing fall-through). (CONCEPT:MEDULLA-KG.query.dispatch-convention.)
@@ -343,7 +343,7 @@ pub fn handle_predict(
 
 /// The n-ary bounds from the registered knobs (`graphlearn.nary_*`).
 fn nary_bounds() -> NaryBounds {
-    let knobs = crate::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     NaryBounds {
         max_arity: knobs.graphlearn_nary_max_arity as usize,
         max_candidates: knobs.graphlearn_nary_max_candidates as usize,
@@ -364,7 +364,7 @@ fn nary_refusal(req_id: u64, refusal: &NaryRefusal) -> Response {
 pub fn handle_predict_nary(
     req_id: u64,
     core: &Arc<GraphCore>,
-    read_authority: Option<&crate::carrier::GraphReadAuthority>,
+    read_authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     request: NaryRequest,
     source: GraphSource,
     expected_graph_revision: Option<u64>,
@@ -439,7 +439,7 @@ pub fn handle_predict_nary(
         &ctx,
         &candidates,
         &seen,
-        crate::knob_config::knobs().graphlearn_nary_min_score,
+        medulla_server_api_knob_config::knob_config::knobs().graphlearn_nary_min_score,
     );
     if request.top_k > 0 && scored.len() > request.top_k {
         scored.truncate(request.top_k);

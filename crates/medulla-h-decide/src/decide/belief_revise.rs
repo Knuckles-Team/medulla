@@ -21,8 +21,8 @@
 
 use medulla_decision_statistical_types::belief_revision::BeliefReviseRequest;
 use medulla_h_decide_base::decide::SharedState;
-use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Serve one belief pass.
 pub async fn handle_belief_revise(
@@ -80,15 +80,15 @@ pub(super) mod served {
         run_pass, BeliefKnobs, ClaimInput, EvidenceInput, TokenIndex,
     };
     use medulla_isolation::isolation::AccessLevel;
-    use medulla_protocol_types::protocol::ResultPayload;
-    use medulla_protocol_types::result_contract::coordination::BeliefRevise;
+    use medulla_protocol_types_result_contract::result_contract::coordination::BeliefRevise;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_statechart::{
         instance_id_for_request, Context, EventInput, MachineInstance, StatechartError,
         StatechartStore,
     };
     use medulla_store::belief_statechart::belief_statechart_def;
-    use medulla_types::contract::ServerErrorCode;
     use medulla_types::evidence_class::EvidenceClass;
+    use medulla_types_contract::contract::ServerErrorCode;
     use sha2::{Digest, Sha256};
     use {
         medulla_decision_statistical_types::belief_revision::BeliefPassResult,
@@ -103,11 +103,11 @@ pub(super) mod served {
         medulla_decision_statistical_types::claims::EvidenceChannel,
     };
 
-    use super::super::claims::served::{
+    use super::SharedState;
+    use medulla_h_decide_commit::decide::claims::served::{
         claim_knobs, field, invalid, refuse, request_key, ClaimStore,
     };
-    use super::SharedState;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
     /// Where a pass runs: the persistence directory and, when the named graph
     /// is resident, its core (for the `CONTRADICTS` edges).
@@ -149,7 +149,7 @@ pub(super) mod served {
     }
 
     fn belief_knobs() -> BeliefKnobs {
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         BeliefKnobs {
             claims: claim_knobs(),
             weight_cap_micro: u32::try_from(knobs.belief_weight_cap_micro).unwrap_or(u32::MAX),

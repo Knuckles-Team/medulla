@@ -14,9 +14,9 @@
 
 use super::*;
 
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 #[cfg(all(feature = "rdf", feature = "federation"))]
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// The `vg:`-less IRI base of a core class label.
 #[cfg(all(feature = "rdf", feature = "federation"))]
@@ -68,7 +68,7 @@ pub async fn handle_source_sync(
         Ok((write, operations, report)) => {
             if operations.is_empty() {
                 return match ResultPayload::of::<
-                    medulla_protocol_types::result_contract::graph::SourceSync,
+                    medulla_protocol_types_result_contract::result_contract::graph::SourceSync,
                 >(report)
                 {
                     Ok(payload) => Response::ok(ctx.req_id, payload),
@@ -84,7 +84,7 @@ pub async fn handle_source_sync(
                     medulla_graph_algos::algorithms::batch_update(core, &operations).and_then(
                         |_| {
                             ResultPayload::of::<
-                                medulla_protocol_types::result_contract::graph::SourceSync,
+                                medulla_protocol_types_result_contract::result_contract::graph::SourceSync,
                             >(report)
                         },
                     )
@@ -193,7 +193,8 @@ async fn plan_and_batch(
     let digest = sync_plan_digest(connection_iri, class_iri);
     let sessions = state.read().await.foreign_reads();
     let (_source_name, rows) = sessions.take_sync_rows(carrier, *execution, digest)?;
-    let max_records = medulla_server_api::knob_config::knobs().sync_max_records as usize;
+    let max_records =
+        medulla_server_api_knob_config::knob_config::knobs().sync_max_records as usize;
     if rows.len() > max_records {
         return Err(format!(
             "INVALID_ARGUMENT: the source read holds {} records, more than sync.max_records {max_records}",

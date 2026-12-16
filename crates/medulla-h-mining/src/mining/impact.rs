@@ -12,7 +12,7 @@ use medulla_graph_algos::{
     graph_algos::impact::CascadeSpec, graph_algos::impact::ImpactGraph,
     graph_algos::impact::ImpactPath, graph_algos::impact::Seed, graph_algos::impact::Semantics,
 };
-use medulla_protocol_types::result_contract::compute as results;
+use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_query_types::solve_scalar::digest_text;
 use medulla_result_types::{
     compute_result::mining::EcosystemQuery, compute_result::mining::EcosystemSeverity,
@@ -309,8 +309,8 @@ pub(crate) const ECOSYSTEM_PACKAGE_UNKNOWN: &str = "ECOSYSTEM_PACKAGE_UNKNOWN";
 /// Refusal of a hop bound outside [`ECOSYSTEM_MAX_DEPTH_RANGE`].
 pub(crate) const ECOSYSTEM_DEPTH_OUT_OF_RANGE: &str = "ECOSYSTEM_DEPTH_OUT_OF_RANGE";
 
-fn core_severity(severity: EcosystemSeverity) -> medulla_core::ecosystem::Severity {
-    use medulla_core::ecosystem::Severity;
+fn core_severity(severity: EcosystemSeverity) -> medulla_core_vocabulary::ecosystem::Severity {
+    use medulla_core_vocabulary::ecosystem::Severity;
     match severity {
         EcosystemSeverity::Low => Severity::Low,
         EcosystemSeverity::Medium => Severity::Medium,
@@ -319,8 +319,8 @@ fn core_severity(severity: EcosystemSeverity) -> medulla_core::ecosystem::Severi
     }
 }
 
-fn wire_severity(severity: medulla_core::ecosystem::Severity) -> EcosystemSeverity {
-    use medulla_core::ecosystem::Severity;
+fn wire_severity(severity: medulla_core_vocabulary::ecosystem::Severity) -> EcosystemSeverity {
+    use medulla_core_vocabulary::ecosystem::Severity;
     match severity {
         Severity::Low => EcosystemSeverity::Low,
         Severity::Medium => EcosystemSeverity::Medium,
@@ -340,21 +340,24 @@ fn handle_ecosystem_impact(req_id: u64, core: &GraphCore, query: &EcosystemQuery
                 format!("{ECOSYSTEM_DEPTH_OUT_OF_RANGE}: max_depth {depth} is outside [1, 64]"),
             )
         }
-        None => medulla_server_api::knob_config::knobs().ecosystem_max_dependency_depth as u32,
+        None => {
+            medulla_server_api_knob_config::knob_config::knobs().ecosystem_max_dependency_depth
+                as u32
+        }
     };
-    let finding = medulla_core::ecosystem::PackageFinding {
+    let finding = medulla_core_vocabulary::ecosystem::PackageFinding {
         id: query.finding_id.clone(),
         severity: core_severity(query.severity),
     };
-    let impacts = match medulla_core::ecosystem::propagate_package_risk_with(
+    let impacts = match medulla_core_vocabulary::ecosystem::propagate_package_risk_with(
         core,
         &query.package,
         &finding,
         depth as usize,
-        medulla_core::ecosystem::inherit_severity,
+        medulla_core_vocabulary::ecosystem::inherit_severity,
     ) {
         Ok(impacts) => impacts,
-        Err(medulla_core::ecosystem::PackageRefusal::UnknownPackage(package)) => {
+        Err(medulla_core_vocabulary::ecosystem::PackageRefusal::UnknownPackage(package)) => {
             return Response::err(
                 req_id,
                 format!("{ECOSYSTEM_PACKAGE_UNKNOWN}: no package '{package}' in the graph"),

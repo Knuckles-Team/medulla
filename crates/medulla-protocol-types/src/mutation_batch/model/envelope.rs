@@ -35,7 +35,7 @@ use super::{
     MutationOperation, MutationOutboxIntent, MutationScope, MutationScopeIdentity,
     MutationStateDescriptor,
 };
-use medulla_types::{
+use medulla_types_contract::{
     contract::ActorId, contract::AudienceId, contract::BoundedVec, contract::Digest256,
     contract::IdempotencyKey, contract::IngressSurface, contract::MethodId, contract::Nonce,
     contract::OpaqueId, contract::Operation, contract::PolicyRevision, contract::ProtocolId,
@@ -43,10 +43,10 @@ use medulla_types::{
     contract::TenantId, contract::UtcUnixNanos,
 };
 use {
-    medulla_identity_core_types::authority::AuthorityContext,
-    medulla_identity_core_types::authority::AuthorityScope,
-    medulla_identity_core_types::authority::NonceReplayKey,
-    medulla_identity_core_types::authority::OperationReplayIdentity,
+    medulla_identity_core_types_relations::authority::AuthorityContext,
+    medulla_identity_core_types_relations::authority::AuthorityScope,
+    medulla_identity_core_types_relations::authority::NonceReplayKey,
+    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
 };
 
 /// The engine has one policy generation per deployment.
@@ -321,6 +321,15 @@ pub(crate) fn authority_scope_for_physical_graph(
         parent_scope_ids: BoundedVec::new(vec![tenant_resource])?,
         graph_incarnation: None,
     })
+}
+
+/// Test seam: the shard's physical graph authority conversion, for the white-box tests in
+/// `medulla-protocol-types-tests`.
+#[cfg(any(test, feature = "test-support"))]
+pub fn authority_scope_for_physical_graph_for_test(
+    identity: &MutationScopeIdentity,
+) -> Result<AuthorityScope, String> {
+    authority_scope_for_physical_graph(identity)
 }
 
 fn authority_scope_for_bound_identity(
@@ -637,10 +646,10 @@ impl MutationEnvelope {
         let purpose_resource = authority_scope.scope_id.clone();
         let mut authority = AuthorityContext {
             schema_version: ResourceId::new(
-                medulla_identity_core_types::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
+                medulla_identity_core_types_relations::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
             )?,
             protocol_id: ProtocolId::new(
-                medulla_identity_core_types::authority::AUTHORITY_PROTOCOL_V1,
+                medulla_identity_core_types_relations::authority::AUTHORITY_PROTOCOL_V1,
             )?,
             catalog_digest: parts.catalog_digest,
             request_id: OpaqueId::new(parts.request_id.as_str())?,

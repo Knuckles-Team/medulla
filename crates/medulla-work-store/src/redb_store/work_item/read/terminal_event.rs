@@ -6,7 +6,7 @@ use medulla_protocol_types::{
     mutation_batch::MutationBatchRecord, mutation_batch::MutationBatchStatus,
 };
 use medulla_result_types::{outcome_bundle::RunEvent, outcome_bundle::RUN_EVENT_OUTBOX_TOPIC};
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     work_item_read::CommittedTerminalEvent, work_item_read::TerminalEventRead,
 };
 use sha2::{Digest, Sha256};

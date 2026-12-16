@@ -19,7 +19,7 @@
 //! may choose BEFORE that decision runs.
 
 use medulla_agent_types::agent_component::ComponentDependency;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 
 /// The parameter naming the retrieval provider a plan is bound to: a JSON

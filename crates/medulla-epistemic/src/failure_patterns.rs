@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::failure_patterns::FailurePattern,
     medulla_decision_statistical_types::failure_patterns::FailureRecord,

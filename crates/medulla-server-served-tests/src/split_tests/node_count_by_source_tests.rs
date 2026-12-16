@@ -11,9 +11,10 @@ use std::sync::Arc;
 use medulla_identity_core_types::acl::{
     AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
 };
-use medulla_protocol_types::protocol::{GraphType, Method, Request, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{GraphType, ResultPayload};
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
 use medulla_types::types::{ClassNodeCount, NodeCountBySourceResult, SourceNodeCount};
 use tokio::sync::RwLock;
@@ -96,7 +97,7 @@ impl Served {
             OTHER_READER
         };
         let mut properties = serde_json::json!({
-            "owner_tenant": tenant, "_tenant": tenant,
+            "owner_tenant": tenant, "tenant": tenant,
             "_owner_id": owner, "_shared_scope": "private",
         });
         let object = properties.as_object_mut().unwrap();

@@ -126,13 +126,13 @@ pub fn state_key(
 #[serde(deny_unknown_fields)]
 pub struct QueryStrategy {
     pub strategy_id: String,
-    pub digest: crate::contract::Digest256,
+    pub digest: medulla_types_contract::contract::Digest256,
     pub retriever_id: String,
     pub retriever_version: String,
     pub corpus_revision: String,
     pub model_revision: String,
     pub policy_revision: String,
-    pub evaluation_set_digest: crate::contract::Digest256,
+    pub evaluation_set_digest: medulla_types_contract::contract::Digest256,
 }
 
 /// The measurement that lets a strategy run on a retriever it was not built for
@@ -144,8 +144,8 @@ pub struct TransferReceipt {
     pub target_retriever_id: String,
     pub target_retriever_version: String,
     pub strategy_id: String,
-    pub strategy_digest: crate::contract::Digest256,
-    pub evaluation_set_digest: crate::contract::Digest256,
+    pub strategy_digest: medulla_types_contract::contract::Digest256,
+    pub evaluation_set_digest: medulla_types_contract::contract::Digest256,
     pub metric_id: String,
     pub measured: f64,
     /// A request value; never below `knob retrieval.transfer_min_threshold`.

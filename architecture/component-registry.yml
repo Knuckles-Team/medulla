@@ -272,8 +272,8 @@ reverifications:
           instruction to search inline `#[cfg(test)]` modules, sibling `tests.rs`/`tests/`
           dirs, and root `tests/*` integration files -- and to report precisely rather than
           invent a path where none exists. None required inventing anything:
-          medulla.mutation-store -> `crates/medulla-transaction/src/tests` (a real top-level directory
-          under that crate's `src/`, excluded from `owned_source_roots` to avoid a duplicate
+          medulla.mutation-store -> `crates/medulla-transaction-tests/src` (the white-box suite's own
+          test crate, excluded from `owned_source_roots` to avoid a duplicate
           listing); medulla.cluster-replication -> `crates/medulla-server-cluster-tests/src/split_tests/raft_cluster.rs` (a real top-level sibling
           file, likewise excluded from `owned_source_roots`); medulla.persistence ->
           `tests/sharded_startup_open_timing_d_cdx_65.rs` (its doc comment names
@@ -991,6 +991,7 @@ components:
       - "medulla-types"
       - "medulla-catalog-types"
       - "medulla-decision-types"
+      - "medulla-decision-run-types"
       - "medulla-mutation-types"
       - "medulla-source-types"
       - "medulla-work-types"
@@ -1002,20 +1003,20 @@ components:
     owned_source_roots:
       - "crates/medulla-types/src/acl.rs"
       - "crates/medulla-agent-types/src/agent_component.rs"
-      - "crates/medulla-agent-types/src/agent_graph.rs"
+      - "crates/medulla-agent-graph-types/src/agent_graph.rs"
       - "crates/medulla-agent-types/src/agent_library.rs"
       - "crates/medulla-agent-types/src/agent_ontology.rs"
       - "crates/medulla-agent-types/src/agent_template.rs"
       - "crates/medulla-types/src/asr_wire.rs"
       - "crates/medulla-types/src/authority"
-      - "crates/medulla-identity-core-types/src/authority.rs"
+      - "crates/medulla-identity-core-types-relations/src/authority.rs"
       - "crates/medulla-mutation-types/src/capacity_lease.rs"
       - "crates/medulla-protocol-types/src/change_envelope.rs"
       - "crates/medulla-mutation-types/src/commit_descriptor.rs"
-      - "crates/medulla-mutation-types/src/consensus.rs"
-      - "crates/medulla-types/src/contract"
-      - "crates/medulla-types/src/contract.rs"
-      - "crates/medulla-agent-types/src/delegation.rs"
+      - "crates/medulla-mutation-types-harness-metrics/src/consensus.rs"
+      - "crates/medulla-types-contract/src/contract"
+      - "crates/medulla-types-contract/src/contract.rs"
+      - "crates/medulla-agent-graph-types/src/delegation.rs"
       - "crates/medulla-catalog-source-types/src/distribution.rs"
       - "crates/medulla-index-types/src/embedding.rs"
       - "crates/medulla-result-types/src/epistemic_operations.rs"
@@ -1024,13 +1025,13 @@ components:
       - "crates/medulla-work-types/src/jobs.rs"
       - "crates/medulla-ingestion-types/src/knowledge_stream.rs"
       - "crates/medulla-catalog-source-types/src/lake_catalog.rs"
-      - "crates/medulla-types/src/modality.rs"
+      - "crates/medulla-types-contract/src/modality.rs"
       - "crates/medulla-types/src/msgpack.rs"
       - "crates/medulla-types/src/mutation"
       - "crates/medulla-mutation-types/src/mutation.rs"
       - "crates/medulla-types/src/mutation_batch"
       - "crates/medulla-protocol-types/src/mutation_batch.rs"
-      - "crates/medulla-work-types/src/native_control.rs"
+      - "crates/medulla-work-types-orchestration/src/native_control.rs"
       - "crates/medulla-mutation-types/src/outbox.rs"
       - "crates/medulla-result-types/src/outcome_bundle.rs"
       - "crates/medulla-protocol-types/src/protocol.rs"
@@ -1157,8 +1158,14 @@ components:
     contract_state: unknown_not_inventory_complete
     owned_crates:
       - "medulla-transaction"
+      - "medulla-transaction-occ"
+      - "medulla-transaction-tests"
       - "medulla-storage"
+      - "medulla-storage-schema"
+      - "medulla-storage-backend-spec"
+      - "medulla-storage-tests"
     owned_source_roots:
+      - "crates/medulla-transaction-occ/src/occ.rs"
       - "crates/medulla-transaction/src/admission.rs"
       - "crates/medulla-transaction/src/admitted.rs"
       - "crates/medulla-transaction/src/commit.rs"
@@ -1174,21 +1181,26 @@ components:
       - "crates/medulla-transaction/src/replay.rs"
       - "crates/medulla-transaction/src/saga.rs"
       - "crates/medulla-transaction/src/tables.rs"
+      - "crates/medulla-transaction/src/test_access.rs"
       - "crates/medulla-storage/src/capability.rs"
-      - "crates/medulla-storage/src/codec.rs"
+      - "crates/medulla-storage-recovery/src/codec.rs"
       - "crates/medulla-storage/src/direct_state"
       - "crates/medulla-storage/src/kernel.rs"
       - "crates/medulla-storage/src/owner"
-      - "crates/medulla-storage/src/payload.rs"
+      - "crates/medulla-storage-recovery/src/payload.rs"
       - "crates/medulla-storage/src/physical"
       - "crates/medulla-storage/src/recovery"
       - "crates/medulla-storage/src/scoped.rs"
-      - "crates/medulla-storage/src/tables.rs"
+      - "crates/medulla-storage/src/test_access.rs"
+      - "crates/medulla-storage-recovery/src/tables.rs"
+      - "crates/medulla-storage-schema/src"
+      - "crates/medulla-storage-backend-spec/src"
     public_contract_roots:
       - "crates/medulla-transaction/src/lib.rs"
       - "crates/medulla-storage/src/lib.rs"
     test_roots:
-      - "crates/medulla-transaction/src/tests"
+      - "crates/medulla-transaction-tests/src"
+      - "crates/medulla-storage-tests/src"
     generated_roots: []
     shared_roots: []
     shared_files: []
@@ -1582,9 +1594,12 @@ components:
     contract_state: unknown_not_inventory_complete
     owned_crates:
       - "medulla-numeric"
+      - "medulla-numeric-business"
+      - "medulla-numeric-risk"
       - "medulla-ann"
     owned_source_roots:
       - "crates/medulla-numeric/src/cluster"
+      - "crates/medulla-numeric-business/src/business"
       - "crates/medulla-numeric/src/complex.rs"
       - "crates/medulla-numeric/src/contract.rs"
       - "crates/medulla-numeric/src/elementwise.rs"
@@ -1874,11 +1889,22 @@ components:
     contract_state: unknown_not_inventory_complete
     owned_crates:
       - "medulla-core"
+      - "medulla-core-vocabulary"
+      - "medulla-core-lifecycle"
+      - "medulla-core-exchange"
+      - "medulla-graph-neighborhood"
     owned_source_roots:
-      - "crates/medulla-graph-core/src/bloom.rs"
+      - "crates/medulla-graph-durable-tier/src/bloom.rs"
+      - "crates/medulla-core-vocabulary/src/ecosystem.rs"
+      - "crates/medulla-core-vocabulary/src/glossary.rs"
+      - "crates/medulla-core-vocabulary/src/approval_machine.rs"
+      - "crates/medulla-core-vocabulary/src/spec_folder.rs"
+      - "crates/medulla-graph-neighborhood/src/neighborhood.rs"
       - "crates/medulla-core/src/broker"
       - "crates/medulla-core/src/broker.rs"
       - "crates/medulla-graph-core/src/cold_tier.rs"
+      - "crates/medulla-core-lifecycle/src/compute"
+      - "crates/medulla-graph-durable-tier/src/cold_tier.rs"
       - "crates/medulla-core/src/compute"
       - "crates/medulla-graph-core/src/contract.rs"
       - "crates/medulla-core/src/decay.rs"
@@ -1891,14 +1917,14 @@ components:
       - "crates/medulla-isolation/src/isolation.rs"
       - "crates/medulla-isolation/tests/scope_bound.rs"
       - "crates/medulla-graph-core/src/jsonpath.rs"
-      - "crates/medulla-graph-core/src/path_persist.rs"
+      - "crates/medulla-graph-durable-tier/src/path_persist.rs"
       - "crates/medulla-graph-core/src/per_actor_cache.rs"
-      - "crates/medulla-core/src/persist_lock.rs"
+      - "crates/medulla-core-lifecycle/src/persist_lock.rs"
       - "crates/medulla-query-cache/src/projection_catalog.rs"
       - "crates/medulla-isolation/src/rbac.rs"
       - "crates/medulla-core/src/rbac_persist"
       - "crates/medulla-isolation/src/rbac_persist.rs"
-      - "crates/medulla-graph-core/src/read_through.rs"
+      - "crates/medulla-graph-durable-tier/src/read_through.rs"
       - "crates/medulla-core/src/registry"
       - "crates/medulla-core/src/registry.rs"
       - "crates/medulla-query-cache/src/result_cache.rs"
@@ -1942,10 +1968,12 @@ components:
       owned_errors: 65
       measured_at_head: "3243c3e222b133396010cb573b803d9298a717aa"
       top_files:
-        - "crates/medulla-ann-codes/src/semantic_ann_codes/tests.rs (36)"
+        - "crates/medulla-ann-codes-tests/src/semantic_ann_codes/tests.rs (36)"
         - "crates/medulla-isolation/src/rbac_persist.rs (7)"
-        - "crates/medulla-ann-codes/src/semantic_index_service.rs (4)"
+        - "crates/medulla-semantic-index-service/src/lib.rs (4)"
         - "crates/medulla-graph-core/src/path_persist.rs (4)"
+        - "crates/medulla-core-lifecycle/src/persist_lock.rs (4)"
+        - "crates/medulla-graph-durable-tier/src/path_persist.rs (4)"
         - "crates/medulla-core/src/persist_lock.rs (4)"
         - "crates/medulla-ann-codes/src/semantic_arch_gate.rs (3)"
       measurement_note: >-
@@ -1983,7 +2011,7 @@ components:
          `finalize_generation` / `live_generation_in`, same module. NOTE: at this lane's
          base commit, medulla-core::compute::semantic_ann_codes exists both as
          crates/medulla-ann-codes/src/semantic_ann_codes.rs (6480 lines) and a sibling
-         crates/medulla-core/src/compute/semantic_ann_codes/ directory (rows.rs, tests.rs) --
+         crates/medulla-core-lifecycle/src/compute/semantic_ann_codes/ directory (rows.rs, tests.rs) --
          a submodule split is in progress on a concurrent lane (F4/F7a per the program
          brief), so this entry cites the logical module path rather than a line range or
          single file, to avoid going stale when that split lands."
@@ -2532,7 +2560,7 @@ components:
     contract_state: unknown_not_inventory_complete
     owned_crates: []
     owned_source_roots:
-      - "src/raft/command"
+      - "crates/medulla-raft-command/src"
       - "crates/medulla-raft/src/raft/config.rs"
       - "src/raft/cross_node_elasticity"
       - "src/raft/cross_shard_txn"
@@ -2540,8 +2568,8 @@ components:
       - "crates/medulla-raft-xshard/src/exchange.rs"
       - "src/raft/harness"
       - "crates/medulla-raft-xshard/src/harness_support.rs"
-      - "crates/medulla-raft/src/raft/membership_shrink.rs"
-      - "crates/medulla-raft/src/raft/mod.rs"
+      - - "crates/medulla-raft-membership/src/raft/membership_shrink.rs"
+      - - "crates/medulla-raft-membership/src/raft/mod.rs"
       - "src/raft/multi"
       - "crates/medulla-raft/src/raft/multi.rs"
       - "src/raft/network"
@@ -2652,9 +2680,9 @@ components:
       - "crates/medulla-compute-assemble/src/node_labels.rs"
       - "crates/medulla-compute/src/parser"
       - "crates/medulla-compute-assemble/src/probabilistic.rs"
-      - "crates/medulla-reasoner/src/reasoning.rs"
+      - "crates/medulla-reasoner-datalog/src/reasoning.rs"
       - "crates/medulla-compute/src/reasoning_closure"
-      - "crates/medulla-reasoner/src/reasoning_closure.rs"
+      - "crates/medulla-reasoner-datalog/src/reasoning_closure.rs"
       - "crates/medulla-compute/src/screen"
       - "crates/medulla-compute-assemble/src/sketch.rs"
       - "crates/medulla-server-api/src/compute.rs"
@@ -2745,48 +2773,51 @@ components:
     owned_crates:
       - "medulla-query"
       - "medulla-plan"
+      - "medulla-plan-uql"
       - "medulla-wasm"
+      - "medulla-table-scope"
     owned_source_roots:
       - "crates/medulla-cypher/src/cypher"
       - "crates/medulla-sql/src/sql"
       - "crates/medulla-table-store/src/tables"
-      - "crates/medulla-plan/src/advanced_crossmodal_tests.rs"
-      - "crates/medulla-exec/src/algebra.rs"
+      - "crates/medulla-table-scope/src/plan_scope.rs"
+      - "crates/medulla-plan-uql/src/advanced_crossmodal_tests.rs"
+      - "crates/medulla-exec-incremental/src/algebra.rs"
       - "crates/medulla-exec/src/cost.rs"
-      - "crates/medulla-plan/src/cross_modal_seam_tests.rs"
-      - "crates/medulla-exec/src/dag.rs"
+      - "crates/medulla-plan-uql/src/cross_modal_seam_tests.rs"
+      - "crates/medulla-exec-incremental/src/dag.rs"
       - "crates/medulla-exec/src/dag_exec.rs"
-      - "crates/medulla-plan/src/docjson_tests.rs"
-      - "crates/medulla-plan/src/embedder_tests.rs"
-      - "crates/medulla-plan/src/epistemic_tests.rs"
+      - "crates/medulla-plan-uql/src/docjson_tests.rs"
+      - "crates/medulla-plan-uql/src/embedder_tests.rs"
+      - "crates/medulla-plan-uql/src/epistemic_tests.rs"
       - "crates/medulla-exec/src/exec.rs"
-      - "crates/medulla-federation/src/federation.rs"
-      - "crates/medulla-federation/src/federation_registry_tests.rs"
-      - "crates/medulla-federation/src/federation_sql_tests.rs"
-      - "crates/medulla-federation/src/federation_tests.rs"
+      - - "crates/medulla-federation-engine/src/federation.rs"
+      - - "crates/medulla-federation-engine/src/federation_registry_tests.rs"
+      - - "crates/medulla-federation-engine/src/federation_sql_tests.rs"
+      - - "crates/medulla-federation-engine/src/federation_tests.rs"
       - "crates/medulla-exec/src/fixture.rs"
-      - "crates/medulla-plan/src/geo_tests.rs"
+      - "crates/medulla-plan-uql/src/geo_tests.rs"
       - "crates/medulla-plan/src/incremental"
       - "crates/medulla-retrieval/src/knowledge.rs"
       - "crates/medulla-retrieval/src/knowledge_batch.rs"
       - "crates/medulla-retrieval/src/leanrag.rs"
-      - "crates/medulla-exec/src/learned_cost.rs"
+      - "crates/medulla-exec-incremental/src/learned_cost.rs"
       - "crates/medulla-nlq/src/nl.rs"
       - "crates/medulla-exec/src/optimizer.rs"
       - "crates/medulla-exec/src/oracle.rs"
       - "crates/medulla-plan/src/owl_tests.rs"
-      - "crates/medulla-plan/src/probabilistic_tests.rs"
+      - "crates/medulla-plan-uql/src/probabilistic_tests.rs"
       - "crates/medulla-retrieval/src/result_stream.rs"
-      - "crates/medulla-exec/src/rowset.rs"
+      - "crates/medulla-exec-incremental/src/rowset.rs"
       - "crates/medulla-exec/src/runtime.rs"
-      - "crates/medulla-plan/src/sensor_fuse_tests.rs"
-      - "crates/medulla-plan/src/stream_tests.rs"
+      - "crates/medulla-plan-uql/src/sensor_fuse_tests.rs"
+      - "crates/medulla-plan-uql/src/stream_tests.rs"
       - "crates/medulla-plan/src/tensor_tests.rs"
       - "crates/medulla-plan/src/tests.rs"
-      - "crates/medulla-plan/src/text_tests.rs"
-      - "crates/medulla-plan/src/tsdb_scan_tests.rs"
-      - "crates/medulla-plan/src/uql"
-      - "crates/medulla-plan/src/vector_reasoning_tests.rs"
+      - "crates/medulla-plan-uql/src/text_tests.rs"
+      - "crates/medulla-plan-uql/src/tsdb_scan_tests.rs"
+      - "crates/medulla-plan-uql/src/uql"
+      - "crates/medulla-plan-uql/src/vector_reasoning_tests.rs"
 
     public_contract_roots:
       - "crates/medulla-sql/src/lib.rs"
@@ -2920,20 +2951,21 @@ components:
     contract_state: unknown_not_inventory_complete
     owned_crates:
       - "medulla-rdf"
+      - "medulla-rdf-geosparql"
       - "medulla-shacl"
       - "medulla-shex"
       - "medulla-graphql"
     owned_source_roots:
       - "crates/medulla-reasoner/src/contract.rs"
-      - "crates/medulla-rdf/src/geosparql.rs"
-      - "crates/medulla-rdf/src/spatial_index.rs"
+      - "crates/medulla-rdf-geosparql/src/geosparql.rs"
+      - "crates/medulla-rdf-geosparql/src/spatial_index.rs"
       - "crates/medulla-rdf/src/guard.rs"
       - "crates/medulla-rdf/src/jsonld.rs"
       - "crates/medulla-rdf/src/mapping.rs"
       - "crates/medulla-virtual-graph/src/obda.rs"
       - "crates/medulla-reasoner/src/owl.rs"
       - "crates/medulla-rdf/src/rdfxml.rs"
-      - "crates/medulla-reasoner/src/rules.rs"
+      - "crates/medulla-reasoner-datalog/src/rules.rs"
       - "crates/medulla-rdf/src/sparql.rs"
       - "crates/medulla-reasoner/src/tableau.rs"
       - "crates/medulla-rdf/src/update.rs"
@@ -3447,7 +3479,7 @@ components:
       - "crates/medulla-server-auth/src/access.rs"
       - "src/server/amqp_wire"
       - "crates/medulla-server-auth/src/auth.rs"
-      - "crates/medulla-server-api/src/authority_context.rs"
+      - - "crates/medulla-server-api-knob-config/src/authority_context.rs"
       - "src/server/blob"
       - "src/server/bolt_wire"
       - "crates/medulla-wire-core/src/broker_wire.rs"
@@ -3462,7 +3494,7 @@ components:
       - "src/server/federation"
       - "crates/medulla-server-lake/src/graphql_sub.rs"
       - "src/server/handlers"
-      - "crates/medulla-server-api/src/http1.rs"
+      - - "crates/medulla-server-api-knob-config/src/http1.rs"
       - "crates/medulla-server-api/src/icv_guard.rs"
       - "src/server/kv"
       - "crates/medulla-server-blob/src/kv.rs"
@@ -3478,17 +3510,17 @@ components:
       - "src/server/mysql_wire"
       - "crates/medulla-h-query-read/src/nl.rs"
       - "src/server/obda"
-      - "crates/medulla-server-api/src/oidc.rs"
+      - - "crates/medulla-server-api-knob-config/src/oidc.rs"
       - "src/server/pgwire"
       - "src/server/policy_export"
       - "crates/medulla-server-obs/src/qos.rs"
       - "src/server/redis_wire"
       - "crates/medulla-server/src/registry_reaper.rs"
       - "crates/medulla-server/src/replica.rs"
-      - "crates/medulla-h-query-read/src/request_cancel.rs"
-      - "crates/medulla-server-api/src/request_replay.rs"
+      - "crates/medulla-h-query-read-explain-handlers/src/request_cancel.rs"
+      - - "crates/medulla-server-api-knob-config/src/request_replay.rs"
       - "crates/medulla-wire-msg/src/ros2_bridge.rs"
-      - "crates/medulla-server-api/src/routed_write_coalescer.rs"
+      - - "crates/medulla-server-api-knob-config/src/routed_write_coalescer.rs"
       - "src/server/s3"
       - "crates/medulla-h-retrieve/src/secondary_indexes.rs"
       - "crates/medulla-server-graph/src/semantic_activation.rs"
@@ -4826,7 +4858,7 @@ wiring_decisions:
       exclusion) is AMBIGUOUS post-split: `git show --name-status -M` shows TWO different
       `store/tests.rs` renames at two different commits (a4faec53 ->
       `crates/medulla-storage/src/physical/tests.rs`; b90e42a7, a later file at the same path ->
-      `crates/medulla-transaction/src/tests/ledger.rs`) -- which one held line 196 at the
+      `crates/medulla-transaction-tests/src/ledger.rs`) -- which one held line 196 at the
       historical HEAD this census was run
       against (1d83cf4b, well before either rename) was not re-derived; both files are named
       here as the candidate current locations rather than asserting one with false certainty.

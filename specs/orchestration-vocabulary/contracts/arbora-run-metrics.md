@@ -13,7 +13,7 @@ Arbora sends one UQL statement of the `HARNESS_QUERIES` table through the engine
 
 ## Authoritative types
 
-The statement table in `crates/medulla-mutation-types/src/harness_metrics.rs`.
+The statement table in `crates/medulla-mutation-types-harness-metrics/src/harness_metrics.rs`.
 
 ## Test vectors
 

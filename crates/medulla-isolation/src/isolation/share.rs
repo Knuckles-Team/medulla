@@ -11,7 +11,7 @@
 //! A commons share is the node's own `_shared_scope = commons`: no second copy of the node
 //! exists, so nothing can diverge from it and nothing needs reconciling.
 
-use medulla_identity_core_types::identity::ShareScope;
+use medulla_identity_core_types_relations::segment::ShareScope;
 use {medulla_identity_core_types::acl::ShareGrant, medulla_identity_core_types::acl::ShareRevoke};
 
 /// The node key of the share scope: `private`, `org` or `commons`.

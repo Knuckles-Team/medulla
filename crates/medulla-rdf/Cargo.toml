@@ -62,9 +62,9 @@ json-ld = ["rdf", "dep:oxjsonld", "oxjsonld/rdf-12"]
 # parsing, and the core `geof:` spatial FILTER functions (sfWithin/sfIntersects/
 # sfContains/sfEquals/distance/buffer) lowered onto the pure-Rust `medulla-geo` leaf crate
 # (geometry + WKT + planar/geodesic predicates — NO GEOS/PROJ/C dep, the Pi contract).
-# Implies `sparql` and pulls `medulla-geo` (REUSE — adds NO external dep). OUT of `pi` (spatial
+# Implies `sparql` and pulls `medulla-rdf-geosparql` (REUSE — adds NO external dep). OUT of `pi` (spatial
 # is not a Pi requirement); folded into node/full at the aggregate-feature layer.
-geosparql = ["sparql", "dep:medulla-geo"]
+geosparql = ["sparql", "dep:medulla-rdf-geosparql"]
 # ModalityContract retrofit (CONCEPT:E4): `impl ModalityContract for
 # owl::ProofNode` + the `modality_conformance_tests!` battery — the reference
 # non-trivial `provenance()` (maps `owl::Justification` losslessly). OFF by
@@ -74,14 +74,16 @@ geosparql = ["sparql", "dep:medulla-geo"]
 # retrofit) `tests/icv_enforce_eg300.rs` is an unconditional integration test that
 # needs `sparql`'s `update`/`sparql` modules to build at all, so `cargo test -p
 # medulla-rdf --features contract` needs it too to build the crate's full test set.
-contract = ["dep:medulla-modality", "owl", "sparql", "medulla-core/contract", "medulla-geo?/contract", "medulla-graph-core/contract"]
+contract = ["dep:medulla-modality", "owl", "sparql", "medulla-core/contract", "medulla-rdf-geosparql?/contract", "medulla-graph-core/contract"]
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-core = { path = "../medulla-core" }
-# GeoSPARQL geometry kernel (feature `geosparql`, CONCEPT:MEDULLA-261). The pure-Rust medulla-geo
-# leaf crate (geometry model + WKT codec + planar/geodesic predicates + algebra) — REUSED,
-# adds NO external dep (only serde, already workspace-wide). Optional so a non-geosparql
+medulla-core-exchange = { path = "../medulla-core-exchange" }
+medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
+# GeoSPARQL functions and spatial index (feature `geosparql`, CONCEPT:MEDULLA-261), over the pure-Rust
+# medulla-geo leaf crate — REUSED, adds NO external dep. Optional so a non-geosparql
 # build (incl. `pi`) links NONE of it.
-medulla-geo = { path = "../medulla-geo", optional = true }
+medulla-rdf-geosparql = { path = "../medulla-rdf-geosparql", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rmp-serde = "1.3"
@@ -118,6 +120,7 @@ medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-schema-sources = { path = "../medulla-graph-schema-sources" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
@@ -128,13 +131,21 @@ name = "integration"
 path = "tests/integration.rs"
 
 [dev-dependencies]
+medulla-raft-membership = { path = "../medulla-raft-membership" }
+medulla-h-ingest-transcript = { path = "../medulla-h-ingest-transcript" }
+medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
+medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 # Explicit state machines (MEDULLA-ORCH-VOCAB-R811): the ontology test compares the Turtle
 # edges with each machine's Rust edge table. Dev-dependency cycles (raft, h-retrieve, core
 # broker) affect only the medulla-rdf test build.
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
+medulla-decision-friction = { path = "../medulla-decision-friction" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
+medulla-decision-knowledge-flag = { path = "../medulla-decision-knowledge-flag" }
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-quantum-hardware = { path = "../medulla-quantum-hardware" }
@@ -143,6 +154,7 @@ medulla-raft = { path = "../medulla-raft", features = ["raft"] }
 medulla-raft-xshard = { path = "../medulla-raft-xshard", features = ["raft"] }
 medulla-h-retrieve = { path = "../medulla-h-retrieve", features = ["ann-redb"] }
 medulla-core = { path = "../medulla-core", features = ["broker"] }
+medulla-core-lifecycle = { path = "../medulla-core-lifecycle" }
 medulla-types = { path = "../medulla-types", features = ["test-support", "query"] }
 # The machine edge tables of MEDULLA-ENGINE-PARITY-R021.1 and MEDULLA-ENGINE-PARITY-R021.3.
 medulla-statechart = { path = "../medulla-statechart" }
@@ -150,12 +162,11 @@ medulla-protocol-types = { path = "../medulla-protocol-types", features = ["stat
 medulla-query-types = { path = "../medulla-query-types", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
-# GeoSPARQL kernel parity test (MEDULLA-FEDERATED-QUERY-R709.2).
-medulla-geo = { path = "../medulla-geo" }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
 medulla-identity-types = { path = "../medulla-identity-types", features = ["test-support"] }
 medulla-source-types = { path = "../medulla-source-types", features = ["test-support"] }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 # Ingest-worker machines (MEDULLA-INGEST-WORKER-R911, MEDULLA-INGEST-WORKER-R912.1): the ontology test compares their edge tables.
 medulla-compute = { path = "../medulla-compute", features = ["ast"] }
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["ast"] }
@@ -197,3 +208,4 @@ medulla-virtual-graph = { path = "../medulla-virtual-graph", features = ["rdf"] 
 medulla-server-ops = { path = "../medulla-server-ops" }
 # The served-modality lifecycle and TCK status machine edge tables (MEDULLA-UNIFIED-DATA-PLANE-R768.6, MEDULLA-UNIFIED-DATA-PLANE-R768.9).
 medulla-modality = { path = "../medulla-modality" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }

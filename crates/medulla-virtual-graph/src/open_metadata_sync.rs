@@ -16,7 +16,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Map, Value};
 use {
     medulla_catalog_source_types::open_metadata::inbound_mutations,

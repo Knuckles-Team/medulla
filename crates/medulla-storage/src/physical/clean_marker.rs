@@ -36,8 +36,8 @@
 //! identity, the file length and its modification time, so a copied, restored,
 //! upgraded or otherwise rewritten file never matches.
 
-use crate::physical::incarnation::StoreIncarnation;
-use crate::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
+use medulla_storage_recovery::physical::incarnation::StoreIncarnation;
+use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -47,7 +47,7 @@ use std::time::UNIX_EPOCH;
 
 const DOMAIN: &[u8] = b"eg/clean-shutdown-marker/v1\0";
 
-pub(crate) fn marker_path(database: &Path) -> PathBuf {
+pub fn marker_path(database: &Path) -> PathBuf {
     let mut name = database.as_os_str().to_os_string();
     name.push(".clean");
     PathBuf::from(name)
@@ -77,11 +77,7 @@ fn binding(database: &Path, incarnation: &StoreIncarnation, physical_name: &str)
 }
 
 /// True only when a marker exists and matches the file's current state.
-pub(crate) fn is_valid(
-    database: &Path,
-    incarnation: &StoreIncarnation,
-    physical_name: &str,
-) -> bool {
+pub fn is_valid(database: &Path, incarnation: &StoreIncarnation, physical_name: &str) -> bool {
     let Ok(text) = fs::read_to_string(marker_path(database)) else {
         return false;
     };
@@ -100,7 +96,7 @@ fn sync_parent(path: &Path) -> std::io::Result<()> {
 
 /// Per-open marker state. Declared as the LAST field of `PhysicalStore` so its
 /// `Drop` runs after the database handle has been dropped.
-pub(crate) struct CleanMarker {
+pub struct CleanMarker {
     database: PathBuf,
     incarnation: StoreIncarnation,
     physical_name: String,
@@ -116,7 +112,8 @@ pub(crate) struct CleanMarker {
 }
 
 impl CleanMarker {
-    pub(crate) fn new(
+    /// The marker state of one open of `database`; `present_and_valid` arms it and skips the scan.
+    pub fn new(
         database: &Path,
         incarnation: &StoreIncarnation,
         physical_name: &str,
@@ -141,7 +138,7 @@ impl CleanMarker {
     /// Rewrite the marker against the file as it is now. Called only while
     /// the marker is still true (valid at open, nothing committed). Best effort:
     /// a failure leaves a stale marker, which only forces the full scan.
-    pub(crate) fn restamp(&self) {
+    pub fn restamp(&self) {
         if self.writable {
             self.write_marker();
         }
@@ -162,7 +159,7 @@ impl CleanMarker {
 
     /// Re-run the full recovery content scan on the CLOSED file, read-only.
     fn closed_content_is_valid(&self) -> bool {
-        let Ok(store) = crate::physical::read_only::open_read_only(
+        let Ok(store) = medulla_storage_recovery::physical::read_only::open_read_only(
             &self.database,
             self.private_integrity.clone(),
         ) else {

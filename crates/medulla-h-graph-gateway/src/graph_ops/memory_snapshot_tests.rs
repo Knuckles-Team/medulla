@@ -9,7 +9,7 @@ use medulla_graph_core::memory_snapshot::SnapshotSlot;
 use medulla_mutation_types::memory_sync::{
     DocId, RequestId, SyncAction, SyncOutcome, SyncRequest, SyncStamp,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 const DOC: &str = "notes/plan.md";
 

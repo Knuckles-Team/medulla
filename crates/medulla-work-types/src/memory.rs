@@ -16,8 +16,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::participant::ParticipantId;
-use medulla_types::refusal_code::RefusalCode;
-use medulla_types::{contract::Digest256, contract::ResourceId, contract::TenantId};
+use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_types_contract::{contract::Digest256, contract::ResourceId, contract::TenantId};
 
 /// A blob above `knob media.max_blob_bytes` (MEDULLA-MEDIA-VOCAB-R650.4).
 pub const MEDIA_TOO_LARGE: RefusalCode = RefusalCode::new("MEDIA_TOO_LARGE");

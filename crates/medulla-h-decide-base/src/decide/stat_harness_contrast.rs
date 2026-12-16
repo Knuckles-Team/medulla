@@ -24,8 +24,8 @@ use medulla_decision_types::{
     decision::harness_contrast::ContrastKnobs, decision::harness_contrast::HarnessContrastRefusal,
     decision::harness_contrast::CONTRAST_FEATURE_NAMES,
 };
-use medulla_work_types::orchestration::is_harness_component_write;
-use medulla_work_types::{
+use medulla_work_types_orchestration::orchestration::is_harness_component_write;
+use medulla_work_types_orchestration::{
     orchestration::improvement::decode_harness_contrast_write,
     orchestration::improvement::decode_harness_probe_run_write,
     orchestration::improvement::HarnessContrast, orchestration::improvement::HarnessProbeRun,
@@ -46,6 +46,7 @@ use super::run_record::read_run_trace;
 use super::stat_executor::{Executed, ExecutionContext};
 use super::stat_support::{filtered_view, invalid_parameter};
 use medulla_decision_types::decision::harness_contrast::{measure_contrast, MeasuredRun};
+use medulla_persistence_catalog_ledgers::usage_ledger::UsageLedgerExt;
 
 /// The closed set of typed params a `harness_contrast` question must carry.
 const PARAM_TASK_REF: &str = "task_ref";
@@ -105,7 +106,7 @@ pub async fn contrast_evidence_view(
 
 /// `Some` only for a `HarnessContrast` question: the executed decision to
 /// seal in place of the ordinary scored ladder.
-pub(super) fn contrast_executed(
+pub fn contrast_executed(
     ctx: &ExecutionContext,
     request: &DecideRequest,
     policy: &medulla_decision_statistical_types::decision::DecisionPolicy,
@@ -399,7 +400,7 @@ fn compute(
                 .map_err(|detail| invalid_parameter(format!("propensity: {detail}")))?,
         },
         None => StatisticalOutcome::Abstained {
-            reasons: medulla_types::contract::BoundedVec::new(vec![
+            reasons: medulla_types_contract::contract::BoundedVec::new(vec![
                 AbstainReason::InsufficientConfidence,
             ])
             .expect("one reason is inside the bound"),

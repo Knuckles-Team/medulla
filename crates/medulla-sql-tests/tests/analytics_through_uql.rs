@@ -16,7 +16,7 @@
 #![cfg(feature = "numeric")]
 
 use medulla_graph_core::graph::{GraphCore, GraphView};
-use medulla_protocol_types::protocol::QueryResult;
+use medulla_protocol_types_result_contract::support_01::QueryResult;
 use medulla_sql::sql::{exec_sql, exec_sql_typed_with_tables};
 use medulla_sql_lang::sql::typed_result::TypedQueryResult;
 use medulla_table_store::tables::TableStore;

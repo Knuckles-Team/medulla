@@ -10,14 +10,15 @@ each source name to the ``execution`` it returned. It asserts the columns,
 ``min_rows`` and the provenance of every row, that no source row is stored (the
 store audit of ``audit.stored_nodes``), that every listed term resolves in the
 module schema source through served ``Sparql``, and that the same statement read
-under a second tenant returns no row. A cross-source case first writes the
-approved ``owl:sameAs`` links through served ``SourceIngest``.
+under a second tenant returns no row. A cross-source case first ingests its
+recorded items through served ``SourceIngest``, then approves each link
+through the served ``ApproveEntityLink`` — the only writer of the
+``owl:sameAs`` edge (MEDULLA-UNIFIED-DATA-PLANE-R030.4).
 """
 
 from __future__ import annotations
 
 import asyncio
-import copy
 import json
 import os
 import re
@@ -32,9 +33,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _sparql_solutions import solution_values
-from audit import stored_nodes
+from audit import edit_bookkeeping_nodes, registration_nodes, stored_nodes
 from cases import RECORDINGS_DIR, Case, load_cases
-from conftest import TEST_AGENT_ID, request_context, tenant_request_context
+from conftest import request_context, tenant_request_context
 from fixture_source import FixtureSource
 from host_read import completed_read
 from test_contract_kinds_served import (
@@ -46,6 +47,7 @@ from test_contract_kinds_served import (
 )
 
 from medulla.client import EngineResponseError, MedullaClient
+from medulla.generated import query
 
 CASES = load_cases()
 OTHER_TENANT = "tenant:competency-other"
@@ -145,8 +147,25 @@ def _links(case: Case) -> list[tuple[tuple[str, str], tuple[str, str]]]:
     return sorted(set(pairs))
 
 
-async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
-    """Write the approved ``owl:sameAs`` links through ``SourceIngest``."""
+async def _write_links(
+    client: MedullaClient, case: Case, run: str, before: list[str]
+) -> tuple[set[str], set[str]]:
+    """Ingest the recorded items and approve every link of the case.
+
+    MEDULLA-UNIFIED-DATA-PLANE-R030.4: ``ApproveEntityLink`` is the only
+    writer of an ``owl:sameAs`` edge, so the items go in through
+    ``SourceIngest`` (no relationships) and each link is approved through
+    the served ``ApproveEntityLink``, one call per pair. The approval
+    rebuilds the proposal from the two entity nodes
+    (``<application>:<entity id>``), so each entity node is written first;
+    its ``name`` carries the join key every pair of the link shares, which
+    scores the pair a Match.
+
+    Returns ``(registration, artifacts)`` — MEDULLA-CQ-CONN-R067.9's phase
+    measurement: the nodes the registrations added before the ingest phase,
+    and the nodes the ``SourceIngest`` batches add, measured between the
+    batches and the entity writes.
+    """
     primary = case.sources[0]
     connector = f"{primary}-{run}"
     provenance = {
@@ -168,43 +187,60 @@ async def _write_links(client: MedullaClient, case: Case, run: str) -> None:
             "provenance": provenance,
         }
 
-    records: list[dict[str, Any]] = []
-    links: list[dict[str, Any]] = []
+    # One batch per stream: the engine binds a batch to the stream its
+    # provider checkpoint names (record.stream == checkpoint.stream), and a
+    # case's links span every source (MEDULLA-UNIFIED-DATA-PLANE-R711).
+    records_by_stream: dict[str, dict[str, dict[str, Any]]] = {}
     for (left_stream, left_id), (right_stream, right_id) in _links(case):
-        records += [record(left_stream, left_id), record(right_stream, right_id)]
-        links.append(
-            {
-                "source": {"stream": left_stream, "record_id": left_id},
-                "target": {"stream": right_stream, "record_id": right_id},
-                "relation_reference": "owl:sameAs",
-                "properties": {
-                    "relationship": "owl:sameAs",
-                    "approved_by": TEST_AGENT_ID,
-                },
-                "provenance": provenance,
-            }
+        for stream, record_id in ((left_stream, left_id), (right_stream, right_id)):
+            records_by_stream.setdefault(stream, {}).setdefault(
+                record_id, record(stream, record_id)
+            )
+    ingest_before = set(await client.nodes.ids())
+    registration = ingest_before - set(before)
+    for stream in sorted(records_by_stream):
+        batch = {
+            "connector": connector,
+            "kind": "records",
+            "mode": "delta",
+            "strict_schema": False,
+            "records": list(records_by_stream[stream].values()),
+            "relationships": [],
+            "withdrawals": [],
+            "provider_checkpoint": {
+                "stream": stream,
+                "position": {"page": 1},
+                "watermark": "2026-11-26T00:00:00Z",
+            },
+            "expected_previous_checkpoint": None,
+        }
+        await client._send(
+            "SourceIngest",
+            {"request": batch},
+            None,
+            idempotency_key=f"competency-links:{case.id}:{run}:{stream}",
         )
-    batch = {
-        "connector": connector,
-        "kind": "records",
-        "mode": "delta",
-        "strict_schema": False,
-        "records": copy.deepcopy(records),
-        "relationships": links,
-        "withdrawals": [],
-        "provider_checkpoint": {
-            "stream": primary,
-            "position": {"page": 1},
-            "watermark": "2026-11-26T00:00:00Z",
-        },
-        "expected_previous_checkpoint": None,
+    artifacts = set(await client.nodes.ids()) - ingest_before
+    join_keys = {
+        (source, item["id"]): item["joinKey"]
+        for source in case.sources
+        for item in _items(case, source)
     }
-    await client._send(
-        "SourceIngest",
-        {"request": batch},
-        None,
-        idempotency_key=f"competency-links:{case.id}:{run}",
-    )
+    entities = {entity for pair in _links(case) for entity in pair}
+    for stream, record_id in sorted(entities):
+        await client.nodes.add(
+            f"{stream}:{record_id}",
+            {"type": "Entity", "name": join_keys[(stream, record_id)]},
+        )
+    for (left_stream, left_id), (right_stream, right_id) in _links(case):
+        await query.send_approve_entity_link(
+            client,
+            {
+                "left": {"application": left_stream, "entity_id": left_id},
+                "right": {"application": right_stream, "entity_id": right_id},
+            },
+        )
+    return registration, artifacts
 
 
 def _present(row: dict[str, Any]) -> set[str]:
@@ -241,25 +277,63 @@ ONTOLOGY_DIR = (
 )
 
 
-def _term_iri(module: str, term: str) -> str:
-    """The IRI a module declares for ``term`` (its prefix resolved from the file)."""
+def _term_iri(module: str, term: str) -> str | None:
+    """The IRI a module declares for ``term``, or ``None`` when it declares none.
+
+    A case lists a term as its local name or under the prefix its connector
+    row names (``cv:Feed``); the module document declares the term under one
+    of its own prefixes (``:Feed`` of content-v1.ttl).
+    """
     text = (ONTOLOGY_DIR / module).read_text()
-    prefixes = dict(re.findall(r"^@prefix (\w*): <([^>]+)> \.", text, re.M))
-    declared = re.search(rf"^(\w*):{re.escape(term)}\s+a\s", text, re.M)
-    assert declared, f"{module} declares no term {term}"
-    return prefixes[declared.group(1)] + term
+    prefixes = dict(re.findall(r"^@prefix (\w*):\s*<([^>]+)>\s*\.", text, re.M))
+    local = term.rpartition(":")[2]
+    declared = re.search(rf"^(\w*):{re.escape(local)}\s+a\s", text, re.M)
+    if declared is None:
+        return None
+    return prefixes[declared.group(1)] + local
 
 
-async def _terms_resolve(client: MedullaClient, case: Case) -> None:
-    """Every term resolves in its module; the same local name elsewhere does not."""
+async def _attach_vocabulary(client: MedullaClient, case: Case, run: str) -> None:
+    """Attach the case's vocabulary modules so served SPARQL sees their terms.
+
+    MEDULLA-CQ-CONN-R067.9: served SPARQL reads runtime-imported
+    ontologies; the engine core vocabulary stays out of it (MEDULLA-TYPED-
+    PACKS-R103.6). Each module document of ``GraphSchemaSources::default()``
+    joins the default graph through served ``GraphSchema``
+    ``ImportOntology``; the run-scoped connector keeps each test's
+    attachments its own.
+    """
+    for module in case.vocabulary_modules:
+        text = (ONTOLOGY_DIR / module).read_text()
+        prefixes = dict(re.findall(r"^@prefix (\w*):\s*<([^>]+)>\s*\.", text, re.M))
+        imported = await client.rdf.import_ontology(
+            f"competency-vocab-{case.connector}-{run}-{Path(module).stem}",
+            prefixes.get("") or next(iter(prefixes.values())),
+            "1",
+            text,
+            idempotency_key=f"competency-vocab:{case.id}:{run}:{module}",
+        )
+        assert imported["changed"] is True, imported
+
+
+async def _terms_resolve(client: MedullaClient, case: Case, run: str) -> None:
+    """Every term resolves in one of the case's modules; the same local name
+    elsewhere does not."""
+    await _attach_vocabulary(client, case, run)
     for term in case.terms:
-        iri = _term_iri(case.vocabulary_module, term)
+        iri = None
+        for module in case.vocabulary_modules:
+            iri = _term_iri(module, term)
+            if iri is not None:
+                break
+        assert iri is not None, (term, case.vocabulary_modules)
         found = solution_values(
             await client.rdf.sparql(f"SELECT ?kind WHERE {{ <{iri}> a ?kind }}")
         )
-        assert found, f"{iri} does not resolve in {case.vocabulary_module}"
+        assert found, f"{iri} does not resolve in {case.vocabulary_modules}"
         base = iri.rpartition("#")[0]
-        foreign = f"{base}-another-module#{term}"
+        local = iri.rpartition("#")[2]
+        foreign = f"{base}-another-module#{local}"
         none = solution_values(
             await client.rdf.sparql(f"SELECT ?kind WHERE {{ <{foreign}> a ?kind }}")
         )
@@ -334,8 +408,11 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
     before = stored_nodes(clean_graph)
     answers: list[dict[str, Any]] = []
     fixtures: list[FixtureSource] = []
+    registration: set[str] = set()
+    artifacts: set[str] = set()
 
     async def exercise() -> None:
+        nonlocal registration, artifacts
         client = await _connect()
         try:
             digests = await _prepare(client, case)
@@ -347,13 +424,13 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
                 executions[source] = execution
                 fixtures.append(fixture)
             if case.kind == "cross":
-                await _write_links(client, case, run)
+                registration, artifacts = await _write_links(client, case, run, before)
             answers.append(
                 await client.query.uql(
                     case.uql, foreign_executions=list(executions.values())
                 )
             )
-            await _terms_resolve(client, case)
+            await _terms_resolve(client, case, run)
         finally:
             await client.close()
 
@@ -365,12 +442,29 @@ def test_case(case: Case, clean_graph, tmp_path: Path) -> None:
 
     _assert_rows(case, answers[0])
     after = stored_nodes(clean_graph)
+    added = set(after) - set(before)
+    assert set(before) <= set(after), "the journey removed no stored node"
     if case.kind == "single":
-        assert after == before, "the store holds no row of the source after the read"
+        # Only the registration metadata and the engine's ontology-edit
+        # bookkeeping: the served read stores no row of the source
+        # (MEDULLA-CQ-CONN-R067.9).
+        registration_nodes(clean_graph, sorted(added))
     else:
-        added = sorted(set(after) - set(before))
-        linked = {i for pair in _links(case) for _, i in pair}
-        assert all(any(node.endswith(i) for i in linked) for node in added), added
+        registration_nodes(clean_graph, sorted(registration))
+        entities = {
+            f"{stream}:{record_id}"
+            for pair in _links(case)
+            for stream, record_id in pair
+        }
+        expected = registration | artifacts | entities
+        # The term check's vocabulary attachments add the engine's
+        # ontology-edit bookkeeping beside the measured phases (R067.9).
+        bookkeeping = set(edit_bookkeeping_nodes(clean_graph, sorted(added)))
+        assert added == expected | bookkeeping, (
+            case.id,
+            sorted(added - expected - bookkeeping),
+            sorted(expected | bookkeeping - added),
+        )
 
 
 @pytest.mark.spec("MEDULLA-CQ-CONN-R067.9")
@@ -476,6 +570,17 @@ def test_case_abstains(case: Case, variant: str, clean_graph, tmp_path: Path) ->
                 status, _ = _host_fetch(fixture, case.source_kinds[victim])
                 assert status == 503
                 assert _named_refusal(status) == UNAVAILABLE_REFUSAL
+            # The victim's name starts clean: a registration an earlier test
+            # left in the caller's owner-scoped catalog would resolve and the
+            # engine would fetch the dead endpoint instead of abstaining
+            # (MEDULLA-CQ-CONN-R067.10). Detach is idempotent and reveals
+            # nothing about a name the caller never held.
+            await client._send(
+                "ForeignSourceDetach",
+                {"name": victim},
+                None,
+                idempotency_key=f"competency-detach:{case.id}:{run}:{victim}",
+            )
             try:
                 outcomes.append(
                     await client.query.uql(case.uql, foreign_executions=executions)

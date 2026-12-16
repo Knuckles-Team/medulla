@@ -1,9 +1,9 @@
 use super::*;
-use medulla_protocol_types::change_envelope::{
-    ChangeCursor, ChangeEnvelope, ChangeEnvelopeRecord, MaterialOperation,
-};
+use medulla_protocol_types::change_envelope::{ChangeEnvelope, ChangeEnvelopeRecord};
 use medulla_protocol_types::mutation_batch::MutationBatch;
-use medulla_protocol_types::protocol::{GraphType, Method};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, MaterialOperation};
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_store::redb_store::store_prelude::*;
 
 /// The compact graph/control path can replace or remove a linked WorkItem
@@ -62,7 +62,7 @@ pub(crate) fn apply_post_row_cleanup(
 pub(crate) struct MutationBatchPlan {
     pub(crate) staged_state: Option<AuthoritativeGraphState>,
     pub(crate) schema_sources_update:
-        Option<std::sync::Arc<medulla_graph_core::graph::GraphSchemaSources>>,
+        Option<std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>>,
     pub(crate) lifecycle: Option<(bool, String, Option<GraphType>)>,
 }
 
@@ -162,6 +162,12 @@ pub(crate) struct StateDispatchInput<'a, 'txn> {
     pub(crate) audited: bool,
     pub(crate) crossmodal_present: bool,
     pub(crate) crashpoint: Option<crate::redb_store::store_mutation::MutationBatchCrashpoint>,
+    /// The ORIGIN method of the staged rows (MEDULLA-UNIFIED-DATA-PLANE-R030.4), read
+    /// by the authoritative row-delta branch alone: the staged delta re-expresses the
+    /// commit's graph writes as row operations, and the durable row applier judges the
+    /// same-as guard against this origin. The other branches judge their rows without
+    /// one.
+    pub(crate) origin_method: Option<&'static str>,
 }
 
 pub(crate) fn apply_state_dispatch_rows(
@@ -179,6 +185,7 @@ pub(crate) fn apply_state_dispatch_rows(
         audited,
         crossmodal_present,
         crashpoint,
+        origin_method,
     } = input;
     let mut generated_result: Option<Vec<u8>> = None;
     match staged_state {
@@ -204,6 +211,7 @@ pub(crate) fn apply_state_dispatch_rows(
                 #[cfg(feature = "security")]
                 staged_audit_tail,
                 audited,
+                origin_method,
             )?;
         }
         Some(AuthoritativeGraphState::Segmented(segments)) => {
@@ -571,7 +579,9 @@ pub(crate) fn resolve_default_graph_meta_update(
     meta: &redb::Table<'_, &str, &[u8]>,
     graph_fname: &str,
     batch: &MutationBatch,
-    schema_sources_update: Option<&std::sync::Arc<medulla_graph_core::graph::GraphSchemaSources>>,
+    schema_sources_update: Option<
+        &std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>,
+    >,
 ) -> Result<Option<Vec<u8>>, String> {
     let existing = meta
         .get(graph_fname)
@@ -586,6 +596,7 @@ pub(crate) fn resolve_default_graph_meta_update(
                 &record.incarnation_id,
                 sources.as_ref(),
                 record.importing.as_deref(),
+                record.owner.as_deref(),
             )?)
         }
         (Some(_), None) => None,
@@ -594,12 +605,13 @@ pub(crate) fn resolve_default_graph_meta_update(
         // `graph_scope_identity(graph_fname)` -- so that name is the durable KEY,
         // not the caller's logical name. See `catalog_display_name`.
         (None, sources) => {
-            let defaults = medulla_graph_core::graph::GraphSchemaSources::default();
+            let defaults = medulla_graph_schema_sources::GraphSchemaSources::default();
             Some(encode_meta_record(
                 &catalog_display_name(mutation_batch_graph_name(batch)?),
                 GraphType::Global,
                 &batch.batch_id,
                 sources.map(std::sync::Arc::as_ref).unwrap_or(&defaults),
+                None,
                 None,
             )?)
         }
@@ -612,7 +624,7 @@ pub(crate) fn write_mutation_batch_graph_meta_row(
     graph_fname: &str,
     batch: &MutationBatch,
     lifecycle: Option<(bool, String, Option<GraphType>)>,
-    schema_sources_update: Option<std::sync::Arc<medulla_graph_core::graph::GraphSchemaSources>>,
+    schema_sources_update: Option<std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>>,
 ) -> Result<(), String> {
     let mut meta = write
         .control()
@@ -620,13 +632,20 @@ pub(crate) fn write_mutation_batch_graph_meta_row(
         .map_err(|e| e.to_string())?;
     match lifecycle {
         Some((true, graph_name, Some(graph_type))) => {
-            let defaults = medulla_graph_core::graph::GraphSchemaSources::default();
+            let defaults = medulla_graph_schema_sources::GraphSchemaSources::default();
+            // MEDULLA-IDENTITY-R765.1: the durable row of a tenant graph's
+            // create records the owning tenant — the batch's verified tenant,
+            // the caller's — so a restart reads the record back instead of
+            // re-deriving an owner from a graph name.
+            let owner = (graph_type == GraphType::Tenant)
+                .then(|| batch.identity.tenant().as_str().to_string());
             let encoded = encode_meta_record(
                 &graph_name,
                 graph_type,
                 &batch.batch_id,
                 schema_sources_update.as_deref().unwrap_or(&defaults),
                 None,
+                owner.as_deref(),
             )?;
             meta.insert(graph_fname, encoded.as_slice())
                 .map_err(|e| e.to_string())?;

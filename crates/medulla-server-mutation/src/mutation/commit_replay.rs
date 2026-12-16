@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 use super::{idempotency_store, CommitPrep, MutationCtx, MutationPlan};
@@ -98,7 +98,7 @@ pub(super) async fn commit_staged_replay_probe(
         Ok(None) => None,
         Err(error) => Some(Response::err(
             ctx.req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INTERNAL",
                 "MutationBatch status lookup failed: ",
                 &error,
@@ -145,11 +145,22 @@ async fn commit_staged_replay_found(
         Err(response) => return Some(*response),
     };
     let committed = persistence
-        .commit_mutation_batch_state(fname, &batch, Vec::new(), None, created_at_ms, plan.audited)
+        .commit_mutation_batch_state(
+            fname,
+            &batch,
+            Vec::new(),
+            None,
+            created_at_ms,
+            plan.audited,
+            // A replay-repair probe commits no fresh rows: no origin.
+            None,
+        )
         .await;
     replay_commit_result(ctx, persistence, fname, prep, committed).await
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn staged_replay_descriptor(
     ctx: &MutationCtx<'_>,
     persistence: &Arc<dyn PersistenceBackend>,
@@ -182,6 +193,8 @@ async fn staged_replay_descriptor(
     Ok((descriptor, source_version))
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn read_replay_source_version(
     ctx: &MutationCtx<'_>,
     persistence: &Arc<dyn PersistenceBackend>,
@@ -304,7 +317,7 @@ pub(super) async fn commit_row_replay_probe(
         Ok(None) => None,
         Err(error) => Some(Response::err(
             ctx.req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INTERNAL",
                 "MutationBatch status lookup failed: ",
                 &error,

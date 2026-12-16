@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// Format identity of both types.
 pub const FRESHNESS_SCHEMA_VERSION: u16 = 1;

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::claims::EvidenceChannel;
 use medulla_types::evidence_class::EvidenceClass;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// One piece of evidence behind a revision.
 ///
@@ -66,7 +66,7 @@ pub struct RetractionProposal {
 
 /// The refusal codes of the belief surface (MEDULLA-DECISION-ENGINE-R700.4,
 /// R700.7), `(code, meaning)`, sorted by code. Each is a registered
-/// [`medulla_types::contract::ServerErrorCode`].
+/// [`medulla_types_contract::contract::ServerErrorCode`].
 pub const REFUSALS: &[(RefusalCode, &str)] = &[
     (
         RefusalCode::new("BELIEF_CLAIM_NOT_FOUND"),
@@ -126,7 +126,7 @@ impl ContradictionStatus {
     pub fn move_to(
         self,
         to: Self,
-    ) -> Result<Self, medulla_types::transition_refused::TransitionRefused> {
+    ) -> Result<Self, medulla_types_contract::transition_refused::TransitionRefused> {
         self.kind().move_to(to.kind()).map(Self::from_kind)
     }
 

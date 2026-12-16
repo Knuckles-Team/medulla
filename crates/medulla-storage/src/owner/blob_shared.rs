@@ -52,7 +52,7 @@ pub struct BlobSharedRead {
     transaction: ReadTransaction,
 }
 
-pub(crate) fn authenticate_blob_shared_service(
+pub fn authenticate_blob_shared_service(
     store: &PhysicalStore,
     verifier: &dyn BlobSharedServiceVerifier,
     principal: String,
@@ -71,7 +71,7 @@ pub(crate) fn authenticate_blob_shared_service(
     }
 }
 
-pub(crate) fn read_blob_shared(
+pub fn read_blob_shared(
     store: &PhysicalStore,
     owner: &BlobSharedServiceHandle,
     principal: &str,

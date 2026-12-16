@@ -34,7 +34,7 @@ pub enum CertificateRefusal {
 impl medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal
     for CertificateRefusal
 {
-    fn code(&self) -> medulla_types::refusal_code::RefusalCode {
+    fn code(&self) -> medulla_types_contract::refusal_code::RefusalCode {
         match self {
             Self::ModelDigestMismatch { .. } => {
                 medulla_decision_statistical_types::decision::codes::CERTIFICATE_MODEL_DIGEST_MISMATCH

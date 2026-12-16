@@ -13,8 +13,9 @@ use medulla_mutation_types::memory_sync::{
     DocId, MemorySnapshotRead, RequestId, Resolution, SyncAction, SyncOutcome, SyncReceipt,
     SyncRequest, SyncStanding,
 };
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
-use medulla_types::contract::Digest256;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_types_contract::contract::Digest256;
 
 const SECRET: &str = "memory-sync-served-secret";
 const ENCRYPTION_KEY: &str = "memory-sync-served-encryption-key-0123456789";
@@ -26,9 +27,9 @@ const DOC: &str = "notes/a.md";
 /// The first install wins, so every test installs before it dispatches.
 fn install_knobs() {
     let args = vec!["memory_sync.capacity_bytes=1048576".to_string()];
-    let loaded = medulla_server_api::knob_config::load_knobs(&args, |_: &str| None)
+    let loaded = medulla_server_api_knob_config::knob_config::load_knobs(&args, |_: &str| None)
         .expect("the capacity knob loads");
-    medulla_server_api::knob_config::install(loaded);
+    medulla_server_api_knob_config::knob_config::install(loaded);
 }
 
 async fn send(state: &test_support::SharedState, id: u64, method: Method) -> Response {
@@ -1313,13 +1314,13 @@ async fn store_run_receipt(state: &test_support::SharedState, run: &str, success
         .expect("the agent library store");
     let receipt = medulla_decision_types::decision::statistical::run_credit::RunCreditReceipt {
         run_id: run.to_string(),
-        decision_ids: medulla_types::contract::BoundedVec::new(Vec::new()).unwrap(),
+        decision_ids: medulla_types_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
         outcome_digest: "ab".repeat(32),
         positive_count: u32::from(success),
         negative_count: u32::from(!success),
         success,
-        steps: medulla_types::contract::BoundedVec::new(Vec::new()).unwrap(),
-        premises: medulla_types::contract::BoundedVec::new(Vec::new()).unwrap(),
+        steps: medulla_types_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
+        premises: medulla_types_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
         receipt_digest: format!("receipt-{run}"),
     };
     store
@@ -1335,9 +1336,9 @@ async fn store_run_receipt(state: &test_support::SharedState, run: &str, success
 
 fn capture(note: medulla_work_types::memory::SessionNoteBody) -> Method {
     Method::DecisionLog {
-        op: Box::new(medulla_decision_types::decision::statistical::log::DecisionLogOp::Learn {
+        op: Box::new(medulla_decision_run_types::decision::statistical::log::DecisionLogOp::Learn {
             tenant_id: common::TEST_TENANT.to_string(),
-            write: medulla_decision_types::decision::statistical::retrieval::LearningWrite::RecordSessionNote {
+            write: medulla_decision_run_types::decision::statistical::retrieval::LearningWrite::RecordSessionNote {
                 graph: GRAPH.to_string(),
                 note: Box::new(note),
             },

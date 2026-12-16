@@ -11,6 +11,7 @@ license = "MIT"
 name = "medulla_quantum_hardware"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-quantum-core = { path = "../medulla-quantum-core" }
 medulla-types = { path = "../medulla-types" }
 serde = { version = "1.0", features = ["derive"] }

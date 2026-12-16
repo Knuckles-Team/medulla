@@ -1,9 +1,15 @@
 //! Private implementation module for the analytics job handler.
 
-use super::prelude_jobs::*;
-use super::prelude_server::*;
-use super::prelude_std::*;
+use medulla_jobs::model::{AnalyticsJob, JobState};
+use medulla_jobs::store::JobStore;
+use medulla_jobs::TypedJobResult;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_server_api::state::ServerState;
+use medulla_work_types::jobs::JobResult;
+
 use super::*;
+#[cfg(feature = "knowledge-batch")]
+use medulla_h_jobs_executor_quality::jobs::native_validation::validate_native_job_result;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn handle_worker_stage(
@@ -33,13 +39,13 @@ pub(super) fn handle_worker_stage(
         return Response::err(req_id, error);
     }
     if worker_stage_already_matches(&current, &worker_ref, lease_epoch, &result) {
-        return job_response::<medulla_protocol_types::result_contract::coordination::JobWorkerStage>(
-            req_id, &current,
-        );
+        return job_response::<
+            medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerStage,
+        >(req_id, &current);
     }
     match store.stage_result_fenced(job_id, &worker_ref, lease_epoch, result, unix_ms()) {
         Ok(job) => job_response::<
-            medulla_protocol_types::result_contract::coordination::JobWorkerStage,
+            medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerStage,
         >(req_id, &job),
         Err(error) => Response::err(req_id, job_refusal(&error)),
     }
@@ -83,7 +89,7 @@ pub(super) async fn handle_worker_publish(
     };
     if worker_publish_already_succeeded(&job, &worker_ref, lease_epoch) {
         return job_response::<
-            medulla_protocol_types::result_contract::coordination::JobWorkerPublish,
+            medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerPublish,
         >(req_id, &job);
     }
     let job = match require_publishing_lease(store, req_id, job_id, &worker_ref, lease_epoch) {
@@ -114,7 +120,7 @@ pub(super) async fn finalize_local_publish(
     match publish_staged_result(state, store, job, worker_ref, lease_epoch).await {
         Ok(()) => match store.get(job_id) {
             Ok(job) => job_response::<
-                medulla_protocol_types::result_contract::coordination::JobWorkerPublish,
+                medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerPublish,
             >(req_id, &job),
             Err(error) => Response::err(req_id, job_refusal(&error)),
         },
@@ -150,7 +156,7 @@ pub(super) fn require_publishing_lease(
             req_id,
             format!(
                 "worker publication requires Publishing, got {}",
-                medulla_types::transition_refused::MachineState::stored(job.state.stage())
+                medulla_types_contract::transition_refused::MachineState::stored(job.state.stage())
             ),
         ))),
         Err(error) => Err(Box::new(Response::err(req_id, job_refusal(&error)))),
@@ -198,13 +204,13 @@ pub(super) fn handle_worker_cancel(
             && job.lease_epoch == lease_epoch
         {
             return job_response::<
-                medulla_protocol_types::result_contract::coordination::JobWorkerCancel,
+                medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerCancel,
             >(req_id, &job);
         }
     }
     match store.mark_cancelled_fenced(job_id, &worker_ref, lease_epoch, unix_ms()) {
         Ok(job) => job_response::<
-            medulla_protocol_types::result_contract::coordination::JobWorkerCancel,
+            medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerCancel,
         >(req_id, &job),
         Err(error) => Response::err(req_id, job_refusal(&error)),
     }
@@ -225,7 +231,8 @@ pub(super) fn handle_worker_fail(
         Ok(value) => value,
         Err(error) => return Response::err(req_id, error),
     };
-    if !super::executor_claim::FAILURE_CODES.contains(&reason_code) {
+    if !medulla_h_jobs_executor_quality::jobs::executor_claim::FAILURE_CODES.contains(&reason_code)
+    {
         return Response::err(req_id, "analytics worker failure code is invalid");
     }
     if let Ok(job) = store.get(job_id) {
@@ -236,13 +243,13 @@ pub(super) fn handle_worker_fail(
             && job.lease_epoch == lease_epoch
         {
             return job_response::<
-                medulla_protocol_types::result_contract::coordination::JobWorkerFail,
+                medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerFail,
             >(req_id, &job);
         }
     }
     match store.fail_attempt_fenced(job_id, &worker_ref, lease_epoch, reason_code, unix_ms()) {
         Ok(job) => job_response::<
-            medulla_protocol_types::result_contract::coordination::JobWorkerFail,
+            medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerFail,
         >(req_id, &job),
         Err(error) => Response::err(req_id, job_refusal(&error)),
     }
@@ -279,7 +286,7 @@ mod tests {
         assert_eq!(cancelled.error_detail, outside.error_detail);
         // A code of the closed set passes the code check and reaches the store, which
         // refuses the unknown job with a different reason.
-        for code in super::super::executor_claim::FAILURE_CODES {
+        for code in medulla_h_jobs_executor_quality::jobs::executor_claim::FAILURE_CODES {
             let reached = fail(code);
             assert!(
                 reached.error != cancelled.error || reached.error_detail != cancelled.error_detail,

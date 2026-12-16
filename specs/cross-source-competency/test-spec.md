@@ -48,10 +48,10 @@ Each leaf row binds the tests below. A test marked `(planned)` does not exist ye
 | The plan is derived, not authored: planned sources equal the declared authorities | `MEDULLA-CQ-XSRC-R005.3` | `crates/medulla-rdf/tests/xsrc_supply_chain_query.rs::the_planned_sources_equal_the_authority_derived_set` |
 | An unconnected authoritative source yields a typed abstention, not a silent fallback | `MEDULLA-CQ-XSRC-R005.4` | `crates/medulla-rdf/tests/virtual_graph_authority.rs::allow_fallback_is_declared_on_the_authority_vocabulary`; `crates/medulla-rdf/tests/xsrc_supply_chain_query.rs::an_unconnected_rank_one_source_abstains_by_name` (planned) |
 | Retired: `EXPLAIN` authority premise (premises are served by `Method::SourceCoverage` and `CrossSourceQuestion`) | `MEDULLA-CQ-XSRC-R005.5` | retired, no binding |
-| Add the typed `SupplyChainImpactReport` model | `MEDULLA-CQ-XSRC-R006.1` | `crates/medulla-source-types/src/supply_chain_report.rs::tests::a_valid_report_builds_and_round_trips_the_wire_encoding`; `crates/medulla-source-types/src/supply_chain_report.rs::tests::an_item_without_a_source_is_refused` |
-| Report carries freshness per source | `MEDULLA-CQ-XSRC-R006.2` | `crates/medulla-source-types/src/supply_chain_report.rs::tests::freshness_modes` (planned) |
+| Add the typed `SupplyChainImpactReport` model | `MEDULLA-CQ-XSRC-R006.1` | `crates/medulla-source-types-machine/src/supply_chain_report.rs::tests::a_valid_report_builds_and_round_trips_the_wire_encoding`; `crates/medulla-source-types-machine/src/supply_chain_report.rs::tests::an_item_without_a_source_is_refused` |
+| Report carries freshness per source | `MEDULLA-CQ-XSRC-R006.2` | `crates/medulla-source-types-machine/src/supply_chain_report.rs::tests::freshness_modes` (planned) |
 | Report abstentions map the source-authority reasons, with no second list | `MEDULLA-CQ-XSRC-R006.3` | `crates/medulla-virtual-graph/src/supply_chain_impact.rs::tests::one_report_per_abstention_kind` (planned) |
-| Assemble the report from the federated rows | `MEDULLA-CQ-XSRC-R006.4` | `crates/medulla-source-types/src/supply_chain_report.rs::tests::assembly_is_byte_for_byte_deterministic_over_recorded_rows` |
+| Assemble the report from the federated rows | `MEDULLA-CQ-XSRC-R006.4` | `crates/medulla-source-types-machine/src/supply_chain_report.rs::tests::assembly_is_byte_for_byte_deterministic_over_recorded_rows` |
 | Serve the report through Arbora | `MEDULLA-CQ-XSRC-R006.5` | `crates/medulla-virtual-graph/src/supply_chain_impact.rs::tests::the_method_body_returns_a_report_matching_the_typed_model` |
 | Acceptance on recorded connector responses | `MEDULLA-CQ-XSRC-R007.1` | `crates/medulla-rdf/tests/xsrc_supply_chain_acceptance.rs::the_recorded_responses_answer_the_impact_question_with_provenance` |
 | Acceptance against the live connected sources | `MEDULLA-CQ-XSRC-R007.2` | `tests/federated/test_supply_chain_impact_served.py::test_report_from_ingested_connector_rows` |
@@ -67,14 +67,15 @@ Each leaf row binds the tests below. A test marked `(planned)` does not exist ye
 | Serve the three generalization questions as Method::CrossSourceQuestion | `MEDULLA-CQ-XSRC-R008.4` | `tests/federated/test_cross_source_questions_served.py::test_unknown_question_refuses` (planned); `crates/medulla-source-types/src/cross_source_report.rs::tests::report_round_trips` (planned) |
 | Query fixture: claims that touch the report | `MEDULLA-CQ-XSRC-R009.1` | `tests/test_cq_xsrc_r009.py::test_fixture_compiles_to_one_plan` |
 | Evidence clustering | `MEDULLA-CQ-XSRC-R009.2` | `tests/test_cq_xsrc_r009.py::test_evidence_clusters_by_embedding` |
-| Contradiction decay analysis | `MEDULLA-CQ-XSRC-R009.3` | `tests/uql_decay_engine_clock.rs::decay_weight_follows_the_engine_clock` (L4, engine clock moved one half-life); `tests/test_cq_xsrc_r009.py::test_contradiction_weights_decay_by_age`; `crates/medulla-plan/src/epistemic_tests.rs::contradicts_runs_once_per_input_row` (L1) |
+| Contradiction decay analysis | `MEDULLA-CQ-XSRC-R009.3` | `tests/uql_decay_engine_clock.rs::decay_weight_follows_the_engine_clock` (L4, engine clock moved one half-life); `tests/test_cq_xsrc_r009.py::test_contradiction_weights_decay_by_age`; `crates/medulla-plan-uql/src/epistemic_tests.rs::contradicts_runs_once_per_input_row` (L1) |
 | Served acceptance through arbora | `MEDULLA-CQ-XSRC-R009.4` | `tests/test_cq_xsrc_r009.py::test_agent_claims_against_report_one_plan` |
 | Refusal | `MEDULLA-CQ-XSRC-R009.5` | `tests/test_cq_xsrc_r009.py::test_unknown_report_refuses`; `tests/test_cq_xsrc_r009.py::test_empty_window_is_empty_result` |
 | Serve the supply-chain impact report as a Medulla method | `MEDULLA-CQ-XSRC-R011` | `tests/federated/test_supply_chain_impact_served.py::test_method_returns_typed_report` (planned) |
+| The served report's abstentions are typed verdicts, each named by kind and class | `MEDULLA-CQ-XSRC-R011.1` | `tests/federated/test_supply_chain_impact_served.py::test_method_returns_typed_report` |
 | Cross-connector join with a provenance record per fact | `MEDULLA-CQ-XSRC-R012.1` | `tests/federated/test_cross_connector_served.py::test_join_across_two_virtual_graphs_carries_provenance` (planned) |
 | An unreadable source is excluded and named in coverage | `MEDULLA-CQ-XSRC-R012.2` | `tests/federated/test_cross_connector_served.py::test_unreadable_source_is_excluded_and_named_in_coverage` (planned) |
 
-- **MEDULLA-CQ-XSRC-R009.6:** `crates/medulla-plan/src/uql/tests/legacy.rs::evidence_each_lowers_to_evidence_for_each` (planned, L1) proves the parse and that `EVIDENCE FOR EACH` stays a claim id; `crates/medulla-plan/src/epistemic_tests.rs::evidence_for_runs_once_per_input_row` (planned, L1) proves input rows `[c2, c1]` give evidence ids `[e2, e3, e1]` (byte order per row, first occurrence kept).
+- **MEDULLA-CQ-XSRC-R009.6:** `crates/medulla-plan-uql/src/uql/tests/legacy.rs::evidence_each_lowers_to_evidence_for_each` (planned, L1) proves the parse and that `EVIDENCE FOR EACH` stays a claim id; `crates/medulla-plan-uql/src/epistemic_tests.rs::evidence_for_runs_once_per_input_row` (planned, L1) proves input rows `[c2, c1]` give evidence ids `[e2, e3, e1]` (byte order per row, first occurrence kept).
 
 ## Failure modes
 

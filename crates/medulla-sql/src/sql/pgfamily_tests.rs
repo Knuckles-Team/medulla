@@ -3,7 +3,7 @@
 use datafusion::sql::sqlparser::dialect::PostgreSqlDialect;
 use datafusion::sql::sqlparser::parser::Parser;
 use medulla_sql_lang::sql::pgfamily::*;
-use medulla_table_store::tables::ann_plan::{AnnIndexPlan, AnnMethod, VectorMetric};
+use medulla_table_catalog::ann_plan::{AnnIndexPlan, AnnMethod, VectorMetric};
 use serde_json::Value;
 
 // ── MEDULLA-116: pgvector ANN pushdown (the CREATE INDEX parser lives in

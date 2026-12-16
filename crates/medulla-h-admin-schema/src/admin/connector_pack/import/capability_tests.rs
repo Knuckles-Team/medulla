@@ -1,7 +1,7 @@
 //! Native G12 checks for both capability annotation fields.
 
 use super::*;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 fn annotated(field: &str, terms: &[&str]) -> PackAnnotations {
     serde_json::from_value(serde_json::json!({field: terms})).unwrap()

@@ -2,15 +2,15 @@
 //! (MEDULLA-DECISION-ENGINE-R134.110.1).
 //!
 //! `Decide` with
-//! [`QuestionKind::ToolRelevance`](super::statistical::QuestionKind::ToolRelevance)
+//! [`QuestionKind::ToolRelevance`](medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind::ToolRelevance)
 //! ranks the tools a role may see against the task text (and, when the caller
 //! supplies one, a Q32 fixed-point embedding of it) and selects a covering
 //! subset inside a token budget. Every score is a Q32 integer, so the answer
 //! digest is the same on every host. Nothing here reads a clock or a store.
 
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Deserializer, Serialize};
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,

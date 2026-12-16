@@ -1,8 +1,8 @@
 // CONCEPT:MEDULLA-KG.compute.yens-k-shortest-paths — Yen's algorithm for the k shortest LOOPLESS
 // (simple) paths between two nodes. Neo4j GDS `gds.shortestPath.yens` parity.
 
-use super::graph::AdjacencyGraph;
 use super::shortest_path::MinHeapItem;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, BinaryHeap};
 use std::hash::Hash;

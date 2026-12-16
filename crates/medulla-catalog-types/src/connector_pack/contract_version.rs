@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_catalog_source_types::stewardship::ChangeRequest;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
 
 /// Longest connector name, version, IRI, reason or owner a record may carry.
@@ -374,7 +374,10 @@ fn walk(
         }
     }
     if let Some(items) = node.get("items").filter(|items| items.is_object()) {
-        walk(items, &format!("{path}/[]"), true, out);
+        // The items' required status follows the array field's own: an optional
+        // array may be absent entirely, so its items are never required — adding
+        // an optional array field stays additive (MEDULLA-TYPED-PACKS-R001.100).
+        walk(items, &format!("{path}/[]"), required_here, out);
     }
 }
 
@@ -499,6 +502,20 @@ mod nested_schema_tests {
         let (verdict, changed) = compat_verdict(&held, &added);
         assert_eq!(verdict, CompatVerdict::AdditiveOptional);
         assert_eq!(changed, vec!["added /owner/team".to_string()]);
+        // An optional array field is additive with its items: the items'
+        // required status follows the array field's own (R001.100).
+        let array_added = next(|d| {
+            d["properties"]["labels"] = serde_json::json!({
+                "type": "array",
+                "items": {"type": "string"}
+            });
+        });
+        let (verdict, changed) = compat_verdict(&held, &array_added);
+        assert_eq!(verdict, CompatVerdict::AdditiveOptional);
+        assert_eq!(
+            changed,
+            vec!["added /labels".to_string(), "added /labels/[]".to_string()]
+        );
         let removed = next(|d| {
             d["properties"]["owner"]["properties"]
                 .as_object_mut()

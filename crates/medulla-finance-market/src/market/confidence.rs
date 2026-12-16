@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 
 use medulla_numeric::detkernel::{Level, StatError};
-use medulla_numeric::risk::{clopper_pearson, BinomialCounts, IntervalSide, SampleGate};
+use medulla_numeric_risk::{clopper_pearson, BinomialCounts, IntervalSide, SampleGate};
 use {
     medulla_decision_stats_records::conformal::binary_conformal,
     medulla_decision_stats_records::conformal::BinarySet,

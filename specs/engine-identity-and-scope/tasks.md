@@ -50,13 +50,13 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T042 [US5] MEDULLA-IDENTITY-R610.4 Refusal: unscopable read query
 - [ ] T043 [US5] MEDULLA-IDENTITY-R610.5 Evidence: read and claim audit sink
 - [ ] T044 [US5] MEDULLA-IDENTITY-R610.6 Hot-path journey: scope injection and marking filter
-- [ ] T045 [US6] MEDULLA-IDENTITY-R700.1 Model: ownership signals and grant plan
-- [ ] T046 [US6] MEDULLA-IDENTITY-R700.2 Behavior: deterministic plan, transactional apply, exact rollback
-- [ ] T047 [US6] MEDULLA-IDENTITY-R700.3 Wiring: plan method and RbacAdmin apply
-- [ ] T048 [US6] MEDULLA-IDENTITY-R700.4 Refusal: unsafe ownership plans
-- [ ] T049 [US6] MEDULLA-IDENTITY-R700.5 Evidence: stored plan and rollback record
-- [ ] T050 [US6] MEDULLA-IDENTITY-R700.6 Hot-path journey: apply then rollback
-- [x] T093 [US6] MEDULLA-IDENTITY-R700.7 Model and wiring: the per-graph write ledger and creator
+- [ ] T045 [US6] MEDULLA-IDENTITY-R700.1 RETIRED: ownership is a recorded registry fact, not a signal plan (MEDULLA-IDENTITY-R765)
+- [ ] T046 [US6] MEDULLA-IDENTITY-R700.2 RETIRED: there is no ownership plan to plan, apply or roll back (MEDULLA-IDENTITY-R765)
+- [ ] T047 [US6] MEDULLA-IDENTITY-R700.3 RETIRED: the served plan method and its apply and rollback operations are deleted (MEDULLA-IDENTITY-R765)
+- [ ] T048 [US6] MEDULLA-IDENTITY-R700.4 RETIRED: no ownership plan exists to refuse (MEDULLA-IDENTITY-R765)
+- [ ] T049 [US6] MEDULLA-IDENTITY-R700.5 RETIRED: no plan record is stored (MEDULLA-IDENTITY-R765)
+- [ ] T050 [US6] MEDULLA-IDENTITY-R700.6 RETIRED: the journey tests a deleted surface (MEDULLA-IDENTITY-R765)
+- [x] T093 [US6] MEDULLA-IDENTITY-R700.7 RETIRED: the ledger fed the retired ownership signals; the registry owner field records the graph owner (MEDULLA-IDENTITY-R765)
 - [ ] T051 [US6] MEDULLA-IDENTITY-R701 Delegation record read for background work
 - [ ] T052 [US6] MEDULLA-IDENTITY-R702 Policy rule bundle: validate, bind and enforce (`IdentityOp::Policy`, lowered into `idm:policy:` roles and grants by `rbac_projection`)
 - [ ] T054 [US6] MEDULLA-IDENTITY-R704 Resource-scoped access decision method
@@ -101,6 +101,18 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T091 MEDULLA-IDENTITY-R751 SAML assertion id register-if-new
 - [ ] T096 MEDULLA-IDENTITY-R752 Resolve an external identity link to its principal
 - [ ] T097 MEDULLA-IDENTITY-R753 Record one credential use receipt
+- [ ] T099 [US6] MEDULLA-IDENTITY-R760.1 Only the engine core and the anonymous local owner are System (current train)
+- [ ] T107 [US6] MEDULLA-IDENTITY-R760.4 Only an asset's owner or a governance admin may write a node that confers authority (current train, with T100)
+- [ ] T108 [US6] MEDULLA-IDENTITY-R760.5 A write passes the same row rule as a read of the node it changes (current train, with T100)
+- [ ] T100 [US6] MEDULLA-IDENTITY-R760.2 A steward approves a dataset share by a row rule (current train, 2 of 3, after T092)
+- [ ] T102 [US6] MEDULLA-IDENTITY-R761.1 A job acts with its originator's authority, re-checked at execution (next train, after T101)
+- [ ] T110 [US6] MEDULLA-IDENTITY-R761.1.1 An originator the identity plane cannot resolve never runs (next train, after T111 and T112)
+- [ ] T111 [US6] MEDULLA-IDENTITY-R761.1.2 A served Submit records its verified agent as the originator
+- [ ] T112 [US6] MEDULLA-IDENTITY-R761.1.3 A schedule records its owner's verified agent as the originator of its fired jobs (next train, after T111, before T110)
+- [ ] T113 [US6] MEDULLA-IDENTITY-R761.1.4 An originator whose current hold cannot be evaluated never runs (next train, after T110)
+- [ ] T109 [US6] MEDULLA-IDENTITY-R760.6 A create is stamped with its writer's owner and tenant, and a forged stamp is refused (current train)
+- [ ] T103 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (next train, after T102)
+- [ ] T106 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (next train, last, after T105)
 - [ ] T099 [US6] MEDULLA-IDENTITY-R760.1 Only the engine core and the anonymous local owner are System
 - [ ] T107 [US6] MEDULLA-IDENTITY-R760.4 Only an asset's owner or a governance admin may write a node that confers authority (with T100)
 - [ ] T108 [US6] MEDULLA-IDENTITY-R760.5 A write passes the same row rule as a read of the node it changes (with T100)
@@ -109,7 +121,19 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T103 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (after T102)
 - [ ] T106 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (after T105)
 - [ ] T129 [US6] MEDULLA-IDENTITY-R763 A tenant principal reads and submits only its own tenant's WorkItems on the control graph
+- [ ] T134 [US6] MEDULLA-IDENTITY-R763.1 A SubmitWorkItem command context names the request graph, or the submit refuses INVALID_ARGUMENT
 - [ ] T098 MEDULLA-IDENTITY-R023.16 Tenant observer event log
+- [ ] T109 [US7] MEDULLA-IDENTITY-R737 A person ingests telemetry spans of its own sessions, attributed to the verified principal
+- [ ] T110 [US7] MEDULLA-IDENTITY-R738 A person's telemetry event omits the principal pseudonym and the engine derives it
+- [ ] T111 [US7] MEDULLA-IDENTITY-R730 API keys: list a principal's keys and issue as an administrator without a session token
+- [ ] T112 [US7] MEDULLA-IDENTITY-R731 Session revoke by session handle
+- [ ] T113 [US7] MEDULLA-IDENTITY-R732 Issuer key ring: read and rotate
+- [ ] T114 [US7] MEDULLA-IDENTITY-R733 SCIM client credential records: create, read, update and delete
+- [ ] T115 [US7] MEDULLA-IDENTITY-R734 One-time administrator reset tokens: issue directly, hand off for delivery, consume once
+- [ ] T116 [US7] MEDULLA-IDENTITY-R735 Durable MFA challenge store: single use, five-minute lifetime, injected clock
+- [ ] T117 [US7] MEDULLA-IDENTITY-R741 The engine holds the TOTP secret: enroll, confirm, verify and disable inside the identity mfa ops
+- [ ] T118 [US6] MEDULLA-IDENTITY-R742 An agent-run delegation: A2A runs act for their original caller across a reclaim
+- [ ] T119 [US6] MEDULLA-IDENTITY-R744 A signed envelope can act under an agent-run delegation
 - [ ] T109 MEDULLA-IDENTITY-R003.9 Under `--auth-mode none` only, a sandbox-minted principal is admitted into a named tenant
 - [ ] T110 [US6] MEDULLA-IDENTITY-R704.3 Resource protocol `ssh` in `ResourceProtocol`, the grant-id bytes and the exact match (after T095)
 - [ ] T111 [US6] MEDULLA-IDENTITY-R704.4 Resource protocol `database` in `ResourceProtocol`, the grant-id bytes and the exact match (after T095)
@@ -130,3 +154,14 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T126 MEDULLA-IDENTITY-R742 An agent-run delegation: A2A runs act for their original caller across a reclaim
 - [ ] T127 MEDULLA-IDENTITY-R743 The scope `webhook:manage` is registered for the door's webhook subscription operations
 - [ ] T128 MEDULLA-IDENTITY-R744 A signed envelope can act under an agent-run delegation
+- [ ] T130 [US7] MEDULLA-IDENTITY-R707.1 TOTP verification honours the SHA-1, SHA-256 and SHA-512 hash variants
+- [ ] T130 [US1] MEDULLA-IDENTITY-R764.1 model the subsystem in the planned model file, prove `eid/tenant_non_interference` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_tenant_non_interference.py::test_one_tenant_cannot_see_another` (planned).
+- [ ] T131 [US1] MEDULLA-IDENTITY-R764.2 model the subsystem in the planned model file, prove `eid/policy_evaluation_is_total` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_policy_totality.py::test_every_input_has_a_typed_decision` (planned).
+- [ ] T132 [US1] MEDULLA-IDENTITY-R764.3 model the subsystem in the planned model file, prove `eid/single_dispatch_chokepoint` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_dispatch_chokepoint.py::test_no_method_bypasses_the_filter` (planned).
+- [ ] T133 [US6] MEDULLA-IDENTITY-R760.7 A point read answers exactly what the bulk view answers, the stewardship widening included (next train, after T100)
+- [ ] T135 [US1] MEDULLA-IDENTITY-R765.1 Add the `Tenant` GraphType variant and record the owning tenant as a (kind, id) pair in the registry entry at create; bind `crates/medulla-core/src/registry.rs::tests::a_tenant_graph_entry_records_its_owning_tenant_at_creation` (planned)
+- [ ] T136 [US1] MEDULLA-IDENTITY-R765.2 Delete `graph_tenant` and `tenant_slug_from_graph_name`, rebase the tenant reach and provisioning on the recorded owner, and add the census scan `crates/medulla-server-api/tests/no_graph_name_parsing.rs::no_graph_name_parser_remains` (planned)
+- [ ] T137 [US1] MEDULLA-IDENTITY-R765.3 Decide a tenant graph at the access chokepoint by the caller's role in the owning tenant with an absolute explicit Deny, and bind `crates/medulla-isolation/src/isolation/access_policy.rs::tests::a_member_reads_another_members_tenant_graph_and_an_explicit_deny_wins` (planned)
+- [ ] T138 [US1] MEDULLA-IDENTITY-R765.4 Remove the creation-time grant paths and keep per-graph grants for the tenant-tree shared links and explicit elevations only, and bind `crates/medulla-isolation/src/isolation/policy_admin.rs::tests::a_shared_parents_graph_is_readable_by_the_child_tenant_and_creation_grants_nothing` (planned)
+- [ ] T139 [US1] MEDULLA-IDENTITY-R765.5 Read tenant graphs in a job through the originator's tenant role with no grant of its own, and bind `crates/medulla-h-jobs/src/jobs/graph_tests.rs::a_members_job_reads_its_tenants_graphs_with_no_grant` (planned)
+- [ ] T140 [US1] MEDULLA-IDENTITY-R765.6 Add the one offline upgrade step that records the owning tenant of every existing tenant graph from its canonical name once, and bind `crates/medulla-storage-tests/src/offline_upgrade_tests.rs::the_owner_upgrade_records_every_tenant_graph_once_and_is_a_no_op_on_the_second_run` (planned)

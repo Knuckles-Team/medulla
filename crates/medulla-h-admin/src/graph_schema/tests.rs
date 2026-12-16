@@ -17,8 +17,8 @@ fn pack_document(uri: &str, body: Arc<str>) -> PackSchemaDocument {
 
 #[test]
 fn pack_projection_graph_identity_is_framed_opaque_and_tenant_safe() {
-    let graph_os = medulla_types::contract::ResourceId::new("graph-os").unwrap();
-    let utilities = medulla_types::contract::ResourceId::new("meristem").unwrap();
+    let graph_os = medulla_types_contract::contract::ResourceId::new("graph-os").unwrap();
+    let utilities = medulla_types_contract::contract::ResourceId::new("meristem").unwrap();
     let golden = pack_projection_graph_name("tenant-a", &graph_os).unwrap();
     assert_eq!(
         golden,
@@ -185,8 +185,8 @@ fn attach_refuses_an_abox_contradiction_the_terminology_scope_admits() {
     candidate
         .attach_dynamic(
             "admin:contradiction".to_string(),
-            medulla_graph_core::graph::GraphSchemaSource::new(
-                medulla_graph_core::graph::SchemaSourceOrigin::Admin {
+            medulla_graph_schema_sources::GraphSchemaSource::new(
+                medulla_graph_schema_sources::SchemaSourceOrigin::Admin {
                     name: "contradiction".to_string(),
                 },
                 None,
@@ -302,7 +302,7 @@ fn generic_graph_schema_cannot_detach_or_replace_core() {
 #[test]
 fn internal_pack_projection_owns_identity_and_rejects_regression() {
     let core = GraphCore::new();
-    let connector = medulla_types::contract::ResourceId::new("graph-os").unwrap();
+    let connector = medulla_types_contract::contract::ResourceId::new("graph-os").unwrap();
     let ontology_a = Arc::<str>::from(
         "@prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix ex: <http://example/> . ex:A a owl:Class .",
     );
@@ -337,7 +337,7 @@ fn internal_pack_projection_owns_identity_and_rejects_regression() {
         .unwrap();
     assert_eq!(
         installed.origin,
-        medulla_graph_core::graph::SchemaSourceOrigin::Pack {
+        medulla_graph_schema_sources::SchemaSourceOrigin::Pack {
             connector: "graph-os".to_string(),
             record_id: "pack:graph-os:1:aaaa".to_string(),
             tenant: Some(PACK_TENANT.to_string()),
@@ -388,7 +388,7 @@ fn internal_pack_projection_owns_identity_and_rejects_regression() {
 #[test]
 fn internal_pack_projection_withdrawal_retains_record_high_water() {
     let core = GraphCore::new();
-    let connector = medulla_types::contract::ResourceId::new("meristem").unwrap();
+    let connector = medulla_types_contract::contract::ResourceId::new("meristem").unwrap();
     let ontology = Arc::<str>::from(
         "@prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix ex: <http://example/> . ex:A a owl:Class .",
     );
@@ -486,8 +486,8 @@ fn pack_members_keep_file_local_blank_nodes_and_uri_order_is_stable() {
         "archive member order cannot change identity"
     );
     assert_eq!(
-        medulla_types::contract::Digest256::sha256(forward.as_bytes()),
-        medulla_types::contract::Digest256::sha256(reverse.as_bytes())
+        medulla_types_contract::contract::Digest256::sha256(forward.as_bytes()),
+        medulla_types_contract::contract::Digest256::sha256(reverse.as_bytes())
     );
 
     let triples = medulla_rdf::mapping::parse_turtle(&forward).unwrap();
@@ -540,7 +540,7 @@ fn pack_member_failures_name_the_exact_uri_and_enforce_each_bound() {
 /// -- never enter the snapshot graph.
 #[test]
 fn attach_pack_into_a_spare_graph_copies_a_static_snapshot() {
-    let connector = medulla_types::contract::ResourceId::new("graph-os").unwrap();
+    let connector = medulla_types_contract::contract::ResourceId::new("graph-os").unwrap();
     let v1 = Arc::<str>::from(
         "@prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix ex: <http://example/> . ex:A a owl:Class .",
     );
@@ -607,7 +607,7 @@ fn attach_pack_into_a_spare_graph_copies_a_static_snapshot() {
     assert_eq!(still.ontology_ttl, snapshot.ontology_ttl);
     assert_eq!(
         still.origin,
-        medulla_graph_core::graph::SchemaSourceOrigin::Pack {
+        medulla_graph_schema_sources::SchemaSourceOrigin::Pack {
             connector: "graph-os".to_string(),
             record_id: "pack:graph-os:1:aaaa".to_string(),
             tenant: Some(PACK_TENANT.to_string()),
@@ -681,7 +681,8 @@ fn attach_validates_its_own_writes_and_never_scans_existing_data() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn pack_projection_prevalidation_memoizes_the_entering_schema_verdict() {
     let core = Arc::new(GraphCore::new());
-    let connector = medulla_types::contract::ResourceId::new("bug009-prevalidate").unwrap();
+    let connector =
+        medulla_types_contract::contract::ResourceId::new("bug009-prevalidate").unwrap();
     let ontology = Arc::<str>::from(
         "@prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix ex: <http://example/bug009/> . ex:Prevalidated a owl:Class .",
     );
@@ -784,7 +785,7 @@ fn core_crosswalk_body(local: &str, target: &str, category: &str) -> Arc<str> {
         source_class_iri: format!("https://knuckles-team.github.io/ontology/core#{local}"),
         target_class_iri: format!("http://schema.org/{target}"),
         relation: VocabularyCrosswalkRelation::SkosExactMatch,
-        source_revision: medulla_graph_core::graph::GraphSchemaSources::default()
+        source_revision: medulla_graph_schema_sources::GraphSchemaSources::default()
             .composed_digest()
             .to_hex(),
         target_vocabulary_revision: "ab".repeat(32),
@@ -803,7 +804,7 @@ fn core_crosswalk_body(local: &str, target: &str, category: &str) -> Arc<str> {
 #[test]
 fn pack_activation_stores_the_revision_bound_crosswalk_coverage() {
     let core = GraphCore::new();
-    let connector = medulla_types::contract::ResourceId::new("coverage-pack").unwrap();
+    let connector = medulla_types_contract::contract::ResourceId::new("coverage-pack").unwrap();
     let documents = || PackSourceDocuments {
         external_schemas: Vec::new(),
         shapes: Vec::new(),
@@ -856,7 +857,7 @@ fn pack_activation_stores_the_revision_bound_crosswalk_coverage() {
     // The stored report is exactly what the import-side function computes over
     // the same set and the same pin: one function, one answer.
     let pinned = medulla_h_admin_schema::admin::connector_pack::import::vocabulary::pin_composed(
-        &medulla_graph_core::graph::GraphSchemaSources::default(),
+        &medulla_graph_schema_sources::GraphSchemaSources::default(),
         &sources,
     )
     .unwrap();
@@ -908,7 +909,7 @@ fn pack_activation_stores_the_revision_bound_crosswalk_coverage() {
 /// One external schema body: a mapped class and an unmapped property, both outside the
 /// platform vocabulary.
 fn external_schema_body(extra: serde_json::Value) -> Arc<str> {
-    let digest = medulla_types::contract::Digest256::sha256(b"external schema");
+    let digest = medulla_types_contract::contract::Digest256::sha256(b"external schema");
     let mut value = serde_json::json!({
         "schema_version": 1,
         "source_schema_digest": digest,
@@ -939,7 +940,7 @@ fn external_schema_body(extra: serde_json::Value) -> Arc<str> {
 #[test]
 fn activation_stores_external_coverage_for_inspection() {
     let core = GraphCore::new();
-    let connector = medulla_types::contract::ResourceId::new("external-pack").unwrap();
+    let connector = medulla_types_contract::contract::ResourceId::new("external-pack").unwrap();
     let documents = |body: Arc<str>| PackSourceDocuments {
         external_schemas: vec![pack_document(
             "external-schema://external-pack/ext.json",
@@ -972,7 +973,7 @@ fn activation_stores_external_coverage_for_inspection() {
     assert_eq!(coverage.pack_revision, "record-1");
     assert_eq!(
         coverage.platform_vocabulary_revision,
-        medulla_graph_core::graph::GraphSchemaSources::default()
+        medulla_graph_schema_sources::GraphSchemaSources::default()
             .composed_digest()
             .to_hex()
     );

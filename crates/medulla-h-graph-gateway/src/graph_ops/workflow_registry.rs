@@ -9,9 +9,9 @@
 //! `medulla-h-admin` and never reaches this module.
 
 use super::*;
-use medulla_protocol_types::result_contract::coordination::WorkflowRegistryRegister;
-use medulla_work_types::orchestration::workflow_machine::WORKFLOW_MACHINE;
-use medulla_work_types::orchestration::workflows::{
+use medulla_protocol_types_result_contract::result_contract::coordination::WorkflowRegistryRegister;
+use medulla_work_types_orchestration::orchestration::workflow_machine::WORKFLOW_MACHINE;
+use medulla_work_types_orchestration::orchestration::workflows::{
     WorkflowLifecycle, WorkflowRegistrationEntry, WorkflowRegistry, WorkflowRegistryError,
     WorkflowRegistryOp,
 };
@@ -141,10 +141,15 @@ pub async fn handle_workflow_register(
     let plan = MutationPlan::for_method(&write);
     let owned = write.clone();
     Some(
-        super::gateway::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
-            medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
-            ResultPayload::of::<WorkflowRegistryRegister>(entry)
-        })
+        medulla_h_graph_ops::graph_ops::commit_gateway_coalescable(
+            ctx,
+            &plan,
+            &write,
+            move |core| {
+                medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
+                ResultPayload::of::<WorkflowRegistryRegister>(entry)
+            },
+        )
         .await,
     )
 }

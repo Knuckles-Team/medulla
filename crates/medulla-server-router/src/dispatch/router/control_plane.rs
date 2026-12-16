@@ -189,7 +189,7 @@ async fn dispatch_cluster_admin_methods_arm_2(ctx: DispatchCtx<'_>, method: Meth
             dispatch_boxed(async {
                 let req_id = req.id;
                 {
-                    match medulla_h_admin_schema::raft_admin::try_handle(state, req_id, method)
+                    match medulla_h_admin_content::raft_admin::try_handle(state, req_id, method)
                         .await
                     {
                         Ok(resp) => resp,
@@ -353,7 +353,7 @@ pub async fn dispatch_agent_library_methods(
                 // Placed on the heap like `dispatch_boxed`, which only takes a `Response` future:
                 // this one answers the outcome that also names the published entry.
                 let outcome = Box::pin(async {
-                    medulla_h_admin_schema::admin::handle_agent_library(
+                    medulla_h_admin_content::admin::handle_agent_library(
                         state,
                         req.id,
                         verified_context,
@@ -394,7 +394,7 @@ pub async fn dispatch_agent_library_methods(
             #[cfg(feature = "redb")]
             {
                 dispatch_boxed(async {
-                    medulla_h_admin_schema::admin::handle_agent_graph(
+                    medulla_h_admin_content::admin::handle_agent_graph(
                         state,
                         req.id,
                         verified_context,
@@ -417,7 +417,7 @@ pub async fn dispatch_agent_library_methods(
             #[cfg(feature = "redb")]
             {
                 dispatch_boxed(async {
-                    medulla_h_admin_schema::admin::handle_agent_component(
+                    medulla_h_admin_content::admin::handle_agent_component(
                         state,
                         req.id,
                         verified_context,
@@ -545,7 +545,7 @@ pub async fn dispatch_agent_library_methods(
             #[cfg(feature = "redb")]
             {
                 dispatch_boxed(async {
-                    medulla_h_admin_schema::admin::concept_lineage::handle(
+                    medulla_h_admin_content::admin::concept_lineage::handle(
                         state,
                         req.id,
                         verified_context,
@@ -568,7 +568,7 @@ pub async fn dispatch_agent_library_methods(
             #[cfg(feature = "redb")]
             {
                 dispatch_boxed(async {
-                    medulla_h_admin_schema::admin::handle_agent_template(
+                    medulla_h_admin_content::admin::handle_agent_template(
                         state,
                         req.id,
                         verified_context,
@@ -767,7 +767,13 @@ async fn dispatch_task_queue_arm(ctx: DispatchCtx<'_>, method: Method) -> Respon
         ..
     } = ctx;
     dispatch_boxed(async {
-        match medulla_h_jobs::task_queue::try_handle(state, req.id, verified_context, method).await
+        match medulla_h_jobs_executor_quality::task_queue::try_handle(
+            state,
+            req.id,
+            verified_context,
+            method,
+        )
+        .await
         {
             Ok(response) => response,
             Err(_) => Response::err(req.id, "router dispatch helper routing mismatch"),
@@ -785,8 +791,13 @@ async fn dispatch_worker_registry_arm(ctx: DispatchCtx<'_>, method: Method) -> R
         ..
     } = ctx;
     dispatch_boxed(async {
-        match medulla_h_jobs::worker_registry::try_handle(state, req.id, verified_context, method)
-            .await
+        match medulla_h_jobs_executor_quality::worker_registry::try_handle(
+            state,
+            req.id,
+            verified_context,
+            method,
+        )
+        .await
         {
             Ok(response) => response,
             Err(_) => Response::err(req.id, "router dispatch helper routing mismatch"),
@@ -799,7 +810,9 @@ async fn dispatch_worker_registry_arm(ctx: DispatchCtx<'_>, method: Method) -> R
 async fn dispatch_scheduler_config_arm(ctx: DispatchCtx<'_>, method: Method) -> Response {
     let DispatchCtx { state, req, .. } = ctx;
     dispatch_boxed(async {
-        match medulla_h_jobs::scheduler_config::try_handle(state, req.id, method).await {
+        match medulla_h_jobs_executor_quality::scheduler_config::try_handle(state, req.id, method)
+            .await
+        {
             Ok(response) => response,
             Err(_) => Response::err(req.id, "router dispatch helper routing mismatch"),
         }

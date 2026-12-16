@@ -8,7 +8,7 @@
 //! is the typed `TRANSITION_REFUSED` naming the machine, the current state and the event. The
 //! ontology description is `BarMachine` in `state-machines-v1.ttl`.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -84,7 +84,7 @@ impl BarStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-FINANCE-PRIMITIVES-R905.1
     // spec: MEDULLA-FINANCE-PRIMITIVES-R905

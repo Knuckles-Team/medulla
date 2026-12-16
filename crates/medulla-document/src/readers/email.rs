@@ -4,7 +4,7 @@
 
 use mail_parser::{MessageParser, MimeHeaders};
 use medulla_modality::artifact::ModalityKind;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use super::extracted::{extracted_fragments, ExtractedUnit};
 use super::{ReaderLimits, READER_CORRUPT, READER_ENCRYPTED};

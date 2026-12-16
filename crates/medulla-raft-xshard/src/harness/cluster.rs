@@ -21,11 +21,12 @@ use tokio::sync::RwLock;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
 
-use medulla_protocol_types::protocol::GraphType;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::config::RaftClusterConfig;
 use medulla_raft::raft::node::{self, StartedNode};
-use medulla_raft::raft::{NodeId, RaftRequest};
+use medulla_raft::raft::NodeId;
+use medulla_raft_command::request::RaftRequest;
 
 pub use crate::fixture;
 
@@ -516,14 +517,14 @@ impl Cluster {
             graph_name: GRAPH.to_string(),
             graph_type: GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-cluster-harness",
                 GRAPH,
                 &format!("write-{seq}"),
                 seq,
                 0,
             ),
-            command: medulla_raft::raft::ReplicatedMutation::graph(
+            command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: format!("n{seq}"),
                     properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"seq": seq}))
@@ -555,7 +556,7 @@ impl Cluster {
     /// the SAME encoding the real client `Method::CreateGraph` path produces.
     pub fn create_graph_req(graph_name: &str, graph_type: GraphType, seq: u64) -> RaftRequest {
         let secret = "harness"; // sanitizer:ignore
-        let command = medulla_raft::raft::NativeMutationCommand::from_public_method(
+        let command = medulla_raft_command::command::NativeMutationCommand::from_public_method(
             Method::CreateGraph {
                 graph_name: graph_name.to_string(),
                 graph_type,
@@ -569,14 +570,14 @@ impl Cluster {
             graph_name: graph_name.to_string(),
             graph_type,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-cluster-harness",
                 graph_name,
                 &format!("create-{seq}"),
                 seq,
                 0,
             ),
-            command: medulla_raft::raft::ReplicatedMutation::Native { command },
+            command: medulla_raft_command::command::ReplicatedMutation::Native { command },
         }
     }
 
@@ -588,14 +589,14 @@ impl Cluster {
             graph_name: graph_name.to_string(),
             graph_type,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-cluster-harness",
                 graph_name,
                 &format!("write-{seq}"),
                 seq,
                 0,
             ),
-            command: medulla_raft::raft::ReplicatedMutation::graph(
+            command: medulla_raft_command::command::ReplicatedMutation::graph(
                 Method::AddNode {
                     node_id: format!("n{seq}"),
                     properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"seq": seq}))

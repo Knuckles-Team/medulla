@@ -4,16 +4,16 @@ use medulla_agent_types::agent_library::{
     AgentLibraryEntryDraft, AgentLibraryMutationContext, AgentLibraryMutationKind, AgentLibraryOp,
     AgentLibraryPublishRequest, AgentLibraryRetireRequest, AgentLibraryStatusRequest,
 };
-use medulla_h_admin_schema::admin::backup_bundle_name;
-use medulla_h_admin_schema::admin::bind_agent_library_draft;
+use medulla_h_admin_content::admin::backup_bundle_name;
+use medulla_h_admin_content::admin::bind_agent_library_draft;
 use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_persistence_records::agent_library::context::bind_agent_library_context;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
 use medulla_server_api::api::persistence::BundledStoreSource;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_types::contract::Nonce;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_types_contract::contract::Nonce;
 use redb::{ReadableDatabase, ReadableTableMetadata, TableDefinition};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -23,7 +23,7 @@ const LEDGER_BATCHES: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("ledger_batches");
 const LEDGER_OUTBOX: TableDefinition<'static, (&str, &str, u32), &[u8]> =
     TableDefinition::new("ledger_outbox");
-// The durable table names are `medulla_storage::tables`' own (they are
+// The durable table names are `medulla_storage_recovery::tables`' own (they are
 // `pub(crate)` there, so this owner-inspection test restates them). The
 // typed replay receipt lives in `mutation_replay_operations` -- the
 // `mutation_` prefix is part of the name, not a namespace this test may
@@ -169,7 +169,7 @@ fn signed_agent_library_request(
 }
 
 fn response_write_result(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
 ) -> medulla_agent_types::agent_library::AgentLibraryWriteResult {
     medulla_server_api::test_support::decode_raw_response("Agent Library route", response)
 }
@@ -330,7 +330,7 @@ fn agent_library_signed_route_uses_wire_nonce_and_idempotency() {
         },
     );
     let verified = medulla_server_auth::auth::verify_request(
-        &medulla_server_api::server_context::ServerContext::fixture(),
+        &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
         "agent-library-test-secret",
         &request,
     )
@@ -561,7 +561,8 @@ async fn signed_public_dispatch_persists_publish_retire_action_and_receipts() {
         .expect("published batch in copied owner")
         .value()
         .to_vec();
-    let publish_batch = medulla_storage::decode_batch_record(&publish_batch).unwrap();
+    let publish_batch =
+        medulla_storage_recovery::codec::decode_batch_record(&publish_batch).unwrap();
     assert!(publish_batch.result_msgpack.is_some());
     let result =
         medulla_types::msgpack::decode_bounded::<medulla_mutation_types::mutation::MutationResult>(
@@ -584,14 +585,13 @@ async fn signed_public_dispatch_persists_publish_retire_action_and_receipts() {
         .expect("published typed replay receipt")
         .value()
         .to_vec();
-    let publish_replay =
-        medulla_storage::decode_ledger_record::<medulla_storage::OperationReplayRow>(
-            &publish_replay,
-        )
-        .unwrap();
+    let publish_replay = medulla_storage_recovery::codec::decode_ledger_record::<
+        medulla_storage_recovery::tables::OperationReplayRow,
+    >(&publish_replay)
+    .unwrap();
     assert!(matches!(
         publish_replay.recorded,
-        medulla_storage::RecordedOperation::Receipt(_)
+        medulla_storage_recovery::tables::RecordedOperation::Receipt(_)
     ));
     let outbox = read.open_table(LEDGER_OUTBOX).unwrap();
     let publish_outbox = outbox
@@ -604,7 +604,8 @@ async fn signed_public_dispatch_persists_publish_retire_action_and_receipts() {
         .expect("published outbox row in copied owner")
         .value()
         .to_vec();
-    let publish_outbox = medulla_storage::decode_outbox_record(&publish_outbox).unwrap();
+    let publish_outbox =
+        medulla_storage_recovery::codec::decode_outbox_record(&publish_outbox).unwrap();
     assert_eq!(
         publish_outbox.intent.headers.get("actor"),
         Some(&expected_publish_actor)
@@ -632,21 +633,20 @@ async fn signed_public_dispatch_persists_publish_retire_action_and_receipts() {
         .expect("retire batch in copied owner")
         .value()
         .to_vec();
-    let retire_batch = medulla_storage::decode_batch_record(&retire_batch).unwrap();
+    let retire_batch = medulla_storage_recovery::codec::decode_batch_record(&retire_batch).unwrap();
     let retire_replay = replay_operations
         .get((scope_key.as_str(), retire_key))
         .unwrap()
         .expect("retire typed replay receipt")
         .value()
         .to_vec();
-    let retire_replay =
-        medulla_storage::decode_ledger_record::<medulla_storage::OperationReplayRow>(
-            &retire_replay,
-        )
-        .unwrap();
+    let retire_replay = medulla_storage_recovery::codec::decode_ledger_record::<
+        medulla_storage_recovery::tables::OperationReplayRow,
+    >(&retire_replay)
+    .unwrap();
     assert!(matches!(
         retire_replay.recorded,
-        medulla_storage::RecordedOperation::Receipt(_)
+        medulla_storage_recovery::tables::RecordedOperation::Receipt(_)
     ));
     let retire_outbox = outbox
         .get((
@@ -658,7 +658,8 @@ async fn signed_public_dispatch_persists_publish_retire_action_and_receipts() {
         .expect("retire outbox row in copied owner")
         .value()
         .to_vec();
-    let retire_outbox = medulla_storage::decode_outbox_record(&retire_outbox).unwrap();
+    let retire_outbox =
+        medulla_storage_recovery::codec::decode_outbox_record(&retire_outbox).unwrap();
     assert_eq!(
         retire_outbox.intent.headers.get("actor"),
         Some(&expected_retire_actor)
@@ -809,7 +810,7 @@ async fn dispatch_library_op(
     claims: &RequestContextClaims,
     id: u64,
     op: AgentLibraryOp,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     medulla_server_router::dispatch::request_boundary::dispatch(
         state,
         signed_agent_library_request(
@@ -982,10 +983,16 @@ async fn signed_public_dispatch_lists_the_tenants_library_in_cursor_pages() {
         list_op("tenant-other", None, None, Some(cursor)),
     )
     .await;
-    assert!(
-        format!("{transplanted:?}").contains("was not minted for this tenant"),
+    // A caller verified for another tenant never reaches the cursor: the deployment binding
+    // refuses its context first (one deployment serves one tenant), so the transplanted cursor
+    // yields a typed tenant refusal and no page. The cursor's own tenant binding is bound at L1
+    // (`agent_library/list.rs::a_list_cursor_resumes_only_for_the_tenant_that_minted_it`).
+    assert_eq!(
+        transplanted.error.as_deref(),
+        Some("AUTH_TENANT_MISMATCH"),
         "{transplanted:?}"
     );
+    assert!(transplanted.result.is_none(), "{transplanted:?}");
 
     // A limit outside its bound and a write-only caller are refused.
     let bad_limit = dispatch_library_op(
@@ -1099,13 +1106,16 @@ async fn signed_public_dispatch_lists_and_gets_the_tool_library_beside_the_agent
     .expect("the agent is held");
     assert_eq!(agent.kind, AgentLibraryKind::Agent);
     // A component of another kind is not a tool, and an absent id answers null.
-    for (kind, id) in [
+    // Each probe is its own request: a signed envelope's nonce is single-use, so a repeated
+    // request id (the nonce derives from it) would be refused as a replay.
+    for (request_id, (kind, id)) in (7041_u64..).zip([
         (AgentLibraryKind::Tool, "prompt:a"),
         (AgentLibraryKind::Tool, "ghost"),
         (AgentLibraryKind::Agent, "ghost"),
-    ] {
-        let absent =
-            head_of(dispatch_library_op(&state, secret, &read_claims, 704, get(kind, id)).await);
+    ]) {
+        let absent = head_of(
+            dispatch_library_op(&state, secret, &read_claims, request_id, get(kind, id)).await,
+        );
         assert!(absent.is_none(), "{kind:?} {id}");
     }
 

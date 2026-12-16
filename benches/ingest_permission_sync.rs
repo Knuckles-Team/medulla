@@ -17,12 +17,14 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use medulla_h_ingest::source_ingestion::{prepare, source_node_id, PrepareContext};
-use medulla_protocol_types::protocol::{GraphType, Method};
+use medulla_h_ingest::source_ingestion::prepare;
+use medulla_h_ingest_transcript::source_ingestion::{source_node_id, PrepareContext};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_source_types::source_ingestion::SourceIngestionRequest;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_source_types_machine::source_ingestion::SourceIngestionRequest;
 use tokio::sync::RwLock;
 
 const BATCHES: usize = 100;
@@ -145,7 +147,9 @@ fn main() {
                 graph_version: 0,
                 placement_epoch: 0,
                 fencing_token: None,
-                schema_sources: Arc::new(medulla_graph_core::graph::GraphSchemaSources::default()),
+                schema_sources: Arc::new(
+                    medulla_graph_schema_sources::GraphSchemaSources::default(),
+                ),
                 core: Arc::new(medulla_graph_core::graph::GraphCore::new()),
                 subclass_closure: None,
             },

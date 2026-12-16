@@ -588,7 +588,7 @@ fn arrow_schema(score_names: &[String]) -> Schema {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_exec::rowset::RowSet;
+    use medulla_exec_incremental::rowset::RowSet;
     use medulla_graph_core::graph::GraphCore;
     use serde_json::json;
 

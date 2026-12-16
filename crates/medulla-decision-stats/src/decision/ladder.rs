@@ -15,7 +15,7 @@ use medulla_decision_types::{
     decision::statistical::head::DecisionHeadBody, decision::statistical::head::FittedRegime,
     decision::statistical::head::HeadCalibration,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode,
     medulla_decision_types::decision::statistical::AuditDraw,

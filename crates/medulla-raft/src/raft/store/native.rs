@@ -278,7 +278,9 @@ impl MedullaStore {
         match outcome {
             Ok(value) => RaftResponse {
                 applied: true,
-                native_result: Some(medulla_protocol_types::protocol::ResultPayload::Bool(value)),
+                native_result: Some(
+                    medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(value),
+                ),
                 ..Default::default()
             },
             Err(error) => RaftResponse {
@@ -294,7 +296,7 @@ impl MedullaStore {
     /// already a typed `ResultPayload` rather than a bare `bool`.
     #[cfg(feature = "jobs")]
     pub(super) fn native_result_outcome_to_response(
-        outcome: Result<medulla_protocol_types::protocol::ResultPayload, String>,
+        outcome: Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String>,
     ) -> RaftResponse {
         match outcome {
             Ok(result) => RaftResponse {
@@ -412,7 +414,8 @@ impl MedullaStore {
     pub(super) fn validate_modality_command<'a>(
         req: &'a RaftRequest,
         server_secret: &str,
-    ) -> Result<Option<&'a super::super::SanitizedModalityRaftCommand>, String> {
+    ) -> Result<Option<&'a medulla_raft_command::modality::SanitizedModalityRaftCommand>, String>
+    {
         match &req.command {
             ReplicatedMutation::Native {
                 command: NativeMutationCommand::ServedModality { command },
@@ -439,7 +442,7 @@ impl MedullaStore {
             return Ok(());
         };
         if !medulla_server_api::mutation_apply::is_durable_mutation(method)
-            || medulla_server_api::batch_compile::is_work_item_method(method)
+            || medulla_server_api_knob_config::batch_compile::canonical::is_work_item_method(method)
         {
             return Err(
                 "Raft graph command is not a deterministic replicated mutation".to_string(),
@@ -465,11 +468,12 @@ impl MedullaStore {
                 s.registry.get(&req.graph_name).is_none()
             };
             if miss {
-                let cap = medulla_persistence::cold_offload::max_resident_graphs();
-                let page_size = medulla_persistence::cold_offload::lazy_open_page_size_of(
-                    &*self.ctx.state.read().await,
-                );
-                medulla_persistence::cold_offload::lazy_open(
+                let cap = medulla_persistence_auxiliary_stores::cold_offload::max_resident_graphs();
+                let page_size =
+                    medulla_persistence_auxiliary_stores::cold_offload::lazy_open_page_size_of(
+                        &*self.ctx.state.read().await,
+                    );
+                medulla_persistence_auxiliary_stores::cold_offload::lazy_open(
                     &self.ctx.state,
                     &req.graph_name,
                     cap,

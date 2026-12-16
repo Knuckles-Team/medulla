@@ -24,9 +24,10 @@
 
 use std::collections::BTreeMap;
 
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_exec::incremental::Circuit;
-use medulla_exec::rowset::RowSet;
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::incremental::Circuit;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_graph_core::graph::GraphCore;
 use medulla_query_types::wire::TimeAxis;
 use medulla_query_types::wire::{Op, Plan, Pred};

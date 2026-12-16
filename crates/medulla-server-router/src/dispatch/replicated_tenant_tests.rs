@@ -14,16 +14,16 @@ use medulla_identity_core_types::acl::AgentRole;
 use medulla_isolation::isolation::AccessLevel;
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_protocol_types::protocol::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_raft::raft::NativeMutationCommand;
-use medulla_raft::raft::RaftRequest;
-use medulla_raft::raft::ReplicatedMutation;
-use medulla_server_api::api::persistence::RaftMutationContext;
-use medulla_server_api::api::persistence::RaftMutationTiming;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_raft_command::command::NativeMutationCommand;
+use medulla_raft_command::command::ReplicatedMutation;
+use medulla_raft_command::request::RaftRequest;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::RaftMutationContext;
+use medulla_server_api_knob_config::RaftMutationTiming;
 use medulla_server_consensus::dispatch::consensus::apply_replicated_native;
 
 const GRAPH: &str = "tenant__subjectbinding__default";
@@ -210,7 +210,7 @@ async fn check_subjects(principal: &str, alias: Option<&str>, replicated: bool) 
     let context = VerifiedRequestContext::from_verified_claims_with_nonce(
         context.claims().clone(),
         context.idempotency_key().to_string(),
-        Some(medulla_types::contract::Nonce::from_bytes([7; 32])),
+        Some(medulla_types_contract::contract::Nonce::from_bytes([7; 32])),
     );
     for subject in &principals {
         assert_access(&state.read().await.isolation, subject, false);

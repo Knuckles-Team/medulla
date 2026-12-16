@@ -30,7 +30,7 @@ The engine owns a default-build vector stack in `crates/medulla-ann` and a durab
 ```text
 crates/medulla-ann/src/hnsw/search.rs                   search_layer edited (R002)
 crates/medulla-graph-core/src/graph/core_expand.rs      expand_hops edited (R002)
-crates/medulla-ann-codes/src/semantic_index_service.rs  corruption trigger wired (R003)
+crates/medulla-semantic-index-service/src/lib.rs  corruption trigger wired (R003)
 crates/medulla-ann-codes/src/semantic_ann_codes.rs      SEMANTIC_INDEX_CORRUPT code (R003)
 ```
 
@@ -65,7 +65,8 @@ None.
 ## Production caller chain
 
 - `R002`: `HnswIndex::search` (`crates/medulla-ann/src/hnsw.rs`) → `search_layer` (`crates/medulla-ann/src/hnsw/search.rs`); served traversal → `expand_hops` (`crates/medulla-graph-core/src/graph/core_expand.rs`). The per-query allocation is removed, not wrapped.
-- `R003`: `SemanticIndexService::open` (`crates/medulla-ann-codes/src/semantic_index_service.rs`) → generation digest check → refusal → one rebuild trigger that re-derives from the owner table.
+- `R003`: `SemanticIndexService::open` (`crates/medulla-semantic-index-service/src/lib.rs`) → generation digest check → refusal → the existing rebuild of the same service.
+- `R003`: `SemanticIndexService::open` (`crates/medulla-semantic-index-service/src/lib.rs`) → generation digest check → refusal → one rebuild trigger that re-derives from the owner table.
 
 ## Cross-repo seams
 

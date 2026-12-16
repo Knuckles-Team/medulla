@@ -10,12 +10,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_decision_outcome_types::decision::load_set::{merge_load_set, LoadComponent};
-use medulla_decision_types::decision::load_set_knobs::LoadSetKnobs;
-use medulla_decision_types::decision::load_set_knobs::KNOBS as LOAD_SET_KNOBS;
+use medulla_decision_run_types::decision::load_set_knobs::LoadSetKnobs;
+use medulla_decision_run_types::decision::load_set_knobs::KNOBS as LOAD_SET_KNOBS;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::{BoundedVec, TenantId};
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::{BoundedVec, TenantId};
 use {
     medulla_decision_policy_types::decision::capability_designation::CapabilityDesignationQuestion,
     medulla_decision_policy_types::decision::capability_designation::DesignatedCapability,
@@ -90,7 +90,7 @@ fn tenant_of(request: &DecideRequest) -> Result<TenantId, String> {
         .map_err(|detail| invalid_parameter(format!("tenant: {detail}")))
 }
 
-fn abstained(code: medulla_types::refusal_code::RefusalCode, detail: String) -> Executed {
+fn abstained(code: medulla_types_contract::refusal_code::RefusalCode, detail: String) -> Executed {
     executed(
         StatisticalOutcome::Abstained {
             reasons: BoundedVec::new(vec![AbstainReason::Family {
@@ -349,7 +349,7 @@ fn tiered_skills(
         subject: "load_set".to_string(),
         fact: format!(
             "{PREMISE_ALWAYS_ON}{always_on}/{}",
-            medulla_server_api::knob_config::knobs().skills_always_on_max
+            medulla_server_api_knob_config::knob_config::knobs().skills_always_on_max
         ),
         class: PremiseClass::Observation,
         provenance: observation(),

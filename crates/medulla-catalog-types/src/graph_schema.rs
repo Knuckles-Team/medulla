@@ -14,8 +14,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::closed_error_codes;
-use medulla_types::{contract::BoundedVec, contract::Digest256, contract::ResourceId};
+use medulla_types_contract::closed_error_codes;
+use medulla_types_contract::{contract::BoundedVec, contract::Digest256, contract::ResourceId};
 
 pub mod approval;
 pub mod drift;
@@ -225,7 +225,7 @@ fn validate_expected_composed_digest(operation: &GraphSchemaOp) -> Result<(), St
     let Some(expected) = operation.expected_composed_digest() else {
         return Ok(());
     };
-    medulla_types::contract::Digest256::parse(expected)
+    medulla_types_contract::contract::Digest256::parse(expected)
         .map(|_| ())
         .map_err(|error| format!("invalid if_composed_digest: {error}"))
 }

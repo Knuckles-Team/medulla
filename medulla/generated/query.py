@@ -1950,7 +1950,7 @@ send_argument_map_evaluate = contract_sender(
     "ArgumentMapEvaluate", "MethodArgumentMapEvaluateParams"
 )
 decode_argument_map_evaluate = contract_decoder(
-    "ArgumentMapEvaluate", "PreferredExtensions"
+    "ArgumentMapEvaluate", "ExtensionResult"
 )
 send_argument_map_get = contract_sender("ArgumentMapGet", "MethodArgumentMapGetParams")
 decode_argument_map_get = contract_decoder("ArgumentMapGet", "ArgumentMap")

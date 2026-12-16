@@ -9,16 +9,17 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_protocol_types::protocol::{Method, Response};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_result_types::source_query::SourceQueryError;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
 use medulla_server_api::source_query_authority::source_query_authority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use medulla_work_types::scheduler_config::source_query_knobs;
-use medulla_work_types::source_query_approval::{
+use medulla_work_types_orchestration::source_query_approval::{
     approval_refusal, ApproveSourceQueryRequest, SourceQueryAdmission,
 };
 use tokio::sync::RwLock;
@@ -45,6 +46,8 @@ pub struct HandleContext<'a> {
 }
 
 /// Handle `ApproveSourceQuery`; hand any other method back.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(ctx: HandleContext<'_>, method: Method) -> Result<Response, Method> {
     let Method::ApproveSourceQuery {
         mut request,
@@ -121,7 +124,7 @@ pub async fn admit_source_query(
         .query
         .validate()
         .map_err(|kind| approval_refusal(kind, &request.query))?;
-    medulla_federation::federation::validate_source_query_sql(
+    medulla_federation_engine::federation::validate_source_query_sql(
         request.query.dialect,
         &request.query.sql,
     )

@@ -26,14 +26,13 @@ use tokio::sync::{Barrier, RwLock};
 use medulla_identity_core_types::acl::AgentIdentity;
 use medulla_identity_core_types::acl::AgentRole;
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_protocol_types::protocol::GraphType;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_raft::raft::NodeId;
 use medulla_raft_xshard::harness::cluster::Cluster;
 use medulla_raft_xshard::harness::cluster::GRAPH;
-use medulla_raft_xshard::harness::test_env::configure_auth_test_environment;
 use medulla_result_types::epistemic_operations::ClaimWorkItemRequest;
 use medulla_result_types::epistemic_operations::ClaimWorkItemRequestSchemaVersion;
 use medulla_result_types::epistemic_operations::ClaimWorkItemResult;
@@ -643,7 +642,7 @@ async fn seed_delegation_library(
             request_id: 10_000 + node_id,
             principal: store.owner_principal().to_string(),
             caller_principal: caller_principal.clone(),
-            attempt_nonce: medulla_types::contract::Nonce::from_bytes([node_id as u8; 32]),
+            attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes([node_id as u8; 32]),
             tenant_id: TENANT.to_string(),
             actor_scope: "delegate:builder".to_string(),
             purpose_id: "agent-library:publish".to_string(),
@@ -730,7 +729,7 @@ async fn advance_delegation_library(
                         request_id: 11_000 + node_id,
                         principal: store.owner_principal().to_string(),
                         caller_principal: caller_principal.clone(),
-                        attempt_nonce: medulla_types::contract::Nonce::from_bytes(
+                        attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes(
                             [100 + node_id as u8; 32],
                         ),
                         tenant_id: TENANT.to_string(),
@@ -778,7 +777,7 @@ async fn retire_delegation_library(
                         request_id: 12_000 + node_id,
                         principal: store.owner_principal().to_string(),
                         caller_principal: caller_principal.clone(),
-                        attempt_nonce: medulla_types::contract::Nonce::from_bytes(
+                        attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes(
                             [150 + node_id as u8; 32],
                         ),
                         tenant_id: TENANT.to_string(),
@@ -828,14 +827,16 @@ fn delegation_method(entry: &medulla_agent_types::agent_library::AgentLibraryEnt
             .to_string()
     };
     Method::KgDelegate {
-        request: Box::new(medulla_agent_types::delegation::KgDelegateRequest {
-            schema_version: medulla_agent_types::delegation::KgDelegateSchemaVersion::V2,
+        request: Box::new(medulla_agent_graph_types::delegation::KgDelegateRequest {
+            schema_version: medulla_agent_graph_types::delegation::KgDelegateSchemaVersion::V2,
             context,
             delegation_id: "rmdd27-delegation".to_string(),
             run_id: "rmdd27-run".to_string(),
             trace_id: "rmdd27-trace".to_string(),
-            target: medulla_agent_types::delegation::DelegationTarget::Agent {
-                entry: medulla_agent_types::delegation::AgentLibraryEntryRef::from_entry(entry),
+            target: medulla_agent_graph_types::delegation::DelegationTarget::Agent {
+                entry: medulla_agent_graph_types::delegation::AgentLibraryEntryRef::from_entry(
+                    entry,
+                ),
             },
             input_ref: "cas:rmdd27-delegate-input".to_string(),
             command_digest: IMMUTABLE_DIGEST.to_string(),
@@ -870,8 +871,8 @@ fn replayable_delegation_method(
 
 #[cfg(feature = "redb")]
 fn decode_delegation_result(
-    response: medulla_protocol_types::protocol::Response,
-) -> medulla_agent_types::delegation::KgDelegateResult {
+    response: medulla_protocol_types_result_contract::support_04::Response,
+) -> medulla_agent_graph_types::delegation::KgDelegateResult {
     assert!(response.error.is_none(), "delegation failed: {response:?}");
     let payload = response.result.expect("delegation result");
     let bytes = match payload {
@@ -941,7 +942,7 @@ fn seed_restart_delegate_entry(
     persist_dir: &str,
 ) -> medulla_agent_types::agent_library::AgentLibraryEntry {
     use medulla_agent_types::agent_library::AgentLibraryMutationContext;
-    use medulla_types::contract::Nonce;
+    use medulla_types_contract::contract::Nonce;
 
     let digest = |seed: char| format!("sha256:{}", seed.to_string().repeat(64));
     let store = medulla_persistence_records::agent_library::AgentLibraryStore::open(persist_dir)
@@ -989,11 +990,12 @@ fn restart_delegate_method(
 ) -> Method {
     let raw_digest = |seed: char| seed.to_string().repeat(64);
     let now_ms = unix_ms();
-    let agent_entry = medulla_agent_types::delegation::AgentLibraryEntryRef::from_entry(entry);
+    let agent_entry =
+        medulla_agent_graph_types::delegation::AgentLibraryEntryRef::from_entry(entry);
     let unprefixed = |digest: &str| digest.strip_prefix("sha256:").unwrap().to_string();
     Method::KgDelegate {
-        request: Box::new(medulla_agent_types::delegation::KgDelegateRequest {
-            schema_version: medulla_agent_types::delegation::KgDelegateSchemaVersion::V2,
+        request: Box::new(medulla_agent_graph_types::delegation::KgDelegateRequest {
+            schema_version: medulla_agent_graph_types::delegation::KgDelegateSchemaVersion::V2,
             context: medulla_result_types::epistemic_operations::RequestContext {
                 schema_version: medulla_result_types::epistemic_operations::RequestContextSchemaVersion::V2,
                 request_id: "rmdd27-restart-delegate-request".to_string(),
@@ -1014,7 +1016,7 @@ fn restart_delegate_method(
             delegation_id: "rmdd27-restart-delegation".to_string(),
             run_id: "rmdd27-restart-run".to_string(),
             trace_id: "rmdd27-restart-trace".to_string(),
-            target: medulla_agent_types::delegation::DelegationTarget::Agent { entry: agent_entry },
+            target: medulla_agent_graph_types::delegation::DelegationTarget::Agent { entry: agent_entry },
             input_ref: "cas:rmdd27-restart-input".to_string(),
             command_digest: raw_digest('2'),
             capability_digest: unprefixed(&entry.tool_surface_digest()),
@@ -1040,8 +1042,8 @@ fn missing_authority_delegate_method() -> Method {
     let prefixed_digest = |seed: char| format!("sha256:{}", raw_digest(seed));
     let now_ms = unix_ms();
     Method::KgDelegate {
-        request: Box::new(medulla_agent_types::delegation::KgDelegateRequest {
-            schema_version: medulla_agent_types::delegation::KgDelegateSchemaVersion::V2,
+        request: Box::new(medulla_agent_graph_types::delegation::KgDelegateRequest {
+            schema_version: medulla_agent_graph_types::delegation::KgDelegateSchemaVersion::V2,
             context: medulla_result_types::epistemic_operations::RequestContext {
                 schema_version: medulla_result_types::epistemic_operations::RequestContextSchemaVersion::V2,
                 request_id: "rmdd27-missing-authority-request".to_string(),
@@ -1062,8 +1064,8 @@ fn missing_authority_delegate_method() -> Method {
             delegation_id: "rmdd27-missing-authority-delegation".to_string(),
             run_id: "rmdd27-missing-authority-run".to_string(),
             trace_id: "rmdd27-missing-authority-trace".to_string(),
-            target: medulla_agent_types::delegation::DelegationTarget::Agent {
-                entry: medulla_agent_types::delegation::AgentLibraryEntryRef {
+            target: medulla_agent_graph_types::delegation::DelegationTarget::Agent {
+                entry: medulla_agent_graph_types::delegation::AgentLibraryEntryRef {
                     tenant_id: TENANT.to_string(),
                     agent_id: "rmdd27-selected-agent".to_string(),
                     entry_revision: 1,
@@ -1240,8 +1242,13 @@ fn state_for(
 fn dispatch_on_heap<'a>(
     state: &'a Arc<RwLock<medulla_server_api::state::ServerState>>,
     request: Request,
-) -> std::pin::Pin<Box<dyn Future<Output = medulla_protocol_types::protocol::Response> + Send + 'a>>
-{
+) -> std::pin::Pin<
+    Box<
+        dyn Future<Output = medulla_protocol_types_result_contract::support_04::Response>
+            + Send
+            + 'a,
+    >,
+> {
     Box::pin(medulla_server_router::dispatch::request_boundary::dispatch(
         state, request,
     ))
@@ -1250,7 +1257,7 @@ fn dispatch_on_heap<'a>(
 async fn dispatch_bounded(
     state: &Arc<RwLock<medulla_server_api::state::ServerState>>,
     request: Request,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     let request_id = request.id;
     tokio::time::timeout(PUBLIC_DISPATCH_TIMEOUT, dispatch_on_heap(state, request))
         .await
@@ -1264,7 +1271,7 @@ async fn dispatch_host_update(
     node_id: NodeId,
     request_id: u64,
     revision: u64,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     let now_ms = unix_ms();
     dispatch_bounded(
         &state_for(cluster, node_id),
@@ -1277,7 +1284,7 @@ async fn dispatch_status(
     cluster: &Cluster,
     node_id: NodeId,
     request_id: u64,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     dispatch_method(cluster, node_id, request_id, status_method(unix_ms())).await
 }
 
@@ -1286,7 +1293,7 @@ async fn dispatch_method(
     node_id: NodeId,
     request_id: u64,
     method: Method,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     dispatch_method_as(cluster, node_id, request_id, AUTH_AGENT, method).await
 }
 
@@ -1296,7 +1303,7 @@ async fn dispatch_method_as(
     request_id: u64,
     agent_id: &str,
     method: Method,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     dispatch_bounded(
         &state_for(cluster, node_id),
         signed_request_as(request_id, agent_id, method),
@@ -1336,8 +1343,8 @@ async fn race_public_reservation_calls(
     second_request_id: u64,
     second_method: Method,
 ) -> (
-    medulla_protocol_types::protocol::Response,
-    medulla_protocol_types::protocol::Response,
+    medulla_protocol_types_result_contract::support_04::Response,
+    medulla_protocol_types_result_contract::support_04::Response,
 ) {
     let barrier = Arc::new(Barrier::new(3));
     let first_state = state_for(cluster, leader);
@@ -1481,7 +1488,7 @@ async fn transfer_graph_leader(cluster: &Cluster, target: NodeId) {
 }
 
 fn decode_host_result(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
     expected_revision: u64,
 ) {
     let result: ResourceHostUpdateResult = decode_raw(response, "native update");
@@ -1502,7 +1509,7 @@ fn decode_host_result(
 }
 
 fn decode_raw<T: serde::de::DeserializeOwned>(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
     label: &str,
 ) -> T {
     assert_eq!(
@@ -1523,7 +1530,7 @@ fn decode_raw<T: serde::de::DeserializeOwned>(
 }
 
 fn decode_claim_result(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
 ) -> ClaimWorkItemResult {
     let result: ClaimWorkItemResult = decode_raw(response, "ClaimWorkItem");
     assert!(
@@ -1540,7 +1547,7 @@ fn decode_claim_result(
 }
 
 fn decode_reservation_result(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
     label: &str,
     expected_decision: ResourceReservationResultDecision,
     expected_state: ResourceReservationResultState,
@@ -1555,7 +1562,7 @@ fn decode_reservation_result(
 }
 
 fn decode_reservation_result_for(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
     label: &str,
     expected_decision: ResourceReservationResultDecision,
     expected_state: ResourceReservationResultState,
@@ -1573,7 +1580,7 @@ fn decode_reservation_result_for(
 }
 
 fn decode_status_result(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
     expected_revision: u64,
 ) -> ResourceReservationStatusResult {
     let result: ResourceReservationStatusResult = decode_raw(response, "native status");
@@ -1638,7 +1645,10 @@ fn assert_released_status(status: &ResourceReservationStatusResult) {
     }));
 }
 
-fn assert_redirect(response: medulla_protocol_types::protocol::Response, expected_leader: NodeId) {
+fn assert_redirect(
+    response: medulla_protocol_types_result_contract::support_04::Response,
+    expected_leader: NodeId,
+) {
     assert_eq!(response.error.as_deref(), Some("OPERATION_REDIRECTED"));
     let bytes = match response.result.as_ref() {
         Some(ResultPayload::Raw(bytes)) => bytes,
@@ -2154,7 +2164,6 @@ fn native_resource_public_dispatch_concurrent_attempt_race_has_one_winner() {
 }
 
 async fn native_resource_public_dispatch_concurrent_attempt_race_scenario() {
-    let _auth_env_guard = configure_auth_test_environment(TENANT, "rmdd27-resource-public-auth");
     let _partition_guard = medulla_raft::raft::network::partition::test_guard();
 
     let cluster = ClusterGuard::new(
@@ -2270,7 +2279,6 @@ fn native_resource_public_dispatch_readindex_and_failover() {
 }
 
 async fn native_resource_public_dispatch_readindex_and_failover_scenario() {
-    let _auth_env_guard = configure_auth_test_environment(TENANT, "rmdd27-resource-public-auth");
     let _partition_guard = medulla_raft::raft::network::partition::test_guard();
 
     let mut cluster = ClusterGuard::new(
@@ -2448,7 +2456,6 @@ fn kg_delegate_public_dispatch_replicates_and_replays_after_failover() {
 
 #[cfg(feature = "redb")]
 async fn kg_delegate_public_dispatch_replicates_and_replays_after_failover_scenario() {
-    let _auth_env_guard = configure_auth_test_environment(TENANT, "rmdd27-kg-delegate-public-auth");
     let _partition_guard = medulla_raft::raft::network::partition::test_guard();
     let mut cluster = ClusterGuard::new(
         Cluster::start(3, "rmdd27-kg-delegate-public")
@@ -2470,7 +2477,7 @@ async fn kg_delegate_public_dispatch_replicates_and_replays_after_failover_scena
     );
     assert_eq!(
         accepted.decision,
-        medulla_agent_types::delegation::KgDelegateDecision::Accepted
+        medulla_agent_graph_types::delegation::KgDelegateDecision::Accepted
     );
     assert_eq!(accepted.work_item_id, DELEGATE_WORK_ITEM);
 
@@ -2492,7 +2499,7 @@ async fn kg_delegate_public_dispatch_replicates_and_replays_after_failover_scena
     );
     assert_eq!(
         native_replay.decision,
-        medulla_agent_types::delegation::KgDelegateDecision::Replayed
+        medulla_agent_graph_types::delegation::KgDelegateDecision::Replayed
     );
     let nonce_replay = dispatch_bounded(&state_for(&cluster, leader), same_envelope).await;
     let refusal = nonce_replay
@@ -2609,7 +2616,7 @@ async fn kg_delegate_public_dispatch_replicates_and_replays_after_failover_scena
     );
     assert_eq!(
         replayed.decision,
-        medulla_agent_types::delegation::KgDelegateDecision::Replayed
+        medulla_agent_graph_types::delegation::KgDelegateDecision::Replayed
     );
     assert_eq!(replayed.work_item_id, accepted.work_item_id);
     assert_eq!(replayed.outbox_id, accepted.outbox_id);
@@ -2652,7 +2659,7 @@ async fn kg_delegate_public_dispatch_replicates_and_replays_after_failover_scena
     );
     assert_eq!(
         reopened.decision,
-        medulla_agent_types::delegation::KgDelegateDecision::Replayed
+        medulla_agent_graph_types::delegation::KgDelegateDecision::Replayed
     );
     assert_eq!(reopened.work_item_id, accepted.work_item_id);
     assert_eq!(reopened.outbox_id, accepted.outbox_id);
@@ -2682,17 +2689,18 @@ async fn kg_delegate_public_dispatch_replicates_and_replays_after_failover_scena
         medulla_types::msgpack::MsgpackLimits::new(64 * 1024, 10_000, 32),
     )
     .expect("decode reopened native result envelope");
-    let native: medulla_work_types::native_control::SubmitWorkItemResult = match native_payload {
-        ResultPayload::Raw(bytes) => medulla_types::msgpack::decode_bounded(
-            &bytes,
-            medulla_types::msgpack::MsgpackLimits::new(64 * 1024, 10_000, 32),
-        )
-        .expect("decode reopened native delegation receipt"),
-        ResultPayload::Json(value) => {
-            serde_json::from_value(value).expect("decode reopened native JSON receipt")
-        }
-        other => panic!("reopened native result has unexpected shape: {other:?}"),
-    };
+    let native: medulla_work_types_orchestration::native_control::SubmitWorkItemResult =
+        match native_payload {
+            ResultPayload::Raw(bytes) => medulla_types::msgpack::decode_bounded(
+                &bytes,
+                medulla_types::msgpack::MsgpackLimits::new(64 * 1024, 10_000, 32),
+            )
+            .expect("decode reopened native delegation receipt"),
+            ResultPayload::Json(value) => {
+                serde_json::from_value(value).expect("decode reopened native JSON receipt")
+            }
+            other => panic!("reopened native result has unexpected shape: {other:?}"),
+        };
     assert_eq!(native.work_item_id, accepted.work_item_id);
     assert_eq!(native.outbox_id, accepted.outbox_id);
     assert_eq!(native.command_digest, accepted.command_digest);
@@ -2731,8 +2739,6 @@ fn kg_delegate_public_dispatch_first_request_after_restart() {
 
 #[cfg(feature = "redb")]
 async fn kg_delegate_public_dispatch_first_request_after_restart_scenario() {
-    let _auth_env_guard =
-        configure_auth_test_environment(TENANT, "rmdd27-kg-delegate-public-restart-auth");
     let _partition_guard = medulla_raft::raft::network::partition::test_guard();
     let mut cluster = ClusterGuard::new(
         Cluster::start(1, "rmdd27-kg-delegate-public-first-after-restart")
@@ -2777,17 +2783,17 @@ async fn kg_delegate_public_dispatch_first_request_after_restart_scenario() {
         .await
         .expect("restarted single-node cluster elects a leader");
     let response = dispatch_method(&cluster, leader, 1, restart_delegate_method(&entry)).await;
-    let result: medulla_agent_types::delegation::KgDelegateResult =
+    let result: medulla_agent_graph_types::delegation::KgDelegateResult =
         decode_raw(response, "KgDelegate after restart");
     assert_eq!(
         result.decision,
-        medulla_agent_types::delegation::KgDelegateDecision::Accepted,
+        medulla_agent_graph_types::delegation::KgDelegateDecision::Accepted,
         "first post-restart delegation must commit through native admission"
     );
     assert_eq!(
         result.target,
-        medulla_agent_types::delegation::DelegationTarget::Agent {
-            entry: medulla_agent_types::delegation::AgentLibraryEntryRef::from_entry(&entry),
+        medulla_agent_graph_types::delegation::DelegationTarget::Agent {
+            entry: medulla_agent_graph_types::delegation::AgentLibraryEntryRef::from_entry(&entry),
         }
     );
     assert!(
@@ -2823,8 +2829,6 @@ fn kg_delegate_public_dispatch_rejects_missing_cluster_authority() {
 
 #[cfg(feature = "redb")]
 async fn kg_delegate_public_dispatch_rejects_missing_cluster_authority_scenario() {
-    let _auth_env_guard =
-        configure_auth_test_environment(TENANT, "rmdd27-kg-delegate-public-missing-authority-auth");
     let _partition_guard = medulla_raft::raft::network::partition::test_guard();
     let cluster = ClusterGuard::new(
         Cluster::start(3, "rmdd27-kg-delegate-public-missing-authority")

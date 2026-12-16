@@ -28,7 +28,7 @@ pub async fn serve_bundle_export(
 ) -> Response {
     #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
     {
-        medulla_h_admin_schema::knowledge_bundle::handle_bundle_export(
+        medulla_h_admin_content::knowledge_bundle::handle_bundle_export(
             state,
             req_id,
             verified,
@@ -67,7 +67,7 @@ pub async fn serve_bundle_import(
 ) -> Response {
     #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
     {
-        let plan = match medulla_h_admin_schema::knowledge_bundle::plan_import(
+        let plan = match medulla_h_admin_content::knowledge_bundle::plan_import(
             state,
             verified,
             &bundle_ref,
@@ -98,7 +98,7 @@ pub async fn serve_bundle_import(
             targets.clone(),
             medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
         );
-        let control = medulla_server_api::knob_config::default_ingest_graph();
+        let control = medulla_server_api_knob_config::knob_config::default_ingest_graph();
         let target = medulla_server_graph::dispatch::graph_client::GraphTarget {
             graph: control,
             req_id: req.id,
@@ -176,7 +176,7 @@ pub async fn serve_bundle_import(
         match outcome {
             Ok(()) => {
                 match ResultPayload::of::<
-                    medulla_protocol_types::result_contract::cluster::BundleImport,
+                    medulla_protocol_types_result_contract::result_contract::cluster::BundleImport,
                 >(plan.receipt())
                 {
                     Ok(payload) => Response::ok(req.id, payload),
@@ -237,7 +237,7 @@ async fn commit_plan(
     state: &Arc<RwLock<ServerState>>,
     req: &DispatchHeader,
     verified: &VerifiedRequestContext,
-    plan: &medulla_h_admin_schema::knowledge_bundle::ImportPlan,
+    plan: &medulla_h_admin_content::knowledge_bundle::ImportPlan,
     import_id: &str,
     created: &mut Vec<String>,
 ) -> Result<(), String> {
@@ -247,7 +247,7 @@ async fn commit_plan(
             state,
             request,
             graph.target.clone(),
-            medulla_protocol_types::protocol::GraphType::Agent,
+            medulla_protocol_types_result_contract::support_04::GraphType::Agent,
         ))
         .await;
         if let Some(refusal) = refused(&response) {

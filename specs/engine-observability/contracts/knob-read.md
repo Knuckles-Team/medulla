@@ -34,9 +34,9 @@ An engine release without the `knobs` section refuses the section name at decode
 
 ## Authoritative types
 
-- `IntrospectSection::Knobs` and `IntrospectPage` in `crates/medulla-types/src/introspect.rs`.
-- `KNOB_TABLE`, `KnobSpec` and `KnobConfig::value_of` in `crates/medulla-server-api/src/knob_config.rs`.
-- `knobs_page` in `crates/medulla-h-admin-schema/src/admin/introspect.rs`.
+- `IntrospectSection::Knobs` and `IntrospectPage` in `crates/medulla-types-contract/src/introspect.rs`.
+- `KNOB_TABLE`, `KnobSpec` and `KnobConfig::value_of` in `crates/medulla-server-api-knob-config/src/knob_config.rs`.
+- `knobs_page` in `crates/medulla-h-admin-content/src/admin/introspect.rs`.
 
 ## Test vectors
 
@@ -46,4 +46,4 @@ An engine release without the `knobs` section refuses the section name at decode
 | `section: "knobs"`, `limit: 2` | Two rows and a `next_cursor` |
 | The same request with that `next_cursor` | The first row's `key` sorts after the cursor |
 
-The vectors are the cases of `crates/medulla-h-admin-schema/src/admin/introspect.rs::knob_section_tests::the_knobs_section_reads_the_index_bound_and_pages_by_name`.
+The vectors are the cases of `crates/medulla-h-admin-content/src/admin/introspect.rs::knob_section_tests::the_knobs_section_reads_the_index_bound_and_pages_by_name`.

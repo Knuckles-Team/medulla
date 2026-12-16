@@ -14,12 +14,14 @@ import math
 import os
 import sys
 import time
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "retrieval"))
 
 import pytest
@@ -110,9 +112,17 @@ def _catalog_dataset(body: dict[str, Any]) -> dict[str, Any]:
 
 
 def _publish_all(client: Any) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    """The schema, head and policy the catalog question is asked with."""
+    """The schema, head and policy the catalog question is asked with.
+
+    The Agent Library head is a tenant-level CAS keyed by component id, so
+    every call publishes its own component instances: several tests in this
+    module call it against the same tenant, and a second publish of one id
+    would refuse STALE_AGENT_LIBRARY_REVISION against expected_revision 0.
+    """
     body = _schema_body()
-    schema = publish(client, SCHEMA_ID, "feature_schema", body)
+    schema = publish(
+        client, f"{SCHEMA_ID}-{uuid.uuid4().hex[:8]}", "feature_schema", body
+    )
     data = _catalog_dataset(body)
     fit = job_requests(schema, data)
     fit["op"]["request"]["head_kind"] = "listwise_logistic"
@@ -125,7 +135,7 @@ def _publish_all(client: Any) -> tuple[dict[str, Any], dict[str, Any], dict[str,
     assert receipt["passed"], receipt["failed_gates"]
     head = publish(
         client,
-        "catalog-rank-head",
+        f"catalog-rank-head-{uuid.uuid4().hex[:8]}",
         "decision_head",
         draft["draft"],
         receipt["receipt_digest"],

@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use medulla_agent_types::agent_component::{facts::ValidatedPrompt, frame_pins};
 use medulla_decision_outcome_types::decision::prompt_candidate::PromptCandidate;
 use medulla_decision_types::decision::record::outcome::AbstainReason;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::Value;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,

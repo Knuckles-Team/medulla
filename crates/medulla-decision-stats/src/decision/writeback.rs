@@ -8,7 +8,7 @@
 //! `PROPOSAL_UNAPPROVED` refusal (R615.4) build on these records; nothing
 //! here executes a vendor call or reads a clock.
 
-use medulla_types::contract::{ResourceId, TenantId};
+use medulla_types_contract::contract::{ResourceId, TenantId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -706,7 +706,7 @@ mod tests {
         // it never reaches the proposal step; an id the composed creation id
         // cannot carry is refused by the proposal step itself.
         assert!(ResourceId::new("bad id").is_err());
-        let longest = "x".repeat(medulla_types::contract::MAX_RESOURCE_ID_BYTES);
+        let longest = "x".repeat(medulla_types_contract::contract::MAX_RESOURCE_ID_BYTES);
         assert_eq!(
             creation_proposals(&[item(&longest, &[], 1)], &systems)
                 .unwrap_err()

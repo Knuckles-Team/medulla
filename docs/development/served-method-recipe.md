@@ -42,7 +42,7 @@ only through `medulla-compute`:
    `#[derive(Serialize, Deserialize, Debug, Clone)]` and
    `#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]`. Mirror the
    kernel struct; the kernel crate stays free of `schemars`. Render closed enums as `String`.
-3. Result contract: add one line to `crates/medulla-protocol-types/src/result_contract/compute.rs`:
+3. Result contract: add one line to `crates/medulla-protocol-types-result-contract/src/result_contract/compute.rs`:
    - scalar: `FinanceX(FinanceX) => Float<f64>;`, answered with
      `ResultPayload::scalar::<results::FinanceX>(v)`.
    - struct or list: `FinanceX(FinanceX) => Raw<finance::Body>;`, answered with
@@ -57,7 +57,7 @@ Every new method name needs all of these, or the descriptor registry or the rout
 |-------|------|
 | `crates/medulla-capabilities/src/domains/compute.rs` | one registry tuple per method. Copy the `FinanceKellyFraction` line and rename it (pure compute, `compute:finance`, `DurabilityDomain::None`, idempotent). |
 | `crates/medulla-server-auth/src/access/read_classification.rs` | `("FinanceX", REASON_PURE_COMPUTE),` |
-| `crates/medulla-server-api/src/batch_compile/canonical.rs` | `\| Method::FinanceX { .. }` in the pure-read list, next to `FinanceKellyFraction`. |
+| `crates/medulla-server-api-knob-config/src/batch_compile/canonical.rs` | `\| Method::FinanceX { .. }` in the pure-read list, next to `FinanceKellyFraction`. |
 | `crates/medulla-h-compute/src/finance/routes.rs` | map the variant to a `FinanceRoute` in a `route_for_*` match. |
 | `crates/medulla-h-compute/src/finance/route_families.rs` or a new file | the handler arm (below). |
 | `crates/medulla-capabilities/tests/contract_registry.rs` | bump the exact wire-method census and add one comment line. |

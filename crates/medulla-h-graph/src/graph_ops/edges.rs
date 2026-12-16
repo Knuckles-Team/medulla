@@ -1,6 +1,6 @@
 use super::*;
 
-use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 
 /// Intelligent overload backstop for the `GetEdges` full-graph dump — the
 /// edge-count sibling of [`oversize_dump_error`]. Given the graph's edge `count`
@@ -55,7 +55,7 @@ fn handle_get_edge_properties_batch(
     Response::ok(
         req_id,
         ResultPayload::of_ref::<
-            medulla_protocol_types::result_contract::graph::GetEdgePropertiesBatch,
+            medulla_protocol_types_result_contract::result_contract::graph::GetEdgePropertiesBatch,
         >(&out),
     )
 }
@@ -133,9 +133,9 @@ pub(super) async fn try_handle_edge_reads(
             let edges = g.get_edges_page(after_ref, limit);
             Response::ok(
                 req_id,
-                ResultPayload::of_ref::<medulla_protocol_types::result_contract::graph::GetEdgesPage>(
-                    &edges,
-                ),
+                ResultPayload::of_ref::<
+                    medulla_protocol_types_result_contract::result_contract::graph::GetEdgesPage,
+                >(&edges),
             )
         }
         Method::GetEdgeProperties {
@@ -154,7 +154,7 @@ pub(super) async fn try_handle_edge_reads(
             Response::ok(
                 req_id,
                 ResultPayload::of_dynamic::<
-                    medulla_protocol_types::result_contract::graph::GetEdgeProperties,
+                    medulla_protocol_types_result_contract::result_contract::graph::GetEdgeProperties,
                     _,
                 >(&val),
             )

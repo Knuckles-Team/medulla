@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::schedule_run::{validate_group, ScheduleBudget};
-use medulla_types::schedule_machine::{ScheduleEvent, ScheduleState};
-use medulla_types::transition_refused::TransitionRefused;
+use medulla_types_contract::schedule_machine::{ScheduleEvent, ScheduleState};
+use medulla_types_contract::transition_refused::TransitionRefused;
 
 pub const TICK_REPLAYED_AFTER_ACK: &str = "TICK_REPLAYED_AFTER_ACK";
 pub const LEADER_FENCE_EXPIRED: &str = "LEADER_FENCE_EXPIRED";
@@ -386,6 +386,12 @@ pub struct ScheduleRecord {
     /// Least seconds between a group member's fired window and the next member's window.
     #[serde(default)]
     pub min_spacing_s: u64,
+    /// The verified agent id of the principal that created or last updated the schedule: the
+    /// resolvable originator of its fired jobs (MEDULLA-IDENTITY-R761.1.3). Empty on a schedule
+    /// stored before the field, or written under a delegation whose agent is not the owning
+    /// principal: its fired jobs then record no authority and end failed, never run.
+    #[serde(default)]
+    pub originator: String,
 }
 
 impl ScheduleRecord {
@@ -574,6 +580,7 @@ mod tests {
         let record = ScheduleRecord {
             name: "nightly".into(),
             owner: "alice".into(),
+            originator: "alice".into(),
             tenant: "t1".into(),
             spec: ScheduleSpec::Cron {
                 minute: "0".into(),

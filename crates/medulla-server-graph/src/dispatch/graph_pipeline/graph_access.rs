@@ -2,7 +2,9 @@ use super::*;
 #[cfg(feature = "raft")]
 use medulla_raft::raft::RaftStateExt;
 pub fn stamp_resource_reservation_timestamp(method: &mut Method) {
-    if !medulla_server_api::batch_compile::is_resource_reservation_method(method) {
+    if !medulla_server_api_knob_config::batch_compile::canonical::is_resource_reservation_method(
+        method,
+    ) {
         return;
     }
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
@@ -18,7 +20,7 @@ pub fn stamp_resource_reservation_timestamp(method: &mut Method) {
 }
 
 pub fn stamp_capacity_timestamp(method: &mut Method) {
-    if !medulla_server_api::batch_compile::is_capacity_method(method) {
+    if !medulla_server_api_knob_config::batch_compile::canonical::is_capacity_method(method) {
         return;
     }
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
@@ -49,9 +51,14 @@ pub fn stamp_resource_and_capacity_timestamps(method: &mut Method) {
 /// unchanged for that case.
 #[cfg(feature = "redb")]
 pub async fn lazy_open_graph(state: &Arc<RwLock<ServerState>>, graph_name: &str) {
-    let cap = medulla_persistence::cold_offload::max_resident_graphs();
-    let page_size = medulla_persistence::cold_offload::lazy_open_page_size_of(&*state.read().await);
-    medulla_persistence::cold_offload::lazy_open(state, graph_name, cap, page_size).await;
+    let cap = medulla_persistence_auxiliary_stores::cold_offload::max_resident_graphs();
+    let page_size = medulla_persistence_auxiliary_stores::cold_offload::lazy_open_page_size_of(
+        &*state.read().await,
+    );
+    medulla_persistence_auxiliary_stores::cold_offload::lazy_open(
+        state, graph_name, cap, page_size,
+    )
+    .await;
 }
 
 /// Universal served-data authority (CONCEPT:MEDULLA-P0-4): derive the row actor from
@@ -122,10 +129,13 @@ pub fn gate_graph_op_under_lock(
     } = ctx;
     let entry = check_graph_op_access(
         s,
-        req_id,
-        caller,
-        graph_name,
-        access,
+        GraphOpAccess {
+            req_id,
+            caller,
+            graph_name,
+            method,
+            access,
+        },
         state_machine_authorized,
     )?;
     let (read_authority, tenant_scope) =
@@ -171,11 +181,20 @@ pub fn graph_op_access_level(method: &Method) -> AccessLevel {
 /// The registry facts a graph operation needs after the registry lock is
 /// released. Copied out under the lock rather than held by reference.
 pub struct GraphEntryFacts {
-    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     pub owner: Option<String>,
     pub core: Arc<medulla_graph_core::graph::GraphCore>,
     #[cfg(feature = "redb")]
     pub incarnation_id: String,
+}
+
+/// The one graph operation [`check_graph_op_access`] gates.
+pub struct GraphOpAccess<'a> {
+    pub req_id: u64,
+    pub caller: Option<&'a str>,
+    pub graph_name: &'a str,
+    pub method: &'a Method,
+    pub access: AccessLevel,
 }
 
 /// Gate one graph operation, in the ORIGINAL order: an unregistered or
@@ -184,15 +203,21 @@ pub struct GraphEntryFacts {
 /// for any graph whether the target graph exists (see
 /// `access::check_caller_is_known`'s doc). A registered caller falls through to
 /// existence, materialization validity, and then the real graph-type/owner-aware
-/// decision.
+/// decision. The one exception to that decision is MEDULLA-IDENTITY-R763: a tenant
+/// principal's tenant-scoped WorkItem calls on the control graph pass the graph
+/// gate, because the per-row tenant rule below it decides them.
 pub fn check_graph_op_access(
     s: &ServerState,
-    req_id: u64,
-    caller: Option<&str>,
-    graph_name: &str,
-    access: AccessLevel,
+    op: GraphOpAccess<'_>,
     state_machine_authorized: bool,
 ) -> Result<GraphEntryFacts, Box<Response>> {
+    let GraphOpAccess {
+        req_id,
+        caller,
+        graph_name,
+        method,
+        access,
+    } = op;
     check_known_caller(
         &s.isolation,
         req_id,
@@ -208,7 +233,13 @@ pub fn check_graph_op_access(
         )));
     };
     check_materialization_valid(&s.registry, req_id, graph_name)?;
-    if !state_machine_authorized {
+    let row_rule_decides = medulla_server_auth::access::admits_tenant_control_work_item(
+        &s.isolation,
+        caller,
+        graph_name,
+        method,
+    );
+    if !state_machine_authorized && !row_rule_decides {
         if let Err(denied) = check_graph_access(
             &s.isolation,
             caller,
@@ -348,7 +379,7 @@ pub fn check_materialization_valid(
                 req_id,
                 format!(
                     "{}: {detail}",
-                    medulla_types::contract::ServerErrorCode::PartialMaterialization
+                    medulla_types_contract::contract::ServerErrorCode::PartialMaterialization
                 ),
             )));
         }

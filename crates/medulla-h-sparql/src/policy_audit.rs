@@ -4,8 +4,8 @@
 //! The UQL and SQL reads of `medulla-h-query` and the SPARQL read of this crate each hand
 //! their evaluation here, so a record has one shape wherever the statement came from.
 
-use medulla_exec::policy_mask::PolicyEvaluation;
-use medulla_types::contract::ServerErrorCode;
+use medulla_exec_incremental::policy_mask::PolicyEvaluation;
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// Queue the audit record of one evaluation on the read-audit chain, once per evaluation and
 /// settled at once: the digest of the policy set, the principal, and the counts of `allowed`,
@@ -15,7 +15,7 @@ pub fn append_policy_evaluation(
     persistence: Option<
         std::sync::Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
     >,
-    caller: &medulla_server_api::read_scope::ReadCaller,
+    caller: &medulla_server_api_knob_config::read_scope::ReadCaller,
     graph_name: &str,
     req_id: u64,
     evaluation: &PolicyEvaluation,

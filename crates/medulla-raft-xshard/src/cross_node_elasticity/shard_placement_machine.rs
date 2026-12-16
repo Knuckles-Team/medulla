@@ -8,7 +8,7 @@
 //! [`ShardPlacement::transition`], which calls `apply`. The machine has no terminal
 //! state: a placement lives as long as its shard.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -199,7 +199,7 @@ impl ShardPlacement {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-PLACEMENT-R783.11
     #[test]

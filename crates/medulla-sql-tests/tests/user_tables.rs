@@ -22,7 +22,7 @@ use medulla_tables::{schema::Cell, schema::Column, schema::ColumnType, schema::T
 // crate's top-level re-export list in `tables/mod.rs`, a file this track does not
 // own — see the final report's "files touched outside the owned list" note).
 use medulla_sql_lang::sql::pgq::parse_property_graph_ddl;
-use medulla_table_store::tables::PropertyGraphStatement;
+use medulla_table_catalog::PropertyGraphStatement;
 use medulla_tables::schema::ArrayElemType;
 use medulla_tables::schema::RefAction;
 use medulla_tables::schema::TableConstraint;
@@ -1443,7 +1443,7 @@ fn eg310_persists_across_reopen() {
 /// SAME redb write txn; an incompatible ALTER COLUMN TYPE aborts and rolls back the LOT.
 #[test]
 fn eg310_multi_statement_txn_atomic() {
-    use medulla_table_store::{tables::TableTxn, tables::TxnOp};
+    use medulla_table_catalog::{TableTxn, TxnOp};
     let (store, _p) = TableStore::open_temp().unwrap();
     let view = graph_with_stocks();
     run(&store, &view, "CREATE TABLE t (a TEXT, b INT)");
@@ -1961,8 +1961,8 @@ fn occ_accounts() -> TableSchema {
     )
 }
 
-fn occ_update(id: i64, bal: i64) -> medulla_table_store::tables::TableTxn {
-    use medulla_table_store::tables::{TableTxn, TxnOp};
+fn occ_update(id: i64, bal: i64) -> medulla_table_catalog::TableTxn {
+    use medulla_table_catalog::{TableTxn, TxnOp};
     let mut set = serde_json::Map::new();
     set.insert("bal".into(), json!(bal));
     let mut txn = TableTxn::new();
@@ -1981,7 +1981,7 @@ fn occ_update(id: i64, bal: i64) -> medulla_table_store::tables::TableTxn {
 // spec: MEDULLA-ENGINE-PARITY-R002.2
 #[test]
 fn stale_snapshot_commit_refuses() {
-    use medulla_table_store::tables::{TableTxn, TxnOp};
+    use medulla_table_catalog::{TableTxn, TxnOp};
     let (store, _path) = TableStore::open_temp().expect("temporary table store");
     store.create_table(&occ_accounts(), false).expect("create");
     let mut seed = TableTxn::new();
@@ -2043,7 +2043,8 @@ fn stale_snapshot_commit_refuses() {
 // spec: MEDULLA-ENGINE-PARITY-R004.2
 #[test]
 fn retry_bound_refuses() {
-    use medulla_table_store::tables::{retry_on_conflict, TableTxn, TxnOp};
+    use medulla_table_catalog::{TableTxn, TxnOp};
+    use medulla_table_store::tables::retry_on_conflict;
     let (store, _path) = TableStore::open_temp().expect("temporary table store");
     store.create_table(&occ_accounts(), false).expect("create");
     let mut seed = TableTxn::new();
@@ -2273,9 +2274,16 @@ fn catalog_lists_constraints_and_indexes() {
         ]
     );
 
+    // pg_roles answers the one role every owner column names.
+    let roles = catalog_rows(
+        &store,
+        &view,
+        "SELECT oid, rolname FROM pg_catalog.pg_roles",
+    );
+    assert_eq!(roles, vec!["10|postgres"]);
+
     // The shaped-empty relations answer with no rows; an absent relation keeps 42P01.
     for relation in [
-        "pg_roles",
         "pg_extension",
         "pg_collation",
         "pg_description",

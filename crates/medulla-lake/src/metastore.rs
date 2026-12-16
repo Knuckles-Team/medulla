@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

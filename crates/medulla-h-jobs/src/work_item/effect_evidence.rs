@@ -4,8 +4,9 @@
 //! the uncertain-effect metrics. A replayed write changes nothing, so it adds
 //! no evidence.
 
-use medulla_protocol_types::protocol::{Method, ResultPayload};
-use medulla_work_types::work_item_read::EffectWriteResult;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_work_types_orchestration::work_item_read::EffectWriteResult;
 
 use medulla_persistence::AsRedb;
 
@@ -59,8 +60,9 @@ async fn audit(
     };
     // The same carrier scopes `AuditAppend` writes and `AuditReadEvent` reads
     // under, so the pair is readable by the tenant that made it.
-    let authority =
-        medulla_server_api::carrier::CarrierAuthority::from_verified(ctx.verified_context)?;
+    let authority = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+        ctx.verified_context,
+    )?;
     redb.audit_effect_write(
         &medulla_kernel::persist::sanitize(ctx.graph_name),
         medulla_persistence::redb_backend::EffectAudit {

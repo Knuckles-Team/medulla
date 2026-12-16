@@ -34,7 +34,7 @@ fn sample_view() -> GraphView {
     }
 }
 
-fn run(sql: &str) -> medulla_protocol_types::protocol::QueryResult {
+fn run(sql: &str) -> medulla_protocol_types_result_contract::support_01::QueryResult {
     // Direct call (exec_sql owns its current-thread runtime) — the spike already
     // proved the spawn_blocking nesting.
     exec_sql(
@@ -46,7 +46,7 @@ fn run(sql: &str) -> medulla_protocol_types::protocol::QueryResult {
 }
 
 fn rows_as_values(
-    r: &medulla_protocol_types::protocol::QueryResult,
+    r: &medulla_protocol_types_result_contract::support_01::QueryResult,
 ) -> Vec<Vec<serde_json::Value>> {
     r.rows
         .iter()

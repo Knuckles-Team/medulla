@@ -21,6 +21,7 @@ from conftest import TEST_TENANT
 from decide.test_task_plan_served import (  # noqa: F401  (fixture reused by name)
     authenticated_plan_client,
 )
+from run_scope_support import provision_run_scope
 
 BODY = "Hi {{name}}: {{count}} items for {{task}} ({{tags}})"
 SLOTS = [
@@ -80,6 +81,10 @@ def test_assembly_renders_prompts_for_each_assigned_agent(clean_graph):
     publish_composed_library(clean_graph, suffix)
     template_id = f"greet{suffix}"
     digest = _put_template(clean_graph, template_id)
+    # The engine admits the plan's tool set against the caller's STORED
+    # run-scope bound (MEDULLA-IDENTITY-R008.1): name the tenant's tools
+    # before the first assembly, or the bound refuses them all.
+    provision_run_scope(clean_graph)
 
     result = _assemble(clean_graph, prompts=[_prompt(template_id, VALUES)])
     assert result["agents"], "the assembly staffs at least one agent"
@@ -106,6 +111,9 @@ def test_three_faults_refuse_with_codes(clean_graph):
     publish_composed_library(clean_graph, suffix)
     template_id = f"faults{suffix}"
     _put_template(clean_graph, template_id)
+    # The scope gate runs before the template faults it must not mask
+    # (MEDULLA-IDENTITY-R008.1): the bound names the tenant's tools first.
+    provision_run_scope(clean_graph)
 
     unfilled = {name: value for name, value in VALUES.items() if name != "tags"}
     with pytest.raises(Exception, match="TEMPLATE_SLOT_UNFILLED"):
@@ -242,8 +250,8 @@ def _promote(client: Any, subject: dict[str, Any], target: str) -> str:
         "subject": subject,
         "revision_ref": target,
         "champion_revision_ref": None,
-        "evaluation_set_digest": "sha256:" + "10" * 32,
-        "evaluator_digest": "sha256:" + "11" * 32,
+        "evaluation_set_digest": "10" * 32,
+        "evaluator_digest": "11" * 32,
         "evaluator_kind": "annotation",
         "held_out_trajectory_ids": [],
         "metrics": {

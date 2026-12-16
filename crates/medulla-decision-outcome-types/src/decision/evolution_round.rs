@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use medulla_decision_statistical_types::decision::codes;
 use medulla_decision_statistical_types::decision::numeric::UnitRationalWire;
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// The named default round count.
 pub const DEFAULT_EVOLUTION_ROUNDS: u32 = 1;

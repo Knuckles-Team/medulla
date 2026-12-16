@@ -1,5 +1,5 @@
 use super::{ChannelManager, ChannelType};
-use medulla_protocol_types::messaging_wire::ChannelMessage;
+use medulla_protocol_types_result_contract::messaging_wire::ChannelMessage;
 
 impl ChannelManager {
     /// Get messages from a channel.

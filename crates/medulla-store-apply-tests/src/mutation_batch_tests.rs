@@ -9,21 +9,24 @@ use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_mutation_types::mutation_scope::ScopeTenantId;
 use medulla_mutation_types::mutation_scope::MUTATION_BATCH_VERSION;
-use medulla_protocol_types::change_envelope::ChangeCursor;
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
-use medulla_protocol_types::change_envelope::ContentVersion;
-use medulla_protocol_types::change_envelope::ContentVersionPosition;
-use medulla_protocol_types::change_envelope::CursorPosition;
-use medulla_protocol_types::change_envelope::PolicyRecord;
-use medulla_protocol_types::change_envelope::PrivacyAttestation;
 use medulla_protocol_types::change_envelope::CHANGE_ENVELOPE_VERSION;
-use medulla_protocol_types::change_envelope::{ChangeEnvelopeCommit, MaterialOperation};
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::mutation_batch::{
     MutationBatch, MutationBatchCommit, MutationBatchRecord, MutationBatchStatus,
     VersionExpectation,
 };
-use medulla_protocol_types::protocol::{GraphType, Method};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::change_envelope::ChangeCursor;
+use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
+use medulla_protocol_types_result_contract::change_envelope::ContentVersionPosition;
+use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
+use medulla_protocol_types_result_contract::change_envelope::PolicyRecord;
+use medulla_protocol_types_result_contract::change_envelope::PrivacyAttestation;
+use medulla_protocol_types_result_contract::change_envelope::{
+    ChangeEnvelopeCommit, MaterialOperation,
+};
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_result_types::epistemic_operations::{ClaimWorkItemResult, ClaimWorkItemResultReason};
 use medulla_result_types::{
     outcome_bundle::CommitOutcomeBundle, outcome_bundle::OutcomeCompleteness,
@@ -102,7 +105,9 @@ fn graph_record_decoder_validates_the_complete_receipt() {
         );
     record
         .batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("native receipt fixture reseals its final body");
     record.status = MutationBatchStatus::Committed;
     record.committed_version = CommittedVersion::Native {
@@ -428,7 +433,9 @@ fn terminal_extension_batch(
         headers,
     });
     terminal
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     terminal
 }
@@ -508,8 +515,10 @@ fn seed_and_claim_terminal_work_item(
         domain: DurabilityDomain::GraphRows,
         method: delegated_work_item_method(work_item_id, 3),
     }];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .unwrap();
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .unwrap();
     commit_at(shard, &seed, None).unwrap();
     commit_native_claim(
         shard,
@@ -641,7 +650,9 @@ fn mutation_batch_write_budgets_leave_no_graph_or_receipt_effects() {
         let mut mutation = batch("batch-excessive-collection", "idem-excessive-collection");
         mutation.outbox = vec![mutation.outbox[0].clone(); 100_001];
         mutation
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("oversized collection fixture reseals its final body");
         assert!(commit_at(&db, &mutation, None).is_err());
         assert_eq!(read_mutation_graph_version(&db, "graph-a").unwrap(), 3);
@@ -705,7 +716,9 @@ fn postcommit_crash_restarts_and_replays_idempotently() {
             "idem-post",
         );
         retry
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .unwrap();
         assert_ne!(
             retry
@@ -880,7 +893,9 @@ fn caller_route_and_authority_proofs_precede_shard_rebind() {
         IncarnationId::new("incarnation:test:redb-store").unwrap(),
     );
     wrong_authority
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     let error = commit_at_graph(&db, "graph-a", &wrong_authority, None).unwrap_err();
     assert!(
@@ -926,7 +941,9 @@ fn caller_route_and_authority_proofs_precede_shard_rebind() {
     // behavior under test rather than a carry-over from graph-a.
     logical_batch.version_expectation = VersionExpectation::Graph(0);
     logical_batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     let committed = commit_at_graph(&db, &physical_graph, &logical_batch, None).unwrap();
     assert!(!committed.replayed);
@@ -938,7 +955,9 @@ fn caller_route_and_authority_proofs_precede_shard_rebind() {
         "idem-sanitized-route",
     );
     retry
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     assert!(
         commit_at_graph(&db, &physical_graph, &retry, None)
@@ -970,7 +989,9 @@ fn public_batch_reopens_and_replays_edges_vectors_and_tombstones_once() {
         method: public_batch_method(operations),
     }];
     initial
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     {
         let db = open(&path);
@@ -987,7 +1008,9 @@ fn public_batch_reopens_and_replays_edges_vectors_and_tombstones_once() {
             "idem-public",
         );
         retry
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .unwrap();
         assert_ne!(
             retry
@@ -1034,7 +1057,9 @@ fn public_batch_reopens_and_replays_edges_vectors_and_tombstones_once() {
         ])),
     }];
     removal
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("public removal fixture reseals its final body");
     {
         let db = open(&path);
@@ -1429,7 +1454,7 @@ fn duplicate_checkpoint_graph_ids_are_rejected_before_pending_mutation() {
             incarnation_id: "incarnation:test:duplicate-checkpoint".to_string(),
             source_snapshot_version: 1,
             schema_sources: std::sync::Arc::new(
-                medulla_graph_core::graph::GraphSchemaSources::default(),
+                medulla_graph_schema_sources::GraphSchemaSources::default(),
             ),
             nodes: Vec::new(),
             edges: Vec::new(),
@@ -1462,7 +1487,7 @@ fn in_place_checkpoint_rejects_attached_native_authority_before_mutation() {
         incarnation_id: "incarnation:test:native-authority-refusal".to_string(),
         source_snapshot_version: 1,
         schema_sources: std::sync::Arc::new(
-            medulla_graph_core::graph::GraphSchemaSources::default(),
+            medulla_graph_schema_sources::GraphSchemaSources::default(),
         ),
         nodes: Vec::new(),
         edges: Vec::new(),
@@ -1500,8 +1525,10 @@ fn public_batch_upsert_node_merges_durable_fields_across_reopen() {
             }
         }])),
     }];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .expect("public seed fixture reseals its final body");
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .expect("public seed fixture reseals its final body");
     let mut upsert = batch("batch-upsert-merge", "idem-upsert-merge");
     upsert.version_expectation = VersionExpectation::Graph(4);
     upsert.operations = vec![MutationOperation {
@@ -1522,7 +1549,9 @@ fn public_batch_upsert_node_merges_durable_fields_across_reopen() {
         ])),
     }];
     upsert
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("public upsert fixture reseals its final body");
     {
         let db = open(&path);
@@ -1581,7 +1610,9 @@ fn malformed_or_state_invalid_public_batch_rolls_back_all_rows() {
             method,
         }];
         mutation
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("malformed public fixture reseals its final body");
         {
             let db = open(&path);
@@ -1621,8 +1652,10 @@ fn commit_work_item_result_co_commits_provenance_add_node_operations() {
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("work-bundle-1", 3),
     }];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .expect("bundle seed fixture reseals its final body");
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .expect("bundle seed fixture reseals its final body");
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -1681,7 +1714,9 @@ fn commit_work_item_result_co_commits_provenance_add_node_operations() {
     ];
     terminal.outbox[0].key = terminal.batch_id.clone();
     terminal
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("bundle terminal fixture reseals its final body");
 
     commit_at(&db, &terminal, None).unwrap();
@@ -1728,8 +1763,10 @@ fn commit_work_item_result_batch_rejects_a_disallowed_accompanying_method() {
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("work-disallowed-1", 3),
     }];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .expect("disallowed seed fixture reseals its final body");
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .expect("disallowed seed fixture reseals its final body");
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -1786,7 +1823,9 @@ fn commit_work_item_result_batch_rejects_a_disallowed_accompanying_method() {
     ];
     terminal.outbox[0].key = terminal.batch_id.clone();
     terminal
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("disallowed terminal fixture reseals its final body");
 
     let error = commit_at(&db, &terminal, None).unwrap_err();
@@ -1828,8 +1867,10 @@ fn commit_work_item_result_batch_rejects_more_than_one_terminal_operation() {
             method: ready_work_item_method("work-double-2", 3),
         },
     ];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .expect("double terminal seed fixture reseals its final body");
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .expect("double terminal seed fixture reseals its final body");
     commit_at(&db, &seed, None).unwrap();
     // Seed is ONE batch creating two ready WorkItems (3->4); each claim is
     // its own batch and bumps the version once more (4->5, then 5->6).
@@ -1909,7 +1950,9 @@ fn commit_work_item_result_batch_rejects_more_than_one_terminal_operation() {
     ];
     terminal.outbox[0].key = terminal.batch_id.clone();
     terminal
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("double terminal fixture reseals its final body");
 
     let error = commit_at(&db, &terminal, None).unwrap_err();
@@ -1949,8 +1992,10 @@ fn generic_work_item_claim_enforces_tenant_in_flight_limit() {
             method: ready_work_item_method("ready", 3),
         },
     ];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .expect("quota seed fixture reseals its final body");
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .expect("quota seed fixture reseals its final body");
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -1988,20 +2033,23 @@ fn generic_work_item_claim_enforces_tenant_in_flight_limit() {
         },
     }];
     claim
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("quota claim fixture reseals its final body");
     let committed = commit_at(&db, &claim, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
-        committed
-            .record
-            .result_msgpack
-            .as_deref()
-            .expect("claim result"),
-    )
-    .unwrap();
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
+        decode_durable(
+            committed
+                .record
+                .result_msgpack
+                .as_deref()
+                .expect("claim result"),
+        )
+        .unwrap();
     // `Raw` is the one canonical MessagePack-bin result representation.
     let bytes = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Raw(inner) => inner,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(inner) => inner,
         other => panic!("ClaimWorkItem must return a bin-encoded typed result, got {other:?}"),
     };
     let result: ClaimWorkItemResult = decode_durable(&bytes).unwrap();
@@ -2037,8 +2085,10 @@ fn exact_work_item_claim_cannot_bypass_tenant_in_flight_limit() {
             method: ready_work_item_method("ready", 3),
         },
     ];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .expect("exact quota seed fixture reseals its final body");
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .expect("exact quota seed fixture reseals its final body");
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -2078,19 +2128,22 @@ fn exact_work_item_claim_cannot_bypass_tenant_in_flight_limit() {
         },
     }];
     claim
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("exact quota claim fixture reseals its final body");
     let committed = commit_at(&db, &claim, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
-        committed
-            .record
-            .result_msgpack
-            .as_deref()
-            .expect("claim result"),
-    )
-    .unwrap();
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
+        decode_durable(
+            committed
+                .record
+                .result_msgpack
+                .as_deref()
+                .expect("claim result"),
+        )
+        .unwrap();
     let bytes = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Raw(inner) => inner,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(inner) => inner,
         other => panic!("ClaimWorkItem must return a bin-encoded typed result, got {other:?}"),
     };
     let result: ClaimWorkItemResult = decode_durable(&bytes).unwrap();
@@ -2118,8 +2171,10 @@ fn expired_exhausted_work_item_is_terminalized_without_an_over_ceiling_claim() {
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("exhausted", 3),
     }];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .expect("expired seed fixture reseals its final body");
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .expect("expired seed fixture reseals its final body");
     commit_at(&db, &seed, None).unwrap();
     let first = commit_native_claim(
         &db,
@@ -2216,8 +2271,10 @@ fn generic_claim_reaps_exhausted_lease_then_claims_a_different_ready_item() {
             method: ready_work_item_method("runnable", 3),
         },
     ];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .expect("generic expiry seed fixture reseals its final body");
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .expect("generic expiry seed fixture reseals its final body");
     commit_at(&db, &seed, None).unwrap();
     assert!(
         commit_native_claim(
@@ -2328,19 +2385,22 @@ fn renew_lease_on_a_missing_work_item_still_carries_changed_work_item_ids() {
         },
     }];
     renew
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("missing renewal fixture reseals its final body");
     let committed = commit_at(&db, &renew, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
-        committed
-            .record
-            .result_msgpack
-            .as_deref()
-            .expect("renew result"),
-    )
-    .unwrap();
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
+        decode_durable(
+            committed
+                .record
+                .result_msgpack
+                .as_deref()
+                .expect("renew result"),
+        )
+        .unwrap();
     let value = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
         other => panic!("RenewWorkItemLease must return a JSON result, got {other:?}"),
     };
     assert_eq!(value["renewed"], false);
@@ -2376,8 +2436,10 @@ fn renew_lease_that_is_fenced_still_carries_changed_work_item_ids() {
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("leased", 3),
     }];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .expect("fenced renewal seed fixture reseals its final body");
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .expect("fenced renewal seed fixture reseals its final body");
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -2411,19 +2473,22 @@ fn renew_lease_that_is_fenced_still_carries_changed_work_item_ids() {
         },
     }];
     renew
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("fenced renewal fixture reseals its final body");
     let committed = commit_at(&db, &renew, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
-        committed
-            .record
-            .result_msgpack
-            .as_deref()
-            .expect("renew result"),
-    )
-    .unwrap();
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
+        decode_durable(
+            committed
+                .record
+                .result_msgpack
+                .as_deref()
+                .expect("renew result"),
+        )
+        .unwrap();
     let value = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
         other => panic!("RenewWorkItemLease must return a JSON result, got {other:?}"),
     };
     assert_eq!(value["renewed"], false);
@@ -2453,8 +2518,10 @@ fn last_permitted_reclaim_survives_restart_but_the_next_reclaim_dead_letters() {
             domain: DurabilityDomain::GraphRows,
             method: ready_work_item_method("boundary", 3),
         }];
-        seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-            .expect("attempt boundary seed fixture reseals its final body");
+        seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
+        .expect("attempt boundary seed fixture reseals its final body");
         commit_at(&db, &seed, None).unwrap();
         assert!(
             commit_native_claim(
@@ -2551,8 +2618,10 @@ fn cas_work_item_metadata_deterministic_conflict_never_silently_overwrites() {
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("cas-a", 3),
     }];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .expect("CAS seed fixture reseals its final body");
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .expect("CAS seed fixture reseals its final body");
     commit_at(&db, &seed, None).unwrap();
 
     let claim = commit_native_claim(
@@ -2602,22 +2671,25 @@ fn cas_work_item_metadata_deterministic_conflict_never_silently_overwrites() {
                 },
             },
         }];
-        op.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-            .expect("CAS request fixture reseals its final body");
+        op.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
+        .expect("CAS request fixture reseals its final body");
         op
     };
 
     let decode_result = |committed: &MutationBatchCommit| -> CasWorkItemMetadataResult {
-        let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
-            committed
-                .record
-                .result_msgpack
-                .as_deref()
-                .expect("cas result"),
-        )
-        .unwrap();
+        let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
+            decode_durable(
+                committed
+                    .record
+                    .result_msgpack
+                    .as_deref()
+                    .expect("cas result"),
+            )
+            .unwrap();
         let bytes = match payload {
-            medulla_protocol_types::protocol::ResultPayload::Raw(inner) => inner,
+            medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(inner) => inner,
             other => {
                 panic!("CasWorkItemMetadata must return a bin-encoded typed result, got {other:?}")
             }
@@ -2688,8 +2760,10 @@ fn cas_work_item_metadata_real_concurrent_race_has_exactly_one_winner() {
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("cas-race", 3),
     }];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .expect("concurrent CAS seed fixture reseals its final body");
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .expect("concurrent CAS seed fixture reseals its final body");
     commit_at(&db, &seed, None).unwrap();
 
     let claim = commit_native_claim(
@@ -2746,8 +2820,10 @@ fn cas_work_item_metadata_real_concurrent_race_has_exactly_one_winner() {
                 },
             },
         }];
-        op.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-            .expect("concurrent CAS request fixture reseals its final body");
+        op.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
+        .expect("concurrent CAS request fixture reseals its final body");
         op
     };
 
@@ -2768,16 +2844,17 @@ fn cas_work_item_metadata_real_concurrent_race_has_exactly_one_winner() {
         .collect();
 
     let decode_result = |committed: &MutationBatchCommit| -> CasWorkItemMetadataResult {
-        let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
-            committed
-                .record
-                .result_msgpack
-                .as_deref()
-                .expect("cas result"),
-        )
-        .unwrap();
+        let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
+            decode_durable(
+                committed
+                    .record
+                    .result_msgpack
+                    .as_deref()
+                    .expect("cas result"),
+            )
+            .unwrap();
         let bytes = match payload {
-            medulla_protocol_types::protocol::ResultPayload::Raw(inner) => inner,
+            medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(inner) => inner,
             other => {
                 panic!("CasWorkItemMetadata must return a bin-encoded typed result, got {other:?}")
             }
@@ -2864,19 +2941,22 @@ fn cas_work_item_metadata_missing_row_is_not_found() {
             },
         },
     }];
-    op.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .expect("missing CAS fixture reseals its final body");
+    op.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .expect("missing CAS fixture reseals its final body");
     let committed = commit_at(&db, &op, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
-        committed
-            .record
-            .result_msgpack
-            .as_deref()
-            .expect("cas result"),
-    )
-    .unwrap();
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
+        decode_durable(
+            committed
+                .record
+                .result_msgpack
+                .as_deref()
+                .expect("cas result"),
+        )
+        .unwrap();
     let bytes = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Raw(inner) => inner,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(inner) => inner,
         other => {
             panic!("CasWorkItemMetadata must return a bin-encoded typed result, got {other:?}")
         }
@@ -2912,8 +2992,10 @@ fn cas_work_item_metadata_applied_write_survives_restart() {
             domain: DurabilityDomain::GraphRows,
             method: ready_work_item_method("cas-restart", 3),
         }];
-        seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-            .expect("restart CAS seed fixture reseals its final body");
+        seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
+        .expect("restart CAS seed fixture reseals its final body");
         commit_at(&db, &seed, None).unwrap();
 
         let claim = commit_native_claim(
@@ -2960,7 +3042,9 @@ fn cas_work_item_metadata_applied_write_survives_restart() {
             },
         }];
         apply
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("restart CAS fixture reseals its final body");
         commit_at(&db, &apply, None).unwrap();
         drop(db);
@@ -3007,8 +3091,10 @@ fn work_item_status_commits_atomically_across_kill9() {
                 .unwrap(),
             },
         }];
-        seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-            .expect("work-item seed fixture reseals its final body");
+        seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
+        .expect("work-item seed fixture reseals its final body");
         commit_at(shard, &seed, None).unwrap();
     };
 
@@ -3035,7 +3121,9 @@ fn work_item_status_commits_atomically_across_kill9() {
             },
         }];
         claim
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("work-item claim fixture reseals its final body");
         claim
     };
@@ -3117,7 +3205,9 @@ fn crossmodal_batch_recovers_rows_status_vector_and_outbox_together() {
         },
     }];
     mutation
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("the crossmodal fixture reseals its envelope over its final body");
     let vectors = vec![("a".to_string(), vec![0.25, 0.75])];
     {
@@ -3188,7 +3278,9 @@ fn crossmodal_batch_recovers_rows_status_vector_and_outbox_together() {
                 "idem-crossmodal",
             );
             retry
-                .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+                .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                    [1_u8; 32],
+                ))
                 .expect("a crossmodal retry reseals its envelope over its final body");
             retry
         };
@@ -3226,7 +3318,9 @@ fn crossmodal_batch_recovers_rows_status_vector_and_outbox_together() {
             idempotency_key: None,
         };
         conflict
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("the conflicting fixture reseals its envelope over its final body");
         let error = commit_crossmodal_at(&db, &conflict, &methods, &vectors, None).unwrap_err();
         assert!(error.contains("IDEMPOTENCY_CONFLICT"));
@@ -3263,7 +3357,7 @@ fn outbox_claim_ack_is_ordered_fenced_and_reconcilable() {
     // (min 1) to every claim, contended or not -- 10 caps a call at 2 rows
     // and this test would observe an arbitrary 2-of-3 page. That cap is the
     // kernel's deliberate fairness contract, asserted directly by
-    // `medulla_transaction::tests::outbox::
+    // `medulla_transaction_tests::outbox::
     // a_contended_budget_caps_a_tenant_run_after_another_tenant_claims`
     // ("Budget 16 -> a 4-row per-call cap"), so the budget is what moves
     // here; the ordering/fencing/reconciliation assertions this test owns
@@ -3379,7 +3473,9 @@ fn staged_state_commit_replaces_rows_and_replays_without_reexecution() {
         },
     );
     mutation
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     #[cfg(feature = "security")]
     let mut audit = AuditTailCache::new();
@@ -3393,6 +3489,7 @@ fn staged_state_commit_replaces_rows_and_replays_without_reexecution() {
             committed_at_ms: 101,
             audited: true,
             write_count: None,
+            origin_method: None,
         },
         DurableCrypto::none(),
         #[cfg(feature = "security")]
@@ -3420,6 +3517,7 @@ fn staged_state_commit_replaces_rows_and_replays_without_reexecution() {
             committed_at_ms: 101,
             audited: true,
             write_count: None,
+            origin_method: None,
         },
         DurableCrypto::none(),
         #[cfg(feature = "security")]
@@ -3435,7 +3533,9 @@ fn staged_state_commit_replaces_rows_and_replays_without_reexecution() {
     retry.operations = mutation.operations.clone();
     retry.authoritative_state = mutation.authoritative_state.clone();
     retry
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     assert_ne!(
         retry
@@ -3463,6 +3563,7 @@ fn staged_state_commit_replaces_rows_and_replays_without_reexecution() {
             committed_at_ms: 101,
             audited: true,
             write_count: None,
+            origin_method: None,
         },
         DurableCrypto::none(),
         #[cfg(feature = "security")]
@@ -3523,9 +3624,9 @@ fn staged_row_delta_updates_only_affected_durable_rows() {
     let mut sources = (*after.schema_sources()).clone();
     sources
         .attach_dynamic(
-            medulla_graph_core::graph::OPERATOR_SOURCE_ID.to_string(),
-            medulla_graph_core::graph::GraphSchemaSource::new(
-                medulla_graph_core::graph::SchemaSourceOrigin::Operator,
+            medulla_graph_schema_sources::OPERATOR_SOURCE_ID.to_string(),
+            medulla_graph_schema_sources::GraphSchemaSource::new(
+                medulla_graph_schema_sources::SchemaSourceOrigin::Operator,
                 Some(std::sync::Arc::from(
                     "@prefix sh: <http://www.w3.org/ns/shacl#> .",
                 )),
@@ -3562,7 +3663,9 @@ fn staged_row_delta_updates_only_affected_durable_rows() {
         },
     );
     mutation
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("row delta fixture reseals its final body");
     #[cfg(feature = "security")]
     let mut audit = AuditTailCache::new();
@@ -3576,6 +3679,7 @@ fn staged_row_delta_updates_only_affected_durable_rows() {
             committed_at_ms: 102,
             audited: true,
             write_count: None,
+            origin_method: None,
         },
         DurableCrypto::none(),
         #[cfg(feature = "security")]
@@ -3628,9 +3732,9 @@ fn failed_row_delta_commit_does_not_publish_schema_sources() {
     let mut sources = (*after.schema_sources()).clone();
     sources
         .attach_dynamic(
-            medulla_graph_core::graph::OPERATOR_SOURCE_ID.to_string(),
-            medulla_graph_core::graph::GraphSchemaSource::new(
-                medulla_graph_core::graph::SchemaSourceOrigin::Operator,
+            medulla_graph_schema_sources::OPERATOR_SOURCE_ID.to_string(),
+            medulla_graph_schema_sources::GraphSchemaSource::new(
+                medulla_graph_schema_sources::SchemaSourceOrigin::Operator,
                 Some(std::sync::Arc::from(
                     "@prefix sh: <http://www.w3.org/ns/shacl#> .",
                 )),
@@ -3675,7 +3779,9 @@ fn failed_row_delta_commit_does_not_publish_schema_sources() {
     // rollback back under test. Added 2026-09-11 by the redb_store
     // absolute-green lane (F1).
     mutation
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("the row-delta fixture reseals its envelope over its final body");
     #[cfg(feature = "security")]
     let mut audit = AuditTailCache::new();
@@ -3715,7 +3821,9 @@ fn idempotency_key_reuse_for_different_work_fails_closed() {
     let mut conflicting = batch("batch-two", "same-key");
     conflicting.operations[0].method = node("different", 99);
     conflicting
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     let err = commit_at(&db, &conflicting, None).unwrap_err();
     assert!(err.contains("IDEMPOTENCY_CONFLICT"));
@@ -3736,7 +3844,9 @@ fn batch_id_reuse_with_a_fresh_key_fails_closed() {
     let mut conflicting = batch("same-batch", "fresh-key");
     conflicting.operations[0].method = node("different", 99);
     conflicting
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     let err = commit_at(&db, &conflicting, None).unwrap_err();
     assert!(err.contains("IDEMPOTENCY_CONFLICT"));
@@ -3763,13 +3873,15 @@ fn lifecycle_adapter_commits_meta_and_delete_before_registry_publication() {
         },
     }];
     create
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("lifecycle create fixture reseals its final body");
     commit_at(&db, &create, None).unwrap();
     let meta = read_all_graph_meta(&db).unwrap();
     assert!(meta
         .iter()
-        .any(|(fname, name, graph_type, incarnation_id)| {
+        .any(|(fname, name, graph_type, incarnation_id, _)| {
             fname == "graph-a"
                 && name == "graph-a"
                 && *graph_type == GraphType::Agent
@@ -3787,7 +3899,9 @@ fn lifecycle_adapter_commits_meta_and_delete_before_registry_publication() {
         },
     }];
     delete
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("lifecycle delete fixture reseals its final body");
     commit_at(&db, &delete, None).unwrap();
     assert!(read_all_graph_meta(&db).unwrap().is_empty());
@@ -3841,7 +3955,9 @@ fn delete_graph_purges_prior_incarnation_mutation_authority() {
         },
     }];
     create
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("authority purge create fixture reseals its final body");
     commit_at(&db, &create, None).unwrap();
 
@@ -3851,7 +3967,9 @@ fn delete_graph_purges_prior_incarnation_mutation_authority() {
     let mut content = batch("content-batch-1", "content-key-1");
     content.version_expectation = VersionExpectation::Graph(4);
     content
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("authority purge content fixture reseals its final body");
     commit_at(&db, &content, None).unwrap();
 
@@ -3878,7 +3996,9 @@ fn delete_graph_purges_prior_incarnation_mutation_authority() {
         },
     }];
     delete
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("authority purge delete fixture reseals its final body");
     commit_at(&db, &delete, None).unwrap();
 
@@ -3924,13 +4044,17 @@ fn delete_graph_purges_prior_incarnation_mutation_authority() {
         },
     }];
     recreate
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("authority recreate fixture reseals its final body");
     commit_at(&db, &recreate, None).unwrap();
     let mut content_v2 = batch("content-batch-1-v2", "content-key-1");
     content_v2.version_expectation = VersionExpectation::Graph(7);
     content_v2
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("authority recreate content fixture reseals its final body");
     commit_at(&db, &content_v2, None).unwrap();
     assert!(
@@ -3966,7 +4090,9 @@ fn purge_graph_rows_removes_all_lifecycle_owned_mutation_state() {
         },
     }];
     create
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("whole purge create fixture reseals its final body");
     commit_at(&db, &create, None).unwrap();
 
@@ -3976,7 +4102,9 @@ fn purge_graph_rows_removes_all_lifecycle_owned_mutation_state() {
     let mut content = batch("content-batch-1", "content-key-1");
     content.version_expectation = VersionExpectation::Graph(4);
     content
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("whole purge content fixture reseals its final body");
     commit_at(&db, &content, None).unwrap();
 
@@ -4104,7 +4232,9 @@ fn governed_envelope_for_tenant(
     }))
     .unwrap();
     mutation
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     let digest = if sequence == 1 { "a" } else { "b" }.repeat(64);
     attested_envelope(
@@ -4172,7 +4302,9 @@ fn generic_change_envelope_cannot_seed_repository_budget() {
     });
     envelope
         .mutation
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     commit_envelope_at(&db, &envelope).unwrap();
     assert!(
@@ -4358,7 +4490,9 @@ fn governed_envelope_seq(index: u64) -> ChangeEnvelope {
     mutation.outbox[0].payload =
         rmp_serde::to_vec_named(&serde_json::json!({ "event": "batch" })).unwrap();
     mutation
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     attested_envelope(
         format!("env-{index}"),
@@ -4647,11 +4781,13 @@ fn change_envelopes_consumed_nonce_rejects_page_without_fresh_effects() {
     };
     operation.authority.nonce = nonce;
     operation.authority.idempotency_key =
-        Some(medulla_types::contract::IdempotencyKey::new("different-page-key").unwrap());
+        Some(medulla_types_contract::contract::IdempotencyKey::new("different-page-key").unwrap());
     operation.authority.context_digest = operation.authority.recompute_context_digest().unwrap();
     duplicate_nonce
         .mutation
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
 
     let error = commit_envelopes_at(&db, &[first, duplicate_nonce]).unwrap_err();
@@ -4782,8 +4918,10 @@ fn defer_work_item_returns_leased_item_to_ready_with_bumped_epoch() {
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("work-defer", 3),
     }];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .expect("defer seed fixture reseals its final body");
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .expect("defer seed fixture reseals its final body");
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -4824,19 +4962,22 @@ fn defer_work_item_returns_leased_item_to_ready_with_bumped_epoch() {
         },
     }];
     defer
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("defer fixture reseals its final body");
     let committed = commit_at(&db, &defer, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
-        committed
-            .record
-            .result_msgpack
-            .as_deref()
-            .expect("defer result"),
-    )
-    .unwrap();
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
+        decode_durable(
+            committed
+                .record
+                .result_msgpack
+                .as_deref()
+                .expect("defer result"),
+        )
+        .unwrap();
     let value = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
         other => panic!("DeferWorkItem must return a JSON result, got {other:?}"),
     };
     assert_eq!(value["status"], "deferred");
@@ -4869,8 +5010,10 @@ fn cancel_work_item_marks_ready_item_cancelled_and_replay_is_a_noop() {
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("work-cancel", 3),
     }];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .expect("cancel seed fixture reseals its final body");
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .expect("cancel seed fixture reseals its final body");
     commit_at(&db, &seed, None).unwrap();
 
     let mut cancel = batch("work-item-cancel-op", "work-item-cancel-op-key");
@@ -4897,19 +5040,22 @@ fn cancel_work_item_marks_ready_item_cancelled_and_replay_is_a_noop() {
         },
     }];
     cancel
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("cancel fixture reseals its final body");
     let committed = commit_at(&db, &cancel, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
-        committed
-            .record
-            .result_msgpack
-            .as_deref()
-            .expect("cancel result"),
-    )
-    .unwrap();
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
+        decode_durable(
+            committed
+                .record
+                .result_msgpack
+                .as_deref()
+                .expect("cancel result"),
+        )
+        .unwrap();
     let value = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
         other => panic!("CancelWorkItem must return a JSON result, got {other:?}"),
     };
     assert_eq!(value["outcome"], "cancelled");
@@ -4942,19 +5088,22 @@ fn cancel_work_item_marks_ready_item_cancelled_and_replay_is_a_noop() {
     cancel_again.outbox[0].key = cancel_again.batch_id.clone();
     cancel_again.version_expectation = VersionExpectation::Graph(5);
     cancel_again
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("cancel replay fixture reseals its final body");
     let replay = commit_at(&db, &cancel_again, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
-        replay
-            .record
-            .result_msgpack
-            .as_deref()
-            .expect("cancel replay result"),
-    )
-    .unwrap();
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
+        decode_durable(
+            replay
+                .record
+                .result_msgpack
+                .as_deref()
+                .expect("cancel replay result"),
+        )
+        .unwrap();
     let value = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
         other => panic!("CancelWorkItem must return a JSON result, got {other:?}"),
     };
     assert_eq!(value["outcome"], "noop");
@@ -4975,8 +5124,10 @@ fn terminal_extension_commits_rows_outbox_and_replays_after_reopen() {
         domain: DurabilityDomain::GraphRows,
         method: delegated_work_item_method("work-extension-success", 3),
     }];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .unwrap();
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .unwrap();
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -5098,11 +5249,13 @@ fn terminal_extension_commits_rows_outbox_and_replays_after_reopen() {
     else {
         panic!("terminal replay fixture needs an operation envelope");
     };
-    operation.authority.nonce = medulla_types::contract::Nonce::from_bytes([0x43; 32]);
+    operation.authority.nonce = medulla_types_contract::contract::Nonce::from_bytes([0x43; 32]);
     operation.authority.context_digest = operation.authority.recompute_context_digest().unwrap();
     replay.created_at_ms = 200;
     replay
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     let replayed = commit_at(&reopened, &replay, None).unwrap();
     assert!(replayed.replayed);
@@ -5163,7 +5316,9 @@ fn terminal_extension_rejects_resealed_foreign_scope_before_durable_advance() {
         .headers
         .insert("scope_sha256".into(), foreign_scope);
     terminal
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
 
     let error = commit_at(&db, &terminal, None).unwrap_err();
@@ -5200,7 +5355,9 @@ fn terminal_extension_rejects_resealed_foreign_scope_before_durable_advance() {
         .headers
         .insert("scope_sha256".into(), caller_scope);
     terminal
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     let committed = commit_at(&db, &terminal, None).unwrap();
     assert!(!committed.replayed);
@@ -5324,7 +5481,9 @@ fn terminal_extension_persists_terminal_currency_across_reopen() {
         serde_json::to_string(&missing_refs).unwrap(),
     );
     terminal
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     commit_at(&db, &terminal, None).unwrap();
     assert_persisted_terminal_currency(
@@ -5380,8 +5539,10 @@ fn prepare_negative_terminal_case(
                 domain: DurabilityDomain::GraphRows,
                 method: delegated_work_item_method("work-extension-fenced", 3),
             }];
-            seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-                .unwrap();
+            seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
+            .unwrap();
             commit_at(shard, &seed, None).unwrap();
             commit_native_claim(
                 shard,
@@ -5424,8 +5585,10 @@ fn prepare_negative_terminal_case(
                 domain: DurabilityDomain::GraphRows,
                 method: delegated_work_item_method("work-extension-noop", 3),
             }];
-            seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-                .unwrap();
+            seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
+            .unwrap();
             commit_at(shard, &seed, None).unwrap();
             let mut cancel = batch(&format!("{tag}-cancel"), &format!("{tag}-cancel-key"));
             cancel.version_expectation = VersionExpectation::Graph(4);
@@ -5442,7 +5605,9 @@ fn prepare_negative_terminal_case(
                 },
             }];
             cancel
-                .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+                .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                    [1_u8; 32],
+                ))
                 .unwrap();
             commit_at(shard, &cancel, None).unwrap();
             NegativeTerminalCase {
@@ -5465,8 +5630,10 @@ fn prepare_negative_terminal_case(
                 domain: DurabilityDomain::GraphRows,
                 method: delegated_work_item_method("work-extension-retry", 3),
             }];
-            seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-                .unwrap();
+            seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
+            .unwrap();
             commit_at(shard, &seed, None).unwrap();
             let claimed = commit_native_claim(
                 shard,
@@ -5517,10 +5684,10 @@ fn terminal_extension_negative_results_have_no_receipt_rows_or_run_event() {
             fixture.retryable,
         );
         let committed = commit_at(&db, &terminal, None).unwrap();
-        let result: medulla_protocol_types::protocol::ResultPayload =
+        let result: medulla_protocol_types_result_contract::support_04::ResultPayload =
             decode_durable(committed.record.result_msgpack.as_deref().unwrap()).unwrap();
         let result = match result {
-            medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
+            medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
             other => panic!("terminal result must be JSON, got {other:?}"),
         };
         assert_eq!(result["outcome"], outcome_case);
@@ -5580,8 +5747,10 @@ fn terminal_extension_rejects_preexisting_receipt_ids_atomically() {
             },
         },
     ];
-    seed.reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
-        .unwrap();
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .unwrap();
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -5676,7 +5845,7 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
         &db,
         "graph-a",
         "graph-a",
-        medulla_protocol_types::protocol::GraphType::Global,
+        medulla_protocol_types_result_contract::support_04::GraphType::Global,
     )
     .unwrap();
     let publisher = std::sync::Arc::new(RecordingPublisher {
@@ -5724,7 +5893,9 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
             },
         );
         mutation
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .unwrap();
         mutation
     };
@@ -5741,6 +5912,7 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
                 committed_at_ms: 101,
                 audited: true,
                 write_count: None,
+                origin_method: None,
             },
             DurableCrypto::none(),
             #[cfg(feature = "security")]
@@ -5771,7 +5943,9 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
         "idem-pub-staged",
     );
     retry
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     assert!(commit_staged(&retry).unwrap().replayed);
     assert_eq!(publisher.seen.lock().unwrap().len(), 3);
@@ -5803,7 +5977,7 @@ fn no_graph_version_bump_goes_unpublished() {
         &db,
         "graph-a",
         "graph-a",
-        medulla_protocol_types::protocol::GraphType::Global,
+        medulla_protocol_types_result_contract::support_04::GraphType::Global,
     )
     .unwrap();
     let publisher = std::sync::Arc::new(RecordingPublisher {
@@ -5998,7 +6172,7 @@ fn a_segmented_commit_on_a_publishing_shard_refuses_before_any_write() {
         &db,
         "graph-a",
         "graph-a",
-        medulla_protocol_types::protocol::GraphType::Global,
+        medulla_protocol_types_result_contract::support_04::GraphType::Global,
     )
     .unwrap();
     let publisher = std::sync::Arc::new(RecordingPublisher {

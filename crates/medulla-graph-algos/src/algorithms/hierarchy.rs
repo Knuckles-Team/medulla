@@ -8,9 +8,9 @@ use medulla_graph_core::graph::GraphView;
 
 // ── VIZ-1: hierarchical Leiden clustering for graph visualization ──────────
 //
-// This delegates to `crate::graph_algos::leiden_hierarchy`, alongside the
+// This delegates to `medulla_graph_community::leiden::leiden_hierarchy`, alongside the
 // `community_detection` facade's delegation to canonical
-// `crate::graph_algos::louvain`. It also reads `node_properties` (which the
+// `medulla_graph_community::louvain`. It also reads `node_properties` (which the
 // topology-only Louvain facade never needs) for label filtering and the
 // `top_node_types` summary, so it takes the SAME `GraphView` shape
 // `ComputeSimilarityEdges`/MST already read (`analysis_snapshot`, not
@@ -108,7 +108,7 @@ fn top_types(counts: &HashMap<String, usize>, limit: usize) -> Vec<(String, usiz
 ///
 /// `label` optionally restricts the clustered projection to one node type
 /// (mirrors `MineCommunity`/`community_detection`'s own `label` filter).
-/// `resolution`/`seed` are Leiden's own knobs (`graph_algos::LeidenConfig`).
+/// `resolution`/`seed` are Leiden's own knobs (`medulla_graph_community::leiden::LeidenConfig`).
 ///
 /// A graph too small/sparse to coarsen at all (few nodes, or Leiden's local-
 /// moving never improves) still gets a level 1 — synthesized as one singleton
@@ -123,7 +123,7 @@ fn project_cluster_graph(
 ) -> (
     Vec<String>,
     Vec<String>,
-    crate::graph_algos::AdjacencyGraph<usize>,
+    medulla_graph_community::graph::AdjacencyGraph<usize>,
     usize,
 ) {
     let mut ids: Vec<String> = view.node_map.keys().cloned().collect();
@@ -162,8 +162,10 @@ fn project_cluster_graph(
             base_edge_count += 1;
         }
     }
-    let graph: crate::graph_algos::AdjacencyGraph<usize> =
-        crate::graph_algos::AdjacencyGraph::from_adjacency(adjacency.into_iter().enumerate());
+    let graph: medulla_graph_community::graph::AdjacencyGraph<usize> =
+        medulla_graph_community::graph::AdjacencyGraph::from_adjacency(
+            adjacency.into_iter().enumerate(),
+        );
     (ids, node_types, graph, base_edge_count)
 }
 
@@ -175,7 +177,7 @@ type ClusterLevelInput<'a> = (
     usize,
     &'a [Vec<usize>],
     &'a [Option<usize>],
-    &'a crate::graph_algos::AdjacencyGraph<usize>,
+    &'a medulla_graph_community::graph::AdjacencyGraph<usize>,
     &'a [String],
     usize,
 );
@@ -262,13 +264,13 @@ pub fn cluster_hierarchy(
     // any interactive read observes. It still terminates, so a refresh can never
     // pin a compute thread indefinitely, and truncation is reported on
     // `ClusterHierarchyResult::deadline_hit`.
-    let cfg = crate::graph_algos::LeidenConfig {
+    let cfg = medulla_graph_community::leiden::LeidenConfig {
         resolution: if resolution > 0.0 { resolution } else { 1.0 },
         seed: Some(seed),
         budget: std::time::Duration::from_secs(60),
         ..Default::default()
     };
-    let raw = crate::graph_algos::leiden_hierarchy(&graph, &cfg);
+    let raw = medulla_graph_community::leiden::leiden_hierarchy(&graph, &cfg);
 
     // Fall back to singleton level 1 when Leiden found no coarsening at all
     // (too few/sparse nodes) — see the function doc.
@@ -291,10 +293,14 @@ pub fn cluster_hierarchy(
                     vec![None; base_node_count],
                 )
             } else {
-                (
-                    raw.levels[level_idx].communities.clone(),
-                    raw.levels[level_idx].parent.clone(),
-                )
+                // Off the synthetic branch `level_count == raw.levels.len()`, so this
+                // lookup never misses; the synthetic branch iterates `level_count`
+                // without touching `raw.levels` (empty there).
+                let level_data = raw
+                    .levels
+                    .get(level_idx)
+                    .expect("level_count tracks raw.levels.len()");
+                (level_data.communities.clone(), level_data.parent.clone())
             };
 
         let (level_result, membership) = build_cluster_level((

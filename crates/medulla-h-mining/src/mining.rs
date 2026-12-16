@@ -16,7 +16,6 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::AnomalyAlgorithm;
-use medulla_protocol_types::protocol::ClassifyAlgorithm;
 use medulla_protocol_types::protocol::ClusterAlgorithm;
 use medulla_protocol_types::protocol::CommunityAlgorithm;
 use medulla_protocol_types::protocol::ForecastAlgorithm;
@@ -24,9 +23,6 @@ use medulla_protocol_types::protocol::Linkage;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::MineAlgorithm;
 use medulla_protocol_types::protocol::MineSeqAlgorithm;
-use medulla_protocol_types::protocol::ReduceAlgorithm;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
 use medulla_protocol_types::protocol::RetrievalTraceSpec;
 use medulla_protocol_types::protocol::SequenceSource;
 use medulla_protocol_types::protocol::SubgraphAlgorithm;
@@ -35,6 +31,10 @@ use medulla_protocol_types::protocol::TextAlgorithm;
 use medulla_protocol_types::protocol::TextSource;
 use medulla_protocol_types::protocol::TransactionSource;
 use medulla_protocol_types::protocol::VectorSource;
+use medulla_protocol_types_result_contract::support_01::ClassifyAlgorithm;
+use medulla_protocol_types_result_contract::support_01::ReduceAlgorithm;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 mod architecture;
 mod association;
@@ -81,7 +81,7 @@ use medulla_query_types::wire::FittedClassifier;
 pub fn try_handle(
     req_id: u64,
     core: Arc<GraphCore>,
-    read_authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    read_authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     // CONCEPT:MEDULLA-KG.mining.tsdb-typed-absent — the graph this request is scoped to, and the
     // server's live tsdb store handle, both needed ONLY to bind a plan-sourced `Op::TsScan`
     // leg for `MineClassifyFit` (the one Mine* method NOT routed through

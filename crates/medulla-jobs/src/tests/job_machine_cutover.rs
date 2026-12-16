@@ -6,7 +6,7 @@
 use super::tests::{request_batch, spec};
 use super::*;
 use crate::dev_scope_grant::open_dev_store_in_dir;
-use medulla_types::transition_refused::TransitionRefusalReason;
+use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
 /// The writer half of a source file: everything above its first test module.
 fn writer_source(text: &str) -> &str {

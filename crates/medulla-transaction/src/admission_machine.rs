@@ -14,7 +14,7 @@
 
 use medulla_protocol_types::mutation_batch::MutationBatchRecord;
 use medulla_storage::OwnerLayout;
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefusalReason,
     TransitionRefused,
 };
@@ -330,7 +330,7 @@ mod tests {
     }
 
     fn record() -> Box<MutationBatchRecord> {
-        Box::new(crate::tests::committed_record_fixture())
+        Box::new(crate::test_fixtures::committed_record_fixture())
     }
 
     /// A state in `phase`, built only through `apply` from `Idle`.

@@ -16,8 +16,8 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 /// The acting host the recovery's captured contexts record (MEDULLA-PLACEMENT-R790.3):
@@ -85,7 +85,7 @@ pub async fn run_once(state: &Arc<RwLock<ServerState>>) -> u32 {
                 CALLS.fetch_add(1, Ordering::Relaxed)
             );
             let context = VerifiedRequestContext::anonymous_local(Some(key));
-            match medulla_server_router_arms::dispatch::router::sdlc::recover_deliveries_at_boot(
+            match medulla_server_router_arms_request_boundary::dispatch::router::sdlc::recover_deliveries_at_boot(
                 state, &graph, &context,
             )
             .await
@@ -100,7 +100,7 @@ pub async fn run_once(state: &Arc<RwLock<ServerState>>) -> u32 {
         // The discovery read names the senders whose deliveries hold a running assignment;
         // one recovery runs per distinct sender, under that sender's own captured authority.
         let candidates =
-            medulla_server_router_arms::dispatch::router::sdlc::boot_delivery_candidates(
+            medulla_server_router_arms_request_boundary::dispatch::router::sdlc::boot_delivery_candidates(
                 state, &graph,
             )
             .await;
@@ -122,7 +122,7 @@ pub async fn run_once(state: &Arc<RwLock<ServerState>>) -> u32 {
                     continue;
                 }
             };
-            match medulla_server_router_arms::dispatch::router::sdlc::recover_deliveries_at_boot(
+            match medulla_server_router_arms_request_boundary::dispatch::router::sdlc::recover_deliveries_at_boot(
                 state, &graph, &context,
             )
             .await

@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use medulla_graph_core::graph::{optional_core_modules, GraphSchemaSources, SchemaSourceOrigin};
+use medulla_graph_schema_sources::{optional_core_modules, GraphSchemaSources, SchemaSourceOrigin};
 use medulla_rdf::mapping::parse_turtle;
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 
@@ -101,7 +101,7 @@ fn every_module_declares_a_version_iri_and_version_info() {
     );
     // The catalog keys by module name, so a second `core_specs` entry for one module would
     // silently replace the first. The registry source is read to report that defect.
-    let registry = include_str!("../../medulla-graph-core/src/graph/schema_sources.rs");
+    let registry = include_str!("../../medulla-graph-schema-sources/src/lib.rs");
     let mut declared: BTreeMap<&str, usize> = BTreeMap::new();
     for line in registry.lines() {
         if let Some(rest) = line.trim().strip_prefix("module: \"") {

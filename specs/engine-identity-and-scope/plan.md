@@ -7,7 +7,7 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 The engine verifies callers against an ordered multi-issuer trust list, mutates identity and RBAC state with the role recompute and the audit entry in one durable transaction, holds the identity mode as a compare-and-set singleton, classifies every capability scope in one generated registry, bounds a run's scope by a stored policy node, segments knowledge per principal with one sharing enum, and serves share, ownership, session-record and approval-key operations through the one identity method. This plan adds no second identity store, no second visibility store and no second policy path.
 
 ```text
-request -> admission (crates/medulla-server-api/src/oidc.rs, crates/medulla-server-auth/src/auth.rs)
+request -> admission (crates/medulla-server-api-knob-config/src/oidc.rs, crates/medulla-server-auth/src/auth.rs)
         -> Method::Identity / RbacAdmin   crates/medulla-server-router/src/dispatch/router/identity_access.rs
         -> IsolationLayer                 crates/medulla-isolation/src/isolation.rs
         -> durable policy store + audit   crates/medulla-kernel/src/audit.rs
@@ -38,14 +38,14 @@ request -> admission (crates/medulla-server-api/src/oidc.rs, crates/medulla-serv
 ## Project Structure
 
 ```text
-crates/medulla-server-api/src/oidc.rs, anonymous.rs         existing: verifier and anonymous authority
+crates/medulla-server-api-knob-config/src/oidc.rs, anonymous.rs         existing: verifier and anonymous authority
 crates/medulla-server-api/src/read_audit.rs                  new: read and claim audit sink
 crates/medulla-server-auth/src/auth.rs                       existing: admission, mode epoch, issuer material
 crates/medulla-isolation/src/isolation/                      existing: identity admin, scope_bound.rs; new: ownership.rs, share.rs
 crates/medulla-identity-types/src/identity/                  existing: ops, store, segment; new: mode.rs, ownership.rs, metadata.rs, delegation.rs
-crates/medulla-identity-core-types/src/tenancy.rs                 existing: tenant tree, secured read, scope predicate
-crates/medulla-h-query-read/src/query/segment_filter.rs           new: visible-unit filter and point-read check
-crates/medulla-h-admin-schema/src/admin/ownership.rs                new: ownership plan handler
+crates/medulla-identity-core-types-relations/src/tenancy.rs                 existing: tenant tree, secured read, scope predicate
+crates/medulla-h-query-read-explain-handlers/src/query/segment_filter.rs           new: visible-unit filter and point-read check
+crates/medulla-h-admin-content/src/admin/ownership.rs                new: ownership plan handler
 crates/medulla-server-router/src/dispatch/router/identity_access.rs  existing: Identity, RbacAdmin and access arms
 crates/medulla-capabilities/src/                             existing: scope registry and method descriptors
 tests/identity/                                              new: served tests
@@ -71,17 +71,17 @@ The rules below bind every row.
 
 One line per answer.
 
-- **Owner.** Medulla. Admission in `crates/medulla-server-api/src/oidc.rs` and `crates/medulla-server-auth/src/auth.rs`; the identity method in `crates/medulla-server-router/src/dispatch/router/identity_access.rs`; isolation in `crates/medulla-isolation/src/isolation.rs`; row visibility in `crates/medulla-graph-core/src/rls.rs`; audit in `crates/medulla-kernel/src/audit.rs`.
+- **Owner.** Medulla. Admission in `crates/medulla-server-api-knob-config/src/oidc.rs` and `crates/medulla-server-auth/src/auth.rs`; the identity method in `crates/medulla-server-router/src/dispatch/router/identity_access.rs`; isolation in `crates/medulla-isolation/src/isolation.rs`; row visibility in `crates/medulla-graph-core/src/rls.rs`; audit in `crates/medulla-kernel/src/audit.rs`.
 - **Cohesion.** Identity and RBAC mutations, the mode singleton and their audit entry commit in one control transaction, so they share one owner; visibility has one store, `row_visibility`.
-- **Dependency direction.** Admission and dispatch point down to `medulla-isolation`, `medulla-graph-core` and `medulla-kernel`; the tenancy model of `crates/medulla-identity-core-types/src/tenancy.rs` sits below all of them. No lower crate reads a request field.
+- **Dependency direction.** Admission and dispatch point down to `medulla-isolation`, `medulla-graph-core` and `medulla-kernel`; the tenancy model of `crates/medulla-identity-core-types-relations/src/tenancy.rs` sits below all of them. No lower crate reads a request field.
 - **Interface depth.** One served identity method (`Method::Identity`, with `RbacAdmin`) carries share, ownership, session-record and approval-key operations. Scopes come from one generated registry of capability declarations. Rows extend `ScopeBound`, `KnowledgeUnit`, `ShareScope` and `visible_units`.
 - **Special cases.** None per caller. Authority comes only from the verified context, and a missing policy node is the empty bound.
 - **State.** The identity mode is a compare-and-set singleton with an epoch, following the mode state machine below; role sets, the audit chain and unit ownership keyed by the (tenant, principal) pair are durable. User lifecycle follows the `UserStatus` machine of `crates/medulla-identity-core-types/src/identity/model.rs`.
-- **Environment.** Issuer, audience and JWKS URL are read at startup from `MEDULLA_OIDC_JWT_ISSUER`, `MEDULLA_OIDC_JWT_AUDIENCE` and `MEDULLA_OIDC_JWKS_URL` (with the platform `OIDC_ISSUER` and `OIDC_AUDIENCE` fallbacks) in `crates/medulla-server-api/src/oidc.rs`. Handlers read no environment variable.
+- **Environment.** Issuer, audience and JWKS URL are read at startup from `MEDULLA_OIDC_JWT_ISSUER`, `MEDULLA_OIDC_JWT_AUDIENCE` and `MEDULLA_OIDC_JWKS_URL` (with the platform `OIDC_ISSUER` and `OIDC_AUDIENCE` fallbacks) in `crates/medulla-server-api-knob-config/src/oidc.rs`. Handlers read no environment variable.
 
 ### Existing system and reuse
 
-The identity store, the isolation layer, the scope registry and the policy store exist; rows extend them. `ScopeBound`, `scope_within_bound`, `KnowledgeUnit`, `ShareScope`, `visible_units` and the tenancy model of `crates/medulla-identity-core-types/src/tenancy.rs` already exist and are verified by their own tests.
+The identity store, the isolation layer, the scope registry and the policy store exist; rows extend them. `ScopeBound`, `scope_within_bound`, `KnowledgeUnit`, `ShareScope`, `visible_units` and the tenancy model of `crates/medulla-identity-core-types-relations/src/tenancy.rs` already exist and are verified by their own tests.
 
 ### Architecture
 
@@ -89,7 +89,7 @@ The identity store, the isolation layer, the scope registry and the policy store
 
 | Component | Reuse |
 |---|---|
-| `JwtValidator::from_env_primary`, `decode_with`, `validate_claims` in `crates/medulla-server-api/src/oidc.rs` | Evolve single primary issuer into an ordered validated issuer registry; retain network-free `from_parts` for tests. |
+| `JwtValidator::from_env_primary`, `decode_with`, `validate_claims` in `crates/medulla-server-api-knob-config/src/oidc.rs` | Evolve single primary issuer into an ordered validated issuer registry; retain network-free `from_parts` for tests. |
 | `primary_oidc_validator`, `bind_verified_identity` in `crates/medulla-server-auth/src/auth.rs` | Keep envelope subject/tenant binding after cryptographic verification. |
 | `identity_access.rs`, `IsolationLayer::try_register_agent` | Route typed identity mutations through one ControlRedb transaction. |
 | `rbac_persist.rs` | Store complete role set, mode singleton and epoch under one owner; migration is versioned and restart-safe. |
@@ -145,7 +145,7 @@ Handoff: Arbora must check the same bound when work enters; Meristem only applie
 
 ### Principal-scoped knowledge segments (R023)
 
-Data flow: content-read wire method -> the retrieval function -> `visible_units` (`crates/medulla-identity-core-types/src/identity/segment.rs`) -> permitted current units plus an audit entry.
+Data flow: content-read wire method -> the retrieval function -> `visible_units` (`crates/medulla-identity-core-types-relations/src/segment.rs`) -> permitted current units plus an audit entry.
 
 Types: `KnowledgeUnit`, `share_scope`. Attach point: the retrieval function in the content-read path. Production caller: the content-read handler, created by the Wiring row. Failure behavior: out-of-scope reads return `OutOfScope` with the id only.
 
@@ -166,7 +166,7 @@ A client description references its controlling principal. It does not register 
 Interaction links describe observed relationships. They never create membership, sharing grants or trust.
 R023 sharing still requires an explicit authorized scope. Private scope is the default.
 
-Extend the proposed `crates/medulla-identity-core-types/src/identity/segment.rs` model from R023.1.
+Extend the proposed `crates/medulla-identity-core-types-relations/src/segment.rs` model from R023.1.
 Its metadata payload is a closed union: Preference, ClientMetadata or InteractionNetwork.
 Common fields are node ID, owner principal, tenant, graph incarnation, revision, schema digest and provenance.
 Preference contains a registered preference key and a value matching that key's declared type.
@@ -199,7 +199,7 @@ Metadata reads use the graph authority and R023 principal scope; metadata cannot
 The reviewed source is c0b952776129fd509b9f87b411a298593c2591ec.
 Existing code: `crates/medulla-server-auth/src/auth.rs:901` binds the verified caller; `crates/medulla-server-auth/src/access.rs:702` checks graph access.
 `crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs:72` routes structural graph mutations through the existing commit gateway.
-`crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph.rs:151` handles ApplyMutation application.
+`crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs:151` handles ApplyMutation application.
 `crates/medulla-server-api/src/batch_compile/compile.rs:126` defines compile_methods_with_outbox for the canonical write set.
 `crates/medulla-server-mutation/src/mutation_batch/commit/` owns durable commit and projection publication.
 `crates/medulla-h-graph/src/graph_ops/nodes.rs:85` serves GetNodeProperties through the authorized read path.
@@ -301,7 +301,22 @@ R003.1 call path: `src/main.rs` CLI mode selection -> `crates/medulla-server/src
 ### Unit ownership key (MEDULLA-IDENTITY-R726)
 Decision: a principal id is unique only within its tenant, so ownership is the pair (tenant, principal). The visibility owner map is keyed by unit id and carries the owning principal with its tenant; "own unit" requires both to match the reader. This leaves the `KnowledgeUnit` wire type unchanged (no new field, no layout change). Read-side owner checks for typed metadata and stored-query calls use the same pair. Row-level security in the graph core keys on agent id inside one tenant graph and is not an owner map across tenants.
 
-Proof level (R008.6): publishing tool components needs the Rust draft and mutation-context fixtures, so the end-to-end proof runs through `handle_agent_assemble` in the assemble harness of `medulla-h-decide` (L2), with a redb backend attached for the audit readback. The policy node id is reproducible: `urn:policy:run-scope:principal:sha256:<hex SHA-256 of the claims principal>`.
+Proof level (R008.6): publishing tool components needs the Rust draft and mutation-context fixtures, so the end-to-end proof runs through `handle_agent_assemble` in the assemble harness of `medulla-h-decide` (L2), with a redb backend attached for the audit readback. The policy node id is reproducible: `urn:policy:run-scope:principal:sha256:<hex sha256 of the claims principal>`.
+
+### Tenant graph ownership (MEDULLA-IDENTITY-R765)
+
+The owner decision of 2026-12-15 (research.md, Decisions) replaces inferred graph ownership with recorded ownership:
+
+1. **Owner record.** The graph registry entry records the owning tenant as a (kind, id) pair; `GraphType` gains the `Tenant` variant and a tenant graph records its owning tenant at creation (`MEDULLA-IDENTITY-R765.1`).
+2. **No name parsers.** `graph_tenant` and `tenant_slug_from_graph_name` are removed; the tenant reach and the tenant provisioning rebase on the recorded owner, and a census test fails when a name parser returns (`MEDULLA-IDENTITY-R765.2`).
+3. **One chokepoint decision.** Access to a tenant graph is the caller's role in the owning tenant — reader, writer, admin — decided at the one access chokepoint; the row-level read scope still narrows rows, and an explicit RBAC Deny is never overridden by a tenant role or a share (`MEDULLA-IDENTITY-R765.3`).
+4. **Grants for exceptions only.** Per-graph grants exist for the tenant-tree shared links and the explicit elevations only; the creation-time provisioning, the post-create grant with its swallowed error and the `ServiceGraphGrant` uses are removed (`MEDULLA-IDENTITY-R765.4`, with `MEDULLA-IDENTITY-R762` and `MEDULLA-IDENTITY-R006`).
+5. **Jobs hold their originator's rights.** A job reads its tenant's graphs through the originator's tenant role with no grant of its own (`MEDULLA-IDENTITY-R765.5`, with `MEDULLA-IDENTITY-R761.1` and `MEDULLA-IDENTITY-R744`).
+6. **Hard cutover.** One offline upgrade step records the owning tenant of every existing tenant graph from its canonical name once; a second run is a no-op and no code consults a name after the step (`MEDULLA-IDENTITY-R765.6`).
+
+### Retirement: the R700 family
+
+`MEDULLA-IDENTITY-R700` and its children `.1` to `.7` are retired: ownership inferred from signals — the creator, the 30-day writers and a name hint parsed from the graph name — applied as reversible per-graph grants, contradicts the owner decision of 2026-12-15. The owning change deletes the `Method::GraphOwnershipPlan` surface, the ownership plan modules (`crates/medulla-identity-core-types/src/identity/ownership.rs`, `crates/medulla-isolation/src/isolation/ownership.rs`), the served ownership tests (`tests/identity/test_graph_ownership_served.py`) and the write-ledger wiring (`crates/medulla-store/src/redb_store/write_ledger.rs`) with the signal machinery that consumed them; the registry `owner` field of `MEDULLA-IDENTITY-R765.1` is the durable ownership fact. The cross-repo seam `ARBORA-IDENTITY-R652` consumed the plan surface; its contract [graph-ownership-grants.md](contracts/graph-ownership-grants.md) is kept as history and the arbora lane must re-target the consumer row (debt flagged in the lane report).
 
 ## Phase 2: Task approach
 
@@ -330,18 +345,18 @@ none
 
 ## Production caller chain
 
-- Request admission: `crates/medulla-server-api/src/oidc.rs` verifier to `crates/medulla-server-auth/src/auth.rs` to `dispatch_identity_and_access_methods` (`crates/medulla-server-router/src/dispatch/router/identity_access.rs:10`).
-- `Method::Identity` to `dispatch_identity_store_method` (`identity_access.rs:90`) to `IdentityStore` (`crates/medulla-identity-core-types/src/identity/store.rs`).
+- Request admission: `crates/medulla-server-api-knob-config/src/oidc.rs` verifier to `crates/medulla-server-auth/src/auth.rs` to `dispatch_identity_and_access_methods` (`crates/medulla-server-router/src/dispatch/router/identity_access.rs:10`).
+- `Method::Identity` to `dispatch_identity_store_method` (`identity_access.rs:90`) to `IdentityStore` (`crates/medulla-identity-core-types-store/src/store.rs`).
 - `Method::RbacAdmin` to the arm at `identity_access.rs:305`, which gains the share and ownership apply calls.
-- `Method::Uql` and `Method::UnifiedQuery` to `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs`) to `run_unified_off_lock_with` (`crates/medulla-h-query-read/src/query/planning.rs`), which gains the tenant predicate and the visible-unit filter.
+- `Method::Uql` and `Method::UnifiedQuery` to `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs`) to `run_unified_off_lock_with` (`crates/medulla-h-query-read-explain-handlers/src/query/planning.rs`), which gains the tenant predicate and the visible-unit filter.
 - `Method::AgentAssemble` to `handle_agent_assemble` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:25`) to `assemble_for` (line 46), which gains `enforce_scope`.
 - `Method::ApplyMutation` to `compile_methods` (`crates/medulla-server-api/src/batch_compile/compile.rs:124`), which gains `identity_metadata::admit`.
 - Obsolete paths to delete: none; every row adds to an existing path.
 
 ### Machine wiring
 
-- `GovernedChangeMachine`: entry point served governed change methods → `GovernedStatus::apply` → `GovernedStatus::apply` in `crates/medulla-mutation-types/src/governed_change.rs`, the one assign site → stored state field. Attach points: `governed_change.rs:472,512,549`. Wiring row: MEDULLA-IDENTITY-R720.1. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-IDENTITY-R720.1.
-- `UserStatusMachine`: entry point served identity methods → `transition_status` → `UserStatus::apply` in `crates/medulla-identity-core-types/src/identity/model.rs`, called only by `transition_status` in `crates/medulla-identity-core-types/src/identity/store/users.rs:259` → stored state field. Attach points: `store/users.rs` (`transition_status`), `store/auth.rs`, `store/provision.rs`; the mode-switch write in `store/modes.rs` is deleted. Wiring row: MEDULLA-IDENTITY-R721.1. Hot-path proof row: `no_write_bypasses_transition_status` of MEDULLA-IDENTITY-R721.1.
+- `GovernedChangeMachine`: entry point served governed change methods → `GovernedStatus::apply` → `GovernedStatus::apply` in `crates/medulla-mutation-types-harness-metrics/src/governed_change.rs`, the one assign site → stored state field. Attach points: `governed_change.rs:472,512,549`. Wiring row: MEDULLA-IDENTITY-R720.1. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-IDENTITY-R720.1.
+- `UserStatusMachine`: entry point served identity methods → `transition_status` → `UserStatus::apply` in `crates/medulla-identity-core-types/src/identity/model.rs`, called only by `transition_status` in `crates/medulla-identity-core-types-store/src/store/users.rs:259` → stored state field. Attach points: `store/users.rs` (`transition_status`), `store/auth.rs`, `store/provision.rs`; the mode-switch write in `store/modes.rs` is deleted. Wiring row: MEDULLA-IDENTITY-R721.1. Hot-path proof row: `no_write_bypasses_transition_status` of MEDULLA-IDENTITY-R721.1.
 - `RbacElevationMachine`: entry point served elevation methods → `move_to` → `ElevationLedger::move_to` at `crates/medulla-identity-types/src/rbac_elevation/ledger.rs:133`, the one assign site (`:137`) → stored state field. Attach points: `rbac_elevation/ledger.rs:133,137`. Wiring row: MEDULLA-IDENTITY-R722.2. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-IDENTITY-R722.2.
 - `ApplicationAdmissionMachine`: entry point `AdmissionRunner` methods → `ApplicationAdmission::advance(event)` → `AdmissionStage::apply` in `crates/medulla-identity-types/src/application_admission_machine.rs` → the `stage` field of `crates/medulla-identity-types/src/platform_admission.rs`. Edges A01 to A05. Wiring and proof row: MEDULLA-IDENTITY-R724.1 (`no_writer_sets_stage_outside_apply`).
 
@@ -349,7 +364,7 @@ none
 
 - Identity mode transition and credential operations: `MEDULLA-IDENTITY-R003` and `MEDULLA-IDENTITY-R707` provide, `ARBORA-IDENTITY-R014` consumes. Contract: [identity-mode-and-credentials.md](contracts/identity-mode-and-credentials.md).
 - Share grant and revoke: `MEDULLA-IDENTITY-R023.13` provides, `ARBORA-IDENTITY-R651` consumes. Contract: [share-grant-and-revoke.md](contracts/share-grant-and-revoke.md).
-- Graph ownership plan and apply: `MEDULLA-IDENTITY-R700` provides, `ARBORA-IDENTITY-R652` consumes. Contract: [graph-ownership-grants.md](contracts/graph-ownership-grants.md).
+- Graph ownership plan and apply: retired — `MEDULLA-IDENTITY-R700` is retired in favour of the recorded ownership of `MEDULLA-IDENTITY-R765`, and the owning change deletes the `Method::GraphOwnershipPlan` surface; `ARBORA-IDENTITY-R652` must be re-targeted by the arbora lane. The contract [graph-ownership-grants.md](contracts/graph-ownership-grants.md) is kept as history until then.
 - Session reference, liveness, approval keys and credential observation: `MEDULLA-IDENTITY-R708` to `MEDULLA-IDENTITY-R713` provide, `ARBORA-IDENTITY-R029.6` consumes. Contract: [session-and-approval-operations.md](contracts/session-and-approval-operations.md).
 - Resource access decision and client session vocabulary: `MEDULLA-IDENTITY-R704` and `MEDULLA-IDENTITY-R705` provide, `ARBORA-IDENTITY-R019.3` and `ARBORA-IDENTITY-R026.2` consume. Contract: [resource-access-and-client-session.md](contracts/resource-access-and-client-session.md).
 

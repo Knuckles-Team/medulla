@@ -13,7 +13,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use medulla_protocol_types::protocol::{Method, Request, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::build_shared_test_request;
 use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;

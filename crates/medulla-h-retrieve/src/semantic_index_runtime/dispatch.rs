@@ -9,6 +9,8 @@ impl SemanticIndexServerAdapter {
     /// core store reads the server-generated transition and receipt; this path
     /// therefore needs no pre-crash raw claim, cursor or completion timestamp
     /// and performs no SQL source or ACL read.
+    // Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+    #[allow(clippy::result_large_err)]
     pub async fn replay_sql_source_stage(
         &self,
         req_id: u64,
@@ -27,6 +29,8 @@ impl SemanticIndexServerAdapter {
     /// An external worker is its own authority; the engine's worker (MEDULLA-FEDERATED-QUERY-R756.7)
     /// reads the source under the authority the binding was admitted under and still presents
     /// only the leases of its own consumer.
+    // Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+    #[allow(clippy::result_large_err)]
     pub async fn replay_sql_source_stage_as(
         &self,
         req_id: u64,
@@ -58,6 +62,8 @@ impl SemanticIndexServerAdapter {
     /// Capture one raw row from a bounded authorized page. The opaque input
     /// cursor is retained so fresh completion can re-read the same page; an
     /// already committed retry resolves from the durable stage record first.
+    // Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+    #[allow(clippy::result_large_err)]
     pub async fn claim_sql_source(
         &self,
         req_id: u64,
@@ -95,6 +101,8 @@ impl SemanticIndexServerAdapter {
     /// and an authenticated current complete snapshot. The entity id is a
     /// one-way digest, so the prior identity is read from the semantic owner;
     /// it is never reconstructed from caller text.
+    // Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+    #[allow(clippy::result_large_err)]
     pub async fn claim_sql_tombstone(
         &self,
         req_id: u64,
@@ -137,6 +145,8 @@ impl SemanticIndexServerAdapter {
     /// is consulted, so ACL changes or a later clock sample cannot invalidate a
     /// transition that already committed. A fresh transition re-reads the exact
     /// bounded page and preserves the original decision instant in its receipt.
+    // Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+    #[allow(clippy::result_large_err)]
     pub async fn complete_sql_source_stage(
         &self,
         req_id: u64,
@@ -152,6 +162,8 @@ impl SemanticIndexServerAdapter {
 
     /// As [`Self::complete_sql_source_stage`] for the stage worker `worker` that holds the lease
     /// (MEDULLA-FEDERATED-QUERY-R756.7).
+    // Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+    #[allow(clippy::result_large_err)]
     pub async fn complete_sql_source_stage_as(
         &self,
         req_id: u64,

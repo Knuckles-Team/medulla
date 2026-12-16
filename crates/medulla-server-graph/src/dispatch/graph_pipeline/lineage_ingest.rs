@@ -1,11 +1,11 @@
 //! The graph-scoped route of `LineageIngest` (MEDULLA-UNIFIED-DATA-PLANE-R702.3).
 //!
 //! It arrives after graph ACL, tenant binding, lazy-open and placement lookup,
-//! lowers one drained batch with `medulla_h_ingest::lineage` and commits it
+//! lowers one drained batch with `medulla_h_ingest_served::lineage` and commits it
 //! through the existing ChangeEnvelope authority, exactly like
 //! `EnrichDocument`.
 
-use super::repository_index::commit_context;
+use super::repository_index::commit_labelled_write_set;
 use super::*;
 
 /// Drain, lower and commit one served batch of lineage events.
@@ -13,7 +13,7 @@ pub async fn route_lineage_ingest(
     ctx: GraphOpRouting<'_>,
     events: Vec<medulla_catalog_source_types::lineage::LineageEvent>,
 ) -> Response {
-    use medulla_h_ingest::lineage;
+    use medulla_h_ingest_served::lineage;
     let core = ctx.core;
     let known_edge = |source: &str, target: &str| core.has_edge(source, target);
     let lowered = lower(&ctx, events, &known_edge).await;
@@ -26,19 +26,16 @@ pub async fn route_lineage_ingest(
     }
     let (placement_epoch, fencing_token) = match source_ingestion_route_fence(&ctx).await {
         Ok(fence) => fence,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
-    let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
-    let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
-        &commit_ctx,
+    let committed = commit_labelled_write_set(
+        ctx,
         write_set,
         &lineage::LABELS,
-    ) {
-        Ok(envelope) => envelope,
-        Err(error) => return Response::err(ctx.req_id, error),
-    };
-    let committed =
-        crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await;
+        placement_epoch,
+        fencing_token,
+    )
+    .await;
     match committed.refusal_text() {
         Some(refusal) => Response::err(committed.id, refusal),
         None => respond(committed.id, receipt),
@@ -51,9 +48,9 @@ fn respond(
 ) -> Response {
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::LineageIngest>(
-            receipt,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::ingestion::LineageIngest,
+        >(receipt),
     )
 }
 
@@ -70,7 +67,7 @@ async fn lower(
     ),
     String,
 > {
-    use medulla_h_ingest::lineage::{self, ColumnDeriveFailure, ColumnLineageSeam};
+    use medulla_h_ingest_served::lineage::{self, ColumnDeriveFailure, ColumnLineageSeam};
     #[cfg(feature = "federation")]
     use medulla_server_ops::api::query_txn::ForeignStateExt;
     let core = ctx.core;

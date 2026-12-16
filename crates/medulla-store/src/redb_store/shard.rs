@@ -1080,7 +1080,8 @@ impl Shard {
             crate::redb_store::store_read::read_graph_identity(self, graph)?.ok_or_else(|| {
                 format!(
                     "{}: graph {graph} has no durable identity row to publish under",
-                    medulla_types::contract::ServerErrorCode::ObjectGraphIdentityMissing.as_str()
+                    medulla_types_contract::contract::ServerErrorCode::ObjectGraphIdentityMissing
+                        .as_str()
                 )
             })?;
         let prior_graph_version =
@@ -1272,7 +1273,7 @@ pub fn bind_scope<D: OwnerDomain>(
 /// opened by the served open path (MEDULLA-OBJECT-STORAGE-BACKEND-R002.1).
 /// An unknown variant refuses as `STORAGE_BACKEND_UNKNOWN` (MEDULLA-ENGINE-PARITY-R019.1).
 pub fn admit_backend_setting(setting: Option<&str>) -> Result<(), String> {
-    use medulla_storage::StorageBackendSpec;
+    use medulla_storage_backend_spec::StorageBackendSpec;
     let spec = StorageBackendSpec::from_setting(setting)
         .map_err(|e| format!("STORAGE_BACKEND_UNKNOWN: {e:?}"))?;
     spec.admit().map_err(|r| match r.wire_code() {
@@ -1701,7 +1702,9 @@ mod tests {
             created_at_ms: 1,
         };
         batch
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .unwrap();
 
         let error = bind_caller_batch(handle.as_ref(), "graph-a", &batch).unwrap_err();
@@ -1758,7 +1761,9 @@ mod tests {
             created_at_ms: 1,
         };
         batch
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .unwrap();
         batch.identity = malformed_identity;
 

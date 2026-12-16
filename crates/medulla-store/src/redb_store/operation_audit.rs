@@ -56,12 +56,12 @@ pub fn audit_writer_unavailable(cause: impl std::fmt::Display) -> String {
 /// reader's next write, whose version claim came from that read, would meet
 /// `STALE_VERSION`. The chain therefore lives in a scope of its own, with its
 /// own sequence and version. Graph creation refuses the
-/// [`medulla_types::contract::READ_AUDIT_CHAIN_PREFIX`] prefix, so no graph's
+/// [`medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX`] prefix, so no graph's
 /// durable key is this one.
 pub fn read_audit_chain_scope(tenant: &str, graph_fname: &str) -> String {
     super::sanitize(&format!(
         "{}{tenant}/{graph_fname}",
-        medulla_types::contract::READ_AUDIT_CHAIN_PREFIX
+        medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX
     ))
 }
 
@@ -400,7 +400,10 @@ pub fn operation_audit_append(
     tail: &mut AuditTailCache,
     graph: &str,
     event: &OperationAuditEvent,
-) -> Result<medulla_protocol_types::protocol::AuditAppendReceipt, String> {
+) -> Result<
+    medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt,
+    String,
+> {
     event.validate()?;
     let mut staged_tail = tail.clone();
     let members = shard.graph_members(&[graph])?;
@@ -425,14 +428,16 @@ pub fn operation_audit_append(
     };
     shard.commit_drain(group, &batches, 0)?;
     *tail = staged_tail;
-    Ok(medulla_protocol_types::protocol::AuditAppendReceipt {
-        graph: graph.to_string(),
-        seq: applied.record.seq,
-        entry_sha256: hex::encode(applied.record.entry_hash),
-        replayed: applied.replayed,
-        reservation_seq: applied.reservation_seq,
-        outcome_seq: applied.outcome_seq,
-    })
+    Ok(
+        medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt {
+            graph: graph.to_string(),
+            seq: applied.record.seq,
+            entry_sha256: hex::encode(applied.record.entry_hash),
+            replayed: applied.replayed,
+            reservation_seq: applied.reservation_seq,
+            outcome_seq: applied.outcome_seq,
+        },
+    )
 }
 
 /// One page of the operation-audit records of `verified_tenant`, ascending by sequence
@@ -447,8 +452,11 @@ pub fn operation_audit_list(
     request_id: Option<&str>,
     after_seq: Option<u64>,
     limit: usize,
-) -> Result<medulla_protocol_types::protocol::AuditListPage, String> {
-    use medulla_protocol_types::protocol::{AuditListPage, AuditListRecord};
+) -> Result<medulla_protocol_types_result_contract::result_contract::security::AuditListPage, String>
+{
+    use medulla_protocol_types_result_contract::result_contract::security::{
+        AuditListPage, AuditListRecord,
+    };
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
     let audit = read.scoped_owner_table(AUDIT)?;
@@ -510,7 +518,10 @@ pub fn operation_audit_read(
     graph: &str,
     verified_tenant: &str,
     seq: u64,
-) -> Result<medulla_protocol_types::protocol::AuditEventProof, String> {
+) -> Result<
+    medulla_protocol_types_result_contract::result_contract::security::AuditEventProof,
+    String,
+> {
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
     let audit = read.scoped_owner_table(AUDIT)?;
@@ -526,22 +537,25 @@ pub fn operation_audit_read(
     {
         return Err("AUDIT_EVENT_NOT_FOUND".to_string());
     }
-    let proof = medulla_protocol_types::protocol::AuditEventProof {
-        graph: graph.to_string(),
-        seq,
-        entry_sha256: hex::encode(hash),
-        previous_sha256: hex::encode(previous),
-        event_line: event_line.to_string(),
-        chain_verified: false,
-        chain_entries: 0,
-    };
+    let proof =
+        medulla_protocol_types_result_contract::result_contract::security::AuditEventProof {
+            graph: graph.to_string(),
+            seq,
+            entry_sha256: hex::encode(hash),
+            previous_sha256: hex::encode(previous),
+            event_line: event_line.to_string(),
+            chain_verified: false,
+            chain_entries: 0,
+        };
     drop(entry);
     drop(audit);
     drop(read);
     let report = verify_audit(shard, graph)?;
-    Ok(medulla_protocol_types::protocol::AuditEventProof {
-        chain_verified: report.ok,
-        chain_entries: report.entries,
-        ..proof
-    })
+    Ok(
+        medulla_protocol_types_result_contract::result_contract::security::AuditEventProof {
+            chain_verified: report.ok,
+            chain_entries: report.entries,
+            ..proof
+        },
+    )
 }

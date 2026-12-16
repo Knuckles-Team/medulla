@@ -475,7 +475,7 @@ mod tests {
     fn four_models_match_independent_oracles() {
         // Every profile above is checked step by step against the oracle and its prefix;
         // this closes the rollup on the shared registry codes each refusal carries.
-        use medulla_types::contract::ServerErrorCode as C;
+        use medulla_types_contract::contract::ServerErrorCode as C;
         for refusal in [
             FilterRefusal::NoiseCorrelated,
             FilterRefusal::TransformInvalid,

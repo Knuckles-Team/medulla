@@ -26,14 +26,15 @@ use medulla_catalog_types::{
     graph_schema::approval::verify_schema_approval, graph_schema::approval::SCHEMA_APPROVAL_ACTION,
     graph_schema::repair::RecordContract,
 };
-use medulla_graph_core::graph::{GraphCore, GraphSchemaSource, GraphSchemaSources};
-use medulla_mutation_types::governed_change::{
+use medulla_graph_core::graph::GraphCore;
+use medulla_graph_schema_sources::{GraphSchemaSource, GraphSchemaSources};
+use medulla_mutation_types_harness_metrics::governed_change::{
     governed_change_of_ref, APPROVAL_SPENT_NODE_PREFIX, SOURCE_AUTHORITY_KIND,
 };
 use serde::{Deserialize, Serialize};
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_mutation::mutation::MutationCtx;
 use medulla_server_mutation::mutation::MutationPlan;
 
@@ -209,7 +210,7 @@ fn verify_governed_change(
     candidate: &str,
     now_ms: u64,
 ) -> Result<(), String> {
-    use medulla_mutation_types::governed_change::GovernedStatus;
+    use medulla_mutation_types_harness_metrics::governed_change::GovernedStatus;
     let mismatch = |detail: &str| {
         format!(
             "{}: {detail}",
@@ -292,7 +293,7 @@ fn validate(
     core: &medulla_graph_core::graph::GraphCore,
     graph_name: &str,
     op: &GraphSchemaOp,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
     op.validate()?;
     let mut sources = (*core.schema_sources()).clone();
     super::check_expected_digest(&sources, op.expected_composed_digest())?;
@@ -301,8 +302,8 @@ fn validate(
     let report = shadow_ingest(core, op)?;
     store_report(core, &report)?;
     let current = core.schema_sources().composed_digest().to_hex();
-    medulla_protocol_types::protocol::ResultPayload::of::<
-        medulla_protocol_types::result_contract::reasoning::GraphSchema,
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema,
     >(medulla_catalog_types::graph_schema::GraphSchemaCommitted {
         schema_version: medulla_catalog_types::graph_schema::GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
         graph: graph_name.to_string(),
@@ -320,7 +321,7 @@ async fn read_lease(
     ctx: &MutationCtx<'_>,
     tenant_id: &str,
     lease_id: &str,
-) -> Result<Option<medulla_work_types::control_lease::ControlLeaseView>, String> {
+) -> Result<Option<medulla_work_types_orchestration::control_lease::ControlLeaseView>, String> {
     let backend = ctx
         .persistence
         .and_then(|backend| backend.as_redb())
@@ -341,7 +342,7 @@ async fn read_lease(
     _ctx: &MutationCtx<'_>,
     _tenant_id: &str,
     _lease_id: &str,
-) -> Result<Option<medulla_work_types::control_lease::ControlLeaseView>, String> {
+) -> Result<Option<medulla_work_types_orchestration::control_lease::ControlLeaseView>, String> {
     Err(approval_store_unavailable())
 }
 
@@ -377,8 +378,8 @@ pub fn source(
         .strip_prefix(medulla_catalog_types::graph_schema::approval::APPROVED_SOURCE_PREFIX)
         .ok_or_else(|| "approved schema source id lacks its namespace".to_string())?;
     let shapes = medulla_catalog_types::graph_schema::repair::render_repair_shapes(name, contract);
-    Ok(medulla_graph_core::graph::GraphSchemaSource::new(
-        medulla_graph_core::graph::SchemaSourceOrigin::Approved {
+    Ok(medulla_graph_schema_sources::GraphSchemaSource::new(
+        medulla_graph_schema_sources::SchemaSourceOrigin::Approved {
             name: name.to_string(),
             approval_lease_id: approval.to_string(),
             shadow_report_digest,
@@ -418,7 +419,7 @@ impl ShadowIngestReport {
 
     fn digest(&self) -> String {
         let canonical = serde_json::to_string(self).unwrap_or_default();
-        medulla_types::contract::Digest256::sha256(canonical.as_bytes()).to_hex()
+        medulla_types_contract::contract::Digest256::sha256(canonical.as_bytes()).to_hex()
     }
 
     fn node_id(candidate_digest: &str) -> String {
@@ -520,7 +521,8 @@ pub fn shadow_ingest(core: &GraphCore, op: &GraphSchemaOp) -> Result<ShadowInges
         .strip_prefix(medulla_catalog_types::graph_schema::approval::APPROVED_SOURCE_PREFIX)
         .ok_or_else(|| "approved schema source id lacks its namespace".to_string())?;
     let class = medulla_catalog_types::graph_schema::repair::repair_record_class(name);
-    let cap = medulla_server_api::knob_config::knobs().schema_repair_shadow_sample_nodes;
+    let cap =
+        medulla_server_api_knob_config::knob_config::knobs().schema_repair_shadow_sample_nodes;
     let mut ids = core.node_ids();
     ids.retain(|id| !id.starts_with(SHADOW_REPORT_PREFIX));
     ids.sort();
@@ -557,7 +559,8 @@ fn is_control_lease(properties: &[u8]) -> bool {
                 .get("node_type")
                 .and_then(serde_json::Value::as_str)
                 .map(|node_type| {
-                    node_type == medulla_work_types::control_lease::CONTROL_LEASE_NODE_TYPE
+                    node_type
+                        == medulla_work_types_orchestration::control_lease::CONTROL_LEASE_NODE_TYPE
                 })
         })
         .unwrap_or(false)

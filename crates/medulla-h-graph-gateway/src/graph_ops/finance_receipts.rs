@@ -15,7 +15,7 @@ use medulla_finance_types::finance_receipt::{
     FINANCE_RECEIPT_LIST_DEFAULT_LIMIT, FINANCE_RECEIPT_LIST_MAX_LIMIT, FINANCE_RECEIPT_MACHINE,
 };
 
-use super::ops_context::GraphOpsContext;
+use medulla_h_graph_ops::graph_ops::ops_context::GraphOpsContext;
 
 /// The node property naming the opaque verified tenant scope of the receipt's writer.
 const TENANT_SCOPE_KEY: &str = "finance_tenant_scope";
@@ -74,9 +74,11 @@ fn stamp_new(node_id: &str, tenant_scope: &str, props: &mut Properties) -> Resul
         ));
     }
     let starts_due = props.get("receiptState").and_then(|v| v.as_str())
-        == Some(medulla_types::transition_refused::MachineState::stored(
-            FINANCE_RECEIPT_MACHINE.initial,
-        ))
+        == Some(
+            medulla_types_contract::transition_refused::MachineState::stored(
+                FINANCE_RECEIPT_MACHINE.initial,
+            ),
+        )
         && props.get("receiptAttempt").and_then(|v| v.as_u64()) == Some(1);
     if !starts_due {
         return Err(refuse(
@@ -136,7 +138,7 @@ fn admit_transition(
     props.insert(
         "receiptState".to_owned(),
         serde_json::Value::String(
-            medulla_types::transition_refused::MachineState::stored(state).to_owned(),
+            medulla_types_contract::transition_refused::MachineState::stored(state).to_owned(),
         ),
     );
     props.insert(
@@ -167,7 +169,7 @@ pub async fn transition(ctx: &MutationCtx<'_>, method: &Method) -> Option<Respon
             let (blob, view) = admit_transition(core, &scope, &owned)?;
             core.add_node(view.receipt_id.clone(), blob);
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::graph::FinanceReceiptTransition,
+                medulla_protocol_types_result_contract::result_contract::graph::FinanceReceiptTransition,
             >(view)
         })
         .await,
@@ -249,9 +251,10 @@ pub async fn handle_receipt_list(
     receipts.truncate(limit as usize);
     let page = FinanceReceiptPage { receipts };
     ControlFlow::Break(
-        match ResultPayload::of::<medulla_protocol_types::result_contract::graph::FinanceReceiptList>(
-            page,
-        ) {
+        match ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::graph::FinanceReceiptList,
+        >(page)
+        {
             Ok(payload) => Response::ok(ctx.req_id, payload),
             Err(error) => Response::err(ctx.req_id, error),
         },

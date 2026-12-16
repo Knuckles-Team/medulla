@@ -51,7 +51,7 @@ impl ReservationRecord {
     pub fn transition(
         &mut self,
         event: ReservationEvent,
-    ) -> Result<(), medulla_types::transition_refused::TransitionRefused> {
+    ) -> Result<(), medulla_types_contract::transition_refused::TransitionRefused> {
         self.state = self.state.resolve(event)?;
         Ok(())
     }

@@ -15,10 +15,11 @@ use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_program_types::decision::statistical::body::encode_body;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
-use medulla_types::contract::BoundedVec;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_types::process_exchange::{ProcessDocument, ProcessDocumentFormat};
 use medulla_types::process_import::{CanonicalWorkflow, ProcessCompiled, ProcessModelImported};
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::statistical::features::FeatureKind,
     medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
@@ -44,13 +45,13 @@ const MODEL_IRI: &str = "urn:model:invoice-approval";
 const EPC_WORKFLOW_ID: &str = "invoice-approval-epc";
 
 const BPMN: &[u8] = include_bytes!(
-    "../crates/medulla-core/tests/fixtures/process_equivalence/invoice-approval.bpmn"
+    "../crates/medulla-core-exchange/tests/fixtures/process_equivalence/invoice-approval.bpmn"
 );
 const GOLDEN: &str = include_str!(
-    "../crates/medulla-core/tests/fixtures/process_equivalence/invoice-approval.canonical.json"
+    "../crates/medulla-core-exchange/tests/fixtures/process_equivalence/invoice-approval.canonical.json"
 );
 const EPC_SIDE: &str = include_str!(
-    "../crates/medulla-core/tests/fixtures/process_equivalence/invoice-approval.epc.canonical.json"
+    "../crates/medulla-core-exchange/tests/fixtures/process_equivalence/invoice-approval.epc.canonical.json"
 );
 
 async fn send(state: &test_support::SharedState, id: u64, method: Method) -> Response {

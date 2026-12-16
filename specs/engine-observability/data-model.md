@@ -4,7 +4,7 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 
 ## State machines (R004)
 
-Each machine is a `MachineDef` over `medulla_types::transition_refused::transition`. A pair of state and event that no edge lists returns `TRANSITION_REFUSED`. Stored forms are the lower-case state names.
+Each machine is a `MachineDef` over `medulla_types_contract::transition_refused::transition`. A pair of state and event that no edge lists returns `TRANSITION_REFUSED`. Stored forms are the lower-case state names.
 
 ### TaskMachine (R004.1)
 

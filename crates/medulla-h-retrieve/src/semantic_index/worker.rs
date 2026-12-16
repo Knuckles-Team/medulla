@@ -1,16 +1,17 @@
 use std::sync::Arc;
 
+use medulla_ann_codes::semantic_ann_codes::{RefusalCause, SemanticCodeError};
 use medulla_index_types::{
     semantic_index::SemanticIndexOp, semantic_index::SemanticStageLeaseEntry,
     semantic_index::SemanticStageLeasePage,
 };
-use medulla_protocol_types::result_contract::ingestion as ingestion_results;
+use medulla_protocol_types_result_contract::result_contract::ingestion as ingestion_results;
 use medulla_transaction::OutboxClaimBudget;
 
 use crate::semantic_index_runtime::AuthorizedSqlSourceClaim;
 use crate::semantic_index_runtime::SemanticIndexServerAdapter;
 use crate::semantic_index_runtime::SqlSourceStageCompletion;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 use super::{
     blocking, consumer_ack, contracts, current_binding, decode_cursor, own_lease, read_port, reply,
@@ -98,7 +99,7 @@ async fn claim(
     let now_ms = ctx.now_ms;
     let claimed = blocking(ctx.req_id, move || {
         let mut budget = OutboxClaimBudget::new(limit, lease_ms, now_ms)
-            .map_err(medulla_ann_codes::semantic_ann_codes::SemanticCodeError::Refused)?;
+            .map_err(|error| SemanticCodeError::refusal(RefusalCause::BoundExceeded, error))?;
         let outcome = service.claim_stage_class(&consumer, queue_class, &mut budget)?;
         let mut entries = Vec::with_capacity(outcome.claims.len());
         for lease in outcome.claims {
@@ -121,6 +122,8 @@ async fn claim(
 
 /// Run `work` on the blocking pool for a lease that is the caller's own; a
 /// foreign lease is refused before any work runs.
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn on_own_lease<T, F>(
     ctx: &SemanticIndexContext<'_>,
     lease: medulla_mutation_types::mutation_scope::MutationOutboxLease,
@@ -129,7 +132,7 @@ async fn on_own_lease<T, F>(
 where
     T: Send + 'static,
     F: FnOnce(
-            &medulla_ann_codes::semantic_index_service::SemanticIndexService,
+            &medulla_semantic_index_service::SemanticIndexService,
             &medulla_mutation_types::mutation_scope::MutationOutboxLease,
             u64,
         ) -> Result<T, medulla_ann_codes::semantic_ann_codes::SemanticCodeError>
@@ -174,11 +177,10 @@ async fn record_probe(
             PromotionProbePoint::AnnIndex => SemanticStage::AnnIndex,
         };
         if intent.stage != expected {
-            return Err(
-                medulla_ann_codes::semantic_ann_codes::SemanticCodeError::Refused(
-                    "probe measurement requires a lease of the measured stage".to_string(),
-                ),
-            );
+            return Err(SemanticCodeError::refusal(
+                RefusalCause::OwnerCheck,
+                "probe measurement requires a lease of the measured stage",
+            ));
         }
         service.record_probe_measurement(stage, generation, modality, &retrieved, now_ms)
     });
@@ -291,7 +293,7 @@ async fn complete_sql_source_stage(
 /// present row with UTF-8 text.
 #[cfg(feature = "query")]
 fn committed_document(claim: &AuthorizedSqlSourceClaim) -> Option<(String, String)> {
-    use medulla_ann_codes::semantic_index_service::SemanticSqlSourceValue;
+    use medulla_semantic_index_service::SemanticSqlSourceValue;
     match &claim.source.value {
         SemanticSqlSourceValue::Present { source_bytes } => Some((
             claim.source.source_identity.record_identity_digest.to_hex(),
@@ -313,9 +315,10 @@ pub(super) fn build_and_store_state(
         build_document_state, content_digest, segment_policy, StateEncoder,
     };
     let encoder = medulla_plan::doc_state::HashSegmentsEncoder;
-    let segment_bytes =
-        usize::try_from(medulla_server_api::knob_config::knobs().retrieval_state_segment_bytes)
-            .unwrap_or(usize::MAX);
+    let segment_bytes = usize::try_from(
+        medulla_server_api_knob_config::knob_config::knobs().retrieval_state_segment_bytes,
+    )
+    .unwrap_or(usize::MAX);
     if store
         .get(
             document_id,
@@ -334,6 +337,8 @@ pub(super) fn build_and_store_state(
         .map_err(|error| format!("RETRIEVAL_STATE_INVALID: {error:?}"))
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn claim_sql_source(
     ctx: &SemanticIndexContext<'_>,
     intent: medulla_index_types::semantic_index::SemanticStageIntent,
@@ -393,10 +398,12 @@ async fn authorize_and_replay(
     }
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn authorize_replay(
     ctx: &SemanticIndexContext<'_>,
     lease: &medulla_mutation_types::mutation_scope::MutationOutboxLease,
-) -> Result<Arc<medulla_ann_codes::semantic_index_service::SemanticIndexService>, Response> {
+) -> Result<Arc<medulla_semantic_index_service::SemanticIndexService>, Response> {
     own_lease(lease, ctx.authority).map_err(|error| Response::err(ctx.req_id, error))?;
     let binding = current_binding(ctx.req_id, &ctx.service).await?;
     let adapter = SemanticIndexServerAdapter::new(Arc::clone(&ctx.service));

@@ -11,7 +11,7 @@
       "id": "keycloak.q2",
       "kind": "cross",
       "question": "Which people have access to a service that has an open security incident?",
-      "uql": "LET s0 = FOREIGN SCAN 'keycloak-agent'; LET s1 = FOREIGN SCAN 'okta-agent'; LET s2 = FOREIGN SCAN 'servicenow-api'; JOIN s0, s1, s2",
+      "uql": "LET s0 = FOREIGN SCAN 'keycloak-agent'; LET s1 = FOREIGN SCAN 'okta-agent'; LET s2 = FOREIGN SCAN 'servicenow-api'; JOIN s0, s1, s2 |> LIMIT 100000",
       "sources": [
         "keycloak-agent",
         "okta-agent",

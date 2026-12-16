@@ -14,23 +14,23 @@
 
 use std::collections::BTreeMap;
 
-use medulla_decision_stats::decision::quant::q32;
-use medulla_decision_stats::{decision::aggregate::label_use, decision::aggregate::LabelUse};
-use medulla_decision_types::decision::jobs::RecordWindow;
-use medulla_decision_types::{
+use medulla_decision_run_types::decision::jobs::RecordWindow;
+use medulla_decision_run_types::{
     decision::statistical::log::ComponentContribution,
     decision::statistical::log::SlateAttribution,
     decision::statistical::log::SlateAttributionMethod,
     decision::statistical::log::SlateAttributionRequest,
     decision::statistical::log::StoredEvaluation,
 };
+use medulla_decision_stats::decision::quant::q32;
+use medulla_decision_stats::{decision::aggregate::label_use, decision::aggregate::LabelUse};
 use medulla_finance::{
     attribution::additive_fit, attribution::shapley_exact, attribution::Attribution,
     attribution::LoggedGame,
 };
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 
 use super::stat_slate::{evaluated_slates, Slate, SLATE_QUESTION};
 use super::stat_support::default_statistical_policy;

@@ -133,20 +133,28 @@ Measured: a bundle of 10 committed batches restores to a scope whose last commit
 
 Decision: replay decides "already in the bundle" by batch id, and rebases each replayed record's version expectation by one constant, `offset` = restored end minus the archive sequence of the last record the ledger holds. The expectation is not removed and not widened: the first replayed record must follow the last held record, each later one the record before it, so a missing or repeated record still refuses. Alternatives rejected: replay with an unversioned expectation (drops the check the archive exists to preserve), and suppressing the graft marker (changes the migration's own fence contract).
 
+## Review
+
+- Author: the crate-split spec lane, which re-pointed paths and added row clauses
+- Reviewer: independent-review-split-B
+- R-1: R007.4 Refuses omitted `IDENTITY_FULL` and `IDENTITY_NOT_AUTHORIZED`, which `grant_wire_login` returns; its Outcome ran past 20 words. Closed by: MEDULLA-ENGINE-PARITY-R007.4
+- R-2: R014.1 named `fn matview_column_type`, which does not exist; `matview_result_schema` maps types through `PgColType::stored_column_type`. Closed by: MEDULLA-ENGINE-PARITY-R014.1
+- R-3: R014.1 Shape placed `__sql_matviews__` only in the owner registry; the store opens `MATVIEWS` of the table catalog layout. Closed by: MEDULLA-ENGINE-PARITY-R014.1
+- R-4: R016.4 cited R016.2 for upgrade, which does not cover the manifest field; expiry also runs after a failed pass. Closed by: MEDULLA-ENGINE-PARITY-R016.4
 ## Grounding
 
 - Entry point: `crates/medulla-wire/src/pgwire/mod.rs:1089` (`do_query`, simple protocol) and `:1920` (extended protocol) serve every outside SQL tool.
 - Entry point: `crates/medulla-wire/src/pgwire/auth.rs:358` (`on_startup`) binds a wire login to an engine principal.
 - Caller: `crates/medulla-wire-core/src/wire/mod.rs:1057` calls `commit_txn_batch_retrying` for a wire `COMMIT`.
 - Data store: `crates/medulla-table-store/src/tables/store.rs:2417` (`commit_txn_batch_inner`) commits every user-table transaction.
-- Data store: `crates/medulla-transaction/src/occ.rs:105` (`TxnFootprint::validate`) checks the footprint of a transaction.
+- Data store: `crates/medulla-transaction-occ/src/occ.rs` (`TxnFootprint::validate`) checks the footprint of a transaction.
 - Data store: `crates/medulla-persistence/src/redb_backend.rs:542` (`RedbGroupCommitConfig`) holds the group-commit bounds.
 - Classifier: `crates/medulla-sql-lang/src/sql/classify.rs:671` (`classify`) and `:712` (`refuse_form`).
-- Matrix: `crates/medulla-mutation-types/src/pg_operational_surface.rs:204` (`PgCompatibilityMatrix`).
+- Matrix: `crates/medulla-mutation-types-harness-metrics/src/pg_operational_surface.rs` (`PgCompatibilityMatrix`).
 - Change feed: `crates/medulla-server-cdc/src/cdc.rs:163` (`CdcHub`).
-- Recovery: `crates/medulla-persistence/src/backup.rs:965` (`restore_bundle`) and `crates/medulla-persistence/src/backup_replay.rs:219` (the native-scope refusal).
+- Recovery: `crates/medulla-persistence-shardops/src/backup.rs` (`restore_bundle`) and `crates/medulla-persistence/src/backup_replay.rs:219` (the native-scope refusal).
 - Capability report: `crates/medulla-catalog-source-types/src/engine_capabilities.rs:69` (`for_build`).
-- Knobs: `crates/medulla-server-api/src/knob_config.rs:314` (`tables.trigger_depth_max`) and `:1143` (`archive.retain_s`).
+- Knobs: `crates/medulla-server-api-knob-config/src/knob_config.rs` (`tables.trigger_depth_max`) and `:1143` (`archive.retain_s`).
 - Contract: `contracts/arbora-wire-logins.md:1` names `MEDULLA-ENGINE-PARITY-R007.4` and `ARBORA-OPS-R858.1`.
 - Existing rows: `MEDULLA-DURABLE-KERNEL-R035`, `MEDULLA-DURABLE-KERNEL-R099`, `MEDULLA-FEDERATED-QUERY-R706`, `MEDULLA-UNIFIED-DATA-PLANE-R013`.
 - Cross-repo row: `ARBORA-OPS-R858.1` issues outside client identities through `MEDULLA-ENGINE-PARITY-R007.4`.

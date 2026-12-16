@@ -5,6 +5,10 @@
 mod engine_scope_catalog;
 #[path = "knob_config.rs"]
 mod knob_config;
+#[path = "no_graph_name_parsing.rs"]
+mod no_graph_name_parsing;
+#[path = "no_service_actor_minting.rs"]
+mod no_service_actor_minting;
 #[path = "server_context.rs"]
 mod server_context;
 #[path = "walkthrough_reader_seams.rs"]

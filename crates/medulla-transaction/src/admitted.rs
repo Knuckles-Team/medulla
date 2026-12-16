@@ -10,10 +10,12 @@ use crate::admission::AdmissionState;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_storage::{
-    decode_ledger_record, BlobOwner, BlobSharedServiceHandle, BlobSharedWrite, LedgerRowScope,
-    MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain, OwnerLayout, OwnerReadTable,
-    OwnerRowScope, PhysicalWriteCapability, ScopedOwnerTableMut, ScopedTableMut,
+    BlobOwner, BlobSharedServiceHandle, BlobSharedWrite, MutationOwnerAuthority, OwnedStoreHandle,
+    OwnerDomain, OwnerLayout, OwnerReadTable, OwnerRowScope, PhysicalWriteCapability,
+    ScopedOwnerTableMut, ScopedTableMut,
 };
+use medulla_storage_recovery::codec::decode_ledger_record;
+use medulla_storage_recovery::tables::LedgerRowScope;
 use redb::{Table, TableDefinition};
 use std::cell::RefCell;
 use std::marker::PhantomData;
@@ -191,8 +193,8 @@ impl<'a, D: OwnerDomain> AdmittedMutation<'a, D> {
     pub fn begin_with_replay_identity(
         &self,
         batch: &MutationBatch,
-        operation: &medulla_identity_core_types::authority::OperationReplayIdentity,
-        nonce: &medulla_identity_core_types::authority::NonceReplayKey,
+        operation: &medulla_identity_core_types_relations::authority::OperationReplayIdentity,
+        nonce: &medulla_identity_core_types_relations::authority::NonceReplayKey,
     ) -> Result<crate::Begin, String> {
         crate::commit::begin_with_replay_identity(self, batch, operation, nonce)
     }
@@ -224,6 +226,51 @@ impl<'a, D: OwnerDomain> AdmittedMutation<'a, D> {
             finished: false,
             _domain: PhantomData,
         })
+    }
+}
+
+/// Test-support seams over the crate-private write door.
+///
+/// The white-box suite in `medulla-transaction-tests` plants and inspects raw
+/// ledger rows. These forwarders exist only under `cfg(test)` or the
+/// `test-support` feature, so in a production build the methods they forward
+/// to stay crate-private and the write door stays closed to every other crate.
+#[cfg(any(test, feature = "test-support"))]
+impl<'a, D: OwnerDomain> AdmittedMutation<'a, D> {
+    /// Test-support form of the crate-private `open`.
+    pub fn open_for_test(
+        authority: &'a MutationOwnerAuthority,
+        owner: &OwnedStoreHandle<D>,
+    ) -> Result<Self, String> {
+        Self::open(authority, owner)
+    }
+
+    /// Test-support form of the crate-private `scoped_table`.
+    pub fn scoped_table_for_test<K, V>(
+        &self,
+        definition: TableDefinition<'static, K, V>,
+    ) -> Result<ScopedTableMut<'_, K, V>, String>
+    where
+        K: redb::Key + 'static,
+        for<'k> K::SelfType<'k>: LedgerRowScope,
+        V: redb::Value + 'static,
+    {
+        self.scoped_table(definition)
+    }
+
+    /// Test-support form of the crate-private `retire_scope_binding`.
+    pub fn retire_scope_binding_for_test(&self) -> Result<(), String> {
+        self.retire_scope_binding()
+    }
+
+    /// Test-support form of the crate-private `verify_scope`.
+    pub fn verify_scope_for_test(&self, identity: &MutationScopeIdentity) -> Result<(), String> {
+        self.verify_scope(identity)
+    }
+
+    /// Test-support form of the crate-private `commit`.
+    pub fn commit_for_test(self) -> Result<(), String> {
+        self.commit()
     }
 }
 

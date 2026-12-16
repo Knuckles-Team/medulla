@@ -69,7 +69,7 @@ mod tests {
         assert!(layer.writer_sees_row("owner", "n", &row, WriteShape::Whole, none));
         assert!(!layer.writer_sees_row("mallory", "n", &row, WriteShape::Whole, none));
         let assignment = blob(serde_json::json!({
-            "type": crate::isolation::steward_rows::ASSIGNMENT_LABEL,
+            "type": medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL,
             "scope_kind": "asset", "scope_id": "n", "role": "steward", "principal": "sam",
         }));
         let with = || vec![assignment.clone()];

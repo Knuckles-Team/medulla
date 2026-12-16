@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_source_types::source_bisect::{
+use medulla_source_types_machine::source_bisect::{
     BisectLink, BisectOutcome, BisectRefusal, BisectStepReceipt,
 };
 use medulla_work_types::step_verdict::VerificationVerdict;

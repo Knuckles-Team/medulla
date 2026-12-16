@@ -13,8 +13,8 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use medulla_types::contract::ServerErrorCode;
-use medulla_types::introspect::{ProfileKind, ProfileReport};
+use medulla_types_contract::contract::ServerErrorCode;
+use medulla_types_contract::introspect::{ProfileKind, ProfileReport};
 use serde_json::{json, Value};
 
 /// The most seconds one profile call may sample (`observe.profile_max_seconds`, a fixed knob).
@@ -173,7 +173,7 @@ pub fn task_dump() -> ProfileReport {
                 "method": row.method,
                 "graph": row.graph,
                 "principal_ref": row.principal_ref,
-                "phase": medulla_types::transition_refused::MachineState::stored(row.phase),
+                "phase": medulla_types_contract::transition_refused::MachineState::stored(row.phase),
                 "age_ms": row.age_ms,
                 "waiting_for": row.waiting_for,
             })
@@ -228,7 +228,7 @@ fn task_row(row: &crate::registry::tasks::TaskRow) -> Value {
         "name": row.name,
         "owner": row.owner,
         "kind": format!("{:?}", row.kind),
-        "state": medulla_types::transition_refused::MachineState::stored(row.state),
+        "state": medulla_types_contract::transition_refused::MachineState::stored(row.state),
         "units_done": row.units_done,
         "last_progress_unix_ms": row.last_progress_unix_ms,
         "last_progress_location": row.last_progress_location.map(crate::registry::tasks::file_line),
@@ -238,14 +238,13 @@ fn task_row(row: &crate::registry::tasks::TaskRow) -> Value {
 }
 
 #[cfg(all(feature = "profiler", target_os = "linux", target_env = "gnu"))]
-#[allow(unsafe_code)]
 mod sampler {
     //! The signal sampler. Every `unsafe` block states why it is sound.
 
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
-    use medulla_types::introspect::{FoldedStack, ProfileFrame};
+    use medulla_types_contract::introspect::{FoldedStack, ProfileFrame};
 
     /// Frames kept per sample.
     const MAX_FRAMES: usize = 48;
@@ -285,6 +284,7 @@ mod sampler {
     /// The `SIGPROF` handler: it captures this thread's stack into one slot and nothing else.
     /// It allocates nothing and takes no lock; `backtrace` was run once before the handler was
     /// installed, so the unwinder is already loaded.
+    #[allow(unsafe_code)]
     extern "C" fn on_sigprof(_signal: libc::c_int) {
         // SAFETY: reading and restoring errno through its thread-local location is how a
         // signal handler keeps the interrupted code's errno intact.
@@ -333,6 +333,7 @@ mod sampler {
     }
 
     impl Installed {
+        #[allow(unsafe_code)]
         fn new() -> Option<Self> {
             // Load the unwinder before the first signal: its first call may allocate.
             let mut warm = [std::ptr::null_mut::<libc::c_void>(); 8];
@@ -353,6 +354,7 @@ mod sampler {
     }
 
     impl Drop for Installed {
+        #[allow(unsafe_code)]
         fn drop(&mut self) {
             // SAFETY: restores the disposition `new` replaced.
             unsafe { libc::sigaction(libc::SIGPROF, &self.previous, std::ptr::null_mut()) };
@@ -361,6 +363,7 @@ mod sampler {
 
     /// Run the sampler for `ticks` ticks and return the sample count and the folded stacks,
     /// hottest first.
+    #[allow(unsafe_code)]
     pub(super) fn run(ticks: u32, mut pause: impl FnMut()) -> (u64, Vec<FoldedStack>) {
         let Some(_installed) = Installed::new() else {
             return (0, Vec::new());
@@ -452,6 +455,7 @@ mod sampler {
             frame
         }
 
+        #[allow(unsafe_code)]
         fn resolve(&mut self, address: usize) -> ProfileFrame {
             // SAFETY: an all-zero `Dl_info` is valid; `dladdr` fills it when it returns non-zero.
             let mut info: libc::Dl_info = unsafe { std::mem::zeroed() };

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// The one manifest revision the engine reads.
 pub const HARNESS_SESSION_MANIFEST_REVISION: u32 = 1;
@@ -23,7 +23,11 @@ pub const SESSION_TRACE_UNKNOWN: &str = "SESSION_TRACE_UNKNOWN";
 pub const SESSION_CURSOR_STALE: &str = "SESSION_CURSOR_STALE";
 
 /// The properties a run trace digest leaves out: its class, tenant stamp and revision.
-const DIGEST_EXCLUDED: [&str; 3] = ["node_type", "tenant", "run_revision"];
+const DIGEST_EXCLUDED: [&str; 3] = [
+    "node_type",
+    crate::tenant_identity::NODE_TENANT_PROPERTY,
+    "run_revision",
+];
 
 fn canonical_json(value: &Value, out: &mut String) {
     match value {

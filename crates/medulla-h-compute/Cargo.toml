@@ -12,6 +12,7 @@ name = "medulla_h_compute"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-core = { path = "../medulla-core" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
@@ -44,6 +45,9 @@ medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-quantum-core = { path = "../medulla-quantum-core", optional = true }
 medulla-quantum-sim = { path = "../medulla-quantum-sim", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["viz"] }
 
 [features]
 datascience = ["medulla-compute-assemble/datascience", "medulla-protocol-types/datascience", "medulla-result-types/datascience", "medulla-types/datascience", "medulla-query-types/datascience"]

@@ -58,13 +58,7 @@ pub fn spawn(state: Arc<RwLock<ServerState>>) {
     drop(state);
 }
 
-#[cfg(all(
-    feature = "redb",
-    feature = "blob",
-    feature = "shacl",
-    feature = "security"
-))]
-mod grant;
+pub mod pack_admin;
 
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 pub mod worker {
@@ -80,11 +74,16 @@ pub mod worker {
     use medulla_mutation_types::mutation_scope::MutationOutboxLease;
     use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome, OutboxRejectReason};
 
+    use medulla_persistence_catalog_ledgers::connector_pack::projection::{
+        ConnectorPackProjectionExt, ConnectorPackProjectionRetryExt,
+    };
+    use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
     use medulla_persistence_records::agent_library::AgentLibraryStore;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
     use medulla_server_api::state::ServerState;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_transaction::OutboxWrite;
 
+    pub(crate) mod importer_migration;
     pub(crate) mod native;
 
     /// The label a failed blocking store task names.
@@ -116,6 +115,15 @@ pub mod worker {
     type ConnectorClaims = (Option<String>, Vec<(usize, Option<PackImportRecord>)>);
 
     pub(super) async fn run(state: Arc<RwLock<ServerState>>) {
+        // MEDULLA-TYPED-PACKS-R074.2: stored importer bindings name agent ids before the first
+        // sweep reads one. A failed rewrite leaves the earlier rows, which every reader refuses.
+        if let Err(error) = importer_migration::run(&state).await {
+            tracing::warn!(
+                code = "CONNECTOR_PACK_IMPORTER_MIGRATION_FAILED",
+                %error,
+                "connector pack importer migration failed; earlier bindings stay refused"
+            );
+        }
         let subscribed = AtomicBool::new(false);
         let mut turns = 0_u64;
         loop {
@@ -293,7 +301,7 @@ pub mod worker {
     ) -> Vec<(Option<OutboxRejectReason>, bool)> {
         let mut groups: Vec<ConnectorClaims> = Vec::new();
         for (index, lease) in claims.iter().enumerate() {
-            let record = medulla_storage::decode_ledger_record::<PackImportRecord>(
+            let record = medulla_storage_recovery::codec::decode_ledger_record::<PackImportRecord>(
                 &lease.record.intent.payload,
             )
             .ok();
@@ -445,7 +453,7 @@ pub mod worker {
         state: &Arc<RwLock<ServerState>>,
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
-        connector: &medulla_types::contract::ResourceId,
+        connector: &medulla_types_contract::contract::ResourceId,
     ) -> Result<bool, String> {
         let status = store.connector_pack_status(tenant, connector)?;
         let Some(head) = status.head else {
@@ -454,12 +462,14 @@ pub mod worker {
         if head.visible_record_id.as_deref() == Some(head.record_id.as_str()) {
             return Ok(false);
         }
+        // An unresolved importer binding projects nothing until it is rebound
+        // (MEDULLA-TYPED-PACKS-R074.2).
+        store.connector_pack_importer(tenant, connector)?;
         let plan = store.prepare_connector_pack_projection(tenant, connector)?;
         let (anonymous, verified, context) =
             write_context(state, store, tenant, &plan, None).await?;
         if !anonymous {
-            if let Err(error) = grant_projection_access(state, tenant, connector).await {
-                let error = format!("PACK_PROJECTION_GRANT_FAILED: {error}");
+            if let Err(error) = pack_admin_access(state, &plan.importer).await {
                 return Err(
                     crate::admin::connector_pack::reproject::record_projection_failure(
                         store, &context, &plan, &error,
@@ -474,32 +484,17 @@ pub mod worker {
         .map(|_| true)
     }
 
-    /// Let the projection actor write exactly this row's pack graph and the
-    /// commons graph that holds the glossary terms. A build
-    /// without the RBAC policy decides graph access by graph type alone, so
-    /// there is nothing to provision there.
-    async fn grant_projection_access(
+    /// The pack administration check of one projection (MEDULLA-TYPED-PACKS-R074.1): the
+    /// role is defined, and the importer the projection commits as holds it NOW. An importer
+    /// that lost the role ends `ACCESS_DENIED`; no fixed service actor writes a pack graph.
+    async fn pack_admin_access(
         state: &Arc<RwLock<ServerState>>,
-        tenant: &str,
-        connector: &medulla_types::contract::ResourceId,
+        importer: &str,
     ) -> Result<(), String> {
-        #[cfg(feature = "security")]
-        {
-            let graph = medulla_catalog_types::connector_pack::ids::pack_projection_graph_name(
-                tenant, connector,
-            )?;
-            let mut guard = state.write().await;
-            super::grant::ensure(&mut guard.isolation, &graph)?;
-            // The glossary terms a pack defines join the tenant's commons graph
-            // after the projection commits (MEDULLA-FEDERATED-QUERY-R058.9); the
-            // actor writes that one graph as well, through the same gateway.
-            super::grant::ensure(&mut guard.isolation, super::grant::COMMONS_GRAPH)
-        }
-        #[cfg(not(feature = "security"))]
-        {
-            let _ = (state, tenant, connector);
-            Ok(())
-        }
+        let mut guard = state.write().await;
+        super::pack_admin::ensure_pack_admin_role(&mut guard.isolation)
+            .map_err(|error| format!("PACK_PROJECTION_GRANT_FAILED: {error}"))?;
+        super::pack_admin::require_pack_admin(&guard.isolation, importer)
     }
 
     /// The verified identity and Agent Library context one projection write of
@@ -508,7 +503,7 @@ pub mod worker {
         state: &Arc<RwLock<ServerState>>,
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
-        plan: &medulla_persistence_records::connector_pack::projection::ConnectorPackProjectionPlan,
+        plan: &medulla_persistence_catalog_ledgers::connector_pack::projection::ConnectorPackProjectionPlan,
         step: Option<&str>,
     ) -> Result<
         (
@@ -552,19 +547,21 @@ pub mod worker {
     #[derive(Clone, Copy)]
     pub(crate) struct RetryAt {
         pub(crate) now_ms: u64,
-        pub(crate) knobs: medulla_persistence_records::connector_pack::projection_retry::RetryKnobs,
+        pub(crate) knobs:
+            medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs,
     }
 
     impl RetryAt {
         pub(crate) fn now() -> Self {
-            let knobs = medulla_server_api::knob_config::knobs();
+            let knobs = medulla_server_api_knob_config::knob_config::knobs();
             Self {
                 now_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
-                knobs: medulla_persistence_records::connector_pack::projection_retry::RetryKnobs {
-                    max_attempts: u32::try_from(knobs.connector_pack_projection_max_attempts)
-                        .unwrap_or(u32::MAX),
-                    backoff_ms: knobs.connector_pack_projection_backoff_ms,
-                },
+                knobs:
+                    medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs {
+                        max_attempts: u32::try_from(knobs.connector_pack_projection_max_attempts)
+                            .unwrap_or(u32::MAX),
+                        backoff_ms: knobs.connector_pack_projection_backoff_ms,
+                    },
             }
         }
     }
@@ -577,13 +574,13 @@ pub mod worker {
         state: &Arc<RwLock<ServerState>>,
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
-        connector: &medulla_types::contract::ResourceId,
+        connector: &medulla_types_contract::contract::ResourceId,
         error: &str,
         at: RetryAt,
     ) -> Result<(), String> {
         let retryable =
             crate::admin::connector_pack::reproject::is_retryable_projection_error(error);
-        use medulla_persistence_records::connector_pack::projection_retry::next_retry;
+        use medulla_persistence_records::connector_pack_rows::projection_retry::next_retry;
         let plan = store.prepare_connector_pack_projection(tenant, connector)?;
         let prior = store.connector_pack_projection_retry(tenant, connector)?;
         let code = crate::admin::connector_pack::reproject::projection_error_code(error);
@@ -655,7 +652,7 @@ pub mod worker {
     /// same head instead of writing twice.
     #[cfg(feature = "jobs")]
     fn originator_context(
-        server: &medulla_server_api::server_context::ServerContext,
+        server: &medulla_server_api_knob_config::server_context::ServerContext,
         importer: &str,
     ) -> Result<VerifiedRequestContext, String> {
         if importer.trim().is_empty() {
@@ -682,7 +679,7 @@ pub mod worker {
     /// PLACEMENT-R790.3), so every write is refused with a typed code.
     #[cfg(not(feature = "jobs"))]
     fn originator_context(
-        _server: &medulla_server_api::server_context::ServerContext,
+        _server: &medulla_server_api_knob_config::server_context::ServerContext,
         _importer: &str,
     ) -> Result<VerifiedRequestContext, String> {
         Err(
@@ -691,21 +688,26 @@ pub mod worker {
         )
     }
 
+    /// The service name the projection worker signs its writes as. Distinct from
+    /// the outbox consumer id (`CONSUMER`), which names a cursor: the signing
+    /// identity the worker writes under must not move with it.
+    const PROJECTION_SERVICE: &str = "connector-pack-projection";
+
     /// The same service identity keyed for `consumer`'s own operations.
     pub(super) fn service_context_for(
-        server: &medulla_server_api::server_context::ServerContext,
+        server: &medulla_server_api_knob_config::server_context::ServerContext,
         consumer: &str,
         record_id: &str,
     ) -> Result<VerifiedRequestContext, String> {
         let service = VerifiedRequestContext::authenticated_fixed_service_actor(
             server,
-            super::grant::PROJECTION_SERVICE,
+            PROJECTION_SERVICE,
             &["kg:read", "kg:write"],
         )?;
         Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
             service.claims().clone(),
             format!("{consumer}:{record_id}"),
-            Some(medulla_types::contract::Nonce::minted()),
+            Some(medulla_types_contract::contract::Nonce::minted()),
         ))
     }
 
@@ -718,7 +720,7 @@ pub mod worker {
             request_id: 0,
             principal: String::new(),
             caller_principal: String::new(),
-            attempt_nonce: medulla_types::contract::Nonce::minted(),
+            attempt_nonce: medulla_types_contract::contract::Nonce::minted(),
             tenant_id: tenant.to_string(),
             actor_scope: String::new(),
             purpose_id: String::new(),
@@ -731,6 +733,73 @@ pub mod worker {
             created_at_ms: 0,
         }
     }
+
+    /// Doors the served tests in `medulla-h-admin-tests` use to reach crate-private items.
+    #[cfg(any(test, feature = "test-support"))]
+    pub mod test_access {
+        use std::sync::atomic::AtomicBool;
+        use std::sync::Arc;
+
+        use medulla_persistence_records::agent_library::AgentLibraryStore;
+        use medulla_persistence_records::connector_pack_rows::projection_retry::RetryKnobs;
+        use medulla_server_api::state::ServerState;
+        use tokio::sync::RwLock;
+
+        /// When a retry decision is taken and under which knobs.
+        #[derive(Clone, Copy)]
+        pub struct RetryAt {
+            /// The clock the retry backoff is measured against, in milliseconds.
+            pub now_ms: u64,
+            /// The knobs the backoff follows.
+            pub knobs: RetryKnobs,
+        }
+
+        impl From<RetryAt> for super::RetryAt {
+            fn from(at: RetryAt) -> Self {
+                Self {
+                    now_ms: at.now_ms,
+                    knobs: at.knobs,
+                }
+            }
+        }
+
+        /// One sweep judged by `retry_at`.
+        pub async fn sweep_at(
+            state: &Arc<RwLock<ServerState>>,
+            subscribed: &AtomicBool,
+            retry_at: RetryAt,
+        ) -> Result<bool, String> {
+            super::sweep_at(state, subscribed, retry_at.into()).await
+        }
+
+        /// Run every pack retry that is due.
+        pub async fn retry_due(
+            state: &Arc<RwLock<ServerState>>,
+            store: &Arc<AgentLibraryStore>,
+            tenant: &str,
+            at: RetryAt,
+        ) -> bool {
+            super::retry_due(state, store, tenant, at.into()).await
+        }
+
+        /// Project the connector's current head, unless it is already visible.
+        pub async fn project(
+            state: &Arc<RwLock<ServerState>>,
+            store: &Arc<AgentLibraryStore>,
+            tenant: &str,
+            connector: &medulla_types_contract::contract::ResourceId,
+        ) -> Result<bool, String> {
+            super::project(state, store, tenant, connector).await
+        }
+
+        /// One sweep over the deployment tenant's component revision stream.
+        pub async fn native_sweep(
+            state: &Arc<RwLock<ServerState>>,
+            subscribed: &AtomicBool,
+        ) -> Result<bool, String> {
+            super::native::sweep(state, subscribed).await
+        }
+    }
 }
 
 #[cfg(all(test, feature = "jobs", feature = "blob", feature = "shacl"))]
@@ -741,7 +810,7 @@ mod tests {
     #[test]
     fn the_projection_commits_as_the_pack_importer_with_the_rows_scope_set() {
         use medulla_jobs::actor_authority::{actor_authority, CONNECTOR_PACK_PROJECTION_SCOPES};
-        use medulla_server_api::authority_context::VerifiedRequestContext;
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
         // The registry set is the classification table's Connector-pack row.
         assert_eq!(CONNECTOR_PACK_PROJECTION_SCOPES, &["kg:read", "kg:write"]);

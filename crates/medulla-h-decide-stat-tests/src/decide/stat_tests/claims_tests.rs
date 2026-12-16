@@ -5,7 +5,8 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use medulla_h_decide::decide::claims::handle_claims;
+use medulla_h_decide_commit::decide::claims::handle_claims;
+use medulla_types::proof::{ProofReceipt, ProofVerdict};
 use medulla_work_types::participant::ParticipantId;
 use {
     medulla_decision_statistical_types::claims::ClaimGetResult,
@@ -15,8 +16,6 @@ use {
     medulla_decision_statistical_types::claims::ClaimState,
     medulla_decision_statistical_types::claims::EvidenceChannel,
     medulla_decision_statistical_types::claims::ObserverRef,
-    medulla_decision_statistical_types::claims::ProofReceipt,
-    medulla_decision_statistical_types::claims::ProofVerdict,
     medulla_decision_statistical_types::claims::ResearchArtifact,
     medulla_decision_statistical_types::claims::Stance,
 };
@@ -356,7 +355,7 @@ async fn claim_refusals_change_no_state() {
 
     // ARTIFACT_SEAL_VIOLATION: an artifact stored with a wrong seal, and one
     // stored unsealed, are refused on read.
-    let store = medulla_h_decide::decide::claims::served::ClaimStore::open(
+    let store = medulla_h_decide_commit::decide::claims::served::ClaimStore::open(
         h.state.read().await.persist_dir.as_deref(),
         TENANT,
         "claim-writer",
@@ -1063,10 +1062,12 @@ async fn planned(
     h: &Harness,
     who: &str,
     op: ClaimOp,
-) -> medulla_h_decide::decide::claims::ClaimsServed {
+) -> medulla_h_decide_commit::decide::claims::ClaimsServed {
     let verified = VerifiedRequestContext::verified_for_test_in_tenant(who, TENANT);
-    medulla_h_decide::decide::claims::handle_claims_planned(&h.state, 3, "default", &verified, op)
-        .await
+    medulla_h_decide_commit::decide::claims::handle_claims_planned(
+        &h.state, 3, "default", &verified, op,
+    )
+    .await
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R073.6
@@ -1230,7 +1231,7 @@ async fn a_worker_proposes_conclusion_claims_with_turn_evidence() {
     // counted for a range that cites its turns, and not for a range that cites other turns.
     let verified = VerifiedRequestContext::verified_for_test_in_tenant("worker-principal", TENANT);
     let persist_dir = { h.state.read().await.persist_dir.clone() };
-    let store = medulla_h_decide::decide::claims::served::ClaimStore::open(
+    let store = medulla_h_decide_commit::decide::claims::served::ClaimStore::open(
         persist_dir.as_deref(),
         TENANT,
         &verified.principal_persistence_id(),
@@ -1268,8 +1269,8 @@ async fn ask_as(
     subject: &str,
     observer: ObserverRef,
     text: &str,
-) -> Result<medulla_decision_types::participant_memory::ParticipantAnswer, String> {
-    use medulla_decision_types::participant_memory::ParticipantQuestion;
+) -> Result<medulla_decision_run_types::participant_memory::ParticipantAnswer, String> {
+    use medulla_decision_run_types::participant_memory::ParticipantQuestion;
     let verified = VerifiedRequestContext::verified_for_test_in_tenant(who, tenant);
     let question = ParticipantQuestion {
         subject: ParticipantId::new(subject).unwrap(),
@@ -1407,10 +1408,10 @@ async fn card_as(
     tenant: &str,
     subject: &str,
     observer: ObserverRef,
-) -> Result<medulla_decision_types::participant_memory::ParticipantCard, String> {
+) -> Result<medulla_decision_run_types::participant_memory::ParticipantCard, String> {
     let verified = VerifiedRequestContext::verified_for_test_in_tenant(who, tenant);
     decode(
-        medulla_h_decide::decide::participant_card::handle_participant_card(
+        medulla_h_decide_commit::decide::participant_card::handle_participant_card(
             &h.state,
             3,
             "default",
@@ -1463,7 +1464,7 @@ async fn claim_change_refreshes_card_once() {
     let _: ClaimRecord = call(&h, "ada-principal", TENANT, op).await.unwrap();
 
     // The first refresh stores the card and announces it; the same instant again changes nothing.
-    let planned = medulla_h_decide::decide::participant_card::plan_card_refresh(
+    let planned = medulla_h_decide_commit::decide::participant_card::plan_card_refresh(
         &h.state,
         "default",
         &verified,
@@ -1479,7 +1480,7 @@ async fn claim_change_refreshes_card_once() {
     assert_eq!(planned[1]["properties"]["topic"], "memory.card.updated");
     apply_planned(&h, &planned).await;
     assert!(
-        medulla_h_decide::decide::participant_card::plan_card_refresh(
+        medulla_h_decide_commit::decide::participant_card::plan_card_refresh(
             &h.state,
             "default",
             &verified,
@@ -1516,7 +1517,7 @@ async fn claim_change_refreshes_card_once() {
 // spec: MEDULLA-DECISION-ENGINE-R655.5
 #[tokio::test]
 async fn participant_refusals_are_non_disclosing_and_change_no_state() {
-    use medulla_decision_types::participant_memory::{
+    use medulla_decision_run_types::participant_memory::{
         ParticipantAnswer, ParticipantCard, ParticipantQuestion,
     };
     let h = Harness::new().await;
@@ -1571,7 +1572,7 @@ async fn participant_refusals_are_non_disclosing_and_change_no_state() {
         let subject = ParticipantId::new(subject).unwrap();
         async move {
             decode::<ParticipantCard>(
-                medulla_h_decide::decide::participant_card::handle_participant_card(
+                medulla_h_decide_commit::decide::participant_card::handle_participant_card(
                     &state,
                     3,
                     "default",

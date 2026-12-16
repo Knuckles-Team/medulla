@@ -94,6 +94,13 @@ pub struct StateCommitInput<'a> {
     /// The counted write this batch is, applied in the batch's own transaction.
     pub write_count: Option<&'a medulla_store::redb_store::write_ledger::WriteCount>,
     pub audited: bool,
+    /// The ORIGIN method of the staged rows when the commit path knows it, captured
+    /// before compilation erased the method's identity into the opaque receipt (the
+    /// same reason [`Self::audited`] exists). The durable row applier uses it only to
+    /// judge the same-as guard (MEDULLA-UNIFIED-DATA-PLANE-R030.4): the staged rows
+    /// of an `ApproveEntityLink` commit are the approval's own `owl:sameAs` edge.
+    /// `None` for every commit whose origin is not the approval's.
+    pub origin_method: Option<&'static str>,
 }
 
 pub fn commit_mutation_batch_state(
@@ -116,6 +123,7 @@ pub fn commit_mutation_batch_state(
                 audited: input.audited,
                 crashpoint: None,
                 write_count: input.write_count,
+                origin_method: input.origin_method,
             },
             crossmodal: None,
             result_msgpack: input.result_msgpack,
@@ -176,6 +184,10 @@ pub fn commit_mutation_batch_state_segments(
                 audited: input.audited,
                 crashpoint: input.crashpoint,
                 write_count: input.write_count,
+                // A segmented commit carries no origin: its rows are judged without
+                // one (MEDULLA-UNIFIED-DATA-PLANE-R030.4). The approval's own single
+                // edge never takes this path.
+                origin_method: None,
             },
             crossmodal: None,
             result_msgpack: input.result_msgpack,
@@ -274,6 +286,13 @@ pub struct BatchRowInput<'a> {
     /// applied by the row staging in this batch's transaction, so it adds no commit and no
     /// graph-version advance. `None` for maintenance and for writes no served caller made.
     pub write_count: Option<&'a medulla_store::redb_store::write_ledger::WriteCount>,
+    /// The ORIGIN method of the staged rows, when the commit path knows it (see
+    /// [`StateCommitInput::origin_method`]). Only the authoritative row-delta branch of
+    /// the row phase reads it: a staged delta re-expresses every graph write as row
+    /// operations, and the durable row applier judges the same-as guard against it
+    /// (MEDULLA-UNIFIED-DATA-PLANE-R030.4). Every other row phase judges its rows
+    /// without an origin.
+    pub origin_method: Option<&'static str>,
 }
 
 /// The inputs every batch-commit entry point shares, bundled so the phases
@@ -309,6 +328,7 @@ impl<'a> BatchCommitInput<'a> {
                 audited: true,
                 crashpoint: None,
                 write_count: None,
+                origin_method: None,
             },
             crossmodal: None,
             result_msgpack,
@@ -643,6 +663,7 @@ fn commit_material(
         (None, Some(state)) => CommitMaterial::Staged {
             authoritative_state_msgpack: state.to_vec(),
             audited: rows.audited,
+            origin_method: rows.origin_method.map(str::to_string),
         },
         (None, None) => CommitMaterial::Compact,
     })
@@ -699,6 +720,7 @@ fn finish_fresh_batch(
             audited: rows.audited,
             crashpoint: rows.crashpoint,
             write_count: rows.write_count,
+            origin_method: rows.origin_method,
         },
         crossmodal: crossmodal.as_ref(),
     };
@@ -928,7 +950,7 @@ mod outbox_reactivation_tests {
     };
     use medulla_protocol_types::mutation_batch::{MutationOperation, VersionExpectation};
     use medulla_transaction::OutboxClaimBudget;
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
     pub const GRAPH: &str = "graph-a";
     pub const CONSUMER: &str = "reactivation-worker";
     pub const TOPIC: &str = "repository.enrichment.pending";

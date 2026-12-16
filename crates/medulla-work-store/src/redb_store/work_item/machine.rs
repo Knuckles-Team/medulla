@@ -3,7 +3,9 @@
 //! `WorkItemStatus::apply` and stores the state it returns. No writer inserts a status
 //! literal, and no writer keeps its own list of terminal states.
 
-use medulla_work_types::work_item_machine::{WorkItemEvent, WorkItemFacts, WorkItemStatus};
+use medulla_work_types_orchestration::work_item_machine::{
+    WorkItemEvent, WorkItemFacts, WorkItemStatus,
+};
 
 use super::*;
 

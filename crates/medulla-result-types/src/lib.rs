@@ -1,7 +1,7 @@
 //! medulla-result-types: Answer, result contract, verdict, epistemic node, argument and query predicate types.
 //!
 //! Layer L1 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates earlier in `[types_split].chain`. Budget: 25,000 lines of Rust. Specs that land here: federated-query-and-reasoning (result types).
+//! on crates earlier in `[types_split].chain`. Budget: 15,000 lines of Rust. Specs that land here: federated-query-and-reasoning (result types).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -45,10 +45,6 @@ pub mod retrieval_stop;
 // `result_contract::compute`; gated per compute family like `wire`.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod compute_result;
-// EH-400 — declared freshness: `eg:volatilityClass`, per-class invalidation events and
-// foreign-source watermarks (the `FreshnessFeed` wire shapes).
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod freshness;
 // MEDULLA-FEDERATED-QUERY-R700 — AIF argument maps and their Dung projection.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod argument_map;

@@ -24,18 +24,19 @@
 
 use std::collections::BTreeSet;
 
-use super::assistant_profile::node_blob;
 use super::*;
+use medulla_decision_run_types::decision::knob_families::participant::KNOBS as PARTICIPANT_KNOBS;
 use medulla_decision_statistical_types::claims::ObserverRef;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
-use medulla_decision_types::decision::knob_families::participant::KNOBS as PARTICIPANT_KNOBS;
+use medulla_h_graph_ops::graph_ops::assistant_profile::node_blob;
 use medulla_isolation::profile_access::read_stored;
 use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
-use medulla_protocol_types::result_contract::coordination::{
+use medulla_protocol_types_result_contract::result_contract::coordination::{
     ParticipantAddMember, ParticipantCompleteDerivation, ParticipantPut, ParticipantPutScope,
     ParticipantSetObservation,
 };
-use medulla_types::contract::ResourceId;
+use medulla_types::tenant_identity::same_tenant;
+use medulla_types_contract::contract::ResourceId;
 use medulla_work_types::memory::ThreadAnchor;
 use medulla_work_types::memory_scope::{
     observation_node_id, resolve_scope_sessions, scope_node_id, scope_node_prefix, MemoryScope,
@@ -215,7 +216,7 @@ fn admit_put(
     participant: &Participant,
 ) -> Result<Admitted, String> {
     participant.validate().map_err(invalid)?;
-    let tenant = medulla_types::contract::TenantId::new(tenant_scope).map_err(invalid)?;
+    let tenant = medulla_types_contract::contract::TenantId::new(tenant_scope).map_err(invalid)?;
     let iri = participant.iri();
     let stored: Option<Participant> = read_stored(core, &iri, PARTICIPANT_NODE_TYPE, tenant_scope);
     // A node another tenant stored under this IRI is never overwritten.
@@ -481,6 +482,13 @@ const PARTICIPANT_SCAN_CAP: usize = 100_000;
 /// Every participant `tenant_scope` stores, in node-id order. A node of another tenant never
 /// decodes under this scope, so it is never listed.
 fn stored_participants(core: &GraphCore, tenant_scope: &str) -> Vec<(String, Participant)> {
+    // One tenant has one identity (MEDULLA-IDENTITY-R078.3, MEDULLA-DECISION-
+    // ENGINE-R651.4): callers spell the verified tenant raw or opaque, the
+    // surface stores the canonical carrier scope every Participant write
+    // stamps, and a lookup resolves its spelling before the stored-row
+    // comparison. `tenant_scope_of` is idempotent for a canonical scope, so
+    // the surface's own callers change nothing.
+    let tenant_scope = medulla_types::tenant_identity::tenant_scope_of(tenant_scope);
     let mut nodes: Vec<String> = core
         .get_nodes_by_label(PARTICIPANT_NODE_TYPE, PARTICIPANT_SCAN_CAP)
         .into_iter()
@@ -490,10 +498,31 @@ fn stored_participants(core: &GraphCore, tenant_scope: &str) -> Vec<(String, Par
     nodes
         .into_iter()
         .filter_map(|id| {
-            read_stored::<Participant>(core, &id, PARTICIPANT_NODE_TYPE, tenant_scope)
-                .map(|participant| (id, participant))
+            read_participant(core, &id, tenant_scope).map(|participant| (id, participant))
         })
         .collect()
+}
+
+/// One participant node when its stored tenant scope names the same canonical
+/// tenant as `tenant_scope` (MEDULLA-FEDERATED-QUERY-R078.3, one tenant one
+/// identity, the decision R651.4's amendment recorded for the memory gate).
+/// The gateway stores every Participant under the carrier's opaque scope, a
+/// served decide path holds the verified request's raw tenant claim, and an
+/// engine test may seed either spelling: `same_tenant` equates the spellings
+/// of one tenant and nothing else, so a lookup never depends on which
+/// spelling its caller holds. A node of another tenant never decodes.
+fn read_participant(core: &GraphCore, node_id: &str, tenant_scope: &str) -> Option<Participant> {
+    let props = node_properties(core, node_id)?;
+    if props.get("type").and_then(serde_json::Value::as_str) != Some(PARTICIPANT_NODE_TYPE) {
+        return None;
+    }
+    let stored_scope = props
+        .get("tenant_scope")
+        .and_then(serde_json::Value::as_str)?;
+    if !same_tenant(stored_scope, tenant_scope) {
+        return None;
+    }
+    serde_json::from_str(props.get("json")?.as_str()?).ok()
 }
 
 /// Every participant of `tenant_scope` the principal acts as, in node-id order: the ones it may
@@ -668,10 +697,15 @@ pub async fn handle(ctx: &MutationCtx<'_>, _tenant_id: &str, method: &Method) ->
         );
     }
     Some(
-        super::gateway::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
-            medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
-            payload(out)
-        })
+        medulla_h_graph_ops::graph_ops::commit_gateway_coalescable(
+            ctx,
+            &plan,
+            &write,
+            move |core| {
+                medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
+                payload(out)
+            },
+        )
         .await,
     )
 }

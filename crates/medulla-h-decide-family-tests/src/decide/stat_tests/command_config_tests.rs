@@ -3,7 +3,7 @@
 //! graph the question names, the config is built against the schema, and
 //! another tenant's nodes are never read.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
 use std::collections::BTreeMap;
 use {
     medulla_decision_statistical_types::decision::command_config::CommandConfig,
@@ -90,7 +90,7 @@ async fn harness() -> Harness {
             .registry
             .create_graph(
                 GRAPH,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();
@@ -507,9 +507,10 @@ async fn config_evidence_binds_schema() {
             .unwrap_or_else(|| panic!("no premise named {subject}: {:?}", record.premises))
     };
 
-    let schema_digest =
-        medulla_types::contract::Digest256::sha256(&serde_json::to_vec(&schema()).unwrap())
-            .to_hex();
+    let schema_digest = medulla_types_contract::contract::Digest256::sha256(
+        &serde_json::to_vec(&schema()).unwrap(),
+    )
+    .to_hex();
     let schema_premise = by_subject("command_config.schema");
     assert_eq!(
         schema_premise.fact,
@@ -537,7 +538,7 @@ async fn config_evidence_binds_schema() {
     );
     assert_eq!(digest_premise.class, PremiseClass::Observation);
 
-    let settings_hash = medulla_types::contract::Digest256::sha256(
+    let settings_hash = medulla_types_contract::contract::Digest256::sha256(
         &serde_json::to_vec(&settings(5, "fast")).unwrap(),
     )
     .to_hex();

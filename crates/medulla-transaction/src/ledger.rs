@@ -7,9 +7,9 @@ use medulla_protocol_types::{
     mutation_batch::MutationBatch, mutation_batch::MutationBatchRecord,
     mutation_batch::VersionExpectation,
 };
-use medulla_storage::{
-    decode_batch_record, encode_bounded, ledger_scope_key, private_payload_digest, OwnerDomain,
-};
+use medulla_storage::{ledger_scope_key, OwnerDomain};
+use medulla_storage_recovery::codec::{decode_batch_record, encode_bounded};
+use medulla_storage_recovery::payload::private_payload_digest;
 
 const MAX_PRIVATE_PAYLOAD_BYTES: usize = 64 * 1024 * 1024;
 

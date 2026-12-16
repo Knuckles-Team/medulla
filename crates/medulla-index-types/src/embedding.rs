@@ -13,7 +13,7 @@
 // below are the narrower ceilings a *maintained* coordinate space and a
 // *maintained ANN artifact* respectively may not exceed).
 
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use serde::{Deserialize, Serialize};
 use std::hash::{Hash, Hasher};
 

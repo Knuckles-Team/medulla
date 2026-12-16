@@ -40,12 +40,12 @@ crates/medulla-compute-assemble/src/source_bisect.rs           new: next_step
 crates/medulla-compute-assemble/src/source_git_objects.rs      new: git object build and parse
 crates/medulla-enrich/src/symbol_edit_verify.rs       new: verify_roundtrip
 crates/medulla-server-auth/src/access/path_grant.rs   new: check
-crates/medulla-h-ingest/src/source_changeset.rs       new: accept, import, export
-crates/medulla-h-ingest/src/source_tree.rs            new: read_tree
-crates/medulla-h-ingest/src/source_history.rs         new: history handlers
+crates/medulla-h-ingest-served/src/source_changeset.rs       new: accept, import, export
+crates/medulla-h-ingest-served/src/source_tree.rs            new: read_tree
+crates/medulla-h-ingest-served/src/source_history.rs         new: history handlers
 crates/medulla-h-ingest-repository/src/gate_verdict.rs           new: record
 crates/medulla-h-ingest-repository/src/source_bisect.rs          new: bisect handler
-crates/medulla-h-ingest/src/source_symbol_edit.rs     new: handle_submit_symbol_edit
+crates/medulla-h-ingest-served/src/source_symbol_edit.rs     new: handle_submit_symbol_edit
 crates/medulla-h-ingest-repository/src/repository_index.rs       existing: reindex_changeset added
 tests/simulation/source_changesets.rs                 new: seeded simulation
 benches/source_symbol_edit.rs                         new: nightly bench
@@ -157,6 +157,40 @@ commit message trailers. MEDULLA-SDLC reads the typed fields, never the message 
 
 ### Amendments
 
+#### 2026-12-14: the accept walk reads a commit that carries no changeset as no changeset
+
+- `MEDULLA-BRANCH-MERGE-R002`'s one commit chain carries three payloads: a
+  branch write's mutation (`Method`), a merge publication (`MergePublication`)
+  and a source changeset (`Changeset`). The served chain view decoded every
+  commit payload as a `Changeset`, so the first `SubmitChangeset` after a
+  `BranchWrite` refused with the serde text `unknown field 'method'` — an
+  unclassified engine refusal (`cause-88b531dc`) — and nothing landed
+  (`tests/test_branch_landing_gate.py`, `tests/test_branch_merge_publish.py::
+  test_fast_forward_target_reads_source_data`). The chain view now discriminates
+  the payload: a `Changeset` decodes to the changeset; a `Method` or a
+  `MergePublication` — commits that carry no changeset, per the row above — is
+  `None`, and every walk (the `accept` walk, the history-row rebuild, the
+  checkpoint count) stops there, as the 2026-12-14 entry below already assumed
+  ("every chain walk stops at a parent that carries no changeset either way");
+  a payload that is none of the three stays a store error. The record shape,
+  the ids and the refusals are unchanged. Known limit, recorded here so no row
+  grows around it silently: a changeset below a changeset-less commit is not
+  reachable as a `base_head` (the walk stops above it); walking through a
+  mutation commit needs the commit's parents inside the append transaction,
+  which the chain view does not carry, and is future work under `MEDULLA-SCM-R002`.
+
+#### 2026-12-14: the first changeset of a branch chains from the empty base
+
+- `MEDULLA-SCM-R006` step 1 reads the expected base as `changeset.parents.first()` and the empty string "when the changeset has no parent". A branch created by `MEDULLA-BRANCH-MERGE-R001` carries a creation head (`<graph>@<base version>`, a registry head no changeset and no commit row ever carries), and `accept` stamps `parents: vec![head]` for every changeset including the branch's first — so the served first changeset met the no-generation repository's synthetic empty base (`base_revision: ""`) as a mismatch and was refused `INDEX_BASE_MISMATCH` with nothing indexed (`tests/test_scm_code_graph.py`, first land). The record shape is unchanged (MEDULLA-SCM-R010: `parents` stays the registry head the changeset extends, and every chain walk stops at a parent that carries no changeset either way). The handler now reads the history seq row — the small row `append_with` writes atomically with the changeset — before re-indexing: seq 1 names the branch's first changeset, and the index sees that changeset's chain view (`parents` cleared), because the creation head is not a member of the changeset chain. The gap gate stays: a changeset that follows a failed index write carries a changeset-carrying parent and still meets the empty base as a mismatch; a stray base against a stored generation still refuses.
+
+#### 2026-12-13: a replayed gate verdict writes nothing
+
+- `MEDULLA-SCM-R008`: the served `record_gate_verdict` built the verdict batch unconditionally and committed it even when `gate_verdict::record` answered `replayed: true`. The batch carries a fresh `recorded_at_ms`, so on a replay the written row differed from the stored sealed row and the sealed-write guard (`crates/medulla-kernel/src/sealed_guard.rs`, create-only classes) refused the very replay the row allows — `GATE_VERDICT_SEALED` where `tests/test_scm_gate_verdict.py` pins `replayed: true` with the original seal. The commit is now gated on `!write.replayed`, the pattern the row's siblings already follow (`landing_policy_put`, `put_observation`, and the `sdlc/` deploy, goals, source-connections and connector-runs handlers): a replayed verdict files no defect and writes no row or edge, and the receipt answers the original seal. The read side is unchanged — the changeset must still be known and the tree digest still must match, so a replay over a changed tree still refuses `GATE_INPUT_DIGEST_MISMATCH`.
+
+#### 2026-12-13: the revert carries the citations of the changeset it inverts
+
+- `MEDULLA-SCM-R009.1` implemented its planned submission with `trailers: None` and a message whose first line is the row-pinned `Revert changeset <id>`. The one accept path it reuses validates every changeset against MEDULLA-SDLC-R012.3 (a changeset cites the requirements it delivers, or is a `chore`), so the engine's own revert was refused `CHANGESET_REQUIREMENT_MISSING` — a code `error_routing.rs` did not declare for `RevertChangeset`, so the served test met the mask `INTERNAL: method response code is not declared for this operation`. Two changes fix the root cause inside the row: `plan_revert` now carries the target's `Spec:` citations as the revert's structured trailers (fixes and withdrawals belong to the changeset reverted; a chore target cites nothing and stays uncarried), and the declaration set names the refusals the row already governs — the accept path's own ("Write grants, blob checks and the re-index are the ones of `SubmitChangeset`") plus `PATH_READ_DENIED`, which the row names and the table missed. The three codes that stay out are structurally unreachable on a revert (a revert never merges; its planned submission carries no run trace). Bounded proof: `crates/medulla-h-ingest-served/src/source_revert.rs::tests::the_revert_carries_the_citations_of_the_changeset_it_inverts` and `crates/medulla-capabilities/src/error_routing.rs::tests::revert_refusals_are_declared_for_their_served_method`.
+
 #### 2026-12-05: gates, embeddings and releases inside the engine
 
 - New rows `MEDULLA-SCM-R006.1`, `R006.2`, `R015` with `.1` to `.9`, and `R016` with `.1` to `.3`. They extend this spec rather than open a new one, because the changeset log, the verdict record (R008), bisect and revert (R009) and the git bridge (R014) already live here. Decisions and the order of work are in research.md.
@@ -188,7 +222,7 @@ none
 
 ## Production caller chain
 
-- `Method::SubmitChangeset` → `crates/medulla-server-router/src/dispatch/router/graph_lifecycle.rs` → `submit_changeset.rs::handle_submit_changeset` → `crates/medulla-h-ingest/src/source_changeset.rs::verify_submission` and `::accept` → `stream_blob_put` (`crates/medulla-server-blob/src/blob/stream.rs:35`), `medulla_transaction::occ::disjoint` (`crates/medulla-transaction/src/occ.rs:79`), the branch commit path, then `reindex_changeset` and the history indexes.
+- `Method::SubmitChangeset` → `crates/medulla-server-router/src/dispatch/router/graph_lifecycle.rs` → `submit_changeset.rs::handle_submit_changeset` → `crates/medulla-h-ingest-served/src/source_changeset.rs::verify_submission` and `::accept` → `stream_blob_put` (`crates/medulla-server-blob/src/blob/stream.rs:35`), `medulla_transaction_occ::occ::disjoint` (`crates/medulla-transaction-occ/src/occ.rs:79`), the branch commit path, then `reindex_changeset` and the history indexes.
 - `Method::ReadTree` and the history methods → the same route file → `source_tree.rs::read_tree` and `source_history.rs` → `crates/medulla-compute-assemble/src/source_tree.rs::tree_at` and `source_history.rs`.
 - `Method::SubmitSymbolEdit` → the same route file → `source_symbol_edit.rs::handle_submit_symbol_edit` → `project_symbol_edit` (`crates/medulla-compute-assemble/src/source_symbol_edit.rs:145`) → `verify_roundtrip` → `accept`.
 - Obsolete path to delete: the planned `gate_verdicts` field of `Changeset`.

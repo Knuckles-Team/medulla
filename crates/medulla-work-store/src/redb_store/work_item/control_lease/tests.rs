@@ -3,8 +3,8 @@
 mod plan_consumption;
 
 use super::*;
-use medulla_work_types::control_lease::ControlLeaseStatus;
-use medulla_work_types::control_lease::ControlLeaseTarget;
+use medulla_work_types_orchestration::control_lease::ControlLeaseStatus;
+use medulla_work_types_orchestration::control_lease::ControlLeaseTarget;
 
 use super::super::test_shard::{open, with_node_rows, GRAPH};
 
@@ -41,10 +41,10 @@ fn end(
 }
 
 fn decode<T: serde::de::DeserializeOwned>(
-    payload: Option<medulla_protocol_types::protocol::ResultPayload>,
+    payload: Option<medulla_protocol_types_result_contract::support_04::ResultPayload>,
 ) -> T {
     match payload.expect("a lease transition always answers") {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => {
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => {
             serde_json::from_value(value).unwrap()
         }
         other => panic!("control-lease results are JSON, got {other:?}"),
@@ -55,7 +55,7 @@ fn native_call(
     shard: &Shard,
     tag: &str,
     method: &Method,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     native_call_at(shard, tag, method, 2_000)
 }
 
@@ -64,7 +64,7 @@ fn native_call_at(
     tag: &str,
     method: &Method,
     now_ms: u64,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     use super::super::test_shard::with_write;
     use crate::redb_store::graph_row_tables::GraphRowTables;
     with_write(shard, tag, now_ms, |admitted| {
@@ -231,7 +231,7 @@ fn an_approval_is_consumed_only_with_a_verified_decider_and_keeps_it() {
 
 #[test]
 fn the_pending_approval_queue_lists_only_the_tenants_active_approvals() {
-    use medulla_work_types::control_lease::ListControlLeasesRequest;
+    use medulla_work_types_orchestration::control_lease::ListControlLeasesRequest;
     let temp = open("lease-list");
     let mut approval = issue("action_approval:1", "tenant-a");
     approval.kind = "action.approval".into();
@@ -387,7 +387,7 @@ fn pending_fixture(shard: &Shard) -> IssueControlLeaseRequest {
 }
 
 fn pending_nodes_fixture(shard: &Shard) -> IssueControlLeaseRequest {
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         control_lease::PendingCallFence, control_lease::PendingCallRegistration,
         control_lease::PENDING_CALL_KIND,
     };
@@ -448,8 +448,8 @@ fn pending_consume(issue: &IssueControlLeaseRequest) -> TransitionControlLeaseRe
         .work_item
         .clone();
     work_item.expected_revision = 2;
-    request.pending_call_consumption =
-        Some(medulla_work_types::control_lease::PendingCallConsumption {
+    request.pending_call_consumption = Some(
+        medulla_work_types_orchestration::control_lease::PendingCallConsumption {
             plan: issue
                 .pending_call_registration
                 .as_ref()
@@ -458,7 +458,8 @@ fn pending_consume(issue: &IssueControlLeaseRequest) -> TransitionControlLeaseRe
                 .clone(),
             work_item,
             expected_grant: issue.grant.clone(),
-        });
+        },
+    );
     request
 }
 

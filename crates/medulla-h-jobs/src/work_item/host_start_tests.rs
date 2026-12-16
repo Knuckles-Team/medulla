@@ -6,8 +6,8 @@ use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::dispatch_test_on_heap;
 use medulla_server_auth::auth::scoped_test_request_on;
 use medulla_server_auth::auth::ScopedTestCaller;
-use medulla_work_types::control_lease::ControlLeaseIssued;
-use medulla_work_types::host_start::{
+use medulla_work_types_orchestration::control_lease::ControlLeaseIssued;
+use medulla_work_types_orchestration::host_start::{
     HostStartBinding, HostStartInterfaces, IssueHostStartGrantRequest,
 };
 use tokio::sync::RwLock;
@@ -44,10 +44,10 @@ async fn call(
 fn decode(response: Response) -> ControlLeaseIssued {
     assert!(response.error.is_none(), "{:?}", response.error);
     match response.result.unwrap() {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => {
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => {
             serde_json::from_value(value).unwrap()
         }
-        medulla_protocol_types::protocol::ResultPayload::Raw(bytes) => {
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => {
             rmp_serde::from_slice(&bytes).unwrap()
         }
         other => panic!("unexpected host-start payload {other:?}"),
@@ -77,7 +77,7 @@ async fn fixture() -> (
         "__commons__",
         Method::CreateGraph {
             graph_name: GRAPH.into(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         },
         ScopedTestCaller {
             principal: ISSUER,
@@ -236,7 +236,7 @@ async fn signed_wrong_tenant_and_forged_provenance_refuse_without_mutation() {
     );
     assert_eq!(
         issued.outcome,
-        medulla_work_types::control_lease::ControlLeaseIssueOutcome::Issued
+        medulla_work_types_orchestration::control_lease::ControlLeaseIssueOutcome::Issued
     );
     assert_eq!(
         issued
@@ -252,8 +252,8 @@ async fn signed_wrong_tenant_and_forged_provenance_refuse_without_mutation() {
 fn payload_json(response: Response) -> serde_json::Value {
     assert!(response.error.is_none(), "{:?}", response.error);
     match response.result.unwrap() {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
-        medulla_protocol_types::protocol::ResultPayload::Raw(bytes) => {
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => {
             rmp_serde::from_slice(&bytes).unwrap()
         }
         other => panic!("unexpected payload {other:?}"),
@@ -327,7 +327,7 @@ async fn signed_dispatch_issues_and_arbora_client_reads_the_grant() {
     assert_eq!(keys, CLIENT_VIEW_FIELDS, "client view contract drifted");
     assert_eq!(
         view["kind"],
-        medulla_work_types::host_start::HOST_START_KIND
+        medulla_work_types_orchestration::host_start::HOST_START_KIND
     );
     let binding: HostStartBinding = serde_json::from_value(view["grant"].clone())
         .expect("grant carries exactly the Rust HostStartBinding fields");

@@ -5,7 +5,7 @@ use medulla_decision_types::decision::statistical::FeatureMatrixRef;
 use medulla_graph_core::graph::GraphView;
 use medulla_h_decide_base::decide::stat_classes::current_rules;
 use medulla_h_decide_base::decide::stat_support::refusal;
-use medulla_h_decide_learning::decide::stat_belief::points;
+use medulla_h_decide_learning_stat_adapter::decide::stat_belief::points;
 use {
     medulla_decision_policy_types::decision::statistical::keyed::seed_commitment,
     medulla_decision_policy_types::decision::statistical::keyed::seed_text,
@@ -85,8 +85,10 @@ pub(super) fn replay_family_conclusion(
     )?;
     // The limit and entry stages seal after the family concluded, so a conclusion they
     // replaced with an abstention is re-derived through them as well.
-    let (replayed, _) = super::limit_stage::apply(&request, &policy.policy, replayed)?;
-    let (replayed, _) = super::entry_stage::apply(&request, &policy.policy, replayed)?;
+    let (replayed, _) =
+        medulla_h_decide_commit::decide::limit_stage::apply(&request, &policy.policy, replayed)?;
+    let (replayed, _) =
+        medulla_h_decide_commit::decide::entry_stage::apply(&request, &policy.policy, replayed)?;
     if replayed.ladder.outcome != record.outcome {
         return Err(mismatch(
             "re-running the family conclusion on its stored inputs gives another answer",
@@ -170,7 +172,7 @@ pub(super) fn replay_with_view(
     // The cost tie-break reads the ledger at decide time; its observed costs
     // are sealed premises of the record, which stand in for the ledger here.
     let replayed = if record.question.kind == QuestionKind::Route {
-        medulla_h_decide_learning::decide::family::route::replay_cost_tie(
+        medulla_h_decide_learning_stat_adapter::decide::family::route::replay_cost_tie(
             record,
             replayed,
             &policy.policy,

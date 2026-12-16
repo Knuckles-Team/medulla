@@ -1,6 +1,6 @@
 use std::sync::{Arc, OnceLock};
 
-use medulla_server_api::{
+use medulla_server_api_knob_config::{
     routed_write_coalescer::lock_graph, routed_write_coalescer::striped_lock,
 };
 
@@ -11,9 +11,9 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationStateDescriptor;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 use medulla_server_api::{
     batch_compile::compile::authoritative_graph_version,
@@ -73,7 +73,7 @@ impl<'a> InternalGraphCommitRequest<'a> {
             result,
             attempt_nonce: None,
             strict_promotion: false,
-            tenant: None,
+            tenant: origin.tenant,
             expected_source_version: None,
         }
     }
@@ -111,7 +111,9 @@ struct InternalGraphCommit<'a> {
     request_id: u64,
     principal: &'a str,
     graph: &'a str,
-    tenant: &'a str,
+    /// The verified tenant when the request plumbs one; `None` for an engine-internal
+    /// caller, which keeps its existing graph-scoped default at the compile consumption.
+    tenant: Option<&'a str>,
     batch_id: &'a str,
     methods: Vec<Method>,
     result: &'a ResultPayload,
@@ -168,7 +170,7 @@ pub(super) async fn commit_internal_graph_methods_with_nonce_mode(
         request_id: request.request_id,
         principal,
         graph: request.graph,
-        tenant: request.tenant.unwrap_or(request.graph),
+        tenant: request.tenant,
         batch_id: request.batch_id,
         methods: request.methods,
         result: request.result,
@@ -201,6 +203,9 @@ async fn replay_internal_graph(
         graph_fname,
         ..
     } = input;
+    // The replay probe must ask for the same tenant scope the fresh commit attributed
+    // the batch to: the plumbed tenant, else the engine-internal graph-scoped default.
+    let tenant = tenant.unwrap_or(graph);
     validate_internal_replay_tenant(&record, tenant)?;
     let mut descriptor = record
         .batch
@@ -238,7 +243,16 @@ async fn replay_internal_graph(
         SourceDirtyBasis::Recorded(recorded_source_dirty_input(&record.batch)),
     )?;
     let committed = persistence
-        .commit_mutation_batch_state(&graph_fname, &probe, Vec::new(), None, created_at_ms, true)
+        .commit_mutation_batch_state(
+            &graph_fname,
+            &probe,
+            Vec::new(),
+            None,
+            created_at_ms,
+            true,
+            // A replay-repair probe commits no fresh rows: no origin.
+            None,
+        )
         .await?;
     if !committed.replayed {
         return Err("internal child replay probe unexpectedly committed fresh work".to_string());
@@ -272,6 +286,7 @@ fn stage_internal_graph(
     source_version: u64,
     methods: Vec<Method>,
     strict_promotion: bool,
+    writer: Option<&medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter<'_>>,
 ) -> Result<
     (
         medulla_kernel::graph_delta::GraphRowDelta,
@@ -292,6 +307,25 @@ fn stage_internal_graph(
         } else {
             apply_projectable_method(&staged, method)?;
         }
+    }
+    // MEDULLA-IDENTITY-R760.6, staged residual: an internal commit applies its methods
+    // to the isolated core WITHOUT the method stamp the compile chokepoint applies to
+    // the batch record, so the durable image this function diffs would carry the
+    // creates unstamped. When the request plumbs its verified tenant, stamp them here
+    // with the writer the compile attributes the commit to; the created set is
+    // `staged − base`, so a base node is never retro-stamped. An engine-internal
+    // caller that plumbs no tenant keeps its existing unstamped image: the tenant leg
+    // never hides an unstamped node, while stamping the graph-name fallback would
+    // hide those rows from every tenant reader — a visibility change no row asks for.
+    if let Some(writer) = writer {
+        let base_ids: std::collections::HashSet<String> = base_snapshot_for_delta
+            .nodes
+            .iter()
+            .map(|(node_id, _)| node_id.clone())
+            .collect();
+        medulla_server_api_knob_config::mutation_batch::node_stamp::stamp_staged_nodes(
+            &staged, &base_ids, writer,
+        )?;
     }
     let staged_snapshot = staged.snapshot();
     let row_delta = medulla_kernel::graph_delta::GraphRowDelta::between(
@@ -367,15 +401,28 @@ async fn commit_fresh_internal_graph(
             ));
         }
     }
-    let (row_delta, descriptor, methods, state_msgpack) =
-        stage_internal_graph(base_snapshot, source_version, methods, strict_promotion)?;
+    let staged_writer = tenant.map(|tenant| {
+        medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter {
+            principal: Some(principal),
+            tenant,
+            owner:
+                medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::WithTenant,
+        }
+    });
+    let (row_delta, descriptor, methods, state_msgpack) = stage_internal_graph(
+        base_snapshot,
+        source_version,
+        methods,
+        strict_promotion,
+        staged_writer.as_ref(),
+    )?;
     commit_prepared_internal_graph(PreparedInternalGraphCommit {
         persistence,
         core,
         request_id,
         principal,
         graph,
-        tenant,
+        tenant: tenant.unwrap_or(graph),
         batch_id,
         methods,
         result,
@@ -445,6 +492,9 @@ async fn commit_prepared_internal_graph(
             // Preserves this function's existing behavior: internal coordinator
             // write-sets are policy-audited.
             true,
+            // Internal coordinator write-sets carry no served-method origin: their
+            // rows are judged without one (MEDULLA-UNIFIED-DATA-PLANE-R030.4).
+            None,
         )
         .await?;
     committed.validate()?;
@@ -674,7 +724,7 @@ pub struct StagedGraphCommitRequest<'a> {
 /// Stored nodes read per page of the base read, and so the most base rows resident at once.
 pub const STAGED_BASE_PAGE_ROWS: usize = 4096;
 
-fn staged_refusal(code: medulla_types::contract::ServerErrorCode, detail: &str) -> String {
+fn staged_refusal(code: medulla_types_contract::contract::ServerErrorCode, detail: &str) -> String {
     format!("{}: {detail}", code.as_str())
 }
 
@@ -803,7 +853,7 @@ async fn spill_base_removals(
             digest.push(&segment)?;
             if digest.bytes() > max_total_bytes {
                 return Err(staged_refusal(
-                    medulla_types::contract::ServerErrorCode::StagedCommitTooLarge,
+                    medulla_types_contract::contract::ServerErrorCode::StagedCommitTooLarge,
                     "the stored graph removal alone passes the staged commit limit",
                 ));
             }
@@ -942,7 +992,7 @@ pub async fn commit_staged_graph_delta(
         digest.push(&segment)?;
         if digest.bytes() > request.max_total_bytes {
             return Err(staged_refusal(
-                medulla_types::contract::ServerErrorCode::StagedCommitTooLarge,
+                medulla_types_contract::contract::ServerErrorCode::StagedCommitTooLarge,
                 &format!(
                     "a staged commit may hold {} bytes (knob graph.staged_commit_max_bytes)",
                     request.max_total_bytes
@@ -955,7 +1005,7 @@ pub async fn commit_staged_graph_delta(
         && digest.bytes() > medulla_mutation_types::mutation_scope::MAX_MUTATION_WRITE_BYTES as u64
     {
         return Err(staged_refusal(
-            medulla_types::contract::ServerErrorCode::RdfBulkCommitClusteredUnsupported,
+            medulla_types_contract::contract::ServerErrorCode::RdfBulkCommitClusteredUnsupported,
             "a clustered deployment does not replicate a staged commit over the single-write budget",
         ));
     }
@@ -1018,7 +1068,7 @@ pub async fn commit_staged_graph_delta(
 #[cfg(test)]
 mod lane_tests {
     use super::lock_txn_coordinator;
-    use medulla_server_api::{
+    use medulla_server_api_knob_config::{
         routed_write_coalescer::lock_graph, routed_write_coalescer::lock_stripe,
     };
 
@@ -1199,7 +1249,7 @@ mod tests {
             .registry
             .create_graph(
                 "staged-graph",
-                medulla_protocol_types::protocol::GraphType::Global,
+                medulla_protocol_types_result_contract::support_04::GraphType::Global,
                 None,
             )
             .unwrap();
@@ -1269,6 +1319,7 @@ mod tests {
             origin: super::super::CommitOrigin {
                 request_id: 1,
                 principal: Some("agent:staged-test"),
+                tenant: None,
             },
             graph: "staged-graph",
             tenant: Some("tenant-staged"),

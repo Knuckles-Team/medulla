@@ -4,7 +4,7 @@
 
 use crate::sdd_pack_support;
 
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_shacl::validate_turtle;
 use sdd_pack_support::{declared_and_parents, hierarchy, registered, BFO, KG};
 

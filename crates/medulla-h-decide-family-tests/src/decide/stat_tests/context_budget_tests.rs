@@ -3,7 +3,8 @@
 //! refuses malformed questions with registered codes.
 //! MEDULLA-DECISION-ENGINE-R029.2: the partition is complete.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::{route_fixture, RouteFixture};
 use std::collections::BTreeMap;
 use {
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredNumber,
@@ -135,7 +136,7 @@ async fn promoted_head(h: &Harness, fixture: &RouteFixture) -> ComponentDependen
             &h.state,
             2,
             &verified(),
-            medulla_h_decide_stat_tests::decide::stat_tests::scorer_tests::scorer_fit(
+            medulla_h_decide_execution_answer_tests::decide::stat_tests::scorer_tests::scorer_fit(
                 fixture, &data,
             ),
         )
@@ -151,13 +152,14 @@ async fn promoted_head(h: &Harness, fixture: &RouteFixture) -> ComponentDependen
     else {
         panic!("fit output")
     };
-    let passed = medulla_h_decide_stat_tests::decide::stat_tests::scorer_tests::evaluated(
-        h,
-        4,
-        (draft_sha256, draft_length),
-        data,
-    )
-    .await;
+    let passed =
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::scorer_tests::evaluated(
+            h,
+            4,
+            (draft_sha256, draft_length),
+            data,
+        )
+        .await;
     assert!(passed.passed, "gates: {:?}", passed.failed_gates.as_slice());
     h.publish_test_component(
         "head-context",

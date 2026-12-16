@@ -12,8 +12,8 @@
 use medulla_index_types::managed_index::ManagedIndexStatus;
 
 use super::{read, write, AnnIndexStatus, UserAnnAuthority};
-use crate::tables::ann_plan::AnnIndexPlan;
 use crate::tables::TableStore;
+use medulla_table_catalog::ann_plan::AnnIndexPlan;
 
 impl UserAnnAuthority {
     /// Serve `statuses` — rows another authority vouched for, already filtered

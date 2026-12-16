@@ -25,11 +25,12 @@ use medulla_mutation_types::versioning::{
     page_of, BranchSnapshot, DiffEntity, DiffOperation, KgDiff, KgDiffEntry, KgTransaction,
     SnapshotEdge, SnapshotNode,
 };
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_source_types::source_changeset::{Changeset, PathOp};
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 
 /// The wire fields of `Method::BranchDiff`.
@@ -730,6 +731,8 @@ pub(super) async fn load_chain(target: &super::BranchTarget) -> Result<Vec<Chain
     Ok(entries)
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn resolve_chain(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -762,9 +765,10 @@ pub async fn handle_branch_read_at(
     };
     match read_at(&request.branch, &chain, request.engine_version) {
         Ok(snapshot) => {
-            match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::BranchReadAt>(
-                snapshot,
-            ) {
+            match ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::cluster::BranchReadAt,
+            >(snapshot)
+            {
                 Ok(payload) => Response::ok(req_id, payload),
                 Err(error) => Response::err(req_id, error),
             }
@@ -789,12 +793,13 @@ pub async fn handle_branch_diff(
         Ok(chain) => chain,
         Err(refused) => return refused,
     };
-    let page_size = medulla_server_api::knob_config::knobs().branch_diff_page_size;
+    let page_size = medulla_server_api_knob_config::knob_config::knobs().branch_diff_page_size;
     match diff(&request.branch, &chain, &request, page_size) {
         Ok(feed) => {
-            match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::BranchDiff>(
-                feed,
-            ) {
+            match ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::cluster::BranchDiff,
+            >(feed)
+            {
                 Ok(payload) => Response::ok(req_id, payload),
                 Err(error) => Response::err(req_id, error),
             }

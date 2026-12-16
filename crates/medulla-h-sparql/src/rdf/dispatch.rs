@@ -3,11 +3,12 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::api::reentry::TryHandleContext;
-use medulla_server_api::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 
 /// Route the native RDF family while keeping each protocol surface in its own
 /// cohesive handler. An unmatched method is returned for the next dispatcher.
@@ -261,7 +262,7 @@ async fn try_handle_sparql(
                             req_id,
                             format!(
                                 "{}: `{requested}` is not one of the six RDF media types",
-                                medulla_types::contract::ServerErrorCode::RdfMediaTypeUnsupported
+                                medulla_types_contract::contract::ServerErrorCode::RdfMediaTypeUnsupported
                                     .as_str()
                             ),
                         ))
@@ -277,7 +278,8 @@ async fn try_handle_sparql(
                         req_id,
                         format!(
                             "{}: connector pack `{missing}` is not imported for this tenant",
-                            medulla_types::contract::ServerErrorCode::PackNotImported.as_str()
+                            medulla_types_contract::contract::ServerErrorCode::PackNotImported
+                                .as_str()
                         ),
                     ))
                 }
@@ -315,19 +317,30 @@ async fn try_handle_sparql(
                         // projection is refused until the value-level boundary lands.
                         // The caller's tenant policy set is loaded by the R706.7
                         // loader from the tenant graph's unfiltered snapshot; a
-                        // malformed record refuses the read.
-                        let policies = match medulla_exec::policy_mask::load_policy_set(
-                            graph_name,
+                        // malformed record refuses the read. The tenant is the
+                        // verified carrier's scope (MEDULLA-FEDERATED-QUERY-R078.3),
+                        // the spelling the stored records carry, with the graph name
+                        // as the carrier-less fallback.
+                        let policy_tenant = read_authority
+                            .and_then(GraphReadAuthority::carrier)
+                            .map_or_else(
+                                || graph_name.to_owned(),
+                                |carrier| carrier.tenant_scope().to_owned(),
+                            );
+                        let policies = match medulla_exec_incremental::policy_mask::load_policy_set(
+                            &policy_tenant,
                             &core.analysis_snapshot(),
                         ) {
                             Ok(set) => set,
                             Err(error) => return Some(Response::err(req_id, error.to_string())),
                         };
                         #[cfg(feature = "security")]
-                        let principal = medulla_exec::policy_mask::PrincipalRef::from(caller);
+                        let principal =
+                            medulla_exec_incremental::policy_mask::PrincipalRef::from(caller);
                         #[cfg(not(feature = "security"))]
-                        let principal = medulla_exec::policy_mask::PrincipalRef::from("");
-                        let query = match medulla_exec::policy_mask::sparql_read_rewrite(
+                        let principal =
+                            medulla_exec_incremental::policy_mask::PrincipalRef::from("");
+                        let query = match medulla_exec_incremental::policy_mask::sparql_read_rewrite(
                             query, &policies, &principal,
                         ) {
                             Ok((rewritten, _applied)) => rewritten,
@@ -358,7 +371,7 @@ async fn try_handle_sparql(
                                 policies: policies.clone(),
                                 principal: shape_principal,
                                 log: Arc::new(
-                                    medulla_exec::policy_mask::PolicyEvaluationLog::default(),
+                                    medulla_exec_incremental::policy_mask::PolicyEvaluationLog::default(),
                                 ),
                             });
                         let evaluations = gate.as_ref().map(|gate| Arc::clone(&gate.log));
@@ -371,7 +384,7 @@ async fn try_handle_sparql(
                                 mode: super::sparql::SparqlProofMode::of(*explain),
                                 // MEDULLA-FEDERATED-QUERY-R731: the interactive node budget.
                                 max_solutions: usize::try_from(
-                                    medulla_server_api::knob_config::knobs()
+                                    medulla_server_api_knob_config::knob_config::knobs()
                                         .query_interactive_node_budget,
                                 )
                                 .unwrap_or(usize::MAX),
@@ -392,7 +405,7 @@ async fn try_handle_sparql(
                         #[cfg(all(feature = "security", feature = "redb"))]
                         if let Some(evaluations) = evaluations {
                             let persistence = state.read().await.persistence.clone();
-                            let reader = medulla_server_api::read_scope::ReadCaller::from_authority(
+                            let reader = medulla_server_api_knob_config::read_scope::ReadCaller::from_authority(
                                 read_authority,
                                 graph_name,
                             );
@@ -753,8 +766,8 @@ async fn try_handle_validation(
             };
             Some(Response::ok(
                 req_id,
-                medulla_protocol_types::protocol::ResultPayload::of::<
-                    medulla_protocol_types::result_contract::reasoning::IcvViolations,
+                medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
+                    medulla_protocol_types_result_contract::result_contract::reasoning::IcvViolations,
                 >(view),
             ))
         }

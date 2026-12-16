@@ -1,10 +1,10 @@
 //! Identity and receipt checks of one paper record (MEDULLA-MEDIA-VOCAB-R002.5.1).
 
-use medulla_types::contract::Digest256;
-use medulla_types::paper_ingest::{
+use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::paper_ingest::{
     PAPER_ARTIFACT_UNAVAILABLE, PAPER_IDENTITY_INVALID, PAPER_RECEIPT_MISMATCH,
 };
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde_json::Value;
 
 fn blank(value: Option<&Value>) -> bool {
@@ -63,7 +63,7 @@ fn check_receipt(payload: &Value, receipt: &Value, tenant: &str) -> Result<(), R
         Some(Value::String(revision)) => Some(Some(revision.clone())),
         Some(_) => None,
     };
-    let matches = text("tenant") == Some(tenant)
+    let matches = text(medulla_types::tenant_identity::NODE_TENANT_PROPERTY) == Some(tenant)
         && text("paper_id") == payload.get("canonical_id").and_then(Value::as_str)
         && revision(receipt.get("revision")).is_some()
         && revision(receipt.get("revision")) == revision(payload.get("revision"))

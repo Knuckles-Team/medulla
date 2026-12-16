@@ -7,7 +7,7 @@
 //! ChangeEnvelope. A refusal writes nothing.
 
 #[cfg(all(feature = "query", feature = "modality-serving"))]
-use super::repository_index::commit_context;
+use super::repository_index::commit_labelled_write_set;
 use super::*;
 
 /// Default for `knob document.max_cascade_nodes`.
@@ -17,14 +17,15 @@ pub const DEFAULT_MAX_CASCADE_NODES: usize = 100_000;
 #[cfg(all(feature = "query", feature = "modality-serving"))]
 pub const MAX_CASCADE_NODES_ENV: &str = "MEDULLA_DOCUMENT_MAX_CASCADE_NODES";
 
-/// Route the document lifecycle methods; hand any other method back.
+/// Route the document lifecycle methods; hand any other method back (boxed —
+/// clippy::result_large_err under the 1.100.1 pin; the relay unwraps it).
 pub async fn route_document_ops(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     match method {
         Method::DocumentDelete { request } => Ok(handle_document_delete(ctx, *request).await),
-        other => Err(other),
+        other => Err(Box::new(other)),
     }
 }
 
@@ -155,7 +156,7 @@ pub async fn apply_cascade(
     ctx: GraphOpRouting<'_>,
     plan: medulla_document::cascade::CascadePlan,
 ) -> Response {
-    use medulla_h_ingest::document_delete as delete;
+    use medulla_h_ingest_transcript::document_delete as delete;
     let deleted_at = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let core = ctx.core.clone();
     let (record, mut receipt) = delete::deletion_record(&plan, deleted_at, ctx.verified_actor);
@@ -165,19 +166,16 @@ pub async fn apply_cascade(
     };
     let (placement_epoch, fencing_token) = match source_ingestion_route_fence(&ctx).await {
         Ok(fence) => fence,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
-    let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
-    let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
-        &commit_ctx,
+    let committed = commit_labelled_write_set(
+        ctx,
         write_set,
         &delete::LABELS,
-    ) {
-        Ok(envelope) => envelope,
-        Err(error) => return Response::err(ctx.req_id, error),
-    };
-    let committed =
-        crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await;
+        placement_epoch,
+        fencing_token,
+    )
+    .await;
     match committed.refusal_text() {
         Some(refusal) => Response::err(committed.id, refusal),
         None => {
@@ -201,7 +199,7 @@ pub async fn apply_cascade(
             Response::ok(
                 committed.id,
                 ResultPayload::of::<
-                    medulla_protocol_types::result_contract::ingestion::DocumentDelete,
+                    medulla_protocol_types_result_contract::result_contract::ingestion::DocumentDelete,
                 >(receipt),
             )
         }

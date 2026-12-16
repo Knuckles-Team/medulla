@@ -169,7 +169,7 @@ fn stamp_edge_blob(
         if valid_until < valid_from {
             return Err(format!(
                 "{}: valid_until {valid_until} precedes valid_from {valid_from}",
-                medulla_types::contract::ServerErrorCode::ValidityInverted
+                medulla_types_contract::contract::ServerErrorCode::ValidityInverted
             ));
         }
     }

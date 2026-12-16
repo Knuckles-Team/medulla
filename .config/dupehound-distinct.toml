@@ -7,7 +7,7 @@
 # gate as stale. Nothing here is written or updated by a tool.
 
 [[pair]]
-left_file = "crates/medulla-ann-codes/src/semantic_index_service.rs"
+left_file = "crates/medulla-semantic-index-service/src/lib.rs"
 left_name = "record"
 left_digest = "sha256:0b2602681ecacb7cfa238fb19ed00ddf2c37c66246359c5961bc8d0f0917edec"
 right_file = "crates/medulla-viz-graph-tiles/src/demo.rs"
@@ -67,10 +67,10 @@ reviewed_on = "2026-09-10"
 reason = """Base64 alphabet decoders that differ in their final two symbols: URL-safe (-, _) versus standard (+, /), feeding a strict and a lenient decoder respectively. A shared helper would have to live in a crate both can reach; the root crate depends on medulla-graphql only optionally behind the graphql feature, so sharing would force medulla-graphql and its dependencies into every redb-only build and break the documented Pi-tier build weight."""
 
 [[pair]]
-left_file = "crates/medulla-persistence/src/online_reshard.rs"
+left_file = "crates/medulla-persistence-shardops/src/online_reshard.rs"
 left_name = "clear_resource_rows"
 left_digest = "sha256:1a0509df966d2ca7f7a7acb55afc3eb002e5364bfb4189bcc530e217fb324681"
-right_file = "crates/medulla-persistence/src/online_reshard.rs"
+right_file = "crates/medulla-persistence-shardops/src/online_reshard.rs"
 right_name = "import_development_lane_rows"
 right_digest = "sha256:84862808b66b456b235c9b2bd6b5ce95ade22b877f8e3d42814a4955a67dc357"
 reviewed_on = "2026-09-10"
@@ -278,7 +278,7 @@ reviewed_on = "2026-09-25"
 reason = """This is an attribution refusal code table consumed by structured results. The modality function writes descriptive error prose. They have unrelated enum variants and output contracts; the match-to-string scaffold is the only commonality."""
 
 [[pair]]
-left_file = "crates/medulla-exec/src/exec/pred_sql.rs"
+left_file = "crates/medulla-exec-incremental/src/exec/pred_sql.rs"
 left_name = "sql_cmp"
 left_digest = "sha256:ae5488d8ebd1a69fc035807a5b996ae38a4d567a9c98175ec401f51bdaa74ff5"
 right_file = "crates/medulla-modality/src/rows.rs"
@@ -298,17 +298,17 @@ reviewed_on = "2026-09-25"
 reason = """FederationBudget combines query limits with field-wise minimum to prevent budget widening. Elasticity resource totals use saturating addition to accumulate measured usage. The struct-field repetition is similar, but the arithmetic and safety invariants are opposite."""
 
 [[pair]]
-left_file = "crates/medulla-federation/src/federation_opt/stats.rs"
+left_file = "crates/medulla-federation-engine/src/federation_opt/stats.rs"
 left_name = "store"
 left_digest = "sha256:397e699316acf74fdff85fea47e44e939b664cb51878dc20b0e6272d352ffc07"
 right_file = "crates/medulla-server-auth/src/sql_tables.rs"
 right_name = "registry"
 right_digest = "sha256:b74d790c61fd077c40aa83d646bd944bde78e7f813ffaae08cc9f85d8120a57d"
-reviewed_on = "2026-09-25"
+reviewed_on = "2026-12-08"
 reason = """The optimizer stores source statistics keyed by fingerprint under an RwLock. The server stores SQL tables by name under a Mutex. Their process-local OnceLock initialization pattern is common Rust scaffolding, while the state owners and concurrency policies differ."""
 
 [[pair]]
-left_file = "crates/medulla-exec/src/sql_text.rs"
+left_file = "crates/medulla-exec-incremental/src/sql_text.rs"
 left_name = "dialect_follows_the_dsn_scheme"
 left_digest = "sha256:6f3f2da035a9a9da48d45dd0b06a09d43d0324ba0b90b7d890e4076b354b8aaf"
 right_file = "crates/medulla-wire-msg/src/stomp_wire/mod.rs"
@@ -348,7 +348,7 @@ reviewed_on = "2026-09-25"
 reason = """This maps UQL feature gates to their advertised names. The modality function renders validation error prose. The feature identifier contract has no shared enum or consumer with modality-row errors."""
 
 [[pair]]
-left_file = "crates/medulla-agent-types/src/agent_graph.rs"
+left_file = "crates/medulla-agent-graph-types/src/agent_graph.rs"
 left_name = "as_draft"
 left_digest = "sha256:d153861fdf37f4a46f64b9065fb87c504c4443c70baa9320ce5b2839eef663c2"
 right_file = "crates/medulla-agent-types/src/agent_library.rs"
@@ -358,7 +358,7 @@ reviewed_on = "2026-09-25"
 reason = """These RF-ADR-008 record-to-draft accessors copy different field sets from AgentGraph and AgentLibraryEntry respectively. The draft types and validation contracts are separate; a generic builder would erase compile-time schema checks for each layer."""
 
 [[pair]]
-left_file = "crates/medulla-decision-types/src/decision/statistical/retrieval.rs"
+left_file = "crates/medulla-decision-run-types/src/decision/statistical/retrieval.rs"
 left_name = "class"
 left_digest = "sha256:87a35bdd9d628c3a98e11fdd1d7c6f930c9b1a014156b15902d915b6e2704ef3"
 right_file = "crates/medulla-h-decide/src/decide/stat_decide.rs"
@@ -368,7 +368,7 @@ reviewed_on = "2026-09-25"
 reason = """This classifies statistical log operations as write or governance for admission. The served handler classifies decision outcomes as abstention or statistical resolution. Matching three grouped enum variants is a shape coincidence across unrelated security and result types."""
 
 [[pair]]
-left_file = "crates/medulla-result-types/src/freshness.rs"
+left_file = "crates/medulla-result-freshness/src/freshness.rs"
 left_name = "parse"
 left_digest = "sha256:b8d0c51efe5db8fa3566eb25ab9df8a09eb09d882ca4a27db69c2710de9632bb"
 right_file = "crates/medulla-catalog-types/src/fleet_catalog/vocabulary.rs"

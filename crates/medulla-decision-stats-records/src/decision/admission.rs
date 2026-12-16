@@ -9,7 +9,7 @@
 //! not pinned, and its commit principal is approved. A full-label item is
 //! admitted unless an LLM resolved it. The two regimes never mix.
 
-use medulla_decision_types::decision::jobs::LabelExclusions;
+use medulla_decision_run_types::decision::jobs::LabelExclusions;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,
@@ -21,8 +21,8 @@ use {
     medulla_decision_policy_types::decision::statistical::dataset::PropensitySource,
 };
 use {
+    medulla_decision_run_types::decision::jobs::RecordWindow,
     medulla_decision_statistical_types::decision::TraceFidelityLevel,
-    medulla_decision_types::decision::jobs::RecordWindow,
 };
 
 /// Which regime a job reads.

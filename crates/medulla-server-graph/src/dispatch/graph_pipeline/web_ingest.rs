@@ -10,11 +10,12 @@
 //! classes and properties one text unit needs; it reads no row and writes nothing.
 
 #[cfg(all(feature = "query", feature = "modality-serving"))]
-use super::repository_index::commit_context;
+use super::repository_index::commit_labelled_write_set;
 use super::*;
 
 #[cfg(all(feature = "blob", feature = "decide"))]
 use super::ontology_modelling as modelling;
+use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
 #[cfg(not(all(feature = "blob", feature = "decide")))]
 mod modelling {
     //! The modelling methods need the blob and decide features.
@@ -56,8 +57,12 @@ mod modelling {
     }
 }
 
-/// Route the two web-ingest methods; hand any other method back.
-pub async fn route_web_ingest(ctx: GraphOpRouting<'_>, method: Method) -> Result<Response, Method> {
+/// Route the two web-ingest methods; hand any other method back (boxed —
+/// clippy::result_large_err under the 1.100.1 pin; the relay unwraps it).
+pub async fn route_web_ingest(
+    ctx: GraphOpRouting<'_>,
+    method: Method,
+) -> Result<Response, Box<Method>> {
     match method {
         Method::EnrichDocument { request } => Ok(enrich(ctx, *request).await),
         Method::SelectWebPages { request } => Ok(select(ctx, *request).await),
@@ -67,7 +72,7 @@ pub async fn route_web_ingest(ctx: GraphOpRouting<'_>, method: Method) -> Result
         Method::ProposalRevise { request } => Ok(modelling::revise(ctx, *request).await),
         Method::CompetencyCheck { request } => Ok(modelling::check(ctx, *request).await),
         Method::ExplainFact { request } => Ok(modelling::explain(&ctx, &request)),
-        other => Err(other),
+        other => Err(Box::new(other)),
     }
 }
 
@@ -94,7 +99,9 @@ fn slice_ontology(
     let sliced = match request.proposal_id.as_deref() {
         Some(proposal_id) => {
             let node_id =
-                medulla_h_ingest::source_ingestion::proposals::proposal_node_id(proposal_id);
+                medulla_h_ingest_transcript::source_ingestion::proposals::proposal_node_id(
+                    proposal_id,
+                );
             let proposal = ctx
                 .core
                 .get_node_properties(&node_id)
@@ -116,7 +123,8 @@ fn slice_ontology(
                         ctx.req_id,
                         format!(
                             "{}: no proposal {proposal_id}",
-                            medulla_types::contract::ServerErrorCode::ProposalUnknown.as_str()
+                            medulla_types_contract::contract::ServerErrorCode::ProposalUnknown
+                                .as_str()
                         ),
                     )
                 }
@@ -131,9 +139,9 @@ fn slice_ontology(
     match sliced {
         Ok(slice) => Response::ok(
             ctx.req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::OntologySlice>(
-                slice,
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::ingestion::OntologySlice,
+            >(slice),
         ),
         Err(refusal) => Response::err(ctx.req_id, refusal.message()),
     }
@@ -167,9 +175,9 @@ fn visible(ctx: &GraphOpRouting<'_>, node_id: &str) -> bool {
 #[cfg(all(feature = "query", feature = "modality-serving"))]
 async fn enrich(
     ctx: GraphOpRouting<'_>,
-    request: medulla_source_types::source_ingestion::web_document::EnrichDocumentRequest,
+    request: medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentRequest,
 ) -> Response {
-    use medulla_h_ingest::web_ingest as web;
+    use medulla_h_ingest_served::web_ingest as web;
     let req_id = ctx.req_id;
     let doc_id = request.document_id.clone();
     let properties = match ctx.core.get_node_properties(&doc_id) {
@@ -231,7 +239,8 @@ async fn enrich(
         .iter()
         .map(|class| medulla_h_ingest_repository::ingestion_admission::class_label(*class))
         .collect();
-    let max_bytes = medulla_server_api::knob_config::knobs().scheduler_document_max_bytes;
+    let max_bytes =
+        medulla_server_api_knob_config::knob_config::knobs().scheduler_document_max_bytes;
     let embedded = medulla_server_api::compute::compute_off_lock(req_id, move || {
         web::check_document_size(&document, max_bytes)?;
         let spans = web::chunks(&document, &config)?;
@@ -244,7 +253,7 @@ async fn enrich(
             .iter()
             .filter(|unit| {
                 unit.admission.outcome
-                    == medulla_source_types::source_ingestion::web_document::AdmissionOutcome::Admitted
+                    == medulla_source_types_machine::source_ingestion::web_document::AdmissionOutcome::Admitted
             })
             .map(|unit| unit.span.text(&document.text))
             .collect();
@@ -285,7 +294,7 @@ async fn enrich(
             medulla_types::msgpack::decode_property_value(&bytes).ok()
         };
         // The same ChunkFacts scope key the facts batch handler derives.
-        let scope = medulla_h_ingest_repository::source_ingestion::facts::chunk_facts_scope(
+        let scope = medulla_h_ingest_source::source_ingestion::facts::chunk_facts_scope(
             ctx.verified_context,
         );
         match web::prior_fact_supersession(&scope, &prior, &read) {
@@ -296,8 +305,10 @@ async fn enrich(
     // The chunk scan: one `proposed` claim per passing detector, written with the chunks
     // (MEDULLA-TYPED-PACKS-R803.7). The detector set is validated before the first chunk.
     let claims = {
-        use medulla_core::sensitive_scan::{scan_chunks, NoResources};
-        use medulla_h_jobs::jobs::sensitive_claims::{claim_methods, load_detectors};
+        use medulla_core_lifecycle::sensitive_scan::{scan_chunks, NoResources};
+        use medulla_h_jobs_executor_quality::jobs::sensitive_claims::{
+            claim_methods, load_detectors,
+        };
         let (detectors, limits) = match load_detectors(ctx.core, ctx.verified_context.tenant()) {
             Ok(loaded) => loaded,
             Err(refusal) => {
@@ -310,7 +321,7 @@ async fn enrich(
             &chunk_texts,
             &detectors,
             &limits,
-            medulla_server_api::knob_config::knobs().sensitive_max_chunks as usize,
+            medulla_server_api_knob_config::knob_config::knobs().sensitive_max_chunks as usize,
             &NoResources,
             i64::try_from(medulla_kernel::kernel::dispatch_support::authoritative_now_ms())
                 .unwrap_or(i64::MAX),
@@ -403,11 +414,11 @@ async fn demoted_classes(
 #[cfg(all(feature = "query", feature = "modality-serving"))]
 async fn enrich_alignment(
     ctx: GraphOpRouting<'_>,
-    request: &medulla_source_types::source_ingestion::web_document::EnrichDocumentRequest,
+    request: &medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentRequest,
     doc_id: &str,
-    document: medulla_h_ingest::web_ingest::HeldDocument,
+    document: medulla_h_ingest_served::web_ingest::HeldDocument,
 ) -> Response {
-    use medulla_h_ingest::web_ingest as web;
+    use medulla_h_ingest_served::web_ingest as web;
     let req_id = ctx.req_id;
     let Some(selection) = request.alignment.as_ref() else {
         return Response::err(
@@ -440,7 +451,7 @@ async fn enrich_alignment(
 #[cfg(all(feature = "query", feature = "modality-serving", feature = "redb"))]
 async fn resolve_alignment_mapping(
     ctx: &GraphOpRouting<'_>,
-    selection: &medulla_source_types::source_ingestion::web_document::AlignmentMappingRef,
+    selection: &medulla_source_types_machine::source_ingestion::web_document::AlignmentMappingRef,
 ) -> Result<medulla_catalog_types::connector_pack::ConnectorSchemaMapping, String> {
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
     let Some(agent_library) = ctx.state.read().await.agent_library() else {
@@ -450,7 +461,7 @@ async fn resolve_alignment_mapping(
         );
     };
     let pack_tenant =
-        medulla_persistence_records::connector_pack::pack_tenant_key(ctx.verified_context);
+        medulla_persistence_catalog_ledgers::connector_pack::pack_tenant_key(ctx.verified_context);
     agent_library
         .resolve_connector_schema_mapping(
             pack_tenant,
@@ -463,7 +474,7 @@ async fn resolve_alignment_mapping(
 #[cfg(all(feature = "query", feature = "modality-serving", not(feature = "redb")))]
 async fn resolve_alignment_mapping(
     _ctx: &GraphOpRouting<'_>,
-    _selection: &medulla_source_types::source_ingestion::web_document::AlignmentMappingRef,
+    _selection: &medulla_source_types_machine::source_ingestion::web_document::AlignmentMappingRef,
 ) -> Result<medulla_catalog_types::connector_pack::ConnectorSchemaMapping, String> {
     Err("ENRICHMENT_UNAVAILABLE: alignment mappings require the redb feature".to_string())
 }
@@ -473,24 +484,15 @@ async fn commit(
     ctx: GraphOpRouting<'_>,
     write_set: medulla_h_ingest_repository::repository_index::IndexWriteSet,
     labels: &medulla_h_ingest_repository::repository_index::EnvelopeLabels,
-    mut receipt: medulla_source_types::source_ingestion::web_document::EnrichDocumentReceipt,
+    mut receipt: medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentReceipt,
     extraction_digest: Option<&str>,
 ) -> Response {
     let (placement_epoch, fencing_token) = match source_ingestion_route_fence(&ctx).await {
         Ok(fence) => fence,
-        Err(response) => return response,
-    };
-    let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
-    let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
-        &commit_ctx,
-        write_set,
-        labels,
-    ) {
-        Ok(envelope) => envelope,
-        Err(error) => return Response::err(ctx.req_id, error),
+        Err(response) => return *response,
     };
     let committed =
-        crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await;
+        commit_labelled_write_set(ctx, write_set, labels, placement_epoch, fencing_token).await;
     match committed.refusal_text() {
         Some(refusal) => Response::err(committed.id, refusal),
         None => {
@@ -517,7 +519,9 @@ pub(super) async fn enqueue_extraction(
     digest_hex: &str,
     chunks: &[String],
 ) -> Vec<String> {
-    use medulla_source_types::ingest_job::{IngestJobEnvelope, IngestJobKind, IngestRetryPolicy};
+    use medulla_source_types_machine::ingest_job::{
+        IngestJobEnvelope, IngestJobKind, IngestRetryPolicy,
+    };
     if chunks.is_empty() {
         return Vec::new();
     }
@@ -532,13 +536,15 @@ pub(super) async fn enqueue_extraction(
         };
         (guard.persist_dir.clone(), store)
     };
-    let config = match medulla_h_jobs::scheduler_config::effective_config(&config_store) {
-        Ok(config) => config,
-        Err(error) => return unavailable(error),
-    };
+    let config =
+        match medulla_h_jobs_executor_quality::scheduler_config::effective_config(&config_store) {
+            Ok(config) => config,
+            Err(error) => return unavailable(error),
+        };
     let jobs = medulla_server_ops::api::ingest::jobs_seam(ctx.state).await;
     let tenant = ctx.verified_context.tenant();
-    let queue = medulla_source_types::ingest_job::lane_for(IngestJobKind::Extraction).queue_name();
+    let queue =
+        medulla_source_types_machine::ingest_job::lane_for(IngestJobKind::Extraction).queue_name();
     let mut depth = match jobs.as_ref() {
         Some(jobs) => match jobs.task_queue_load(&persist_dir, tenant, queue) {
             Ok((queued, running, _)) => queued.saturating_add(running),
@@ -606,20 +612,20 @@ pub(super) async fn enqueue_extraction(
 #[cfg(all(feature = "query", feature = "modality-serving"))]
 fn respond(
     req_id: u64,
-    receipt: medulla_source_types::source_ingestion::web_document::EnrichDocumentReceipt,
+    receipt: medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentReceipt,
 ) -> Response {
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::EnrichDocument>(
-            receipt,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::ingestion::EnrichDocument,
+        >(receipt),
     )
 }
 
 #[cfg(not(all(feature = "query", feature = "modality-serving")))]
 async fn enrich(
     ctx: GraphOpRouting<'_>,
-    _request: medulla_source_types::source_ingestion::web_document::EnrichDocumentRequest,
+    _request: medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentRequest,
 ) -> Response {
     Response::err(
         ctx.req_id,
@@ -632,7 +638,7 @@ async fn select(
     ctx: GraphOpRouting<'_>,
     request: medulla_decision_outcome_types::decision::web_fetch_selection::SelectWebPagesRequest,
 ) -> Response {
-    use medulla_h_ingest::web_ingest as web;
+    use medulla_h_ingest_served::web_ingest as web;
     let documents: Vec<_> = ctx
         .core
         .get_nodes_by_label("Document", 0)

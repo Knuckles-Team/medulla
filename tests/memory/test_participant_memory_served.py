@@ -263,10 +263,16 @@ async def test_ask_card_and_status_journey() -> None:
         for slug in ("ada-1", "bo-2"):
             await participants.participant(dc.add_member_op(SESSION, slug))
 
-        # Turns of the session queue derive jobs the status reports.
+        # Turns of the session queue derive jobs the status reports. The
+        # transcript ingest above already wrote the thread's message vectors
+        # through the server embedder (R617.3 remember_thread), which fixes
+        # the graph's vector index at the embedder's width; a turn recalled by
+        # keyword only (empty embedding) stores beside them without mixing a
+        # second space into the one index, and no assertion in this journey
+        # reads a vector.
         for n, speaker in enumerate(("ada-1", "bo-2", "ada-1")):
             await participants.memory_remember(
-                _turn(f"journey-turn-{n}", SESSION, speaker), [1.0, 0.0]
+                _turn(f"journey-turn-{n}", SESSION, speaker)
             )
         status = await participants.participant_read(dc.status_op())
         waiting = [row for row in status if row["subject"] == "ada-1"]
@@ -368,10 +374,13 @@ async def test_turns_become_perspective_claims() -> None:
         await _submit(
             client, _transcript_batch(connector, 1, None, concept, "claude"), "derive"
         )
+        # Keyword-only turns: the transcript ingest's remembered messages
+        # fixed the graph's vector index at the server embedder's width
+        # (R617.3), so these records store without a vector of their own.
         for n, speaker in enumerate(("ada-1", "bo-2", "ada-1")):
             record = _turn(f"{session}-t{n}", session, speaker)
             record["timestamp_ms"] = 1_000 + n
-            await participants.memory_remember(record, [1.0, 0.0])
+            await participants.memory_remember(record)
 
         ref = _payload_ref(TEST_TENANT, session, "ada-1")
         task = await participants.participant_read(dc.derive_input_op(ref))

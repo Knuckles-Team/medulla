@@ -13,6 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-numeric = { path = "../medulla-numeric" }
+medulla-numeric-risk = { path = "../medulla-numeric-risk" }
 medulla-stream = { path = "../medulla-stream" }
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"

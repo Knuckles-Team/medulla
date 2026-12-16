@@ -235,7 +235,7 @@ fn scan_component_search_page(
     let revisions = read.open_owner_table(medulla_storage::AGENT_COMPONENT_REVISIONS)?;
     let pack_heads = read.open_owner_table(medulla_storage::CONNECTOR_PACK_HEADS)?;
     let visible = |component_id: &str| {
-        super::connector_pack::visibility::pack_component_visible(component_id, |connector| {
+        super::connector_pack_rows::visibility::pack_component_visible(component_id, |connector| {
             Ok(pack_heads
                 .get((request.tenant_id.as_str(), connector))
                 .map_err(|error| error.to_string())?
@@ -280,7 +280,7 @@ fn scan_component_search_page(
             // The server filter reads the connector of the pack id, which only this crate
             // parses (ARBORA-FLEET-R073).
             let on_server = request.server_name.as_deref().is_none_or(|wanted| {
-                super::connector_pack::visibility::pack_connector(component_id) == Some(wanted)
+                super::connector_pack_rows::visibility::pack_connector(component_id) == Some(wanted)
             });
             if on_server && request.matches(&entry) && visible(component_id)? {
                 matched.push(entry);
@@ -361,10 +361,10 @@ fn component_verb(kind: AgentComponentMutationKind) -> RevisionVerb {
 }
 
 /// The component layer of the shared revision protocol.
-pub(super) struct ComponentLayer;
+pub struct ComponentLayer;
 
 /// The component layer's head and revision tables.
-pub(super) fn component_tables() -> RevisionTables {
+pub fn component_tables() -> RevisionTables {
     RevisionTables {
         heads: medulla_storage::AGENT_COMPONENT_HEADS,
         revisions: medulla_storage::AGENT_COMPONENT_REVISIONS,
@@ -436,7 +436,7 @@ impl RevisionLayer for ComponentLayer {
             action_actor_scope: context.actor_scope.clone(),
         };
         event.validate()?;
-        medulla_storage::encode_bounded(&event, "agent component outbox event")
+        medulla_storage_recovery::codec::encode_bounded(&event, "agent component outbox event")
     }
 
     fn retired_revision(
@@ -526,7 +526,7 @@ pub fn test_component_draft(
 /// module's two `Tool`-kind fixture builders, for the same reason
 /// `test_component_draft` exists.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn test_tool_facts(
+pub fn test_tool_facts(
     effect: medulla_agent_types::agent_component::ToolEffect,
 ) -> medulla_agent_types::agent_component::AgentComponentFacts {
     medulla_agent_types::agent_component::AgentComponentFacts::Tool {
@@ -620,7 +620,9 @@ pub(crate) fn seed_component_for_test(
                             request_id: 80_000 + u64::from(nonce_index),
                             principal: store.owner_principal().to_string(),
                             caller_principal: format!("principal:sha256:{}", "a".repeat(64)),
-                            attempt_nonce: medulla_types::contract::Nonce::from_bytes(nonce_bytes),
+                            attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes(
+                                nonce_bytes,
+                            ),
                             tenant_id: tenant_id.to_string(),
                             actor_scope: "action-scope:component-seed".to_string(),
                             purpose_id: "agent-component:publish".to_string(),
@@ -857,12 +859,12 @@ pub mod tests {
         hex: &str,
         component_id: &str,
         entry_revision: u64,
-    ) -> crate::connector_pack::commit::ConnectorPackHolderCommit {
-        crate::connector_pack::commit::ConnectorPackHolderCommit {
-            body_sha256: medulla_types::contract::Digest256::parse(hex).unwrap(),
+    ) -> crate::connector_pack_rows::ConnectorPackHolderCommit {
+        crate::connector_pack_rows::ConnectorPackHolderCommit {
+            body_sha256: medulla_types_contract::contract::Digest256::parse(hex).unwrap(),
             component_id: component_id.to_string(),
             entry_revision,
-            row: crate::connector_pack::ConnectorPackBodyHolderRow {
+            row: crate::connector_pack_rows::ConnectorPackBodyHolderRow {
                 engine_manifest_digest: format!("sha256:{}", "2".repeat(64)),
                 length: 12,
             },

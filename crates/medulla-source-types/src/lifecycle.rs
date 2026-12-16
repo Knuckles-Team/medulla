@@ -7,7 +7,7 @@
 //! enum, so an unknown value is refused at decode.
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -112,8 +112,10 @@ pub enum LifecycleKind {
 }
 
 impl LifecycleKind {
-    /// The lifecycle kind a stored node of graph `type` `node_type` stands for. The one
-    /// mapping the changeset accept and the served trace share.
+    /// The lifecycle kind a stored node stands for, by its `type` or — the callers read
+    /// `type` first, then `kind` — its `kind` property value: a run-trace node carries
+    /// `kind: "run_trace"` (MEDULLA-SCM-R012's provenance shape), so that value maps too.
+    /// The one mapping the changeset accept and the served trace share.
     pub fn from_node_type(node_type: &str) -> Option<Self> {
         match node_type {
             "Requirement" => Some(Self::Requirement),
@@ -121,7 +123,7 @@ impl LifecycleKind {
             "TestCase" | "Test" | "TestFile" => Some(Self::TestCase),
             "Changeset" => Some(Self::Changeset),
             "GateVerdict" => Some(Self::GateVerdict),
-            "RunTrace" => Some(Self::RunTrace),
+            "RunTrace" | "run_trace" => Some(Self::RunTrace),
             "Release" => Some(Self::Release),
             "Deployment" => Some(Self::Deployment),
             "Defect" => Some(Self::Defect),

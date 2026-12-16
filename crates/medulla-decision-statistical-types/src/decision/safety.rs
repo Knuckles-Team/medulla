@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::decision::knobs::{KnobSafety, KnobSpec, KnobValue};
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Default of `knob safety.max_measurement_age`, in milliseconds (3600 s).
 pub const DEFAULT_MAX_MEASUREMENT_AGE_MS: u64 = 3_600_000;

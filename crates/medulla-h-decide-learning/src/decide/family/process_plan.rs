@@ -17,10 +17,10 @@ use medulla_decision_types::decision::tool_relevance::{
     AssignedTool, ToolAssignmentRequest, MAX_TOP_K, TOOL_RELEVANCE_SCHEMA_VERSION,
 };
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 use medulla_types::process_import::{workflow_node_id, CanonicalWorkflow};
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_compute_assemble::process_plan::bind::registered_contract,
     medulla_compute_assemble::process_plan::bind::resolve_bindings,
@@ -60,8 +60,8 @@ use {
     medulla_h_decide_base::decide::stat_executor::FamilyExecuted,
 };
 use {
-    medulla_h_decide_runlog::decide::stat_task_plan::PlanNotes,
-    medulla_h_decide_runlog::decide::stat_task_plan::Planned,
+    medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::PlanNotes,
+    medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned,
 };
 
 use medulla_h_decide_base::decide::family::DecisionFamily;
@@ -113,10 +113,10 @@ fn stored_workflow(
     let text = |key: &str| properties.get(key).and_then(serde_json::Value::as_str);
     // The workflow node records the verified tenant's carrier scope; the request names the
     // tenant itself. Both compare as the scope, which a scope maps to itself.
-    let scope = medulla_server_api::carrier::tenant_scope_of(tenant);
+    let scope = medulla_types::tenant_identity::tenant_scope_of(tenant);
     if text("type") != Some("WorkflowPattern")
         || text("tenant_id")
-            .is_some_and(|t| medulla_server_api::carrier::tenant_scope_of(t) != scope)
+            .is_some_and(|t| medulla_types::tenant_identity::tenant_scope_of(t) != scope)
     {
         return None;
     }
@@ -158,7 +158,11 @@ impl Binder<'_> {
             context_budget_tokens: u32::MAX,
             required_capabilities: BoundedVec::default(),
         };
-        match super::tool_relevance::fused_ranking(self.ctx, self.policy, &asked) {
+        match medulla_h_decide_learning_stat_adapter::decide::family::tool_relevance::fused_ranking(
+            self.ctx,
+            self.policy,
+            &asked,
+        ) {
             Ok((_, ranked)) => ranked,
             Err(detail) => {
                 self.failure.borrow_mut().get_or_insert(detail);
@@ -396,7 +400,9 @@ impl DecisionFamily for ProcessPlanFamily {
                 // observation.
                 Planned::Plan(plan, notes) => {
                     let mut done = executed(
-                        medulla_h_decide_runlog::decide::stat_task_plan::outcome(&plan),
+                        medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::outcome(
+                            &plan,
+                        ),
                     );
                     done.family = Some(FamilyExecuted {
                         answer: None,

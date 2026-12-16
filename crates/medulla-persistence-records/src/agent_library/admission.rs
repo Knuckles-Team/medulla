@@ -181,7 +181,7 @@ pub(crate) fn require_unfenced(
 
 /// Like [`require_unfenced`], but a fence held only by `own_txn` does not block: the
 /// coordinator transaction that reserved the components is the one writing under them.
-pub(crate) fn require_unfenced_except(
+pub fn require_unfenced_except(
     txn: &medulla_transaction::AdmittedMutation<'_, medulla_storage::AgentLibraryOwner>,
     tenant: &str,
     component_id: &str,
@@ -352,7 +352,7 @@ impl AgentLibraryStore {
                 if let Some(staged) = read_row(&tables, tenant_id, &abort_allowance_key(txn_id))? {
                     let denied: String = decode_artifact(&staged, "admission abort allowance")?;
                     let mut allowances = owner.open_table(DECISION_RETRY_ALLOWANCES)?;
-                    super::super::decision_record::retry_allowance::issue_in_table(
+                    super::super::decision_retry_allowance::issue_in_table(
                         &mut allowances,
                         tenant_id,
                         &denied,
@@ -399,7 +399,7 @@ impl AgentLibraryStore {
             )?;
             if row.state == AdmissionState::Aborted {
                 let mut allowances = owner.open_table(DECISION_RETRY_ALLOWANCES)?;
-                super::super::decision_record::retry_allowance::issue_in_table(
+                super::super::decision_retry_allowance::issue_in_table(
                     &mut allowances,
                     tenant_id,
                     denied_decision_id,

@@ -3,11 +3,12 @@
 
 use medulla_agent_types::agent_guardrail::GuardrailEntailmentRequest;
 use medulla_h_decide_base::decide::SharedState;
+use medulla_persistence_catalog_ledgers::guardrail_rule::GuardrailRuleExt;
 #[cfg(feature = "redb")]
 #[cfg(feature = "decide")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 #[cfg(feature = "decide")]
 pub async fn handle_guardrail_entailment(
@@ -19,7 +20,7 @@ pub async fn handle_guardrail_entailment(
     match entailment_for(state, verified, &request).await {
         Ok(result) => Response::ok(
             req_id,
-            medulla_protocol_types::protocol::ResultPayload::of_ref::<
+            medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
                 medulla_protocol_types::result_contract::storage::GuardrailEntailment,
             >(&result),
         ),

@@ -1,10 +1,10 @@
-use medulla_agent_types::agent_fixtures::topology::facts;
-use medulla_agent_types::agent_fixtures::topology::requirements;
-use medulla_agent_types::agent_fixtures::topology::slot;
-use medulla_agent_types::agent_topology::*;
+use medulla_agent_graph_types::agent_fixtures::topology::facts;
+use medulla_agent_graph_types::agent_fixtures::topology::requirements;
+use medulla_agent_graph_types::agent_fixtures::topology::slot;
+use medulla_agent_graph_types::agent_topology::*;
+use medulla_decision_run_types::decision_fixtures::contract_decision as wave;
 use medulla_decision_types::decision::record::schema_version_for;
-use medulla_decision_types::decision_fixtures::contract_decision as wave;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 #[test]
 fn a_request_may_only_tighten_the_policy_caps() {

@@ -5,23 +5,23 @@
 //! verified context at the request boundary, before consensus routing; a
 //! replicated apply uses its leader's stamp and nothing else.
 
-use medulla_mutation_types::governed_change::GovernedActor;
+use medulla_mutation_types_harness_metrics::governed_change::GovernedActor;
 #[cfg(feature = "security")]
-use medulla_mutation_types::governed_change::GovernedChangeOp;
+use medulla_mutation_types_harness_metrics::governed_change::GovernedChangeOp;
 #[cfg(feature = "security")]
-use medulla_protocol_types::{
-    result_contract::security::GovernedApprove, result_contract::security::GovernedGet,
-    result_contract::security::GovernedList, result_contract::security::GovernedPropose,
-    result_contract::security::GovernedRevoke,
-};
+use medulla_protocol_types_result_contract::result_contract::security::GovernedApprove;
+use medulla_protocol_types_result_contract::result_contract::security::GovernedGet;
+use medulla_protocol_types_result_contract::result_contract::security::GovernedList;
+use medulla_protocol_types_result_contract::result_contract::security::GovernedPropose;
+use medulla_protocol_types_result_contract::result_contract::security::GovernedRevoke;
 
 use super::elevation::ElevationStampAuthority;
 use medulla_protocol_types::protocol::Method;
 #[cfg(feature = "security")]
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(feature = "security")]
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// The actor of a verified request: its identities (hashed), whether it is
 /// delegated, and its EXACT `governance:*` scopes.

@@ -3,7 +3,7 @@
 use medulla_result_types::epistemic_operations::{
     ReservationEvent, ResourceReservationRecordState, RESOURCE_RESERVATION_MACHINE,
 };
-use medulla_types::transition_refused::{MachineState, TransitionRefusalReason};
+use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
 fn edge_case(
     id: &str,

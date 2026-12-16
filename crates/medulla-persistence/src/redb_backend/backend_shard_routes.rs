@@ -1,5 +1,5 @@
 use super::*;
-use crate::writer_reply::await_writer_reply;
+use medulla_persistence_shardops::writer_reply::await_writer_reply;
 
 impl RedbBackend {
     /// The shard that owns `graph_fname` (stable routing, CONCEPT:MEDULLA-KG.backend.sharded-k-way-durable / MEDULLA-031).
@@ -29,7 +29,7 @@ impl RedbBackend {
     pub async fn export_graph_raw_for_snapshot(
         &self,
         graph_fname: &str,
-    ) -> Result<super::super::online_reshard::RawGraphRows, String> {
+    ) -> Result<medulla_persistence_shardops::online_reshard::RawGraphRows, String> {
         let routing_guard = if self.catalog.is_some() {
             Some(self.routing_epoch.clone().read_owned().await)
         } else {
@@ -54,7 +54,7 @@ impl RedbBackend {
     pub async fn import_graph_raw_from_snapshot(
         &self,
         graph_fname: &str,
-        rows: super::super::online_reshard::RawGraphRows,
+        rows: medulla_persistence_shardops::online_reshard::RawGraphRows,
     ) -> Result<(), String> {
         let routing_guard = if self.catalog.is_some() {
             Some(self.routing_epoch.clone().read_owned().await)

@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use medulla_mutation_types::commit_descriptor::CommitParticipantDomain;
-use medulla_types::contract::{Digest256, ServerErrorCode};
+use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 
 mod engine_fields;
 mod validation;

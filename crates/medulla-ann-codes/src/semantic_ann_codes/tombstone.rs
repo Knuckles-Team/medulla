@@ -57,7 +57,7 @@ impl SemanticCodeStore {
     /// generation even when the snapshot advances the source revision.  A
     /// newer source revision with incomplete prior progress remains on the
     /// replacement-generation path.
-    pub(crate) fn enqueue_reconciliation_tombstone(
+    pub fn enqueue_reconciliation_tombstone(
         &self,
         intent: &SemanticStageIntent,
         checkpoint: &SemanticSourceReconciliationCheckpoint,

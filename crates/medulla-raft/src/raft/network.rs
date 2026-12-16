@@ -138,6 +138,13 @@ const SECURE_FRAME_HEADER_BYTES: usize = 4 + 1 + 8;
 const AEAD_TAG_BYTES: usize = 16;
 pub(crate) const MAX_RAFT_PAYLOAD_BYTES: usize =
     MAX_RAFT_FRAME_BYTES - SECURE_FRAME_HEADER_BYTES - AEAD_TAG_BYTES;
+/// The three bounds are compile-time constants, so this is checked at compile
+/// time rather than at test time: a build that violates it does not link, and
+/// there is no run in which the assertion could be skipped.
+#[cfg(test)]
+const _: () = assert!(
+    medulla_raft_command::command::MAX_SEALED_NATIVE_COMMAND_BYTES < MAX_RAFT_PAYLOAD_BYTES
+);
 const MAX_RAFT_FRAME_ITEMS: usize = 4_000_000;
 pub(crate) const MAX_RAFT_BATCH_RPCS: usize = 1_024;
 pub(crate) const RAFT_FRAME_IO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
@@ -737,7 +744,7 @@ pub enum GroupRpc {
     /// box costs one allocation on the write path only, which already allocates
     /// to serialise. The enum is constructed in exactly one place and matched in
     /// three, all in this file.
-    ClientWrite(GroupId, Box<super::RaftRequest>),
+    ClientWrite(GroupId, Box<medulla_raft_command::request::RaftRequest>),
     /// Per-group ReadIndex barrier.  This is also used against the placement group
     /// before resolving a cross-graph route vector.
     ReadBarrier(GroupId),
@@ -1251,7 +1258,7 @@ pub(crate) async fn forward_client_write(
     pool: &PeerPool,
     addr: &str,
     group_id: GroupId,
-    request: super::RaftRequest,
+    request: medulla_raft_command::request::RaftRequest,
 ) -> Result<super::RaftResponse, String> {
     request.validate()?;
     let body = rmp_serde::to_vec_named(&RaftFrame::One(Box::new(GroupRpc::ClientWrite(

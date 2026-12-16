@@ -20,7 +20,7 @@ use medulla_mutation_types::capacity_lease::{CapacityCell, CapacityResourceClass
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_work_types::native_control::{
+use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityCellUpdateRequest, CapacityDemand, NativeControlSchemaVersion,
 };
 

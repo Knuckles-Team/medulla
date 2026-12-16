@@ -60,11 +60,18 @@
 //! `completion`, `activation`, `reconciliation`, `tombstone`) reach durable
 //! state only through that door, and the in-write helpers (`persist`,
 //! `predecessor`, `checkpoint`) only ever receive a write the door opened.
+//!
+//! **Tests.** The white-box tests of this module live in the
+//! `medulla-ann-codes-tests` crate. They reach the crate-private surface only
+//! through `test_access`, which exists only under `cfg(test)` or the
+//! `test-support` feature. Without that feature, which no production build
+//! enables, `ServingDoor`, its kernels and the in-write helpers keep exactly the
+//! visibility described above, so the chokepoint stays enforced by visibility.
 
 use door::ServingDoor;
 use medulla_index_types::{semantic_index::SemanticDigest, semantic_index::SemanticIndexError};
 use medulla_storage::ScopeGrantVerifier;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -78,7 +85,7 @@ mod door;
 mod persist;
 mod predecessor;
 mod promotion;
-pub(crate) mod reconciliation;
+pub mod reconciliation;
 mod reconciliation_codec;
 mod record;
 mod refresh;
@@ -93,24 +100,8 @@ mod stage;
 mod tombstone;
 mod topics;
 
-#[cfg(test)]
-mod binding_lifecycle_tests;
-#[cfg(test)]
-mod lifecycle_refusal_tests;
-#[cfg(test)]
-mod reopen_tests;
-#[cfg(test)]
-mod revision_codec_tests;
-#[cfg(test)]
-mod s6_finalization_tests;
-#[cfg(test)]
-mod stage_pipeline_tests;
-#[cfg(test)]
-mod stage_refusal_tests;
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod write_door_tests;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_access;
 
 /// Errors from the durable ANN code tier.
 #[derive(Debug)]
@@ -121,10 +112,88 @@ pub enum SemanticCodeError {
     Kernel(String),
     /// A stored generation is absent, truncated, or does not describe itself.
     Corrupt(String),
-    /// A write was refused by this owner's own row-key or identity ACL.
-    Refused(String),
+    /// A write was refused by this owner's own checks, for an engine-authored cause from a
+    /// closed set (MEDULLA-MEDIA-VOCAB-R001.102.2.1).
+    Refused(Refusal),
     /// A source wakeup or its authoritative page was refused for a reason with a declared code.
     SourceRefused(SourceRefusal),
+}
+
+/// One refusal by the semantic index owner: its closed, engine-authored cause and the detail
+/// text that goes only to the log (MEDULLA-MEDIA-VOCAB-R001.102.2.1). A response names the
+/// cause, never the detail, which may carry backend or path text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refusal {
+    cause: RefusalCause,
+    detail: String,
+}
+
+impl Refusal {
+    /// The engine-authored cause a response names.
+    pub const fn cause(&self) -> RefusalCause {
+        self.cause
+    }
+
+    /// The log-only detail. Never part of a response.
+    pub fn detail(&self) -> &str {
+        &self.detail
+    }
+}
+
+/// The closed set of causes the semantic index owner refuses for. Each has one stable name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefusalCause {
+    /// One of the owner's own row-key, identity, binding or state checks failed.
+    OwnerCheck,
+    /// No lease was ever issued for the outbox row a stage names.
+    LeaseAbsent,
+    /// The stage lease ran out before the stage completed.
+    LeaseExpired,
+    /// The lease names a generation the binding head has moved past.
+    LeaseSuperseded,
+    /// A record failed the semantic contract's own validation.
+    ContractRejected,
+    /// An authoritative source page, row, cursor or proof is inconsistent.
+    SourceInconsistent,
+    /// A bounded counter or size overflowed.
+    BoundExceeded,
+    /// A write addressed rows outside the owner's binding or generation.
+    ScopeViolation,
+    /// A lifecycle transition was refused (a disabled direct path or a missing successor).
+    TransitionRefused,
+    /// Promotion was blocked by its gate.
+    PromotionBlocked,
+    /// An engine stage failed.
+    StageFailed,
+}
+
+impl RefusalCause {
+    /// The stable name a response carries.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::OwnerCheck => "SEMANTIC_OWNER_CHECK",
+            Self::LeaseAbsent => "SEMANTIC_LEASE_ABSENT",
+            Self::LeaseExpired => "SEMANTIC_LEASE_EXPIRED",
+            Self::LeaseSuperseded => "SEMANTIC_WORKER_GENERATION_SUPERSEDED",
+            Self::ContractRejected => "SEMANTIC_CONTRACT_REJECTED",
+            Self::SourceInconsistent => "SEMANTIC_SOURCE_INCONSISTENT",
+            Self::BoundExceeded => "SEMANTIC_BOUND_EXCEEDED",
+            Self::ScopeViolation => "SEMANTIC_SCOPE_VIOLATION",
+            Self::TransitionRefused => "SEMANTIC_TRANSITION_REFUSED",
+            Self::PromotionBlocked => "PROMOTION_BLOCKED",
+            Self::StageFailed => "SEMANTIC_WORKER_STAGE_FAILED",
+        }
+    }
+}
+
+impl SemanticCodeError {
+    /// A refusal for `cause`, with `detail` kept for the log only.
+    pub fn refusal(cause: RefusalCause, detail: impl Into<String>) -> Self {
+        Self::Refused(Refusal {
+            cause,
+            detail: detail.into(),
+        })
+    }
 }
 
 /// Why a source wakeup or its authoritative page was refused. Each reason has one declared
@@ -168,7 +237,9 @@ impl std::fmt::Display for SemanticCodeError {
             Self::Io(error) => write!(f, "semantic code store io error: {error}"),
             Self::Kernel(error) => write!(f, "semantic code store kernel error: {error}"),
             Self::Corrupt(error) => write!(f, "semantic code store content error: {error}"),
-            Self::Refused(error) => write!(f, "semantic code store refused: {error}"),
+            Self::Refused(refusal) => {
+                write!(f, "semantic code store refused: {}", refusal.detail)
+            }
             Self::SourceRefused(reason) => {
                 write!(f, "semantic source refused: {}", reason.code())
             }
@@ -190,15 +261,24 @@ pub(crate) fn kernel_error(error: impl std::fmt::Display) -> SemanticCodeError {
 
 /// A refusal by this owner's own checks.
 pub(crate) fn refused(message: &str) -> SemanticCodeError {
-    SemanticCodeError::Refused(message.to_string())
+    SemanticCodeError::refusal(RefusalCause::OwnerCheck, message)
 }
 
 /// Refuse with `message` unless `condition` holds.
 pub(crate) fn ensure(condition: bool, message: &str) -> Result<(), SemanticCodeError> {
+    ensure_as(condition, RefusalCause::OwnerCheck, message)
+}
+
+/// Refuse for `cause`, with `message` for the log, unless `condition` holds.
+pub(crate) fn ensure_as(
+    condition: bool,
+    cause: RefusalCause,
+    message: &str,
+) -> Result<(), SemanticCodeError> {
     if condition {
         Ok(())
     } else {
-        Err(refused(message))
+        Err(SemanticCodeError::refusal(cause, message))
     }
 }
 
@@ -215,10 +295,13 @@ pub use topics::{
 
 pub use promotion::{PromotionBlocked, PROMOTION_BLOCKED};
 
+/// The outbox topic of a stage receipt, emitted when a stage completes.
 pub const SEMANTIC_STAGE_RECEIPT_TOPIC: &str = "engine.semantic-index.stage-receipt.v1";
 
+/// The outbox topic of a binding lifecycle state change.
 pub const SEMANTIC_BINDING_STATE_TOPIC: &str = "engine.semantic-index.binding-state.v1";
 
+/// The outbox topic emitted when a binding is dropped.
 pub const SEMANTIC_BINDING_DROPPED_TOPIC: &str = "engine.semantic-index.binding-dropped.v1";
 
 /// SQL commits emit a source fact first. EG resolves the matching binding and
@@ -226,6 +309,7 @@ pub const SEMANTIC_BINDING_DROPPED_TOPIC: &str = "engine.semantic-index.binding-
 pub const SEMANTIC_SOURCE_DIRTY_TOPIC: &str =
     medulla_index_types::semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC;
 
+/// The outbox topic emitted when a binding is created.
 pub const SEMANTIC_BINDING_CREATED_TOPIC: &str = "engine.semantic-index.binding-created.v1";
 
 /// Canonical tenant-owner basename shared by the offline upgrade, server
@@ -244,15 +328,24 @@ pub fn binding_owner_file_name(tenant: &str, binding: &str) -> String {
 /// connector for every committed semantic mutation.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SemanticMutationReceipt {
+    /// The id of the committed mutation batch.
     pub batch_id: String,
+    /// The digest of the committed mutation.
     pub mutation_digest: SemanticDigest,
+    /// The store version the mutation was applied to.
     pub source_version: u64,
+    /// The store version the mutation produced.
     pub target_version: u64,
+    /// Whether this receipt replays an earlier commit of the same idempotency key.
     pub replayed: bool,
 }
 
-pub(super) fn semantic_contract_error(error: SemanticIndexError) -> SemanticCodeError {
-    SemanticCodeError::Refused(format!("semantic contract rejected record: {error:?}"))
+/// A record the semantic index contract refused, as a store refusal.
+pub fn semantic_contract_error(error: SemanticIndexError) -> SemanticCodeError {
+    SemanticCodeError::refusal(
+        RefusalCause::ContractRejected,
+        format!("semantic contract rejected record: {error:?}"),
+    )
 }
 
 /// Who asked for a caller-attributed (operation-surface) mutation, and under
@@ -266,8 +359,11 @@ pub(super) fn semantic_contract_error(error: SemanticIndexError) -> SemanticCode
 /// an idempotency key belongs.
 #[derive(Clone, Copy)]
 pub struct OperationAttribution<'a> {
+    /// The verified actor that asked for the mutation.
     pub actor: &'a str,
+    /// The key that makes a retry replay rather than reapply.
     pub idempotency_key: &'a str,
+    /// The nonce the kernel's replay seal consumes.
     pub nonce: Nonce,
 }
 
@@ -275,10 +371,15 @@ pub struct OperationAttribution<'a> {
 /// these inputs grants no serving authority: the caller must separately prove
 /// the tenant activation before calling `open_tenant`.
 pub struct ExistingTenantOwnerOpen<'a> {
+    /// The verifier that checks the caller's scope grant.
     pub verifier: Arc<dyn ScopeGrantVerifier>,
+    /// The authenticated principal opening the owner.
     pub principal: &'a str,
+    /// The principal's proof of the grant.
     pub proof: &'a [u8],
+    /// The tenant whose owner is reopened.
     pub tenant: &'a str,
+    /// The binding served from the owner.
     pub binding: &'a str,
 }
 
@@ -342,7 +443,7 @@ impl SemanticCodeStore {
 
     /// Resolve a binding that already exists in one activated tenant owner.
     /// This never creates a file, scope binding or replay-ledger authority.
-    pub(crate) fn open_tenant(
+    pub fn open_tenant(
         path: &Path,
         input: ExistingTenantOwnerOpen<'_>,
     ) -> Result<Self, SemanticCodeError> {

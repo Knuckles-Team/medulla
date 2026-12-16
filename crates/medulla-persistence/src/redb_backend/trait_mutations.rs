@@ -65,6 +65,7 @@ macro_rules! persistence_mutations {
                     // No authoritative_state -> audit is gated per-operation from the
                     // (identity-preserving) method itself downstream; this flag is inert.
                     audited: true,
+                    origin_method: None,
                     pre_bound: false,
                 }),
                 done,
@@ -88,6 +89,7 @@ macro_rules! persistence_mutations {
             result_msgpack: Option<&[u8]>,
             committed_at_ms: u64,
             audited: bool,
+            origin_method: Option<&'static str>,
         ) -> Result<MutationBatchCommit, String> {
             let (done, rx) = oneshot::channel();
             let cmd = Cmd::MutationBatchCommit {
@@ -100,6 +102,7 @@ macro_rules! persistence_mutations {
                     committed_at_ms,
                     write_count: current_write_count(graph_fname),
                     audited,
+                    origin_method,
                     pre_bound: false,
                 }),
                 done,
@@ -135,6 +138,7 @@ macro_rules! persistence_mutations {
                     committed_at_ms,
                     write_count: current_write_count(graph_fname),
                     audited,
+                    origin_method: None,
                     pre_bound: false,
                 }),
                 done,

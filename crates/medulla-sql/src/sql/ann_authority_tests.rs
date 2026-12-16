@@ -15,12 +15,12 @@ use medulla_result_types::{row_predicate::CmpOp, row_predicate::RowPredicate};
 use serde_json::{json, Value};
 
 use medulla_index_types::managed_index::ManagedIndexState;
+use medulla_table_catalog::ann_plan::metric_to_ann;
+use medulla_table_catalog::ann_plan::AnnIndexPlan;
+use medulla_table_catalog::ann_plan::AnnMethod;
+use medulla_table_catalog::ann_plan::VectorMetric;
 use medulla_table_store::tables::ann_authority::generation::AnnGeneration;
 use medulla_table_store::tables::ann_authority::*;
-use medulla_table_store::tables::ann_plan::metric_to_ann;
-use medulla_table_store::tables::ann_plan::AnnIndexPlan;
-use medulla_table_store::tables::ann_plan::AnnMethod;
-use medulla_table_store::tables::ann_plan::VectorMetric;
 use medulla_table_store::tables::store::AnnSourceRows;
 use medulla_table_store::tables::TableStore;
 use medulla_table_store::{

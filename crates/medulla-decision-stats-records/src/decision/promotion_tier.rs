@@ -5,7 +5,7 @@
 //! tier may be granted.
 
 use medulla_decision_statistical_types::decision::codes::PROMOTION_EVAL_TOO_SMALL;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_policy_types::skill_eval::SuiteBand,
     medulla_decision_policy_types::skill_eval::SuiteReport,

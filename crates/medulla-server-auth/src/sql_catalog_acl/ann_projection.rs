@@ -40,7 +40,7 @@ pub struct RequestGraph {
     pub core: Arc<GraphCore>,
 }
 use crate::sql_tables;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 /// The authorized read projection for `query`. When `query` is a maintained-ANN
 /// read of a user table, that table holds only its nearest visible rows; every
@@ -91,7 +91,7 @@ fn adopt_edge_index_status(
     graph: &RequestGraph,
     projection: &TableStore,
 ) -> Result<(), String> {
-    medulla_cypher::edge_index::install_edge_indexes(tenant, &graph.name, &graph.core)?;
+    medulla_edge_index::edge_index::install_edge_indexes(tenant, &graph.name, &graph.core)?;
     projection
         .ann_authority()
         .adopt_statuses(graph.core.indexes().managed_statuses());
@@ -251,10 +251,10 @@ mod tests {
     };
     use super::*;
     use crate::sql_tables::test_persist_dir;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_table_store::tables::ann_plan::AnnIndexPlan;
-    use medulla_table_store::tables::ann_plan::AnnMethod;
-    use medulla_table_store::tables::ann_plan::VectorMetric;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_table_catalog::ann_plan::AnnIndexPlan;
+    use medulla_table_catalog::ann_plan::AnnMethod;
+    use medulla_table_catalog::ann_plan::VectorMetric;
     use medulla_table_store::tables::AnnRefreshPolicy;
     use medulla_table_store::tables::AnnServingPath;
     use medulla_tables::schema::Column;

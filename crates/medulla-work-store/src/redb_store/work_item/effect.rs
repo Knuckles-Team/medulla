@@ -10,8 +10,8 @@
 //! stored one. Every write is a compare-and-set on the item's row revision.
 
 use super::*;
-use medulla_types::contract::ServerErrorCode;
-use medulla_work_types::work_item_read::{
+use medulla_types_contract::contract::ServerErrorCode;
+use medulla_work_types_orchestration::work_item_read::{
     AdmittedRequestRecord, EffectPhase, EffectReceipt, EffectRecordKey, EffectWriteResult,
     MarkWorkItemEffectStartedRequest, RecordEffectReceiptRequest, SubmitAdmittedRequestRequest,
     WORK_ITEM_EFFECT_PHASE, WORK_ITEM_ROW_REVISION,
@@ -85,9 +85,10 @@ pub fn apply_mark_effect_started(
     now_s: f64,
 ) -> Result<u64, EffectRefusal> {
     let live = property_string(props, "node_type") == "WorkItem"
-        && property_string(props, "tenant") == fence.tenant
+        && property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+            == fence.tenant
         && property_string(props, "lease_owner") == fence.worker_id
-        && medulla_work_types::work_item_machine::WorkItemStatus::holds_lease_text(
+        && medulla_work_types_orchestration::work_item_machine::WorkItemStatus::holds_lease_text(
             property_string(props, "status"),
         )
         && property_u64(props, "lease_epoch") == fence.lease_epoch
@@ -191,12 +192,13 @@ fn tenant_row(
         .map(|bytes| decode_durable(&crypto.unseal(bytes.value())?))
         .transpose()?;
     row.filter(|row| {
-        property_string(row, "node_type") == "WorkItem" && property_string(row, "tenant") == tenant
+        property_string(row, "node_type") == "WorkItem"
+            && property_string(row, medulla_types::tenant_identity::NODE_TENANT_PROPERTY) == tenant
     })
     .ok_or_else(|| {
         format!(
             "{}: WorkItem unavailable",
-            medulla_types::contract::EngineErrorCode::AccessDenied
+            medulla_types_contract::contract::EngineErrorCode::AccessDenied
         )
     })
 }
@@ -385,7 +387,7 @@ pub fn apply_submit_admitted_request_row(
         Some(_) => {
             return Err(format!(
                 "{}: a different request is admitted for this attempt",
-                medulla_types::contract::EngineErrorCode::Conflict
+                medulla_types_contract::contract::EngineErrorCode::Conflict
             ))
         }
         None => {
@@ -450,7 +452,7 @@ pub fn read_admitted_request(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_work_types::work_item_read::{EffectOutcome, ReceiptId};
+    use medulla_work_types_orchestration::work_item_read::{EffectOutcome, ReceiptId};
 
     fn claimed() -> serde_json::Map<String, serde_json::Value> {
         serde_json::json!({

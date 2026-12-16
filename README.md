@@ -44,6 +44,11 @@ The repository is `medulla`. Package, CLI and API identifiers remain unchanged.
   <a href="https://knuckles-team.github.io/medulla/status/">Status</a>
 </p>
 
+<p align="center">
+  <a href="https://knuckles-team.github.io/medulla/video/final.mp4">Narrated overview (about a minute)</a> ·
+  <img src="https://knuckles-team.github.io/medulla/video/poster.png" alt="Poster frame of the narrated Medulla overview" width="360">
+</p>
+
 ## Overview
 
 Medulla is a Rust-native database and compute engine for teams building

@@ -56,17 +56,17 @@ use tokio::sync::RwLock;
 
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::compute::compute_off_lock;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 use medulla_protocol_types::result_contract::storage as results;
 use medulla_tsdb::point::Point;
 use medulla_tsdb::query::{asof_join_backward, gap_fill_locf, time_bucket, Agg};
 use medulla_tsdb::store::{ScopedAppendBatch, SeriesKey, SeriesStore};
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 // EH-524 — materialised derived series: `TsDefineSeries` and the maintenance a
 // `TsAppend` runs on the series derived from the appended one.
@@ -149,6 +149,8 @@ fn parse_agg(s: &str) -> Result<Agg, String> {
 
 /// Pull the configured series store, or an ERROR response if the engine booted
 /// without one (only happens if a future build path leaves it `None`).
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn store_of(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -166,6 +168,8 @@ async fn store_of(
 /// Handle the `Ts*` methods. Returns `Err(method)` for any non-ts method so the
 /// dispatch chain falls through (routing convention) — though dispatch only ever
 /// routes Ts* methods here.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -222,6 +226,8 @@ struct PreparedAppend {
     committed_at_ms: u64,
 }
 
+// Err carries the protocol Response verbatim; boxing ripples through callers (precedent: medulla-h-compute).
+#[allow(clippy::result_large_err)]
 async fn prepare_append(
     context: &TsRequestContext<'_>,
     points_msgpack: &[u8],
@@ -325,7 +331,7 @@ impl BatchScope {
         let attempt_nonce = self
             .attempt_nonce
             .map(|parent| {
-                medulla_types::contract::Digest256::framed(
+                medulla_types_contract::contract::Digest256::framed(
                     b"eg/timeseries-follow-on-nonce/v1",
                     &[parent.as_bytes(), event.as_bytes()],
                 )
@@ -675,6 +681,8 @@ async fn handle_list_series(context: &TsRequestContext<'_>) -> Response {
     }
 }
 
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle_with_nonce(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,

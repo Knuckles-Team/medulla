@@ -66,8 +66,6 @@ mod worker {
     use super::*;
     use std::time::Duration;
 
-    #[cfg(feature = "security")]
-    use crate::repository_enrichment_worker::grant;
     use medulla_protocol_types::protocol::Method;
     use medulla_result_types::{
         epistemic_operations::RequestContext,
@@ -75,11 +73,11 @@ mod worker {
         epistemic_operations::RequestContextSchemaVersion,
     };
     use medulla_server_api::api::persistence::PersistenceBackend;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_blob::blob::store::ChunkStore;
     use medulla_server_mutation::mutation_batch::CommitOrigin;
     use medulla_server_mutation::mutation_batch::WorkItemCommitRequest;
-    use medulla_work_types::native_control::SubmitWorkItemsRequest;
+    use medulla_work_types_orchestration::native_control::SubmitWorkItemsRequest;
 
     const IDLE: Duration = Duration::from_millis(500);
     const MAX_GRAPHS_PER_SWEEP: usize = 16;
@@ -151,7 +149,7 @@ mod worker {
         };
         let graph_name = graph.to_string();
         let submit_graph = graph_name.clone();
-        let grant_state = Arc::clone(state);
+        let service_state = Arc::clone(state);
         let submit_persistence = Arc::clone(&persistence);
         let submit_state = Arc::clone(state);
         let park_persistence = Arc::clone(&persistence);
@@ -162,9 +160,9 @@ mod worker {
             &graph_name,
             Arc::new(store) as medulla_server_api::state::ErasedHandle,
             Box::new(move |tenant, graph, page_key| {
-                let grant_state = Arc::clone(&grant_state);
+                let service_state = Arc::clone(&service_state);
                 Box::pin(async move {
-                    service_authority(&grant_state, &tenant, &graph, &page_key).await
+                    service_authority(&service_state, &tenant, &graph, &page_key).await
                 })
             }),
             Box::new(move |verified, request| {
@@ -201,36 +199,21 @@ mod worker {
     ) -> Result<(VerifiedRequestContext, RequestContext), String> {
         // The graph core is needed only for a funded held lease. Idle catalog
         // polling must not materialize every cold graph into the resident cap.
-        let cap = medulla_persistence::cold_offload::max_resident_graphs();
-        let page_size =
-            medulla_persistence::cold_offload::lazy_open_page_size_of(&*state.read().await);
-        if !medulla_persistence::cold_offload::lazy_open(state, graph, cap, page_size).await {
+        let cap = medulla_persistence_auxiliary_stores::cold_offload::max_resident_graphs();
+        let page_size = medulla_persistence_auxiliary_stores::cold_offload::lazy_open_page_size_of(
+            &*state.read().await,
+        );
+        if !medulla_persistence_auxiliary_stores::cold_offload::lazy_open(
+            state, graph, cap, page_size,
+        )
+        .await
+        {
             return Err("CONFLICT: repository enrichment graph could not be opened".into());
         }
         let (anonymous, server) = {
             let state = state.read().await;
             (state.local_anonymous, state.context.clone())
         };
-        #[cfg(feature = "security")]
-        if !anonymous {
-            let mut state = state.write().await;
-            let entry = state
-                .registry
-                .get(graph)
-                .ok_or("CONFLICT: repository enrichment graph was retired")?;
-            let graph_type = entry.graph_type;
-            let owner = entry.owner.clone();
-            grant::ensure(&mut state.isolation, graph)?;
-            if !state.isolation.check_access(
-                grant::SERVICE_ACTOR,
-                graph,
-                graph_type,
-                owner.as_deref(),
-                medulla_isolation::isolation::AccessLevel::Write,
-            ) {
-                return Err("ACCESS_DENIED: repository enrichment graph grant is absent".into());
-            }
-        }
         let verified = if anonymous {
             VerifiedRequestContext::anonymous_local(Some(page_key.to_string()))
         } else {
@@ -242,7 +225,7 @@ mod worker {
             VerifiedRequestContext::from_verified_claims_with_nonce(
                 service.claims().clone(),
                 page_key.to_string(),
-                Some(medulla_types::contract::Nonce::minted()),
+                Some(medulla_types_contract::contract::Nonce::minted()),
             )
         };
         if verified.tenant() != tenant {
@@ -303,6 +286,7 @@ mod worker {
                     CommitOrigin {
                         request_id: 0,
                         principal: Some(verified.principal()),
+                        tenant: None,
                     },
                     Some(verified.idempotency_key()),
                     graph,

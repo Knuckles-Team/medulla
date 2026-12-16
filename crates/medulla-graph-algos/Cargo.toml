@@ -12,6 +12,7 @@ name = "medulla_graph_algos"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-graph-community = { path = "../medulla-graph-community" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-numeric = { path = "../medulla-numeric" }
 medulla-types = { path = "../medulla-types" }

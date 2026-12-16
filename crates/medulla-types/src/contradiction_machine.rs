@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -121,7 +121,7 @@ impl ContradictionStatusKind {
                 machine: CONTRADICTION_MACHINE.name.to_string(),
                 from: self.stored().to_string(),
                 event: format!("to:{}", to.stored()),
-                reason: crate::transition_refused::TransitionRefusalReason::IllegalTransition,
+                reason: medulla_types_contract::transition_refused::TransitionRefusalReason::IllegalTransition,
             }),
         }
     }
@@ -135,7 +135,7 @@ impl ContradictionStatusKind {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // proves R738.5: ContradictionRecord/ContradictionStatus is one explicit state machine, and ...
     // spec: MEDULLA-FEDERATED-QUERY-R738.5

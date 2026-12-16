@@ -31,10 +31,10 @@ use medulla_rdf::sparql::{Binding, Dataset, Projection, QueryOutcome};
 use medulla_server_api::downtime::FOREGROUND_ACTIVITY;
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::ingest::DowntimeJobRequest;
-use medulla_work_types::downtime::{
+use medulla_work_types_orchestration::downtime::{
     DowntimeSelected, DowntimeSelectionRecord, DowntimeSkipReason, DowntimeSkipped,
 };
-use medulla_work_types::native_control::{
+use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityAcquireResult, CapacityDecision, CapacityDemand,
     NativeControlSchemaVersion,
 };
@@ -110,7 +110,7 @@ pub struct TickKnobs {
 impl TickKnobs {
     /// The knob values installed at startup.
     pub fn installed() -> Self {
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         Self {
             idle_max_rps: knobs.downtime_idle_max_rps,
             idle_quiet_secs: knobs.downtime_idle_quiet_secs,
@@ -334,10 +334,10 @@ pub fn lease_request(job_type: &DowntimeJobType, now_ms: i64) -> CapacityAcquire
     let key = idempotency_key(&job_type.iri, now_ms);
     CapacityAcquireRequest {
         schema_version: NativeControlSchemaVersion::V1,
-        tenant_ref: medulla_server_api::api::persistence::RaftMutationContext::internal_tenant_scope(),
+        tenant_ref: medulla_server_api_knob_config::RaftMutationContext::internal_tenant_scope(),
         work_item_id: job_type.iri.clone(),
         owner_digest:
-            medulla_server_api::api::persistence::RaftMutationContext::internal_principal_fingerprint(),
+            medulla_server_api_knob_config::RaftMutationContext::internal_principal_fingerprint(),
         idempotency_key: key,
         priority: LeasePriority::BackgroundIngestion,
         demands: vec![
@@ -568,7 +568,7 @@ async fn record_selection(
         &record.at_ms.to_string(),
     );
     let principal =
-        medulla_server_api::api::persistence::RaftMutationContext::internal_principal_fingerprint();
+        medulla_server_api_knob_config::RaftMutationContext::internal_principal_fingerprint();
     let committed = medulla_server_mutation::mutation_batch::commit_internal_graph_methods(
         medulla_server_mutation::mutation_batch::InternalGraphCommitRequest::new(
             Some(backend),
@@ -576,11 +576,12 @@ async fn record_selection(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 0,
                 principal: Some(&principal),
+                tenant: None,
             },
             COMMONS,
             &batch_id,
             methods,
-            &medulla_protocol_types::protocol::ResultPayload::Bool(true),
+            &medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true),
         ),
     )
     .await;
@@ -951,7 +952,8 @@ mod tests {
 
         let first = tick(1_000_000).await;
         record_selection(&core, &backend, &first, &catalog).await;
-        let page = medulla_h_jobs::scheduler_config::selection_page(&core, None, 1);
+        let page =
+            medulla_h_jobs_executor_quality::scheduler_config::selection_page(&core, None, 1);
         assert_eq!(page.next_after, None);
         assert_eq!(page.selections.len(), 1);
         let selection = &page.selections[0];

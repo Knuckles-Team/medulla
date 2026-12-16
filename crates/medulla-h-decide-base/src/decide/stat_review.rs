@@ -19,13 +19,13 @@ use medulla_decision_outcome_types::decision::revision_list::{
     REVIEW_KEY_PREFIX, REVISION_KEY_PREFIX,
 };
 use medulla_decision_policy_types::decision::held_out::{ReceiptKind, ReviewApproval};
+use medulla_decision_run_types::decision::statistical::log::{ReviewDecision, RevisionReview};
 use medulla_decision_statistical_types::decision::codes::{
     REVIEW_SELF_APPROVAL, REVISION_DIGEST_MISMATCH, REVISION_NOT_FOUND,
 };
-use medulla_decision_types::decision::statistical::log::{ReviewDecision, RevisionReview};
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use medulla_types::contract::Digest256;
-use medulla_types::transition_refused::{
+use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::transition_refused::{
     MachineEvent, MachineState, TransitionRefusalReason, TransitionRefused,
 };
 

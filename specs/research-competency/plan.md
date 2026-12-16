@@ -48,7 +48,7 @@ caller (arbora ask)
 ```text
 crates/medulla-core/ontology/research-v1.ttl               (planned) vocabulary
 crates/medulla-core/ontology/research-v1.shapes.ttl        (planned) claim discipline
-crates/medulla-graph-core/src/graph/schema_sources.rs      (edited)  research-v1 entry
+crates/medulla-graph-schema-sources/src/lib.rs      (edited)  research-v1 entry
 crates/medulla-source-types/src/research_report.rs         (planned) report types
 crates/medulla-h-sparql/src/research_evidence.rs           (planned) handler
 crates/medulla-h-sparql/src/rdf/dispatch.rs                (edited)  dispatch arm
@@ -140,7 +140,7 @@ module grows a research variant.
   (`MEDULLA-INGEST-WORKER-R921`), which validates statements against the registered shapes.
 - `Method::SourceCoverage` (planned, `MEDULLA-SRC-AUTH-R004.6.1`) to
   `crates/medulla-h-query/src/query/dispatch.rs::dispatch_query_family` to
-  `crates/medulla-h-query-read/src/query/source_coverage.rs::handle_source_coverage` to
+  `crates/medulla-h-query-read-explain-handlers/src/query/source_coverage.rs::handle_source_coverage` to
   `crates/medulla-virtual-graph/src/source_selection.rs::select_sources_with`, the authority
   verdict for the report's `sources_used`.
 - `GraphSchema.AttachApproved` (`crates/medulla-h-admin-schema/src/graph_schema/approved.rs`)

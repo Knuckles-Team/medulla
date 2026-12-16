@@ -6,7 +6,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_h_admin_schema::graph_schema::ontology_diff_serve::{
     diff_ontology, CHANGE_REQUEST_LABEL,
 };
-use medulla_types::contract::{Digest256, ResourceId};
+use medulla_types_contract::contract::{Digest256, ResourceId};
 use serde_json::Value;
 use {
     medulla_h_admin_schema::graph_schema::ontology_diff::diff_axioms,
@@ -175,12 +175,12 @@ fn history_impact(core: &GraphCore, revision: usize) -> Option<ChangeImpact> {
         .find(|source| {
             matches!(
                 source.origin,
-                medulla_graph_core::graph::SchemaSourceOrigin::Ontology { .. }
+                medulla_graph_schema_sources::SchemaSourceOrigin::Ontology { .. }
             )
         })
         .unwrap();
     match &source.origin {
-        medulla_graph_core::graph::SchemaSourceOrigin::Ontology { history, .. } => {
+        medulla_graph_schema_sources::SchemaSourceOrigin::Ontology { history, .. } => {
             history[revision].change_impact.clone()
         }
         _ => unreachable!(),

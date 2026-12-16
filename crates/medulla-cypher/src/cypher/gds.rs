@@ -6,7 +6,7 @@
 //!
 //!   1. **Projects** the current graph view (nodes + edges, with an optional
 //!      `relationshipWeightProperty`) into an
-//!      [`medulla_graph_algos::graph_algos::AdjacencyGraph`] — the same generic,
+//!      [`medulla_graph_community::graph::AdjacencyGraph`] — the same generic,
 //!      unit-tested value the kernels operate on;
 //!   2. **Parses** the GDS-style config map (`dampingFactor`, `maxIterations`,
 //!      `relationshipWeightProperty`, `topK`, `similarityCutoff`,
@@ -37,17 +37,21 @@ use medulla_graph_algos::{
     graph_algos::degree_centrality, graph_algos::dijkstra, graph_algos::eigenvector_centrality,
     graph_algos::harmonic_centrality, graph_algos::haversine_km, graph_algos::k1_coloring,
     graph_algos::k_core, graph_algos::knn_similarity, graph_algos::knn_similarity_approx,
-    graph_algos::label_propagation, graph_algos::leiden, graph_algos::local_clustering_coefficient,
-    graph_algos::louvain, graph_algos::pagerank, graph_algos::random_walk,
-    graph_algos::steiner_tree, graph_algos::strongly_connected_components,
-    graph_algos::triangle_count, graph_algos::weakly_connected_components,
-    graph_algos::yen_k_shortest_paths, graph_algos::AdjacencyGraph, graph_algos::ArticleRankConfig,
+    graph_algos::label_propagation, graph_algos::local_clustering_coefficient,
+    graph_algos::pagerank, graph_algos::random_walk, graph_algos::steiner_tree,
+    graph_algos::triangle_count, graph_algos::yen_k_shortest_paths, graph_algos::ArticleRankConfig,
     graph_algos::ClosenessConfig, graph_algos::DegreeKind, graph_algos::Direction,
     graph_algos::EigenvectorConfig, graph_algos::KnnSimilarityApproxConfig,
-    graph_algos::LabelPropagationConfig, graph_algos::LeidenConfig, graph_algos::LouvainConfig,
-    graph_algos::Metric, graph_algos::PageRankConfig, graph_algos::QualityFunction,
+    graph_algos::LabelPropagationConfig, graph_algos::Metric, graph_algos::PageRankConfig,
     graph_algos::RandomWalkConfig,
 };
+use medulla_graph_community::components::{
+    strongly_connected_components, weakly_connected_components,
+};
+use medulla_graph_community::graph::AdjacencyGraph;
+use medulla_graph_community::leiden::leiden;
+use medulla_graph_community::leiden::{LeidenConfig, QualityFunction};
+use medulla_graph_community::louvain::{louvain, LouvainConfig};
 
 use super::number_value;
 use super::proc::{CypherProcedure, ProcRow, YieldValue};
@@ -547,7 +551,7 @@ impl CypherProcedure for Louvain {
 /// own key: `"modularity"` [default] or `"CPM"`, case-insensitive — EH-283),
 /// `maxLevels` (50), `maxIterations`/`maxSweeps` (100),
 /// `relationshipWeightProperty`. Yields `nodeId` / `node`, `communityId`.
-/// Routes to `medulla_graph_algos::graph_algos::leiden`
+/// Routes to `medulla_graph_community::leiden`
 /// (CONCEPT:MEDULLA-KG.compute.leiden-community-detection) — see that module's doc for the exact
 /// guarantee (every returned community's induced subgraph is connected, the
 /// defect Traag, Waltman & van Eck 2019 prove plain Louvain does not avoid).
@@ -1618,7 +1622,7 @@ mod tests {
     use super::*;
     use crate::cypher::exec_cypher;
     use medulla_graph_core::graph::GraphCore;
-    use medulla_protocol_types::protocol::QueryResult;
+    use medulla_protocol_types_result_contract::support_01::QueryResult;
 
     fn pbytes(v: Value) -> Vec<u8> {
         rmp_serde::to_vec_named(&v).unwrap()

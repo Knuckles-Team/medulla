@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 
 use medulla_decision_statistical_types::decision::codes;
 use medulla_decision_types::decision::primitive::{PrimitiveContract, PrimitiveKind};
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_program_types::decision::coding_agent::CodingAgentPlan,
     medulla_decision_program_types::decision::coding_agent::CodingAgentRequest,

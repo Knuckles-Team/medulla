@@ -33,7 +33,7 @@ pub use stored::{
     is_policy_evolution_row, PolicyRecordStored, StoredPolicyRecord, POLICY_RECORD_NODE_TYPE,
 };
 
-use medulla_types::{contract::Digest256, contract::OpaqueId};
+use medulla_types_contract::{contract::Digest256, contract::OpaqueId};
 
 /// Format identity (RF-ADR-006) of every policy-evolution record.
 pub const POLICY_EVOLUTION_SCHEMA_VERSION: u16 = 1;
@@ -363,8 +363,8 @@ impl PolicyRefusal {
 impl medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal
     for PolicyRefusal
 {
-    fn code(&self) -> medulla_types::refusal_code::RefusalCode {
-        medulla_types::refusal_code::RefusalCode::new(PolicyRefusal::code(self))
+    fn code(&self) -> medulla_types_contract::refusal_code::RefusalCode {
+        medulla_types_contract::refusal_code::RefusalCode::new(PolicyRefusal::code(self))
     }
 
     fn detail(&self) -> String {

@@ -42,6 +42,12 @@ Decision: a change to the stored shape of a row in an existing table is a logica
 ## Placement why-not (MEDULLA-PLACEMENT-R001.9)
 Decision: the why-not of a placement answer is the sealed `WhyNot` of the decision record, carried as `FamilyAnswer::Placement(PlacementAnswer { why_not })` in the record's one family answer, so no second why-not type exists. `PlacementVerdict::why_not` builds it: an eliminated target carries `Violation::Placement { reason }` with the stable `as_why_not` string; a feasible but costlier target carries `forced_objective` (its relative cost as the one objective level) and the reason `costlier than <chosen> (<cost> > <best>)`. The chosen target has no entry. An abstained answer carries none, because its `Infeasible` reasons already name every target. The new `Violation` variant is a wire change: the Python generated models and wire vectors need the WIRE-REGEN refresh (the Python `Violation` union already lacks `PrimitiveContract`).
 
+## Review
+
+- Author: the crate-split spec lane, which re-pointed paths and added row clauses
+- Reviewer: independent-review-split-B
+- R-1: R781.4 marked four existing tests planned and placed the encrypted-shard tests in the step file. Closed by: MEDULLA-PLACEMENT-R781.4
+- R-2: R781.4 Trigger, Outcome, Refuses and the failure-mode reasons were checked against `reservation_tombstone.rs` and `lineage.rs`; they hold. Closed by: MEDULLA-PLACEMENT-R781.4
 ## Grounding
 
 - Placement question: `crates/medulla-server-router/src/dispatch/router/decision_plane.rs:367` serves `Method::Decide`, which reaches `crates/medulla-h-decide/src/decide/stat_decide.rs:188` (`serve`).
@@ -49,12 +55,12 @@ Decision: the why-not of a placement answer is the sealed `WhyNot` of the decisi
 - Pure feasibility: `crates/medulla-decision-types/src/decision/statistical/placement.rs:258` (`place`) and `:91` (`check`), owned by MEDULLA-PLACEMENT-R001.6 and MEDULLA-PLACEMENT-R001.4.
 - Family registry: `crates/medulla-h-decide/src/decide/family/registry.rs:138` registers the placement family.
 - Placement plan: `crates/medulla-decision-policy/src/solve/placement.rs:98` (`plan_services`) and `crates/medulla-h-decide-base/src/decide/stat_placement_plan.rs:154` (`with_read`), owned by MEDULLA-PLACEMENT-R700.2 and MEDULLA-PLACEMENT-R700.3.
-- Worker admission: `crates/medulla-h-jobs/src/worker_registry.rs:188` (`try_handle`) calls `crates/medulla-h-jobs/src/worker_admission.rs:181` (`admit_worker_task`), owned by MEDULLA-PLACEMENT-R002.4.
+- Worker admission: `crates/medulla-h-jobs-executor-quality/src/worker_registry.rs` (`try_handle`) calls `crates/medulla-h-jobs-executor-quality/src/worker_admission.rs` (`admit_worker_task`), owned by MEDULLA-PLACEMENT-R002.4.
 - Heavy capability routing: `crates/medulla-h-jobs/src/jobs/host_capabilities.rs:39` (`declared_for`), `:145` (`refuse_uncovered`) and `crates/medulla-jobs/src/store.rs:877` (`claim_next_routed`).
 - Association bound: `crates/medulla-h-jobs/src/jobs/submit.rs:9` (`MAX_ASSOCIATION_DISTINCT_ITEMS`) and `:369` (`validate_association_cardinality`), owned by MEDULLA-PLACEMENT-R003.1.
 - Claim pacing: `crates/medulla-resource/src/admission.rs:97` (`ClaimPacer`) and `:129` (`try_claim`), owned by MEDULLA-PLACEMENT-R750.751.
 - Schedule tick: `crates/medulla-h-jobs/src/jobs/schedule_tick.rs:169` (`tick_pass`) calls `crates/medulla-jobs/src/schedule_run.rs:218` (`decide_window`) and `crates/medulla-jobs/src/leader_lease.rs:248` (`contend`).
-- Schedule machine: `crates/medulla-types/src/schedule_machine.rs:85` (`ScheduleState::apply`), reached from `crates/medulla-h-jobs/src/jobs/schedules.rs:294` (`set_state`).
+- Schedule machine: `crates/medulla-types-contract/src/schedule_machine.rs` (`ScheduleState::apply`), reached from `crates/medulla-h-jobs/src/jobs/schedules.rs:294` (`set_state`).
 - Capacity lease machine: `crates/medulla-mutation-types/src/capacity_lease.rs:234` (`CapacityLeaseState`) and `:705` (`CapacityLease::fire`), owned by MEDULLA-PLACEMENT-R782.1 and MEDULLA-PLACEMENT-R786.3.
 - Circuit breaker machine: `crates/medulla-resource/src/admission.rs:263` (`CircuitBreaker::apply`), owned by MEDULLA-PLACEMENT-R784.1.
 - Reservation upgrade: `crates/medulla-storage/src/owner/offline_upgrade/reservation_tombstone.rs:92` (`convert`), owned by MEDULLA-PLACEMENT-R781.4.
@@ -89,7 +95,7 @@ Decision: the why-not of a placement answer is the sealed `WhyNot` of the decisi
 - ecosystem-boundaries: none found; medulla owns the placement decision, admission and job records, and arbora owns deployment actuation (ARBORA-DEPLOY-R017)
 - C-1: Rows MEDULLA-PLACEMENT-R001.3 and MEDULLA-PLACEMENT-R001.4 name a `Standalone` target. `PlacementTarget` has four members and no `Standalone` (`crates/medulla-decision-types/src/decision/statistical/placement.rs:25`). Resolution: decided D-1.
 - C-2: Row MEDULLA-PLACEMENT-R700.2 said an uncovered capability abstains `Infeasible`. The code abstains `UncoveredCapability`, as MEDULLA-PLACEMENT-R700.4 states. Resolution: resolved `crates/medulla-decision-policy/src/solve/placement.rs:98`; the row text now names `UncoveredCapability`.
-- C-3: Row MEDULLA-PLACEMENT-R002.14 said a value above 32 is clamped and read from an environment variable. The code refuses it and seeds it from a knob. Resolution: resolved `crates/medulla-server-api/src/knob_config.rs:1523`; the row text and its bound test now follow the code.
+- C-3: Row MEDULLA-PLACEMENT-R002.14 said a value above 32 is clamped and read from an environment variable. The code refuses it and seeds it from a knob. Resolution: resolved `crates/medulla-server-api-knob-config/src/knob_config.rs`; the row text and its bound test now follow the code.
 - C-4: Row MEDULLA-PLACEMENT-R700.5 says Decide writes the plan to the decision log. Decide commits nothing (`crates/medulla-h-decide/src/decide/statistical.rs:10`). Resolution: decided D-1.
 - C-5: Rows MEDULLA-PLACEMENT-R750.752 and MEDULLA-PLACEMENT-R750.753 put the pacer at the top of `claim_next`. The pacer runs after the queue scan selects a job (`crates/medulla-jobs/src/store.rs:926`). Resolution: decided D-1.
 - C-6: Row MEDULLA-PLACEMENT-R751.758 lists a `refused` tick outcome. `TickOutcome` holds only `Fired` and `Skipped` (`crates/medulla-jobs/src/schedule_run.rs:177`). Resolution: decided D-1.
@@ -122,7 +128,7 @@ Decision: the why-not of a placement answer is the sealed `WhyNot` of the decisi
 
 - Author: spec-readiness author agent PWP
 - Reviewer: spec-readiness reviewer agent PWP-R
-- R-1: R002.14 said a value above 32 is refused with `SCHEDULER_CONFIG_INVALID`. The knob resolver refuses it first with `KNOB_OUT_OF_RANGE` (`crates/medulla-server-api/src/knob_config.rs:1079`). Only a stored policy reaches `AnalyticsWorkersOutOfRange`. Closed by: MEDULLA-PLACEMENT-R002.14
+- R-1: R002.14 said a value above 32 is refused with `SCHEDULER_CONFIG_INVALID`. The knob resolver refuses it first with `KNOB_OUT_OF_RANGE` (`crates/medulla-server-api-knob-config/src/knob_config.rs`). Only a stored policy reaches `AnalyticsWorkersOutOfRange`. Closed by: MEDULLA-PLACEMENT-R002.14
 - R-2: R002.14 labelled its in-file unit test L2, and its served test entry stated the range [1, 32]. The code bound is [0, 32]. Closed by: MEDULLA-PLACEMENT-R002.14
 - R-3: The R002.14 authz cell said the pool has no served entry point. The pool starts inside a served job call (`crates/medulla-h-jobs/src/jobs/submit.rs:297`). Closed by: MEDULLA-PLACEMENT-R002.14
 - R-4: R751.756 listed `TRANSITION_REFUSED` for served pause and resume. `set_state` answers a repeat without a transition, and both other pairs are legal edges. Closed by: MEDULLA-PLACEMENT-R751.756

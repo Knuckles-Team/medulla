@@ -13,16 +13,19 @@ use medulla_catalog_types::connector_pack::{
 };
 use medulla_index_types::semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
-use medulla_protocol_types::protocol::{GraphType, Method, Request, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_query_types::wire::UqlResult;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::{ServerState, TextEmbedderOverride};
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
 use medulla_server_blob::blob::BlobStateExt;
-use medulla_source_types::source_document::SourceIngestionOutcome;
-use medulla_source_types::source_ingestion::{SourceIngestionReceipt, SourceIngestionRequest};
-use medulla_types::contract::{BoundedVec, Digest256, Nonce, ResourceId};
+use medulla_source_types_machine::source_document::SourceIngestionOutcome;
+use medulla_source_types_machine::source_ingestion::{
+    SourceIngestionReceipt, SourceIngestionRequest,
+};
+use medulla_types_contract::contract::{BoundedVec, Digest256, Nonce, ResourceId};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -263,7 +266,7 @@ impl Served {
         let dir = tempfile::tempdir().unwrap();
         let mut state = medulla_server::seams_install::new_state_for_test(
             SECRET,
-            ServerState::test_isolation(ADMIN),
+            ServerState::test_pack_admin_isolation(ADMIN),
         );
         // The text embedder is this state's own: the import authors the bookmark binding from
         // it, and no process environment variable is set.
@@ -617,10 +620,7 @@ impl Served {
                         request: ConnectorPackBindRequest {
                             context: context(&key),
                             connector: ResourceId::new(connector).unwrap(),
-                            importer: format!(
-                                "principal:sha256:{}",
-                                hex::encode(Sha256::digest(ADMIN.as_bytes()))
-                            ),
+                            importer: ADMIN.to_string(),
                         },
                     }),
                 },

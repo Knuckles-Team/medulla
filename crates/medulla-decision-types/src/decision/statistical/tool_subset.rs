@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// One candidate tool: the capabilities it covers and the context-token cost
 /// of exposing it to a caller.
@@ -48,7 +48,7 @@ pub enum ToolSubsetRefusal {
 impl medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal
     for ToolSubsetRefusal
 {
-    fn code(&self) -> medulla_types::refusal_code::RefusalCode {
+    fn code(&self) -> medulla_types_contract::refusal_code::RefusalCode {
         match self {
             Self::CapabilityUncoverable => {
                 medulla_decision_statistical_types::decision::codes::TOOL_SUBSET_CAPABILITY_UNCOVERABLE

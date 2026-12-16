@@ -5,7 +5,7 @@
 //! typed refusal says why a request routes nowhere.
 
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Why an inbound task routes to no graph.
 #[derive(Debug, Clone, PartialEq, Eq)]

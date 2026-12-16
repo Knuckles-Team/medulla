@@ -11,7 +11,7 @@
 use medulla_ingestion_types::knowledge_atom::{
     AtomChunk, AtomChunkKind, AtomContextSpan, AtomKind, KnowledgeAtom,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use crate::structured::{ChunkKind, ContextRole, StructuredChunk};
 

@@ -3,7 +3,7 @@
 //! closed or foreign defect refuses and stores nothing.
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
-use medulla_decision_types::decision::statistical::log::{DecisionLogEntry, DecisionLogOp};
+use medulla_decision_run_types::decision::statistical::log::{DecisionLogEntry, DecisionLogOp};
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_source_types::lifecycle::{
     defect_node_id, Defect, DefectIntake, DefectStatus, Severity, Symptom, DEFECT_RECORD_PROPERTY,
@@ -13,8 +13,8 @@ use {
     medulla_decision_statistical_types::decision::defect_triage::TriageDefectRequest,
 };
 
-use medulla_h_decide_stat_tests::decide::stat_tests::log_tests::log_op;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op;
 
 const GRAPH: &str = "defect-graph";
 const FRAME: &str = "at run (src/a.rs:15:3)";
@@ -46,7 +46,7 @@ async fn graph_harness() -> Harness {
         .registry
         .create_graph(
             GRAPH,
-            medulla_protocol_types::protocol::GraphType::Team,
+            medulla_protocol_types_result_contract::support_04::GraphType::Team,
             None,
         )
         .unwrap();
@@ -237,7 +237,7 @@ async fn triage_record_replays_to_an_equal_digest() {
         .iter()
         .map(|premise| premise.fact.as_str())
         .collect();
-    let digest = medulla_core::lifecycle::defect::signature_digest(FRAME);
+    let digest = medulla_core_lifecycle::lifecycle::defect::signature_digest(FRAME);
     assert!(facts.contains(&"triage.defect"));
     assert!(facts.contains(&format!("triage.symptom_digest:{digest}").as_str()));
     assert!(facts.contains(&"triage.blame:symbol:a=c1@500"));

@@ -27,7 +27,7 @@ use medulla_result_types::{
     retrieval_verdict::RETRIEVAL_ROUND_LIMIT_REQUIRED,
 };
 
-use medulla_exec::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 
 /// The default rule's name (MEDULLA-FEDERATED-QUERY-R081.2).
 pub const MIN_EVIDENCE_COUNT: &str = "min_evidence_count";

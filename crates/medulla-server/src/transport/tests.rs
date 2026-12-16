@@ -211,7 +211,7 @@ fn encode_frame_is_len_prefixed_and_decodes() {
     // demux it out of order.
     let resp = Response::ok(
         42,
-        medulla_protocol_types::protocol::ResultPayload::String("pong".into()),
+        medulla_protocol_types_result_contract::support_04::ResultPayload::String("pong".into()),
     );
     let frame = encode_frame(&resp);
     assert!(frame.len() > 4);

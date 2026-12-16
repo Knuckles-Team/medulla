@@ -21,13 +21,14 @@ use medulla_decision_stats::{
     decision::aggregate::JoinedRecord,
 };
 use medulla_decision_stats_records::decision::candidate::CandidateView;
+use medulla_persistence_catalog_ledgers::usage_ledger::UsageLedgerExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_persistence_records::decision_jobs::evaluation_key;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_types::contract::BoundedVec;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeMap;
 use {
     super::stat_log_reader::store_once, super::stat_log_reader::visible_entries,
@@ -53,26 +54,26 @@ use {
     medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
 };
 use {
+    medulla_decision_run_types::decision::jobs::RecordWindow,
+    medulla_decision_statistical_types::decision::QuantScaleTag,
+    medulla_decision_types::decision::record::CandidateSourceRecord,
+};
+use {
+    medulla_decision_run_types::decision::statistical::log::CorrectionLabel,
+    medulla_decision_run_types::decision::statistical::log::DecisionLogEntry,
+    medulla_decision_run_types::decision::statistical::log::DecisionLogOp,
+    medulla_decision_run_types::decision::statistical::log::DecisionOutcomeEvaluation,
+    medulla_decision_run_types::decision::statistical::log::OutcomeAggregate,
+    medulla_decision_run_types::decision::statistical::log::OutcomeAggregateRequest,
+    medulla_decision_run_types::decision::statistical::log::RecordVisibility,
+    medulla_decision_run_types::decision::statistical::log::StoredEvaluation,
+    medulla_decision_run_types::decision::statistical::log::DECISION_LOG_SCHEMA_VERSION,
+};
+use {
     medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode,
     medulla_decision_types::decision::statistical::FeatureMatrixRef,
     medulla_decision_types::decision::statistical::StatisticalDecisionRecord,
     medulla_decision_types::decision::statistical::StatisticalOutcome,
-};
-use {
-    medulla_decision_statistical_types::decision::QuantScaleTag,
-    medulla_decision_types::decision::jobs::RecordWindow,
-    medulla_decision_types::decision::record::CandidateSourceRecord,
-};
-use {
-    medulla_decision_types::decision::statistical::log::CorrectionLabel,
-    medulla_decision_types::decision::statistical::log::DecisionLogEntry,
-    medulla_decision_types::decision::statistical::log::DecisionLogOp,
-    medulla_decision_types::decision::statistical::log::DecisionOutcomeEvaluation,
-    medulla_decision_types::decision::statistical::log::OutcomeAggregate,
-    medulla_decision_types::decision::statistical::log::OutcomeAggregateRequest,
-    medulla_decision_types::decision::statistical::log::RecordVisibility,
-    medulla_decision_types::decision::statistical::log::StoredEvaluation,
-    medulla_decision_types::decision::statistical::log::DECISION_LOG_SCHEMA_VERSION,
 };
 
 pub fn executed_option(outcome: &StatisticalOutcome) -> Option<&str> {
@@ -525,7 +526,7 @@ fn skill_candidate_rows(
     BoundedVec<medulla_decision_policy_types::decision::transfer::SkillCandidateRow, 1024>,
     String,
 > {
-    let resolved = medulla_server_api::knob_config::knobs();
+    let resolved = medulla_server_api_knob_config::knob_config::knobs();
     let knobs = SkillKnobs {
         after_successes: resolved.transfer_skill_after_successes,
         min_rollouts: resolved.transfer_min_rollouts,
@@ -569,7 +570,7 @@ fn transfer_estimate(
             "transfer skill_key must be 64 lowercase hex characters",
         ));
     }
-    let resolved = medulla_server_api::knob_config::knobs();
+    let resolved = medulla_server_api_knob_config::knob_config::knobs();
     let knobs = TransferKnobs {
         min_backbones: resolved.transfer_min_backbones,
         min_samples: resolved.transfer_min_samples,
@@ -792,6 +793,7 @@ pub async fn commit_staged_link(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: req_id,
                 principal: Some(verified.agent_id()),
+                tenant: None,
             },
             &link.graph,
             &batch_id,
@@ -802,7 +804,7 @@ pub async fn commit_staged_link(
     .await
     .map(|_| ())
     .map_err(|error| {
-        medulla_protocol_types::error_registry::classify_refusal(
+        medulla_protocol_types_result_contract::error_registry::classify_refusal(
             "ENGINE_UNAVAILABLE",
             &format!("{what} rows not committed to the graph: "),
             &error,
@@ -899,7 +901,7 @@ pub async fn breach_link(
             target_id: signal_iri.clone(),
             properties_msgpack: encode(serde_json::json!({
                 "relationship": "eg:breachOf",
-                "tenant": record.tenant_id,
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY: record.tenant_id,
             }))?,
         });
     }
@@ -936,6 +938,7 @@ pub async fn commit_run_record(
                 medulla_server_mutation::mutation_batch::CommitOrigin {
                     request_id: req_id,
                     principal: Some(verified.agent_id()),
+                    tenant: None,
                 },
                 &link.graph,
                 &batch_id,
@@ -948,16 +951,16 @@ pub async fn commit_run_record(
             // `PERSISTENCE_UNAVAILABLE` is no declared code, so the wire hid every
             // cause as INTERNAL: keep a coded cause's own code, else report the
             // declared engine-unavailable code.
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "ENGINE_UNAVAILABLE",
                 "run record link not committed: ",
                 &error,
             )
         })?;
     }
-    ResultPayload::of::<medulla_protocol_types::result_contract::coordination::DecisionLogRunRecord>(
-        staged.stored,
-    )
+    ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogRunRecord,
+    >(staged.stored)
 }
 
 /// The numeric fact a route option's observed cost is filed under (R039.2).
@@ -976,7 +979,7 @@ pub fn fill_observed_costs(
     if views.is_empty() {
         return Ok(());
     }
-    let refused = |error: medulla_persistence_records::usage_ledger::UsageRefusal| {
+    let refused = |error: medulla_persistence_catalog_ledgers::usage_ledger::UsageRefusal| {
         refusal(
             StatisticalErrorCode::ParameterInvalid,
             format!("the usage ledger refused the read: {error:?}"),
@@ -1001,8 +1004,9 @@ pub fn fill_observed_costs(
             .and_then(|sum| day.cost_micro.and_then(|cost| sum.checked_add(cost)));
     }
     for view in views.iter_mut() {
-        let key =
-            medulla_persistence_records::usage_ledger::normalize_model_key(&catalog, &view.id);
+        let key = medulla_persistence_catalog_ledgers::usage_ledger::normalize_model_key(
+            &catalog, &view.id,
+        );
         let Some((calls, Some(sum))) = per_model.get(key.as_str()).copied() else {
             continue;
         };

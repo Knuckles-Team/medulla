@@ -6,7 +6,7 @@
 //! added to the entry. [`PlacementEntry::apply_move`] is the one transition function and the
 //! only place a partition's state changes.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -209,7 +209,7 @@ impl PlacementEntry {
 mod tests {
     use super::*;
     use crate::raft::placement::PartitionKey;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     fn entry(group: GroupId, epoch: u64, state: PartitionState) -> PlacementEntry {
         PlacementEntry {

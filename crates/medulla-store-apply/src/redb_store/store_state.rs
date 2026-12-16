@@ -1,9 +1,11 @@
 use super::*;
 use crate::redb_store::store_cleanup::clear_graph_rows;
 use medulla_mutation_types::mutation_scope::LogicalName;
-use medulla_protocol_types::change_envelope::{ChangeCursor, ChangeEnvelope, ContentVersion};
+use medulla_protocol_types::change_envelope::ChangeEnvelope;
 use medulla_protocol_types::mutation_batch::MutationBatch;
-use medulla_protocol_types::protocol::{GraphType, Method};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion};
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_storage::{GraphShardOwner, OwnedStoreHandle, ScopedOwnerTableMut};
 use medulla_store::redb_store::store_prelude::*;
 use medulla_transaction::AdmittedGroup;
@@ -108,6 +110,7 @@ pub(crate) fn stage_rows_in(
                 audited,
                 crashpoint,
                 write_count,
+                origin_method,
             },
         crossmodal,
     } = input;
@@ -143,6 +146,7 @@ pub(crate) fn stage_rows_in(
         audited,
         crossmodal_present: crossmodal.is_some(),
         crashpoint,
+        origin_method,
     })?;
 
     apply_crossmodal_rows_phase(write, graph_fname, crossmodal, crypto)?;
@@ -294,7 +298,7 @@ fn decode_authoritative_row_delta(
 // graph-local source without confusing "unchanged" with "core-only".
 pub(crate) fn resolve_schema_sources_update(
     staged_state: Option<&AuthoritativeGraphState>,
-) -> Option<std::sync::Arc<medulla_graph_core::graph::GraphSchemaSources>> {
+) -> Option<std::sync::Arc<medulla_graph_schema_sources::GraphSchemaSources>> {
     match staged_state {
         Some(AuthoritativeGraphState::Snapshot(snapshot)) => {
             Some(std::sync::Arc::clone(&snapshot.schema_sources))
@@ -808,6 +812,7 @@ pub(crate) fn apply_row_delta_state(
     crypto: DurableCrypto<'_>,
     #[cfg(feature = "security")] staged_audit_tail: &mut AuditTailCache,
     audited: bool,
+    origin_method: Option<&'static str>,
 ) -> Result<(), String> {
     // Non-`security` builds have no audit rows, so the audit-only inputs are
     // intentionally unused while the shared call shape remains feature-stable.
@@ -815,7 +820,7 @@ pub(crate) fn apply_row_delta_state(
     let _ = (batch, audited);
     let mut tables = GraphRowTables::open(write.graph(graph_fname)?)?;
     for method in delta.operations() {
-        apply_method_rows(graph_fname, method, &mut tables, crypto)?;
+        apply_method_rows_with_origin(graph_fname, method, &mut tables, crypto, origin_method)?;
     }
     if let Some((_, retain, append)) = delta.ledger_patch() {
         let suffix_keys: Vec<u64> = tables

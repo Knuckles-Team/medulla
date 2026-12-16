@@ -252,12 +252,12 @@ mod tests {
     #[derive(Debug)]
     struct DownTier;
 
-    impl medulla_graph_core::read_through::ReadThrough for DownTier {
+    impl medulla_graph_durable_tier::read_through::ReadThrough for DownTier {
         fn read_node_blob(
             &self,
             _node_id: &str,
-        ) -> medulla_graph_core::read_through::NodeReadOutcome {
-            medulla_graph_core::read_through::NodeReadOutcome::Unavailable(
+        ) -> medulla_graph_durable_tier::read_through::NodeReadOutcome {
+            medulla_graph_durable_tier::read_through::NodeReadOutcome::Unavailable(
                 "writer gone".to_string(),
             )
         }
@@ -281,7 +281,7 @@ mod tests {
         assert_eq!(divergence.method, "Batch");
         assert!(divergence.message().starts_with("REPLAY_DIVERGED:"));
         assert!(divergence.detail.contains("batch operation 1"));
-        assert!(medulla_types::contract::ServerErrorCode::ALL
+        assert!(medulla_types_contract::contract::ServerErrorCode::ALL
             .iter()
             .any(|code| code.as_str() == "REPLAY_DIVERGED"));
     }

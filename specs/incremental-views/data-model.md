@@ -17,7 +17,7 @@ File: `crates/medulla-types/src/delta.rs`.
 
 ## Circuit additions (R007.1, R010.1)
 
-File: `crates/medulla-exec/src/incremental/circuit.rs`.
+File: `crates/medulla-exec-incremental/src/incremental/circuit.rs`.
 
 | Type | Field | Type | Rule |
 |---|---|---|---|
@@ -59,7 +59,7 @@ The system table `medulla_catalog.matviews` has one column per field, in this or
 
 ## SQL view program (R009.1, R012.1, R013.1)
 
-File: `crates/medulla-table-store/src/tables/matview_incremental.rs`.
+File: `crates/medulla-table-catalog/src/matview_incremental.rs`.
 
 | Type | Shape |
 |---|---|

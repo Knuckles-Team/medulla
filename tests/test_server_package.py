@@ -97,7 +97,7 @@ def test_folded_wheel_builds_the_server_per_target_and_folds_it_in() -> None:
     assert "--profile release-server --features full,ast-extended" in script
     assert "--bin medulla-server" in script
     assert "medulla-server.exe" in script
-    assert "aarch64-unknown-linux-gnu | *-apple-darwin)" in script
+    assert "aarch64-unknown-linux-gnu | *-apple-darwin | *-windows-*)" in script
     assert "CARGO_PROFILE_RELEASE_SERVER_LTO=thin" in script
     assert os.access(BUILD_SCRIPT, os.X_OK)
 
@@ -111,6 +111,7 @@ def test_release_builds_publish_and_verify_only_medulla() -> None:
         "publish-x86",
         "build-sdist",
         "release-fixed-point",
+        "publish-sdist",
     }
     verify = _script(jobs["verify-pypi"])
     assert "--package medulla " in verify
@@ -214,6 +215,16 @@ def test_release_compiles_the_server_once_per_platform_and_folds_those_bytes() -
     )
     upload = next(s for s in server["steps"] if "upload-artifact" in s.get("uses", ""))
     assert upload["with"]["name"] == "server-${{ matrix.name }}"
+    # The prebuilt analytical database library travels with the server
+    # (MEDULLA-CONTRACT-R066.3): the wheel fold-in step looks for it in
+    # dist-server-bin, so the upload must carry it beside the executable.
+    upload_paths = upload["with"]["path"].splitlines()
+    assert "dist-server-bin/medulla-server*" in upload_paths
+    assert any(
+        p.startswith("dist-server-bin/")
+        and p.split("/")[-1] in {"libduckdb.so", "libduckdb.dylib", "duckdb.dll"}
+        for p in upload_paths
+    ), "the server artifact must carry the prebuilt library it links"
     folds = [
         s for s in build["steps"] if s.get("uses") == "./.github/actions/folded-wheel"
     ]

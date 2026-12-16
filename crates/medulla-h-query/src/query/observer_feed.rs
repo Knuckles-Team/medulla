@@ -7,10 +7,12 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-use medulla_protocol_types::protocol::{
-    Method, ObserverDraft, ObserverKind, Response, ResultPayload,
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::result_contract::observer::{
+    ObserverDraft, ObserverKind,
 };
-use medulla_server_api::state::ObserverFeed;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_store::redb_store::observer_log::ObserverFeed;
 use sha2::{Digest, Sha256};
 
 /// One served query as the emit sees it: its language and the digest of its text.

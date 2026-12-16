@@ -27,7 +27,7 @@ use medulla_decision_types::decision::statistical::run_credit::{
 };
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use medulla_types::contract::{BoundedVec, Digest256};
+use medulla_types_contract::contract::{BoundedVec, Digest256};
 use serde::{Deserialize, Serialize};
 use {
     medulla_decision_stats_records::decision::run_credit::credit_steps,
@@ -44,8 +44,8 @@ use {
     medulla_h_decide_base::decide::stat_support::resolve_policy,
 };
 use {
-    medulla_h_decide_runlog::decide::stat_retrieval::check_joinable,
-    medulla_h_decide_runlog::decide::stat_retrieval::stored_outcome,
+    medulla_h_decide_runlog_policy_activation::decide::stat_retrieval::check_joinable,
+    medulla_h_decide_runlog_policy_activation::decide::stat_retrieval::stored_outcome,
 };
 
 const RUN_PREFIX: &str = "run_credit/run/";
@@ -204,7 +204,7 @@ type CreditRows = Vec<(String, Vec<u8>)>;
 fn credit(
     ctx: &ExecutionContext,
     outcome: &RunOutcome,
-    retrieved: &[medulla_decision_types::decision::statistical::retrieval::RetrievalOutcome],
+    retrieved: &[medulla_decision_run_types::decision::statistical::retrieval::RetrievalOutcome],
     outcome_digest: &str,
     weight: KnobValue,
 ) -> Result<(RunCreditReceipt, CreditRows), String> {

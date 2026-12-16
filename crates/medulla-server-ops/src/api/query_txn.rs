@@ -64,7 +64,7 @@ pub trait QueryApi: Send + Sync {
         persist_dir: &std::path::Path,
         tenant: &str,
         binding_id: &str,
-    ) -> Result<Arc<medulla_ann_codes::semantic_index_service::SemanticIndexService>, String> {
+    ) -> Result<Arc<medulla_semantic_index_service::SemanticIndexService>, String> {
         Err("this seam method is not built into the installed implementation".to_string())
     }
 
@@ -80,7 +80,7 @@ pub trait QueryApi: Send + Sync {
         core: &Arc<medulla_graph_core::graph::GraphCore>,
         staged: &[(String, Vec<f32>)],
         #[cfg(feature = "federation")] foreign: Option<
-            &medulla_federation::federation::ForeignSourceRegistry,
+            &medulla_federation_engine::federation::ForeignSourceRegistry,
         >,
         #[cfg(feature = "tsdb")] tsdb_ctx: query_support::TsdbLegBind<'_>,
     ) -> Result<Vec<medulla_types::unified_row::UnifiedRow>, String> {
@@ -98,7 +98,7 @@ pub trait QueryApi: Send + Sync {
         &self,
         state: &Arc<RwLock<ServerState>>,
         graph_name: &str,
-        read_authority: &medulla_server_api::carrier::GraphReadAuthority,
+        read_authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
         caller: &str,
         core: &Arc<medulla_graph_core::graph::GraphCore>,
         text: &str,
@@ -117,11 +117,11 @@ pub trait QueryApi: Send + Sync {
         plan: &medulla_server_mutation::mutation::MutationPlan,
         method: &medulla_protocol_types::protocol::Method,
         graph_name: &str,
-        read_authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+        read_authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
         #[cfg(all(feature = "query", feature = "tsdb"))] tsdb_store: Option<
             &Arc<medulla_tsdb::store::SeriesStore>,
         >,
-    ) -> Option<medulla_protocol_types::protocol::Response> {
+    ) -> Option<medulla_protocol_types_result_contract::support_04::Response> {
         None
     }
 }
@@ -135,9 +135,12 @@ pub trait TxnApi: Send + Sync {
         state: &Arc<RwLock<ServerState>>,
         req_id: u64,
         caller: &str,
-        verified_context: &medulla_server_api::authority_context::VerifiedRequestContext,
+        verified_context: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
         method: medulla_protocol_types::protocol::Method,
-    ) -> Result<medulla_protocol_types::protocol::Response, medulla_protocol_types::protocol::Method>;
+    ) -> Result<
+        medulla_protocol_types_result_contract::support_04::Response,
+        medulla_protocol_types::protocol::Method,
+    >;
 
     /// Route one `Ts*` method through the time-series handler.
     #[cfg(feature = "tsdb")]
@@ -147,13 +150,15 @@ pub trait TxnApi: Send + Sync {
         &self,
         state: &Arc<RwLock<ServerState>>,
         req_id: u64,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         graph: &str,
         placement_epoch: u64,
         fencing_token: Option<u64>,
         method: medulla_protocol_types::protocol::Method,
-    ) -> Result<medulla_protocol_types::protocol::Response, medulla_protocol_types::protocol::Method>
-    {
+    ) -> Result<
+        medulla_protocol_types_result_contract::support_04::Response,
+        medulla_protocol_types::protocol::Method,
+    > {
         Err(method)
     }
 
@@ -165,7 +170,7 @@ pub trait TxnApi: Send + Sync {
         caller: Option<&str>,
         coordinator_id: &str,
         txn: medulla_server_api::txn::GraphTxnState,
-        attempt_nonce: Option<medulla_types::contract::Nonce>,
+        attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     ) -> Result<bool, String>;
 
     /// Land a GraphQL-staged cross-modal transaction durably.
@@ -186,7 +191,7 @@ pub trait TxnApi: Send + Sync {
         state: &Arc<RwLock<ServerState>>,
         req_id: u64,
         caller: &str,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         method: &medulla_protocol_types::protocol::Method,
     ) -> Result<txn_support::GraphQlLifecycleAdmission, String> {
         Err("this seam method is not built into the installed implementation".to_string())
@@ -198,8 +203,8 @@ pub trait TxnApi: Send + Sync {
     fn finish_graphql_lifecycle(
         &self,
         token: txn_support::LifecycleToken,
-        result: medulla_protocol_types::protocol::ResultPayload,
-    ) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
+        result: medulla_protocol_types_result_contract::support_04::ResultPayload,
+    ) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
         Err("this seam method is not built into the installed implementation".to_string())
     }
 
@@ -243,7 +248,7 @@ pub trait WireApi: Send + Sync {
         &self,
         source: &medulla_server_auth::sql_catalog_acl::SqlSourceAuthorityWrite<'_, '_>,
         table_store: &medulla_table_store::tables::TableStore,
-        txn: &mut medulla_table_store::tables::TableTxn,
+        txn: &mut medulla_table_catalog::TableTxn,
         committed_replay: bool,
     ) -> Result<Vec<medulla_tables::schema::TableSchema>, String> {
         Err("this seam method is not built into the installed implementation".to_string())
@@ -255,7 +260,7 @@ pub trait WireApi: Send + Sync {
     fn committed_sql_replay_receipt(
         &self,
         store: &medulla_table_store::tables::TableStore,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         batch: &medulla_protocol_types::mutation_batch::MutationBatch,
     ) -> Result<Option<medulla_protocol_types::mutation_batch::MutationBatchRecord>, String> {
         Err("this seam method is not built into the installed implementation".to_string())
@@ -344,7 +349,7 @@ impl ForeignStateExt for ServerState {
     fn foreign_sources(&self) -> Arc<foreign_catalog::ForeignSourceCatalog> {
         Arc::clone(self.foreign_sources.get_or_init(|| {
             Arc::new(foreign_catalog::ForeignSourceCatalog::with_allow(
-                medulla_federation::federation_ssrf::OutboundAllow::from_entries(
+                medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries(
                     self.federation_allow.iter().cloned(),
                 ),
             )) as medulla_server_api::state::ErasedHandle
@@ -374,7 +379,9 @@ mod foreign_state_tests {
         let state = ServerState::new(
             "secret",
             IsolationLayer::new(),
-            std::sync::Arc::new(medulla_server_api::server_context::ServerContext::fixture()),
+            std::sync::Arc::new(
+                medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            ),
         );
         assert!(state.foreign_sources().is_empty());
     }

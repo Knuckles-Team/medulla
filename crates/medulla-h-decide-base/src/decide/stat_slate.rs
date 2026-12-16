@@ -14,12 +14,13 @@
 
 use std::collections::BTreeMap;
 
-use medulla_decision_types::decision::statistical::log::StoredEvaluation;
+use medulla_decision_run_types::decision::statistical::log::StoredEvaluation;
 use {
     medulla_decision_types::decision::record::DecisionOutcome,
     medulla_decision_types::decision::record::DecisionRecord,
 };
 
+use medulla_persistence_catalog_ledgers::decision_record::DecisionRecordExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::record_key;

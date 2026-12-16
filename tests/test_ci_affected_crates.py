@@ -68,3 +68,24 @@ def test_pr_spec_only_decision_uses_the_crate_selection() -> None:
     steps = {s.get("id"): s for s in ci["jobs"]["ci-select"]["steps"]}
     assert "spec-scope" in steps
     assert "steps.spec-scope.outputs.scope" in steps["crates"]["if"]
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R053.7.3")
+def test_both_lock_files_are_checked_on_every_run() -> None:
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    jobs = ci["jobs"]
+    job = jobs["lock-freshness"]
+    # No event or path condition: a pull request and a push to main always run it.
+    assert "if" not in job
+    runs = [step.get("run", "") for step in job["steps"]]
+    assert "uv lock --check" in runs
+    assert any("cargo metadata --locked" in run and "--no-deps" in run for run in runs)
+    required = jobs["ci-required"]
+    assert "lock-freshness" in required["needs"]
+    gate = required["steps"][0]
+    assert gate["env"]["LOCK_FRESHNESS_RESULT"] == "${{ needs.lock-freshness.result }}"
+    script = gate["run"]
+    check = '[[ "$LOCK_FRESHNESS_RESULT" == success ]]'
+    # The lock check is required before any event-specific branch can exit early.
+    assert check in script
+    assert script.index(check) < script.index("exit 0")

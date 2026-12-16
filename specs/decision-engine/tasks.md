@@ -812,6 +812,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T795 [US9] MEDULLA-DECISION-ENGINE-R801.6 Ledger nightly budget
 - [ ] T796 [US9] MEDULLA-DECISION-ENGINE-R801.7 Served tenant-scoped usage read (UsageOp::Read, records and rollup views)
 - [ ] T797 [US9] MEDULLA-DECISION-ENGINE-R801.8 Served usage append and price put
+- [ ] T1060 [US9] MEDULLA-DECISION-ENGINE-R801.9 Usage rollup grouped by model, project or agent with currency, latency and a watermark
 - [ ] T798 [US6] MEDULLA-DECISION-ENGINE-R802.1 Model
 - [ ] T799 [US6] MEDULLA-DECISION-ENGINE-R802.2 Behavior
 - [ ] T800 [US6] MEDULLA-DECISION-ENGINE-R802.3 Wiring
@@ -1056,6 +1057,13 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1047 MEDULLA-DECISION-ENGINE-R902 A committed decision emits one decision observer event
 - [ ] T1051 MEDULLA-DECISION-ENGINE-R805.15 Served write: an operator reviews a revision proposal
 - [ ] T1052 [US7] MEDULLA-DECISION-ENGINE-R817.1 Revision proposal rows carry their source runs, progress and metric keys
+- [ ] T1053 [US6] MEDULLA-DECISION-ENGINE-R031.101 An advisory paper admission answers a typed list of admitted papers.
+- [ ] T1054 [US7] MEDULLA-DECISION-ENGINE-R169.7 Serve the latest feedback continuation as a read.
+- [ ] T1055 [US6] MEDULLA-DECISION-ENGINE-R615.7 Read one stored write-back queue.
+- [ ] T1056 [US6] MEDULLA-DECISION-ENGINE-R038.4 A tool-action admission answers a typed verdict.
+- [ ] T1057 [US6] MEDULLA-DECISION-ENGINE-R038.5 A held-item admission answers a typed outcome.
+- [ ] T1058 [US9] MEDULLA-DECISION-ENGINE-R711.7 Case add, report and calibrate are ops of the `skill_eval` family; ablation and canary stay on their one route.
+- [ ] T1059 MEDULLA-DECISION-ENGINE-R901 Agent goals: a durable record, its iterations and one state machine; list, iterations, run, cancel.
 - [ ] T1053 [US6] MEDULLA-DECISION-ENGINE-R031.101 An advisory paper admission answers a typed list of admitted papers
 - [ ] T1054 [US7] MEDULLA-DECISION-ENGINE-R169.7 Serve the latest feedback continuation as a read
 - [ ] T1055 [US6] MEDULLA-DECISION-ENGINE-R615.7 Read one stored write-back queue
@@ -1068,3 +1076,5 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1062 [US4] MEDULLA-DECISION-ENGINE-R805.14 A promotion record seals a typed verdict, champion and challenger
 - [ ] T1063 [US6] MEDULLA-DECISION-ENGINE-R824.1 The Python profile mirrors the capacity proposal shapes
 - [ ] T1053 MEDULLA-DECISION-ENGINE-R903 A named run plan is a decision: the `RunPlan` question, its family and the catalog entries.
+- [ ] T1064 [US1] MEDULLA-DECISION-ENGINE-R904.1 model the subsystem in the planned model file, prove `dec/estimators_under_assumptions` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_estimator_properties.py::test_estimators_under_their_assumptions` (planned).
+- [ ] T1065 [US1] MEDULLA-DECISION-ENGINE-R904.2 model the subsystem in the planned model file, prove `dec/estimator_float_within_declared_bound` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_estimator_float_bounds.py::test_float_results_within_declared_bounds` (planned).

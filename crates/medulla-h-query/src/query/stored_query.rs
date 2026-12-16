@@ -18,9 +18,9 @@
 
 use std::collections::BTreeMap;
 
-use medulla_identity_core_types::identity::UnitPrincipal;
+use medulla_identity_core_types_relations::segment::UnitPrincipal;
 use medulla_query_types::wire::{UqlParam, UqlResult, UqlRow};
-use medulla_server_api::read_scope::ReadCaller;
+use medulla_server_api_knob_config::read_scope::ReadCaller;
 use medulla_source_types::stored_query::{
     args_digest, decode_list_cursor, encode_list_cursor, lint_stored_query, needs_run, refuse,
     serve_materialized, staleness_s, Served, StoredCall, StoredParamType, StoredQuery,
@@ -133,6 +133,23 @@ fn write_node(core: &GraphCore, node: String, props: &Value) -> Result<(), Store
     Ok(())
 }
 
+/// `props` with the row tags of a stored-query node: its author as owner, the author's tenant
+/// and the org scope. A stored-query node is engine-written, so no write path stamps it; the
+/// row rules would otherwise hide every one from each reader but `System`. Who may call a
+/// version is decided by its share scope (`callable_by_reader`), a stricter gate than the row
+/// tags, and the tenant stamp keeps another tenant out of the node at the row layer.
+fn tagged(mut props: Value, owner: &str, tenant: &str) -> Value {
+    if let Some(object) = props.as_object_mut() {
+        object.insert("_owner_id".into(), json!(owner));
+        object.insert("_shared_scope".into(), json!("org"));
+        object.insert(
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
+            json!(tenant),
+        );
+    }
+    props
+}
+
 /// The head of one name: its author, its highest published version and, once the name is
 /// retired, its tombstone.
 struct Head {
@@ -210,14 +227,17 @@ pub fn catalog_query_seed_nodes(
             "author_tenant": tenant,
             "query": serde_json::to_value(&query).map_err(|e| e.to_string())?,
         });
-        nodes.push((query_node(&query.name, query.version), stored));
+        nodes.push((
+            query_node(&query.name, query.version),
+            tagged(stored, author, tenant),
+        ));
         let head = json!({
             "type": HEAD_LABEL,
             "name": query.name,
             "author": author,
             "latest": query.version,
         });
-        nodes.push((head_node(&query.name), head));
+        nodes.push((head_node(&query.name), tagged(head, author, tenant)));
     }
     Ok(nodes)
 }
@@ -236,11 +256,11 @@ pub fn catalog_query_head_nodes() -> Vec<String> {
 /// (`catalog_query_seed_nodes`) through its own batch.
 pub fn seed_catalog_queries(
     core: &GraphCore,
-    authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     graph_name: &str,
 ) -> Result<(), String> {
     let author = authority
-        .map(medulla_server_api::carrier::GraphReadAuthority::verified_principal)
+        .map(medulla_server_api_knob_config::carrier::GraphReadAuthority::verified_principal)
         .unwrap_or_default()
         .to_string();
     let tenant = ReadCaller::from_authority(authority, graph_name)
@@ -265,7 +285,9 @@ fn query_references(query: &StoredQuery) -> Vec<String> {
     match query.language {
         StoredQueryLanguage::Uql => {
             medulla_uql::parse_with(&query.text, &placeholder_params(query))
-                .map(|plan| medulla_h_query_read::query::asset_usage::plan_labels(&plan))
+                .map(|plan| {
+                    medulla_h_query_read_explain_handlers::query::asset_usage::plan_labels(&plan)
+                })
                 .unwrap_or_default()
         }
         #[cfg(feature = "federation-sql")]
@@ -275,7 +297,7 @@ fn query_references(query: &StoredQuery) -> Vec<String> {
             .and_then(|text| {
                 medulla_federation::sql_analysis::referenced_tables(
                     &text,
-                    medulla_exec::sql_text::SqlDialect::Postgres,
+                    medulla_exec_incremental::sql_text::SqlDialect::Postgres,
                 )
                 .ok()
             })
@@ -382,7 +404,8 @@ pub(crate) fn handle_stored_put(
     ctx: &QueryHandlerCtx<'_>,
     mut query: StoredQuery,
 ) -> Result<StoredQueryReceipt, StoredQueryRefusal> {
-    query.validate(medulla_server_api::knob_config::knobs().stored_query_min_period_s)?;
+    query
+        .validate(medulla_server_api_knob_config::knob_config::knobs().stored_query_min_period_s)?;
     match query.language {
         StoredQueryLanguage::Uql => {
             medulla_uql::parse_statement_at(&query.text, &placeholder_params(&query), ctx.now_secs)
@@ -432,14 +455,23 @@ pub(crate) fn handle_stored_put(
         "query": serde_json::to_value(&query).map_err(internal)?,
         (REFERENCES_PROPERTY): references,
     });
-    write_node(ctx.core, query_node(&query.name, query.version), &props)?;
+    let tenant = reader_of(ctx).tenant;
+    write_node(
+        ctx.core,
+        query_node(&query.name, query.version),
+        &tagged(props, ctx.caller, &tenant),
+    )?;
     let head = json!({
         "type": HEAD_LABEL,
         "name": query.name,
         "author": query.author,
         "latest": latest,
     });
-    write_node(ctx.core, head_node(&query.name), &head)?;
+    write_node(
+        ctx.core,
+        head_node(&query.name),
+        &tagged(head, ctx.caller, &tenant),
+    )?;
     let warnings = lint_version(ctx, &references);
     Ok(StoredQueryReceipt { query, warnings })
 }
@@ -612,7 +644,12 @@ pub(crate) fn handle_stored_retire(
         "latest": head.latest,
         (RETIRED_PROPERTY): serde_json::to_value(&tombstone).map_err(internal)?,
     });
-    write_node(ctx.core, head_node(name), &props)?;
+    let tenant = reader_of(ctx).tenant;
+    write_node(
+        ctx.core,
+        head_node(name),
+        &tagged(props, ctx.caller, &tenant),
+    )?;
     Ok(StoredQueryRetired {
         name: name.to_string(),
         retired: true,
@@ -710,7 +747,8 @@ async fn run_sql(
     let response = handle_sql(ctx, text.to_string(), Vec::new())
         .await
         .map_err(|_| "SQL is not served in this build".to_string())?;
-    let result = response_body::<medulla_protocol_types::protocol::QueryResult>(response)?;
+    let result =
+        response_body::<medulla_protocol_types_result_contract::support_01::QueryResult>(response)?;
     let rows = result
         .rows
         .iter()
@@ -734,7 +772,9 @@ async fn run_sparql_stored(
     text: &str,
 ) -> Result<(Vec<String>, Value, u64), String> {
     let response = super::live_artifact::sparql_response(ctx, text).await?;
-    let result = response_body::<medulla_protocol_types::protocol::SparqlResult>(response)?;
+    let result = response_body::<medulla_protocol_types_result_contract::support_01::SparqlResult>(
+        response,
+    )?;
     let rows = result
         .rows
         .into_iter()
@@ -842,7 +882,12 @@ pub(crate) async fn handle_stored_call(
             "args_digest": digest,
             "result": serde_json::to_value(&result).map_err(internal)?,
         });
-        write_node(ctx.core, result_node(name, version, &digest), &props)?;
+        let tenant = reader_of(ctx).tenant;
+        write_node(
+            ctx.core,
+            result_node(name, version, &digest),
+            &tagged(props, ctx.caller, &tenant),
+        )?;
     }
     Ok(StoredCall {
         name: name.to_string(),

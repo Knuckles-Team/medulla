@@ -77,7 +77,20 @@ def _index(client: Any, repository_id: str, files: list[tuple[str, bytes]]) -> A
 
 
 def _rows(client: Any, label: str) -> list[dict[str, Any]]:
-    return client.query.uql(f"MATCH (n:{label}) RETURN n")["rows"]
+    """One row per node of `label`. The listing is the UQL scan (R012.6 reads the
+    graph back through ``Method::Uql``); a UQL row carries id and score only, so
+    each listed node's own properties come from the documented node-read surface
+    (``GetNodeProperties``), merged under the row's id."""
+    ids = [
+        str(row.get("id", ""))
+        for row in client.query.uql(f"MATCH (:{label}) |> LIMIT 100000")["rows"]
+    ]
+    out: list[dict[str, Any]] = []
+    for node_id in ids:
+        props = dict(client.nodes.properties(node_id) or {})
+        props["id"] = node_id
+        out.append(props)
+    return out
 
 
 def _node_id(repository_id: str, path: str) -> str:
@@ -120,7 +133,12 @@ def test_node_records_deciding_rule(clean_graph) -> None:
         assert row["classifiedByRule"] == rule, path
         assert row["path"] == path
         body = dict(_FOLDER)[path]
-        assert row["blob_digest"] == "sha256:" + hashlib.sha256(body).hexdigest()
+        # The classified node's blob_digest is the engine's bare 64-hex digest
+        # (digest_of in spec_projection.rs; the engine's own projection test
+        # refuses any "sha256:" prefix — one digest format). The scoped
+        # file_versions input above carries the git-style prefixed form the
+        # IndexRepository wire asks for; the two are different surfaces.
+        assert row["blob_digest"] == hashlib.sha256(body).hexdigest()
 
 
 # Verifies MEDULLA-ORCH-VOCAB-R012.4: Refusal, an unknown file is not guessed.
@@ -135,6 +153,10 @@ def test_unknown_file_becomes_plain_document(clean_graph) -> None:
     assert row["path"] == _UNKNOWN[0]
     assert "classifiedByRule" not in row or row["classifiedByRule"] in (None, "")
     outcome = next(o for o in result.file_outcomes if o.file_path == _UNKNOWN[0])
-    assert [(d.code, d.message) for d in outcome.diagnostics] == [
-        ("SPEC_FILE_UNKNOWN_KIND", _UNKNOWN[0])
-    ]
+    # R012.4 APPENDS the classification diagnostic to the file's entry in
+    # result.file_outcomes; the entry keeps the diagnostics the index pipeline
+    # already recorded (and .md is no parseable language, so the parser layer
+    # has a verdict diagnostic of its own here). The row pins the appended
+    # diagnostic, not the whole vector.
+    diagnostics = [(d.code, d.message) for d in outcome.diagnostics]
+    assert diagnostics[-1] == ("SPEC_FILE_UNKNOWN_KIND", _UNKNOWN[0])

@@ -13,7 +13,7 @@ At tenant onboarding arbora puts the three definitions of `business_digest::dige
 
 ## Authoritative types
 
-The stored-query type in `crates/medulla-source-types/src/stored_query.rs` the definitions in `crates/medulla-source-types/src/business_digest.rs`, and the rule result shape `RuleResult` in `crates/medulla-numeric/src/business/registry.rs`.
+The stored-query type in `crates/medulla-source-types/src/stored_query.rs` the definitions in `crates/medulla-source-types/src/business_digest.rs`, and the rule result shape `RuleResult` in `crates/medulla-numeric-business/src/business/registry.rs`.
 
 ## Test vectors
 

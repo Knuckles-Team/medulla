@@ -49,7 +49,7 @@ delete it; replace a snapshot that only diffs against itself with a test of the 
 | `clients/go/medulla_method_codec.wasm` | `scripts/build_method_codec_wasm.py` | Go client `//go:embed` (tests in CI) | embed cannot reach outside the module | built in CI and release before `go test`; gitignored |
 | `clients/js/medulla_method_codec.wasm` | same | JS client at load time (tests in CI) | no build step in the package | built in CI and release before `npm test`; gitignored |
 | `.config/generated-artifacts.toml`, `scripts/generated_artifacts.py` | hand pins | sanitizer exemption, `--check` | pinned the two wasm copies | deleted with the copies |
-| `crates/medulla-core/ontology/decision.ttl`, `decision.shapes.ttl` | decision ontology generator | engine schema sources (`include_str!`) | read at compile time | `medulla-graph-core/build.rs` renders into `OUT_DIR` |
+| `crates/medulla-core/ontology/decision.ttl`, `decision.shapes.ttl` | decision ontology generator | engine schema sources (`include_str!`) | read at compile time | `medulla-graph-schema-sources/build.rs` renders into `OUT_DIR` |
 | `tests/fixtures/wire_vectors/*.json` (rewrite switch only; no file tracked) | wire-vector test | the test itself | compare-to-self | computed and asserted in the test |
 | `tests/fixtures/method_policy_registry_v1.json` | none (hand snapshot) | one golden test | compare-to-self | deleted; the computed test already asserts the rows |
 | `docs/operations/owner-store-formats.md` | `gen_owner_store_formats` example | runbook link | operator reference | example prints it on demand; test asserts the rendering |
@@ -200,26 +200,26 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 
 ## Grounding
 
-- Lifecycle routing: `crates/medulla-server-router/src/dispatch/router.rs:189` registers the `sdlc` plane handler, and `crates/medulla-server-router-arms/src/dispatch/router/sdlc.rs:92` (`dispatch_sdlc_methods`) serves MEDULLA-SDLC-R002.3, MEDULLA-SDLC-R005.3 and MEDULLA-SDLC-R006.3.
-- Edge derivation: `crates/medulla-core/src/lifecycle/derive.rs:269` (`derive_lifecycle_edges`) and `crates/medulla-core/src/lifecycle/accept.rs:165` (`accept_changeset_edges`) own MEDULLA-SDLC-R001.2 and MEDULLA-SDLC-R001.3.
+- Lifecycle routing: `crates/medulla-server-router/src/dispatch/router.rs:189` registers the `sdlc` plane handler, and `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs:92` (`dispatch_sdlc_methods`) serves MEDULLA-SDLC-R002.3, MEDULLA-SDLC-R005.3 and MEDULLA-SDLC-R006.3.
+- Edge derivation: `crates/medulla-core-lifecycle/src/lifecycle/derive.rs` (`derive_lifecycle_edges`) and `crates/medulla-core-lifecycle/src/lifecycle/accept.rs` (`accept_changeset_edges`) own MEDULLA-SDLC-R001.2 and MEDULLA-SDLC-R001.3.
 - Changeset accept hook: `crates/medulla-server-graph/src/dispatch/changeset_lifecycle.rs:493` (`accept_edges`) writes the derived edges (MEDULLA-SDLC-R001.3).
-- Defect machine: `crates/medulla-source-types/src/lifecycle.rs:1293` (`DefectStatus`) and the writes at `crates/medulla-core/src/lifecycle/defect.rs:110` and line 157 (MEDULLA-SDLC-R030.3).
+- Defect machine: `crates/medulla-source-types/src/lifecycle.rs:1293` (`DefectStatus`) and the writes at `crates/medulla-core-lifecycle/src/lifecycle/defect.rs` and line 157 (MEDULLA-SDLC-R030.3).
 - Defect transitions served: `crates/medulla-source-types/src/lifecycle.rs:1588` (`handle_transition_defect`) answers MEDULLA-SDLC-R003.4.
 - Triage kernel: `crates/medulla-decision-outcome-types/src/decision/defect_triage.rs:252` (`decide_triage`) owns MEDULLA-SDLC-R004.8.
-- Spec status: `crates/medulla-core/src/lifecycle/status.rs:111` (`derive_spec_status`) and line 176 (`answer_spec_status`) own MEDULLA-SDLC-R005.2.
-- Trace: `crates/medulla-core/src/lifecycle/trace.rs:18` (`lifecycle_trace`) and `crates/medulla-source-types/src/lifecycle.rs:1873` (`handle_lifecycle_trace`) own MEDULLA-SDLC-R006.2 and MEDULLA-SDLC-R006.7.
+- Spec status: `crates/medulla-core-lifecycle/src/lifecycle/status.rs` (`derive_spec_status`) and line 176 (`answer_spec_status`) own MEDULLA-SDLC-R005.2.
+- Trace: `crates/medulla-core-lifecycle/src/lifecycle/trace.rs` (`lifecycle_trace`) and `crates/medulla-source-types/src/lifecycle.rs:1873` (`handle_lifecycle_trace`) own MEDULLA-SDLC-R006.2 and MEDULLA-SDLC-R006.7.
 - Spec artifacts: `crates/medulla-compute-assemble/src/parser/spec_artifacts.rs:121` (`parse_spec_dir`) owns MEDULLA-SDLC-R014.1.
 - Contract and bundle projection: `crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs:400` (`project_contracts`) and line 495 (`project_bundles`) back MEDULLA-SDLC-R014.4 and MEDULLA-SDLC-R018.1.
 - Delivery mandate: `crates/medulla-sdlc/src/lifecycle/delivery/mandate.rs:16` (`revalidate_mandate`) backs MEDULLA-SDLC-R019.6.
 - Policy resolution: `crates/medulla-decision-policy/src/policy.rs:93` (`resolve_policy`) backs MEDULLA-SDLC-R006.7.
-- Served filing: `crates/medulla-server-router-arms/src/dispatch/router/sdlc.rs:787` (`file_defect`) and `crates/medulla-core/src/lifecycle/defect.rs:135` (the new id) ground C-5 and MEDULLA-SDLC-R003.3.
+- Served filing: `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs:787` (`file_defect`) and `crates/medulla-core-lifecycle/src/lifecycle/defect.rs` (the new id) ground C-5 and MEDULLA-SDLC-R003.3.
 - Triage read: `crates/medulla-h-decide-base/src/decide/triage_read.rs:105` matches a defect by id only, which grounds C-6 and MEDULLA-SDLC-R004.3.
 - Served spec index: `crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs:2017` passes `Unresolved::Skip`, and line 2238 drops removal operations (C-9).
 - Refusal codes: every `Refuses:` code is in the engine refusal tables or already named in its row, for example `DEFECT_TRANSITION_ILLEGAL` of MEDULLA-SDLC-R003.4.
 
 ## Assumptions
 
-- A-1: A row whose code refuses nothing coded says `Refuses: none`. Status: resolved-by-fact `crates/medulla-core/src/lifecycle/status.rs:111`. Decision: `derive_spec_status` has no error path, so MEDULLA-SDLC-R005.2 refuses nothing.
+- A-1: A row whose code refuses nothing coded says `Refuses: none`. Status: resolved-by-fact `crates/medulla-core-lifecycle/src/lifecycle/status.rs`. Decision: `derive_spec_status` has no error path, so MEDULLA-SDLC-R005.2 refuses nothing.
 - A-2: A `planned` or `new` marker in a row may lag the code. Status: decided D-1. Decision: the clauses follow the code, and the markers stay for the owning lane to clear.
 - A-3: A `Depends:` line below a row was the row author's intent. Status: decided D-2. Decision: each such line moved into its row cell, merged with the short-form IDs the cell already held.
 - A-4: A failure-mode cell cites only rows of this spec. Status: decided D-4. Decision: cells that need another spec's row name the nearest row of this spec.
@@ -242,7 +242,7 @@ Destinations: pipelines mode (generic check, PIPE- row + hook mode), crate test 
 - cross-repo-index: none found; every foreign `Depends:` ID of this spec is in the cross-repository row index or in this repository's specs
 - constitution: none found; the benches of MEDULLA-SDLC-R005.6 and MEDULLA-SDLC-R006.6 are absent, but each row still names its budget and bench, as article R-III asks
 - ecosystem-boundaries: none found; research and pull-request calls reach connectors through arbora, for example MEDULLA-SDLC-R016.3 and MEDULLA-SDLC-R017.8
-- C-1: Rows cited router files that moved. Resolution: resolved `crates/medulla-server-router-arms/src/dispatch/router/sdlc.rs:92`; the rows now name that file, `changeset_lifecycle.rs` in `medulla-server-graph`, and `router.rs:189`.
+- C-1: Rows cited router files that moved. Resolution: resolved `crates/medulla-server-router-arms-request-boundary/src/dispatch/router/sdlc.rs:92`; the rows now name that file, `changeset_lifecycle.rs` in `medulla-server-graph`, and `router.rs:189`.
 - C-2: Rows cited stale line numbers, for example `DefectStatus` at `lifecycle.rs:378`. Resolution: resolved `crates/medulla-source-types/src/lifecycle.rs:1293`; the rows now cite the current lines.
 - C-3: MEDULLA-SDLC-R001.3 says an edge to an absent record drops. The code stores an `UnresolvedReference` node that waits. Resolution: decided D-3; see `crates/medulla-server-graph/src/dispatch/changeset_lifecycle.rs:493`.
 - C-4: MEDULLA-SDLC-R002.3 names the node `deployment:<digest>`. The code hashes environment, workload, image digest and start time. MEDULLA-SDLC-R002.4 refuses a repeat, but a byte-identical repeat replays. Resolution: decided D-3.
@@ -306,3 +306,20 @@ Decision: `versioning`, which the map did not list, moves to `medulla-mutation-t
 ## The 38 modules no row named are assigned by consumer and header (R021.2 to R021.6)
 
 Decision: each of the 38 modules that were in neither the stay set nor a move row goes to one destination, by the slice its consumers and its header spec name. Read-side wire records consumed by `medulla-protocol-types` and `medulla-h-query` (`code_context`, `code_map`, `corpus_retrieval`, `projection_read`, `retrieval`, `retrieval_round`, `shape_report`, `unified_row`, `viewport`) go to `medulla-query-types` (R021.3). `row_change` goes to `medulla-mutation-types`; `schedule_machine` and the geolocated-task machine go to `medulla-work-types`, the latter renamed `geo_task_machine` because `medulla-source-types` already owns a `task_machine`. The research, loop, reservation and grant machines, `participant` and `semantic_enrichment` go to `medulla-decision-types`; `capability_machine`, `contract_catalog`, `dashboard` and the three process and architecture exchange modules go to `medulla-catalog-types` (R021.5). The four finance modules go to `medulla-finance-types` and the five ingest modules to `medulla-ingestion-types` (R021.6). `refusal_code`, `ontology_base` and `deployment_profile` stay: the first is read by slices below any slice that could own it, the second is the one ontology base macro, the third is a single small value beside `durability_class`. No module has zero consumers: `dashboard` is read only by its own test, but `MEDULLA-TYPED-PACKS-R109.1` names it as a catalog asset, so it moves with that test. Every destination depends only on crates the existing slices already allow, so no move adds a reverse edge.
+
+## Review
+
+- Author: the medulla-split spec pass (the crate-split path and readiness edits)
+- Reviewer: independent-review-split-A
+- R-1: The caller chain of R001.6 named a nonexistent `dispatch_control_plane_methods` and routed `SubmitChangeset` through the `sdlc` plane. The chain now follows `graph_lifecycle.rs` and `handle_submit_changeset` to `accept_edges`. Closed by: MEDULLA-SDLC-R001.6
+- R-2: Twelve rows cited `dispatch_control_plane_methods` at `router.rs:142`, which does not exist. They now cite the `sdlc` plane of `method_handler_registry`. Closed by: MEDULLA-SDLC-R005.3
+- R-3: Changed rows marked existing code as new: `dispatch_sdlc_methods`, the `handle_*` functions, `derive_task_state` and the defect triage tests. The markers are gone. Closed by: MEDULLA-SDLC-R003.4
+- R-4: The planned benches of R005.6 and R006.6 pointed at `medulla-core`, but the lifecycle code moved to `medulla-core-lifecycle`. Both paths moved and carry `(planned)`. Closed by: MEDULLA-SDLC-R005.6
+- R-5: R005.7 claimed served `SpecStatus` derives task states. Only a unit test calls `derive_task_state`. The Trigger now names the function, and the served wiring is planned. Closed by: MEDULLA-SDLC-R005.7
+- R-6: R019.14 claimed `PERMISSION_DENIED` for a missing scope. Admission refuses `ACCESS_DENIED`, and the arms refuse `TENANT_SCOPE_REQUIRED`. Reads need `lifecycle:read`. Closed by: MEDULLA-SDLC-R019.14
+- R-7: R003.5 omitted `TENANT_SCOPE_REQUIRED`, which `get_defect` returns. Closed by: MEDULLA-SDLC-R003.5
+- R-8: R017.6 said `pull_request` stays absent until R017.4. The code opens a pull request on an approval that names a target (R017.8). Closed by: MEDULLA-SDLC-R017.6
+- R-9: R012.8 cited `sdlc.rs:47` and new arms; the arms exist at `sdlc.rs:93`. Closed by: MEDULLA-SDLC-R012.8
+- R-10: R005.5 and R006.5 cited stale `lifecycle.rs` lines, and R006.5 asked to add the existing `policy_digest` field. Closed by: MEDULLA-SDLC-R006.5
+- R-11: The concurrency cells of R003.4, R017.6 and R019.14 claimed coverage. Each write is a plain upsert with no compare-and-set, so the cells now state last writer wins. Closed by: MEDULLA-SDLC-R003.4
+- R-12: The Triggers of R002.4, R003.4 and R006.4 exceeded 20 words and are shortened. Closed by: MEDULLA-SDLC-R002.4

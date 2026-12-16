@@ -129,15 +129,15 @@ because a deployment is pinned to one tenant. The job result path is `status["ou
 
 - Entry point: `crates/medulla-server-router/src/dispatch/request_boundary.rs:20` (`dispatch_verified_request`) admits every served method of this spec.
 - Registration: `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:324` (`register`) stores an owner-scoped source, rows MEDULLA-UNIFIED-DATA-PLANE-R002.1 and MEDULLA-UNIFIED-DATA-PLANE-R765.
-- Saga boundary: `crates/medulla-server-router-arms/src/dispatch/request_boundary/saga.rs:51` routes `Method::RegisterForeignSource`.
+- Saga boundary: `crates/medulla-server-router-arms-request-boundary/src/dispatch/request_boundary/saga.rs` routes `Method::RegisterForeignSource`.
 - Catalog model: `crates/medulla-catalog-source-types/src/attached_catalog.rs:111` (`AttachedCatalogGraph`), row MEDULLA-UNIFIED-DATA-PLANE-R003.1.
 - Probe machine: `crates/medulla-catalog-source-types/src/probe_machine.rs:16` (`ProbeState`), row MEDULLA-UNIFIED-DATA-PLANE-R014.2.3.
 - Catalog read: `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:939` (`catalog_read`) serves the baselined catalog.
 - Federation chokepoint: `crates/medulla-federation/src/federation_opt/run.rs:678` (`fetch_one`) meters each source quota, row MEDULLA-UNIFIED-DATA-PLANE-R031.2.
-- Quota knobs: `crates/medulla-server-api/src/knob_config.rs:908` declares `foreign.default_quota.max_concurrent`.
+- Quota knobs: `crates/medulla-server-api-knob-config/src/knob_config.rs` declares `foreign.default_quota.max_concurrent`.
 - Warehouse transport: `crates/medulla-plan/src/warehouse_pushdown.rs:63` (`plan_pushdown`), row MEDULLA-UNIFIED-DATA-PLANE-R020.2.1.
 - Graph views: `crates/medulla-virtual-graph/src/obda/view_join.rs:87` (`apply_view_joins`), row MEDULLA-UNIFIED-DATA-PLANE-R038.6.2.
-- Lineage drain: `crates/medulla-h-ingest/src/lineage.rs:191` (`handle_lineage_ingest`), rows MEDULLA-UNIFIED-DATA-PLANE-R702.3 and MEDULLA-UNIFIED-DATA-PLANE-R763.3.
+- Lineage drain: `crates/medulla-h-ingest-served/src/lineage.rs` (`handle_lineage_ingest`), rows MEDULLA-UNIFIED-DATA-PLANE-R702.3 and MEDULLA-UNIFIED-DATA-PLANE-R763.3.
 - Schema context: `crates/medulla-h-query-read/src/query/schema_context.rs:65` (`handle_schema_context`), row MEDULLA-UNIFIED-DATA-PLANE-R029.2.
 - Schema context lookup: `crates/medulla-catalog-types/src/schema_context.rs:97`, row MEDULLA-UNIFIED-DATA-PLANE-R029.1.
 - Work item kinds: `crates/medulla-work-types/src/work_item_kind.rs:11` (`WorkItemKind`), row MEDULLA-UNIFIED-DATA-PLANE-R766.
@@ -179,7 +179,7 @@ because a deployment is pinned to one tenant. The job result path is `status["ou
 - C-5: Medulla does not own connector transports, but R038.7.9 reaches connector tools. Resolution: resolved MEDULLA-UNIFIED-DATA-PLANE-R038.7.9; the engine calls the gateway port and holds no connector client.
 - C-6: R024.2.1 says the runner refuses to record retirement while the connector writes. `retire_connector` moves the stage to `ConnectorRetired` before it returns `ConnectorStillWriting` (`crates/medulla-identity-types/src/platform_admission.rs:145`). Resolution: decided D-4.
 - C-7: R700.3 lets a `WriteBack` effect reach an attached source. `handle_action_submit` passes an empty attached-source set (`crates/medulla-h-jobs/src/action.rs:132`), so every `WriteBack` refuses `ACTION_WRITE_BACK_UNATTACHED`. Resolution: decided D-5.
-- C-8: R762.3 stores a rule as proposed or approved. `put_quality_rule` always stores it approved (`crates/medulla-h-jobs/src/quality_rule.rs:52`), and R762.7 names `propose_rules` (`crates/medulla-catalog-source-types/src/quality.rs:241`) in a caller chain that no production path runs. Resolution: decided D-5.
+- C-8: R762.3 stores a rule as proposed or approved. `put_quality_rule` always stores it approved (`crates/medulla-h-jobs-executor-quality/src/quality_rule.rs`), and R762.7 names `propose_rules` (`crates/medulla-catalog-source-types/src/quality.rs:241`) in a caller chain that no production path runs. Resolution: decided D-5.
 - C-9: R760.3 lists `INCIDENT_STATUS_SKIP`, which no code emits. An illegal status edge refuses `TRANSITION_REFUSED` under `MEDULLA-ORCH-VOCAB-R815.6`, as R760.4 states (`crates/medulla-stream/src/telemetry/incident_authority.rs:37`). Resolution: decided D-6.
 - C-10: R651.1 says `index_pending` goes away. `OrphanReport` still carries it (`crates/medulla-document/src/cascade.rs:130`), and `DocumentDeleteRequest` also carries `tenant` and `max_nodes` (`crates/medulla-query-types/src/document_ops.rs`). Resolution: decided D-5.
 - C-11: R793 to R796 name no refusal code for an integrity rejection. The guard returns an uncoded `GuardRejection` text (`crates/medulla-rdf/src/guard.rs:50`, `crates/medulla-server-mutation/src/mutation/commit_paths.rs:249`). Resolution: decided D-6.

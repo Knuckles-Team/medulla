@@ -17,18 +17,18 @@
 //! (no user table, view or `COPY` can take them), and the relations live only in the
 //! caller's per-statement projection, so they are read-only by construction.
 
-use medulla_decision_types::{
+use medulla_decision_run_types::{
     decision::statistical::log::DecisionLogEntry, decision::statistical::log::StoredEvaluation,
     decision::statistical::log::StoredResolution,
 };
 use medulla_h_decide_base::decide::stat_retention::Retention;
 use medulla_h_decide_base::decide::SharedState;
-use medulla_h_decide_runlog::decide::stat_view_lo::Col;
+use medulla_h_decide_runlog_policy_activation::decide::stat_view_lo::Col;
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::decode_artifact;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_auth::sql_catalog_acl::relations::ReadOnlyRelations;
 use medulla_server_auth::sql_catalog_acl::relations::Relation;
 use medulla_tables::{schema::Column, schema::ColumnType, schema::TableSchema};
@@ -254,14 +254,14 @@ impl ReadOnlyRelations for DecisionViews {
     }
 }
 
-impl medulla_exec::exec::DecisionSource for DecisionViews {
+impl medulla_exec_incremental::exec::DecisionSource for DecisionViews {
     /// EH-525: `SOURCE RELIABILITY` reads the subject's learned reputation.
     fn learned_reliability(
         &self,
         subject: &str,
     ) -> Result<medulla_decision_policy_types::decision::reputation::SourceReliability, String>
     {
-        medulla_h_decide_runlog::decide::stat_reputation::learned_reliability(
+        medulla_h_decide_runlog_policy_activation::decide::stat_reputation::learned_reliability(
             &self.store,
             &self.reader,
             subject,

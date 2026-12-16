@@ -12,7 +12,7 @@
 use medulla_decision_outcome_types::{
     policy_evolution::PolicyRecordStored, policy_evolution::StoredPolicyRecord,
 };
-use medulla_protocol_types::result_contract::graph::PolicyEvolutionStore;
+use medulla_protocol_types_result_contract::result_contract::graph::PolicyEvolutionStore;
 
 use super::*;
 
@@ -24,7 +24,7 @@ pub fn apply_policy_record_rows(
     nodes: &mut NativeNodeRows<'_>,
     transitions: &mut NativeTransitionRows<'_>,
     crypto: DurableCrypto<'_>,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let Method::PolicyEvolutionStore { request } = method else {
         return Ok(None);
     };
@@ -37,7 +37,7 @@ fn store_policy_record_row(
     nodes: &mut NativeNodeRows<'_>,
     transitions: &mut NativeTransitionRows<'_>,
     crypto: DurableCrypto<'_>,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
     request
         .verify_identity()
         .map_err(|refusal| refusal.to_string())?;
@@ -53,7 +53,7 @@ fn store_policy_record_row(
             crypto,
         )?;
     }
-    medulla_protocol_types::protocol::ResultPayload::of::<PolicyEvolutionStore>(
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<PolicyEvolutionStore>(
         PolicyRecordStored {
             created,
             changed_work_item_ids: created

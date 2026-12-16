@@ -17,10 +17,10 @@ use medulla_decision_stats::decision::quant::q32;
 use medulla_decision_stats_records::decision::candidate::CandidateView;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::BoundedVec;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use tokio::sync::RwLock;
 use {
     medulla_decision_statistical_types::decision::paper_admission::nearest_neighbour_param,
@@ -305,7 +305,7 @@ pub async fn with_similarity(
     };
     let pinned = pinned_inputs(&ctx, &request.feature_schema, None)?;
     let staged = graph_vectors(state, verified.agent_id(), &source).await?;
-    let view = medulla_h_decide_base::decide::candidates::filtered_graph_view(
+    let view = medulla_h_decide_families::decide::candidates::filtered_graph_view(
         state,
         verified.agent_id(),
         &request.candidates,

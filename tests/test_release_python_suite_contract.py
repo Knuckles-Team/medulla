@@ -212,7 +212,10 @@ def test_validation_profile_is_warmed_without_affecting_release_wheels() -> None
     builds = [
         s["run"] for s in workflow["jobs"]["python-server"]["steps"] if "run" in s
     ]
-    assert "cargo build --locked --features full --bin medulla-server" in builds
+    assert (
+        "cargo build --locked --features full,object-store --bin medulla-server"
+        in builds
+    )
 
 
 def _cache_step(steps: list[dict], name: str) -> dict:
@@ -495,7 +498,7 @@ def test_python_suite_installs_native_scorer_tracing_before_full_suite() -> None
 COMPILER_CACHE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
     "python-server": {
         ("Build the full-featured engine binary once"): (
-            ("cargo build --locked --features full --bin medulla-server"),
+            ("cargo build --locked --features full,object-store --bin medulla-server"),
         ),
     },
     "gates-facade": {
@@ -564,7 +567,8 @@ COMPILER_CACHE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
         ("Test (storage crate, isolated crash-process lifecycle)"): (
             (
                 "python3 scripts/cargo_test_rescue.py cargo test --locked -p "
-                "medulla-storage --all-features --no-fail-fast -- --test-threads=1"
+                "medulla-storage -p medulla-storage-tests --all-features "
+                "--no-fail-fast -- --test-threads=1"
             ),
         ),
     },
@@ -585,7 +589,8 @@ COMPILER_CACHE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
                 "python3 scripts/cargo_test_rescue.py cargo test --locked "
                 "--workspace --exclude medulla-types "
                 "--exclude medulla-core --exclude medulla-compute "
-                "--exclude medulla-storage --exclude medulla-tts-piper "
+                "--exclude medulla-storage --exclude medulla-storage-tests "
+                "--exclude medulla-tts-piper "
                 "--exclude medulla-numeric --exclude medulla-pyengine "
                 "--all-features --no-fail-fast"
             ),
@@ -734,7 +739,7 @@ def test_compiler_cache_keeps_global_settings_and_server_artifact_boundary() -> 
         (
             "python-server",
             "Build the full-featured engine binary once",
-            "cargo build --locked --features full --bin medulla-server",
+            "cargo build --locked --features full,object-store --bin medulla-server",
         ),
         (
             "gates-facade",

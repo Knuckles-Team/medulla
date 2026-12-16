@@ -1,0 +1,36 @@
+[package]
+name = "medulla-table-catalog"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: user-table catalog objects (property graphs, materialized views, embedding bindings, index plans, staged transaction ops, schema migrations, the secondary-index directory), split from medulla-table-store"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_table_catalog"
+path = "src/lib.rs"
+
+[dependencies]
+hex = { version = "0.4", optional = true }
+medulla-ann = { path = "../medulla-ann", optional = true }
+medulla-result-types = { path = "../medulla-result-types" }
+medulla-storage = { path = "../medulla-storage", optional = true }
+medulla-tables = { path = "../medulla-tables" }
+medulla-transaction = { path = "../medulla-transaction", optional = true }
+medulla-transaction-occ = { path = "../medulla-transaction-occ", optional = true }
+medulla-types = { path = "../medulla-types" }
+redb = { workspace = true, optional = true }
+rmp-serde = "1.3"
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+sha2 = { version = "0.10", optional = true }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+# The catalog needs the SQL table model; it is compiled exactly when the table store's `sql` is.
+sql = ["medulla-tables/sql", "dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "dep:medulla-transaction-occ", "dep:medulla-ann", "dep:sha2", "dep:hex"]
+
+[dev-dependencies]
+medulla-types = { path = "../medulla-types", features = ["test-support"] }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

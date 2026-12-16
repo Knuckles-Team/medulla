@@ -16,10 +16,10 @@ use medulla_query_types::fact_explanation::{
 use medulla_query_types::rdf_report::RuleProofNode;
 use medulla_rdf::oxrdf::{Literal, NamedNode, Term, Triple};
 use medulla_reasoner::owl::parse_ontology;
-use medulla_reasoner::rules::{facts_from_triples, reason_facts, RuleSet};
-use medulla_types::contract::{EngineErrorCode, ServerErrorCode};
+use medulla_reasoner_datalog::rules::{facts_from_triples, reason_facts, RuleSet};
+use medulla_types_contract::contract::{EngineErrorCode, ServerErrorCode};
 
-use crate::source_ingestion::facts::{fact_provenance_id, triple_of};
+use medulla_h_ingest_source::source_ingestion::facts::{fact_provenance_id, triple_of};
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const OWL_SAME_AS: &str = "http://www.w3.org/2002/07/owl#sameAs";

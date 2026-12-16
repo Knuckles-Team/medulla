@@ -10,7 +10,8 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_types::process_import::{
     CanonicalWorkflow, ProcessModelExported, ProcessModelImported, ProcessSourceSystem,
 };
@@ -21,10 +22,10 @@ const GRAPH: &str = "processes";
 const WORKFLOW_ID: &str = "invoice-approval";
 
 const BPMN_SIDE: &str = include_str!(
-    "../crates/medulla-core/tests/fixtures/process_equivalence/invoice-approval.canonical.json"
+    "../crates/medulla-core-exchange/tests/fixtures/process_equivalence/invoice-approval.canonical.json"
 );
 const EPC_SIDE: &str = include_str!(
-    "../crates/medulla-core/tests/fixtures/process_equivalence/invoice-approval.epc.canonical.json"
+    "../crates/medulla-core-exchange/tests/fixtures/process_equivalence/invoice-approval.epc.canonical.json"
 );
 
 async fn send(state: &test_support::SharedState, id: u64, method: Method) -> Response {

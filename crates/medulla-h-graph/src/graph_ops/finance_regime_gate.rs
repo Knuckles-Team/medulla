@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_numeric::calibration::metrics::brier_score;
 use medulla_numeric::calibration::ProbabilityMatrix;
-use medulla_types::regime_forecast::{
+use medulla_types_contract::regime_forecast::{
     HeldoutSample, HorizonCalibration, HorizonSizing, RegimeCalibrationInput,
     RegimeForecastRequest, RegimeSizingPolicy, SizingAbstainReason, CALIBRATION_FUTURE_LEAK,
     CALIBRATION_POLICY_INVALID, CALIBRATION_ROW_DUPLICATE, CALIBRATION_ROW_MISMATCH,
@@ -16,7 +16,7 @@ use medulla_types::regime_forecast::{
 };
 use sha2::{Digest, Sha256};
 
-use medulla_h_graph_gateway::graph_ops::finance_accounting::datetime_ns;
+use medulla_h_graph_ops::graph_ops::finance_accounting::datetime_ns;
 
 pub(super) type Refusal = (&'static str, String);
 

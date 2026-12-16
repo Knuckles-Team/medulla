@@ -20,8 +20,8 @@ use medulla_decision_types::{
     decision::statistical::nl::NlBinding, decision::statistical::nl::NlChoiceSource,
 };
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseProvenance,
@@ -49,14 +49,10 @@ use {
 
 use super::stat_nl::binding;
 use medulla_h_decide_base::decide::telemetry;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
-use {
-    medulla_h_decide_base::decide::candidates::read_candidates,
-    medulla_h_decide_base::decide::candidates::ReadCandidates,
-};
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_h_decide_base::decide::stat_executor::execute,
     medulla_h_decide_base::decide::stat_executor::pinned_inputs,
@@ -76,8 +72,12 @@ use {
     medulla_h_decide_base::decide::stat_support::ResolvedPolicy,
 };
 use {
-    medulla_h_decide_learning::decide::stat_belief::live_slices,
-    medulla_h_decide_learning::decide::stat_belief::Slices,
+    medulla_h_decide_families::decide::candidates::read_candidates,
+    medulla_h_decide_families::decide::candidates::ReadCandidates,
+};
+use {
+    medulla_h_decide_learning_stat_adapter::decide::stat_belief::live_slices,
+    medulla_h_decide_learning_stat_adapter::decide::stat_belief::Slices,
 };
 
 /// Domain of a statistical record's input digest.
@@ -338,7 +338,7 @@ pub(super) async fn serve(
             telemetry::Stage::Candidates,
             &family,
             verified.tenant(),
-            medulla_h_decide_base::decide::family::task_context::with_task_context(
+            medulla_h_decide_families::decide::family::task_context::with_task_context(
                 state, verified, request,
             ),
         )
@@ -421,19 +421,19 @@ pub(super) async fn serve(
                 .await
                 .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::EditConcentration {
-                super::stat_concentration::concentration_view(state, verified.agent_id(), &request)
+                medulla_h_decide_commit::decide::stat_concentration::concentration_view(state, verified.agent_id(), &request)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::MergeArming {
-                medulla_h_decide_learning::decide::family::merge_arming::arming_view(state, verified.agent_id(), &request)
+                medulla_h_decide_learning_stat_adapter::decide::family::merge_arming::arming_view(state, verified.agent_id(), &request)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::HeldItemAdmission {
-                medulla_h_decide_runlog::decide::family::held_item_admission::held_item_view(state, verified.agent_id(), &request)
+                medulla_h_decide_runlog_policy_activation::decide::family::held_item_admission::held_item_view(state, verified.agent_id(), &request)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::CommandConfig {
-                medulla_h_decide_learning::decide::family::command_config::command_view(state, verified.agent_id(), &request)
+                medulla_h_decide_learning_stat_adapter::decide::family::command_config::command_view(state, verified.agent_id(), &request)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::GraphIntake {
@@ -448,7 +448,7 @@ pub(super) async fn serve(
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::RuntimeQuota {
-                medulla_h_decide_runlog::decide::family::runtime_quota::quota_view(state, verified.agent_id(), &request)
+                medulla_h_decide_runlog_policy_activation::decide::family::runtime_quota::quota_view(state, verified.agent_id(), &request)
                     .await
                     .map(|view| view.map(|view| (view, 0)))
             } else if request.question.kind == QuestionKind::InstructionDisclosure {
@@ -464,7 +464,7 @@ pub(super) async fn serve(
                     .await
                     .map(|view| Some((view, 0)))
             } else if medulla_h_decide_runlog::decide::family::planning_admission_hi::reads_repository_graph(&request) {
-                medulla_h_decide_base::decide::family::planning_admission::planning_view(
+                medulla_h_decide_families::decide::family::planning_admission::planning_view(
                     state,
                     verified.agent_id(),
                     &request,
@@ -527,7 +527,7 @@ pub(super) async fn serve(
                     .await
                     .map(|view| view.map(|view| (view, 0)))
             } else {
-                medulla_h_decide_base::decide::candidates::filtered_graph_view(
+                medulla_h_decide_families::decide::candidates::filtered_graph_view(
                     state,
                     verified.agent_id(),
                     &request.candidates,
@@ -583,7 +583,7 @@ pub(super) async fn serve(
                     ));
                 }
             };
-            medulla_h_decide_learning::decide::windows_read::read_windows(state, graph, verified, run_id)
+            medulla_h_decide_learning_stat_adapter::decide::windows_read::read_windows(state, graph, verified, run_id)
                 .await
                 .map(Some)
         },
@@ -716,7 +716,7 @@ pub fn decide_blocking(
         // A tool_relevance question reads its own index (R134.110.3), so the
         // stage-2 candidate scan and its cap do not apply to it.
         if request.question.kind == QuestionKind::ToolRelevance {
-            return medulla_h_decide_base::decide::candidates::indexed_tool_candidates(
+            return medulla_h_decide_families::decide::candidates::indexed_tool_candidates(
                 &request.candidates,
             );
         }
@@ -724,7 +724,7 @@ pub fn decide_blocking(
             ctx.store,
             ctx.tenant_id,
             &request.candidates,
-            &medulla_h_decide_base::decide::candidates::CandidateRead {
+            &medulla_h_decide_families::decide::candidates::CandidateRead {
                 graph_view,
                 graph_version,
                 principal: &principal,
@@ -740,7 +740,7 @@ pub fn decide_blocking(
         let pinned = pinned_inputs(ctx, &request.feature_schema, request.head.as_ref())?;
         Ok::<_, String>((pinned, provider_binding))
     })?;
-    let comparative = medulla_h_decide_base::decide::family::comparative_analysis::plan(
+    let comparative = medulla_h_decide_families::decide::family::comparative_analysis::plan(
         request,
         &candidates.entries,
         ctx.tenant_id,
@@ -756,17 +756,21 @@ pub fn decide_blocking(
     // A trajectory query rides on the plan: its facts are the policy knobs, the
     // clock and the outcome records this reader may see (R140.104).
     let (task_plan, trajectory_premises) = match task_plan {
-        Some(medulla_h_decide_runlog::decide::stat_task_plan::Planned::Plan(mut plan, notes)) => {
+        Some(medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Plan(
+            mut plan,
+            notes,
+        )) => {
             // The run context the question named rides in the sealed plan (R015.3).
-            plan.context = medulla_h_decide_base::decide::family::task_context::body_of(request)?;
-            match super::stat_trajectory::query_of(request) {
+            plan.context =
+                medulla_h_decide_families::decide::family::task_context::body_of(request)?;
+            match medulla_h_decide_commit::decide::stat_trajectory::query_of(request) {
                 Some(query) => {
                     let (decision, premises) =
-                        super::stat_trajectory::decide(ctx, &reader, &policy, query)?;
+                        medulla_h_decide_commit::decide::stat_trajectory::decide(ctx, &reader, &policy, query)?;
                     plan.trajectory = Some(decision);
                     (
                         Some(
-                            medulla_h_decide_runlog::decide::stat_task_plan::Planned::Plan(
+                            medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Plan(
                                 plan, notes,
                             ),
                         ),
@@ -775,7 +779,7 @@ pub fn decide_blocking(
                 }
                 None => (
                     Some(
-                        medulla_h_decide_runlog::decide::stat_task_plan::Planned::Plan(plan, notes),
+                        medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Plan(plan, notes),
                     ),
                     Vec::new(),
                 ),
@@ -826,9 +830,10 @@ pub fn decide_blocking(
     // as its best 64; the Advisory reports how many were ranked
     // (MEDULLA-DECISION-ENGINE-R829.1).
     let ranked_total = candidates.views.len();
-    if matches!(request.candidates, CandidateSource::RankCatalog { .. })
-        && ranked_total > MAX_DECLARED_OPTIONS
-    {
+    let truncated_catalog =
+        matches!(request.candidates, CandidateSource::RankCatalog { .. })
+            && ranked_total > MAX_DECLARED_OPTIONS;
+    if truncated_catalog {
         let best = medulla_h_decide_base::decide::stat_executor::best_candidate_ids(
             ctx,
             request,
@@ -846,9 +851,12 @@ pub fn decide_blocking(
     let mut executed = telemetry::stage(Stage::Solve, family, tenant, || {
         // A rank question that names a distilled scorer ranks from stored
         // scores alone (R147.3): no head reading, so nothing to refine.
-        if let Some(ranked) =
-            super::stat_distilled::rank(ctx, request, &policy.policy, &candidates.views)?
-        {
+        if let Some(ranked) = medulla_h_decide_commit::decide::stat_distilled::rank(
+            ctx,
+            request,
+            &policy.policy,
+            &candidates.views,
+        )? {
             return Ok(ranked);
         }
         let executed =
@@ -872,12 +880,18 @@ pub fn decide_blocking(
             executed,
         )
     })?;
-    if let StatisticalOutcome::Advisory {
-        ranked_total: total,
-        ..
-    } = &mut executed.ladder.outcome
-    {
-        *total = (*total).max(ranked_total as u32);
+    // Only a truncated catalog restores its count. Every other family keeps
+    // the ranked_total its own answer set: the task plan's evaluate-only
+    // evidence is 0 over no scores, and a ladder advisory's count is its
+    // scores' length (MEDULLA-DECISION-ENGINE-R829.1, R134.111).
+    if truncated_catalog {
+        if let StatisticalOutcome::Advisory {
+            ranked_total: total,
+            ..
+        } = &mut executed.ladder.outcome
+        {
+            *total = (*total).max(ranked_total as u32);
+        }
     }
     // The policy's safety bounds are checked after the decision concludes and
     // before it is sealed (MEDULLA-DECISION-ENGINE-R001.100.2).
@@ -889,18 +903,23 @@ pub fn decide_blocking(
     )?;
     // The policy's limits are checked against the proposed action next
     // (MEDULLA-DECISION-ENGINE-R131.3).
-    let (executed, limit_premises) = super::limit_stage::apply(request, &policy.policy, executed)?;
+    let (executed, limit_premises) =
+        medulla_h_decide_commit::decide::limit_stage::apply(request, &policy.policy, executed)?;
     // Admitted retrieved entries enter as premises, and a poisoned required fact
     // abstains (MEDULLA-DECISION-ENGINE-R132.3, R132.4).
-    let (executed, entries) = super::entry_stage::apply(request, &policy.policy, executed)?;
+    let (executed, entries) =
+        medulla_h_decide_commit::decide::entry_stage::apply(request, &policy.policy, executed)?;
     let mut trajectory_premises = trajectory_premises;
     trajectory_premises.extend(safety_premises);
     trajectory_premises.extend(limit_premises);
     trajectory_premises.extend(entries.premises);
     // A decision that loads the active repository policy records its revision and its
     // candidate-set digest (MEDULLA-ORCH-VOCAB-R012.7.4).
-    trajectory_premises
-        .extend(medulla_h_decide_runlog::decide::policy_activation::policy_premises(ctx, request)?);
+    trajectory_premises.extend(
+        medulla_h_decide_runlog_policy_activation::decide::policy_activation::policy_premises(
+            ctx, request,
+        )?,
+    );
     let slices = telemetry::stage(Stage::Entailment, family, tenant, || {
         live_slices(ctx, request, &pinned, &candidates.views, graph_view)
     })?;
@@ -1215,7 +1234,7 @@ fn knob_premises(sealing: &Sealing) -> Vec<PremiseRef> {
             medulla_decision_statistical_types::decision::comparative_analysis::KNOBS
         }
         QuestionKind::ProbeVerdict | QuestionKind::ProbeSelection => {
-            medulla_decision_types::decision::knob_families::red_team::KNOBS
+            medulla_decision_run_types::decision::knob_families::red_team::KNOBS
         }
         QuestionKind::TrajectoryLadder => {
             medulla_decision_policy_types::decision::knob_families::trajectory::KNOBS
@@ -1439,7 +1458,8 @@ fn skill_upgrade_receipt(
     {
         return None;
     }
-    let upgrade = medulla_h_decide_base::decide::family::skill_upgrade::upgrade_of(request).ok()?;
+    let upgrade =
+        medulla_h_decide_families::decide::family::skill_upgrade::upgrade_of(request).ok()?;
     let receipt =
         medulla_decision_program_types::decision::skill_upgrade_request::SkillUpgradeReceipt::of_request(
             upgrade,
@@ -1464,7 +1484,7 @@ fn planning_admission_answer(
     {
         return None;
     }
-    let plan = medulla_h_decide_base::decide::family::planning_admission::plan_of(request)?;
+    let plan = medulla_h_decide_families::decide::family::planning_admission::plan_of(request)?;
     Some(
         medulla_decision_types::decision::statistical::outcome::FamilyAnswer::PlanningAdmission(
             Box::new(
@@ -1478,7 +1498,7 @@ fn seal(
     sealing: Sealing,
     executed: &Executed,
     nl: Option<NlBinding>,
-    task_plan: Option<medulla_h_decide_runlog::decide::stat_task_plan::Planned>,
+    task_plan: Option<medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned>,
     comparative: Option<
         medulla_decision_statistical_types::decision::comparative_analysis::ComparativeAnalysisPlan,
     >,
@@ -1518,23 +1538,32 @@ fn seal(
     );
     let mut premise_list = premises(&sealing, nl.as_ref());
     let task_plan = match task_plan {
-        Some(medulla_h_decide_runlog::decide::stat_task_plan::Planned::Plan(plan, notes)) => {
-            premise_list.extend(medulla_h_decide_runlog::decide::stat_task_plan::premises(
-                &plan, &notes,
-            ));
+        Some(medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Plan(
+            plan,
+            notes,
+        )) => {
+            premise_list.extend(
+                medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::premises(
+                    &plan, &notes,
+                ),
+            );
             Some(plan)
         }
-        Some(medulla_h_decide_runlog::decide::stat_task_plan::Planned::Abstain {
-            premise, ..
-        }) => {
+        Some(
+            medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Abstain {
+                premise,
+                ..
+            },
+        ) => {
             premise_list.push(premise);
             None
         }
         None => None,
     };
     if let Some(plan) = &comparative {
-        premise_list
-            .extend(medulla_h_decide_base::decide::family::comparative_analysis::premises(plan));
+        premise_list.extend(
+            medulla_h_decide_families::decide::family::comparative_analysis::premises(plan),
+        );
     }
     // A plan that carries a trajectory decision is as strong as its weakest
     // premise (R140.104).

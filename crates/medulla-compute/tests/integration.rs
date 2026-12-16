@@ -5,6 +5,8 @@
 mod characterization;
 #[path = "grammar_expansion.rs"]
 mod grammar_expansion;
+#[path = "lean_graph_model.rs"]
+mod lean_graph_model;
 #[path = "leiden_community_detection.rs"]
 mod leiden_community_detection;
 #[path = "source_symbol_edit.rs"]

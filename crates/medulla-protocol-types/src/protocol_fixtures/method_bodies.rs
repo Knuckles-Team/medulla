@@ -23,7 +23,7 @@ pub fn typed_samples() -> Vec<(&'static str, Method)> {
     samples.push((
         "SourceIngest",
         Method::SourceIngest {
-            request: Box::new(medulla_source_types::source_ingestion::fixtures::request()),
+            request: Box::new(medulla_source_types_machine::source_ingestion::fixtures::request()),
         },
     ));
     #[cfg(feature = "query")]
@@ -39,12 +39,35 @@ pub fn typed_samples() -> Vec<(&'static str, Method)> {
             stamp: None,
         },
     ));
+    // The append boundary parses `status` with `AuditStatus::parse` and demands
+    // a declared audit class (MEDULLA-DURABLE-KERNEL-R874.12), rules no schema
+    // states: the schema-minimal sample carries "" for both and the served
+    // mirror refuses it (MEDULLA-DURABLE-KERNEL-R875.6). The typed sample
+    // carries the reservation word and a declared class, so the vector is a
+    // request the engine itself accepts.
+    samples.push(("AuditAppend", audit_append_sample()));
     samples
+}
+
+/// The minimal `AuditAppend` the append boundary accepts: the reservation
+/// status, a declared audit class and a 64-hex parameter digest.
+fn audit_append_sample() -> Method {
+    Method::AuditAppend {
+        op: "graph.nodes.write".into(),
+        surface: "http".into(),
+        params_sha256: "0".repeat(64),
+        status: "reserved".into(),
+        request_id: "request-1".into(),
+        audit_class: "event".into(),
+        subject_iri: None,
+        policy_iri: None,
+        evidence: std::collections::BTreeMap::new(),
+    }
 }
 
 /// A typed harness question exercises the shared client codec's new enum value.
 fn harness_config_sample() -> Method {
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     use {
         medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,
         medulla_decision_types::decision::statistical::TypedParam,
@@ -52,7 +75,7 @@ fn harness_config_sample() -> Method {
     };
 
     let mut request =
-        medulla_decision_types::decision_fixtures::contract_statistical::decide_request();
+        medulla_decision_run_types::decision_fixtures::contract_statistical::decide_request();
     request.question.kind = QuestionKind::HarnessConfig;
     request.question.question_id = "harness.configuration".into();
     request.head = None;
@@ -88,7 +111,7 @@ fn harness_config_sample() -> Method {
 fn sql_source_batch() -> Method {
     use super::sql_source::{batch, SqlSourceTarget};
     use crate::storage_wire::{SqlSourceBatchRequest, SqlSourceCell};
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
 
     let target = SqlSourceTarget {
         table: "issues",
@@ -138,4 +161,33 @@ pub fn typed_request_frame(method: Method) -> Vec<u8> {
         trace_id: None,
     };
     rmp_serde::to_vec_named(&request).expect("a typed request frame encodes")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R874.12, MEDULLA-DURABLE-KERNEL-R875.6
+    #[test]
+    fn the_audit_append_sample_satisfies_the_append_boundary() {
+        let Method::AuditAppend {
+            status,
+            audit_class,
+            params_sha256,
+            ..
+        } = audit_append_sample()
+        else {
+            panic!("the sample is an append");
+        };
+        // The boundary parses the status word and demands a declared class.
+        assert_eq!(status, "reserved");
+        assert_eq!(audit_class, "event");
+        assert_eq!(params_sha256.len(), 64);
+        assert!(params_sha256.bytes().all(|b| b.is_ascii_hexdigit()));
+        // The sample serializes back to the same words: the vector the wire
+        // gate round-trips carries them.
+        let value = serde_json::to_value(audit_append_sample()).expect("it serializes");
+        assert_eq!(value["params"]["status"], "reserved");
+        assert_eq!(value["params"]["audit_class"], "event");
+    }
 }

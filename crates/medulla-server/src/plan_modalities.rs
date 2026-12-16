@@ -27,9 +27,9 @@ pub fn plan_modality_descriptor(modality: PlanModality) -> ModalityDescriptor {
         PlanModality::Rdf => descriptor::<medulla_rdf::sparql::Binding>(modality),
         PlanModality::TimeSeries => descriptor::<medulla_tsdb::store::SeriesMeta>(modality),
         PlanModality::KeyValue => descriptor::<medulla_kvcache::StoredBlock>(modality),
-        PlanModality::Blob => {
-            descriptor::<medulla_protocol_types::change_envelope::BlobReference>(modality)
-        }
+        PlanModality::Blob => descriptor::<
+            medulla_protocol_types_result_contract::change_envelope::BlobReference,
+        >(modality),
     }
 }
 
@@ -37,7 +37,7 @@ pub fn plan_modality_descriptor(modality: PlanModality) -> ModalityDescriptor {
 /// (MEDULLA-FEDERATED-QUERY-R721.2). Registration is idempotent by name; an inconsistent
 /// authority map is a refusal to boot, not a warning.
 pub fn register_plan_modalities() -> Result<(), String> {
-    medulla_persistence::durable_stores::verify_modality_authority()?;
+    medulla_persistence_shardops::durable_stores::verify_modality_authority()?;
     for modality in PlanModality::ALL {
         register_modality(plan_modality_descriptor(modality));
     }

@@ -1,0 +1,35 @@
+[package]
+name = "medulla-core-exchange"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: BPMN, DMN and ArchiMate open-exchange readers, graph mappings and writers, and the canonical process form, split from medulla-core"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_core_exchange"
+
+[dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-types = { path = "../medulla-types" }
+medulla-work-types = { path = "../medulla-work-types" }
+medulla-query-types = { path = "../medulla-query-types" }
+medulla-graph-core = { path = "../medulla-graph-core" }
+quick-xml = "0.41"
+oxttl = "0.2"
+oxrdf = "0.3"
+rmp-serde = "1.3"
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+unicode-normalization = "0.1"
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[dev-dependencies]
+medulla-types = { path = "../medulla-types", features = ["test-support"] }

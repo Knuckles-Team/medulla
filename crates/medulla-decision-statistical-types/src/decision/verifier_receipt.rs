@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// The most cases one receipt carries.
 pub const MAX_VERIFIER_CASES: usize = 256;

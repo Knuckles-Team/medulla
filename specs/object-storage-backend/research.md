@@ -5,16 +5,16 @@ The plan found no unknown that blocks planning. This file records the grounding,
 ## Grounding
 
 - Entry point: `crates/medulla-store/src/redb_store/shard.rs:234` (`Shard::open`) admits the setting through `admit_backend_setting` at `shard.rs:1274`.
-- Contract: `crates/medulla-storage/src/backend_spec.rs:150` (`validate`) and `backend_spec.rs:218` (`admit`) decide admission (MEDULLA-OBJECT-STORAGE-BACKEND-R001).
-- Contract: `crates/medulla-storage/src/backend_spec.rs:205` (`from_setting`) parses `MEDULLA_STORAGE_BACKEND`.
+- Contract: `crates/medulla-storage-backend-spec/src/lib.rs` (`validate`) and `backend_spec.rs:218` (`admit`) decide admission (MEDULLA-OBJECT-STORAGE-BACKEND-R001).
+- Contract: `crates/medulla-storage-backend-spec/src/lib.rs` (`from_setting`) parses `MEDULLA_STORAGE_BACKEND`.
 - Data store: `crates/medulla-storage/src/owner/lineage.rs:971` (`ALL_LAYOUTS`) and `lineage.rs:1002` (`pinned_layout_digest`) hold the layout lineage (MEDULLA-DURABLE-KERNEL-R003).
 - Entry point: `crates/medulla-server/src/server_startup.rs:540` (`attach_configured_object_store`) calls `attach_from_env` (MEDULLA-OBJECT-STORAGE-BACKEND-R002.4).
 - Caller: `crates/medulla-persistence/src/object_store_backend/mod.rs:86` (`open_from_env`) and `mod.rs:121` (`attach_from_env`) open, restore and attach the backend.
 - Contract: `crates/medulla-persistence/src/object_store_backend/mod.rs:138` (`ObjectStoreOpenRefusal`) maps open refusals to wire codes at `mod.rs:162`.
 - Caller: `crates/medulla-persistence/src/object_store_backend/client.rs:69` (`resolve_object_store_client`) builds the one S3 client (MEDULLA-OBJECT-STORAGE-BACKEND-R002.2).
 - Caller: `crates/medulla-persistence/src/object_store_backend/mod.rs:350` (`restore_into`) restores the root into the local store (MEDULLA-OBJECT-STORAGE-BACKEND-R002.5).
-- Data store: `crates/medulla-storage/src/object/fetch.rs:299` (`materialize`) reads a version and compares each segment digest; `fetch.rs:59` maps read refusals to codes.
-- Data store: `crates/medulla-storage/src/object/commit.rs:239` (`bootstrap`) and `commit.rs:323` (`publish`) write steps 2 to 4 of the commit.
+- Data store: `crates/medulla-storage-recovery/src/object/fetch.rs` (`materialize`) reads a version and compares each segment digest; `fetch.rs:59` maps read refusals to codes.
+- Data store: `crates/medulla-storage-recovery/src/object/commit.rs` (`bootstrap`) and `commit.rs:323` (`publish`) write steps 2 to 4 of the commit.
 - Caller: `crates/medulla-store/src/redb_store/shard.rs:1015` (`commit_batch`) and `shard.rs:609` (`commit_drain_with`) are the publication seam (MEDULLA-OBJECT-STORAGE-BACKEND-R003.3).
 - Contract: `crates/medulla-store/src/redb_store/commit_publish.rs:96` (`CommitPublisher`) and `commit_publish.rs:68` (`BatchSegmentEntry`).
 - Caller: `crates/medulla-persistence/src/redb_backend/backend_object_root.rs:21` (`attach_object_store`) gives every shard its publisher.
@@ -24,7 +24,7 @@ The plan found no unknown that blocks planning. This file records the grounding,
 - Data store: `crates/medulla-storage/src/object/archive.rs:168` (`put_segment`) and `archive.rs:324` (`get_segment`) (MEDULLA-OBJECT-STORAGE-BACKEND-R006).
 - Caller: `crates/medulla-server/src/server_startup.rs:1013` builds the archive for the archiver of MEDULLA-ENGINE-PARITY-R016.1.
 - Entry point: `scripts/object_store_cost_gate.py:22` declares the cost-run codes (MEDULLA-OBJECT-STORAGE-BACKEND-R005).
-- Contract: `crates/medulla-types/src/contract/server_error_code.rs:174` holds `OBJECT_LOCAL_AHEAD` and `server_error_code.rs:177` holds `OBJECT_PUBLISH_STALE`.
+- Contract: `crates/medulla-types-contract/src/contract/server_error_code.rs` holds `OBJECT_LOCAL_AHEAD` and `server_error_code.rs:177` holds `OBJECT_PUBLISH_STALE`.
 - Caller: `medulla/placement.py:35` declares `PLACEMENT_NOT_GRANTED` for the tenant pool check (MEDULLA-PLACEMENT-R611.7).
 - Test: `tests/test_object_storage_shared_root.py:36` (`test_open_without_route_refuses`) proves the pool refuses before any fetch.
 - Caller: `crates/medulla-storage/src/object/archive.rs:136` (`write_manifest`) writes the archive manifest with a plain put.
@@ -36,7 +36,7 @@ The plan found no unknown that blocks planning. This file records the grounding,
 
 ## Assumptions
 
-- A-1: The object store offers create-only puts and conditional puts on a version tag. Status: resolved-by-fact `crates/medulla-storage/src/object/commit.rs:420`. Decision: the `HEAD` update is the fence, with `PutMode::Update`.
+- A-1: The object store offers create-only puts and conditional puts on a version tag. Status: resolved-by-fact `crates/medulla-storage-recovery/src/object/commit.rs`. Decision: the `HEAD` update is the fence, with `PutMode::Update`.
 - A-2: Raft stays the only commit authority. Status: decided D-1. Decision: the store layer adds no second consensus.
 - A-3: Secrets arrive by reference only. Status: resolved-by-fact `crates/medulla-persistence/src/object_store_backend/client.rs:89`. Decision: each `SecretRef` names one environment variable.
 - A-4: Each object-store request has a deadline. Status: decided D-4. Decision: the client builder at `client.rs:112` sets no timeout, so the client default bounds each request.
@@ -63,7 +63,7 @@ The plan found no unknown that blocks planning. This file records the grounding,
 - ecosystem-boundaries: none found; medulla owns storage and the durable store, and the rows stay in this repository
 - C-1: MEDULLA-OBJECT-STORAGE-BACKEND-R004 placed the route check in `ObjectStoreBackend::open`, while MEDULLA-PLACEMENT-R611.7 places it in the tenant pool. Resolution: resolved MEDULLA-OBJECT-STORAGE-BACKEND-R004; the row now names the tenant pool check in `medulla/placement.py`.
 - C-2: The negative list of `test-spec.md` said a stale cache discards, while MEDULLA-OBJECT-STORAGE-BACKEND-R003 says it replays. Resolution: resolved MEDULLA-OBJECT-STORAGE-BACKEND-R003; the test-spec line now matches the row.
-- C-3: `data-model.md` named a new `manifest.rs` and a batch segment of bare records. Resolution: resolved `crates/medulla-storage/src/object/fetch.rs:80`; the data model now names `fetch.rs` and `BatchSegmentEntry`.
+- C-3: `data-model.md` named a new `manifest.rs` and a batch segment of bare records. Resolution: resolved `crates/medulla-storage-recovery/src/object/fetch.rs`; the data model now names `fetch.rs` and `BatchSegmentEntry`.
 - C-4: Constitution article R-III asks each row for a latency budget, a memory budget and a benchmark. Resolution: decided D-3.
 - C-5: Constitution article R-II asks for a deadline on every wait. The client sets no explicit timeout. Resolution: decided D-4.
 

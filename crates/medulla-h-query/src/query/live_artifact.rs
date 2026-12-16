@@ -10,7 +10,7 @@
 //! `version` unchanged.
 
 use medulla_query_types::wire::{UqlResult, UqlRow};
-use medulla_server_api::knob_config::knobs;
+use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_source_types::live_artifact::{
     LiveArtifact, LiveArtifactRefusal, LiveArtifactView, QueryLanguage, QuerySource, RefreshEntry,
     LIVE_ARTIFACT_INVALID, LIVE_ARTIFACT_NOT_FOUND,
@@ -411,7 +411,7 @@ pub(super) fn response_body<T: serde::de::DeserializeOwned>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
 
     // spec: MEDULLA-FEDERATED-QUERY-R701.3
     #[test]

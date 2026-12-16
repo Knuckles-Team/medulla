@@ -22,16 +22,16 @@ use medulla_catalog_types::foreign_read::{
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_result_types::source_query::{
     SourceQueryApprovalCheck, SourceQueryApprovalValidity, SourceQueryError, SourceQueryStep,
 };
 use medulla_server_api::source_query_authority::source_query_authority;
 use medulla_server_auth::access::OwnerScopedCall;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
-use medulla_work_types::control_lease::ControlLeaseStatus;
-use medulla_work_types::source_query_approval::{
+use medulla_work_types_orchestration::control_lease::ControlLeaseStatus;
+use medulla_work_types_orchestration::source_query_approval::{
     source_query_refusal, SourceQueryApprovalGrant, SOURCE_QUERY_APPROVAL_GRANT_KEY,
     SOURCE_QUERY_APPROVAL_KIND,
 };
@@ -48,7 +48,8 @@ pub struct ContractWriteTarget<'a> {
     /// The verified request context: its tenant keys the approval lease a source-query
     /// verification reads, and its authority is recomputed against the stored grant
     /// (MEDULLA-FEDERATED-QUERY-R085.3).
-    pub verified_context: &'a medulla_server_api::authority_context::VerifiedRequestContext,
+    pub verified_context:
+        &'a medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     /// The engine clock a lease's liveness is judged on (MEDULLA-FEDERATED-QUERY-R085.3); a
     /// proof hands a manual clock, production hands the engine clock.
     pub clock: &'a dyn medulla_types::clock::Clock,
@@ -91,7 +92,7 @@ fn stored_contract(
 async fn write_contract(
     target: &ContractWriteTarget<'_>,
     req_id: u64,
-    owner: &medulla_server_api::carrier::CarrierAuthority,
+    owner: &medulla_server_api_knob_config::carrier::CarrierAuthority,
     node_id: String,
     contract: &medulla_catalog_source_types::metadata_acceleration::MetadataContract,
     stored: Option<&medulla_catalog_source_types::metadata_acceleration::MetadataContract>,
@@ -102,7 +103,7 @@ async fn write_contract(
     let failed = |detail: String| {
         format!(
             "{}: {detail}",
-            medulla_types::contract::ServerErrorCode::DiscoveryContractWriteFailed
+            medulla_types_contract::contract::ServerErrorCode::DiscoveryContractWriteFailed
         )
     };
     let properties = serde_json::json!({
@@ -134,6 +135,7 @@ async fn write_contract(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: req_id,
                 principal: target.principal,
+                tenant: None,
             },
             target.graph,
             &batch_id,
@@ -165,7 +167,7 @@ fn source_not_found(req_id: u64, name: &str) -> Response {
 fn check_share_request(
     catalog: &medulla_server_ops::api::query_txn::foreign_catalog::ForeignSourceCatalog,
     isolation: &medulla_isolation::isolation::IsolationLayer,
-    owner: &medulla_server_api::carrier::CarrierAuthority,
+    owner: &medulla_server_api_knob_config::carrier::CarrierAuthority,
     name: &str,
     grantees: &[String],
 ) -> Result<(), String> {
@@ -193,6 +195,8 @@ fn check_share_request(
 }
 
 /// Try to handle a federation method. `Ok(resp)` = handled; `Err(method)` = not mine.
+// Err(Method) is the router's by-value fall-through; boxing allocates per unclaimed request (precedent: medulla-h-compute's router modules).
+#[allow(clippy::result_large_err)]
 pub async fn try_handle(
     call: OwnerScopedCall<'_>,
     method: Method,
@@ -210,7 +214,9 @@ pub async fn try_handle(
                 Ok(owner) => owner,
                 Err(refusal) => return Ok(*refusal),
             };
-            if let Err(error) = medulla_federation::federation::validate_column_mapping(&source) {
+            if let Err(error) =
+                medulla_federation_engine::federation::validate_column_mapping(&source)
+            {
                 return Ok(Response::err(req_id, error));
             }
             // MEDULLA-UNIFIED-DATA-PLANE-R038.2.2: the policy is validated before anything is
@@ -226,9 +232,10 @@ pub async fn try_handle(
             // before anything is registered, so an unreachable source leaves no catalog entry.
             let node_id = contract_node_id(owner.owner_scope(), &name);
             let stored = stored_contract(target.core, &node_id);
-            let discovery_allow = medulla_federation::federation_ssrf::OutboundAllow::from_entries(
-                call.state.read().await.federation_allow.iter().cloned(),
-            );
+            let discovery_allow =
+                medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries(
+                    call.state.read().await.federation_allow.iter().cloned(),
+                );
             let contract =
                 match medulla_server_ops::api::query_txn::foreign_discovery::discover_source(
                     &name,
@@ -255,7 +262,7 @@ pub async fn try_handle(
             }
             // MEDULLA-UNIFIED-DATA-PLANE-R031.2: a registration without a quota takes the
             // resolved `foreign.default_quota.*` knobs.
-            let knobs = medulla_server_api::knob_config::knobs();
+            let knobs = medulla_server_api_knob_config::knob_config::knobs();
             let quota = quota.unwrap_or(
                 medulla_catalog_source_types::consolidation_isolation::SourceQuota {
                     max_concurrent: u32::try_from(knobs.foreign_default_quota_max_concurrent)
@@ -293,7 +300,7 @@ pub async fn try_handle(
             Ok(Response::ok(
                 req_id,
                 ResultPayload::scalar::<
-                    medulla_protocol_types::result_contract::cluster::RegisterForeignSource,
+                    medulla_protocol_types_result_contract::result_contract::cluster::RegisterForeignSource,
                 >(name),
             ))
         }
@@ -307,7 +314,7 @@ pub async fn try_handle(
             Ok(Response::ok(
                 req_id,
                 ResultPayload::of::<
-                    medulla_protocol_types::result_contract::cluster::ListForeignSources,
+                    medulla_protocol_types_result_contract::result_contract::cluster::ListForeignSources,
                 >(views),
             ))
         }
@@ -324,7 +331,7 @@ pub async fn try_handle(
                 Some(view) => Ok(Response::ok(
                     req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types::result_contract::cluster::GetForeignSource,
+                        medulla_protocol_types_result_contract::result_contract::cluster::GetForeignSource,
                     >(view),
                 )),
                 None => Ok(source_not_found(req_id, &name)),
@@ -345,7 +352,7 @@ pub async fn try_handle(
                 Some(view) => Ok(Response::ok(
                     req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types::result_contract::cluster::ProbeForeignSource,
+                        medulla_protocol_types_result_contract::result_contract::cluster::ProbeForeignSource,
                     >(
                         medulla_catalog_source_types::foreign_source_catalog::ForeignSourceProbe {
                             name: view.name,
@@ -378,7 +385,7 @@ pub async fn try_handle(
             Ok(Response::ok(
                 req_id,
                 ResultPayload::scalar::<
-                    medulla_protocol_types::result_contract::cluster::ShareForeignSource,
+                    medulla_protocol_types_result_contract::result_contract::cluster::ShareForeignSource,
                 >(name),
             ))
         }
@@ -404,7 +411,7 @@ pub async fn try_handle(
             Ok(Response::ok(
                 req_id,
                 ResultPayload::scalar::<
-                    medulla_protocol_types::result_contract::cluster::UnshareForeignSource,
+                    medulla_protocol_types_result_contract::result_contract::cluster::UnshareForeignSource,
                 >(name),
             ))
         }
@@ -421,7 +428,7 @@ pub async fn try_handle(
             Ok(Response::ok(
                 req_id,
                 ResultPayload::scalar::<
-                    medulla_protocol_types::result_contract::cluster::ForeignSourceDetach,
+                    medulla_protocol_types_result_contract::result_contract::cluster::ForeignSourceDetach,
                 >(name),
             ))
         }
@@ -459,7 +466,7 @@ pub async fn try_handle(
                 Ok(Ok(answer)) => Ok(Response::ok(
                     req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types::result_contract::cluster::ForeignSourceParity,
+                        medulla_protocol_types_result_contract::result_contract::cluster::ForeignSourceParity,
                     >(answer),
                 )),
                 Ok(Err(error)) => Ok(Response::err(req_id, error)),
@@ -496,7 +503,7 @@ pub async fn try_handle(
                 Ok(()) => Ok(Response::ok(
                     req_id,
                     ResultPayload::scalar::<
-                        medulla_protocol_types::result_contract::cluster::RegisterGraphView,
+                        medulla_protocol_types_result_contract::result_contract::cluster::RegisterGraphView,
                     >(name),
                 )),
                 Err(error) => Ok(Response::err(req_id, error)),
@@ -1011,9 +1018,8 @@ async fn query_columns(
             .registry_for(&owner, &state.isolation)
     };
     let result = tokio::task::spawn_blocking(move || {
-        use medulla_federation::{
-            federation_opt::ColumnPredicate, federation_opt::Comparison,
-            federation_opt::FederationSession,
+        use medulla_federation_engine::federation_opt::{
+            session::FederationSession, ColumnPredicate, Comparison,
         };
         use medulla_query_types::wire::ForeignColumnComparison as WireComparison;
 
@@ -1063,15 +1069,15 @@ async fn query_columns(
 /// The typed refusals of a warehouse source read and the fixed text each carries.
 const WAREHOUSE_REFUSALS: [(&str, &str); 4] = [
     (
-        medulla_federation::warehouse_foreign::CAPABILITY_UNSUPPORTED,
+        medulla_federation_engine::warehouse_foreign::CAPABILITY_UNSUPPORTED,
         "foreign source kind or transport is not served by the engine",
     ),
     (
-        medulla_federation::warehouse_foreign::SOURCE_UNAVAILABLE,
+        medulla_federation_engine::warehouse_foreign::SOURCE_UNAVAILABLE,
         "foreign source could not be read",
     ),
     (
-        medulla_federation::warehouse_foreign::SCHEMA_DRIFT,
+        medulla_federation_engine::warehouse_foreign::SCHEMA_DRIFT,
         "foreign source schema no longer matches the registered columns",
     ),
     (
@@ -1083,13 +1089,13 @@ const WAREHOUSE_REFUSALS: [(&str, &str); 4] = [
 /// Map connector and planner prose to the codes declared for this read method.
 /// Do not promote a source-supplied prefix into an arbitrary wire code.
 fn column_query_error(error: &str) -> String {
-    if error.starts_with(medulla_federation::federation_opt::BUDGET_EXCEEDED) {
+    if error.starts_with(medulla_federation_engine::federation_opt::BUDGET_EXCEEDED) {
         if error.contains(":wall_ms:") {
             return "ENGINE_DEADLINE_EXCEEDED: foreign column read exceeded time budget".into();
         }
         return "ENGINE_RESOURCE_EXHAUSTED: foreign column read exceeded resource budget".into();
     }
-    if error.starts_with(medulla_federation::federation_opt::RESULT_INCOMPLETE) {
+    if error.starts_with(medulla_federation_engine::federation_opt::RESULT_INCOMPLETE) {
         return "ENGINE_RESOURCE_EXHAUSTED: foreign column result incomplete".into();
     }
     if error.contains("HTTP column projection exceeds limit") {
@@ -1113,7 +1119,7 @@ fn column_query_error(error: &str) -> String {
     ]
     .iter()
     .any(|message| error.contains(message))
-        || error.starts_with(medulla_federation::federation_opt::REQUIRES_KEYS)
+        || error.starts_with(medulla_federation_engine::federation_opt::REQUIRES_KEYS)
     {
         return "INVALID_ARGUMENT: foreign column request is invalid".into();
     }

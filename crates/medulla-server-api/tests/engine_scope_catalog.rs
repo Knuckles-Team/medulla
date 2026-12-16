@@ -6,7 +6,7 @@
 #![cfg(feature = "test-support")]
 
 use medulla_capabilities::scopes::{scope_entry, ScopeRegistry};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_identity_core_types::identity::ScopeClass,
     medulla_identity_core_types::identity::ScopeClassifier,

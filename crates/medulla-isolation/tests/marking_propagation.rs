@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use medulla_identity_core_types::tenancy::Marking;
+use medulla_identity_core_types_relations::tenancy::Marking;
 use medulla_identity_types::classification::{ClaimKind, ClaimState};
 use medulla_isolation::isolation::marking_propagation::{legal_move, propagate, LineageEdges};
 

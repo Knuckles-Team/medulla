@@ -222,7 +222,7 @@ mod tests {
             }
             let detail = validate_deployment_binding(&candidate, &policy())
                 .expect_err("mismatched deployment binding must refuse");
-            let response = medulla_protocol_types::protocol::Response::err(
+            let response = medulla_protocol_types_result_contract::support_04::Response::err(
                 1,
                 super::super::authentication_refusal(&detail),
             );

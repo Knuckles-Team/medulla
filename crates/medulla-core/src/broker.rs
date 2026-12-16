@@ -36,7 +36,7 @@ use medulla_graph_core::graph::GraphCore;
 
 // MEDULLA-CQ-ORCH-R810.1 — the broker message machine (edge table B01 to B08).
 pub mod message_machine;
-use medulla_types::transition_refused::{MachineState, TransitionRefused};
+use medulla_types_contract::transition_refused::{MachineState, TransitionRefused};
 use message_machine::{MessageEvent, MessageFacts, MessageState};
 mod producer;
 mod routing;
@@ -641,7 +641,7 @@ impl ReadFrom {
     }
 }
 
-use medulla_protocol_types::messaging_wire::ConfirmToken;
+use medulla_protocol_types_result_contract::messaging_wire::ConfirmToken;
 
 /// Ensure a stream's durable monotonic offset counter node exists (starting at 0),
 /// mirroring [`ensure_queue_seq`] (CONCEPT:MEDULLA-KG.compute.replayable-append-log). Called on declare + publish so a

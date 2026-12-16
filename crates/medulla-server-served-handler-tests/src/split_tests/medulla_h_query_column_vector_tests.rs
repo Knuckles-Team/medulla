@@ -10,8 +10,9 @@
 
 use std::sync::Arc;
 
-use medulla_exec::exec::TextEmbedder;
-use medulla_protocol_types::protocol::{Method, QueryResult};
+use medulla_exec_incremental::exec::TextEmbedder;
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_01::QueryResult;
 use medulla_server_api::test_support::decode_raw_response as ok;
 
 use super::medulla_h_query_dispatch_pipeline_tests::{
@@ -78,7 +79,7 @@ async fn sql(
     state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     id: u64,
     query: &str,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     medulla_server_router::dispatch::request_boundary::dispatch(
         state,
         signed_method(

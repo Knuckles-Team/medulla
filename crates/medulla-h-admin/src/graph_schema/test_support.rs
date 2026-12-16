@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_server_api::schema_compose::scope_blank_nodes;
 use medulla_server_api::schema_compose::validate_and_compose;
 
@@ -65,7 +65,7 @@ pub(super) fn assert_core_catalog(modules: &[&str]) -> medulla_reasoner::owl::Cl
             "{module}"
         );
     }
-    assert!(sources.core.len() <= medulla_graph_core::graph::MAX_CORE_SCHEMA_SOURCES);
+    assert!(sources.core.len() <= medulla_graph_schema_sources::MAX_CORE_SCHEMA_SOURCES);
     let composed = validate_and_compose(&sources).unwrap();
     let classification =
         medulla_reasoner::owl::Reasoner::from_triples(&composed.ontology).classify();

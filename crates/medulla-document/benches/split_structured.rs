@@ -6,7 +6,7 @@
 //! under 2 times its input.
 
 use medulla_document::structured::{fragments_of_markdown, split_structured, StructuredChunking};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::hint::black_box;
 use std::sync::atomic::{AtomicUsize, Ordering};

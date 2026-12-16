@@ -227,8 +227,8 @@ pub(super) fn copy_all<S: OwnerDomain, D: OwnerDomain>(
 /// It exists to be compared against `crate::tables::ledger_table_names()`, so a
 /// table added to the kernel's census and forgotten here fails a test instead
 /// of silently staying behind in the source file on every graft.
-#[cfg(test)]
-pub(crate) fn grafted_table_names() -> Vec<&'static str> {
+#[cfg(any(test, feature = "test-support"))]
+pub fn grafted_table_names() -> Vec<&'static str> {
     use redb::TableHandle;
     let mut names = Vec::new();
     macro_rules! push {

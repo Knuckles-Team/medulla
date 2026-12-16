@@ -3,8 +3,8 @@ use std::sync::Arc;
 use medulla_graph_core::graph::GraphCore;
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 use super::{
     advance_authoritative_manifest, commit_mutation, commit_mutation_body, MutationCtx,
@@ -211,7 +211,7 @@ fn apply_coalescable_add_node(
     txn.record_replaced_image(change, node_id);
     txn.add_node(node_id.to_string(), properties_msgpack.to_vec());
     Ok(ResultPayload::scalar::<
-        medulla_protocol_types::result_contract::graph::AddNode,
+        medulla_protocol_types_result_contract::result_contract::graph::AddNode,
     >("ok".to_string()))
 }
 
@@ -232,7 +232,7 @@ fn apply_coalescable_remove_node(
     txn.remove_node(node_id.to_string());
     core.semantic_store.write().remove_embedding(node_id);
     Ok(ResultPayload::scalar::<
-        medulla_protocol_types::result_contract::graph::RemoveNode,
+        medulla_protocol_types_result_contract::result_contract::graph::RemoveNode,
     >("ok".to_string()))
 }
 
@@ -269,7 +269,7 @@ fn apply_coalescable_remove_edge(
     );
     txn.remove_edge(source_id.to_string(), target_id.to_string());
     Ok(ResultPayload::scalar::<
-        medulla_protocol_types::result_contract::graph::RemoveEdge,
+        medulla_protocol_types_result_contract::result_contract::graph::RemoveEdge,
     >("ok".to_string()))
 }
 
@@ -403,11 +403,11 @@ struct OwnedMutationCtx {
     req_id: u64,
     caller: Option<String>,
     principal: Option<String>,
-    attempt_nonce: Option<medulla_types::contract::Nonce>,
+    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     idempotency_key: String,
     tenant_scope: String,
     graph_name: String,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     owner: Option<String>,
     importing: Option<String>,
     isolation: IsolationLayer,
@@ -479,7 +479,9 @@ async fn commit_via_coalescer<F>(
     plan: &MutationPlan,
     method: &Method,
     apply: F,
-    coalescer: &Arc<medulla_server_api::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
+    coalescer: &Arc<
+        medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry,
+    >,
 ) -> Response
 where
     F: FnOnce(&GraphCore) -> Result<ResultPayload, String> + Send + 'static,
@@ -496,19 +498,36 @@ where
     let plan = plan.clone();
     let method = method.clone();
     let apply: BoxedApplyFn = Box::new(apply);
+    // MEDULLA-IDENTITY-R700.7: the write ledger's principal is a task-local the
+    // dispatch scopes with `with_writer`; the worker task that eventually runs
+    // this job is outside that scope. Capture the verified principal here,
+    // where the dispatch scope is still alive, and re-scope the commit inside
+    // the job so its durable commit still counts the write under its own
+    // writer instead of committing uncounted.
+    let ledger_writer = medulla_server_api::request_scope::current_writer();
 
     let run: std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send>> =
         Box::pin(async move {
             // Never re-enqueue from inside a job that is the dequeued unit of
             // work; this context is only used for the direct commit below.
             let owned_ctx = owned.borrow();
-            commit_mutation_body(&owned_ctx, &plan, &method, apply).await
+            match ledger_writer {
+                Some(principal) => {
+                    medulla_server_api::request_scope::with_writer(
+                        principal,
+                        commit_mutation_body(&owned_ctx, &plan, &method, apply),
+                    )
+                    .await
+                }
+                None => commit_mutation_body(&owned_ctx, &plan, &method, apply).await,
+            }
         });
 
     let (reply, reply_rx) = tokio::sync::oneshot::channel();
     let writer = coalescer.writer_for(ctx.graph_name);
-    let job = medulla_server_api::routed_write_coalescer::RoutedCommitJob::new(run, reply)
-        .with_request_id(req_id);
+    let job =
+        medulla_server_api_knob_config::routed_write_coalescer::RoutedCommitJob::new(run, reply)
+            .with_request_id(req_id);
     match writer.try_enqueue(job) {
         Ok(()) => reply_rx.await.unwrap_or_else(|_| {
             Response::err(

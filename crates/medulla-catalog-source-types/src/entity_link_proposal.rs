@@ -9,43 +9,72 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The attached application an entity reference names. Closed per
-/// R030's defined application set; R004.3 adds the supplier-resolution
-/// sources (ERPNext, LeanIX and DockerHub) and R004.4 the service-resolution
-/// sources (uptime, container-manager and the ServiceNow CMDB).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub enum AttachedApplication {
-    Gramps,
-    Immich,
-    Twenty,
-    Firefly,
-    Erpnext,
-    Leanix,
-    Dockerhub,
-    Uptime,
-    ContainerManager,
-    /// Named `servicenow` on the wire, matching `as_str` and the node ids.
-    #[serde(rename = "servicenow")]
-    ServiceNow,
+/// The longest application name accepted.
+pub const APPLICATION_NAME_MAX_LEN: usize = 64;
+
+/// The attached application an entity reference names: an open, validated
+/// name rather than a closed set, because the connector competency rows
+/// (MEDULLA-CQ-CONN-R001.2) link records of any connector in the fleet.
+/// A name starts with a lowercase ASCII letter and continues with lowercase
+/// ASCII letters, digits, `-` or `_`, 1..=64 characters. `_` is admitted only
+/// so the existing wire value `container_manager` keeps decoding. The wire
+/// form is the plain string, identical to the former closed enum's values.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+#[cfg_attr(
+    feature = "contract-schema",
+    derive(schemars::JsonSchema),
+    schemars(with = "String")
+)]
+pub struct AttachedApplication(String);
+
+/// An application name broke the name rule.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InvalidApplicationName(pub String);
+
+impl std::fmt::Display for InvalidApplicationName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "INVALID_ARGUMENT: application name {:?} must be 1..={APPLICATION_NAME_MAX_LEN} characters, start with a lowercase ASCII letter and use only lowercase letters, digits, '-' or '_'",
+            self.0
+        )
+    }
 }
 
+impl std::error::Error for InvalidApplicationName {}
+
 impl AttachedApplication {
-    /// The stable name used in node ids and on the wire.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Gramps => "gramps",
-            Self::Immich => "immich",
-            Self::Twenty => "twenty",
-            Self::Firefly => "firefly",
-            Self::Erpnext => "erpnext",
-            Self::Leanix => "leanix",
-            Self::Dockerhub => "dockerhub",
-            Self::Uptime => "uptime",
-            Self::ContainerManager => "container_manager",
-            Self::ServiceNow => "servicenow",
+    /// Validate and wrap an application name.
+    pub fn new(name: impl Into<String>) -> Result<Self, InvalidApplicationName> {
+        let name = name.into();
+        let mut chars = name.chars();
+        let valid = name.len() <= APPLICATION_NAME_MAX_LEN
+            && chars.next().is_some_and(|c| c.is_ascii_lowercase())
+            && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+        if valid {
+            Ok(Self(name))
+        } else {
+            Err(InvalidApplicationName(name))
         }
+    }
+
+    /// The stable name used in node ids and on the wire.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for AttachedApplication {
+    type Error = InvalidApplicationName;
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        Self::new(name)
+    }
+}
+
+impl From<AttachedApplication> for String {
+    fn from(app: AttachedApplication) -> String {
+        app.0
     }
 }
 
@@ -168,17 +197,21 @@ impl EntityLinkProposal {
 mod tests {
     use super::*;
 
-    fn entity(app: AttachedApplication, id: &str) -> EntityRef {
+    fn app(name: &str) -> AttachedApplication {
+        AttachedApplication::new(name).expect("valid application name")
+    }
+
+    fn entity(app: &str, id: &str) -> EntityRef {
         EntityRef {
-            application: app,
+            application: self::app(app),
             entity_id: id.to_string(),
         }
     }
 
     fn proposal(class: MatchClass, approved: Option<&str>) -> EntityLinkProposal {
         EntityLinkProposal {
-            left: entity(AttachedApplication::Gramps, "p1"),
-            right: entity(AttachedApplication::Immich, "person-7"),
+            left: entity("gramps", "p1"),
+            right: entity("immich", "person-7"),
             match_class: class,
             match_score_milli: 900,
             approved_by: approved.map(str::to_string),
@@ -246,8 +279,8 @@ mod tests {
     #[test]
     fn true_supplier_match_is_not_asserted_before_approval() {
         let mut proposal = EntityLinkProposal {
-            left: entity(AttachedApplication::Erpnext, "sup-42"),
-            right: entity(AttachedApplication::Dockerhub, "publisher/acme-cloud"),
+            left: entity("erpnext", "sup-42"),
+            right: entity("dockerhub", "publisher/acme-cloud"),
             match_class: MatchClass::Match,
             match_score_milli: 940,
             approved_by: None,
@@ -265,8 +298,8 @@ mod tests {
         // False match: a leanix fact sheet and a dockerhub publisher for
         // different companies — refused even with a recorded approval.
         let false_match = EntityLinkProposal {
-            left: entity(AttachedApplication::Leanix, "provider-7"),
-            right: entity(AttachedApplication::Dockerhub, "publisher/acme-cloud"),
+            left: entity("leanix", "provider-7"),
+            right: entity("dockerhub", "publisher/acme-cloud"),
             match_class: MatchClass::NonMatch,
             match_score_milli: 120,
             approved_by: Some("ops@local".to_string()),
@@ -275,8 +308,8 @@ mod tests {
         // Ambiguous: erpnext and leanix agree on the blocking key, but the
         // classifier is not certain — an approval cannot override it.
         let ambiguous = EntityLinkProposal {
-            left: entity(AttachedApplication::Erpnext, "sup-42"),
-            right: entity(AttachedApplication::Leanix, "provider-7"),
+            left: entity("erpnext", "sup-42"),
+            right: entity("leanix", "provider-7"),
             match_class: MatchClass::Ambiguous,
             match_score_milli: 550,
             approved_by: Some("ops@local".to_string()),
@@ -287,7 +320,7 @@ mod tests {
     // spec: MEDULLA-CQ-XSRC-R004.4
     #[test]
     fn service_kinds_refuse_unapproved() {
-        use AttachedApplication::{ContainerManager, ServiceNow, Uptime};
+        let (uptime_app, container_manager, service_now) = ("uptime", "container_manager", "servicenow");
         // The three records of one service block together on name and host.
         let uptime = service_blocking_key("Grafana ", "Grafana.example.com");
         let workload = service_blocking_key("grafana", "grafana.EXAMPLE.com");
@@ -295,16 +328,16 @@ mod tests {
         assert_eq!(uptime, workload);
         assert_eq!(workload, cmdb);
         assert_ne!(uptime, service_blocking_key("loki", "loki.example.com"));
-        assert_eq!(ServiceNow.as_str(), "servicenow");
+        assert_eq!(app(service_now).as_str(), "servicenow");
         assert_eq!(
-            entity(ContainerManager, "g-1").node_id(),
+            entity(container_manager, "g-1").node_id(),
             "container_manager:g-1"
         );
         // No link asserts before an approver is recorded, for any pair.
         for (left, right) in [
-            (Uptime, ContainerManager),
-            (ContainerManager, ServiceNow),
-            (Uptime, ServiceNow),
+            (uptime_app, container_manager),
+            (container_manager, service_now),
+            (uptime_app, service_now),
         ] {
             let mut proposal = EntityLinkProposal {
                 left: entity(left, "a"),
@@ -319,5 +352,40 @@ mod tests {
             proposal.approved_by = Some("ops@local".to_string());
             assert!(proposal.assert_same_as().is_ok());
         }
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R030.1
+    #[test]
+    fn application_name_rule_accepts_and_refuses() {
+        for ok in [
+            "gramps",
+            "ansible-tower",
+            "container_manager",
+            "a",
+            "s3-2",
+            &"a".repeat(64),
+        ] {
+            assert_eq!(AttachedApplication::new(ok).unwrap().as_str(), ok);
+        }
+        for bad in [
+            "",
+            "Gramps",
+            "1password",
+            "-x",
+            "_x",
+            "a b",
+            "a:b",
+            "caf\u{e9}",
+            &"a".repeat(65),
+        ] {
+            let err = AttachedApplication::new(bad).unwrap_err();
+            assert!(err.to_string().starts_with("INVALID_ARGUMENT"), "{err}");
+        }
+        // The wire form is the plain string, and a bad name refuses on decode.
+        let json = serde_json::to_string(&app("servicenow")).unwrap();
+        assert_eq!(json, "\"servicenow\"");
+        let back: AttachedApplication = serde_json::from_str("\"container_manager\"").unwrap();
+        assert_eq!(back, app("container_manager"));
+        assert!(serde_json::from_str::<AttachedApplication>("\"Bad Name\"").is_err());
     }
 }

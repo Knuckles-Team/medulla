@@ -24,8 +24,6 @@ mod connector_competency_vocab;
 mod connector_parent_classes;
 #[path = "domain_modules_classes.rs"]
 mod domain_modules_classes;
-#[path = "geosparql.rs"]
-mod geosparql;
 #[path = "graph_media_types.rs"]
 mod graph_media_types;
 #[path = "icv_eg146.rs"]

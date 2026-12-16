@@ -26,7 +26,7 @@ pub(crate) async fn handle_txn_uql(
         Err(response) => return Ok(response),
     };
     let result = run_unified_overlaid_with(txn, binding, move |_plan, plan_ctx| {
-        medulla_plan::uql::serve::run_statement(&stmt, plan_ctx)
+        medulla_plan_uql::uql::serve::run_statement(&stmt, plan_ctx)
     })
     .await;
     Ok(served_response::<query_results::TxnUql>(
@@ -54,7 +54,7 @@ pub(crate) fn nl_config_refusal(e: &medulla_nlq::nl::NlConfigError) -> String {
 #[cfg(feature = "nl-query")]
 pub(crate) struct NlPlanEvidence {
     pub(crate) steps: Vec<medulla_query_types::nl_query::NlPlanStepResult>,
-    pub(crate) context_digest: medulla_types::contract::Digest256,
+    pub(crate) context_digest: medulla_types_contract::contract::Digest256,
     pub(crate) planner_id: String,
     pub(crate) planner_revision: String,
 }
@@ -248,8 +248,9 @@ pub(crate) fn handle_nl_query_plan(
         &corrections,
     )
     .map_err(|e| Response::err(req_id, nl_refusal(&e)))?;
-    let context_digest = medulla_types::contract::Digest256::parse(&context.compute_digest())
-        .map_err(|e| Response::err(req_id, format!("INTERNAL: NlQuery: {e}")))?;
+    let context_digest =
+        medulla_types_contract::contract::Digest256::parse(&context.compute_digest())
+            .map_err(|e| Response::err(req_id, format!("INTERNAL: NlQuery: {e}")))?;
     let evidence = NlPlanEvidence {
         steps: candidate
             .steps
@@ -436,14 +437,16 @@ async fn nl_source_catalogs(
 pub(crate) fn nl_refusal(error: &medulla_nlq::nl::NlQueryError) -> String {
     use medulla_nlq::nl::NlQueryError as E;
     match error {
-        E::Planner(message) => medulla_protocol_types::error_registry::classify_refusal(
-            "INVALID_ARGUMENT",
-            "",
-            message,
-        ),
+        E::Planner(message) => {
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                "INVALID_ARGUMENT",
+                "",
+                message,
+            )
+        }
         E::BudgetExceeded { .. } => format!(
             "{}: {error}",
-            medulla_types::contract::EngineErrorCode::UqlBudgetExceeded.as_str()
+            medulla_types_contract::contract::EngineErrorCode::UqlBudgetExceeded.as_str()
         ),
         E::RewriteFailed(_) => format!("ENGINE_UNAVAILABLE: NlQuery: {error}"),
         E::StepsExhausted { steps } => format!(
@@ -614,13 +617,14 @@ pub(crate) async fn handle_nl_query_plan_only(
             Ok(digest) => digest,
             Err(error) => return Ok(Response::err(req_id, error)),
         };
-    let query_digest = match medulla_h_query_read::query::planning::foreign_uql_query_digest(
-        &uql,
-        &UqlParams::default(),
-    ) {
-        Ok(digest) => digest,
-        Err(error) => return Ok(Response::err(req_id, error)),
-    };
+    let query_digest =
+        match medulla_h_query_read_explain_handlers::query::planning::foreign_uql_query_digest(
+            &uql,
+            &UqlParams::default(),
+        ) {
+            Ok(digest) => digest,
+            Err(error) => return Ok(Response::err(req_id, error)),
+        };
     Ok(result_response::<query_results::NlQueryPlan>(
         req_id,
         &medulla_query_types::nl_query::NlQueryPlanResult {
@@ -650,7 +654,7 @@ fn plan_nl_only(
     let params = UqlParams::default();
     let statement = medulla_uql::parse_statement_at(&candidate.uql, &params, now_secs)
         .map_err(|e| Response::err(req_id, format!("{}: {}", e.code, e.render(&candidate.uql))))?;
-    let plan = medulla_plan::uql::serve::binding_plan(&statement);
+    let plan = medulla_plan_uql::uql::serve::binding_plan(&statement);
     Ok((candidate.uql, plan))
 }
 
@@ -767,7 +771,11 @@ async fn run_nl_query(
         }),
         Err(msg) => Err(Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal("INVALID_ARGUMENT", "", &msg),
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                "INVALID_ARGUMENT",
+                "",
+                &msg,
+            ),
         )),
     }
 }

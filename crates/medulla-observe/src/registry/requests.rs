@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
-use medulla_types::transition_refused::{MachineEvent, MachineState, TransitionRefused};
+use medulla_types_contract::transition_refused::{MachineEvent, MachineState, TransitionRefused};
 use parking_lot::Mutex;
 
 use crate::machine::request::{RequestEvent, RequestState, REQUEST_MACHINE};

@@ -17,4 +17,4 @@ Arbora calls the served `ConnectorPack.import` with a connector pack that may ca
 
 ## Test vectors
 
-`crates/medulla-h-admin/src/admin/connector_pack/seed_tests.rs::served_import_projects_seed` is the served vector; the arbora side replays the same pack bytes.
+`crates/medulla-h-admin-tests/src/seed_tests.rs::served_import_projects_seed` is the served vector; the arbora side replays the same pack bytes.

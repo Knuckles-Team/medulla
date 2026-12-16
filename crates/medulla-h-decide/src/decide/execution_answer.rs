@@ -3,14 +3,16 @@
 //!
 //! One assembly (`assemble_for`) supplies the staffing, the bindings and the
 //! DAG; the capability coverage and the guardrail entailment answer from the
-//! same tenant-bound snapshots; the steps and the workflow are two SPARQL
-//! SELECTs over the caller's filtered view of the request graph. Every part
-//! keeps its own answer or typed abstention. Nothing is written.
+//! same tenant-bound snapshots; the steps and the workflow are SPARQL SELECTs
+//! over the caller's filtered view of the request graph, unioned with the
+//! caller-filtered view of every pack graph of the verified tenant (the served
+//! SPARQL default graph unions the same graphs, MEDULLA-MEDIA-VOCAB-R655).
+//! Every part keeps its own answer or typed abstention. Nothing is written.
 
 use medulla_decision_outcome_types::decision::execution_answer::AgentExecutionAnswerRequest;
 use medulla_h_decide_base::decide::SharedState;
-use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types::evidence_class::EvidenceClass;
 
 /// The steps of the task, each with its successor and the source that states it.
@@ -112,7 +114,7 @@ pub async fn handle_agent_execution_answer(
     match answer_for(state, graph, verified, request).await {
         Ok(answer) => Response::ok(
             req_id,
-            medulla_protocol_types::protocol::ResultPayload::of_ref::<
+            medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
                 medulla_protocol_types::result_contract::storage::AgentExecutionAnswer,
             >(&answer),
         ),
@@ -271,7 +273,7 @@ pub fn part_or_abstain(
             code,
             detail,
         },
-        provenance: medulla_types::contract::BoundedVec::new(vec![premise]).unwrap_or_default(),
+        provenance: medulla_types_contract::contract::BoundedVec::new(vec![premise]).unwrap_or_default(),
         evidence_class: EvidenceClass::Claim,
     }
 }
@@ -295,7 +297,7 @@ fn solved_parts(
     let record = &assembly.record;
     let evidence_class = record.evidence_class;
     let premises = || -> Result<_, String> {
-        medulla_types::contract::BoundedVec::new(
+        medulla_types_contract::contract::BoundedVec::new(
             record
                 .premises
                 .iter()
@@ -406,7 +408,7 @@ async fn coverage_answer(
         CapabilityCoverageOutcome::Covered { capabilities } => Ok(ExecutionAnswerPart::Answer {
             value: serde_json::to_value(&coverage)
                 .map_err(|error| PartFault::NoSource(error.to_string()))?,
-            provenance: medulla_types::contract::BoundedVec::new(
+            provenance: medulla_types_contract::contract::BoundedVec::new(
                 capabilities
                     .iter()
                     .take(PART_PREMISES)
@@ -468,8 +470,9 @@ async fn steps_and_workflow(
             graph,
         )
         .await?;
+    let view = union_visible_pack_views(state, graph, verified, view).await?;
     let max_rows = usize::try_from(
-        medulla_server_api::knob_config::knobs().execution_answer_max_rows_per_part,
+        medulla_server_api_knob_config::knob_config::knobs().execution_answer_max_rows_per_part,
     )
     .unwrap_or(usize::MAX);
     let read = |query: &str| query_part(&view, query, task_iri, (graph, graph_version), max_rows);
@@ -483,6 +486,54 @@ async fn steps_and_workflow(
             (graph, graph_version),
         ),
         read(WORKFLOW_QUERY),
+    ))
+}
+
+/// The view the steps and workflow reads: the request graph's caller-filtered
+/// view unioned with the caller-filtered view of every pack graph of the
+/// verified tenant (MEDULLA-CQ-ORCH-R012.1). A pack import projects its surface
+/// into the connector's own `pack__<digest>` graph, so a read on any other
+/// graph sees the contracts only through this union — the served SPARQL default
+/// graph unions the same graphs (MEDULLA-MEDIA-VOCAB-R655), and the
+/// usage-guidance family reads pack facts the same way
+/// (MEDULLA-DECISION-ENGINE-R177.3). The request graph's rows come first: a
+/// node both graphs hold answers from the request graph.
+#[cfg(feature = "decide")]
+async fn union_visible_pack_views(
+    state: &SharedState,
+    graph: &str,
+    verified: &VerifiedRequestContext,
+    view: medulla_graph_core::graph::GraphView,
+) -> Result<medulla_graph_core::graph::GraphView, String> {
+    use medulla_persistence_catalog_ledgers::connector_pack::ConnectorPackCatalogExt;
+    use medulla_persistence_records::agent_library::AgentLibraryStateExt;
+    let store = {
+        let mut guard = state.write().await;
+        guard.ensure_agent_library()?
+    };
+    let pack_names: Vec<String> = store
+        .visible_connector_pack_graphs(verified.tenant())?
+        .into_iter()
+        .filter(|name| name != graph)
+        .collect();
+    if pack_names.is_empty() {
+        return Ok(view);
+    }
+    let packs = medulla_server_api::api::reentry::resident_graph_cores(state, pack_names).await;
+    #[cfg(feature = "security")]
+    let isolation = { state.read().await.isolation.clone() };
+    let mut pack_views: Vec<medulla_graph_core::graph::GraphView> = Vec::with_capacity(packs.len());
+    for (_, pack) in &packs {
+        let mut pack_view = pack.analysis_snapshot();
+        #[cfg(feature = "security")]
+        isolation.filter_view(verified.agent_id(), &mut pack_view);
+        pack_views.push(pack_view);
+    }
+    if pack_views.is_empty() {
+        return Ok(view);
+    }
+    Ok(medulla_rdf::sparql::merge_views(
+        std::iter::once(&view).chain(pack_views.iter()),
     ))
 }
 
@@ -789,7 +840,7 @@ fn merge_contract_steps(
     provenance.truncate(PART_PREMISES);
     Ok(ExecutionAnswerPart::Answer {
         value,
-        provenance: medulla_types::contract::BoundedVec::new(provenance)
+        provenance: medulla_types_contract::contract::BoundedVec::new(provenance)
             .map_err(PartFault::NoSource)?,
         evidence_class: EvidenceClass::Claim,
     })
@@ -865,7 +916,7 @@ fn query_part(
     rows.truncate(max_rows);
     Ok(ExecutionAnswerPart::Answer {
         value: serde_json::json!({ "vars": vars, "rows": rows, "truncated": truncated }),
-        provenance: medulla_types::contract::BoundedVec::new(provenance)
+        provenance: medulla_types_contract::contract::BoundedVec::new(provenance)
             .map_err(PartFault::NoSource)?,
         evidence_class: EvidenceClass::Claim,
     })
@@ -888,7 +939,7 @@ pub async fn read_contract_tools(
     )
     .await?;
     let max_rows = usize::try_from(
-        medulla_server_api::knob_config::knobs().execution_answer_max_rows_per_part,
+        medulla_server_api_knob_config::knob_config::knobs().execution_answer_max_rows_per_part,
     )
     .unwrap_or(usize::MAX);
     let mut tools: Vec<(String, String)> = contract_steps(&view, task_iri, max_rows)?

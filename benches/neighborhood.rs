@@ -12,7 +12,7 @@
 use std::time::{Duration, Instant};
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_graph_core::neighborhood::{walk, NeighborhoodQuery};
+use medulla_graph_neighborhood::neighborhood::{walk, NeighborhoodQuery};
 
 const NODES: usize = 250_000;
 const EDGES: usize = 1_000_000;

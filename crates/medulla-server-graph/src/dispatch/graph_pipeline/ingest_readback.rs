@@ -5,20 +5,22 @@
 //! `Matched` comparison commits (one `:ReadbackReceipt` node as one
 //! ChangeEnvelope); every refusal writes nothing.
 
-use super::repository_index::commit_context;
+use super::repository_index::commit_labelled_write_set;
 use super::*;
-use medulla_h_ingest::ingest_readback as readback;
+use medulla_h_ingest_served::ingest_readback as readback;
+use medulla_types::node_body::observe;
 
-/// Route `VerifyIngestReadback`; hand any other method back.
+/// Route `VerifyIngestReadback`; hand any other method back (boxed —
+/// clippy::result_large_err under the 1.100.1 pin; the relay unwraps it).
 pub async fn route_ingest_readback(
     ctx: GraphOpRouting<'_>,
     method: Method,
-) -> Result<Response, Method> {
+) -> Result<Response, Box<Method>> {
     match method {
         Method::VerifyIngestReadback { request } => {
             Ok(handle_verify_ingest_readback(ctx, *request).await)
         }
-        other => Err(other),
+        other => Err(Box::new(other)),
     }
 }
 
@@ -44,7 +46,7 @@ impl readback::ReadbackView for CallerView<'_, '_> {
         if !visible {
             return readback::NodeRead::Denied;
         }
-        let (content_digest, revision) = readback::observe(&blob);
+        let (content_digest, revision) = observe(&blob);
         readback::NodeRead::Visible {
             content_digest,
             revision,
@@ -92,25 +94,22 @@ pub async fn handle_verify_ingest_readback(
     };
     let (placement_epoch, fencing_token) = match source_ingestion_route_fence(&ctx).await {
         Ok(fence) => fence,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
-    let commit_ctx = commit_context(&ctx, placement_epoch, fencing_token);
-    let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
-        &commit_ctx,
+    let committed = commit_labelled_write_set(
+        ctx,
         write_set,
         &readback::LABELS,
-    ) {
-        Ok(envelope) => envelope,
-        Err(error) => return Response::err(req_id, error),
-    };
-    let committed =
-        crate::dispatch::change_envelope::apply_one_change_envelope(ctx, envelope).await;
+        placement_epoch,
+        fencing_token,
+    )
+    .await;
     match committed.refusal_text() {
         Some(refusal) => Response::err(committed.id, refusal),
         None => Response::ok(
             committed.id,
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::ingestion::VerifyIngestReadback,
+                medulla_protocol_types_result_contract::result_contract::ingestion::VerifyIngestReadback,
             >(receipt),
         ),
     }

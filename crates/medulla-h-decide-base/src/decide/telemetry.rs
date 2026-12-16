@@ -12,8 +12,8 @@ use std::time::Instant;
 
 use tracing::Instrument;
 
-use medulla_decision_types::decision::replay::EvaluationRun;
-use medulla_decision_types::{
+use medulla_decision_run_types::decision::replay::EvaluationRun;
+use medulla_decision_run_types::{
     decision::jobs::DecisionEvalReceipt, decision::jobs::DecisionThresholdAssessment,
 };
 use medulla_decision_types::{

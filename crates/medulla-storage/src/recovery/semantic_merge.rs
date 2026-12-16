@@ -6,14 +6,16 @@ use super::evidence::{
     copy_bindings, copy_ledger_rows, strict_evidence_of, strict_recovery_evidence_read_only,
     strict_snapshot_read, strict_snapshot_write, StrictRecoveryEvidence,
 };
-use crate::codec::{decode_ledger_record, encode_bounded};
 use crate::kernel::create_physical;
 use crate::owner::{copy_declared_owner_tables, prove_declared_owner_rows, validate_manifest_read};
 use crate::physical::binding::ScopeBinding;
-use crate::physical::incarnation::{StoreIdentityDigest, StoreIncarnation};
 use crate::physical::root::PhysicalStore;
-use crate::tables::{visit_ledger_content_tables, OWNER_MANIFEST, SCOPE_BINDINGS};
-use crate::{open_read_only, OwnerLayout, PhysicalStoreIdentity};
+use crate::{OwnerLayout, PhysicalStoreIdentity};
+use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
+use medulla_storage_recovery::physical::incarnation::{StoreIdentityDigest, StoreIncarnation};
+use medulla_storage_recovery::physical::read_only::open_read_only;
+use medulla_storage_recovery::tables::{OWNER_MANIFEST, SCOPE_BINDINGS};
+use medulla_storage_recovery::visit_ledger_content_tables;
 use redb::{
     Key, ReadTransaction, ReadableDatabase, ReadableTable, TableDefinition, TableHandle, Value,
     WriteTransaction,
@@ -431,41 +433,4 @@ fn prove_union_counts(
         return Err("semantic merge changed owner or ledger row totals".to_string());
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::owner::registry::SEMANTIC_BINDINGS;
-
-    #[test]
-    fn owner_partition_rejects_a_cross_tenant_semantic_row() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("semantic.redb");
-        let identity = PhysicalStoreIdentity::new("semantic-partition-test").unwrap();
-        let store =
-            create_physical(&path, identity.clone(), None, OwnerLayout::SemanticIndex).unwrap();
-        let write = store.database().unwrap().begin_write().unwrap();
-        write
-            .open_table(SEMANTIC_BINDINGS)
-            .unwrap()
-            .insert(("tenant-b", "binding-a", 1), b"planted".as_slice())
-            .unwrap();
-        write.commit().unwrap();
-        drop(store);
-        assert!(prove_semantic_owner_partition_read_only(
-            &path,
-            &identity,
-            "tenant-a",
-            "binding-a"
-        )
-        .is_err());
-        assert!(prove_semantic_owner_partition_read_only(
-            &path,
-            &identity,
-            "tenant-b",
-            "binding-a"
-        )
-        .is_ok());
-    }
 }

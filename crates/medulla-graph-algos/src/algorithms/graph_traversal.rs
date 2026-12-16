@@ -364,7 +364,7 @@ pub fn betweenness_centrality(core: &GraphView) -> Vec<(String, f64)> {
 /// rehashing + heap allocation, repeated `iterations` times, never reused — OOM-
 /// killed the engine on an unbounded whole-graph PageRank call. The sparse path
 /// here builds ONE flat CSR-style adjacency (`Vec<Vec<(usize, f64)>>`, via
-/// [`crate::graph_algos::graph::AdjacencyGraph`]) once, up front, and reuses TWO
+/// [`medulla_graph_community::graph::AdjacencyGraph`]) once, up front, and reuses TWO
 /// `Vec<f64>` score buffers across every iteration (swapped, never reallocated) —
 /// `O(V+E)` working memory, bounded regardless of `iterations`, with no per-
 /// iteration allocation at all. It also converges early once the L1 tolerance is
@@ -398,7 +398,7 @@ pub fn pagerank(core: &GraphView, damping: f64, iterations: usize) -> Vec<(Strin
             (id, out_neighbors)
         })
         .collect();
-    let adj = crate::graph_algos::graph::AdjacencyGraph::from_adjacency(adjacency);
+    let adj = medulla_graph_community::graph::AdjacencyGraph::from_adjacency(adjacency);
     let config = crate::graph_algos::pagerank::PageRankConfig {
         damping,
         tolerance: 1e-10,

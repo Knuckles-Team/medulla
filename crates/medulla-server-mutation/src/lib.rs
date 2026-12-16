@@ -1,7 +1,7 @@
 //! medulla-server-mutation: Served mutation, mutation batches and transactions.
 //!
 //! Layer F4 (MEDULLA-CONTRACT-R056.11); it may depend only
-//! on crates of a lower level. Budget: 25,000 lines of Rust. Specs that land here: durable-graph-kernel (served mutation).
+//! on crates of a lower level. Budget: 15,000 lines of Rust. Specs that land here: durable-graph-kernel (served mutation).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

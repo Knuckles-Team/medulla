@@ -484,10 +484,26 @@ def test_hit_components_listed(start_medulla_server) -> None:
             turtle=(
                 f"@prefix cat: <{_CATALOG}> .\n"
                 "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .\n"
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                "@prefix cp: <https://knuckles-team.github.io/"
+                "ontology/connector-pack#> .\n"
+                # R106.1/R106.2: every connector-backed asset names one connector,
+                # carries the pack digest and the owner_missing flag until an
+                # assignment governs it; a resource serves one owl:Class.
+                "<urn:medulla:connector:nodes> a cp:Connector .\n"
+                "<urn:medulla:class:nodes> a owl:Class .\n"
                 "<urn:medulla:asset:table:nodes> a cat:DataResource ; "
-                'skos:prefLabel "nodes" .\n'
+                'skos:prefLabel "nodes" ; cat:flag "owner_missing" ; '
+                "cp:ofConnector <urn:medulla:connector:nodes> ; "
+                'cp:digest "ef00000000000000000000000000000000'
+                '00000000000000000000000000000000" ; '
+                "cp:servesClass <urn:medulla:class:nodes> .\n"
                 "<urn:medulla:asset:table:unused> a cat:DataResource ; "
-                'skos:prefLabel "nodes archive" .\n'
+                'skos:prefLabel "nodes archive" ; cat:flag "owner_missing" ; '
+                "cp:ofConnector <urn:medulla:connector:nodes> ; "
+                'cp:digest "ab00000000000000000000000000000000'
+                '00000000000000000000000000000000" ; '
+                "cp:servesClass <urn:medulla:class:nodes> .\n"
             )
         )
         # The reads of the asset named `nodes` come only from the server's own dispatch.
@@ -573,9 +589,13 @@ def test_search_refusals(start_medulla_server) -> None:
                 )
 
         # An asset the caller cannot read is no hit; the caller's total is unchanged.
+        # The row is the owner's private row (RLS): the reader has no read path to it.
         needle = f"hiddenasset{tag}"
         before = len(_relevance_rows(reader, needle))
-        owner.nodes.add(f"urn:medulla:asset:hidden:{tag}", {_SKOS_LABEL: needle})
+        owner.nodes.add(
+            f"urn:medulla:asset:hidden:{tag}",
+            {_SKOS_LABEL: needle, "_visibility": "private"},
+        )
         assert len(_relevance_rows(owner, needle)) == 1
         assert len(_relevance_rows(reader, needle)) == before == 0
     finally:
@@ -612,12 +632,19 @@ def test_search_over_ten_thousand_assets(start_medulla_server) -> None:
     )
     try:
         # Every tenth asset matches by name, every fiftieth also by description; the
-        # rest never match.
+        # rest never match. Each batch binds its assets to one connector: R106.1 and
+        # R106.2 require every connector-backed asset to name its connector, carry the
+        # pack digest and the owner_missing flag, and serve one owl:Class.
         for start in range(0, _ASSET_COUNT, 1_000):
             lines = [
                 f"@prefix cat: <{_CATALOG}> .\n",
                 "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .\n",
                 "@prefix dct: <http://purl.org/dc/terms/> .\n",
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n",
+                "@prefix cp: <https://knuckles-team.github.io/"
+                "ontology/connector-pack#> .\n",
+                f"<urn:medulla:connector:batch-{start:05d}> a cp:Connector .\n",
+                f"<urn:medulla:class:batch-{start:05d}> a owl:Class .\n",
             ]
             for index in range(start, start + 1_000):
                 name = (
@@ -625,7 +652,10 @@ def test_search_over_ten_thousand_assets(start_medulla_server) -> None:
                 )
                 lines.append(
                     f"<urn:medulla:asset:table:{index:05d}> a cat:DataResource ; "
-                    f'skos:prefLabel "{name}"'
+                    f'skos:prefLabel "{name}" ; cat:flag "owner_missing" ; '
+                    f"cp:ofConnector <urn:medulla:connector:batch-{start:05d}> ; "
+                    f'cp:digest "{(index % 16):x}{"0" * 63}" ; '
+                    f"cp:servesClass <urn:medulla:class:batch-{start:05d}>"
                 )
                 if index % 50 == 0:
                     lines.append(f' ; dct:description "ledgerfact detail {index}"')

@@ -18,7 +18,7 @@ pub enum SessionState {
     Aborted,
 }
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -90,7 +90,7 @@ impl SessionState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R768.7
     #[test]

@@ -2,11 +2,11 @@
 //! `RunTrace` nodes the caller can see are measured, the model's call is
 //! compared with the measured necessity, and too few runs abstain.
 
+use super::*;
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
-use medulla_h_decide_stat_tests::decide::stat_tests::kernel_family_support::kernel_request;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::kernel_family_support::kernel_request;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins,
     medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::OTHER,
@@ -79,7 +79,7 @@ async fn seed(h: &Harness, graph: &str, rows: Vec<(String, serde_json::Value)>) 
     seed_owned(
         h,
         graph,
-        medulla_protocol_types::protocol::GraphType::Team,
+        medulla_protocol_types_result_contract::support_04::GraphType::Team,
         None,
         rows,
     )
@@ -89,7 +89,7 @@ async fn seed(h: &Harness, graph: &str, rows: Vec<(String, serde_json::Value)>) 
 async fn seed_owned(
     h: &Harness,
     graph: &str,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     owner: Option<&str>,
     rows: Vec<(String, serde_json::Value)>,
 ) {
@@ -263,7 +263,7 @@ async fn other_tenant_traces_are_not_read() {
     seed_owned(
         &h,
         "kg-private-traces",
-        medulla_protocol_types::protocol::GraphType::Agent,
+        medulla_protocol_types_result_contract::support_04::GraphType::Agent,
         Some("decider"),
         rows,
     )

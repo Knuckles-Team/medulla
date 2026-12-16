@@ -12,6 +12,7 @@ name = "medulla_server_mutation"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-server-api = { path = "../medulla-server-api" }
 async-trait = { version = "0.1" }
 dashmap = "6.2"
@@ -35,17 +36,21 @@ sha2 = "0.10"
 tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
 tracing = "0.1"
 medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-agent-graph-types = { path = "../medulla-agent-graph-types" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-sql = { path = "../medulla-sql" }
 medulla-table-store = { path = "../medulla-table-store" }
+medulla-table-catalog = { path = "../medulla-table-catalog" }
 medulla-tables = { path = "../medulla-tables" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 
 medulla-epistemic = { path = "../medulla-epistemic", optional = true }
 medulla-jobs = { path = "../medulla-jobs", optional = true }
@@ -59,6 +64,9 @@ medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-sql-lang = { path = "../medulla-sql-lang" }
 medulla-resource = { path = "../medulla-resource" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["graphlearn"] }
 
 [features]
 broker = ["medulla-server-api/broker", "medulla-server-auth/broker", "medulla-server-cdc/broker", "medulla-core/broker", "medulla-graph-core/broker", "medulla-kernel/broker", "medulla-protocol-types/broker", "medulla-types/broker"]
@@ -83,7 +91,7 @@ shacl = ["rdf", "dep:medulla-shacl", "medulla-server-api/shacl", "medulla-server
 sparql-http = ["shacl", "medulla-server-api/sparql-http", "redb"]
 statechart = ["medulla-server-api/statechart", "medulla-capabilities/statechart", "medulla-protocol-types/statechart", "medulla-work-types/statechart"]
 streaming = ["medulla-server-api/streaming", "medulla-server-cdc/streaming", "medulla-protocol-types/streaming", "medulla-types/streaming", "medulla-query-types/streaming"]
-test-support = ["medulla-server-api/test-support", "medulla-server-auth/test-support", "medulla-kernel/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-catalog-types/test-support", "medulla-protocol-types/test-support", "medulla-work-types/test-support"]
+test-support = ["medulla-server-api/test-support", "medulla-server-auth/test-support", "medulla-kernel/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-catalog-types/test-support", "medulla-protocol-types/test-support", "medulla-work-types/test-support", "medulla-agent-graph-types/test-support"]
 [dev-dependencies]
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }

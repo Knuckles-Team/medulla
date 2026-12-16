@@ -17,7 +17,7 @@ use medulla_decision_types::decision::tool_relevance::{
     AssignedTool, ToolAssignmentRequest, ToolEntry, ToolRanking, ToolRankingKnobs,
     ToolRelevanceError, ToolRelevanceRefusal, MAX_REQUIRED_CAPABILITIES,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeMap;
 
 use {crate::decision::quant, medulla_decision_stats_records::decision::bm25};

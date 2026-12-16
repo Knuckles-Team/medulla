@@ -55,8 +55,8 @@ impl WorkItemKind {
             Self::FailureCluster => "failure_cluster",
             Self::GapRemediation => "gap_remediation",
             Self::AuthenticatedReplayTest => "authenticated-replay-test",
-            Self::ResearchWeb => crate::host_start::RESEARCH_WEB_KIND,
-            Self::HostStart => crate::host_start::HOST_START_KIND,
+            Self::ResearchWeb => medulla_work_types_orchestration::host_start::RESEARCH_WEB_KIND,
+            Self::HostStart => medulla_work_types_orchestration::host_start::HOST_START_KIND,
             Self::AgentExecute => "agent.execute",
             Self::AgentTurn => "agent_turn",
         }

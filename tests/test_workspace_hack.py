@@ -315,13 +315,21 @@ def _features(*cargo_tree_args: str) -> dict[str, frozenset[str]]:
     Keyed `name vX`. Dev-dependency edges are left out (the workspace-hack crate
     unifies normal and build dependencies), and so are workspace crates (their own
     features are not unified by it).
+
+    `cargo tree` lists a package once per edge and `{f}` shows the features that
+    edge activated, so the features a package actually carries in the closure is
+    the UNION over its edges: a proc-macro dependency reached by dozens of edges
+    shows its full set on most lines and an empty or reduced set on the few
+    edges that need none of it. Reading the last line would therefore record the
+    reduced set and compare it against the unified `--workspace` set; the union
+    is what the build activates, so that is what the proof compares.
     """
     out = _tool(
         "cargo", "tree", "--locked", "-e", "normal,build", "--prefix", "none",
         "--format", "{p}|{f}", *cargo_tree_args,
         cwd=ROOT,
     ).stdout  # fmt: skip
-    found: dict[str, frozenset[str]] = {}
+    found: dict[str, set[str]] = {}
     for line in out.splitlines():
         package, _, enabled = line.partition("|")
         fields = package.split()
@@ -329,8 +337,10 @@ def _features(*cargo_tree_args: str) -> dict[str, frozenset[str]]:
             continue
         name, version = fields[:2]
         enabled = enabled.removesuffix(" (*)").removesuffix(" (proc-macro)")
-        found[f"{name} {version}"] = frozenset(filter(None, enabled.split(",")))
-    return found
+        found.setdefault(f"{name} {version}", set()).update(
+            filter(None, enabled.split(","))
+        )
+    return {key: frozenset(value) for key, value in found.items()}
 
 
 # spec: MEDULLA-CONTRACT-R069.3

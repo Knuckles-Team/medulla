@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,
     medulla_decision_types::decision::statistical::CandidateSource,
@@ -20,8 +20,8 @@ use {
     medulla_decision_types::decision::statistical::TypedValue,
 };
 
+use super::*;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
 
 const SHAPES: &str = include_str!("../../../../medulla-core/ontology/harness-v1.shapes.ttl");
 const DIMENSION: &str = "dimension:tool-selection";

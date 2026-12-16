@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_catalog_source_types::ontology_inspection::OntologyClassView,
     medulla_catalog_source_types::ontology_inspection::OntologyCoverageView,
@@ -20,9 +20,9 @@ use {
 };
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_graph_core::graph::GraphSchemaSources;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_graph_schema_sources::GraphSchemaSources;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const RDFS_LABEL: &str = "http://www.w3.org/2000/01/rdf-schema#label";
@@ -56,9 +56,9 @@ pub(super) fn handle_ontology_inspect(
     match inspect(core, graph, documents, source_ids) {
         Ok(view) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::OntologyInspect>(
-                view,
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::OntologyInspect,
+            >(view),
         ),
         Err(error) => Response::err(req_id, format!("OntologyInspect: {error}")),
     }
@@ -332,7 +332,7 @@ fn parsed(
         }
         let document_triples = medulla_rdf::mapping::parse_turtle_bounded(
             document,
-            medulla_graph_core::graph::MAX_SCHEMA_DOCUMENT_TRIPLES,
+            medulla_graph_schema_sources::MAX_SCHEMA_DOCUMENT_TRIPLES,
         )
         .map_err(|error| format!("{name} is not Turtle: {error}"))?;
         triples.extend(document_triples);

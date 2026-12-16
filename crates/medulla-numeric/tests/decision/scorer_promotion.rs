@@ -1,6 +1,7 @@
 //! EH-293 / EH-295 / EH-302: fitting the resident scorer, its conformal
 //! calibration, the act rule's coverage guard, and the promotion protocol.
 
+use medulla_decision_run_types::decision::jobs::DecisionEvalReceipt;
 use medulla_decision_stats::decision::exploration::ExplorationPermit;
 use medulla_decision_stats::decision::features::FeatureMatrix;
 use medulla_decision_stats::decision::scorer::forward::served_probabilities;
@@ -11,14 +12,13 @@ use medulla_decision_stats::{
 };
 use medulla_decision_stats::{decision::ladder::decide, decision::ladder::LadderInputs};
 use medulla_decision_stats::{decision::scorer::fixed::to_f64, decision::scorer::fixed::ONE};
-use medulla_decision_types::decision::jobs::DecisionEvalReceipt;
 use medulla_decision_types::{
     decision::statistical::head::DecisionHeadBody, decision::statistical::head::HeadKind,
 };
 use medulla_decision_types::{
     decision::statistical::CalibrationMethod, decision::statistical::StatisticalOutcome,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,
     medulla_decision_policy_types::decision::statistical::dataset::LabelSource,

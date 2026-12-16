@@ -14,15 +14,15 @@ fn carrier(tenant: &str) -> CarrierAuthority {
 
 fn phase_authority(
     carrier: &CarrierAuthority,
-) -> medulla_server_api::api::persistence::RaftMutationContext {
-    medulla_server_api::api::persistence::RaftMutationContext::from_verified_request(
+) -> medulla_server_api_knob_config::RaftMutationContext {
+    medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
         "phase-authority".into(),
         1,
         None,
         carrier.tenant_scope(),
         carrier.actor_scope().to_string(),
         false,
-        medulla_server_api::api::persistence::RaftMutationTiming {
+        medulla_server_api_knob_config::RaftMutationTiming {
             placement_epoch: 0,
             fencing_token: None,
             created_at_ms: 1,
@@ -35,8 +35,8 @@ async fn check_parent_only_phases(
     state: &Arc<RwLock<ServerState>>,
     redb: &RedbBackend,
     parent_id: &str,
-    owner: &medulla_server_api::api::persistence::RaftMutationContext,
-    foreign: &medulla_server_api::api::persistence::RaftMutationContext,
+    owner: &medulla_server_api_knob_config::RaftMutationContext,
+    foreign: &medulla_server_api_knob_config::RaftMutationContext,
 ) {
     assert!(redb.xshard_prepare_get(parent_id, 7).unwrap().is_none());
     let denied = apply_consensus_participant_abort(state, foreign, parent_id, 7)
@@ -132,7 +132,7 @@ async fn parent_only_phases_reject_foreign_tenant_with_same_principal() {
         .registry
         .create_graph(
             "delegated-graph",
-            medulla_protocol_types::protocol::GraphType::Global,
+            medulla_protocol_types_result_contract::support_04::GraphType::Global,
             None,
         )
         .unwrap();
@@ -227,7 +227,7 @@ fn participant_plan(parent_id: &str, txn: &GraphTxnState) -> (u64, Vec<u8>) {
         coordinator_id: parent_id.into(),
         participant_id,
         graph_name: txn.graph.clone(),
-        graph_type: medulla_protocol_types::protocol::GraphType::Global,
+        graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         group_id: 0,
         placement_epoch: 0,
         fencing_token: None,
@@ -240,7 +240,7 @@ async fn delayed_phases(
     state: &Arc<RwLock<ServerState>>,
     parent: &str,
     txn: &GraphTxnState,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
 ) -> [Result<bool, String>; 2] {
     let (participant_id, bytes) = participant_plan(parent, txn);
     [
@@ -277,7 +277,7 @@ async fn check_delayed_abort_phases(
     backend: &RedbBackend,
     parent: &str,
     txn: &GraphTxnState,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
 ) {
     for result in delayed_phases(state, parent, txn, authority).await {
         assert!(result.unwrap_err().contains("terminal parent outcome"));
@@ -306,6 +306,7 @@ async fn store_committed_child(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 3,
                 principal: Some(actor),
+                tenant: None,
             },
             &txn.graph,
             &child_id,
@@ -325,6 +326,7 @@ async fn store_committed_child(
                 medulla_server_mutation::mutation_batch::CommitOrigin {
                     request_id: 4,
                     principal: Some(actor),
+                    tenant: None,
                 },
                 &txn.graph,
                 &child_id,

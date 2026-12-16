@@ -4,15 +4,15 @@
 //! without it answers a typed refusal naming the feature.
 
 use medulla_h_decide_base::decide::SharedState;
-use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Commit, evaluate or read the decision log.
 pub async fn handle_decision_log(
     state: &SharedState,
     req_id: u64,
     verified: &VerifiedRequestContext,
-    op: medulla_decision_types::decision::statistical::log::DecisionLogOp,
+    op: medulla_decision_run_types::decision::statistical::log::DecisionLogOp,
 ) -> Response {
     #[cfg(feature = "decide")]
     {

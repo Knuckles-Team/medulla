@@ -5,16 +5,16 @@
 //! the employees offered for one role by capability coverage, allocates the
 //! top legal market offer, and replays a twin against its pinned revisions.
 //! The records are the organization and market records of
-//! `medulla_work_types::orchestration::org`; this module adds only the
+//! `medulla_work_types_orchestration::orchestration::org`; this module adds only the
 //! request and answer that carry them. Nothing here reads a clock or a store,
 //! and `Decide` writes nothing for this kind.
 
 use serde::{Deserialize, Serialize};
 
-use medulla_work_types::orchestration::org::{
+use medulla_work_types_orchestration::orchestration::org::{
     AgentTwin, EmployeeSpec, MarketFacts, OfferSelection, RoleSpec,
 };
-use medulla_work_types::work_market::GapView;
+use medulla_work_types_orchestration::work_market::GapView;
 
 /// One employee offered for the role and the capabilities it declares.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

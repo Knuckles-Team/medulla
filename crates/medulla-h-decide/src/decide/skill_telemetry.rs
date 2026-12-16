@@ -7,7 +7,7 @@
 //! answers a [`PlannedWrite`] the router commits through the graph gateway.
 
 use medulla_decision_statistical_types::skill_telemetry::SkillTelemetryOp;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
 use medulla_h_decide_base::decide::SharedState;
@@ -48,14 +48,14 @@ mod served {
     };
     use medulla_graph_core::graph::{GraphCore, GraphView};
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-    use medulla_protocol_types::protocol::ResultPayload;
-    use medulla_protocol_types::result_contract::coordination::{
+    use medulla_protocol_types_result_contract::result_contract::coordination::{
         SkillTelemetryIngest, SkillTelemetryMeasures, SkillTelemetryPeers, SkillTelemetryRank,
         SkillTelemetryTraces,
     };
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_types::contract::Digest256;
-    use medulla_types::refusal_code::RefusalCode;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_types_contract::contract::Digest256;
+    use medulla_types_contract::refusal_code::RefusalCode;
     use serde_json::{json, Map, Value};
     use {
         medulla_decision_statistical_types::skill_telemetry::principal_pseudonym,
@@ -194,7 +194,8 @@ mod served {
                         measures: measures_of(&store, &tenant, skill_ref, rows, window)?,
                     });
                 }
-                let prior = medulla_server_api::knob_config::knobs().skill_quality_prior_runs;
+                let prior =
+                    medulla_server_api_knob_config::knob_config::knobs().skill_quality_prior_runs;
                 let mut skills = rank_skills(&inputs, prior);
                 skills.truncate(limit.map_or(DEFAULT_RANK_LIMIT, |n| n as usize));
                 Ok(read_only(
@@ -203,7 +204,7 @@ mod served {
                 ))
             }
             SkillTelemetryOp::Peers { window, .. } => {
-                let knobs = medulla_server_api::knob_config::knobs();
+                let knobs = medulla_server_api_knob_config::knob_config::knobs();
                 let caller = principal_pseudonym(
                     &tenant,
                     &verified.principal_persistence_id(),
@@ -459,10 +460,13 @@ mod served {
         ) -> Option<String> {
             self.ids_where("run_id", run_id).into_iter().find(|id| {
                 self.visible_row(id).is_some_and(|row| {
-                    let same_tenant = ["tenant", "tenant_id"]
-                        .iter()
-                        .filter_map(|key| row.get(*key).and_then(Value::as_str))
-                        .all(|found| found == tenant);
+                    let same_tenant = [
+                        medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+                        "tenant_id",
+                    ]
+                    .iter()
+                    .filter_map(|key| row.get(*key).and_then(Value::as_str))
+                    .all(|found| found == tenant);
                     let owned = owner.is_none_or(|owner| {
                         ["_owner", "_owner_id"]
                             .iter()
@@ -491,7 +495,7 @@ mod served {
             principal_pseudonym(
                 tenant,
                 &verified.principal_persistence_id(),
-                medulla_server_api::knob_config::knobs().skill_pseudonym_salt,
+                medulla_server_api_knob_config::knob_config::knobs().skill_pseudonym_salt,
             )
         });
         if events.len() > INGEST_BATCH_MAX {

@@ -17,7 +17,7 @@ use medulla_decision_stats::decision::writeback::{
     WRITEBACK_QUEUE_TOO_LARGE, WRITEBACK_QUEUE_UNKNOWN, WRITEBACK_SELF_APPROVAL,
 };
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use medulla_types::contract::{ResourceId, TenantId};
+use medulla_types_contract::contract::{ResourceId, TenantId};
 use serde::{Deserialize, Serialize};
 use {
     medulla_decision_program_types::decision::statistical::writeback::GovernedChangeSet,
@@ -376,7 +376,7 @@ pub fn serve(
     tenant: &str,
     op: WritebackOp,
 ) -> Result<WritebackOutcome, String> {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     match op {
         WritebackOp::Queue {
             queue_id,

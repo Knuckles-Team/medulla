@@ -16,7 +16,8 @@
 
 #![cfg(feature = "sql")]
 
-use medulla_table_store::{tables::TableStore, tables::TableTxn, tables::TxnOp};
+use medulla_table_catalog::{TableTxn, TxnOp};
+use medulla_table_store::tables::TableStore;
 use medulla_tables::schema::TableConstraint;
 use medulla_tables::{schema::Column, schema::ColumnType, schema::TableSchema};
 

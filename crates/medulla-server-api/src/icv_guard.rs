@@ -22,11 +22,11 @@ use medulla_rdf::oxrdf::{Graph, NamedOrBlankNode, Term, Triple};
 use medulla_shacl::policy::{IcvPolicy, IcvPolicyRegistry};
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_graph_core::graph::GraphSchemaSource;
-use medulla_graph_core::graph::SchemaSourceOrigin;
-use medulla_graph_core::graph::OPERATOR_SOURCE_ID;
+use medulla_graph_schema_sources::GraphSchemaSource;
+use medulla_graph_schema_sources::SchemaSourceOrigin;
+use medulla_graph_schema_sources::OPERATOR_SOURCE_ID;
 
-pub use medulla_graph_core::graph::IcvMode;
+use medulla_graph_schema_sources::IcvMode;
 
 /// The node type of one record of a graph's violation log (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
 pub const ICV_VIOLATION_LABEL: &str = "IcvViolation";
@@ -338,15 +338,17 @@ impl WriteGuard for CoreIcvGuard<'_> {
                     ),
                     details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
                 })?;
-            let max = usize::try_from(crate::knob_config::knobs().icv_violation_log_max)
-                .unwrap_or(usize::MAX);
+            let max = usize::try_from(
+                medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max,
+            )
+            .unwrap_or(usize::MAX);
             record_violations(core, &policy, &check.introduced, max);
             return Ok(());
         }
         IcvPolicyRegistry::new()
             .with(graph, policy)
             .check_graph_inferred(graph, base, &checked, removals, &entailed)
-            .map_err(object_model_refusal)
+            .map_err(|rejection| object_model_refusal(&resolve_source_shapes(&policy, rejection)))
             .map_err(|mut rejection| {
                 if stale {
                     rejection.message.push_str(" (entailments stale)");
@@ -574,6 +576,14 @@ pub const CATALOG_SHAPE_CODES: &[(&str, &str)] = &[
         "https://knuckles-team.github.io/ontology/catalog#LineageEdgePairShape",
         "LINEAGE_EDGE_UNPAIRED",
     ),
+    (
+        "https://knuckles-team.github.io/ontology/catalog#LineageEdgeShape",
+        "VALUE_CONSTRAINT_VIOLATED",
+    ),
+    (
+        "https://knuckles-team.github.io/ontology/catalog#AnnotationShape",
+        "VALUE_CONSTRAINT_VIOLATED",
+    ),
 ];
 
 /// The code a catalog shape refuses with, when it has one.
@@ -582,6 +592,46 @@ fn catalog_shape_code(shape: &str) -> Option<&'static str> {
         .iter()
         .find(|(iri, _)| *iri == shape)
         .map(|(_, code)| *code)
+}
+
+/// A property constraint's result names the anonymous property shape (`_:...`) as its
+/// `sh:sourceShape`, while the code table keys on the declared shape IRI: resolve every
+/// blank-node source shape to the declared shape that holds it (the violation log's own
+/// walk) BEFORE [`object_model_refusal`] consults the table, so a catalog property-shape
+/// refusal carries its typed code instead of the uncoded guard text the method boundary
+/// masks as INTERNAL (MEDULLA-TYPED-PACKS-R108.12).
+fn resolve_source_shapes(policy: &IcvPolicy, rejection: GuardRejection) -> GuardRejection {
+    let Some(violations) = rejection.details.as_array() else {
+        return rejection;
+    };
+    let mut resolved = Vec::with_capacity(violations.len());
+    for violation in violations {
+        let mut entry = violation.clone();
+        let anonymous = entry
+            .get("source_shape")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|shape| shape.starts_with("_:"));
+        if anonymous {
+            if let Some(object) = entry.as_object_mut() {
+                if let Some(shape) = object
+                    .get("source_shape")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+                {
+                    object.insert(
+                        "source_shape".to_string(),
+                        serde_json::Value::String(declared_shape(policy, &shape)),
+                    );
+                }
+            }
+        }
+        resolved.push(entry);
+    }
+    GuardRejection {
+        graph: rejection.graph,
+        message: rejection.message,
+        details: serde_json::Value::Array(resolved),
+    }
 }
 
 /// Name an object-model violation by its typed code (MEDULLA-TYPED-PACKS-R650.4).
@@ -593,7 +643,7 @@ fn catalog_shape_code(shape: &str) -> Option<&'static str> {
 /// SHA-256 of the offending value; the raw value is never copied
 /// (MEDULLA-TYPED-PACKS-R650.5). Any other rejection passes through unchanged.
 pub fn object_model_refusal(rejection: GuardRejection) -> GuardRejection {
-    use medulla_core::ontology::object_model::OBJECT_MODEL_NS;
+    use medulla_core_lifecycle::ontology::object_model::OBJECT_MODEL_NS;
 
     let Some(violations) = rejection.details.as_array() else {
         return rejection;
@@ -634,7 +684,9 @@ pub fn object_model_refusal(rejection: GuardRejection) -> GuardRejection {
         let value_digest = violation
             .get("value")
             .and_then(serde_json::Value::as_str)
-            .map(|value| medulla_types::contract::Digest256::sha256(value.as_bytes()).to_hex());
+            .map(|value| {
+                medulla_types_contract::contract::Digest256::sha256(value.as_bytes()).to_hex()
+            });
         typed.push(serde_json::json!({
             "code": code,
             "rule": rule,
@@ -667,7 +719,7 @@ pub fn object_model_refusal(rejection: GuardRejection) -> GuardRejection {
     }
 }
 
-/// Refuse a `cat:Metric` write whose formula names a glossary term that does not exist or
+/// Refuse a `cat:MetricAsset` write whose formula names a glossary term that does not exist or
 /// carries a malformed reference (MEDULLA-TYPED-PACKS-R108.11). A reference is written in braces:
 /// `{term:<prefLabel>}` resolves by exact, trimmed, case-sensitive `skos:prefLabel` against the
 /// `cat:CatalogGlossaryTerm` nodes of the base graph `check_before_write` exports and the additions of the same write
@@ -896,15 +948,17 @@ fn check_native_write_gated(
                 ),
                 details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
             })?;
-        let max = usize::try_from(crate::knob_config::knobs().icv_violation_log_max)
-            .unwrap_or(usize::MAX);
+        let max = usize::try_from(
+            medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max,
+        )
+        .unwrap_or(usize::MAX);
         record_violations(before, &icv_policy, &check.introduced, max);
         return Ok(());
     }
     IcvPolicyRegistry::new()
         .with(Some(graph_name), icv_policy)
         .check_graph(Some(graph_name), &base, &additions, &removals)
-        .map_err(object_model_refusal)
+        .map_err(|rejection| object_model_refusal(&resolve_source_shapes(&icv_policy, rejection)))
 }
 
 fn registered_native_shape_policy(core: &GraphCore) -> Option<()> {

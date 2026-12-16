@@ -760,3 +760,52 @@ fn sub_select_top_level_unchanged() {
     names.sort();
     assert_eq!(names, vec!["Alice", "Bob", "Carol"], "got {res:?}");
 }
+
+// spec: MEDULLA-UNIFIED-DATA-PLANE-R764.4
+#[test]
+fn catalog_text_refusal_ends_a_query_with_no_solution() {
+    let view = loaded_view();
+    // The fixture holds no skos:prefLabel triple, so this query has no solution and the
+    // per-solution evaluation of cat:relevance never runs. A literal search text over
+    // the knob or blank must still end the query with its coded refusal (R764.4).
+    let long_text = "x".repeat(1001);
+    let err = select(
+        &view,
+        &format!(
+            r#"
+            PREFIX cat: <https://knuckles-team.github.io/ontology/catalog#>
+            PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+            SELECT ?asset WHERE {{
+                ?asset skos:prefLabel ?name .
+                BIND(cat:relevance(?asset, "{long_text}") AS ?score)
+            }}"#
+        ),
+    )
+    .expect_err("the over-length search text refuses");
+    assert!(err.starts_with("CATALOG_QUERY_TOO_LONG"), "got {err}");
+    let blank = select(
+        &view,
+        r#"
+            PREFIX cat: <https://knuckles-team.github.io/ontology/catalog#>
+            PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+            SELECT ?asset WHERE {
+                ?asset skos:prefLabel ?name .
+                BIND(cat:relevance(?asset, "   ") AS ?score)
+            }"#,
+    )
+    .expect_err("the blank search text refuses");
+    assert!(blank.starts_with("CATALOG_QUERY_EMPTY"), "got {blank}");
+    // A valid text still runs: with no solutions the query answers empty, not a refusal.
+    let ok = select(
+        &view,
+        r#"
+            PREFIX cat: <https://knuckles-team.github.io/ontology/catalog#>
+            PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+            SELECT ?asset WHERE {
+                ?asset skos:prefLabel ?name .
+                BIND(cat:relevance(?asset, "alice") AS ?score)
+            }"#,
+    )
+    .expect("a valid search text answers");
+    assert!(ok.solutions.is_empty());
+}

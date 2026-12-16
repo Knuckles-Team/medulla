@@ -68,7 +68,7 @@ use crate::intent::JobIntent;
 use crate::job_machine::{JobEvent, JobFacts};
 use crate::model::{AnalyticsJob, Checkpoint, JobId, JobPolicy, JobState, WorkerLease};
 use crate::result::TypedJobResult;
-use medulla_types::transition_refused::{MachineState, TransitionRefused};
+use medulla_types_contract::transition_refused::{MachineState, TransitionRefused};
 
 const JOBS: TableDefinition<'static, &str, &[u8]> = TableDefinition::new("analytics_job_records");
 const COMMITTED_RESULTS: TableDefinition<'static, &str, &str> =
@@ -867,6 +867,34 @@ impl JobStore {
             ClaimFamily::Analytics,
             None,
             None,
+            false,
+        )
+    }
+
+    /// [`Self::claim_next`] that leases only jobs whose placement declares at least one
+    /// required capability (MEDULLA-DURABLE-KERNEL-R101.7.1): the colocated downtime worker
+    /// claims through it, so a foreground job that declares no capability (DatasetProfile,
+    /// QualityEvaluate) is never leased to it and can never fail `downtime_body_missing`
+    /// under the downtime worker. Jobs whose anchor the worker cannot satisfy are never
+    /// decoded: the unconstrained queue is not even seeked.
+    pub fn claim_next_declared(
+        &self,
+        worker_ref: &str,
+        worker_capabilities: &[String],
+        now_ms: i64,
+        lease_ms: u64,
+        quota: TenantJobQuota,
+    ) -> Result<Option<WorkerClaim>> {
+        self.claim_next_family(
+            worker_ref,
+            worker_capabilities,
+            now_ms,
+            lease_ms,
+            quota,
+            ClaimFamily::Analytics,
+            None,
+            None,
+            true,
         )
     }
 
@@ -892,6 +920,7 @@ impl JobStore {
             ClaimFamily::Analytics,
             None,
             Some(routing),
+            false,
         )
     }
 
@@ -917,11 +946,14 @@ impl JobStore {
             ClaimFamily::Analytics,
             Some(job_id),
             None,
+            false,
         )
     }
 
     /// [`Self::claim_next`] restricted to one job family: analytics workers never
     /// lease a queued task and task workers never lease an analytics job.
+    /// `declared_only` leases only jobs whose placement declares at least one
+    /// required capability (MEDULLA-DURABLE-KERNEL-R101.7.1).
     #[allow(clippy::too_many_arguments)]
     fn claim_next_family(
         &self,
@@ -933,6 +965,7 @@ impl JobStore {
         family: ClaimFamily,
         only_job: Option<&str>,
         routing: Option<&RoutingEvidence>,
+        declared_only: bool,
     ) -> Result<Option<WorkerClaim>> {
         if claim_next_args_invalid(worker_ref, worker_capabilities, lease_ms, &quota) {
             return Err(codec_err(
@@ -977,6 +1010,7 @@ impl JobStore {
             quota,
             family,
             only_job,
+            declared_only,
         )?;
         let Some(mut job) = selected else {
             if let Some(batch) = reconcile_batch {
@@ -2451,8 +2485,15 @@ fn select_ready_for_worker(
     quota: TenantJobQuota,
     family: ClaimFamily,
     only_job: Option<&str>,
+    declared_only: bool,
 ) -> Result<Option<AnalyticsJob>> {
-    let mut anchors = BTreeSet::from([UNCONSTRAINED_CAPABILITY_ANCHOR.to_string()]);
+    // MEDULLA-DURABLE-KERNEL-R101.7.1: a declared-only claimant never seeks the
+    // unconstrained queue, so a job that declares no capability is never decoded.
+    let mut anchors = if declared_only {
+        BTreeSet::new()
+    } else {
+        BTreeSet::from([UNCONSTRAINED_CAPABILITY_ANCHOR.to_string()])
+    };
     anchors.extend(
         worker_capabilities
             .iter()
@@ -2465,6 +2506,7 @@ fn select_ready_for_worker(
         now_ms,
         quota,
         family,
+        declared_only,
     };
     let ready = wtx
         .open_read_table(JOB_READY_BY_CAPABILITY)
@@ -2508,7 +2550,8 @@ fn select_ready_for_worker(
 /// with `worker_capabilities`/`capabilities`, under `quota`. Split out of
 /// `select_ready_for_worker` (extract-method, cx/wD8) — same terms, same
 /// order, same short-circuiting as before.
-/// What a worker claims under: its capabilities, the clock, the tenant quota and the job family.
+/// What a worker claims under: its capabilities, the clock, the tenant quota, the
+/// job family and whether the claim leases only declared work (R101.7.1).
 #[derive(Clone, Copy)]
 struct ClaimTerms<'a> {
     worker_capabilities: &'a [String],
@@ -2516,6 +2559,7 @@ struct ClaimTerms<'a> {
     now_ms: i64,
     quota: TenantJobQuota,
     family: ClaimFamily,
+    declared_only: bool,
 }
 
 fn job_ready_for_claim(
@@ -2530,6 +2574,7 @@ fn job_ready_for_claim(
         now_ms,
         quota,
         family,
+        declared_only,
     } = *terms;
     if !family.admits(job)
         || !ready_indexed(job)
@@ -2539,6 +2584,7 @@ fn job_ready_for_claim(
             .policy
             .deadline_unix_ms
             .is_some_and(|deadline| deadline <= now_ms)
+        || (declared_only && job.policy.placement.required_capabilities.is_empty())
         || !job_matches_worker(job, worker_capabilities, capabilities)
     {
         return Ok(false);
@@ -3096,8 +3142,8 @@ fn job_operation_envelope(
     serving_principal: &str,
     batch_id: &str,
 ) -> Result<MutationEnvelope> {
-    let method =
-        medulla_types::contract::MethodId::new("analytics_job_transition").map_err(codec_err)?;
+    let method = medulla_types_contract::contract::MethodId::new("analytics_job_transition")
+        .map_err(codec_err)?;
     MutationEnvelope::for_scope(
         medulla_protocol_types::mutation_batch::CompiledScope {
             identity,
@@ -3105,15 +3151,19 @@ fn job_operation_envelope(
             serving_principal,
             request_id: 0,
             idempotency_key: batch_id,
-            nonce: medulla_types::contract::Nonce::minted(),
+            nonce: medulla_types_contract::contract::Nonce::minted(),
             now_ms: 0,
         },
         medulla_protocol_types::mutation_batch::CompiledOperation {
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .map_err(codec_err)?,
             method,
-            method_schema_digest: medulla_types::contract::Digest256::from_bytes([0_u8; 32]),
-            canonical_payload_digest: medulla_types::contract::Digest256::from_bytes([0_u8; 32]),
+            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ),
+            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ),
         },
     )
     .map_err(codec_err)
@@ -3168,7 +3218,9 @@ fn maintenance_batch(
         created_at_ms: 0,
     };
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [0_u8; 32],
+        ))
         .map_err(codec_err)?;
     batch.validate().map_err(codec_err)?;
     Ok(batch)
@@ -3245,7 +3297,9 @@ fn internal_job_batch(
         created_at_ms: job.updated_at_ms.max(0) as u64,
     };
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [0_u8; 32],
+        ))
         .map_err(codec_err)?;
     batch.validate().map_err(codec_err)?;
     Ok(batch)
@@ -3450,7 +3504,9 @@ mod tests {
         // with. Without it the envelope under-covers its own body, which
         // `validate_envelope_covers_this_batch` refuses at admission.
         batch
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([0_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ))
             .unwrap();
         batch.validate().unwrap();
         batch
@@ -4234,6 +4290,57 @@ mod tests {
             )
             .unwrap()
             .expect("the downtime worker leases the job");
+        assert_eq!(claim.job.job_id, downtime.job_id);
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R101.7.1
+    #[test]
+    fn downtime_worker_never_leases_an_undeclared_job() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_dev_store_in_dir(dir.path()).unwrap();
+        // A DatasetProfile-shaped job: it declares no required capability.
+        let profile = store.submit(spec("g1", 1)).unwrap();
+        let only = vec!["downtime".to_string()];
+        let none = store
+            .claim_next_declared(
+                "worker:downtime",
+                &only,
+                now_ms(),
+                30_000,
+                TenantJobQuota::default(),
+            )
+            .unwrap();
+        assert!(
+            none.is_none(),
+            "the downtime worker never leases a job that declares no capability"
+        );
+        // The job stays ready, and an analytics worker claims it.
+        let analytics = vec!["mining.association".to_string(), "pool:default".to_string()];
+        let claim = store
+            .claim_next(
+                "worker:analytics",
+                &analytics,
+                now_ms(),
+                30_000,
+                TenantJobQuota::default(),
+            )
+            .unwrap()
+            .expect("the analytics worker leases the undeclared job");
+        assert_eq!(claim.job.job_id, profile.job_id);
+        // A job that declares the downtime capability is claimed by the same call.
+        let mut downtime = spec("g1", 2);
+        downtime.policy.placement.required_capabilities = vec!["downtime".to_string()];
+        let downtime = store.submit(downtime).unwrap();
+        let claim = store
+            .claim_next_declared(
+                "worker:downtime-2",
+                &only,
+                now_ms(),
+                30_000,
+                TenantJobQuota::default(),
+            )
+            .unwrap()
+            .expect("the downtime job is claimed by the downtime worker");
         assert_eq!(claim.job.job_id, downtime.job_id);
     }
 

@@ -2,7 +2,7 @@
 
 use super::context_facts::{select_facts, serve_context_facts};
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_types::evidence_class::EvidenceClass;
 use serde_json::json;
 use {
@@ -100,8 +100,8 @@ fn served_context_facts_returns_cited_facts_within_budget() {
 #[cfg(feature = "security")]
 #[test]
 fn context_facts_respects_visibility() {
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_server_api::carrier::GraphReadAuthority;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::carrier::GraphReadAuthority;
     use std::sync::Arc;
 
     let raw = Arc::new(GraphCore::new());

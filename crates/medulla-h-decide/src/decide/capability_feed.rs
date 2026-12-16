@@ -41,7 +41,7 @@ use medulla_persistence_records::agent_component::AGENT_COMPONENT_OUTBOX_TOPIC;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_transaction::OutboxWrite;
 use medulla_transaction::{OutboxClaimBudget, OutboxRejectReason};
-use medulla_types::contract::{OpaqueId, TenantId};
+use medulla_types_contract::contract::{OpaqueId, TenantId};
 use tokio::sync::RwLock;
 use {
     medulla_decision_policy_types::decision::capability_designation::CapabilityRecord,
@@ -50,9 +50,9 @@ use {
     medulla_decision_policy_types::decision::capability_designation::PackOrigin,
 };
 
-pub use medulla_h_decide_base::decide::stat_designation::shared_capability_index;
-use medulla_h_decide_runlog::decide::stat_generation_cycle::ConfiguredEmbedder;
-pub use medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder;
+use medulla_h_decide_base::decide::stat_designation::shared_capability_index;
+use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::ConfiguredEmbedder;
+use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder;
 
 /// The component consumer's durable name on every tenant's outbox.
 pub const COMPONENT_CONSUMER: &str = "capability-feed-component-v1";
@@ -104,7 +104,7 @@ async fn deployment_tenant(
     };
     if anonymous {
         Ok(
-            medulla_server_api::authority_context::VerifiedRequestContext::anonymous_local(None)
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::anonymous_local(None)
                 .tenant()
                 .to_string(),
         )
@@ -126,16 +126,17 @@ async fn active_generation(
             "EMBEDDING_UNAVAILABLE: the capability feed has no active embedding generation: {why}"
         )
     };
-    let scope = medulla_server_api::carrier::tenant_scope_of(tenant);
-    let space = medulla_h_decide_runlog::decide::stat_generation_space::active_space(
-        state,
-        store,
-        &scope,
-        COMMONS_GRAPH,
-    )
-    .await
-    .map_err(|error| unavailable(&error))?
-    .ok_or_else(|| unavailable("the commons generation declares no embedding space"))?;
+    let scope = medulla_types::tenant_identity::tenant_scope_of(tenant);
+    let space =
+        medulla_h_decide_runlog_policy_activation::decide::stat_generation_space::active_space(
+            state,
+            store,
+            &scope,
+            COMMONS_GRAPH,
+        )
+        .await
+        .map_err(|error| unavailable(&error))?
+        .ok_or_else(|| unavailable("the commons generation declares no embedding space"))?;
     let dim = u16::try_from(space.dimensions)
         .map_err(|_| unavailable("the declared dimension does not fit a record"))?;
     Ok((space.space_digest, dim))
@@ -478,8 +479,9 @@ fn component_row(
     generation: &(String, u16),
     embedder: &dyn Reembedder,
 ) -> Result<(), Settle> {
-    let event: AgentComponentOutboxEvent = medulla_storage::decode_ledger_record(payload)
-        .map_err(|error| Settle::Reject(OutboxRejectReason::InvalidEvent, error.to_string()))?;
+    let event: AgentComponentOutboxEvent =
+        medulla_storage_recovery::codec::decode_ledger_record(payload)
+            .map_err(|error| Settle::Reject(OutboxRejectReason::InvalidEvent, error.to_string()))?;
     let component = &event.component;
     if component.tenant_id != tenant {
         return Err(Settle::Reject(
@@ -527,7 +529,7 @@ fn surface_row(
     generation: &(String, u16),
     embedder: &dyn Reembedder,
 ) -> Result<(), Settle> {
-    let event: PackSurfaceEvent = medulla_storage::decode_ledger_record(payload)
+    let event: PackSurfaceEvent = medulla_storage_recovery::codec::decode_ledger_record(payload)
         .map_err(|error| Settle::Reject(OutboxRejectReason::InvalidEvent, error.to_string()))?;
     if event.tenant_id != tenant {
         return Err(Settle::Reject(

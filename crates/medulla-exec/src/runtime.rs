@@ -45,7 +45,7 @@
 //!    footprint exceeds it spill through a disk round-trip.
 
 use crate::exec::{Driver, PlanCtx, SerialDriver};
-use crate::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_query_types::wire::Op;
 
 /// Dispatch an (already `plan_optimize`-d) op list to a physical [`Driver`] chosen from the
@@ -281,7 +281,7 @@ fn morsel_size(n: usize, threads: usize) -> usize {
 /// budget — abstract but monotone in the data, which is all the budget comparison needs.
 #[cfg(feature = "par-runtime")]
 fn footprint(rs: &RowSet) -> u64 {
-    let per_row = std::mem::size_of::<crate::rowset::Row>() as u64;
+    let per_row = std::mem::size_of::<medulla_exec_incremental::rowset::Row>() as u64;
     rs.rows().iter().map(|r| per_row + r.id.len() as u64).sum()
 }
 

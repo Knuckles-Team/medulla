@@ -8,7 +8,7 @@ use medulla_catalog_types::{
     connector_pack::PackViolation, connector_pack::PackViolationCode, connector_pack::PackWarning,
     connector_pack::PackWarningCode,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use sha2::{Digest, Sha256};
 
 #[cfg(feature = "rdf")]
@@ -20,8 +20,8 @@ use medulla_prover::proof_payload::{
 #[cfg(feature = "rdf")]
 use medulla_types::proof::CheckTarget;
 
-use medulla_persistence_records::connector_pack::decode_schema_mappings;
-use medulla_persistence_records::connector_pack::CONNECTOR_DECLARATION_URI;
+use medulla_persistence_catalog_ledgers::connector_pack::decode_schema_mappings;
+use medulla_persistence_catalog_ledgers::connector_pack::CONNECTOR_DECLARATION_URI;
 
 use super::facts::uri_prefix;
 use super::json::parse_bounded_json;
@@ -555,6 +555,15 @@ impl<'a> IndexValidator<'a> {
     fn validate_ontology(&mut self, entry: &PackEntry, text: &str) {
         if let Err(detail) = validate_ontology_imports(text, &entry.uri, &self.ontology_iris) {
             self.reject(PackViolationCode::OntologyInvalid, Some(&entry.uri), detail);
+        } else if medulla_rdf::pack::imports_parent_catalog(text) {
+            // MEDULLA-TYPED-PACKS-R105: the served import refuses a pack that
+            // names the parent catalog in owl:imports; the builder lifts the
+            // reference into an ontology-import: requirement (annotations.rs).
+            self.reject(
+                PackViolationCode::OntologyPackImportsCore,
+                Some(&entry.uri),
+                "a pack ontology may not owl:imports the parent catalog; a pack class extends a core class by rdfs:subClassOf",
+            );
         } else {
             #[cfg(feature = "rdf")]
             for detail in super::nutrition::nutrient_amount_violations(text) {
@@ -987,7 +996,7 @@ fn class_list_detail(lead: &str, classes: &[String]) -> String {
 pub fn parent_classes() -> &'static BTreeSet<String> {
     static CLASSES: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
     CLASSES.get_or_init(|| {
-        medulla_graph_core::graph::GraphSchemaSources::default()
+        medulla_graph_schema_sources::GraphSchemaSources::default()
             .ontologies()
             .flat_map(|(_, text)| medulla_rdf::pack::declared_classes_and_ontologies(text).0)
             .collect()
@@ -995,14 +1004,33 @@ pub fn parent_classes() -> &'static BTreeSet<String> {
 }
 
 /// Refuse a pack whose ontology declares a class with no subclass path to a
-/// parent-catalog class (MEDULLA-TYPED-PACKS-R105.1).
+/// parent-catalog class (MEDULLA-TYPED-PACKS-R105.1), or whose ontology
+/// document is not valid Turtle (MEDULLA-TYPED-PACKS-R105.1.1): the orphan
+/// computation fails closed and the import refuses instead of inheriting a
+/// swallowed parse. The served pre-parse (`parse_rdf_bounded`) normally refuses
+/// an unparseable entry first, by entry URI; this is the backstop for every
+/// other caller of the computation.
 #[cfg(feature = "rdf")]
 fn flag_ontology_orphans(validator: &mut IndexValidator<'_>) {
     if validator.ontologies.is_empty() {
         return;
     }
     let documents: Vec<&str> = validator.ontologies.iter().map(String::as_str).collect();
-    let orphans = medulla_rdf::pack::ontology_orphan_classes(&documents, parent_classes());
+    let orphans = match medulla_rdf::pack::ontology_orphan_classes(&documents, parent_classes()) {
+        Ok(orphans) => orphans,
+        Err(refusal) => {
+            validator.reject(
+                PackViolationCode::OntologyInvalid,
+                None,
+                &format!(
+                    "{} (pack ontology document {})",
+                    refusal.reason(),
+                    refusal.document + 1
+                ),
+            );
+            return;
+        }
+    };
     if orphans.is_empty() {
         return;
     }
@@ -1018,9 +1046,9 @@ fn flag_ontology_orphans(_validator: &mut IndexValidator<'_>) {}
 /// (MEDULLA-TYPED-PACKS-R650.2).
 #[cfg(feature = "rdf")]
 pub fn shape_triple_to_rdf(
-    triple: &medulla_core::ontology::object_model::ShapeTriple,
+    triple: &medulla_core_lifecycle::ontology::object_model::ShapeTriple,
 ) -> Result<medulla_rdf::oxrdf::Triple, String> {
-    use medulla_core::ontology::object_model::ShapeTerm;
+    use medulla_core_lifecycle::ontology::object_model::ShapeTerm;
     use medulla_rdf::oxrdf::{Literal, NamedNode, Term, Triple};
 
     let named = |iri: &str| {
@@ -1067,10 +1095,10 @@ pub fn object_model_shapes_document(ontologies: &[&str]) -> Result<String, Strin
 /// compiler's sorted order.
 #[cfg(feature = "rdf")]
 pub fn compiled_shapes_document(
-    model: &medulla_core::ontology::object_model::ObjectModel,
+    model: &medulla_core_lifecycle::ontology::object_model::ObjectModel,
 ) -> Result<String, String> {
     let mut body = String::new();
-    for shape in medulla_core::ontology::object_model::compile_shapes(model) {
+    for shape in medulla_core_lifecycle::ontology::object_model::compile_shapes(model) {
         // `Triple`'s Display is the statement without its terminating ` .`.
         body.push_str(&format!("{} .\n", shape_triple_to_rdf(&shape)?));
     }
@@ -1099,7 +1127,7 @@ fn flag_object_model(validator: &mut IndexValidator<'_>) -> Option<String> {
     };
     // A class that declares `:implementsInterface` carries every required member;
     // the import commits nothing otherwise (MEDULLA-TYPED-PACKS-R650.4).
-    for gap in medulla_core::ontology::object_model::interface_gaps(&model) {
+    for gap in medulla_core_lifecycle::ontology::object_model::interface_gaps(&model) {
         validator.reject(
             PackViolationCode::InterfaceUnimplemented,
             Some(&gap.class),
@@ -1170,7 +1198,7 @@ fn text_kind(kind: PackEntryKind) -> bool {
 }
 
 #[cfg(feature = "rdf")]
-pub use medulla_rdf::pack::{declared_shape_iris, validate_ontology_imports};
+use medulla_rdf::pack::{declared_shape_iris, validate_ontology_imports};
 
 #[cfg(feature = "rdf")]
 fn parse_rdf_bounded(
@@ -1482,7 +1510,7 @@ mod mcp_resource_uri_tests {
 mod duplicate_component_id_wiring_tests {
     use super::{check_duplicate_component_ids, PackEntry, PackEntryKind, PackViolationCode};
     use medulla_catalog_types::{connector_pack::PackAnnotations, connector_pack::PackSection};
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
 
     fn entry(name: &str, uri: &str) -> PackEntry {
         PackEntry {

@@ -2,15 +2,15 @@
 //! has a text layer.
 
 use medulla_modality::artifact::ModalityKind;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use std::collections::BTreeSet;
 
 use super::extracted::{extracted_fragments, ExtractedUnit};
 use super::{map_in_order, ReaderLimits, READER_CORRUPT, READER_ENCRYPTED};
-use crate::fragment::{
-    visual_unit_id, BlockKind, Fragment, ReadDocument, Reader, ReaderError, VisualKind,
-    VisualRegion, VisualUnit,
+use crate::fragment::{BlockKind, Fragment, ReadDocument, Reader, ReaderError};
+use medulla_source_types_machine::source_document::{
+    visual_unit_id, VisualKind, VisualRegion, VisualUnit,
 };
 
 /// The token a PDF trailer uses to name its encryption dictionary.

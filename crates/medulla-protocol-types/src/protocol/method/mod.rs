@@ -10,26 +10,39 @@ use super::support_00::{
     default_risk_tolerance, default_sample_size, default_text_iterations, default_top_n,
     default_topic_k,
 };
+// MEDULLA-CONTRACT-R076.3 row 8: support_01 moved down with the result
+// contract; the method registry's serde defaults reach it through the edge.
+use super::*;
 #[cfg(feature = "graphlearn")]
-use super::support_01::default_gl_top_k;
+use medulla_protocol_types_result_contract::support_01::default_gl_top_k;
 #[cfg(feature = "mining")]
-use super::support_01::{
+use medulla_protocol_types_result_contract::support_01::{
     default_class_epochs, default_class_lr, default_knn_k, default_n_components, default_nb_alpha,
     default_reduce_epochs, default_svc_c, default_tsne_lr, default_tsne_perplexity,
     default_umap_min_dist, default_umap_neighbors,
 };
-use super::*;
+// MEDULLA-CONTRACT-R076.3 row 8: the Method variant field types below moved
+// with the support types; the chunk macros expand in this module, so the
+// names stay in scope here.
+use medulla_protocol_types_result_contract::support_04::{ChannelType, GraphType};
+// The support partitions moved down with the result contract; the chunk macros
+// reference their types, so the moved names stay in scope here through the
+// dependency edge (globs mirror the origin's former `pub use support_0X::*`
+// re-exports, feature gate for feature).
+use medulla_protocol_types_result_contract::support_01::*;
+#[cfg(feature = "query")]
+use medulla_protocol_types_result_contract::support_02::*;
+#[cfg(feature = "epistemic")]
+use medulla_protocol_types_result_contract::support_03::*;
 
 /// serde default page size of [`Method::ListWorkItemTransitions`]
 /// (MEDULLA-DURABLE-KERNEL-R028.2.1). It lives here, not in the feature-gated `support_00`,
 /// because the method it serves is not feature-gated.
 fn default_transition_page() -> u32 {
-    medulla_work_types::work_item_read::DEFAULT_TRANSITION_PAGE
+    medulla_work_types_orchestration::work_item_read::DEFAULT_TRANSITION_PAGE
 }
 
 mod carrier;
-#[cfg(test)]
-pub(crate) use carrier::tests as carrier_fixtures;
 mod families;
 pub use carrier::{CarrierRefusal, CARRIER_REFUSAL_CODE, ENGINE_INTERNAL_CODE};
 pub use families::MethodWriteFamily;
@@ -172,87 +185,5 @@ impl Method {
             return Err("typed Method re-serialization failed".to_string());
         }
         Ok(body)
-    }
-}
-
-#[cfg(test)]
-mod canonical_frame_tests {
-    use super::*;
-
-    fn frame(params: serde_json::Value) -> Vec<u8> {
-        rmp_serde::to_vec_named(&serde_json::json!({
-            "params": params,
-            "method": "CancelRequest",
-            "agent_id": null,
-            "auth_token": "eg2.ignored",
-            "graph": "g",
-            "id": 1,
-        }))
-        .expect("a JSON frame encodes")
-    }
-
-    #[test]
-    fn a_frame_yields_the_body_its_typed_method_re_serializes() {
-        let expected = Method::CancelRequest { target_req_id: 7 }.canonical_body_bytes();
-        let body = Method::canonical_body_of_request_frame(&frame(
-            serde_json::json!({"target_req_id": 7}),
-        ));
-        assert_eq!(body, Ok(expected));
-    }
-
-    #[test]
-    fn a_frame_the_transport_cannot_decode_is_refused() {
-        let refused = Method::canonical_body_of_request_frame(&frame(
-            serde_json::json!({"target_req_id": "seven"}),
-        ));
-        assert!(
-            refused.is_err(),
-            "an undecodable frame has no canonical body"
-        );
-    }
-
-    /// The owned-writer encoder must give exactly the bytes of
-    /// `rmp_serde::to_vec_named`, including nested maps and sequences.
-    #[test]
-    fn the_canonical_body_is_the_named_messagepack_encoding() {
-        let methods = [
-            Method::CancelRequest { target_req_id: 7 },
-            Method::StoredQueryCall {
-                name: "q".to_string(),
-                version: Some(2),
-                args: [
-                    ("b".to_string(), serde_json::json!([1, "x", {"k": 1.5}])),
-                    ("a".to_string(), serde_json::json!(null)),
-                ]
-                .into_iter()
-                .collect(),
-            },
-        ];
-        for method in methods {
-            let expected = rmp_serde::to_vec_named(&method).expect("the method encodes");
-            assert_eq!(method.canonical_body_bytes(), expected, "{method:?}");
-        }
-    }
-
-    /// The tag name is the `"method"` field serde writes, for a unit, a struct and a
-    /// boxed-request variant alike.
-    #[test]
-    fn the_tag_name_is_the_serialized_method_tag() {
-        let methods = [
-            Method::CancelRequest { target_req_id: 7 },
-            Method::StoredQueryCall {
-                name: "q".to_string(),
-                version: None,
-                args: Default::default(),
-            },
-        ];
-        for method in methods {
-            let written = serde_json::to_value(&method).expect("the method serializes");
-            assert_eq!(
-                Some(method.tag_name().as_str()),
-                written.get("method").and_then(|m| m.as_str()),
-                "{method:?}"
-            );
-        }
     }
 }

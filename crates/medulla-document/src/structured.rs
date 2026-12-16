@@ -15,7 +15,7 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 
 use medulla_modality::artifact::ModalityKind;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use crate::fragment::{BlockKind, CaptionTarget, Fragment, ReaderError, FRAGMENT_SPAN_INVALID};
 use crate::processing::{cut_point, floor_boundary, next_start, CharCursor, ChunkSpan};

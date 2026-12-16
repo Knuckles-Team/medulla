@@ -13,7 +13,7 @@ use medulla_agent_types::{
     agent_component::StoppingBehaviour, agent_component::ToolFactDeclarer,
     agent_component::ToolSideEffects,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// Declared per-invocation prices, in integer micros — the same shape an
 /// [`medulla_agent_types::agent_component::CostFacts`] carries once the engine has recorded

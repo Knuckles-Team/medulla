@@ -44,7 +44,7 @@ use medulla_types::row_change::{RowChange, RowChangeKind, RowChangeSink};
 /// an explicit "cursor behind retained window" error rather than silently
 /// skipping.
 fn ring_cap() -> usize {
-    medulla_server_api::knob_config::knobs().cdc_ring_events as usize
+    medulla_server_api_knob_config::knob_config::knobs().cdc_ring_events as usize
 }
 
 /// Per-graph CDC state: a monotonic seq, the retained event ring, the fired-trigger
@@ -971,13 +971,15 @@ pub use dispatch::emit_for_method;
 pub fn emit_served_modality(
     hub: &CdcHub,
     graph: &str,
-    modality: medulla_types::ServedModalityKind,
+    modality: medulla_types_contract::modality::ServedModalityKind,
 ) {
     let node_id = match modality {
-        medulla_types::ServedModalityKind::Document => "__served_modality_document",
-        medulla_types::ServedModalityKind::Image => "__served_modality_image",
-        medulla_types::ServedModalityKind::Audio => "__served_modality_audio",
-        medulla_types::ServedModalityKind::Video => "__served_modality_video",
+        medulla_types_contract::modality::ServedModalityKind::Document => {
+            "__served_modality_document"
+        }
+        medulla_types_contract::modality::ServedModalityKind::Image => "__served_modality_image",
+        medulla_types_contract::modality::ServedModalityKind::Audio => "__served_modality_audio",
+        medulla_types_contract::modality::ServedModalityKind::Video => "__served_modality_video",
     };
     hub.emit(
         graph,
@@ -1581,7 +1583,7 @@ mod tests {
         let plan = Plan::new(vec![Op::Scan {
             label: "Doc".into(),
         }]);
-        let circuit = medulla_exec::incremental::Circuit::compile(&plan).unwrap();
+        let circuit = medulla_exec_incremental::incremental::Circuit::compile(&plan).unwrap();
         let def = crate::matview::PlanMatView {
             name: view.into(),
             graph: graph.into(),
@@ -1670,7 +1672,9 @@ mod state_ext_tests {
         let state = ServerState::new(
             "secret",
             IsolationLayer::new(),
-            std::sync::Arc::new(medulla_server_api::server_context::ServerContext::fixture()),
+            std::sync::Arc::new(
+                medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            ),
         );
         assert!(state.cdc_hub().is_some());
     }

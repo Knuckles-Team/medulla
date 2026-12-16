@@ -10,8 +10,10 @@
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
-use medulla_federation::federation_opt::{ColumnPredicate, Comparison, ForeignRow, ForeignRows};
-use medulla_federation::warehouse_foreign::{
+use medulla_federation_engine::federation_opt::{
+    ColumnPredicate, Comparison, ForeignRow, ForeignRows,
+};
+use medulla_federation_engine::warehouse_foreign::{
     register_warehouse_reader, WarehouseRead, WarehouseReader, CAPABILITY_UNSUPPORTED,
     SCHEMA_DRIFT, SOURCE_UNAVAILABLE,
 };
@@ -122,7 +124,7 @@ fn row_id(
 
 #[cfg(feature = "source-duckdb")]
 fn read_duckdb(request: &WarehouseRead<'_>) -> Result<ForeignRows, String> {
-    use crate::duckdb_foreign::{fetch, DuckdbReadError};
+    use medulla_plan_uql::duckdb_foreign::{fetch, DuckdbReadError};
     let path = request
         .config
         .fields

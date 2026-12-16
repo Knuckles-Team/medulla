@@ -12,19 +12,18 @@
 
 use std::collections::BTreeMap;
 
-use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_statistical_types::decision::TraceFidelityLevel;
-use medulla_decision_types::{
+use medulla_decision_run_types::{
     decision::statistical::log::FidelityCounts, decision::statistical::log::OptionAggregate,
     decision::statistical::log::StoredEvaluation,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
+use medulla_decision_statistical_types::decision::TraceFidelityLevel;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 
 use super::quant::q32;
-use medulla_numeric::{
-    risk::pool_hierarchy, risk::BetaDistribution, risk::ConcentrationBounds, risk::GroupCounts,
-    risk::PoolTree, risk::PooledNode,
+use medulla_numeric_risk::{
+    pool_hierarchy, BetaDistribution, ConcentrationBounds, GroupCounts, PoolTree, PooledNode,
 };
 use {
     medulla_decision_stats_records::decision::admission::fidelity_rank,
@@ -233,7 +232,7 @@ pub fn aggregate(
 mod tests {
     use super::*;
     use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
-    use medulla_decision_types::decision::statistical::log::DecisionOutcomeEvaluation;
+    use medulla_decision_run_types::decision::statistical::log::DecisionOutcomeEvaluation;
 
     fn evaluation(
         producer: &str,

@@ -378,7 +378,7 @@ mod tests {
         assert!(error.starts_with(LAYER_CYCLE), "{error}");
         assert!(refused.nodes.is_empty() && refused.edges.is_empty());
         assert_eq!(
-            medulla_types::contract::ServerErrorCode::LayerCycle.as_str(),
+            medulla_types_contract::contract::ServerErrorCode::LayerCycle.as_str(),
             LAYER_CYCLE
         );
     }

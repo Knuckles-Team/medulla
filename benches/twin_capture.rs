@@ -12,7 +12,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
-use medulla_work_types::orchestration::org::AgentTwin;
+use medulla_work_types_orchestration::orchestration::org::AgentTwin;
 
 const NODES: usize = 1_000;
 const CAPTURES: usize = 200;

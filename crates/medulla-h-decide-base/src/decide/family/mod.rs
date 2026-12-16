@@ -2,42 +2,14 @@
 //!
 //! One [`DecisionFamily`] trait carries each question kind's stage hooks.
 //! [`registry::for_kind`] maps every `QuestionKind` to one family through a single
-//! exhaustive `match`, so a kind without a family fails to compile. Each
-//! family lives in its own `family/<kind>.rs` file.
+//! exhaustive `match`, so a kind without a family fails to compile. The
+//! shared kernel and parameter helpers live here; each concrete family lives
+//! in its own `family/<kind>.rs` file of `medulla-h-decide-families`.
 
-#[cfg(feature = "decide")]
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod assemble;
-pub mod classify;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod comparative_analysis;
-pub mod connector_event_triage;
-pub mod connector_tool_choice;
-pub mod connector_write_back;
-pub mod context_budget;
-pub mod enrichment_schedule;
-pub mod feature_match;
-pub mod harness_contrast;
-pub mod ingestion_lane;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod kernel;
-pub mod placement;
-pub mod placement_plan;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod planning_admission;
-pub mod pre_tool_risk;
-pub mod research_voi;
-pub mod retrieval_plan;
-pub mod schema_mapping;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod skill_upgrade;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod support;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod task_context;
-pub mod template_choice;
-pub mod thought_search;
-pub mod tool_subset;
 
 use medulla_decision_stats_records::decision::candidate::CandidateView;
 

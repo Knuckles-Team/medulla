@@ -27,9 +27,6 @@
 /// (MEDULLA-FINANCE-PRIMITIVES-R018.5).
 pub const KERNEL_REVISION: &str = medulla_version::VERSION;
 
-// Deterministic business rule kinds (MEDULLA-BUSINESS-OPS-R002): integer arithmetic, explicit
-// as-of times, one trace on every result.
-pub mod business;
 pub mod cluster;
 pub mod elementwise;
 pub mod error;
@@ -43,7 +40,6 @@ pub mod reductions;
 // evaluation. Always built: they add only the pinned pure-Rust `libm`.
 pub mod calibration;
 pub mod detkernel;
-pub mod risk;
 // Incremental series kernels (EH-522): the one implementation behind UQL `DERIVE`, the SQL
 // `eg_*` window functions, the coinciding PromQL functions and the finance signals.
 pub mod series;

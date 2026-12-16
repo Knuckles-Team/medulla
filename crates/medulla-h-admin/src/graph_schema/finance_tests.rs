@@ -12,7 +12,7 @@ use super::test_support::{
     assert_core_catalog, assert_shape_targets, declared_classes, kg, object_iri, parse_scoped,
     subject_iri, unmapped_classes, wired_with_fixture, KG, OWL_CLASS, OWL_IMPORTS, RDF_TYPE,
 };
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_server_api::schema_compose::validate_and_compose;
 
 const FINANCE: &str = include_str!("../../../medulla-core/ontology/finance-v1.ttl");
@@ -118,7 +118,8 @@ fn every_finance_class_is_mapped_and_nothing_external_is_imported() {
 fn listing_signal_and_flip_wiring_entails_their_types() {
     let triples = wired_with_fixture(WIRED_MODULES, FIXTURE);
     let ontology = medulla_reasoner::owl::parse_ontology(&triples);
-    let result = medulla_reasoner::rules::reason_triples(&triples, &ontology, &Default::default());
+    let result =
+        medulla_reasoner_datalog::rules::reason_triples(&triples, &ontology, &Default::default());
     let holds =
         |class: &str, individual: &str| result.holds(&kg(class), &[ex(individual).as_str()]);
     assert!(holds("Listing", "btcusdt"));

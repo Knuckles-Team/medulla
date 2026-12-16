@@ -18,6 +18,12 @@ use tracing::Instrument;
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset;
 use medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody;
+use medulla_decision_run_types::{
+    decision::jobs::DatasetSource, decision::jobs::DecisionReceiptPage,
+    decision::jobs::DecisionReceiptTimelineEntry, decision::jobs::DecisionReceiptTimelinePage,
+    decision::jobs::DecisionThresholdAssessment, decision::jobs::LabelRegime,
+};
+use medulla_decision_run_types::{decision::replay::EvalMode, decision::replay::ReplaySpec};
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_stats::decision::feature_power::FeaturePowerKnobs;
 use medulla_decision_stats::{
@@ -25,31 +31,25 @@ use medulla_decision_stats::{
 };
 use medulla_decision_stats::{decision::fit::fit, decision::fit::FitSpec};
 use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
-use medulla_decision_types::{
-    decision::jobs::DatasetSource, decision::jobs::DecisionReceiptPage,
-    decision::jobs::DecisionReceiptTimelineEntry, decision::jobs::DecisionReceiptTimelinePage,
-    decision::jobs::DecisionThresholdAssessment, decision::jobs::LabelRegime,
-};
-use medulla_decision_types::{decision::replay::EvalMode, decision::replay::ReplaySpec};
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
     medulla_decision_program_types::decision::statistical::body::content_digest_of,
 };
 use {
+    medulla_decision_run_types::decision::jobs::DecisionEvalOp,
+    medulla_decision_run_types::decision::jobs::DecisionEvalReceipt,
+    medulla_decision_run_types::decision::jobs::DecisionEvalRequest,
+    medulla_decision_run_types::decision::jobs::DecisionFitOp,
+    medulla_decision_run_types::decision::jobs::DecisionFitRequest,
+    medulla_decision_run_types::decision::jobs::DecisionJobKind,
+    medulla_decision_run_types::decision::jobs::DecisionJobOutcome,
+    medulla_decision_run_types::decision::jobs::DecisionJobOutput,
+    medulla_decision_run_types::decision::jobs::DecisionJobRecord,
+    medulla_decision_run_types::decision::jobs::EvalCandidate,
     medulla_decision_statistical_types::decision::StatisticalPolicy,
     medulla_decision_statistical_types::decision::DECISION_JOB_SCHEMA_VERSION,
-    medulla_decision_types::decision::jobs::DecisionEvalOp,
-    medulla_decision_types::decision::jobs::DecisionEvalReceipt,
-    medulla_decision_types::decision::jobs::DecisionEvalRequest,
-    medulla_decision_types::decision::jobs::DecisionFitOp,
-    medulla_decision_types::decision::jobs::DecisionFitRequest,
-    medulla_decision_types::decision::jobs::DecisionJobKind,
-    medulla_decision_types::decision::jobs::DecisionJobOutcome,
-    medulla_decision_types::decision::jobs::DecisionJobOutput,
-    medulla_decision_types::decision::jobs::DecisionJobRecord,
-    medulla_decision_types::decision::jobs::EvalCandidate,
 };
 use {
     medulla_decision_stats_records::decision::admission::admit,
@@ -58,10 +58,12 @@ use {
     medulla_decision_stats_records::decision::admission::Regime,
 };
 
-use super::stat_penalty::{draft_premises, precheck_importance, resolve_penalty};
-use super::stat_verdict_dataset::verdict_dataset;
 use medulla_h_decide_base::decide::telemetry;
 use medulla_h_decide_base::decide::SharedState;
+use medulla_h_decide_learning_stat_adapter::decide::stat_penalty::{
+    draft_premises, precheck_importance, resolve_penalty,
+};
+use medulla_h_decide_learning_stat_adapter::decide::stat_verdict_dataset::verdict_dataset;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::draft_key;
@@ -71,9 +73,9 @@ use medulla_persistence_records::decision_jobs::penalty_key;
 use medulla_persistence_records::decision_jobs::receipt_key;
 use medulla_persistence_records::decision_jobs::receipt_threshold_key;
 use medulla_persistence_records::decision_jobs::receipt_time_key;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_h_decide_base::decide::stat_log::logged_dataset,
     medulla_h_decide_base::decide::stat_log_reader::LogReader,
@@ -178,7 +180,7 @@ fn checked_dataset(
 
 fn rules<'a>(
     regime: Regime,
-    window: medulla_decision_types::decision::jobs::RecordWindow,
+    window: medulla_decision_run_types::decision::jobs::RecordWindow,
     policy: &ResolvedPolicy,
     approved: &'a [String],
 ) -> AdmissionRules<'a> {
@@ -377,7 +379,7 @@ impl EvalInputs {
     /// The dataset's items admitted under this job's window and policy.
     pub(super) fn admitted(
         &self,
-        window: medulla_decision_types::decision::jobs::RecordWindow,
+        window: medulla_decision_run_types::decision::jobs::RecordWindow,
     ) -> Admitted<'_> {
         let approved = self
             .policy
@@ -466,7 +468,7 @@ pub fn threshold_assessment(
 
 /// The feature-power knobs the server loaded at startup (`eval.*`).
 fn feature_power_knobs() -> FeaturePowerKnobs {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     FeaturePowerKnobs {
         max_lag: knobs.eval_ic_max_lag as usize,
         resamples: knobs.eval_bootstrap_resamples as usize,
@@ -566,7 +568,7 @@ fn run_eval_job(
         // off-policy estimator asks for the off-policy evaluation instead.
         EvalMode::Replay { spec }
             if spec.env
-                == medulla_decision_types::decision::replay::ReplayEnvironment::PolicyDependent
+                == medulla_decision_run_types::decision::replay::ReplayEnvironment::PolicyDependent
                 && !request.estimators.as_slice().is_empty() =>
         {
             run_eval(&inputs, request)
@@ -722,10 +724,8 @@ async fn serve_fit(
     reader: LogReader,
     op: DecisionFitOp,
 ) -> Result<ResultPayload, String> {
-    use medulla_protocol_types::{
-        result_contract::coordination::DecisionFitStatus,
-        result_contract::coordination::DecisionFitSubmit,
-    };
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionFitStatus;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionFitSubmit;
     let (store, now_ms) = store_and_now(state).await?;
     match op {
         DecisionFitOp::Submit { request } => {
@@ -761,14 +761,12 @@ async fn serve_eval(
     reader: LogReader,
     op: DecisionEvalOp,
 ) -> Result<ResultPayload, String> {
-    use medulla_protocol_types::{
-        result_contract::coordination::DecisionEvalCertifyLocalSkill,
-        result_contract::coordination::DecisionEvalDelegationQuality,
-        result_contract::coordination::DecisionEvalGroundedAnswerSubmit,
-        result_contract::coordination::DecisionEvalRetrievalRankingSubmit,
-        result_contract::coordination::DecisionEvalStatus,
-        result_contract::coordination::DecisionEvalSubmit,
-    };
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalCertifyLocalSkill;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalDelegationQuality;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalGroundedAnswerSubmit;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalRetrievalRankingSubmit;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalStatus;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalSubmit;
     let (store, now_ms) = store_and_now(state).await?;
     match op {
         DecisionEvalOp::Submit { request } => {
@@ -895,7 +893,7 @@ async fn serve_eval(
             )
             .await?;
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::coordination::DecisionEvalCertification,
+                medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalCertification,
             >(answer)
         }
         DecisionEvalOp::Receipt { request } => serve_eval_receipt(&store, &request),
@@ -919,7 +917,7 @@ async fn serve_eval(
             )
             .await?;
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::coordination::DecisionEvalSkillEvalReport,
+                medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalSkillEvalReport,
             >(answer)
         }
         DecisionEvalOp::SkillEvalCalibrate { request } => {
@@ -933,13 +931,17 @@ async fn serve_eval(
             )
             .await?;
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::coordination::DecisionEvalSkillEvalCalibrate,
+                medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalSkillEvalCalibrate,
             >(answer)
         }
         DecisionEvalOp::DelegationQuality { request } => {
             let outcome = medulla_server_api::api::dispatch_support::blocking_task(
                 BLOCKING_TASK,
-                move || super::stat_delegation::seal(&store, now_ms, &request),
+                move || {
+                    medulla_h_decide_learning_stat_adapter::decide::stat_delegation::seal(
+                        &store, now_ms, &request,
+                    )
+                },
             )
             .await?;
             ResultPayload::of::<DecisionEvalDelegationQuality>(outcome)
@@ -949,9 +951,9 @@ async fn serve_eval(
 
 fn serve_eval_receipt(
     store: &AgentLibraryStore,
-    request: &medulla_decision_types::decision::jobs::DecisionReceiptGetRequest,
+    request: &medulla_decision_run_types::decision::jobs::DecisionReceiptGetRequest,
 ) -> Result<ResultPayload, String> {
-    use medulla_protocol_types::result_contract::coordination::DecisionEvalReceiptGet;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalReceiptGet;
 
     if !valid_receipt_digest(&request.receipt_digest) {
         return Err("INVALID_ARGUMENT: receipt_digest must be a sha256 digest".into());
@@ -961,7 +963,7 @@ fn serve_eval_receipt(
         .map(|bytes| decode_artifact(&bytes, "evaluation receipt"))
         .transpose()?;
     if receipt.as_ref().is_some_and(
-        |stored: &medulla_decision_types::decision::jobs::DecisionEvalReceipt| {
+        |stored: &medulla_decision_run_types::decision::jobs::DecisionEvalReceipt| {
             stored.receipt_digest != request.receipt_digest
         },
     ) {
@@ -972,9 +974,9 @@ fn serve_eval_receipt(
 
 fn serve_eval_receipts(
     store: &AgentLibraryStore,
-    request: &medulla_decision_types::decision::jobs::DecisionReceiptListRequest,
+    request: &medulla_decision_run_types::decision::jobs::DecisionReceiptListRequest,
 ) -> Result<ResultPayload, String> {
-    use medulla_protocol_types::result_contract::coordination::DecisionEvalReceipts;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalReceipts;
 
     if !(1..=50).contains(&request.limit) {
         return Err("INVALID_ARGUMENT: receipt page limit must be 1..50".into());
@@ -997,7 +999,7 @@ fn serve_eval_receipts(
     let page_rows = rows.into_iter().take(usize::from(request.limit));
     let mut receipts = Vec::new();
     for (key, bytes) in page_rows {
-        let receipt: medulla_decision_types::decision::jobs::DecisionEvalReceipt =
+        let receipt: medulla_decision_run_types::decision::jobs::DecisionEvalReceipt =
             decode_artifact(&bytes, "evaluation receipt")?;
         if receipt_key(&receipt.receipt_digest) != key {
             return Err("CORRUPT_DECISION_ARTIFACT: receipt digest disagrees with key".into());
@@ -1006,7 +1008,7 @@ fn serve_eval_receipts(
     }
     let next_after = if has_more {
         receipts.last().map(
-            |receipt: &medulla_decision_types::decision::jobs::DecisionEvalReceipt| {
+            |receipt: &medulla_decision_run_types::decision::jobs::DecisionEvalReceipt| {
                 receipt.receipt_digest.clone()
             },
         )
@@ -1021,9 +1023,9 @@ fn serve_eval_receipts(
 
 fn serve_eval_timeline(
     store: &AgentLibraryStore,
-    request: &medulla_decision_types::decision::jobs::DecisionReceiptTimelineRequest,
+    request: &medulla_decision_run_types::decision::jobs::DecisionReceiptTimelineRequest,
 ) -> Result<ResultPayload, String> {
-    use medulla_protocol_types::result_contract::coordination::DecisionEvalTimeline;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalTimeline;
 
     if !(1..=50).contains(&request.limit) {
         return Err("INVALID_ARGUMENT: timeline page limit must be 1..50".into());
@@ -1077,7 +1079,7 @@ fn timeline_entry(
     let bytes = store
         .decision_artifact(tenant_id, &receipt_key(digest))?
         .ok_or("CORRUPT_DECISION_ARTIFACT: timeline receipt absent")?;
-    let receipt: medulla_decision_types::decision::jobs::DecisionEvalReceipt =
+    let receipt: medulla_decision_run_types::decision::jobs::DecisionEvalReceipt =
         decode_artifact(&bytes, "evaluation receipt")?;
     if receipt.receipt_digest != digest || receipt.synthetic || receipt.metrics.is_none() {
         return Err("CORRUPT_DECISION_ARTIFACT: invalid timeline receipt".into());
@@ -1122,7 +1124,7 @@ fn respond(
     req_id: u64,
     method: &'static str,
     result: Result<ResultPayload, String>,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     match result {
         Ok(payload) => Response::ok(req_id, payload),
         Err(error) => {
@@ -1175,7 +1177,7 @@ pub async fn plan_skill_eval(
     graph: &str,
     request: medulla_decision_policy_types::skill_eval::SkillEvalRequest,
 ) -> Result<medulla_h_decide_base::decide::planned_write::PlannedWrite, String> {
-    use medulla_protocol_types::result_contract::coordination::DecisionEvalSkillEval;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalSkillEval;
 
     if request.tenant_id != verified.tenant() {
         let error = tenant_refusal("DecisionEval");
@@ -1213,7 +1215,7 @@ pub async fn plan_skill_eval_case_add(
     graph: &str,
     request: medulla_decision_policy_types::skill_eval::SkillEvalCaseAddRequest,
 ) -> Result<medulla_h_decide_base::decide::planned_write::PlannedWrite, String> {
-    use medulla_protocol_types::result_contract::coordination::DecisionEvalSkillEvalCaseAdd;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalSkillEvalCaseAdd;
 
     if request.tenant_id != verified.tenant() {
         let error = tenant_refusal("DecisionEval");
@@ -1261,7 +1263,9 @@ pub async fn plan_held_item_critique(
         )
         .await?;
         let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-        super::stat_held_item_critique::plan(&view, verified, &request, now_ms)
+        medulla_h_decide_learning_stat_adapter::decide::stat_held_item_critique::plan(
+            &view, verified, &request, now_ms,
+        )
     }
     .instrument(span)
     .await
@@ -1290,15 +1294,15 @@ pub async fn handle_eval(
 
 #[cfg(test)]
 mod threshold_tests {
-    use medulla_decision_types::{
+    use medulla_decision_run_types::{
         decision::jobs::FullLabelMetrics, decision::jobs::LabelExclusions,
     };
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     use {
+        medulla_decision_run_types::decision::jobs::DecisionEvalReceipt,
         medulla_decision_statistical_types::decision::QuantScaleTag,
         medulla_decision_statistical_types::decision::QuantisedValue,
         medulla_decision_statistical_types::decision::UnitRationalWire,
-        medulla_decision_types::decision::jobs::DecisionEvalReceipt,
         medulla_decision_types::decision::statistical::CalibrationMethod,
         medulla_decision_types::decision::statistical::CalibrationStatement,
     };

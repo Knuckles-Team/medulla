@@ -19,9 +19,10 @@ use std::sync::{Arc, Mutex};
 use medulla_mutation_types::retention_cleanup::{
     RetentionCleanupReport, RetentionCleanupRunRequest,
 };
-use medulla_protocol_types::protocol::{Method, Request, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 use {
     medulla_h_graph_gateway::graph_ops::retention_cleanup::configured_policy,
@@ -69,7 +70,7 @@ fn remember(graph: &str, next: Option<String>) {
 /// instead of removing twice.
 fn service_context(
     anonymous: bool,
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     key: String,
 ) -> Result<VerifiedRequestContext, String> {
     if anonymous {
@@ -80,7 +81,7 @@ fn service_context(
 
 #[cfg(feature = "jobs")]
 fn originator_context(
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
 ) -> Result<VerifiedRequestContext, String> {
     let policy = configured_policy().ok_or_else(|| {
         "RETENTION_CLEANUP_NOT_CONFIGURED: no policy is installed; the step is refused".to_string()
@@ -111,7 +112,7 @@ fn originator_context(
 /// R790.3), so every step is refused with a typed code.
 #[cfg(not(feature = "jobs"))]
 fn originator_context(
-    _server: &medulla_server_api::server_context::ServerContext,
+    _server: &medulla_server_api_knob_config::server_context::ServerContext,
 ) -> Result<VerifiedRequestContext, String> {
     Err(
         "RETENTION_CLEANUP_NO_JOB_AUTHORITY: this build carries no job authority (the \"jobs\" feature is off); the step is refused"
@@ -123,7 +124,7 @@ fn originator_context(
 async fn step(
     state: &Arc<RwLock<ServerState>>,
     anonymous: bool,
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     graph: &str,
     now_ms: u64,
 ) -> Result<u64, String> {

@@ -35,8 +35,8 @@ crates/medulla-core/ontology/commercial-v1.ttl             existing: commercial 
 crates/medulla-core/ontology/commercial-v1.shapes.ttl      existing: commercial shapes
 crates/medulla-core/ontology/infrastructure-v1.ttl         existing: host limit terms
 crates/medulla-core/ontology/infrastructure-v1.shapes.ttl  existing: HostLimitShape
-crates/medulla-graph-core/src/graph/schema_sources.rs      existing: CoreSpec entries
-crates/medulla-core/src/ecosystem.rs                       existing: propagate_package_risk
+crates/medulla-graph-schema-sources/src/lib.rs      existing: CoreSpec entries
+crates/medulla-core-vocabulary/src/ecosystem.rs                       existing: propagate_package_risk
 crates/medulla-core/tests/                                 existing: vocabulary, fixtures, blocking keys
 crates/medulla-rdf/tests/                                  existing: declaration and reasoner tests
 crates/medulla-h-mining/src/mining/impact.rs               existing: ecosystem branch added
@@ -154,7 +154,7 @@ No `:ChangeRequest` class is added (Decision D3).
 
 ### Entity resolution across sources
 
-Mechanism: `MEDULLA-UNIFIED-DATA-PLANE-R030` (blocking, field similarity, Fellegi-Sunter, proposals inactive until approved; `crates/medulla-catalog-source-types/src/entity_link_proposal.rs`, `assert_same_as`). Its `AttachedApplication` enum covers Gramps, Immich, Twenty and Firefly only; the consumers `MEDULLA-CQ-XSRC-R004.3/.4` extend it. This spec adds only the **blocking keys per concept** as a data fixture (`crates/medulla-core/tests/fixtures/supply_chain_blocking_keys.ttl`):
+Mechanism: `MEDULLA-UNIFIED-DATA-PLANE-R030` (blocking, field similarity, Fellegi-Sunter, proposals inactive until approved; `crates/medulla-catalog-source-types/src/entity_link_proposal.rs`, `assert_same_as`). Its `AttachedApplication` is an open validated application name (R030.1), so the consumers `MEDULLA-CQ-XSRC-R004.3/.4` need no per-application change. This spec adds only the **blocking keys per concept** as a data fixture (`crates/medulla-core/tests/fixtures/supply_chain_blocking_keys.ttl`):
 
 | Concept | Sources joined | Blocking keys (strongest first) |
 |---|---|---|
@@ -168,7 +168,7 @@ A digest match is an exact key; a name-only match is always a proposal, never au
 
 ### Wiring
 
-- Ontology load: Each `crates/medulla-core/ontology/*-v1.ttl` file is a `CoreSpec` entry in `crates/medulla-graph-core/src/graph/schema_sources.rs`; the `supply_chain`, `commercial` and `infrastructure` entries compose into every graph.
+- Ontology load: Each `crates/medulla-core/ontology/*-v1.ttl` file is a `CoreSpec` entry in `crates/medulla-graph-schema-sources/src/lib.rs`; the `supply_chain`, `commercial` and `infrastructure` entries compose into every graph.
 - Mappings: `vg:VirtualMapping` fixtures under `crates/medulla-core/tests/fixtures/` loaded by the same harness as `MEDULLA-CQ-XSRC-R002.7`.
 - Authority rows (which source wins per class): `MEDULLA-CQ-XSRC-R002.5/.6`, `R003.1-.3`; this spec supplies the per-concept source table below, they declare the rows.
 - Scopes: no new scope; reads use the existing federated-query read scope in the identity registry (`MEDULLA-IDENTITY-R004`).
@@ -258,7 +258,7 @@ Live competency tests must abstain when required source fields or approved mappi
 
 ### Ecosystem package risk propagation (R009)
 
-Data flow: served impact operation → `handle_impact` (`crates/medulla-h-mining/src/mining/impact.rs:268`) → `propagate_package_risk` (`crates/medulla-core/src/ecosystem.rs:69`) → `PackageImpact` list with paths. `medulla-h-mining` depends on `medulla-core` for this call, a downward dependency that keeps the layering.
+Data flow: served impact operation → `handle_impact` (`crates/medulla-h-mining/src/mining/impact.rs:268`) → `propagate_package_risk` (`crates/medulla-core-vocabulary/src/ecosystem.rs:69`) → `PackageImpact` list with paths. `medulla-h-mining` depends on `medulla-core` for this call, a downward dependency that keeps the layering.
 
 Types: `:EcosystemPackage`, `:affectsPackage`, `PackageImpact { dependent, path, severity }` and `PackageRefusal::UnknownPackage`.
 
@@ -290,7 +290,7 @@ none
 
 ## Production caller chain
 
-- Ontology terms: `crates/medulla-graph-core/src/graph/schema_sources.rs` (`CoreSpec` `supply_chain` at line 1162, `commercial` at line 1155, `infrastructure` at line 893) → `GraphSchemaSources::default()` → the composed schema of every graph → `validate_entering_schema` (`crates/medulla-server-api/src/schema_compose.rs:84`).
+- Ontology terms: `crates/medulla-graph-schema-sources/src/lib.rs` (`CoreSpec` `supply_chain` at line 1162, `commercial` at line 1155, `infrastructure` at line 893) → `GraphSchemaSources::default()` → the composed schema of every graph → `validate_entering_schema` (`crates/medulla-server-api/src/schema_compose.rs:84`).
 - Mapping fixtures: attached as operator schema sources → `fixture_from_schema_sources` (`crates/medulla-virtual-graph/src/source_selection/live.rs:198`) → `select_sources_with` for `Method::SourceCoverage` (`MEDULLA-SRC-AUTH-R004.6.1`).
 - Ecosystem risk: `Method::MineRiskPropagation` → `crates/medulla-h-mining/src/mining/gateway_derived.rs:281` → `insight.rs::handle_risk_propagation` (line 205) → `impact.rs::handle_impact` (line 268) → `medulla_core::ecosystem::propagate_package_risk_with`.
 - Obsolete path to delete: none.

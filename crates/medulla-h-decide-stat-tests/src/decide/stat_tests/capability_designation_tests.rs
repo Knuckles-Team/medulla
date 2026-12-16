@@ -4,27 +4,34 @@
 //! only, and every refusal is typed and writes nothing.
 
 use super::*;
+#[cfg(test)]
 use medulla_decision_memory::memory::capability_index::Change;
+#[cfg(test)]
 use medulla_decision_types::decision::record::ResolutionKind;
-use medulla_types::contract::{OpaqueId, TenantId};
+use medulla_types_contract::contract::{OpaqueId, TenantId};
 use std::collections::BTreeSet;
 use {
     medulla_decision_policy_types::decision::capability_designation::CapabilityDesignation,
     medulla_decision_policy_types::decision::capability_designation::CapabilityDesignationQuestion,
     medulla_decision_policy_types::decision::capability_designation::CapabilityOutcomeApplied,
     medulla_decision_policy_types::decision::capability_designation::CapabilityRecord,
-    medulla_decision_policy_types::decision::capability_designation::CapabilityReward,
     medulla_decision_policy_types::decision::capability_designation::DesignationAsk,
-    medulla_decision_policy_types::decision::capability_designation::DesignationKnobs,
     medulla_decision_policy_types::decision::capability_designation::DesignationWeights,
     medulla_decision_policy_types::decision::capability_designation::EntityKind,
     medulla_decision_policy_types::decision::capability_designation::QueryVector,
     medulla_decision_policy_types::decision::capability_designation::SchemaProjection,
     medulla_decision_policy_types::decision::capability_designation::DESIGNATION_PARAM,
-    medulla_decision_policy_types::decision::capability_designation::KNOBS as DESIGNATION_KNOBS,
-    medulla_decision_policy_types::decision::capability_designation::NEUTRAL_REWARD_Q32,
     medulla_decision_policy_types::decision::capability_designation::Q32_ONE,
 };
+
+#[cfg(test)]
+use {
+    medulla_decision_policy_types::decision::capability_designation::CapabilityReward,
+    medulla_decision_policy_types::decision::capability_designation::DesignationKnobs,
+    medulla_decision_policy_types::decision::capability_designation::KNOBS as DESIGNATION_KNOBS,
+    medulla_decision_policy_types::decision::capability_designation::NEUTRAL_REWARD_Q32,
+};
+#[cfg(test)]
 use {
     medulla_decision_statistical_types::decision::knobs::KnobName,
     medulla_decision_statistical_types::decision::knobs::KnobValue,
@@ -349,7 +356,9 @@ fn decide_with_runtime(
         0,
         // The verified principal's persistence id, as the served path seals it,
         // so `DecisionLog.commit` by "decider" accepts the record.
-        super::retrieval_tests::principal_of("decider"),
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::principal_of(
+            "decider",
+        ),
         std::time::Instant::now(),
     )
     .map(|batch| batch.records.as_slice()[0].clone())
@@ -509,7 +518,12 @@ fn outcome_op(
 }
 
 async fn send_outcome(h: &Harness, op: DecisionLogOp) -> Result<CapabilityOutcomeApplied, String> {
-    decode(super::log_tests::log_op(h, "decider", op).await)
+    decode(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
+            h, "decider", op,
+        )
+        .await,
+    )
 }
 
 /// `(1 - alpha) * old + alpha * observed` on Q32, computed independently of
@@ -944,12 +958,14 @@ async fn pack_target_refusals() {
 
 // --- the active adapter re-aims the task embedding before rank ------------
 
-use super::learning_tests::{
-    activate, embedded_graph, fit_request, judged_runs, pointer_state, GRAPH,
-};
-use medulla_decision_types::decision::statistical::retrieval::{PointerMovement, PointerRef};
-use medulla_decision_types::decision::statistical::retrieval_adapter::{
+#[cfg(test)]
+use medulla_decision_run_types::decision::statistical::retrieval::{PointerMovement, PointerRef};
+use medulla_decision_run_types::decision::statistical::retrieval_adapter::{
     AdapterDirection, QueryAdapterBody,
+};
+#[cfg(test)]
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::{
+    activate, embedded_graph, fit_request, judged_runs, pointer_state, GRAPH,
 };
 use medulla_server_ops::api::admin::served_adapter::ServedAdapter;
 
@@ -1133,7 +1149,9 @@ async fn premises_name_subclass_path_and_pack() {
 /// at the dimension of the commons graph's active generation.
 struct AxisEmbedder;
 
-impl medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder for AxisEmbedder {
+impl medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder
+    for AxisEmbedder
+{
     fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
         Ok(texts
             .iter()
@@ -1204,7 +1222,7 @@ fn retire_tool(h: &Harness, tenant: &str, id: &str) {
 /// Run the feed over `tenant`'s outbox until it is drained.
 async fn feed(h: &Harness, tenant: &str) {
     let embedder: std::sync::Arc<
-        dyn medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder,
+        dyn medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder,
     > = std::sync::Arc::new(AxisEmbedder);
     let subscribed = std::sync::atomic::AtomicBool::new(false);
     while medulla_h_decide::decide::capability_feed::sweep(&h.state, tenant, &embedder, &subscribed)
@@ -1250,7 +1268,7 @@ async fn committed_library_write_is_visible_to_next_question() {
                 .registry
                 .create_graph(
                     "__commons__",
-                    medulla_protocol_types::protocol::GraphType::Team,
+                    medulla_protocol_types_result_contract::support_04::GraphType::Team,
                     None,
                 )
                 .unwrap();
@@ -1260,10 +1278,18 @@ async fn committed_library_write_is_visible_to_next_question() {
             "m", "1", "sha256:w", "sha256:p", 3, false,
         )
         .unwrap();
-        assert_eq!(space.digest, super::learning_tests::space_of("1", 3));
+        assert_eq!(
+            space.digest,
+            medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::space_of(
+                "1", 3
+            )
+        );
         core.semantic_store.write().declare_space(space).unwrap();
     }
-    let version = super::learning_tests::space_of("1", 3);
+    let version =
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::learning_tests::space_of(
+            "1", 3,
+        );
     assert!(designated(&h, &version).await.is_empty());
 
     publish_tool(&h, TENANT, "tool-alpha", "alpha search");
@@ -1355,17 +1381,17 @@ async fn designation_journey() {
     assert_eq!(ranked_ids(base), vec!["agent-n", "agent-p"]);
     assert!(adapter_premises(base).is_empty());
 
-    let fitted = match super::retrieval_tests::learn(
+    let fitted = match medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::learn(
         &h,
         "decider",
-        medulla_decision_types::decision::statistical::retrieval::LearningWrite::FitAdapter {
+        medulla_decision_run_types::decision::statistical::retrieval::LearningWrite::FitAdapter {
             request: Box::new(fit_request(&space)),
         },
     )
     .await
     .unwrap()
     {
-        medulla_decision_types::decision::statistical::retrieval::LearningRecorded::Fitted(f) => *f,
+        medulla_decision_run_types::decision::statistical::retrieval::LearningRecorded::Fitted(f) => *f,
         other => panic!("fit: {other:?}"),
     };
     assert!(fitted.receipt.passed, "{:?}", fitted.receipt);
@@ -1540,7 +1566,7 @@ async fn designation_returns_descriptor_and_closure() {
         derived_reliability, ApprovalClass, CapabilityDescriptor, DataPort, Locality,
         SideEffectClass, CAPABILITY_DESCRIPTOR_VERSION,
     };
-    use medulla_types::contract::{ResourceId, ScopeKind};
+    use medulla_types_contract::contract::{ResourceId, ScopeKind};
 
     const CAP: &str = "eg:capability/translate";
     let descriptor = |cost: u64| CapabilityDescriptor {
@@ -1640,7 +1666,7 @@ async fn descriptor_designation(h: &Harness) -> StatisticalDecisionRecord {
         ApprovalClass, CapabilityDescriptor, DataPort, Locality, SideEffectClass,
         CAPABILITY_DESCRIPTOR_VERSION,
     };
-    use medulla_types::contract::{ResourceId, ScopeKind};
+    use medulla_types_contract::contract::{ResourceId, ScopeKind};
 
     const CAP: &str = "eg:capability/translate";
     let mut packed = record(Some(TENANT), "tool-translate", &[CAP]);
@@ -1689,7 +1715,9 @@ async fn descriptor_designation(h: &Harness) -> StatisticalDecisionRecord {
 // spec: MEDULLA-DECISION-ENGINE-R650.5
 #[tokio::test]
 async fn descriptor_evidence_reads_back_through_decision_log() {
-    use medulla_decision_types::decision::statistical::log::{DecisionLogEntry, RecordVisibility};
+    use medulla_decision_run_types::decision::statistical::log::{
+        DecisionLogEntry, RecordVisibility,
+    };
 
     let h = Harness::new().await;
     let sealed = descriptor_designation(&h).await;
@@ -1716,7 +1744,7 @@ async fn descriptor_evidence_reads_back_through_decision_log() {
     let entry = DecisionLogEntry {
         schema_version: 1,
         record: Box::new(sealed.clone()),
-        committed_by: super::retrieval_tests::principal_of("decider"),
+        committed_by: medulla_h_decide_execution_answer_tests::decide::stat_tests::retrieval_tests::principal_of("decider"),
         committed_at_ms: 1_000,
         visibility: RecordVisibility::Tenant,
         inputs: Default::default(),
@@ -1728,7 +1756,7 @@ async fn descriptor_evidence_reads_back_through_decision_log() {
         .put_decision_artifacts(TENANT, &[(key, bytes)])
         .unwrap();
     let got: Option<DecisionLogEntry> = decode(
-        super::log_tests::log_op(
+        medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests::log_op(
             &h,
             "reader",
             DecisionLogOp::Get {

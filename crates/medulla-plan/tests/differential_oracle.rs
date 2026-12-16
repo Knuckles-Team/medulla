@@ -28,8 +28,9 @@
 use crate::common;
 
 use common::*;
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_exec::rowset::RowSet;
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_graph_core::graph::GraphView;
 use medulla_query_types::wire::TimeAxis;
 use medulla_query_types::wire::{Op, Plan, Pred};

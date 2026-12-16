@@ -50,15 +50,15 @@ use medulla_mutation_types::{
     mutation_outbox::NativeOutboxScope, mutation_outbox::NativeOutboxStore,
     mutation_outbox::OutboxTarget,
 };
-use medulla_types::contract::{BoundedVec, Digest256, ResourceId};
+use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 
-use medulla_protocol_types::protocol::GraphType;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::dispatch_test_on_heap;
@@ -136,7 +136,7 @@ fn context(key: &str) -> medulla_agent_types::agent_library::AgentLibraryMutatio
         request_id: 1,
         principal: "bound-by-engine".to_string(),
         caller_principal: "bound-by-engine".to_string(),
-        attempt_nonce: medulla_types::contract::Nonce::from_bytes([0; 32]),
+        attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes([0; 32]),
         tenant_id: TENANT.to_string(),
         actor_scope: "bound-by-engine".to_string(),
         purpose_id: "bound-by-engine".to_string(),
@@ -276,7 +276,7 @@ async fn upload(state: &Arc<RwLock<ServerState>>, archive: &[u8]) -> String {
     )
 }
 
-/// Bind `CONNECTOR` to `ADMIN`'s persistence id.
+/// Bind `CONNECTOR` to `ADMIN`'s agent id.
 async fn bind(state: &Arc<RwLock<ServerState>>) {
     let key = format!("bind:{CONNECTOR}");
     let _: serde_json::Value = ok(
@@ -289,10 +289,7 @@ async fn bind(state: &Arc<RwLock<ServerState>>) {
                     request: medulla_catalog_types::connector_pack::ConnectorPackBindRequest {
                         context: context(&key),
                         connector: ResourceId::new(CONNECTOR).unwrap(),
-                        importer: format!(
-                            "principal:sha256:{}",
-                            hex::encode(Sha256::digest(ADMIN.as_bytes()))
-                        ),
+                        importer: ADMIN.to_string(),
                     },
                 }),
             },
@@ -424,7 +421,7 @@ async fn boot_listener_binds_before_the_projection_drain_completes() {
     std::fs::create_dir_all(&blob_dir).unwrap();
     let mut state = medulla_server::seams_install::new_state_for_test(
         SECRET,
-        ServerState::test_isolation(ADMIN),
+        ServerState::test_pack_admin_isolation(ADMIN),
     );
     state.persist_dir = Some(persist.clone());
     state.persistence = Some(backend.clone());

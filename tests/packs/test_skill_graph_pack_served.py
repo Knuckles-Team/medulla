@@ -37,6 +37,7 @@ from test_connector_pack_planted import (
     _check,
     _import,
     _pack_op,
+    pack_admin_client,
 )
 
 from medulla import ConnectorPackEntryContent
@@ -341,11 +342,17 @@ async def test_graph_files_import_and_limit_refuses() -> None:
             added(spec, *files),
             ("PACK_TOO_LARGE",),
         )
-        await _bind(client, connector, PLANTED_IMPORTER)
+        # MEDULLA-TYPED-PACKS-R074.1/R074.2: bind and import run as the
+        # provisioned pack-admin importer the binding names.
+        packs = await pack_admin_client()
         try:
-            outcome = await _import(client, oversized.pack, expected_head=None)
-        except (RuntimeError, ValueError) as error:
-            outcome = error
+            await _bind(packs, connector, PLANTED_IMPORTER)
+            try:
+                outcome = await _import(packs, oversized.pack, expected_head=None)
+            except (RuntimeError, ValueError) as error:
+                outcome = error
+        finally:
+            await packs.close()
         _check(oversized, outcome)
         with pytest.raises(EngineResponseError, match=ABSENT):
             await _evidence(client, connector)
@@ -383,10 +390,20 @@ async def test_layer_classes_read_through_core_class() -> None:
         await attach_pack(client, connector)
 
         # The layer's class is read through the core class it rolls up to.
-        classes = await reasoning.send_graph_schema_classes(
-            client, {"kind": "class", "cursor": None, "limit": 5000}
-        )
-        assert f"{iri}#Concept" in {term.iri for term in classes.terms}
+        # The composed schema pages at most 1000 terms per call (R077: a
+        # limit outside 1..=1000 refuses SCHEMA_TERM_PAGE_INVALID), so the
+        # walk follows next_cursor until the term is found.
+        found = False
+        cursor = None
+        while not found:
+            page = await reasoning.send_graph_schema_classes(
+                client, {"kind": "class", "cursor": cursor, "limit": 1000}
+            )
+            found = f"{iri}#Concept" in {term.iri for term in page.terms}
+            cursor = page.next_cursor
+            if cursor is None:
+                break
+        assert found, f"{iri}#Concept not found in the composed class walk"
     finally:
         await client.close()
 

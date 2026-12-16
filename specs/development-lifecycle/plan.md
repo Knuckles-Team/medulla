@@ -29,7 +29,7 @@ The engine holds the whole software lifecycle as typed records. This plan extend
 
 ```text
 crates/medulla-compute-assemble/src/parser/spec_artifacts.rs                existing  deterministic parser (R014.1)
-crates/medulla-core/src/lifecycle/                                 existing  derive, store, defect, status, trace (R001, R003, R005, R006)
+crates/medulla-core-lifecycle/src/lifecycle/                                 existing  derive, store, defect, status, trace (R001, R003, R005, R006)
 crates/medulla-core/ontology/sdd-v1.ttl                            existing  lifecycle kinds and edges (R001.1)
 crates/medulla-core/ontology/sdd-v1.shapes.ttl                     new       lifecycle shapes (R001.1)
 crates/medulla-core/ontology/sdd-spec-v1.ttl                       new       spec artifact ontology pack (R014.5)
@@ -40,8 +40,8 @@ crates/medulla-h-ingest/src/lifecycle.rs                           new       ser
 crates/medulla-h-ingest/src/lifecycle_tests.rs                     new       tenant-scope and refusal tests of those handlers
 crates/medulla-h-ingest/src/source_ingestion/spec_projection.rs    new       spec document and artifact projection, incremental ingest, linking (R009, R014)
 crates/medulla-h-decide/src/decide/triage.rs                       new       TriageDefect handler (R004.3)
-crates/medulla-h-decide-learning/src/decide/family/defect_triage.rs         new       DefectTriage decide family (R004)
-crates/medulla-h-decide-base/src/decide/family/task_context.rs          new       run-context assembly (R015.2)
+crates/medulla-h-decide-learning-stat-adapter/src/decide/family/defect_triage.rs         new       DefectTriage decide family (R004)
+crates/medulla-h-decide-families/src/decide/family/task_context.rs          new       run-context assembly (R015.2)
 crates/medulla-decision-outcome-types/src/decision/defect_triage.rs  existing  triage types, knobs and refusals (R004.1, R004.7)
 crates/medulla-decision-stats/src/decision/defect_triage.rs        new       triage kernel (R004.8)
 crates/medulla-competency/src/spec_artifact_questions.rs           new       spec artifact competency questions (R014.6, R018.2)
@@ -222,7 +222,7 @@ The layers file names every crate. The gate reads the `[dependencies]` and `[bui
 
 #### Explicit server state (R023)
 
-`ServerContext` (`crates/medulla-server-api/src/server_context.rs`) owns the state that a process-wide static holds today. `src/main.rs` builds it once, `ServerContext::build(persist_dir, env)`, with the environment passed in as a lookup function, so the library reads no environment variable. `ServerState` holds it as `context: Arc<ServerContext>`, and every listener, handler and worker reaches it through the state it already holds. A test builds its own context with `ServerContext::fixture()`.
+`ServerContext` (`crates/medulla-server-api-knob-config/src/server_context.rs`) owns the state that a process-wide static holds today. `src/main.rs` builds it once, `ServerContext::build(persist_dir, env)`, with the environment passed in as a lookup function, so the library reads no environment variable. `ServerState` holds it as `context: Arc<ServerContext>`, and every listener, handler and worker reaches it through the state it already holds. A test builds its own context with `ServerContext::fixture()`.
 
 The first two fields set the pattern. The request-context policy is a `Result<RequestContextPolicy, String>`, resolved when the context is built; a missing variable stays a refusal at startup validation and on each request, as today. The replay ledger is a per-context lazy cell: the durable ledger opens on its first use under the context's state directory, so a server without authentication creates no ledger file, as today. `seal_replay_ledger` hands the window off at graceful shutdown. Each consumer takes the context as a parameter: `verify_request_with_security_dir(secret, req, dir)` becomes `verify_request_in(context, secret, req)`, and the `VerifiedRequestContext` constructors for service, broker, local-query, SQL-wire, Iceberg and replicated actors take `&ServerContext`. Two contexts in one process share no replay window, which the bound test proves. The fixture and test variants keep their current behaviour inside `build` (fixed policy triple, in-memory window). The test-harness state constructor (`ServerState::new_for_test`) shares one context built from the environment, `ServerContext::shared_for_tests`, because the integration tests provision their policy and ledger directory through the environment and build many states over one ledger. Once each test builds its own context, that shared context and the `request-policy-fixture` feature are deleted.
 
@@ -341,7 +341,7 @@ The delivery budget gates are the bench groups `lifecycle/delivery`, `lifecycle/
 ## Production caller chain
 
 1. MEDULLA-SCM-R003 accepts a changeset. The accept path calls the re-index hook of MEDULLA-SCM-R006.
-2. The re-index hook calls `derive_lifecycle_edges` in `crates/medulla-core/src/lifecycle/derive.rs`.
+2. The re-index hook calls `derive_lifecycle_edges` in `crates/medulla-core-lifecycle/src/lifecycle/derive.rs`.
 3. For an ingested git repository, the `Method::IndexRepository` arm (`crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:403`) calls `route_repository_index` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/repository_index.rs:208`), which calls the same function.
 4. `RecordGateVerdict` of MEDULLA-SCM-R008 calls the defect intake on a failed verdict.
 5. arbora serves the methods above through `ARBORA-OPS-R853`. Each served lifecycle method enters at `dispatch_sdlc_methods` (`crates/medulla-server-router/src/dispatch/router/sdlc.rs`, chained at `crates/medulla-server-router/src/dispatch/router.rs:142`) and runs in `crates/medulla-source-types/src/lifecycle.rs`. `TriageDefect` enters beside `Method::Decide` (`crates/medulla-server-router/src/dispatch/router/decision_plane.rs:112`) and runs in `crates/medulla-h-decide/src/decide/triage.rs`.
@@ -357,7 +357,48 @@ Obsolete paths: no hand-run status file is truth, and no spec file is written ou
 
 ### Machine wiring
 
-- `DefectMachine`: entry point served defect methods → `crates/medulla-core/src/lifecycle/defect.rs` → `DefectStatus::apply` in `crates/medulla-source-types/src/defect_machine.rs`, beside the enum so the trait impl stays in the defining crate; `crates/medulla-core/src/lifecycle/defect.rs` calls it → stored state field. Attach points: `defect.rs:84,132,141`. Wiring row: MEDULLA-SDLC-R030.1. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-SDLC-R030.1.
+- `DefectMachine`: entry point served defect methods → `crates/medulla-core-lifecycle/src/lifecycle/defect.rs` → `DefectStatus::apply` in `crates/medulla-source-types/src/defect_machine.rs`, beside the enum so the trait impl stays in the defining crate; `crates/medulla-core-lifecycle/src/lifecycle/defect.rs` calls it → stored state field. Attach points: `defect.rs:84,132,141`. Wiring row: MEDULLA-SDLC-R030.1. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-SDLC-R030.1.
+
+### Amendments
+
+### 2026-12-14: the served defect facades address the repository graph
+
+The Python client's `file_defect`/`transition_defect`/`get_defect` facades
+(MEDULLA-SDLC-R003.3 to R003.5) sent their requests with no graph, so the
+engine's sdlc plane — which routes by the wire graph, unlike the SCM methods
+that self-route by the request's `repo` — filed the defect book in the
+client's default graph (`__commons__`) while every caller read it back from
+the repository graph named by `repo`: the served tests of R003.3 to R003.6
+(`tests/test_sdlc_defect_served.py`) saw an empty graph (`KeyError: 'rows'`
+on the raw Uql answer, `None` on the node read) although the receipt named
+the node. Probe-proven on the cycle engine: the same `FileDefect` sent with
+the repository graph reads back through `GetNodeProperties`, `Uql` and
+`GetDefect`. The facades now route by `request["repo"]` — their documented
+contract, "the defects of a repository" — and the tests read the externally
+tagged Uql answer (`{"Rows": {...}}`, the shape `test_uql_budget_client`
+pins) instead of indexing a flat `rows` key. The engine's routing is
+unchanged.
+
+### 2026-12-13: the R021 slice plan was overtaken by the crate split; the guard test tracks the split
+
+- `MEDULLA-CONTRACT-R077.3` split every crate over the size cap along real module seams and landed on main. The R021.3 to R021.6 destination lists are superseded by the crates that hold the modules today; `tests/test_types_slices.py` (the guard `MEDULLA-SDLC-R021.2` names) now holds the post-split map: `acl` lives in `medulla-identity-core-types` (R021.4's destination was split further); the harness/session metrics family lives in `medulla-mutation-types-harness-metrics`; the statistical and policy families live in `medulla-decision-statistical-types` and `medulla-decision-policy-types`; the source/attached-catalog family lives in `medulla-catalog-source-types`; `meeting_transcript` lives in `medulla-source-types-machine`. The finance and ingestion slices grew past their R021.6 lists (`finance_order`, `finance_receipt`, `competency_check`, `ontology_sample`) and sit over the `medulla-types-contract` surface the split created. The stay-set test stays `xfail(strict=True)`: `medulla-types` still holds the 50 modules of its reason list, and five of the planned stay-set modules left it with the contract surface.
+- `MEDULLA-DECISION-ENGINE-R010.100.4`'s refusal table moved from `crates/medulla-types/src/participant.rs` to `crates/medulla-types/src/participant_refusals.rs`: the participant record of `crates/medulla-work-types/src/participant.rs` (R617.7) holds the name `participant`, and a module name appears in one crate only (R021.5's rule, the `geo_task_machine` precedent). The single-owner guard found the collision; the table module is the smaller rename (two importers).
+
+### 2026-11-20: build-lane clarifications
+
+- `MEDULLA-SDLC-R012.7` adds no edge kind. The lifecycle edge set stays closed at the 14 of `LifecycleEdgeKind::ALL`. A requirement reaches its verdicts through `citesRequirement` and `judges`, its releases through `contains`, and its deployments through `deploys`. A stored `gatedBy` link would copy a derivable fact. The row now owns the `judges` write in `gate_verdict::record` and one competency fixture. `derive_spec_status` stays a replay of the changeset chain.
+- `MEDULLA-SDLC-R019.7` fixes the record fields the stage table reads. A per-delivery `seq` orders reports against inputs. `attention` holds one `DeliveryQuestion`. Each proposal carries a `ProposalState` driven by `DELIVERY_PROPOSAL_MACHINE`. `record_report` takes the verdict IDs from the R019.14 handler, so it stays pure. R019.5 and R019.11 now depend on R019.7.
+- `MEDULLA-SDLC-R001.2.1` makes `producedBy` a derived edge, because the changeset record field `run_trace_id` is its only source. The ninth rule `produced.run_trace` derives it in the R001.3 batch. The edge set stays closed at 14.
+- `MEDULLA-SDLC-R001.3` now writes the changeset node `commit:<changeset.id>` in the same batch as its derived edges. The repository index already writes nodes under that id, so both routes share one id builder and one type constant, moved into `medulla-source-types`. Properties merge, so a re-index is idempotent. A differing `changeset_id` or `seq` refuses with `CHANGESET_NODE_CONFLICT`.
+
+### 2026-12-13: proposal evidence cites the stored readback, not the sent properties
+
+- `MEDULLA-SDLC-R017.3` evidence resolution digests the STORED node blob. The router's `resolve_evidence` reads the cited node through `GetNodeProperties` and digests what `observe` sees there, which carries the writer stamps the write chokepoint adds (`tenant`, `_owner_id`; MEDULLA-IDENTITY-R727.1). The digest is therefore over the stored properties, key-sorted at every depth (pinned by `MEDULLA-REPO-INGEST-R002.100`). A cite built from the properties the writer merely sent never matches: it lacks the stamps. The served journey fixtures of R017.3-R017.8, R016.2 and the landing fixture's `cited_fact` had this defect and refused every cited proposal with `PROPOSAL_EVIDENCE_DIGEST_MISMATCH`; each cited site now reads the node back (`GetNodeProperties`) and digests the readback, the same pattern the verdict cite of R017.7 already used. No engine change: the engine was spec-correct.
+
+### 2026-12-14: the report's refusals are registered, and the research fixture binds the request graph
+
+- `MEDULLA-SDLC-R014.13` names its two refusals, `REPORT_READ_ONLY` and `SPEC_REPORT_INVALID`, and `spec_intelligence.rs` types both, but neither code was in `ServerErrorCode`, so the wire carried them as unclassified INTERNAL refusals and the served proof (`test_report_never_writes`) could not see them. Both codes are now registered and declared on `UnifiedQuery`, the method the report rides. The row's behavior is unchanged.
+- `MEDULLA-SDLC-R016.3` and `R016.5`'s served proof builds its `research_web` work item in a fixture that hardcoded the context graph to `__commons__`. The engine binds the work item's `RequestContext` to the verified envelope before the command can be proposed (the R763 family: every scope is derived from the authenticated envelope), so the submit refused on the client whose envelope targets the ingest graph. The fixture now names the graph the client's envelope targets; the engine's binding is unchanged and correct.
 
 ## Cross-repo seams
 
@@ -380,12 +421,3 @@ The R021.4 move carries `assistant_profile` with `acl` and reverses the old `med
 MEDULLA-SDLC-R014.4: proving member ejected from the frozen train; reprove tracked in UNPROVEN.txt
 
 The row keeps its acceptance requirements. This declaration records the evidence correction without changing test behavior or rewriting earlier commits.
-
-## Amendments
-
-### 2026-11-20: build-lane clarifications
-
-- `MEDULLA-SDLC-R012.7` adds no edge kind. The lifecycle edge set stays closed at the 14 of `LifecycleEdgeKind::ALL`. A requirement reaches its verdicts through `citesRequirement` and `judges`, its releases through `contains`, and its deployments through `deploys`. A stored `gatedBy` link would copy a derivable fact. The row now owns the `judges` write in `gate_verdict::record` and one competency fixture. `derive_spec_status` stays a replay of the changeset chain.
-- `MEDULLA-SDLC-R019.7` fixes the record fields the stage table reads. A per-delivery `seq` orders reports against inputs. `attention` holds one `DeliveryQuestion`. Each proposal carries a `ProposalState` driven by `DELIVERY_PROPOSAL_MACHINE`. `record_report` takes the verdict IDs from the R019.14 handler, so it stays pure. R019.5 and R019.11 now depend on R019.7.
-- `MEDULLA-SDLC-R001.2.1` makes `producedBy` a derived edge, because the changeset record field `run_trace_id` is its only source. The ninth rule `produced.run_trace` derives it in the R001.3 batch. The edge set stays closed at 14.
-- `MEDULLA-SDLC-R001.3` now writes the changeset node `commit:<changeset.id>` in the same batch as its derived edges. The repository index already writes nodes under that id, so both routes share one id builder and one type constant, moved into `medulla-source-types`. Properties merge, so a re-index is idempotent. A differing `changeset_id` or `seq` refuses with `CHANGESET_NODE_CONFLICT`.

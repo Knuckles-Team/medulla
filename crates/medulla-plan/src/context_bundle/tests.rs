@@ -232,7 +232,7 @@ fn result_is_deterministic_across_thread_counts() {
 
 struct PrefersGarden;
 
-impl medulla_exec::exec::Reranker for PrefersGarden {
+impl medulla_exec_incremental::exec::Reranker for PrefersGarden {
     fn score(&self, _query: &str, texts: &[&str]) -> Vec<f32> {
         texts
             .iter()
@@ -290,7 +290,9 @@ fn rerank_runs_after_fuse_and_names_the_model() {
     assert_eq!(receipt.scorer_name, "lexical_bm25");
     assert_eq!(
         receipt.fallback,
-        Some(medulla_decision_types::decision::context_bundle::FallbackReason::ScorerUnavailable)
+        Some(
+            medulla_decision_run_types::decision::context_bundle::FallbackReason::ScorerUnavailable
+        )
     );
     // No rerank inputs, no receipt.
     base.rerank = None;

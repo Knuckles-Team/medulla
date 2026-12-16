@@ -17,7 +17,7 @@ name = "medulla_plan"
 # leg — and the `UnifiedPlan::execute` that needs it — are gated behind this
 # feature, exactly as the facade gates `query`.
 default = []
-query = ["medulla-sql/sql", "dep:medulla-decision-stats", "dep:medulla-compute", "dep:tracing", "medulla-exec/query", "medulla-uql/query", "medulla-retrieval/query", "medulla-decision-program-types/query", "medulla-decision-types/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-types/query", "medulla-query-types/query"]
+query = ["medulla-sql/sql", "dep:medulla-decision-stats", "dep:medulla-compute", "dep:tracing", "medulla-exec/query", "medulla-uql/query", "medulla-retrieval/query", "medulla-decision-program-types/query", "medulla-decision-types/query", "medulla-protocol-types/query", "medulla-result-types/query", "medulla-types/query", "medulla-query-types/query", "medulla-plan-uql/query"]
 # The cross-modal cost-based optimizer (CONCEPT:MEDULLA-KG.query.xmodal-cost-optimizer). The engine
 # itself compiles under `query` (beside the executor) and is active by default with the
 # runtime kill-switch `MEDULLA_COST_OPT=0` → identity; this feature is the FACADE tier
@@ -95,7 +95,7 @@ federation-sql = ["federation", "medulla-federation/federation-sql"]
 # A DuckDB database file as a read-only foreign source (MEDULLA-UNIFIED-DATA-PLANE-R020.2.2):
 # the `duckdb` crate linking the prebuilt library of MEDULLA-CONTRACT-R066.2. Without it a `duckdb` warehouse source refuses
 # `CAPABILITY_UNSUPPORTED`.
-source-duckdb = ["federation", "dep:duckdb"]
+source-duckdb = ["federation", "dep:duckdb", "medulla-plan-uql/source-duckdb"]
 # Spatial / geospatial modality (CONCEPT:MEDULLA-083): the `Op::SpatialScan` SOURCE op (an
 # medulla-geo packed-Hilbert-R-tree bbox scan over a layer's geometries) + the spatial
 # `Pred::SpatialWithin`/`SpatialDWithin` FILTER predicates (evaluated per-row by medulla-geo's
@@ -241,6 +241,11 @@ par-runtime = ["medulla-exec/par-runtime", "query", "dep:rayon"]
 # Arrow (verify with `cargo tree -p medulla-plan`) — the small-footprint contract stays intact.
 knowledge-batch = ["query", "dep:arrow", "medulla-retrieval/knowledge-batch", "medulla-protocol-types/knowledge-batch", "medulla-types/knowledge-batch"]
 [dependencies]
+# The UQL serving / temporal-rule / proof-suite partition split out of this crate
+# (MEDULLA-CONTRACT-R076.3): the stay-side warehouse reader, retrieval round and
+# engine-peer tests name the moved modules through this edge.
+medulla-plan-uql = { path = "../medulla-plan-uql" }
+medulla-types-contract = { path = "../medulla-types-contract" }
 regex = "1"
 medulla-durable = { path = "../medulla-durable" }
 medulla-sqlite-format = { path = "../medulla-sqlite-format" }
@@ -252,6 +257,7 @@ medulla-federation = { path = "../medulla-federation" }
 medulla-retrieval = { path = "../medulla-retrieval" }
 medulla-decision-stats = { path = "../medulla-decision-stats", optional = true }
 medulla-exec = { path = "../medulla-exec" }
+medulla-exec-incremental = { path = "../medulla-exec-incremental" }
 # The plan AST (Op/Pred/Plan) is the wire DTO, defined in medulla-types behind its
 # `query` feature — but it is pure serde (NO DataFusion), so medulla-plan ALWAYS enables
 # it: the algebra + cost model + IR compile dep-free in a default/Pi build. Only the
@@ -427,9 +433,11 @@ arrow = { version = "58.4", optional = true }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["query"] }
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["query"] }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["query"] }
+medulla-decision-run-types = { path = "../medulla-decision-run-types" }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-result-types = { path = "../medulla-result-types", features = ["query"] }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
+medulla-graph-community = { path = "../medulla-graph-community" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-reasoner = { path = "../medulla-reasoner" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
@@ -438,7 +446,13 @@ medulla-sql = { path = "../medulla-sql" }
 duckdb = { version = "=1.10506.1", default-features = false, optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-federation-engine = { path = "../medulla-federation-engine" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+
 [dev-dependencies]
+medulla-plan-uql = { path = "../medulla-plan-uql", features = ["query"] }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-compute = { path = "../medulla-compute", features = ["test-support"] }
 medulla-federation = { path = "../medulla-federation", features = ["test-support"] }
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
@@ -491,6 +505,11 @@ wat = "1"
 # with the full feature set. `default-features = false` drops criterion's optional
 # `rayon`/HTML plotting deps the gate does not need.
 criterion = { version = "0.8", default-features = false }
+# The hybrid-query bench records the ENGINE release version in its latency
+# receipt (MEDULLA-CONTRACT-R053.12): crates carry placeholder package
+# versions, so the receipt reads medulla-version's VERSION and never
+# env!("CARGO_PKG_VERSION").
+medulla-version = { path = "../medulla-version" }
 # The live-artifact refresh bench (MEDULLA-FEDERATED-QUERY-R701.6) measures `LiveArtifact::refresh`.
 medulla-source-types = { path = "../medulla-source-types" }
 
@@ -548,6 +567,7 @@ harness = false
 name = "rerank"
 path = "benches/rerank.rs"
 harness = false
+required-features = ["query"]
 
 # ── Context bundle compile bench (MEDULLA-FEDERATED-QUERY-R650.6) ─────────────────────
 # 256 ranked hits per source in an 8,000-token budget; the key `context_bundle_compile` in
@@ -556,6 +576,7 @@ harness = false
 name = "context_bundle"
 path = "benches/context_bundle.rs"
 harness = false
+required-features = ["query"]
 
 # ── Corpus grep bench (MEDULLA-FEDERATED-QUERY-R653.6) ────────────────────────────────
 # One grep over a 1,000,000-token corpus; the key `corpus_grep_1m` in `thresholds.json`
@@ -621,6 +642,7 @@ harness = false
 name = "code_context"
 path = "benches/code_context.rs"
 harness = false
+required-features = ["query"]
 
 # ── Query-understanding bench (MEDULLA-FEDERATED-QUERY-R651.6) ────────────────────────
 # A 20-token query analysed; the key `query_understanding_plan` in `thresholds.json` caps

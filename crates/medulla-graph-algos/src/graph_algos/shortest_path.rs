@@ -1,7 +1,7 @@
 // CONCEPT:MEDULLA-KG.compute.graph-data-science-algorithms — Single-source weighted shortest path (Dijkstra) + all-pairs
 // via repeated Dijkstra. Neo4j GDS `gds.shortestPath.dijkstra` parity.
 
-use super::graph::AdjacencyGraph;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::hash::Hash;

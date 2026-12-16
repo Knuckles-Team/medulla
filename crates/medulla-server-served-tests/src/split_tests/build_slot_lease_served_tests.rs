@@ -12,9 +12,10 @@ use medulla_mutation_types::capacity_lease::{
     CapacityCell, CapacityLease, CapacityLeaseEvent, CapacityLeaseState, CapacityResourceClass,
     LeasePriority,
 };
-use medulla_protocol_types::protocol::{Method, Response};
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_work_types::native_control::{
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityAcquireResult, CapacityCellUpdateRequest, CapacityDemand,
     CapacityLeaseFence, CapacityLeaseMutationRequest, CapacityMutationResult,
     CapacityReclaimRequest, CapacityReclaimResult, CapacityRevokeRequest, CapacityStatusRequest,
@@ -136,6 +137,13 @@ async fn status(
 async fn two_lanes_one_slot_queue_grant_and_expire_in_order() {
     let served =
         Served::provisioned(GRAPH, "build-slot-source", &[("paper", "ResearchPaper")]).await;
+    // Each caller is a registered identity holding the graph's grants; an unregistered
+    // principal holds none, so its write is refused before the capacity handler runs.
+    for principal in ["operator", "lane-a", "lane-b", "land-gate", "sweeper"] {
+        served.register_graph_writer(principal).await;
+    }
+    served.register_reader("reader").await;
+    served.grant_graph_read("reader").await;
     // The operator registers the host's pool: two slots, one reserved.
     let cell = CapacityCell {
         cell_id: CELL.to_string(),

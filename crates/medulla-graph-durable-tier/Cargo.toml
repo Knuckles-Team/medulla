@@ -1,0 +1,30 @@
+[package]
+name = "medulla-graph-durable-tier"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: the in-memory graph's durable-tier seams (read-through, Bloom guard, cold tier, JSONPath index persistence), split from medulla-graph-core"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_graph_durable_tier"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+parking_lot = "0.12"
+redb = { workspace = true, optional = true }
+medulla-storage = { path = "../medulla-storage", optional = true }
+medulla-transaction = { path = "../medulla-transaction", optional = true }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+cold-tier = []
+path-persist = ["dep:redb", "dep:medulla-storage", "dep:medulla-transaction"]
+
+[dev-dependencies]
+medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }

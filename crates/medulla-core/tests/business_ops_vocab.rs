@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use medulla_graph_core::graph::GraphSchemaSources;
+use medulla_graph_schema_sources::GraphSchemaSources;
 use medulla_rdf::mapping::parse_turtle;
 use medulla_rdf::oxrdf::{NamedNode, NamedOrBlankNode, Term, Triple};
 use medulla_shacl::validate_turtle;
@@ -279,11 +279,13 @@ fn procurement_terms_reuse_commercial_and_supply_chain() {
 // spec: MEDULLA-BUSINESS-OPS-R001.5
 #[test]
 fn obligation_terms_and_instance_state_machine() {
-    use medulla_core::obligation_machine::{
+    use medulla_core_lifecycle::obligation_machine::{
         ObligationEvent, ObligationFacts, ObligationInstanceMachine, ObligationStatus,
         OBLIGATION_INSTANCE_MACHINE,
     };
-    use medulla_types::transition_refused::{MachineEvent, MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{
+        MachineEvent, MachineState, TransitionRefusalReason,
+    };
 
     let triples = triples();
     for class in [
@@ -468,11 +470,11 @@ fn tax_terms_store_only_hashed_identifiers() {
 // spec: MEDULLA-BUSINESS-OPS-R001.7
 #[test]
 fn approval_gate_deploy_incident_terms_with_shapes() {
-    use medulla_core::approval_machine::{
+    use medulla_core_vocabulary::approval_machine::{
         ApprovalEvent, ApprovalFacts, ApprovalRequestMachine, ApprovalStatus,
         APPROVAL_REQUEST_MACHINE,
     };
-    use medulla_types::transition_refused::{MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
     let triples = triples();
     for class in ["ApprovalRequest", "GateDecision", "DeployRecord"] {

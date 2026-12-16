@@ -7,7 +7,7 @@
 use medulla_decision_types::decision::statistical::DecideRequest;
 use medulla_graph_core::graph::GraphView;
 
-use crate::decide::stat_concentration;
+use medulla_h_decide_commit::decide::stat_concentration;
 use {
     medulla_h_decide_base::decide::stat_executor::Executed,
     medulla_h_decide_base::decide::stat_executor::ExecutionContext,

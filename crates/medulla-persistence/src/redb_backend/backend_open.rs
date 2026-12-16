@@ -80,7 +80,7 @@ fn prepare_shards(
 type Sidecars = (
     AdminMutationStore,
     Arc<super::super::node_info_store::NodeInfoStore>,
-    Arc<super::super::cluster_hierarchy_store::ClusterHierarchyStore>,
+    Arc<medulla_persistence_auxiliary_stores::cluster_hierarchy_store::ClusterHierarchyStore>,
 );
 
 /// Remove only sidecar paths absent before this attempt, after all handles
@@ -122,8 +122,11 @@ fn open_sidecars(
     let node_info = Arc::new(super::super::node_info_store::NodeInfoStore::open(
         persist_dir,
     )?);
-    let hierarchy =
-        Arc::new(super::super::cluster_hierarchy_store::ClusterHierarchyStore::open(persist_dir)?);
+    let hierarchy = Arc::new(
+        medulla_persistence_auxiliary_stores::cluster_hierarchy_store::ClusterHierarchyStore::open(
+            persist_dir,
+        )?,
+    );
     tracing::info!("redb: sidecar stores open in {:?}", started.elapsed());
     Ok((admin, node_info, hierarchy))
 }
@@ -213,7 +216,7 @@ impl RedbBackend {
         if !flag && !catalog_exists {
             return self; // DEFAULT: pure MEDULLA-026, no catalog, no behavior change.
         }
-        match crate::tenant_catalog::TenantCatalog::open(persist_dir) {
+        match medulla_persistence_shardops::tenant_catalog::TenantCatalog::open(persist_dir) {
             Ok(cat) => {
                 if cat.is_empty() {
                     tracing::info!(

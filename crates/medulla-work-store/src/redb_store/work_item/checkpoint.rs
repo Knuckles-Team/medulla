@@ -6,7 +6,7 @@ use medulla_work_types::{
     run_checkpoint::RunCheckpointPublished, run_checkpoint::RunCheckpointRead,
     run_checkpoint::RunCheckpointSnapshot,
 };
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     work_item_read::WORK_ITEM_CHECKPOINT_DIGEST, work_item_read::WORK_ITEM_CHECKPOINT_HISTORY,
     work_item_read::WORK_ITEM_CHECKPOINT_REF, work_item_read::WORK_ITEM_CHECKPOINT_REVISION,
 };
@@ -33,11 +33,13 @@ fn history(row: &Row, head_reference: Option<&str>) -> Result<Vec<String>, Strin
 }
 
 fn admitted_context(row: &Row, graph: &str, tenant: &str, run_id: &str, context_id: &str) -> bool {
-    let Some(value) = row.get(medulla_work_types::work_item_read::RUN_ADMISSION_REQUEST) else {
+    let Some(value) =
+        row.get(medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST)
+    else {
         return false;
     };
     let Ok(admission) = serde_json::from_value::<
-        medulla_work_types::native_control::SubmitWorkItemRequest,
+        medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     >(value.clone()) else {
         return false;
     };
@@ -49,7 +51,7 @@ fn admitted_context(row: &Row, graph: &str, tenant: &str, run_id: &str, context_
 }
 
 fn admission_context_matches(
-    admission: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    admission: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     context_id: &str,
 ) -> bool {
     let legacy = admission.metadata.get("a2a_context_id");
@@ -171,7 +173,7 @@ fn require_memory_refs(
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     use medulla_mutation_types::memory_sync::{revision_node_id, DocId};
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     let missing = || {
         format!(
             "{}: a referenced memory revision does not exist",
@@ -431,7 +433,7 @@ pub fn read_current(
         ) {
             return Err(format!(
                 "{}: checkpoint read requires the live lease epoch and fencing token",
-                medulla_types::contract::ServerErrorCode::CheckpointFenceStale
+                medulla_types_contract::contract::ServerErrorCode::CheckpointFenceStale
             ));
         }
     }
@@ -444,12 +446,13 @@ pub fn read_current(
         .ok_or("checkpoint snapshot is missing")?;
     let stored: StoredCheckpoint = decode_durable(&crypto.unseal(bytes.value())?)?;
     verify_stored(&stored, request, actor, revision, &digest)?;
-    let work_item = medulla_work_types::work_item_read::WorkItemView::from_tenant_row(
-        &request.work_item_id,
-        &row,
-        &request.tenant,
-    )?
-    .ok_or("checkpoint WorkItem projection unavailable")?;
+    let work_item =
+        medulla_work_types_orchestration::work_item_read::WorkItemView::from_tenant_row(
+            &request.work_item_id,
+            &row,
+            &request.tenant,
+        )?
+        .ok_or("checkpoint WorkItem projection unavailable")?;
     Ok(Some(RunCheckpointRead {
         context_id: request.context_id.clone(),
         work_item,

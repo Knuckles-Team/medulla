@@ -19,10 +19,10 @@ pub const SEARCH_TASK_TOO_LARGE: &str = "SEARCH_TASK_TOO_LARGE";
 
 /// Every refusal a search-task synthesis serves, registered so each reaches
 /// the wire under its own code (MEDULLA-FEDERATED-QUERY-R702.3).
-pub const REFUSALS: &[medulla_types::refusal_code::RefusalCode] = &[
-    medulla_types::refusal_code::RefusalCode::new(SEARCH_TASK_INVALID),
-    medulla_types::refusal_code::RefusalCode::new(SEARCH_TASK_SHORTCUT),
-    medulla_types::refusal_code::RefusalCode::new(SEARCH_TASK_TOO_LARGE),
+pub const REFUSALS: &[medulla_types_contract::refusal_code::RefusalCode] = &[
+    medulla_types_contract::refusal_code::RefusalCode::new(SEARCH_TASK_INVALID),
+    medulla_types_contract::refusal_code::RefusalCode::new(SEARCH_TASK_SHORTCUT),
+    medulla_types_contract::refusal_code::RefusalCode::new(SEARCH_TASK_TOO_LARGE),
 ];
 
 /// The four shortcut risks. Closed.

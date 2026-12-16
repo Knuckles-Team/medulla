@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::promotion::{RevisionEvent, RevisionStage};
 use medulla_decision_policy_types::decision::held_out::{ReceiptKind, ReviewApproval};
-use medulla_types::transition_refused::TransitionRefused;
+use medulla_types_contract::transition_refused::TransitionRefused;
 
 /// The schema version of [`RevisionProposalPage`]; 2 widened each row with its evidence
 /// (MEDULLA-DECISION-ENGINE-R817.1).

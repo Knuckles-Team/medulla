@@ -13,11 +13,12 @@ use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 
-use crate::federation_ssrf::OutboundAllow;
+use medulla_federation_engine::federation_ssrf::OutboundAllow;
 use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_exec::rowset::RowSet;
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::rowset::RowSet;
 use medulla_query_types::wire::Op;
 use medulla_query_types::wire::Plan;
 
@@ -54,11 +55,11 @@ fn an_http_json_source_with_an_empty_injected_list_refuses_a_private_target() {
             columns: Default::default(),
         },
     };
-    let err = crate::federation::source_for(&spec, &OutboundAllow::default())
+    let err = medulla_federation_engine::federation::source_for(&spec, &OutboundAllow::default())
         .fetch()
         .unwrap_err();
     assert!(err.contains("not allowed"), "{err}");
-    let mut registry = crate::federation::ForeignSourceRegistry::new();
+    let mut registry = medulla_federation_engine::federation::ForeignSourceRegistry::new();
     registry.register_spec("private", spec);
     let err = registry.resolve("private").unwrap_err();
     assert!(err.contains("not allowed"), "{err}");
@@ -78,7 +79,7 @@ fn foreign_scan_reads_an_http_json_source_as_a_rowset() {
             columns: Default::default(),
         },
     };
-    let rs = crate::federation::source_for(&spec, &allow)
+    let rs = medulla_federation_engine::federation::source_for(&spec, &allow)
         .fetch()
         .unwrap();
     assert_eq!(
@@ -92,8 +93,10 @@ fn foreign_scan_reads_an_http_json_source_as_a_rowset() {
 
 #[test]
 fn mapped_http_columns_filter_and_project_after_fetch() {
-    use crate::federation::ForeignSourceRegistry;
-    use crate::federation_opt::{ColumnPredicate, Comparison, FederationSession};
+    use medulla_federation_engine::federation::ForeignSourceRegistry;
+    use medulla_federation_engine::federation_opt::{
+        ColumnPredicate, Comparison, FederationSession,
+    };
     use std::collections::BTreeMap;
 
     let addr = spawn_mock_json(

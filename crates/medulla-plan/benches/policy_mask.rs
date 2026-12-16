@@ -11,8 +11,9 @@
 // spec: MEDULLA-FEDERATED-QUERY-R706.6
 
 use criterion::{criterion_group, criterion_main, Criterion};
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_exec::policy_mask::{MaskMethod, MaskPolicy, PolicySet};
+use medulla_exec::exec::execute;
+use medulla_exec_incremental::exec::PlanCtx;
+use medulla_exec_incremental::policy_mask::{MaskMethod, MaskPolicy, PolicySet};
 use medulla_graph_core::graph::GraphCore;
 use medulla_query_types::wire::{Op, Plan};
 use medulla_semantic_index::semantic::SemanticStore;

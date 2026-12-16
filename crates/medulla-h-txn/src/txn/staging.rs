@@ -21,7 +21,7 @@ pub(super) async fn begin_txn(
         Err(msg) => {
             return Response::err(
                 req_id,
-                medulla_protocol_types::error_registry::classify_refusal(
+                medulla_protocol_types_result_contract::error_registry::classify_refusal(
                     "INVALID_ARGUMENT",
                     "",
                     &msg,
@@ -441,7 +441,7 @@ pub(crate) fn plan_writeback_to_methods(
 ) -> Result<Vec<Method>, String> {
     let view = core.analysis_snapshot();
     let semantic = core.semantic_store.read().clone();
-    let ctx = medulla_exec::exec::PlanCtx::new(&view, &semantic);
+    let ctx = medulla_exec_incremental::exec::PlanCtx::new(&view, &semantic);
     let rs = medulla_exec::exec::execute(&plan, &ctx)?;
     let props = rmp_serde::to_vec_named(&serde_json::json!({ "relationship": relationship }))
         .map_err(|e| format!("plan writeback property encode: {e}"))?;
@@ -636,9 +636,9 @@ pub(super) async fn stage_materialize_belief(
     Response::ok(
         req_id,
         ResultPayload::of::<
-            medulla_protocol_types::result_contract::transactions::TxnMaterializeBelief,
+            medulla_protocol_types_result_contract::result_contract::transactions::TxnMaterializeBelief,
         >(
-            medulla_protocol_types::result_contract::transactions::BeliefMaterialization {
+            medulla_protocol_types_result_contract::result_contract::transactions::BeliefMaterialization {
                 node_id,
                 confidence,
             },

@@ -7,7 +7,7 @@
 //! fails the commit and rolls the local write back. The graphs the root holds
 //! are restored into this store at open.
 use super::*;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use tokio::sync::oneshot;
 
 #[cfg(feature = "object-store")]

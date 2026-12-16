@@ -14,7 +14,7 @@ use medulla_query_types::wire::{AttributionInput, AttributionMethod, Attribution
 
 #[cfg(not(feature = "numeric"))]
 use super::PlanCtx;
-use crate::rowset::RowSet;
+use medulla_exec_incremental::rowset::RowSet;
 
 /// A stage's output: the re-scored rows and, for a sampled estimate, each row's CI
 /// half-width.
@@ -69,9 +69,9 @@ mod kernel {
     use serde_json::Value;
 
     use super::{AttributeSpec, Attributed};
-    use crate::budget::BUDGET_EXCEEDED;
     use crate::exec::{row_value, PlanCtx};
-    use crate::rowset::RowSet;
+    use medulla_exec_incremental::budget::BUDGET_EXCEEDED;
+    use medulla_exec_incremental::rowset::RowSet;
 
     /// Most coalition evaluations one stage may spend.
     pub(crate) const MAX_ATTRIBUTION_EVALUATIONS: u64 = 10_000_000;

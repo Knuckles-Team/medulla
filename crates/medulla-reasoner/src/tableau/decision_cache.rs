@@ -18,7 +18,7 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 struct Lru<V> {
     entries: HashMap<String, (V, u64)>,

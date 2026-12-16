@@ -23,7 +23,7 @@ Negative cases that must exist: an origin-approved rank-1 declaration with a con
 
 - `MEDULLA-SRC-AUTH-R010.1`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::source_role_round_trips`.
 - `MEDULLA-SRC-AUTH-R010.2`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::live_truth_beats_historical_on_conflict`.
-- `MEDULLA-SRC-AUTH-R010.3`: `crates/medulla-virtual-graph/src/source_selection/live.rs::tests::roles_read_from_schema_sources` (L2); `crates/medulla-graph-core/src/graph/schema_sources.rs::tests::an_unknown_source_role_is_refused_and_the_closed_set_attaches` (L1, `SOURCE_ROLE_UNKNOWN`); `tests/federated/test_source_role_served.py::test_live_truth_wins_conflict` (L3).
+- `MEDULLA-SRC-AUTH-R010.3`: `crates/medulla-virtual-graph/src/source_selection/live.rs::tests::roles_read_from_schema_sources` (L2); `crates/medulla-graph-schema-sources/src/lib.rs::tests::an_unknown_source_role_is_refused_and_the_closed_set_attaches` (L1, `SOURCE_ROLE_UNKNOWN`); `tests/federated/test_source_role_served.py::test_live_truth_wins_conflict` (L3).
 - `MEDULLA-SRC-AUTH-R010.4`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::inspiration_only_abstains_role_insufficient`.
 - `MEDULLA-SRC-AUTH-R010.5`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::role_premise_names_both_sources`.
 - `MEDULLA-SRC-AUTH-R010.6`: `tests/federated/test_source_role_served.py::test_role_conflict_audit_names_both_sources_and_roles`, `tests/federated/test_source_role_served.py::test_inspiration_only_abstains_role_insufficient` and `tests/federated/test_source_role_served.py::test_other_principal_sees_no_role_verdict` (L3).
@@ -32,7 +32,7 @@ Negative cases that must exist: an origin-approved rank-1 declaration with a con
 
 - `MEDULLA-SRC-AUTH-R011.1`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::trust_mark_round_trips`.
 - `MEDULLA-SRC-AUTH-R011.2`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::derived_content_inherits_untrusted`.
-- `MEDULLA-SRC-AUTH-R011.3`: `crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph.rs::tests::add_node_stamps_trust_mark` (planned, L2) and `crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph.rs::tests::cas_lowering_needs_approval_and_pins_current_mark` (planned, L2) and `crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph.rs::tests::batch_writes_refuse_caller_set_trust_mark` (L2): the tests do not exist yet; the owning change adds them at this exact path. The approval id is the reserved updates-blob key `trust_mark_approval_id`.
+- `MEDULLA-SRC-AUTH-R011.3`: `crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs::tests::add_node_stamps_trust_mark` (planned, L2) and `crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs::tests::cas_lowering_needs_approval_and_pins_current_mark` (planned, L2) and `crates/medulla-h-graph-ops/src/graph_ops/gateway_graph.rs::tests::batch_writes_refuse_caller_set_trust_mark` (L2): the tests do not exist yet; the owning change adds them at this exact path. The approval id is the reserved updates-blob key `trust_mark_approval_id`.
 - `MEDULLA-SRC-AUTH-R011.4`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::downgrade_without_approval_refused`.
 - `MEDULLA-SRC-AUTH-R011.5`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::mark_carries_rule_and_generation`.
 - `MEDULLA-SRC-AUTH-R011.6`: `tests/federated/test_trust_mark_served.py::test_tool_result_is_untrusted_and_sticky` (planned, L3): the file does not exist yet; the owning change adds it at this exact path.
@@ -47,20 +47,20 @@ Each entry below is planned. The test file or function does not exist in the tre
 - `MEDULLA-SRC-AUTH-R004.6.1`: `tests/federated/test_source_coverage_served.py::test_rank_one_wins_and_alternates_listed` (planned, L3).
 - `MEDULLA-SRC-AUTH-R007.4`: `tests/federated/test_source_coverage_served.py::test_report_sources_used_equal_audit` (planned, L3) and `crates/medulla-virtual-graph/src/supply_chain_impact.rs::tests::sources_used_equals_audit` (planned, L2).
 - `MEDULLA-SRC-AUTH-R009.4`: `tests/federated/test_source_coverage_served.py::test_swapping_authority_rank_changes_sources_used` (planned, L3).
-- `MEDULLA-SRC-AUTH-R801`: `crates/medulla-h-graph-gateway/src/graph_ops/policy_source.rs::tests::bind_refuses_in_order` (planned, L1) and `tests/policy_source_served.rs::stale_review_leaves_policy_unchanged` (planned, L3).
+- `MEDULLA-SRC-AUTH-R801`: `crates/medulla-h-graph-ops/src/graph_ops/policy_source.rs::tests::bind_refuses_in_order` (planned, L1) and `tests/policy_source_served.rs::stale_review_leaves_policy_unchanged` (planned, L3).
 
 ### MEDULLA-SRC-AUTH-R012 tests
 
-- `MEDULLA-SRC-AUTH-R012`: `crates/medulla-h-admin/src/admin/connector_pack/tests/source_sync.rs::two_way_sync_applies_proposes_and_records_conflicts` (L3).
+- `MEDULLA-SRC-AUTH-R012`: `crates/medulla-h-admin-tests/src/connector_pack_served/source_sync.rs::two_way_sync_applies_proposes_and_records_conflicts` (L3).
 - `MEDULLA-SRC-AUTH-R012.1`: `crates/medulla-rdf/tests/source_sync.rs::sync_terms_resolve` (planned, L2): the test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-SRC-AUTH-R012.2`: `crates/medulla-rdf/tests/source_sync.rs::sync_shapes_refuse_planted_faults` (planned, L2): the test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-SRC-AUTH-R012.3`: `crates/medulla-virtual-graph/src/source_sync/tests.rs::reconcile_covers_every_case` (planned, L1): the test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-SRC-AUTH-R012.4`: `crates/medulla-virtual-graph/src/source_sync/tests.rs::state_rides_the_inbound_batch` (planned, L1): the test does not exist yet; the owning change adds it at this exact path.
-- `MEDULLA-SRC-AUTH-R012.5`: `crates/medulla-h-admin/src/admin/connector_pack/tests/source_sync.rs::outbound_change_queues_one_proposal` (planned, L3): the test does not exist yet; the owning change adds it at this exact path.
-- `MEDULLA-SRC-AUTH-R012.6`: `crates/medulla-h-admin/src/admin/connector_pack/tests/source_sync.rs::sync_applies_inbound_and_writes_state_once` (planned, L3): the test does not exist yet; the owning change adds it at this exact path.
-- `MEDULLA-SRC-AUTH-R012.7`: `crates/medulla-h-admin/src/admin/connector_pack/tests/source_sync.rs::sync_refusals_leave_state_unchanged` (planned, L3): the test does not exist yet; the owning change adds it at this exact path.
-- `MEDULLA-SRC-AUTH-R012.8`: `crates/medulla-h-admin/src/admin/connector_pack/tests/source_sync.rs::report_lists_conflicts_with_both_digests` (planned, L3): the test does not exist yet; the owning change adds it at this exact path.
-- `MEDULLA-SRC-AUTH-R012.9`: `crates/medulla-h-admin/src/admin/connector_pack/tests/source_sync.rs::two_way_sync_applies_proposes_and_records_conflicts` (L3): one sync after a source-only, a graph-only and a two-sided change gives one applied, two proposed and one conflict; the graph value stands.
+- `MEDULLA-SRC-AUTH-R012.5`: `crates/medulla-h-admin-tests/src/connector_pack_served/source_sync.rs::outbound_change_queues_one_proposal` (planned, L3): the test does not exist yet; the owning change adds it at this exact path.
+- `MEDULLA-SRC-AUTH-R012.6`: `crates/medulla-h-admin-tests/src/connector_pack_served/source_sync.rs::sync_applies_inbound_and_writes_state_once` (planned, L3): the test does not exist yet; the owning change adds it at this exact path.
+- `MEDULLA-SRC-AUTH-R012.7`: `crates/medulla-h-admin-tests/src/connector_pack_served/source_sync.rs::sync_refusals_leave_state_unchanged` (planned, L3): the test does not exist yet; the owning change adds it at this exact path.
+- `MEDULLA-SRC-AUTH-R012.8`: `crates/medulla-h-admin-tests/src/connector_pack_served/source_sync.rs::report_lists_conflicts_with_both_digests` (planned, L3): the test does not exist yet; the owning change adds it at this exact path.
+- `MEDULLA-SRC-AUTH-R012.9`: `crates/medulla-h-admin-tests/src/connector_pack_served/source_sync.rs::two_way_sync_applies_proposes_and_records_conflicts` (L3): one sync after a source-only, a graph-only and a two-sided change gives one applied, two proposed and one conflict; the graph value stands.
 - `MEDULLA-SRC-AUTH-R012.10`: `benches/source_sync.rs::bench_source_sync` group `source_sync` (nightly bench, never gates a PR).
 
 ### MEDULLA-SRC-AUTH-R013 tests
@@ -160,8 +160,8 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-SRC-AUTH-R002.4`: `crates/medulla-shacl/tests/source_authority_shapes.rs::the_contract_kind_agrees_with_the_source_kind`, `api`, `mcp`, `virtual-graph`, `sql`.
 - `MEDULLA-SRC-AUTH-R002.5`: `crates/medulla-shacl/tests/source_authority_shapes.rs::accelerated_needs_reason_freshness_and_copy`, `copy`, `virtual`.
 - `MEDULLA-SRC-AUTH-R002.6`: `crates/medulla-shacl/tests/source_authority_shapes.rs::equal_rank_claims_by_two_sources_are_refused`.
-- `MEDULLA-SRC-AUTH-R003.1`: `crates/medulla-mutation-types/src/governed_change/tests.rs::source_authority_kind_has_exact_scopes`, `kind_scopes`, `approver`.
-- `MEDULLA-SRC-AUTH-R003.2`: `crates/medulla-graph-core/src/graph/schema_sources.rs::tests::pack_or_ingestion_attach_refuses_virtual_graph_approval_claims`, `APPROVAL_CLAIM_REFUSED`, `Operator`.
+- `MEDULLA-SRC-AUTH-R003.1`: `crates/medulla-mutation-types-harness-metrics/src/governed_change/tests.rs::source_authority_kind_has_exact_scopes`, `kind_scopes`, `approver`.
+- `MEDULLA-SRC-AUTH-R003.2`: `crates/medulla-graph-schema-sources/src/lib.rs::tests::pack_or_ingestion_attach_refuses_virtual_graph_approval_claims`, `APPROVAL_CLAIM_REFUSED`, `Operator`.
 - `MEDULLA-SRC-AUTH-R003.4`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::effectiveness_comes_from_origin_not_from_the_flag`, `Pack`, `Approved`.
 - `MEDULLA-SRC-AUTH-R003.5`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::a_proposed_row_is_listed_never_selected`.
 - `MEDULLA-SRC-AUTH-R004.1`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::two_mappings_on_one_class_are_both_kept`.
@@ -179,7 +179,7 @@ Each row and the test that proves it, as its Verification cell states.
 - `MEDULLA-SRC-AUTH-R006.3`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::allow_fallback_answers_from_the_next_row_and_records_it`.
 - `MEDULLA-SRC-AUTH-R006.4`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::a_stale_copy_falls_back_to_live_or_abstains_stale`, `freshnessMaxAgeSeconds`, `Stale`.
 - `MEDULLA-SRC-AUTH-R006.5`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::without_authority_one_mapping_is_implicit_and_several_are_ambiguous`.
-- `MEDULLA-SRC-AUTH-R007.1`: `crates/medulla-identity-core-types/src/authority_audit.rs::tests::the_wire_refuses_unknown_fields_and_open_values`, `crates/medulla-identity-core-types/src/authority_audit.rs::tests::authority_audit_contract_schema_snapshot`.
+- `MEDULLA-SRC-AUTH-R007.1`: `crates/medulla-identity-core-types-relations/src/authority_audit.rs::tests::the_wire_refuses_unknown_fields_and_open_values`, `crates/medulla-identity-core-types-relations/src/authority_audit.rs::tests::authority_audit_contract_schema_snapshot`.
 - `MEDULLA-SRC-AUTH-R007.2`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::the_audit_is_built_from_verdict_premises_only`.
 - `MEDULLA-SRC-AUTH-R007.3`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::the_audit_lists_not_used_rows_with_their_reason`.
 - `MEDULLA-SRC-AUTH-R008.1`: `crates/medulla-virtual-graph/src/source_selection/tests.rs::a_virtual_row_is_always_live`.

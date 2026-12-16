@@ -4,10 +4,10 @@
 //! every feature, another tenant's repository reads as unknown, and each
 //! refusal carries its registered code and admits nothing.
 
-use medulla_core::architecture_view::{derive_architecture_view_of_snapshot, ViewRules};
+use medulla_core_lifecycle::architecture_view::{derive_architecture_view_of_snapshot, ViewRules};
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_program_types::decision::planning_admission::AttachPoint,
     medulla_decision_program_types::decision::planning_admission::PlanFeature,
@@ -24,8 +24,8 @@ use {
     medulla_decision_types::decision::record::ResolutionKind,
 };
 
-use medulla_h_decide_base::decide::family::planning_admission::view_digest;
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use super::*;
+use medulla_h_decide_families::decide::family::planning_admission::view_digest;
 
 const GRAPH: &str = "code-graph";
 const REPO: &str = "repo:orders";
@@ -45,7 +45,7 @@ async fn harness_with_repositories() -> Harness {
             .registry
             .create_graph(
                 GRAPH,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();

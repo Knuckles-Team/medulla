@@ -22,8 +22,19 @@ use redb::AccessGuard;
 use super::{kernel_error, semantic_contract_error, SemanticCodeError};
 
 /// A record stored as canonical CBOR in a semantic owner table.
+#[cfg(not(any(test, feature = "test-support")))]
 pub(super) trait CanonicalRow: Sized {
     fn to_row(&self) -> Result<Vec<u8>, SemanticIndexError>;
+    fn from_row(bytes: &[u8]) -> Result<Self, SemanticIndexError>;
+}
+
+/// The same trait, declared again as `pub` only under `cfg(test)` or the
+/// `test-support` feature so `super::test_access::encode` can name its bound.
+#[cfg(any(test, feature = "test-support"))]
+pub trait CanonicalRow: Sized {
+    /// The record's canonical CBOR bytes.
+    fn to_row(&self) -> Result<Vec<u8>, SemanticIndexError>;
+    /// The record decoded from its canonical CBOR bytes.
     fn from_row(bytes: &[u8]) -> Result<Self, SemanticIndexError>;
 }
 

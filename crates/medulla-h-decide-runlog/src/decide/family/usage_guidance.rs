@@ -15,8 +15,8 @@ use medulla_decision_stats::decision::usage_guidance::{
 };
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::{BoundedVec, OpaqueId, TenantId};
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::{BoundedVec, OpaqueId, TenantId};
 use {
     medulla_decision_program_types::decision::usage_guidance::UsageGuidance,
     medulla_decision_program_types::decision::usage_guidance::UsageStep,
@@ -69,7 +69,7 @@ use medulla_h_decide_base::decide::family::DecisionFamily;
 /// The family of the `usage_guidance` question kind.
 pub struct UsageGuidanceFamily;
 
-fn abstained(code: medulla_types::refusal_code::RefusalCode, detail: String) -> Executed {
+fn abstained(code: medulla_types_contract::refusal_code::RefusalCode, detail: String) -> Executed {
     executed(
         StatisticalOutcome::Abstained {
             reasons: BoundedVec::new(vec![AbstainReason::Family {
@@ -201,7 +201,7 @@ pub(crate) fn usage_guidance_outcome(
         })
         .collect();
     let knobs = UsageKnobs {
-        min_trials: medulla_server_api::knob_config::knobs().usage_min_trials,
+        min_trials: medulla_server_api_knob_config::knob_config::knobs().usage_min_trials,
     };
     let order = order_steps(&plan, &read.rates, &knobs).map_err(|error| match error {
         OrderError::Cyclic(ids) => coded(
