@@ -94,6 +94,21 @@ def test_non_admin_cannot_transition():
     # proof reads through a client holding that scope; the transition refusal
     # itself stays the read-scope principal's own.
     config = _connect(["identity:read", "identity:authenticate"])
+    # The shared engine's identity store starts uninitialized, and every op
+    # but Initialize refuses IDENTITY_NOT_INITIALIZED before its own check --
+    # the read-back below would never reach the configuration. Seed the store
+    # through the broker client (ConfigOp::Initialize is OpAuthority::
+    # FirstRun, which identity:authenticate holds; none mode seeds it
+    # without a credential) so the transition is refused for the scope it
+    # lacks, not for the empty store.
+    _send(
+        config,
+        IdentityOpConfigInitialize(
+            family="config",
+            op="initialize",
+            request=InitializeRequest(mode=AuthMode.NONE),
+        ),
+    )
     transition = IdentityOpConfigTransition(
         family="config",
         op="transition",
