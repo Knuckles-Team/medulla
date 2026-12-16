@@ -324,7 +324,7 @@ fn a_gap_row_round_trips_and_lists_only_for_its_tenant() {
     };
     assert!(listing("tenant-a").select("k", &row).unwrap().is_some());
     assert!(listing("tenant-b").select("k", &row).unwrap().is_none());
-    let mut resolved = listing("tenant-a");
+    let mut resolved: GapListRequest = listing("tenant-a");
     resolved.status = Some(GapStatus::Resolved);
     assert!(resolved.select("k", &row).unwrap().is_none());
     assert!(GapListRequest {

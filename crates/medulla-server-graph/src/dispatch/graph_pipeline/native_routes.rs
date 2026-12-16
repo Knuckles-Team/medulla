@@ -1333,7 +1333,7 @@ async fn route_graph_audit_and_modality(
                 medulla_protocol_types_result_contract::result_contract::observer::ObserverDraft {
                     kind,
                     subject,
-                    state,
+                    outcome: state,
                     refusal,
                     attrs,
                 },

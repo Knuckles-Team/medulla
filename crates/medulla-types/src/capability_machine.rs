@@ -15,6 +15,7 @@ use medulla_types_contract::transition_refused::{
 /// The closed state set of `CapabilityMachine`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub enum CapabilityStatusKind {
     /// `planned`.
     Planned,

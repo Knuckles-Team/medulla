@@ -306,10 +306,11 @@ impl ForeignReadSessions {
         caller: &CarrierAuthority,
         request: ForeignReadCompleteRequest,
     ) -> Result<ForeignReadCompleteResult, String> {
-        let record = self.record_for(caller, request.execution)?;
-        let mut record = lock(&record)?;
-        self.check_open(&record, request.execution, request.sequence)?;
-        self.check_expiry(&record)?;
+        let record: Arc<Mutex<SessionRecord>> = self.record_for(caller, request.execution)?;
+        let mut guard = lock(&record)?;
+        let record: &mut SessionRecord = &mut guard;
+        self.check_open(record, request.execution, request.sequence)?;
+        self.check_expiry(record)?;
         record.state = record
             .state
             .apply(SessionEvent::Complete)
@@ -328,10 +329,11 @@ impl ForeignReadSessions {
         caller: &CarrierAuthority,
         request: ForeignReadAbortRequest,
     ) -> Result<ForeignReadAbortResult, String> {
-        let record = self.record_for(caller, request.execution)?;
-        let mut record = lock(&record)?;
-        self.check_open(&record, request.execution, request.sequence)?;
-        self.check_expiry(&record)?;
+        let record: Arc<Mutex<SessionRecord>> = self.record_for(caller, request.execution)?;
+        let mut guard = lock(&record)?;
+        let record: &mut SessionRecord = &mut guard;
+        self.check_open(record, request.execution, request.sequence)?;
+        self.check_expiry(record)?;
         if request.reason.is_empty() || request.reason.len() > MAX_ID_BYTES {
             return Err("INVALID_ARGUMENT: foreign read abort reason is empty or too large".into());
         }
@@ -412,11 +414,12 @@ impl ForeignReadSessions {
         catalog: &ForeignSourceCatalog,
         request: ForeignReadCompleteRequest,
     ) -> Result<ForeignReadCompleteResult, String> {
-        let record = self.record_for(caller, request.execution)?;
+        let record: Arc<Mutex<SessionRecord>> = self.record_for(caller, request.execution)?;
         self.revalidate_phase(caller, store, catalog, &record)?;
-        let mut record = lock(&record)?;
-        self.check_open(&record, request.execution, request.sequence)?;
-        self.check_expiry(&record)?;
+        let mut guard = lock(&record)?;
+        let record: &mut SessionRecord = &mut guard;
+        self.check_open(record, request.execution, request.sequence)?;
+        self.check_expiry(record)?;
         record.state = record
             .state
             .apply(SessionEvent::Complete)
@@ -436,11 +439,12 @@ impl ForeignReadSessions {
         catalog: &ForeignSourceCatalog,
         request: ForeignReadAbortRequest,
     ) -> Result<ForeignReadAbortResult, String> {
-        let record = self.record_for(caller, request.execution)?;
+        let record: Arc<Mutex<SessionRecord>> = self.record_for(caller, request.execution)?;
         self.revalidate_phase(caller, store, catalog, &record)?;
-        let mut record = lock(&record)?;
-        self.check_open(&record, request.execution, request.sequence)?;
-        self.check_expiry(&record)?;
+        let mut guard = lock(&record)?;
+        let record: &mut SessionRecord = &mut guard;
+        self.check_open(record, request.execution, request.sequence)?;
+        self.check_expiry(record)?;
         if request.reason.is_empty() || request.reason.len() > MAX_ID_BYTES {
             return Err("INVALID_ARGUMENT: foreign read abort reason is empty or too large".into());
         }

@@ -16,8 +16,12 @@ pub const MAX_HEALTH_BLOCKERS: usize = 100;
 pub struct GraphReadiness {
     /// The graph's storage name.
     pub graph: String,
-    /// The stored text of the graph's `ReadinessMachine` state.
-    pub state: String,
+    /// The stored text of the graph's `ReadinessMachine` state. The wire key
+    /// stays `state` (MEDULLA-CONTRACT-R063): this report renders the state
+    /// text of a machine that lives above this crate, so the field is named
+    /// for the text it carries.
+    #[serde(rename = "state")]
+    pub state_text: String,
     /// The reason code of a degraded graph.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason_code: Option<String>,
@@ -31,8 +35,10 @@ pub struct GraphReadiness {
 pub struct Blocker {
     /// The graph the blocker belongs to; empty when it belongs to the process.
     pub graph: String,
-    /// The stored text of the graph's state.
-    pub state: String,
+    /// The stored text of the graph's state; the wire key stays `state`
+    /// (MEDULLA-CONTRACT-R063), for the reason on [`GraphReadiness`].
+    #[serde(rename = "state")]
+    pub state_text: String,
     /// The reason code: the degrade reason, or the upper-case state name of a graph still
     /// opening, migrating or materializing, or `STATE_LOCK_BUSY`.
     pub reason_code: String,

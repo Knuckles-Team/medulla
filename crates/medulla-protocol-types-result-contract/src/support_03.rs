@@ -9,7 +9,12 @@ pub struct RecomputeMaterializationResult {
     pub id: String,
     pub depends_on: Vec<String>,
     pub generating_activity: Option<String>,
-    pub status: String,
+    /// The rendered answer of the recompute: a materialization `result_text`
+    /// or [`RECOMPUTE_QUEUED_STATUS`]. The wire key stays `status`
+    /// (MEDULLA-CONTRACT-R063): the field is a set-once rendering of one
+    /// answer, never a lifecycle this type moves through.
+    #[serde(rename = "status")]
+    pub outcome: String,
     pub source_graph_version: u64,
     pub fence_epoch: u64,
     /// `true` when the authoritative recompute intent is committed but its local
@@ -17,22 +22,24 @@ pub struct RecomputeMaterializationResult {
     pub projection_pending: bool,
 }
 
-/// The `status` of a `RecomputeMaterializationResult` whose recompute intent is committed
-/// but whose durable projection image is not yet acknowledged (`projection_pending`). It is
-/// a rendering for that pending answer, not a materialization status
-/// (MEDULLA-INCREMENTAL-VIEWS-R016.1).
+/// The `outcome` of a `RecomputeMaterializationResult` whose recompute intent is
+/// committed but whose durable projection image is not yet acknowledged
+/// (`projection_pending`). It is a rendering for that pending answer, not a
+/// materialization status (MEDULLA-INCREMENTAL-VIEWS-R016.1).
 #[cfg(feature = "epistemic")]
 pub const RECOMPUTE_QUEUED_STATUS: &str = "Queued";
 
-/// Materialized result of a `Method::MaterializationStatus` run (Seam 3). `status`
+/// Materialized result of a `Method::MaterializationStatus` run (Seam 3). `outcome`
 /// is one of `"Fresh"`/`"Stale"`/`"Retracted"`, or `None` when `id` was never
 /// registered (or a build without `epistemic-tms` never populates the index).
-/// Returned via `ResultPayload::raw`.
+/// The wire key stays `status` (MEDULLA-CONTRACT-R063), for the reason on
+/// [`RecomputeMaterializationResult`]. Returned via `ResultPayload::raw`.
 #[cfg(feature = "epistemic")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct MaterializationStatusResult {
-    pub status: Option<String>,
+    #[serde(rename = "status")]
+    pub outcome: Option<String>,
     pub source_graph_version: u64,
 }
 

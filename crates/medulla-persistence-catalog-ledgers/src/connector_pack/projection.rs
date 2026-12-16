@@ -472,7 +472,7 @@ impl ConnectorPackProjectionRetryExt for AgentLibraryStore {
                 surface: MutationSurface::Lifecycle,
                 domain: DurabilityDomain::ControlPlane,
                 method: Method::ApplyMutation {
-                    event_type: format!("connector_pack_projection_{}", retry.phase),
+                    event_type: format!("connector_pack_projection_{}", retry.phase.stored()),
                     query: format!("{}:{}", discriminator, plan.head.pack_digest),
                     idempotency_key: None,
                 },

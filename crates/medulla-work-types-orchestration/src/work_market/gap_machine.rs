@@ -141,7 +141,7 @@ mod tests {
     fn every_legal_transition_applies() {
         let machine = &GAP_VIEW_MACHINE;
         assert_eq!(machine.edges.len(), 7);
-        for edge in machine.edges {
+        for edge in GAP_VIEW_MACHINE.edges {
             assert_eq!(edge.from.apply(edge.event), Ok(edge.to), "{}", edge.id);
         }
     }

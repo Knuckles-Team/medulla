@@ -27,6 +27,7 @@ medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 ndarray = { version = "0.17", optional = true }
 medulla-numeric = { path = "../medulla-numeric", optional = true }
 medulla-types = { path = "../medulla-types" }
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-core = { path = "../medulla-core" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-ann = { path = "../medulla-ann", optional = true }

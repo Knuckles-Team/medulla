@@ -74,7 +74,7 @@ impl ReadinessRegistry {
         reason: Option<DegradeReason>,
     ) -> Result<ReadinessState, TransitionRefused> {
         let mut graphs = self.graphs.lock();
-        let row = graphs
+        let row: &mut GraphReadinessRow = graphs
             .entry(graph.to_string())
             .or_insert_with(|| GraphReadinessRow {
                 graph: graph.to_string(),

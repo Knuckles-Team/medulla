@@ -194,7 +194,7 @@ mod builds {
         fn report(&self, p: &Progress) {
             tracing::info!(
                 graph = %self.graph,
-                state = p.state,
+                state = p.state.name(),
                 step = p.step,
                 max_steps = p.max_steps,
                 shift = p.shift,

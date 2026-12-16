@@ -72,6 +72,12 @@ fn read_queue(
     Ok((bytes, stored))
 }
 
+/// The one writer of the stored queue's state: it stores the machine's result.
+fn advance(stored: &mut StoredQueue, event: QueueEvent) -> Result<(), WritebackError> {
+    stored.state = queue_transition(stored.state, event)?;
+    Ok(())
+}
+
 fn input_of(proposal: &WritebackProposal) -> ProposalInput {
     ProposalInput {
         id: proposal.id.as_str().to_string(),
@@ -184,8 +190,9 @@ fn approve(
     queue_id: &str,
     proposal_id: &str,
 ) -> Result<WritebackOutcome, String> {
-    let (bytes, mut stored) = read_queue(ctx, tenant, queue_id)?;
-    stored.state = queue_transition(stored.state, QueueEvent::Approve).map_err(refused)?;
+    let (bytes, stored) = read_queue(ctx, tenant, queue_id)?;
+    let mut stored: StoredQueue = stored;
+    advance(&mut stored, QueueEvent::Approve).map_err(refused)?;
     // Two-person rule: the principal that queued a change set never approves it.
     if stored.queued_by == reader.principal {
         return Err(refused(WritebackError::refusal(
@@ -320,26 +327,24 @@ fn release(
     tenant: &str,
     queue_id: &str,
 ) -> Result<WritebackOutcome, String> {
-    let (bytes, mut stored) = read_queue(ctx, tenant, queue_id)?;
+    let (bytes, stored) = read_queue(ctx, tenant, queue_id)?;
+    let mut stored: StoredQueue = stored;
     let before = stored.state;
     let change_set_id = change_set(&stored).change_set_id;
     let event = QueueEvent::Release {
         fully_approved: fully_approved(&stored),
     };
-    stored.state = match queue_transition(before, event) {
-        Ok(state) => state,
-        Err(error) => {
-            // A refused release leaves the queue untouched and its audit rows.
-            let rows = audit_of(
-                &stored,
-                &WritebackAuditOutcome::Refused {
-                    code: error.code.to_string(),
-                },
-            );
-            append_audit(ctx, tenant, &reader.principal, &change_set_id, rows)?;
-            return Err(refused(error));
-        }
-    };
+    if let Err(error) = advance(&mut stored, event) {
+        // A refused release leaves the queue untouched and its audit rows.
+        let rows = audit_of(
+            &stored,
+            &WritebackAuditOutcome::Refused {
+                code: error.code.to_string(),
+            },
+        );
+        append_audit(ctx, tenant, &reader.principal, &change_set_id, rows)?;
+        return Err(refused(error));
+    }
     if stored.state != before {
         ctx.store.swap_decision_artifact(
             tenant,

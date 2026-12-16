@@ -209,7 +209,7 @@ struct Record(Mutex<Vec<(&'static str, u32)>>);
 impl ProgressSink for Record {
     fn report(&self, p: &Progress) {
         if let Ok(mut v) = self.0.lock() {
-            v.push((p.state, p.step));
+            v.push((p.state.name(), p.step));
         }
     }
 }

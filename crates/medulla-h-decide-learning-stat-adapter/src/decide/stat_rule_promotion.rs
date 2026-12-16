@@ -385,7 +385,7 @@ fn load_history(
 
 /// A proposal with its transitions folded in: its state and approvers now.
 fn folded(proposal: &RuleProposal, transitions: &[RuleTransition]) -> RuleVersion {
-    let mut version = proposal.version.clone();
+    let mut version: RuleVersion = proposal.version.clone();
     for step in transitions
         .iter()
         .filter(|step| step.version == version.version)

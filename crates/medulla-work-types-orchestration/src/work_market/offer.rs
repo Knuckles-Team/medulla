@@ -15,7 +15,15 @@ use serde::{Deserialize, Serialize};
 use super::{bounded_list, bounded_ppm};
 
 /// Identity of the scoring stage, recorded beside every rate it produced.
-pub const WORK_OFFER_UTILITY_RATE_STAGE: &str = "eg/work-offer-utility-rate/v1";
+/// MEDULLA-CONTRACT-R063: the stage is a closed set of enum identities, not a
+/// free string; the wire spelling of each variant is the stage identity itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum WorkOfferStage {
+    /// The `eg/work-offer-utility-rate/v1` utility-rate stage.
+    #[serde(rename = "eg/work-offer-utility-rate/v1")]
+    UtilityRate,
+}
 /// The cost floor a stored offer's rate is computed at. A `Decide` policy may
 /// configure a different floor; it then recomputes with
 /// [`work_offer_utility_rate`], never trusts the stored figure.
@@ -79,7 +87,7 @@ pub struct WorkOfferView {
     pub offer: WorkOffer,
     /// The rate at [`DEFAULT_COST_FLOOR_MICROUNITS`].
     pub utility_rate: u64,
-    pub stage: String,
+    pub stage: WorkOfferStage,
     pub offered_at_ms: u64,
 }
 

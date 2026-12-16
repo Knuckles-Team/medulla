@@ -533,9 +533,10 @@ pub fn seal_stage(
     let (graph, chunk_count, sha256) = expected;
     let _guard = lock();
     let dir = stage_dir(root, principal, stage_id);
-    let Some(mut record) = read_record(&dir)? else {
+    let Some(opened) = read_record(&dir)? else {
         return Err(not_held(stage_id));
     };
+    let mut record: StageRecord = opened;
     if record.graph != graph {
         return Err(RdfStageRefusal::new(
             "RDF_STAGE_NOT_FOUND",
@@ -622,9 +623,10 @@ pub fn finish_stage(
 ) -> Result<RdfStageState, RdfStageRefusal> {
     let _guard = lock();
     let dir = stage_dir(root, principal, stage_id);
-    let Some(mut record) = read_record(&dir)? else {
+    let Some(opened) = read_record(&dir)? else {
         return Err(not_held(stage_id));
     };
+    let mut record: StageRecord = opened;
     if !committed {
         abort_dir(&dir, record)?;
         return Ok(RdfStageState::Aborted);
@@ -684,8 +686,9 @@ mod tests {
                         applied += 1;
                     }
                     (Err(refused), None) => {
-                        assert_eq!((refused.state, refused.event), (state, event));
-                        assert_eq!(illegal(refused).code, "RDF_STAGE_STATE_ILLEGAL");
+                        let refusal: RdfStageTransitionRefused = refused;
+                        assert_eq!((refusal.state, refusal.event), (state, event));
+                        assert_eq!(illegal(refusal).code, "RDF_STAGE_STATE_ILLEGAL");
                     }
                     (got, want) => panic!("{state:?} + {event:?}: got {got:?}, want {want:?}"),
                 }

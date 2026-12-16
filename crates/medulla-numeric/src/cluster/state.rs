@@ -230,7 +230,7 @@ impl State {
 /// One progress report.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Progress {
-    pub state: &'static str,
+    pub state: State,
     pub step: u32,
     pub max_steps: u32,
     pub shift: f64,
@@ -320,7 +320,7 @@ impl<'a> ClusterRun<'a> {
         }
         self.last_report = Some(Instant::now());
         self.sink.report(&Progress {
-            state: self.state.name(),
+            state: self.state,
             step,
             max_steps: self.max_steps,
             shift,

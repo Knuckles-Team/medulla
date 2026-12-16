@@ -142,7 +142,7 @@ pub(crate) fn attach_federation_report(result: &mut UqlResult, stmt: &Statement,
             if let Some(foreign) = ctx.federation {
                 stages.extend(foreign.fragment_reports().into_iter().map(|fragment| {
                     UqlStageReport::profiled(
-                        fragment.stage,
+                        fragment.label,
                         medulla_query_types::wire::UqlModality::Foreign,
                         fragment.estimated_rows,
                         fragment.rows,

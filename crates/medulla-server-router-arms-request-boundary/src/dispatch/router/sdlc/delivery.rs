@@ -535,7 +535,7 @@ fn delivery_operation(delivery: &Delivery, target: &SdlcTarget<'_>) -> Result<Va
 }
 
 fn answer(delivery: Delivery) -> DeliveryAnswer {
-    let stage = derive_stage(&delivery).as_str().to_owned();
+    let stage = derive_stage(&delivery);
     DeliveryAnswer { delivery, stage }
 }
 
@@ -885,7 +885,7 @@ pub(super) async fn list(
                     .is_none_or(|repo| &delivery.repo == repo)
             })
             .map(|delivery| DeliveryListEntry {
-                stage: derive_stage(&delivery).as_str().to_owned(),
+                stage: derive_stage(&delivery),
                 id: delivery.id,
                 repo: delivery.repo,
                 slice_root: delivery.slice_root,

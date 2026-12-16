@@ -15,7 +15,7 @@ use super::*;
 #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
 use medulla_server_auth::access::importing;
 #[cfg(all(feature = "rdf", feature = "blob", feature = "redb"))]
-use medulla_types::knowledge_bundle::{ImportRecord, ImportState, IMPORT_RENEW_MS};
+use medulla_types::knowledge_bundle::{ImportEvent, ImportRecord, IMPORT_RENEW_MS};
 
 /// Serve `Method::BundleExport`.
 pub async fn serve_bundle_export(
@@ -169,7 +169,10 @@ pub async fn serve_bundle_import(
                         }
                     }
                     match cleared {
-                        Ok(()) => write_record(record.with_state(ImportState::Ready)).await,
+                        Ok(()) => match record.apply(ImportEvent::Commit) {
+                            Ok(next) => write_record(next).await,
+                            Err(refusal) => Err(refusal.to_string()),
+                        },
                         Err(refusal) => Err(refusal),
                     }
                 }
@@ -182,7 +185,10 @@ pub async fn serve_bundle_import(
                         let _ = delete_graph(state, request, state_machine_authorized, graph).await;
                     }
                 }
-                let _ = write_record(record.with_state(ImportState::Aborted)).await;
+                let _ = match record.apply(ImportEvent::Abort) {
+                    Ok(next) => write_record(next).await,
+                    Err(refusal) => Err(refusal.to_string()),
+                };
             }
             committed
         };

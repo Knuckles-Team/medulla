@@ -18,7 +18,7 @@ fn draft(kind: ObserverKind, state: &str) -> ObserverDraft {
     ObserverDraft {
         kind,
         subject: Some(format!("urn:event:{state}")),
-        state: Some(state.to_string()),
+        outcome: Some(state.to_string()),
         refusal: None,
         attrs: Default::default(),
     }

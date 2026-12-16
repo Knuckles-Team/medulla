@@ -21,6 +21,7 @@
 //! → `offline_upgrade` for the predecessor → `commit_upgrade` → `reservation_tombstone::convert`.
 
 use crate::owner::graph_shard::RESOURCE_RESERVATIONS;
+use medulla_result_types::epistemic_operations::ResourceReservationRecordState;
 use medulla_storage_recovery::physical::integrity::StoredRowCipher;
 use redb::{ReadableTable, WriteTransaction};
 use serde::Deserialize;
@@ -30,13 +31,20 @@ use serde_json::Value;
 /// it checks against it. Kept only in this file.
 #[derive(Deserialize)]
 struct OldRecordFacts {
-    pub state: String,
+    /// The stored row's state: one word of `ResourceReservationMachine`
+    /// (MEDULLA-CONTRACT-R063), typed rather than carried as an open string.
+    pub state: ResourceReservationRecordState,
     pub tombstone: bool,
 }
 
 /// The states of `ResourceReservationMachine` that leave no edge (`released`, `reclaimed`,
 /// `expired`, `superseded`); a `reserved` or `absent` row is not terminal.
-const TERMINAL_STATES: [&str; 4] = ["released", "reclaimed", "expired", "superseded"];
+const TERMINAL_STATES: [ResourceReservationRecordState; 4] = [
+    ResourceReservationRecordState::Released,
+    ResourceReservationRecordState::Reclaimed,
+    ResourceReservationRecordState::Expired,
+    ResourceReservationRecordState::Superseded,
+];
 
 fn disagrees(graph: &str, reservation_id: &str) -> String {
     format!("RESERVATION_TOMBSTONE_DISAGREES: {graph}/{reservation_id}")

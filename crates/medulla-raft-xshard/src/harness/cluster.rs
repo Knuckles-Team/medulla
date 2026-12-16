@@ -50,6 +50,14 @@ pub struct Member {
     cleanup_error: Option<String>,
 }
 
+impl Member {
+    /// The one writer of the member's server-state handle: `None` once the node's
+    /// backend is stopped, `Some` while it runs.
+    fn set_state(&mut self, state: Option<Arc<RwLock<ServerState>>>) {
+        self.state = state;
+    }
+}
+
 /// A managed N-node in-process Raft cluster the harness drives.
 pub struct Cluster {
     pub members: BTreeMap<NodeId, Member>,
@@ -750,7 +758,7 @@ impl Cluster {
         // Raft and every connection task have now been stopped and joined. Drop
         // their backend handles before invoking the synchronous writer shutdown.
         drop(started);
-        m.state = None;
+        m.set_state(None);
         if let Some(backend) = backend {
             if let Err(error) = shutdown_backend(backend, &format!("node {id}")).await {
                 m.cleanup_error = Some(error.clone());
@@ -795,7 +803,7 @@ impl Cluster {
         };
         let m = self.members.get_mut(&id).unwrap();
         m.started = Some(started);
-        m.state = Some(state);
+        m.set_state(Some(state));
         m.cleanup_error = None;
         Ok(())
     }

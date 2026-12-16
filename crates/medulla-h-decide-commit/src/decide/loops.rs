@@ -287,7 +287,7 @@ pub mod served {
                             .iter()
                             .filter(|gap| gap.state == GapState::Offered)
                             .count() as u32;
-                        let gap = find_gap(view, &gap_id)?;
+                        let gap: &mut Gap = find_gap(view, &gap_id)?;
                         match gap.state {
                             GapState::Offered => return Ok(()),
                             GapState::Settled => {
@@ -477,7 +477,9 @@ pub mod served {
                     .map_err(|error| format!("loop record is unreadable: {error}"))?,
                 None => return Err("loop record is missing".to_string()),
             };
-            view.instance.state = Self::state_of(state)?;
+            let mut instance: LoopInstance = view.instance;
+            instance.state = Self::state_of(state)?;
+            view.instance = instance;
             Ok(view)
         }
 

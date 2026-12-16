@@ -15,7 +15,8 @@ use medulla_work_types_orchestration::orchestration::org::{
 };
 use medulla_work_types_orchestration::work_market::selection::{MarketFacts, OfferExclusion};
 use medulla_work_types_orchestration::work_market::{
-    BlastRadius, GapEvidenceInput, GapUpsertRequest, GapView, GapWorkSpec, WorkOffer, WorkOfferView,
+    BlastRadius, GapEvidenceInput, GapUpsertRequest, GapView, GapWorkSpec, WorkOffer, WorkOfferStage,
+    WorkOfferView,
 };
 use {
     medulla_decision_program_types::decision::recruit::RecruitCandidate,
@@ -82,7 +83,7 @@ fn gap(gap_id: &str, created_at_ms: u64, priced: WorkOffer) -> GapView {
         work_item_id: view.work_item_id.clone(),
         offer: priced,
         utility_rate: 0,
-        stage: "eg/work-offer-utility-rate/v1".into(),
+        stage: WorkOfferStage::UtilityRate,
         offered_at_ms: created_at_ms,
     });
     view.offer_version = 1;

@@ -227,7 +227,7 @@ mod durable {
             kind: draft.kind,
             at_ms,
             subject: draft.subject.clone(),
-            state: draft.state.clone(),
+            outcome: draft.outcome.clone(),
             refusal: draft.refusal.clone(),
             attrs: draft.attrs.clone(),
         };

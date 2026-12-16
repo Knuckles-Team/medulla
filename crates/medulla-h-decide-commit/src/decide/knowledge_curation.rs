@@ -723,7 +723,7 @@ mod served {
         CurationAdmitted {
             proposal_id: record.proposal.proposal_id.clone(),
             revision_id: record.revision_id.clone(),
-            stage: "evaluated".to_string(),
+            revision_stage: "evaluated".to_string(),
             receipt_id: record.receipt_id.clone(),
         }
     }
@@ -797,7 +797,7 @@ mod served {
             operations,
             reply: ResultPayload::of::<KnowledgeCurationStatus>(CurationStatus {
                 proposal_id: proposal_id.to_string(),
-                stage: stage_text(stage).to_string(),
+                revision_stage: stage_text(stage).to_string(),
                 flags,
                 adopted,
             })?,

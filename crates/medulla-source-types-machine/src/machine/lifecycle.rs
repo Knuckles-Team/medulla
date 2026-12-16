@@ -114,25 +114,30 @@ pub struct MachineLifecycleFacts {
     pub ready: bool,
     /// A health check fails.
     pub health_failing: bool,
-    /// An operator asked for a drain.
-    pub drain_requested: bool,
+    /// An operator asked for a drain. The wire key stays `drain_requested`
+    /// (MEDULLA-CONTRACT-R063): the fact is evidence a guard reads, never a
+    /// lifecycle flag of this type, so the field carries the request as a noun.
+    #[serde(rename = "drain_requested")]
+    pub drain_request: bool,
     /// No workload runs on the machine.
     pub workloads_evacuated: bool,
-    /// An operator asked to retire the machine.
-    pub retire_requested: bool,
+    /// An operator asked to retire the machine. The wire key stays
+    /// `retire_requested` (MEDULLA-CONTRACT-R063), for the reason above.
+    #[serde(rename = "retire_requested")]
+    pub retire_request: bool,
 }
 
 impl MachineLifecycleFacts {
     /// Whether the named guard holds under these facts. An unknown name does not hold.
     pub fn holds(&self, guard: &str) -> bool {
-        let drain_or_failing = self.health_failing || self.drain_requested || self.retire_requested;
+        let drain_or_failing = self.health_failing || self.drain_request || self.retire_request;
         match guard {
             MACHINE_LIFECYCLE_GUARD_REACHABLE_AND_READY => {
                 self.reachable && self.ready && !drain_or_failing
             }
             MACHINE_LIFECYCLE_GUARD_DRAIN_OR_HEALTH_FAILING => drain_or_failing,
             MACHINE_LIFECYCLE_GUARD_EVACUATED => self.workloads_evacuated && drain_or_failing,
-            MACHINE_LIFECYCLE_GUARD_RETIRE_REQUESTED => self.retire_requested,
+            MACHINE_LIFECYCLE_GUARD_RETIRE_REQUESTED => self.retire_request,
             _ => false,
         }
     }
@@ -257,7 +262,7 @@ pub fn derive_event(
     let drain = facts.holds(MACHINE_LIFECYCLE_GUARD_DRAIN_OR_HEALTH_FAILING);
     let evacuated = facts.holds(MACHINE_LIFECYCLE_GUARD_EVACUATED);
     match state {
-        S::Commissioned | S::Maintenance if facts.retire_requested => Some(E::Retire),
+        S::Commissioned | S::Maintenance if facts.retire_request => Some(E::Retire),
         S::Commissioned | S::Maintenance => ready.then_some(E::Ready),
         S::Active => drain.then_some(E::Drain),
         S::Draining if evacuated => Some(E::Drained),
@@ -274,9 +279,9 @@ impl MachineLifecycleFacts {
             reachable: bits & 1 != 0,
             ready: bits & 2 != 0,
             health_failing: bits & 4 != 0,
-            drain_requested: bits & 8 != 0,
+            drain_request: bits & 8 != 0,
             workloads_evacuated: bits & 16 != 0,
-            retire_requested: bits & 32 != 0,
+            retire_request: bits & 32 != 0,
         })
     }
 }
@@ -331,7 +336,7 @@ mod tests {
     // spec: MEDULLA-MACHINE-R005.1
     #[test]
     fn edge_h02_active_drain() {
-        fires("H02", facts(|f| f.drain_requested = true));
+        fires("H02", facts(|f| f.drain_request = true));
     }
 
     // spec: MEDULLA-MACHINE-R005.1
@@ -361,13 +366,13 @@ mod tests {
     // spec: MEDULLA-MACHINE-R005.1
     #[test]
     fn edge_h06_maintenance_retire() {
-        fires("H06", facts(|f| f.retire_requested = true));
+        fires("H06", facts(|f| f.retire_request = true));
     }
 
     // spec: MEDULLA-MACHINE-R005.1
     #[test]
     fn edge_h07_commissioned_retire() {
-        fires("H07", facts(|f| f.retire_requested = true));
+        fires("H07", facts(|f| f.retire_request = true));
     }
 
     // spec: MEDULLA-MACHINE-R005.1
@@ -401,10 +406,10 @@ mod tests {
     #[test]
     fn derive_event_table_matches_the_row() {
         let ready = up();
-        let drain = facts(|f| f.drain_requested = true);
-        let retire = facts(|f| f.retire_requested = true);
+        let drain = facts(|f| f.drain_request = true);
+        let retire = facts(|f| f.retire_request = true);
         let evacuated = facts(|f| {
-            f.drain_requested = true;
+            f.drain_request = true;
             f.workloads_evacuated = true;
         });
         let rows: [(S, MachineLifecycleFacts, Option<E>); 15] = [
@@ -508,7 +513,7 @@ mod tests {
     // spec: MEDULLA-MACHINE-R005.3
     #[test]
     fn an_active_machine_refuses_retire_and_a_retired_machine_refuses_every_event() {
-        let retire = facts(|f| f.retire_requested = true);
+        let retire = facts(|f| f.retire_request = true);
         let error = S::Active.apply(E::Retire, &retire).unwrap_err();
         assert_eq!(error.reason, TransitionRefusalReason::IllegalTransition);
         for event in MACHINE_LIFECYCLE_MACHINE.events {

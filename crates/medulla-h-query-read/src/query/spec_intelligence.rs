@@ -45,7 +45,9 @@ struct Row {
     id: String,
     row_id: String,
     repo: String,
-    status: String,
+    /// The `rowStatus` property as stored text: the projection reads it from
+    /// the graph, it is never a state of this crate (MEDULLA-CONTRACT-R063).
+    row_status: String,
     edges: Vec<(String, String)>,
     terms: BTreeSet<String>,
 }
@@ -74,7 +76,7 @@ fn rows_of(view: &GraphView) -> BTreeMap<String, Row> {
                 id: id.clone(),
                 row_id: text(&props, "rowId").to_string(),
                 repo: text(&props, "repo").to_string(),
-                status: text(&props, "rowStatus").to_string(),
+                row_status: text(&props, "rowStatus").to_string(),
                 edges,
                 terms,
             },
@@ -270,7 +272,7 @@ fn turtle(rows: &BTreeMap<String, Row>) -> String {
             iri(&row.id),
             literal(&row.row_id)
         ));
-        if let Some((class, name)) = status_class(&row.status) {
+        if let Some((class, name)) = status_class(&row.row_status) {
             out.push_str(&format!(" ; :rowStatus <urn:medulla:status:{name}>"));
             statuses.insert((class, name));
         }
@@ -403,7 +405,7 @@ mod tests {
             id: id.to_string(),
             row_id: id.rsplit(':').next().unwrap_or(id).to_string(),
             repo: repo.to_string(),
-            status: status.to_string(),
+            row_status: status.to_string(),
             edges: edges
                 .iter()
                 .map(|(target, relationship)| (target.to_string(), relationship.to_string()))

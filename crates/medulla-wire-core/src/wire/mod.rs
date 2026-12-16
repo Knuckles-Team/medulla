@@ -1586,7 +1586,7 @@ impl WireSession {
                 tenant: row.tenant,
                 principal: row.principal,
                 graph: row.graph,
-                state: row.state.as_str(),
+                state: row.state,
                 query_start_ms: row.query_start_ms,
                 query: row.query,
             })

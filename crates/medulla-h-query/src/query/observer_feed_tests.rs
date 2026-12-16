@@ -39,7 +39,7 @@ fn one_event_per_query_with_digest_and_no_text() {
     assert!(feed.recv_timeout(Duration::ZERO).is_none());
     assert_eq!(queued.tenant, "tenant-a");
     assert_eq!(queued.draft.kind, ObserverKind::Query);
-    assert_eq!(queued.draft.state.as_deref(), Some("ok"));
+    assert_eq!(queued.draft.outcome.as_deref(), Some("ok"));
     assert_eq!(
         queued.draft.attrs.get("language").map(String::as_str),
         Some("uql")
@@ -78,7 +78,7 @@ fn one_event_per_query_with_digest_and_no_text() {
             feed.recv_timeout(Duration::ZERO)
                 .unwrap()
                 .draft
-                .state
+                .outcome
                 .unwrap()
         })
         .collect();

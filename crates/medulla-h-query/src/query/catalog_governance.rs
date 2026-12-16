@@ -10,7 +10,8 @@
 //! engine's answer and holds no role table of its own.
 
 use medulla_catalog_types::catalog_read::{
-    CatalogGovernance, CatalogProposalKind, CatalogProposalRow, CatalogReadAnswer,
+    CatalogGovernance, CatalogProposalKind, CatalogProposalRow, CatalogProposalState,
+    CatalogReadAnswer,
 };
 use medulla_core::stewardship::{governing, TargetScopes};
 use serde_json::{Map, Value};
@@ -32,8 +33,6 @@ const CHANGE_REQUEST_LABEL: &str = "cat:CatalogChangeRequest";
 const TENANT_PROPERTY: &str = "tenant_id";
 /// Most nodes of one label a governance read scans.
 const MAX_NODES_READ: usize = 1_000_000;
-/// The states a `Proposals` read may filter on: the description states and the request states.
-const PROPOSAL_STATES: [&str; 5] = ["proposed", "approved", "rejected", "open", "applied"];
 
 /// The caller's tenant nodes of `label`, with their typed properties, ordered by id.
 fn tenant_nodes(ctx: &QueryHandlerCtx<'_>, label: &str) -> Vec<(String, Map<String, Value>)> {
@@ -118,7 +117,7 @@ pub(super) fn proposals(
     cursor: Option<String>,
 ) -> Result<CatalogReadAnswer, String> {
     if let Some(state) = state.as_deref() {
-        if !PROPOSAL_STATES.contains(&state) {
+        if CatalogProposalState::from_stored(state).is_none() {
             return Err(invalid(format!("`{state}` is not a proposal state")));
         }
     }
@@ -126,11 +125,12 @@ pub(super) fn proposals(
     let mut rows: Vec<CatalogProposalRow> = tenant_nodes(ctx, DESCRIPTION_LABEL)
         .into_iter()
         .filter_map(|(id, properties)| {
+            let state = CatalogProposalState::from_stored(text(&properties, "state")?)?;
             Some(CatalogProposalRow {
                 id,
                 kind: CatalogProposalKind::Description,
                 target: text(&properties, "target")?,
-                state: text(&properties, "state")?,
+                state,
                 opened_by: text(&properties, "proposed_by"),
                 reviewers: Vec::new(),
                 text: text(&properties, "text"),
@@ -141,11 +141,12 @@ pub(super) fn proposals(
             tenant_nodes(ctx, CHANGE_REQUEST_LABEL)
                 .into_iter()
                 .filter_map(|(id, properties)| {
+                    let state = CatalogProposalState::from_stored(text(&properties, "state")?)?;
                     Some(CatalogProposalRow {
                         id,
                         kind: CatalogProposalKind::ChangeRequest,
                         target: text(&properties, "target")?,
-                        state: text(&properties, "state")?,
+                        state,
                         opened_by: text(&properties, "opened_by"),
                         reviewers: principals(&properties, "reviewers"),
                         text: None,
@@ -153,7 +154,7 @@ pub(super) fn proposals(
                     })
                 }),
         )
-        .filter(|row| state.as_deref().is_none_or(|wanted| row.state == wanted))
+        .filter(|row| state.as_deref().is_none_or(|wanted| row.state.as_str() == wanted))
         .filter(|row| target.as_deref().is_none_or(|wanted| row.target == wanted))
         .collect();
     rows.sort_by(|a, b| a.id.cmp(&b.id));

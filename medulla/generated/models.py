@@ -1892,24 +1892,30 @@ class ObserverKind(str, Enum):
 
 
 class ObserverDraft(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, defer_build=True, populate_by_name=True
+    )
 
     attrs: dict[str, str] = Field(default_factory=dict)
     kind: ObserverKind
     refusal: str | None = None
-    state: str | None = None
+    # MEDULLA-CONTRACT-R063: the Rust field is `outcome`; the wire key stays `state`.
+    outcome: str | None = Field(default=None, alias="state")
     subject: str | None = None
 
 
 class ObserverEvent(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, defer_build=True, populate_by_name=True
+    )
 
     at_ms: Annotated[int, Field(ge=0)]
     attrs: dict[str, str]
     kind: ObserverKind
     refusal: str | None
     seq: Annotated[int, Field(ge=0)]
-    state: str | None
+    # MEDULLA-CONTRACT-R063: the Rust field is `outcome`; the wire key stays `state`.
+    outcome: str | None = Field(alias="state")
     subject: str | None
 
 
@@ -5246,12 +5252,15 @@ class ScenarioResult(str, Enum):
 
 
 class ScenarioRun(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, defer_build=True, populate_by_name=True
+    )
 
     branch: str = "main"
     commit: str
     evidence_digests: list[str] = []
-    phase: str
+    # MEDULLA-CONTRACT-R063: the Rust field is `phase_name`; the wire key stays `phase`.
+    phase_name: str = Field(alias="phase")
     requirement_ids: list[str] = []
     result: ScenarioResult
     scenario_id: str
@@ -9494,22 +9503,28 @@ class HeadKind(str, Enum):
 
 
 class Blocker(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, defer_build=True, populate_by_name=True
+    )
 
     graph: str
     reason_code: str
     since_unix_ms: Annotated[int, Field(ge=0)]
-    state: str
+    # MEDULLA-CONTRACT-R063: the Rust field is `state_text`; the wire key stays `state`.
+    state_text: str = Field(alias="state")
     task: str | None = None
 
 
 class GraphReadiness(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, defer_build=True, populate_by_name=True
+    )
 
     graph: str
     reason_code: str | None = None
     since_unix_ms: Annotated[int, Field(ge=0)]
-    state: str
+    # MEDULLA-CONTRACT-R063: the Rust field is `state_text`; the wire key stays `state`.
+    state_text: str = Field(alias="state")
 
 
 class ReadinessReport(BaseModel):
@@ -13584,10 +13599,13 @@ class MaterializationPhase(str, Enum):
 
 
 class MaterializationStatusResult(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, defer_build=True, populate_by_name=True
+    )
 
     source_graph_version: Annotated[int, Field(ge=0)]
-    status: str | None = None
+    # MEDULLA-CONTRACT-R063: the Rust field is `outcome`; the wire key stays `status`.
+    outcome: str | None = Field(default=None, alias="status")
 
 
 class MergeProposal(BaseModel):
@@ -27670,7 +27688,9 @@ class ReceiptNodeKind(str, Enum):
 
 
 class RecomputeMaterializationResult(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, defer_build=True, populate_by_name=True
+    )
 
     depends_on: list[str]
     fence_epoch: Annotated[int, Field(ge=0)]
@@ -27678,7 +27698,8 @@ class RecomputeMaterializationResult(BaseModel):
     id: str
     projection_pending: bool
     source_graph_version: Annotated[int, Field(ge=0)]
-    status: str
+    # MEDULLA-CONTRACT-R063: the Rust field is `outcome`; the wire key stays `status`.
+    outcome: str = Field(alias="status")
 
 
 class RecordVisibilityTenant(BaseModel):
@@ -39218,13 +39239,22 @@ class CatalogProposalKind(str, Enum):
     CHANGE_REQUEST = "change_request"
 
 
+class CatalogProposalState(str, Enum):
+    # MEDULLA-CONTRACT-R063: the closed five the `Proposals` read serves.
+    PROPOSED = "proposed"
+    OPEN = "open"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    APPLIED = "applied"
+
+
 class CatalogProposalRow(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     id: str
     kind: CatalogProposalKind
     target: str
-    state: str
+    state: CatalogProposalState
     opened_by: str | None = None
     reviewers: list[str] = Field(default_factory=list)
     text: str | None = None
@@ -42950,12 +42980,15 @@ class CurationInputs(BaseModel):
 
 
 class CurationAdmitted(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, defer_build=True, populate_by_name=True
+    )
 
     proposal_id: str
     receipt_id: str
     revision_id: str
-    stage: str
+    # MEDULLA-CONTRACT-R063: the field is `revision_stage`; the wire key stays `stage`.
+    revision_stage: str = Field(alias="stage")
 
 
 class FlagStateRow(BaseModel):
@@ -42966,12 +42999,15 @@ class FlagStateRow(BaseModel):
 
 
 class CurationStatus(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, defer_build=True, populate_by_name=True
+    )
 
     adopted: list[str]
     flags: list[FlagStateRow]
     proposal_id: str
-    stage: str
+    # MEDULLA-CONTRACT-R063: the field is `revision_stage`; the wire key stays `stage`.
+    revision_stage: str = Field(alias="stage")
 
 
 class LoopMetrics(BaseModel):
