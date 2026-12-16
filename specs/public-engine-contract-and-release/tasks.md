@@ -145,7 +145,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T138 [US5] MEDULLA-CONTRACT-R066 The embedded analytical database stays out of the developer build and links a prebuilt library in release (rollup).
 - [ ] T139 [US5] MEDULLA-CONTRACT-R066.1 The feature `source-duckdb` is outside `default` and `full`.
 - [ ] T140 [US5] MEDULLA-CONTRACT-R066.2 Release and serving builds link a prebuilt library pinned by version and checksum.
-- [ ] T141 [US5] MEDULLA-CONTRACT-R066.3 The library ships beside the server in the wheel and the serving image.
+- [ ] T141 [US5] MEDULLA-CONTRACT-R066.3 The library ships beside the server in the wheel and the serving image (rollup).
 - [ ] T142 [US5] MEDULLA-CONTRACT-R067 Every workspace crate stays within 25,000 lines of Rust and a change rebuilds only its own domain (rollup).
 - [ ] T143 [US5] MEDULLA-CONTRACT-R067.1 The xtask check `crate-size-budget`.
 - [ ] T144 [US5] MEDULLA-CONTRACT-R067.2 Split `medulla-decision-types` into four crates by dependency layer.
@@ -224,3 +224,5 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T222 MEDULLA-CONTRACT-R079.4 The lean-build recipe for a modest device is written once
 - [ ] T223 MEDULLA-CONTRACT-R079 The compiler cache scales with the device (rollup)
 - [x] T224 [US1] MEDULLA-CONTRACT-R046.1 The root dev-dependency edge on medulla-store-apply-tests forces no features under the slim-server profile
+- [x] T225 [US5] MEDULLA-CONTRACT-R066.3.1 The wheel completeness check requires one non-empty non-executable library member beside the server
+- [x] T226 [US5] MEDULLA-CONTRACT-R066.3.2 The fetch neutralizes embedded home-directory paths with same-width bytes before the library is staged

@@ -14,6 +14,13 @@ printed: it is the value of ``DUCKDB_LIB_DIR`` (and ``DUCKDB_INCLUDE_DIR``).
 and ``--pin <toml>`` reads another pin file; both exist so the refusal is testable
 without a network. The script runs on the oldest interpreter a release container
 ships, so it uses the standard library only and does not parse TOML with a library.
+
+After unpacking, every embedded home-directory path occurrence in the unpacked
+files is neutralized with same-width bytes (``neutralize_home_paths``), because
+the wheel privacy audit (``cargo xtask wheel-privacy``, MEDULLA-CONTRACT-R066.3)
+flags a build-machine path the pinned upstream build left in the library's
+read-only data. The replacement keeps every file the same length, so the
+library's offsets and the wheel's byte-for-byte reproducibility are preserved.
 """
 
 import argparse
@@ -29,6 +36,11 @@ DEFAULT_PIN = os.path.join(HERE, "duckdb-pin.toml")
 MISMATCH = "DUCKDB_CHECKSUM_MISMATCH"
 _ASSIGN = re.compile(r'^\s*([A-Za-z0-9_.-]+)\s*=\s*"([^"]*)"\s*(?:#.*)?$')
 _SECTION = re.compile(r"^\s*\[([A-Za-z0-9_.-]+)\]\s*$")
+# The wheel privacy audit's posix-home-prefix category
+# (tools/xtask/src/wheel_privacy.rs): a POSIX home directory followed by one
+# path segment. The pinned upstream archives carry one build-machine path of
+# this shape in the library's read-only data.
+HOME_PATH = re.compile(rb"/(?:home|users)/[A-Za-z0-9_.@+ -]{1,128}[/\\]", re.IGNORECASE)
 
 
 def read_pin(path):
@@ -76,6 +88,31 @@ def unpack(archive, out):
         bundle.extractall(root)
 
 
+def neutralize_home_paths(root):
+    """Replace every embedded home path under ``root`` with same-width bytes.
+
+    Returns the number of occurrences neutralized. The replacement of one
+    occurrence is ``/`` + ``x`` bytes + ``/``: the same width as the match, so
+    no offset in any unpacked file moves, and it matches no audit pattern.
+    """
+    count = 0
+    for dirpath, _dirnames, filenames in os.walk(root):
+        for name in sorted(filenames):
+            path = os.path.join(dirpath, name)
+            with open(path, "rb") as handle:
+                data = handle.read()
+            matches = list(HOME_PATH.finditer(data))
+            if not matches:
+                continue
+            patched = HOME_PATH.sub(
+                lambda match: b"/" + b"x" * (len(match.group(0)) - 2) + b"/", data
+            )
+            with open(path, "wb") as handle:
+                handle.write(patched)
+            count += len(matches)
+    return count
+
+
 def fetch(pin, target, out, archive=None):
     platform = platform_for(pin, target)
     expected = pin.get("checksums", {}).get(platform)
@@ -97,8 +134,13 @@ def fetch(pin, target, out, archive=None):
             f"{MISMATCH}: {platform} is {actual}, the pin holds {expected}"
         )
     unpack(archive, out)
+    neutralized = neutralize_home_paths(out)
     if downloaded is not None:
         os.remove(downloaded)
+    print(
+        f"neutralized {neutralized} embedded home path occurrence(s)",
+        file=sys.stderr,
+    )
     return os.path.abspath(out)
 
 

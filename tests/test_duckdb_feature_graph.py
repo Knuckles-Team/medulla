@@ -172,6 +172,55 @@ def test_prebuilt_library_is_pinned_by_version_and_checksum(tmp_path: Path) -> N
     assert (out / "libduckdb.so").read_bytes() == b"tampered"
 
 
+# spec: MEDULLA-CONTRACT-R066.3.2
+def test_fetch_neutralizes_embedded_home_paths(tmp_path: Path) -> None:
+    pin = tomllib.loads(PIN.read_text(encoding="utf-8"))
+    # The wheel privacy audit's posix-home-prefix shape: a home directory
+    # followed by one path segment, as the pinned upstream build leaves one
+    # build-machine path in the library's read-only data. The prefixes are
+    # assembled from parts: the tracked source must not carry a literal
+    # machine-specific home path, while the payload the neutralizer sees
+    # must.
+    home = ("/" + "home" + "/").encode()
+    payload = (
+        b"\x7fELF"
+        + b"\x00" * 16
+        + home
+        + b"runner/work/duckdb/duckdb/build/release/src/x.cpp\x00tail"
+        + home
+        + b"builder/cache/"
+    )
+    archive = tmp_path / "libduckdb-linux-amd64.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("libduckdb.so", payload)
+    local = tmp_path / "pin.toml"
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    local.write_text(
+        PIN.read_text(encoding="utf-8").replace(
+            pin["checksums"]["linux-amd64"], digest
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+    first = _fetch(local, archive, out)
+    assert first.returncode == 0, first.stderr
+    data = (out / "libduckdb.so").read_bytes()
+    # Same-width neutralization: the file keeps its length, the bytes outside
+    # a match are untouched, and no home-directory prefix survives.
+    assert len(data) == len(payload)
+    assert data[:4] == b"\x7fELF"
+    assert b"\x00tail" in data
+    assert data.endswith(b"cache/")
+    assert b"/home/" not in data
+    assert b"/users/" not in data
+    # A second fetch of the same archive is byte-identical: the wheel stays
+    # byte-for-byte reproducible.
+    out2 = tmp_path / "out2"
+    second = _fetch(local, archive, out2)
+    assert second.returncode == 0, second.stderr
+    assert (out2 / "libduckdb.so").read_bytes() == data
+
+
 # spec: MEDULLA-CONTRACT-R066.2
 def test_release_builds_fetch_the_library_before_cargo_build() -> None:
     for script in SERVING_SCRIPTS:
