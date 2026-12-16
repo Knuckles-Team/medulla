@@ -112,28 +112,14 @@ pub async fn run_unified_overlaid_staged_series(
 
 #[cfg(feature = "query")]
 pub async fn run_unified_overlaid<M>(
-    state: &Arc<RwLock<ServerState>>,
-    req_id: u64,
-    txn_id: &str,
+    txn: OverlaidTxn<'_>,
     plan: medulla_query_types::wire::Plan,
     latency_class: medulla_query_types::wire::LatencyClass,
-    read_authority: Option<&GraphReadAuthority>,
-    caller: &str,
-    #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
 ) -> Response
 where
     M: MethodResult<Body = Vec<medulla_types::unified_row::UnifiedRow>, Encoding = encoding::Raw>,
     M::Encoding: EncodeRef<M::Body>,
 {
-    let txn = OverlaidTxn {
-        state,
-        req_id,
-        txn_id,
-        read_authority,
-        caller,
-        #[cfg(feature = "security")]
-        rls,
-    };
     // MEDULLA-FEDERATED-QUERY-R731: an in-transaction plan is interactive by default, like the
     // served read: it runs no live reasoning and stays within the node budget of
     // `query.interactive_node_budget`. A caller-declared `analytical` class is honoured: the plan
@@ -150,8 +136,8 @@ where
         execute_rows(plan, &bounded)
     };
     match run_unified_overlaid_with(txn, plan, finish).await {
-        Ok(Ok(rows)) => result_response::<M>(req_id, &rows),
-        Ok(Err(msg)) => Response::err(req_id, msg),
+        Ok(Ok(rows)) => result_response::<M>(txn.req_id, &rows),
+        Ok(Err(msg)) => Response::err(txn.req_id, msg),
         Err(resp) => resp,
     }
 }

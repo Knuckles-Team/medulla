@@ -19,5 +19,11 @@ mod ontology_admission;
 mod ontology_sample;
 #[path = "ontology_slice.rs"]
 mod ontology_slice;
+// The one shared-fixture module of the binary (MEDULLA-CONTRACT-R074.1): the
+// former per-target `mod` items are `use crate::ontology_support` instead, so
+// the file loads once (clippy::duplicate_mod).
+#[cfg(all(feature = "blob", feature = "decide"))]
+#[path = "ontology_support/mod.rs"]
+mod ontology_support;
 #[path = "profile_proposals.rs"]
 mod profile_proposals;
