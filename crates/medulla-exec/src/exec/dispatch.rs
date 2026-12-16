@@ -357,8 +357,12 @@ pub(super) fn apply_core_ops(op: &Op, input: RowSet, ctx: &PlanCtx) -> Result<Ro
         Op::Propagate { .. } => super::propagate::apply(op, &input, ctx),
         // PROJECT narrows the one typed tabular channel to the named columns
         // (MEDULLA-FEDERATED-QUERY-R737); rows pass through, and the encoder selects the
-        // score channels it recorded under the same names.
-        Op::Project { channels } => Ok(input.project(channels)),
+        // score channels it recorded under the same names. A row a node scan produced
+        // carries no cells, so a named channel is materialized from the row's node
+        // property — the columns ORDER BY and GROUP read (MEDULLA-TYPED-PACKS-R802.8).
+        Op::Project { channels } => Ok(input.project_properties(channels, |id, name| {
+            super::group::property_cell(ctx, id, name)
+        })),
         Op::Group { keys, aggs } => super::group::group(ctx, input, keys, aggs),
         Op::Order { keys } => super::order::order(ctx, input, keys),
         Op::Skip { n } => super::order::skip(input, *n),

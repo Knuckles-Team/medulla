@@ -36,7 +36,14 @@ pub(super) fn field(ctx: &PlanCtx, input: &RowSet, row: &Row, name: &str) -> Opt
     if let Some(cell) = input.cell(&row.id, name) {
         return Some(cell.clone());
     }
-    let blob = ctx.view.node_properties.get(row.id.as_str())?;
+    property_cell(ctx, &row.id, name)
+}
+
+/// One node's property value as a typed cell (`label` reads the node type): the
+/// node-property read ORDER BY and GROUP share, and the columns a `RETURN` over a
+/// node-scan pipeline materializes (MEDULLA-TYPED-PACKS-R802.8).
+pub(super) fn property_cell(ctx: &PlanCtx, id: &str, name: &str) -> Option<Cell> {
+    let blob = ctx.view.node_properties.get(id)?;
     let props = medulla_types::msgpack::decode_property_value(blob.as_slice()).ok()?;
     if name == LABEL_KEY {
         // The node's label, read from the same fields the label index and `Scan` read

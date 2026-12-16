@@ -103,6 +103,10 @@ pub struct Parser<'a> {
     chain_join: Option<(medulla_exec_incremental::dag::JoinKind, Vec<String>)>,
     /// The `binding.column AS name` items the last `RETURN` stage parsed.
     pending_aliases: Vec<program::CellAlias>,
+    /// The pipeline this parse is building opens with `MATCH` (a node scan): a bare
+    /// name in a `RETURN` is then a node-property column of the answer rows
+    /// (MEDULLA-TYPED-PACKS-R802.8), not only a score channel.
+    scan_head: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -124,6 +128,7 @@ impl<'a> Parser<'a> {
             free_channels: false,
             chain_join: None,
             pending_aliases: Vec::new(),
+            scan_head: false,
         }
     }
 
@@ -203,7 +208,13 @@ impl<'a> Parser<'a> {
     pub(super) fn stage(&mut self, ops: &mut Vec<Op>) -> Result<(), UqlError> {
         if self.peek_kw("MATCH") {
             self.bump();
+            // A `MATCH` that opens the pipeline is the node scan a bare `RETURN` name
+            // reads its node-property columns from (MEDULLA-TYPED-PACKS-R802.8).
+            let opens = ops.is_empty();
             ops.extend(self.match_source()?);
+            if opens {
+                self.scan_head = true;
+            }
             return Ok(());
         }
         if let Some(op) = self.parse_shape_stage()? {

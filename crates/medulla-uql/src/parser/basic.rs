@@ -459,6 +459,12 @@ impl<'a> Parser<'a> {
         if known.contains(&name.as_str()) || self.is_value_channel(&name) {
             return Ok(name);
         }
+        // A MATCH-headed pipeline scans nodes: a bare name is a node-property column
+        // of the answer rows (MEDULLA-TYPED-PACKS-R802.8), read the way ORDER BY
+        // reads a field.
+        if self.scan_head {
+            return Ok(name);
+        }
         Err(UqlError::new(
             UqlCode::UnknownChannel,
             format!("`{name}` is not a score channel in this build"),

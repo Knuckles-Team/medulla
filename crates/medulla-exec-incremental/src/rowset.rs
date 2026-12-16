@@ -528,6 +528,35 @@ impl RowSet {
         self
     }
 
+    /// PROJECT over a node-scan pipeline (MEDULLA-TYPED-PACKS-R802.8): a row the scan
+    /// produced carries no cells, so a named channel is materialized from the row's
+    /// node — `property` reads one node property by name, the same columns ORDER BY
+    /// and GROUP read — and [`Self::project`] then keeps the typed cells the pipeline
+    /// already produced.
+    pub fn project_properties(
+        mut self,
+        names: &[String],
+        mut property: impl FnMut(&str, &str) -> Option<Cell>,
+    ) -> Self {
+        let ids: Vec<String> = self.rows.iter().map(|row| row.id.clone()).collect();
+        for id in ids {
+            if self.cells.contains_key(&id) {
+                continue;
+            }
+            let mut row = BTreeMap::new();
+            for name in names {
+                if let Some(cell) = property(&id, name) {
+                    self.note_column(name);
+                    row.insert(name.clone(), cell);
+                }
+            }
+            if !row.is_empty() {
+                self.cells.insert(id, row);
+            }
+        }
+        self.project(names)
+    }
+
     /// Keep the cells of the ids still in the set (after a truncation or a filter).
     fn retain_cells(mut self) -> Self {
         let ids: HashSet<String> = self.rows.iter().map(|r| r.id.clone()).collect();
