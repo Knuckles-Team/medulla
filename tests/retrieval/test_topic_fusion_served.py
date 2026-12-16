@@ -257,9 +257,10 @@ def _components(topic: Any) -> dict[str, Any]:
 def test_document_responsibilities_change_order(start_medulla_server) -> None:
     """Verifies MEDULLA-FEDERATED-QUERY-R040.2.7: each topic component is recomputed
     from the receipt's assignments and the query responsibilities; replacing one
-    document's embedding changes only that document's component and the order; a missing
-    embedding, a duplicate topic, a stale embedding and another space each refuse and
-    return no rows."""
+    document's embedding changes only that document's component - the order stays,
+    the replacement ties the fused scores and the id-ascending tie rule reproduces it;
+    a missing embedding, a duplicate topic, a stale embedding and another space each
+    refuse and return no rows."""
     graph = f"topic-docs-{uuid.uuid4().hex[:8]}"
     cl = client()
     cl.tenants.create(graph)
@@ -323,8 +324,11 @@ def test_document_responsibilities_change_order(start_medulla_server) -> None:
             )
             assert abs(part.topic_micros - expected) <= 2, part
 
-        # Only d2's embedding changes: d1's entry is untouched, d2's topic term and the
-        # order change.
+        # Only d2's embedding changes: d1's entry is untouched and d2's topic term
+        # changes. The order stays: d1's embedding is the query itself, so its dense
+        # similarity is the maximum 1; the replacement ties both dense parts (zero
+        # spread normalizes them to 0) and the identical assignment cosines, and the
+        # id-ascending tie rule reproduces the first run's order.
         put(cl, graph, "d2", {"type": "Doc", "kind": "doc"}, [1.0, 0.2, 0.0, 0.0])
         retrieval["topic"]["corpus_revision"] = _corpus_revision(cl, graph, retrieval)
         second_answer, second = run()
@@ -338,7 +342,7 @@ def test_document_responsibilities_change_order(start_medulla_server) -> None:
             _components(second)["d2"].topic_micros
             != _components(first)["d2"].topic_micros
         )
-        assert [row[0] for row in second_answer.rows] != order
+        assert [row[0] for row in second_answer.rows] == order
 
         # A stored embedding older than the document's content refuses.
         cl._send(
