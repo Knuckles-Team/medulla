@@ -42,6 +42,10 @@ Checked against `.specify/memory/constitution.md`: this plan waives no principle
 
 ### Amendments
 
+#### 2026-12-16: the codec size budget re-baseline is proposed (R006)
+
+- The scheduled run of 2026-12-16 measured `medulla_method_codec.wasm` at 16,549,530 bytes after `wasm-opt`, over the 14,000,000-byte budget; the release gate refused the artifact. The growth continues the wire-surface mechanism recorded in research.md ("Codec size budget"): serde code for request methods and variants added since the 2026-11-16 baseline. This change raises `MAX_BYTES` in `scripts/build_method_codec_wasm.py` to 18,000,000 and amends MEDULLA-CONTRACT-R006 accordingly. The row allows a raise only by an owner-approved change, so the amendment is pending owner approval; lowering stays free.
+
 #### 2026-12-07: the idiom-conversion program joins the R063 family (wave-0)
 
 - The owner directed the investigation of the medulla ecosystem's state machines and their conversion to the typestate pattern, and more broadly adherence to type-driven correctness idioms — newtype, builder/typestate-builder, RAII/guard, marker types + `PhantomData`, sealed traits, extension traits — so invalid states are unrepresentable. The 2026-12 idiom census and the owner's approval of all five decision points file the program in this spec as `MEDULLA-CONTRACT-R062.6` (classification (c): typestate in-memory, enum-on-disk/wire, byte-identical), `MEDULLA-CONTRACT-R063.2` (policy: phantom markers on the `OwnerDomain` idiom with no macros and no distinct state structs; the enum-on-disk/wire boundary with a total tested mapping pair; the `compile_fail` doctest convention; the leaf-first wave order 0 to 6; newtype first) and `MEDULLA-CONTRACT-R063.2.1` to `.7` (the wave-1 newtype rows). No new spec directory is created; waves 2 to 6 file their rows when their wave starts.
