@@ -82,11 +82,12 @@ pub struct CatalogGuardContext<'a> {
 }
 
 /// Refuse a catalog batch of more than `max` triples. A write that declares no `cat:` asset node
-/// is not a catalog batch and is never refused here.
+/// is not a catalog batch and is never refused here. A batch declares an asset when any of its
+/// triples types a subject with a `cat:`-prefixed class, wherever the subject's IRI lives
+/// (MEDULLA-TYPED-PACKS-R106.4 names no subject restriction).
 pub fn check_batch_size(triples: &[Triple], max: usize) -> Result<(), CatalogGuardError> {
     let declares_asset = triples.iter().any(|t| {
         t.predicate == RDF_TYPE
-            && t.subject.starts_with(ASSET_NODE_PREFIX)
             && matches!(&t.object, Object::Iri(class) if class.starts_with(CAT))
     });
     if declares_asset && triples.len() > max {
@@ -245,6 +246,31 @@ mod tests {
             field(&person, &format!("{CAT}displayName")),
         ];
         assert_eq!(check_catalog_write(&unmarked, &context), Ok(()));
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R106.4
+    #[test]
+    fn an_oversize_catalog_batch_is_refused_wherever_the_asset_iri_lives() {
+        let product = format!("{CAT}ProductAsset");
+        let under_the_mint = vec![
+            typed(&format!("{ASSET_NODE_PREFIX}product:p1"), &product),
+            field(&format!("{ASSET_NODE_PREFIX}product:p1"), format!("{CAT}hasOwner")),
+        ];
+        let elsewhere = vec![
+            typed("https://example.org/asset:p1", &product),
+            field("https://example.org/asset:p1", format!("{CAT}hasOwner")),
+        ];
+        let no_asset = vec![
+            field("urn:x:node", format!("{CAT}displayName")),
+            field("urn:x:node", format!("{CAT}columnName")),
+        ];
+        let too_large = || CatalogGuardError::BatchTooLarge {
+            triples: 2,
+            max: 1,
+        };
+        assert_eq!(check_batch_size(&under_the_mint, 1), Err(too_large()));
+        assert_eq!(check_batch_size(&elsewhere, 1), Err(too_large()));
+        assert_eq!(check_batch_size(&no_asset, 1), Ok(()));
     }
 
     // spec: MEDULLA-TYPED-PACKS-R108.4
