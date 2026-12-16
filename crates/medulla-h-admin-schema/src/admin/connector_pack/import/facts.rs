@@ -10,7 +10,11 @@ use medulla_catalog_types::{
 };
 use medulla_types_contract::contract::Digest256;
 
-pub fn facts(entry: &PackEntry, digest: &Digest256) -> Result<AgentComponentFacts, String> {
+pub fn facts(
+    entry: &PackEntry,
+    digest: &Digest256,
+    body_digest: Digest256,
+) -> Result<AgentComponentFacts, String> {
     let modalities = ModalityFacts {
         input: entry.annotations.modalities_in.as_slice().to_vec(),
         output: entry.annotations.modalities_out.as_slice().to_vec(),
@@ -87,7 +91,12 @@ pub fn facts(entry: &PackEntry, digest: &Digest256) -> Result<AgentComponentFact
             prompt_mode: PromptMode::Static,
             token_estimate: u32::try_from(entry.body.length.div_ceil(4)).unwrap_or(u32::MAX),
             variables: Vec::new(),
-            body_sha256: Some(entry.body.sha256.to_hex()),
+            // The pin is checked against sha256 of the raw stored body bytes
+            // (MEDULLA-TYPED-PACKS-R002.9), so it carries the raw body digest:
+            // for an unchunked section that equals the section digest, and for a
+            // chunked section (R023.2) the section digest is a framed digest of
+            // the chunk digests and names no stored byte string.
+            body_sha256: Some(body_digest.to_hex()),
             schema_revision: Some(1),
         },
         _ => AgentComponentFacts::Opaque,
@@ -237,7 +246,13 @@ mod tests {
     }
 
     fn schema_digests(entry: &PackEntry) -> (Option<String>, Option<String>) {
-        match facts(entry, &Digest256::from_bytes([0; 32])).unwrap() {
+        match facts(
+            entry,
+            &Digest256::from_bytes([0; 32]),
+            Digest256::from_bytes([0; 32]),
+        )
+        .unwrap()
+        {
             AgentComponentFacts::Tool {
                 input_schema_digest,
                 output_schema_digest,
@@ -264,7 +279,12 @@ mod tests {
             annotations,
             ..tool_entry(None)
         };
-        facts(&entry, &Digest256::from_bytes([0; 32])).unwrap()
+        facts(
+            &entry,
+            &Digest256::from_bytes([0; 32]),
+            Digest256::from_bytes([0; 32]),
+        )
+        .unwrap()
     }
 
     /// Verifies MEDULLA-TYPED-PACKS-R045.5: Admission records an unproven read-only claim

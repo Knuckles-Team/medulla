@@ -52,6 +52,29 @@ def _two_records(connector: str) -> dict[str, Any]:
     return batch
 
 
+def _five_records(connector: str) -> dict[str, Any]:
+    """The receipt scenario's held set: five records.
+
+    The mass-delete guard is strict (`missing*100 > held*20`), so one omitted
+    held record out of five is exactly at the bound (100 > 100 is false) and
+    never lifts it - the override principal stays empty (R903.5). Two held
+    would lift it (100 > 40) and the engine would legitimately name the
+    overriding principal, contradicting this scenario's receipt.
+    """
+    batch = _batch(connector, 1, None, "one")
+    for ordinal in range(2, 6):
+        record = copy.deepcopy(batch["records"][0])
+        record["record_id"] = f"item-{ordinal}"
+        record["payload"] = {
+            "id": ordinal,
+            "name": f"item-{ordinal}",
+            "text": f"The item {ordinal} of page 1.",
+        }
+        record["provenance"]["source_uri"] = f"demo://items/item-{ordinal}"
+        batch["records"].append(record)
+    return batch
+
+
 def _enumeration(connector: str, listed: list[str]) -> dict[str, Any]:
     return {
         "connector": connector,
@@ -79,8 +102,10 @@ async def test_reconcile_receipt_reads_back() -> None:
     connector = _connector()
     client, graph = await _ingest_client(connector)
     try:
-        await _submit(client, _two_records(connector), "held")
-        listed = ["item-1"]
+        await _submit(client, _five_records(connector), "held")
+        # Five held, four listed: exactly one held record is missing - at the
+        # guard's strict bound (20%), so no principal is stamped.
+        listed = ["item-1", "item-2", "item-3", "item-4"]
         receipt = await _submit(client, _enumeration(connector, listed), "enumerate")
         assert receipt.reconcile is not None
         assert receipt.reconcile.ids_digest == _ids_digest(listed)

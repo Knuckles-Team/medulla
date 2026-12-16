@@ -274,22 +274,26 @@ async fn commit_plan(
             return Err(refusal);
         }
         created.push(graph.target.clone());
+        // MEDULLA-TYPED-PACKS-R822: every internal write carries its own derived attempt
+        // identity — the caller's context under the write's content purpose — through the
+        // graph gateway's write helper. The ledger's one-nonce rule then refuses no
+        // follow-up write of one import, and a re-presented import re-derives the same
+        // identities so MEDULLA-DURABLE-KERNEL-R049's replay semantics hold.
+        let target = medulla_server_graph::dispatch::graph_client::GraphTarget {
+            graph: &graph.target,
+            req_id: req.id,
+            caller: req.agent_id.as_deref(),
+            verified,
+        };
         if let Some(space) = &graph.space {
             let method = Method::DeclareEmbeddingSpace {
                 space: serde_json::from_value(space.clone()).map_err(|error| {
                     format!("PARAMETER_INVALID: the embedding space is malformed: {error}")
                 })?,
             };
-            let response = dispatch_boxed(dispatch_graph_op(
-                state,
-                &graph.target,
-                req.id,
-                req.agent_id.as_deref(),
-                verified,
-                method,
-            ))
-            .await;
-            if let Some(refusal) = refused(&response) {
+            if let Err(refusal) =
+                medulla_server_graph::dispatch::graph_client::write(state, &target, method).await
+            {
                 return Err(refusal);
             }
         }
@@ -300,16 +304,9 @@ async fn commit_plan(
                 nquads: String::new(),
                 trig: String::new(),
             };
-            let response = dispatch_boxed(dispatch_graph_op(
-                state,
-                &graph.target,
-                req.id,
-                req.agent_id.as_deref(),
-                verified,
-                method,
-            ))
-            .await;
-            if let Some(refusal) = refused(&response) {
+            if let Err(refusal) =
+                medulla_server_graph::dispatch::graph_client::write(state, &target, method).await
+            {
                 return Err(refusal);
             }
         }
@@ -318,16 +315,13 @@ async fn commit_plan(
                 rmp_serde::to_vec_named(&graph.operations).map_err(|error| {
                     format!("PARAMETER_INVALID: the import batch is not encodable: {error}")
                 })?;
-            let response = dispatch_boxed(dispatch_graph_op(
+            if let Err(refusal) = medulla_server_graph::dispatch::graph_client::write(
                 state,
-                &graph.target,
-                req.id,
-                req.agent_id.as_deref(),
-                verified,
+                &target,
                 Method::BatchUpdate { operations_msgpack },
-            ))
-            .await;
-            if let Some(refusal) = refused(&response) {
+            )
+            .await
+            {
                 return Err(refusal);
             }
         }

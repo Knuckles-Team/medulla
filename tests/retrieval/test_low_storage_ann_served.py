@@ -14,7 +14,7 @@ from typing import Any
 
 import msgpack
 import pytest
-from _round_served import client, put
+from _round_served import client
 
 from medulla.client import EngineResponseError
 
@@ -25,6 +25,9 @@ BOUND = 4 * K + 64
 # bound; above that it is the filtered walk, whose window is `4 * k` rows however large
 # the corpus.
 SELECTED = {1000: 100, 10000: 5000, 100000: 5000}
+# Records per BatchUpdate chunk: two ops each, well inside the engine's 50k-op
+# batch bound, one durable transaction per round-trip.
+_RECORDS_PER_BATCH = 5_000
 
 
 def _vector(index: int) -> list[float]:
@@ -47,11 +50,34 @@ def _rank(cl: Any, graph: str, k: int) -> dict[str, Any]:
 
 
 def _corpus(cl: Any, graph: str, size: int) -> None:
-    """`size` embedded nodes: the first `SELECTED[size]` are `Doc`, the rest `Other`."""
+    """`size` embedded nodes: the first `SELECTED[size]` are `Doc`, the rest `Other`.
+
+    The records ride BatchUpdate chunks, not per-record RPCs: the old shape
+    (AddNode + AddEmbedding per record) is 200k sequential round-trips at the
+    100000 size against the 900s pytest budget, while the engine side is fast.
+    One chunk commits as one durable transaction through the same semantic
+    store the rank reads; each add_embedding follows its add_node in the same
+    chunk, which the batch's up-front validation requires."""
     selected = SELECTED[size]
-    for index in range(size):
-        label = "Doc" if index < selected else "Other"
-        put(cl, graph, f"n{index:06d}", {"type": label}, _vector(index))
+    for start in range(0, size, _RECORDS_PER_BATCH):
+        operations: list[dict[str, Any]] = []
+        for index in range(start, min(start + _RECORDS_PER_BATCH, size)):
+            node_id = f"n{index:06d}"
+            operations.append(
+                {
+                    "op": "add_node",
+                    "id": node_id,
+                    "properties": {"type": "Doc" if index < selected else "Other"},
+                }
+            )
+            operations.append(
+                {"op": "add_embedding", "id": node_id, "embedding": _vector(index)}
+            )
+        cl._send(
+            "BatchUpdate",
+            {"operations_msgpack": msgpack.packb(operations)},
+            graph,
+        )
 
 
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R040.5")

@@ -42,6 +42,11 @@ pub mod ontology_slice;
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub mod fact_explanation;
 
+/// The commit-time entailment maintainer of ontology-admitted batches
+/// (MEDULLA-INGEST-WORKER-R921.6).
+#[cfg(all(feature = "redb", feature = "blob"))]
+pub mod entailment_maintainer;
+
 /// Competency checks of a proposed ontology (MEDULLA-INGEST-WORKER-R002.13).
 #[cfg(feature = "blob")]
 pub mod competency_check;

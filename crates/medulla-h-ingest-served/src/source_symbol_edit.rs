@@ -133,7 +133,7 @@ pub fn prepare(
         new_files.push((changed.path.clone(), new_bytes));
     }
     let verdicts =
-        verify_roundtrip(edit, &old, &new_files).map_err(SymbolEditRefusal::Roundtrip)?;
+        verify_roundtrip(edit, &old, &new_files, resolver).map_err(SymbolEditRefusal::Roundtrip)?;
     // The check held: the new bytes are written now, and only now.
     let mut paths = Vec::with_capacity(projected.changed_paths.len());
     for (changed, (_, bytes)) in projected.changed_paths.iter().zip(&new_files) {

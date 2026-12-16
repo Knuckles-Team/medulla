@@ -707,12 +707,13 @@ fn weigh(
     let mut scored: Vec<(String, f32, &Vec<f32>)> = Vec::with_capacity(centroids.len());
     for (topic, centroid) in centroids {
         if centroid.len() != space.dimensions {
-            return Err(format!(
+            return Err(TopicRefusal::SpaceMismatch(format!(
                 "topic `{topic}` centroid has {} dimensions but space `{}` has {}",
                 centroid.len(),
                 space.digest,
                 space.dimensions
-            ));
+            ))
+            .to_string());
         }
         let denominator = query_norm * norm(centroid);
         let cosine = if denominator > 0.0 {

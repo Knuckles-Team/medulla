@@ -82,11 +82,27 @@ pub(crate) fn text_search_columns(plan: &LogicalPlan) -> Vec<(String, String)> {
         }
         Ok(TreeNodeRecursion::Continue)
     });
+    // The single table an unqualified or unresolvable operand names: the served
+    // path plans its text-search statements through DataFusion, and there the
+    // `LIKE` operands arrive WITHOUT a qualifier (`WHERE body LIKE ...`), or with
+    // a qualifier that is not the scanned table's name. With exactly one scanned
+    // table there is no other table the column could name, so the use still
+    // resolves; with several scans such a column is ambiguous and stays
+    // unrecorded. A qualifier that names a scanned table (or its alias) always
+    // wins over the fallback.
+    let single = match tables.len() {
+        1 => tables.values().next().cloned(),
+        _ => None,
+    };
     let found: BTreeSet<(String, String)> = operands
         .into_iter()
         .filter_map(|column| {
-            let qualifier = column.relation.as_ref()?.to_string();
-            Some((tables.get(&qualifier)?.clone(), column.name))
+            let named = column
+                .relation
+                .as_ref()
+                .map(|qualifier| tables.get(&qualifier.to_string()).cloned())
+                .flatten();
+            named.or(single.clone()).map(|table| (table, column.name))
         })
         .collect();
     found.into_iter().collect()
@@ -137,6 +153,34 @@ mod tests {
             .unwrap();
         assert_eq!(
             text_search_columns(&plan),
+            vec![("docs".to_string(), "body".to_string())]
+        );
+    }
+
+    /// MEDULLA-FEDERATED-QUERY-R077.6.3: the served path plans its text-search
+    /// statements through DataFusion, and there the `LIKE` operands arrive
+    /// WITHOUT a qualifier (`WHERE body LIKE ...`) — the hand-built qualified
+    /// plan above never exercised that shape. One scanned table names the
+    /// column, so the recorded use resolves to the table.
+    #[tokio::test]
+    async fn unqualified_like_operand_resolves_to_the_single_scanned_table() {
+        use datafusion::arrow::datatypes::{DataType, Field, Schema};
+        use datafusion::datasource::MemTable;
+        use datafusion::prelude::SessionContext;
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("id", DataType::Int64, true),
+            Field::new("body", DataType::Utf8, true),
+        ]));
+        let table = MemTable::try_new(schema, vec![]).unwrap();
+        let ctx = SessionContext::new();
+        ctx.register_table("docs".to_string(), Arc::new(table))
+            .unwrap();
+        let df = ctx
+            .sql("SELECT id FROM docs WHERE body LIKE '%long%'")
+            .await
+            .unwrap();
+        assert_eq!(
+            text_search_columns(df.logical_plan()),
             vec![("docs".to_string(), "body".to_string())]
         );
     }

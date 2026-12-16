@@ -131,7 +131,7 @@ def test_workload_changes_advice(advice_graph):
     for _ in range(60):
         client.query.sql(f"SELECT id FROM {table} WHERE body LIKE '%long%'")
     body_first = _advice(client, table)
-    assert body_first["body"]["eligibility"] == "eligible"
+    assert body_first["body"]["eligibility"] == "eligible", body_first["body"]
     assert float(body_first["body"]["score"]) > float(body_first["title"]["score"])
     assert float(body_first["title"]["score"]) == 0.0
     # the integer column stays out of the ranking whatever the traffic
@@ -229,7 +229,7 @@ def test_receipt_matches_observations_binding_unchanged(advice_graph):
         client.query.sql(f"SELECT id FROM {table} WHERE title LIKE '%a%'")
     rows = _receipt_rows(client, table)
     body, title = rows["body"], rows["title"]
-    assert body["eligibility"] == "eligible"
+    assert body["eligibility"] == "eligible", body
     assert int(body["sample_count"]) == 40
     assert int(title["sample_count"]) == 20
     for row in (body, title):

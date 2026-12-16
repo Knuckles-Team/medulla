@@ -13716,6 +13716,20 @@ _HEAVY_RPC_METHODS = frozenset(
         # likewise.
         "Backup",
         "Restore",
+        # A connector-pack import validates and indexes the whole pack: a
+        # 10,000-entry pack is legitimately minutes of engine work (the paged
+        # import and the derivation-budget scenarios), never the 60s default.
+        "ConnectorPack",
+        # An RDF batch rides the staged-commit path whose snapshot clone/diff
+        # is O(graph): identical 1000-asset batches hold the lock longer as
+        # the graph grows (7.5s -> 68.7s by batch 10). The real fix is
+        # sdlc-owned (HANDOFF open item); the heavy budget is the immediate
+        # mitigation so a legitimately heavy batch fits.
+        "AddTriples",
+        # One correlation RPC over 10,000 anomalies holds the graph lock for
+        # over a minute. Profiling the hold is the sdlc-owned real fix
+        # (HANDOFF open item); the heavy budget is the immediate mitigation.
+        "IncidentCorrelate",
     }
 )
 
