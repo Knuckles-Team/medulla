@@ -56,6 +56,8 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 alignment = ["blob", "dep:medulla-modality", "dep:medulla-alignment", "medulla-server-api/alignment"]
 blob = ["redb", "medulla-server-api/blob", "medulla-protocol-types/blob", "medulla-types/blob"]
 blob-s3 = ["blob", "medulla-server-api/blob-s3", "dep:object_store", "dep:rustls"]
+# Runs the live object-store round trip; the CI leg that enables it provides a disposable S3-compatible store.
+live-object-store = ["blob-s3"]
 kv = ["redb", "medulla-server-api/kv", "medulla-kernel/kv", "medulla-kernel/security", "medulla-protocol-types/kv", "medulla-types/kv"]
 nl-query = ["dep:medulla-plan", "medulla-server-api/nl-query", "medulla-plan?/nl-query", "redb"]
 rdf-xml = ["dep:medulla-rdf", "medulla-server-api/rdf-xml", "medulla-rdf?/rdf-xml"]
@@ -81,7 +83,7 @@ medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 medulla-federation = { path = "../medulla-federation", features = ["test-support"] }
-medulla-server = { path = "../medulla-server", features = ["alignment", "blob", "blob-s3", "full", "kv", "nl-query", "rdf-xml", "redb", "security", "shacl", "sparql-http", "test-support"] }
+medulla-server = { path = "../medulla-server", features = ["alignment", "blob", "full", "kv", "nl-query", "rdf-xml", "redb", "security", "shacl", "sparql-http", "test-support"] }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
 tempfile = "3"
 

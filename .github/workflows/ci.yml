@@ -771,6 +771,40 @@ jobs:
       - name: Test (storage crate, isolated crash-process lifecycle)
         if: github.job == 'gates-storage'
         run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-storage --all-features --no-fail-fast -- --test-threads=1
+      # MEDULLA-CONTRACT-R078.1: the object-store chunk backend is linted and tested with its own
+      # feature on every code change; no other leg turns `blob-s3` on.
+      - name: Lint and test (object-store chunk backend, blob-s3)
+        if: github.job == 'gates-storage'
+        run: |
+          cargo clippy --locked -p medulla-server-blob --features blob-s3 --all-targets -- -D warnings
+          python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-server-blob --features blob-s3 --no-fail-fast
+      # The live round trip of the object-store chunk backend against a disposable
+      # S3-compatible store (Apache-2.0, a single static binary), pinned by digest.
+      - name: Live round trip (object-store chunk backend)
+        if: github.job == 'gates-storage'
+        env:
+          MEDULLA_TEST_S3_ENDPOINT: http://127.0.0.1:7070
+          MEDULLA_TEST_S3_BUCKET: medulla-ci
+          MEDULLA_TEST_S3_ACCESS_KEY: ci-access
+          MEDULLA_TEST_S3_SECRET_KEY: ci-secret-key
+        run: |
+          set -euo pipefail
+          store_root="$RUNNER_TEMP/object-store"
+          mkdir -p "$store_root/$MEDULLA_TEST_S3_BUCKET"
+          docker run -d --name object-store -p 127.0.0.1:7070:7070 \
+            -e ROOT_ACCESS_KEY_ID="$MEDULLA_TEST_S3_ACCESS_KEY" \
+            -e ROOT_SECRET_ACCESS_KEY="$MEDULLA_TEST_S3_SECRET_KEY" \
+            -v "$store_root:/data" \
+            docker.io/versity/versitygw@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158 \
+            posix /data
+          for _ in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:7070 && break; sleep 1; done
+          rc=0
+          # The run must execute exactly the one live test: a filter that matches nothing fails.
+          cargo test --locked -p medulla-server-blob --features live-object-store --lib -- blob::s3::tests::a_chunk_round_trips_through_a_live_object_store --exact 2>&1 | tee "$RUNNER_TEMP/live-round-trip.log" || rc=1
+          grep -q 'test result: ok. 1 passed' "$RUNNER_TEMP/live-round-trip.log" || rc=1
+          docker logs object-store | tail -n 50
+          docker rm -f object-store >/dev/null
+          exit "$rc"
 
       - name: Test (every other workspace crate, all features; push to main / release tag)
         if: github.job == 'gates-crates' && github.event_name != 'pull_request'
