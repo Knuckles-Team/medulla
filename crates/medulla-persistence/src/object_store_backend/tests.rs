@@ -732,6 +732,7 @@ fn node_batch(index: u64) -> medulla_protocol_types::mutation_batch::MutationBat
     let batch_id = format!("b{index}");
     let actor = format!("principal:sha256:{}", "b".repeat(64));
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         envelope: medulla_store::redb_store::store_graph_names::fixture_operation_envelope(

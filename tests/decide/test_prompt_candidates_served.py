@@ -24,7 +24,13 @@ from typing import Any, NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "typed_packs"))
 
 import pytest
-from _commons_generation import connect
+from _commons_generation import (
+    Engine,
+    connect,
+    establish_commons_generation,
+    publish_schema,
+    restartable_engine,
+)
 from _sparql_solutions import solution_values
 from conftest import TEST_AGENT_ID, TEST_TENANT
 from ontology_pack_support import attach_pack, import_entries, ontology_entry
@@ -253,15 +259,24 @@ class _Packs(NamedTuple):
     connector_b: str
 
 
-async def _graph_with_both_packs() -> _Packs:
+async def _graph_with_both_packs(engine: Engine) -> _Packs:
+    admin = await connect(engine=engine)
+    try:
+        # A fresh engine holds no commons generation and no feature schema:
+        # establish them before the pack work, the way the load-set probes
+        # do on the engines of their own.
+        await establish_commons_generation(admin)
+        await publish_schema(admin)
+    finally:
+        await admin.close()
     suffix = uuid.uuid4().hex[:8]
     graph = f"prompt-candidates-{suffix}"
-    admin = await connect()
+    admin = await connect(engine=engine)
     try:
         await admin.tenants.create(graph)
     finally:
         await admin.close()
-    client = await connect(graph)
+    client = await connect(graph, engine=engine)
     renames = {PACK_A: f"{PACK_A}-{suffix}", PACK_B: f"{PACK_B}-{suffix}"}
     packs = [_base_pack(suffix)] + [
         _entries(fixture, renames)
@@ -301,54 +316,73 @@ async def _assemble(client: Any, capability: str) -> dict[str, Any]:
 # spec: MEDULLA-DECISION-ENGINE-R814.3
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R814.3")
 @pytest.mark.asyncio
-async def test_assemble_reads_candidates_from_imported_pack() -> None:
-    packs = await _graph_with_both_packs()
-    client = packs.client
-    try:
-        answer = await _assemble(client, CAPABILITY_A)
-        agent = answer["agents"][0]
-        assert agent["system_prompt"]["component_id"] == packs.prompt_a, agent
-        other = await _assemble(client, CAPABILITY_B)
-        assert other["agents"][0]["system_prompt"]["component_id"] == packs.prompt_b
-    finally:
-        await client.close()
+async def test_assemble_reads_candidates_from_imported_pack(tmp_path) -> None:
+    # The assembly reads the tenant's whole Agent Library, which no
+    # graph.clear() reaches: on the worker's shared engine the prompt
+    # components earlier tests published stay candidates, and the
+    # documented lowest-component-id tie-break can then answer with a
+    # foreign connector. This proof drives an engine of its own, so the
+    # library holds only its own packs.
+    with restartable_engine(tmp_path, "candidates-import", bootstrap=True) as engine:
+        packs = await _graph_with_both_packs(engine)
+        client = packs.client
+        try:
+            answer = await _assemble(client, CAPABILITY_A)
+            agent = answer["agents"][0]
+            assert agent["system_prompt"]["component_id"] == packs.prompt_a, agent
+            other = await _assemble(client, CAPABILITY_B)
+            assert other["agents"][0]["system_prompt"]["component_id"] == packs.prompt_b
+        finally:
+            await client.close()
 
 
 # spec: MEDULLA-DECISION-ENGINE-R814.5
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R814.5")
 @pytest.mark.asyncio
-async def test_record_names_prompt_connector_digest_and_capability() -> None:
-    packs = await _graph_with_both_packs()
-    client = packs.client
-    try:
-        answer = await _assemble(client, CAPABILITY_A)
-        facts = {premise["fact"] for premise in answer["record"]["premises"]}
-        assert f"prompt_component_id={packs.prompt_a}" in facts, facts
-        assert f"connector={packs.connector_a}" in facts, facts
-        assert f"covered_capability={CAPABILITY_A}" in facts, facts
-        assert any(fact.startswith("digest=") for fact in facts), facts
-        assert any(fact.startswith("prompt_score_q32=") for fact in facts), facts
-        assert not any(packs.connector_b in fact for fact in facts), facts
-    finally:
-        await client.close()
+async def test_record_names_prompt_connector_digest_and_capability(tmp_path) -> None:
+    # Isolated like the R814.3 proof above: its own engine, so the record
+    # names this test's connector and no foreign pack's.
+    with restartable_engine(tmp_path, "candidates-record", bootstrap=True) as engine:
+        packs = await _graph_with_both_packs(engine)
+        client = packs.client
+        try:
+            answer = await _assemble(client, CAPABILITY_A)
+            facts = {premise["fact"] for premise in answer["record"]["premises"]}
+            assert f"prompt_component_id={packs.prompt_a}" in facts, facts
+            assert f"connector={packs.connector_a}" in facts, facts
+            assert f"covered_capability={CAPABILITY_A}" in facts, facts
+            assert any(fact.startswith("digest=") for fact in facts), facts
+            assert any(fact.startswith("prompt_score_q32=") for fact in facts), facts
+            assert not any(packs.connector_b in fact for fact in facts), facts
+        finally:
+            await client.close()
 
 
 # spec: MEDULLA-DECISION-ENGINE-R814.6
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R814.6")
 @pytest.mark.asyncio
-async def test_dynamic_agent_gets_the_matching_connector_system_prompt() -> None:
-    packs = await _graph_with_both_packs()
-    client = packs.client
-    try:
-        for capability, expected in (
-            (CAPABILITY_A, packs.prompt_a),
-            (CAPABILITY_B, packs.prompt_b),
-        ):
-            answer = await _assemble(client, capability)
-            assert answer["record"]["outcome"]["outcome"] == "solved", answer["record"]
-            assert answer["agents"][0]["system_prompt"]["component_id"] == expected
-    finally:
-        await client.close()
+async def test_dynamic_agent_gets_the_matching_connector_system_prompt(
+    tmp_path,
+) -> None:
+    # Isolated like the proofs above: on the shared engine an earlier
+    # test's prompt-pack-a component can win the lowest-component-id
+    # tie-break, and the engine then names the foreign connector. Its own
+    # engine holds only this test's packs, so the match is its own.
+    with restartable_engine(tmp_path, "candidates-dynamic", bootstrap=True) as engine:
+        packs = await _graph_with_both_packs(engine)
+        client = packs.client
+        try:
+            for capability, expected in (
+                (CAPABILITY_A, packs.prompt_a),
+                (CAPABILITY_B, packs.prompt_b),
+            ):
+                answer = await _assemble(client, capability)
+                assert answer["record"]["outcome"]["outcome"] == "solved", answer[
+                    "record"
+                ]
+                assert answer["agents"][0]["system_prompt"]["component_id"] == expected
+        finally:
+            await client.close()
 
 
 SPARQL = (
@@ -374,49 +408,55 @@ UQL = (
 # spec: MEDULLA-DECISION-ENGINE-R814.7
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R814.7")
 @pytest.mark.asyncio
-async def test_system_prompt_query_lists_candidates_for_a_task() -> None:
-    packs = await _graph_with_both_packs()
-    client = packs.client
-    try:
-        # R814.1.1 ships the vocabulary only: the candidate instances are written
-        # through the normal RDF write path, one prompt per task.
-        cp = "https://knuckles-team.github.io/ontology/connector-pack#"
-        prompts = {"a": "urn:prompt:a", "b": "urn:prompt:b"}
-        await client.rdf.add_triples(
-            turtle=(
-                f"@prefix : <{CORE}> . @prefix cp: <{cp}> .\n"
-                "<urn:task:incident-triage> :requiresCapability <urn:cap:a> .\n"
-                "<urn:task:other> :requiresCapability <urn:cap:b> .\n"
-                f"<{prompts['a']}> a :PromptCandidate ; "
-                ":systemPromptFor <urn:task:incident-triage> ; "
-                f'cp:ofConnector "{packs.connector_a}" ; cp:digest "sha256:a" .\n'
-                f"<{prompts['b']}> a :PromptCandidate ; "
-                ":systemPromptFor <urn:task:other> ; "
-                f'cp:ofConnector "{packs.connector_b}" ; cp:digest "sha256:b" .\n'
+async def test_system_prompt_query_lists_candidates_for_a_task(tmp_path) -> None:
+    # Isolated like the proofs above: the query reads this test's own graph,
+    # and its own engine keeps the module's pack imports off the worker's
+    # shared Agent Library.
+    with restartable_engine(tmp_path, "candidates-query", bootstrap=True) as engine:
+        packs = await _graph_with_both_packs(engine)
+        client = packs.client
+        try:
+            # R814.1.1 ships the vocabulary only: the candidate instances are written
+            # through the normal RDF write path, one prompt per task.
+            cp = "https://knuckles-team.github.io/ontology/connector-pack#"
+            prompts = {"a": "urn:prompt:a", "b": "urn:prompt:b"}
+            await client.rdf.add_triples(
+                turtle=(
+                    f"@prefix : <{CORE}> . @prefix cp: <{cp}> .\n"
+                    "<urn:task:incident-triage> :requiresCapability <urn:cap:a> .\n"
+                    "<urn:task:other> :requiresCapability <urn:cap:b> .\n"
+                    f"<{prompts['a']}> a :PromptCandidate ; "
+                    ":systemPromptFor <urn:task:incident-triage> ; "
+                    f'cp:ofConnector "{packs.connector_a}" ; cp:digest "sha256:a" .\n'
+                    f"<{prompts['b']}> a :PromptCandidate ; "
+                    ":systemPromptFor <urn:task:other> ; "
+                    f'cp:ofConnector "{packs.connector_b}" ; cp:digest "sha256:b" .\n'
+                )
             )
-        )
-        sparql_rows = solution_values(await client.rdf.sparql(SPARQL))
-        uql = await client.query.uql(UQL)
-        assert uql["kind"] == "rows", uql
-        sparql_set = {
-            (row["prompt"], row["connector"], row["digest"]) for row in sparql_rows
-        }
-        uql_set = set()
-        for row in uql["rows"]:
-            props = await client.nodes.properties(row["id"])
+            sparql_rows = solution_values(await client.rdf.sparql(SPARQL))
+            uql = await client.query.uql(UQL)
+            assert uql["kind"] == "rows", uql
+            sparql_set = {
+                (row["prompt"], row["connector"], row["digest"]) for row in sparql_rows
+            }
+            uql_set = set()
+            for row in uql["rows"]:
+                props = await client.nodes.properties(row["id"])
 
-            def cell(suffix: str, props: dict[str, Any] = props) -> Any:
-                v = next(v for k, v in props.items() if k.endswith(suffix))
-                # An RDF literal is stored as a typed cell {value, datatype}
-                # (crates/medulla-rdf/src/mapping.rs literal_to_cell, R106.5),
-                # so the property value is a dict; the SPARQL side answers the
-                # literal's lexical form. Unwrap the cell before set
-                # membership/comparison — a dict is unhashable and would never
-                # equal the SPARQL string either.
-                return v["value"] if isinstance(v, dict) else v
+                def cell(suffix: str, props: dict[str, Any] = props) -> Any:
+                    v = next(v for k, v in props.items() if k.endswith(suffix))
+                    # An RDF literal is stored as a typed cell {value, datatype}
+                    # (crates/medulla-rdf/src/mapping.rs literal_to_cell, R106.5),
+                    # so the property value is a dict; the SPARQL side answers the
+                    # literal's lexical form. Unwrap the cell before set
+                    # membership/comparison — a dict is unhashable and would never
+                    # equal the SPARQL string either.
+                    return v["value"] if isinstance(v, dict) else v
 
-            uql_set.add((row["id"].strip("<>"), cell("#ofConnector"), cell("#digest")))
-        assert sparql_set == uql_set
-        assert {prompt for prompt, _, _ in sparql_set} == {prompts["a"]}, sparql_set
-    finally:
-        await client.close()
+                uql_set.add(
+                    (row["id"].strip("<>"), cell("#ofConnector"), cell("#digest"))
+                )
+            assert sparql_set == uql_set
+            assert {prompt for prompt, _, _ in sparql_set} == {prompts["a"]}, sparql_set
+        finally:
+            await client.close()

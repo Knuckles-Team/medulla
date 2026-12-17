@@ -857,6 +857,7 @@ fn marker_batch<S: OwnerDomain>(
     // validator deliberately rejects a cross-domain operation.
     let marker_domain = scope_domain(owner.identity());
     let batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         envelope: MutationEnvelope::maintenance_for_scope(

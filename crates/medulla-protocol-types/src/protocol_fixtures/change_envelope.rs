@@ -52,6 +52,7 @@ fn minimal_mutation_envelope() -> crate::mutation_batch::MutationEnvelope {
 
 pub fn minimal_envelope() -> ChangeEnvelope {
     let mut mutation = crate::mutation_batch::MutationBatch {
+        graph_owner_tenant: None,
         schema_version: medulla_mutation_types::mutation_scope::MUTATION_BATCH_VERSION,
         batch_id: "batch-1".into(),
         envelope: minimal_mutation_envelope(),

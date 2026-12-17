@@ -1168,12 +1168,16 @@ pub fn apply_add_embedding(
         core.node_count(),
         core.edge_count(),
     );
-    report_embedding_write(
+    medulla_retrieval::discover_signals::report_embedding_write(
         core,
+        &medulla_retrieval::discover_signals::EmbeddingScope {
+            tenant: &scope.tenant,
+            graph: &scope.graph,
+            shard: scope.shard,
+        },
         &node_id,
         &written,
         source_version.saturating_add(1),
-        scope,
     );
     Ok(ResultPayload::String("ok".to_string()))
 }
@@ -1211,35 +1215,6 @@ pub fn apply_declare_embedding_space(
         core.edge_count(),
     );
     Ok(ResultPayload::String(digest))
-}
-
-/// Feed the committed vector and the node's text tokens to the drift monitors.
-fn report_embedding_write(
-    core: &GraphCore,
-    node_id: &str,
-    vector: &[f32],
-    version: u64,
-    scope: &EmbeddingWriteScope,
-) {
-    let Some(signals) = medulla_retrieval::discover_signals::discover_signals() else {
-        return;
-    };
-    let (name, description, node_type) =
-        medulla_retrieval::candidate_rank::node_text(core, node_id);
-    let tokens: Vec<String> = format!("{name} {description}")
-        .split_whitespace()
-        .map(str::to_lowercase)
-        .collect();
-    signals.observe_write(&medulla_retrieval::discover_signals::WrittenVector {
-        tenant: &scope.tenant,
-        graph: &scope.graph,
-        shard: scope.shard,
-        node_id,
-        node_type: &node_type,
-        vector,
-        tokens: &tokens,
-        version,
-    });
 }
 
 /// `SupersedeEdge`: pure extract-method from `try_handle_gateway`'s closure,

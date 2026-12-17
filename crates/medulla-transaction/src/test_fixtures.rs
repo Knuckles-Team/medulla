@@ -74,6 +74,7 @@ pub fn operation_envelope(
 pub fn batch(identity: MutationScopeIdentity, batch_id: &str) -> MutationBatch {
     let envelope = operation_envelope(&identity, batch_id);
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.to_string(),
         envelope,

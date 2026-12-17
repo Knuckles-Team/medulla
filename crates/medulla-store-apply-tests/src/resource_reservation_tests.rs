@@ -2750,6 +2750,7 @@ fn native_retry_comparison_normalizes_only_authoritative_time() {
         IncarnationId::new("incarnation:test:resource-reservation").expect("valid incarnation id"),
     );
     let mut stored_batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: "batch-1".to_string(),
         envelope: medulla_store::redb_store::store_graph_names::fixture_operation_envelope(

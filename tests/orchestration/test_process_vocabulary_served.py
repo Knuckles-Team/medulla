@@ -51,14 +51,18 @@ def test_bpmn_nodes_answer_core_class_queries(clean_graph) -> None:
     assert gateway not in _ids(clean_graph.query.uql("MATCH (:ProcessStep)"))
     assert task not in _ids(clean_graph.query.uql("MATCH (:ProcessGate)"))
 
-    # A sequence flow without a target is refused by the BPMN shapes, and is not stored.
+    # A sequence flow without a target is refused by the BPMN shapes, and is not
+    # stored. The probe's flowSource names a valid IRI of its own: a bare graph
+    # node key inside <> would be a scheme-less absolute IRI, and the turtle
+    # parser refuses that before the shapes run — an undeclared parse refusal
+    # that never carries the flowTarget message the proof asserts on.
     orphan = f"urn:medulla:probe:flow-{tag}"
     with pytest.raises(Exception, match="flowTarget"):
         clean_graph.rdf.add_triples(
             turtle=(
                 f"@prefix : <{CORE}> .\n"
                 f'<{orphan}> a :BpmnSequenceFlow ; :bpmnElementId "orphan-{tag}" ; '
-                f"  :flowSource <{task}> .\n"
+                f"  :flowSource <urn:medulla:probe:source-{tag}> .\n"
             )
         )
     assert not solution_values(

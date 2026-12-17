@@ -44,6 +44,7 @@ fn authoritative_snapshot_and_row_delta_paths_refuse_orphaning_lane_work_item() 
                     .expect("static incarnation id is valid"),
             );
             let mut batch = medulla_protocol_types::mutation_batch::MutationBatch {
+                graph_owner_tenant: None,
                 schema_version: MUTATION_BATCH_VERSION,
                 batch_id: batch_id.into(),
                 envelope: medulla_store::redb_store::store_graph_names::fixture_operation_envelope(

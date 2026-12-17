@@ -73,6 +73,7 @@ pub fn batch(batch_id: &str, key: &str) -> MutationBatch {
         IncarnationId::new("incarnation:test:redb-store").unwrap(),
     );
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.to_string(),
         envelope: fixture_operation_envelope(

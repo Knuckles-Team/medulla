@@ -30,6 +30,7 @@ from ._digest import (
     policy_digest,
     record_digest,
     record_id,
+    sealed_under_retired_domain,
 )
 from ._ontology import ontology_digest
 from ._status import Verdict, verify_certificate
@@ -66,6 +67,11 @@ def _check(condition: bool, message: str) -> None:
 def verify_record(record: dict[str, Any]) -> None:
     """Re-check every digest, the vocabulary pin and every derivation."""
     inputs = record["inputs"]
+    _check(
+        not sealed_under_retired_domain(record),
+        "record_digest was sealed under a retired digest domain "
+        "that this engine no longer verifies",
+    )
     _check(
         record["record_digest"] == record_digest(record),
         "record_digest does not re-check",

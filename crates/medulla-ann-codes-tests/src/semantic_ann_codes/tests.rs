@@ -408,6 +408,7 @@ fn seed_batch(
 ) -> medulla_protocol_types::mutation_batch::MutationBatch {
     let batch_id = format!("semantic-ann:{BINDING}:{generation}:{digest}");
     medulla_protocol_types::mutation_batch::MutationBatch {
+        graph_owner_tenant: None,
         schema_version: medulla_mutation_types::mutation_scope::MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         envelope: medulla_protocol_types::mutation_batch::MutationEnvelope::maintenance(

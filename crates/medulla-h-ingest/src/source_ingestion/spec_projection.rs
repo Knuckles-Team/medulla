@@ -2237,6 +2237,18 @@ pub fn project_spec_artifacts(
         }
     }
     merge_history(&mut plan.operations, history_ops);
+    // MEDULLA-SDLC-R014.4: each hand-written contract file of the batch becomes one Contract
+    // record, with a `crossesSeam` edge from every row it names; a row no spec holds refuses
+    // with `CONTRACT_ROW_UNRESOLVED` and nothing is written.
+    let contract_files: Vec<(&str, &str)> = texts
+        .iter()
+        .copied()
+        .filter(|(path, _)| path.contains("/contracts/") || path.starts_with("contracts/"))
+        .collect();
+    if !contract_files.is_empty() {
+        let contracts = project_contracts(repo, &contract_files, &known)?;
+        merge_history(&mut plan.operations, contracts.operations);
+    }
     for op in &plan.operations {
         match op["op"].as_str() {
             Some("upsert_node") => result.nodes.push(index_node(op)),

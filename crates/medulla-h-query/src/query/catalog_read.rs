@@ -105,8 +105,9 @@ fn cell(row: &Value, column: &str) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
-/// Run one registered stored query and return its rows. A graph that has taken no catalog
-/// write holds no registered queries yet and so holds no assets: the rows are empty.
+/// Run one registered catalog query and return its rows. The four queries are built into the
+/// engine and resolve in any graph that holds no version of them, so a graph that holds no
+/// asset answers empty rows; a name its own graph retired is also empty.
 async fn run(
     ctx: &QueryHandlerCtx<'_>,
     name: &str,

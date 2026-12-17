@@ -5,6 +5,7 @@ use medulla_protocol_types::mutation_batch::*;
 
 fn graph_batch(identity: MutationScopeIdentity) -> MutationBatch {
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: "commit-validation".to_string(),
         envelope: crate::mutation_batch_tests::test_envelope(&identity, 7, "commit-validation-key"),

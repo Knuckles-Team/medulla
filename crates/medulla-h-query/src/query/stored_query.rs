@@ -204,76 +204,30 @@ pub(super) fn reader_of(ctx: &QueryHandlerCtx<'_>) -> UnitPrincipal {
     principal
 }
 
-/// The nodes that register the catalog stored queries (MEDULLA-TYPED-PACKS-R108.17,
-/// MEDULLA-TYPED-PACKS-R802.8): for each registered query whose head node is not in
-/// `existing_heads`, its version node and head node, in the shape `StoredQueryPut` publishes,
-/// authored by `author` and shared with `tenant`. The one definition of what is seeded.
-pub fn catalog_query_seed_nodes(
-    author: &str,
-    tenant: &str,
-    existing_heads: &std::collections::BTreeSet<String>,
-) -> Result<Vec<(String, Value)>, String> {
-    let mut nodes = Vec::new();
-    for mut query in medulla_source_types::catalog_queries::catalog_queries() {
-        if existing_heads.contains(&head_node(&query.name)) {
-            continue;
-        }
-        query.author = author.to_string();
-        let stored = json!({
-            "type": QUERY_LABEL,
-            "name": query.name,
-            "version": query.version,
-            "author": author,
-            "author_tenant": tenant,
-            "query": serde_json::to_value(&query).map_err(|e| e.to_string())?,
-        });
-        nodes.push((
-            query_node(&query.name, query.version),
-            tagged(stored, author, tenant),
-        ));
-        let head = json!({
-            "type": HEAD_LABEL,
-            "name": query.name,
-            "author": author,
-            "latest": query.version,
-        });
-        nodes.push((head_node(&query.name), tagged(head, author, tenant)));
-    }
-    Ok(nodes)
-}
+/// The author the built-in catalog queries report: they belong to the engine binary, not to a
+/// principal, and no node of any graph holds them.
+const BUILTIN_AUTHOR: &str = "engine";
 
-/// Head node ids of the catalog stored queries, for an existence probe.
-pub fn catalog_query_head_nodes() -> Vec<String> {
+/// The compiled catalog query of that name and version, when the graph holds no head of that
+/// name (MEDULLA-TYPED-PACKS-R108.17). A graph that holds its own head of the name, retired or
+/// not, wins: the built-in is only the answer for a name the graph never published. Only the
+/// query text comes from the binary; it runs on the caller's own graph under the caller's own
+/// read authority, so it adds no visibility.
+fn builtin_query(
+    ctx: &QueryHandlerCtx<'_>,
+    name: &str,
+    version: Option<u32>,
+) -> Option<StoredQuery> {
+    if ctx.core.has_node(&head_node(name)) {
+        return None;
+    }
     medulla_source_types::catalog_queries::catalog_queries()
-        .iter()
-        .map(|query| head_node(&query.name))
-        .collect()
-}
-
-/// Seed the catalog stored queries into the staged graph `core` of a catalog write: the one
-/// seeding function. `core` is the staged graph of the write, so the queries commit with the
-/// asset or not at all. `Stewardship.MarkCritical` writes the same nodes
-/// (`catalog_query_seed_nodes`) through its own batch.
-pub fn seed_catalog_queries(
-    core: &GraphCore,
-    authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
-    graph_name: &str,
-) -> Result<(), String> {
-    let author = authority
-        .map(medulla_server_api_knob_config::carrier::GraphReadAuthority::verified_principal)
-        .unwrap_or_default()
-        .to_string();
-    let tenant = ReadCaller::from_authority(authority, graph_name)
-        .principal
-        .tenant;
-    let existing = catalog_query_head_nodes()
         .into_iter()
-        .filter(|head| core.has_node(head))
-        .collect();
-    for (node, props) in catalog_query_seed_nodes(&author, &tenant, &existing)? {
-        write_node(core, node, &props).map_err(|refusal| refusal.to_string())?;
-    }
-    Ok(())
+        .find(|query| query.name == name && version.is_none_or(|wanted| wanted == query.version))
+        .map(|mut query| {
+            query.author = BUILTIN_AUTHOR.to_string();
+            query
+        })
 }
 
 // ── Lint (MEDULLA-FEDERATED-QUERY-R708.9) ─────────────────────────────────────────────
@@ -516,6 +470,20 @@ pub(crate) fn handle_stored_get(
     name: &str,
     version: Option<u32>,
 ) -> Result<StoredQueryView, StoredQueryRefusal> {
+    if let Some(query) = builtin_query(ctx, name, version) {
+        return Ok(StoredQueryView {
+            name: query.name,
+            version: query.version,
+            language: query.language,
+            text: query.text,
+            params: query.params,
+            materialize: query.materialize,
+            refresh: query.refresh,
+            share: query.share,
+            author: query.author,
+            created_at_ms: None,
+        });
+    }
     let core = visible_core(ctx);
     let head = load_head(&core, name).ok_or_else(|| hidden(name))?;
     if head.retired.is_some() {
@@ -602,6 +570,37 @@ pub(crate) fn handle_stored_list(
             author: head.author,
             retired: head.retired,
         });
+    }
+    // The built-in catalog queries the graph holds no head of join the page in name order, up
+    // to the last head this page consumed (all of them once the heads are exhausted).
+    let bound = if truncated {
+        last_consumed.clone()
+    } else {
+        None
+    };
+    if author.is_none_or(|wanted| wanted == BUILTIN_AUTHOR) {
+        for query in medulla_source_types::catalog_queries::catalog_queries() {
+            let after_cursor = resume_after
+                .as_deref()
+                .is_none_or(|resume| query.name.as_str() > resume);
+            let within_bound = bound
+                .as_deref()
+                .is_none_or(|last| query.name.as_str() <= last);
+            if after_cursor && within_bound && !ctx.core.has_node(&head_node(&query.name)) {
+                queries.push(StoredQueryListEntry {
+                    name: query.name,
+                    latest_version: query.version,
+                    author: BUILTIN_AUTHOR.to_string(),
+                    retired: None,
+                });
+            }
+        }
+        queries.sort_by(|left, right| left.name.cmp(&right.name));
+    }
+    if queries.len() > wanted {
+        queries.truncate(wanted);
+        truncated = true;
+        last_consumed = queries.last().map(|entry| entry.name.clone());
     }
     let next_cursor = match (truncated, last_consumed) {
         (true, Some(name)) => Some(encode_list_cursor(&tenant, &name)),
@@ -821,6 +820,9 @@ pub(crate) async fn handle_stored_call(
     args: &BTreeMap<String, Value>,
 ) -> Result<StoredCall, StoredQueryRefusal> {
     let not_found = || refuse(STORED_QUERY_NOT_FOUND, format!("no stored query `{name}`"));
+    if let Some(query) = builtin_query(ctx, name, version) {
+        return call_builtin(ctx, query, args).await;
+    }
     let head = load_head(ctx.core, name);
     if head.as_ref().is_some_and(|head| head.retired.is_some()) {
         return Err(not_found());
@@ -900,6 +902,30 @@ pub(crate) async fn handle_stored_call(
         input_generation: result.input_generation,
         refreshed_at_ms: result.refreshed_at_ms,
         warnings,
+    })
+}
+
+/// Run one built-in catalog query on the caller's own graph. It is never materialized, so the
+/// call writes nothing into the graph.
+async fn call_builtin(
+    ctx: &QueryHandlerCtx<'_>,
+    query: StoredQuery,
+    args: &BTreeMap<String, Value>,
+) -> Result<StoredCall, StoredQueryRefusal> {
+    let bound = query.bind(args)?;
+    let (columns, rows, generation) = run_stored(ctx, &query, &bound).await.map_err(run_refusal)?;
+    let row_count = rows.as_array().map_or(0, |rows| rows.len() as u64);
+    Ok(StoredCall {
+        name: query.name,
+        version: query.version,
+        materialized: false,
+        columns,
+        rows,
+        row_count,
+        input_generation: generation,
+        refreshed_at_ms: now_ms(),
+        staleness_s: 0,
+        warnings: Vec::new(),
     })
 }
 

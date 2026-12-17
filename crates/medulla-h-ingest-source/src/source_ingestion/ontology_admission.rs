@@ -469,6 +469,54 @@ fn loser(candidates: &[Candidate], blamed: &[usize]) -> Option<usize> {
     })
 }
 
+/// The candidate a consistency conflict rejects (MEDULLA-INGEST-WORKER-R921.3). The witness is
+/// the least individual of the first inconsistent component, not the individual that clashes,
+/// so the candidate that names it is not necessarily the one at fault. The candidates are
+/// tried newest first (batch order, deterministic): the first whose removal restores the
+/// component is the one rejected. A removal restores it when the check then finds no
+/// inconsistency, or finds one on an individual the removed candidate does not name (another
+/// component). Removing a candidate that merely deletes the witness from the component leaves
+/// the component inconsistent and is not a restoration. When no single removal restores
+/// consistency (the conflict needs two), the newest candidate naming the witness, else the
+/// newest candidate, is rejected, as before. Cost: at most one bounded reasoning run per
+/// surviving candidate for each rejection.
+fn restoring_candidate<E>(
+    candidates: &[Candidate],
+    surviving: &[usize],
+    witness: &str,
+    mut without: impl FnMut(usize) -> Result<Option<String>, E>,
+) -> Option<usize> {
+    let mut newest_first: Vec<usize> = surviving.to_vec();
+    newest_first.sort_by_key(|position| std::cmp::Reverse(candidates[*position].index));
+    for position in &newest_first {
+        let restored = match without(*position) {
+            Ok(None) => true,
+            Ok(Some(remaining)) => {
+                let remaining = bare(&remaining);
+                remaining != witness
+                    && !candidates[*position]
+                        .triples
+                        .iter()
+                        .any(|triple| mentions(triple, remaining))
+            }
+            Err(_) => false,
+        };
+        if restored {
+            return Some(*position);
+        }
+    }
+    newest_first
+        .iter()
+        .copied()
+        .find(|position| {
+            candidates[*position]
+                .triples
+                .iter()
+                .any(|triple| mentions(triple, witness))
+        })
+        .or_else(|| newest_first.first().copied())
+}
+
 /// SHACL validation and the bounded consistency check over the candidates, fact by fact
 /// (MEDULLA-INGEST-WORKER-R921.3). Returns the rejection of each candidate that fails; a
 /// candidate not in the map is admitted.
@@ -576,17 +624,26 @@ fn validate_candidates(
 
     // (2) Consistency over the tenant TBox, the base and the surviving candidates.
     let budget = DerivationBudget::new(ctx.reasoning_steps);
+    // The tenant TBox and the base are the same in every check of the loop.
+    let held: Vec<Triple> = ctx
+        .ontology
+        .iter()
+        .cloned()
+        .chain(focus.base.iter().map(|triple| triple.into_owned()))
+        .collect();
+    let witness_without = |surviving: &[usize], skipped: Option<usize>| {
+        let mut triples = held.clone();
+        for position in surviving.iter().filter(|position| Some(**position) != skipped) {
+            triples.extend(candidates[*position].triples.iter().cloned());
+        }
+        inconsistency_witness_within(&triples, budget)
+    };
     loop {
         let surviving = alive(&rejected);
         if surviving.is_empty() {
             break;
         }
-        let mut triples: Vec<Triple> = ctx.ontology.to_vec();
-        triples.extend(focus.base.iter().map(|triple| triple.into_owned()));
-        for position in &surviving {
-            triples.extend(candidates[*position].triples.iter().cloned());
-        }
-        match inconsistency_witness_within(&triples, budget) {
+        match witness_without(&surviving, None) {
             Err(_) => {
                 for position in surviving {
                     rejected.insert(
@@ -601,23 +658,10 @@ fn validate_candidates(
             Ok(None) => break,
             Ok(Some(witness)) => {
                 let individual = bare(&witness).to_string();
-                let newest = surviving
-                    .iter()
-                    .copied()
-                    .filter(|position| {
-                        candidates[*position]
-                            .triples
-                            .iter()
-                            .any(|triple| mentions(triple, &individual))
-                    })
-                    .max_by_key(|position| candidates[*position].index)
-                    .or_else(|| {
-                        surviving
-                            .iter()
-                            .copied()
-                            .max_by_key(|position| candidates[*position].index)
-                    });
-                let Some(position) = newest else { break };
+                let position = restoring_candidate(candidates, &surviving, &individual, |skipped| {
+                    witness_without(&surviving, Some(skipped))
+                });
+                let Some(position) = position else { break };
                 rejected.insert(
                     candidates[position].index,
                     RejectReason::Inconsistent {
@@ -704,5 +748,46 @@ mod entity_identity_tests {
         assert_eq!(resolver.resolve("Woman", "Bob").unwrap(), as_man);
         assert_eq!(as_man, hashed_entity_iri("t1", "Man", "Bob").unwrap());
         assert_ne!(resolver.resolve("Man", "Carl").unwrap(), as_man);
+    }
+}
+
+#[cfg(test)]
+mod conflict_choice_tests {
+    use super::{restoring_candidate, Candidate};
+    use medulla_rdf::oxrdf::{NamedNode, Triple};
+
+    fn candidate(index: usize, subject: &str, object: &str) -> Candidate {
+        let iri = |name: &str| NamedNode::new(format!("urn:t:{name}")).unwrap();
+        Candidate {
+            index,
+            confidence: 1.0,
+            triples: vec![Triple::new(iri(subject), iri("p"), iri(object))],
+        }
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R921.3
+    #[test]
+    fn the_candidate_whose_removal_restores_the_component_is_the_one_rejected() {
+        // Candidate 0 names the witness `dora`; candidate 1 holds the clash. Removing 0 leaves
+        // the component inconsistent on another individual that 0 names; removing 1 restores.
+        let candidates = vec![candidate(0, "bob", "dora"), candidate(1, "bob", "fay")];
+        let chosen = restoring_candidate(&candidates, &[0, 1], "urn:t:dora", |skipped| {
+            Ok::<_, ()>(if skipped == 1 {
+                None
+            } else {
+                Some("urn:t:bob".to_string())
+            })
+        });
+        assert_eq!(chosen, Some(1), "the valid fact naming the witness is kept");
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R921.3
+    #[test]
+    fn with_no_single_restoring_removal_the_newest_naming_the_witness_goes() {
+        let candidates = vec![candidate(0, "bob", "dora"), candidate(1, "bob", "dora")];
+        let chosen = restoring_candidate(&candidates, &[0, 1], "urn:t:dora", |_| {
+            Ok::<_, ()>(Some("urn:t:dora".to_string()))
+        });
+        assert_eq!(chosen, Some(1));
     }
 }

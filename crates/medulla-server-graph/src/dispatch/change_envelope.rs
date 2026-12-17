@@ -494,7 +494,14 @@ async fn commit_change_envelope_batch_results(
         Ok(commits) => envelopes
             .iter()
             .zip(commits.iter())
-            .map(|(envelope, committed)| change_envelope_applied_entry(core, envelope, committed))
+            .map(|(envelope, committed)| {
+                change_envelope_applied_entry(
+                    core,
+                    envelope,
+                    committed,
+                    backend.shard_of(fname) as u32,
+                )
+            })
             .collect(),
         Err((failing_index, error)) => {
             change_envelope_abort_entries(envelopes, failing_index, &error)
@@ -510,12 +517,15 @@ fn change_envelope_applied_entry(
     core: &Arc<medulla_graph_core::graph::GraphCore>,
     envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
     committed: &medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit,
+    shard: u32,
 ) -> txn_results::ChangeEnvelopeOutcome {
     let projection_error = if committed.replayed {
         None
     } else {
-        medulla_server_mutation::mutation_batch::publish_change_envelope_projection(core, envelope)
-            .err()
+        medulla_server_mutation::mutation_batch::publish_change_envelope_projection(
+            core, envelope, shard,
+        )
+        .err()
     };
     let entry = change_envelope_result(committed, projection_error.is_some());
     if committed.replayed {
@@ -795,8 +805,12 @@ async fn apply_one_change_envelope_inner(
     let projection_error = if committed.replayed {
         None
     } else {
-        medulla_server_mutation::mutation_batch::publish_change_envelope_projection(core, &envelope)
-            .err()
+        medulla_server_mutation::mutation_batch::publish_change_envelope_projection(
+            core,
+            &envelope,
+            backend.shard_of(&fname) as u32,
+        )
+        .err()
     };
     let mut result = change_envelope_result(&committed, projection_error.is_some());
     result.write_conflict = write_conflict;

@@ -854,6 +854,7 @@ fn sql_batch(batch_id: &str) -> MutationBatch {
     )
     .unwrap();
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.to_string(),
         envelope: sql_test_envelope(&identity, batch_id),

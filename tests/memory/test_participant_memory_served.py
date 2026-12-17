@@ -334,14 +334,16 @@ def _payload_ref(
     tenant: str, session: str, subject: str, observer: str = "system"
 ) -> str:
     """The graph node id of a derive key's payload: the length-framed SHA-256
-    of the key (scope, session, subject, observer, empty first turn), as the
-    engine builds it."""
+    of the key (scope, session, subject, observer, empty first turn), keyed by the
+    carrier scope of the verified tenant, as the engine builds it
+    (MEDULLA-DECISION-ENGINE-R154.1)."""
+    scope = hashlib.sha256(b"carrier-tenant\0verified\0" + tenant.encode()).hexdigest()
     digest = hashlib.sha256()
     for part in ("", session, subject, observer, ""):
         raw = part.encode()
         digest.update(len(raw).to_bytes(8, "big"))
         digest.update(raw)
-    return f"derive_payload:{tenant}:{digest.hexdigest()}"
+    return f"derive_payload:carrier-tenant:{scope}:{digest.hexdigest()}"
 
 
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R651.12")

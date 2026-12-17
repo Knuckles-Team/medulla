@@ -135,6 +135,7 @@ fn path_index_batch(
         },
     };
     let batch = medulla_protocol_types::mutation_batch::MutationBatch {
+        graph_owner_tenant: None,
         schema_version: medulla_mutation_types::mutation_scope::MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         // A path-index snapshot has no caller, so it is a MAINTENANCE mutation

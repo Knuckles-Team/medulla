@@ -372,7 +372,7 @@ fn change_envelope_projection_failure_never_partially_publishes() {
         commit_descriptor_ref: None,
     };
 
-    assert!(publish_change_envelope_projection(&core, &envelope).is_err());
+    assert!(publish_change_envelope_projection(&core, &envelope, 0).is_err());
     assert!(!core.has_node("early"));
     assert_eq!(core.version(), source_version);
     let existing: serde_json::Value = rmp_serde::from_slice(
@@ -449,7 +449,10 @@ fn change_envelope_projects_declare_embedding_space() {
         commit_descriptor_ref: None,
     };
 
-    assert_eq!(publish_change_envelope_projection(&core, &envelope), Ok(()));
+    assert_eq!(
+        publish_change_envelope_projection(&core, &envelope, 0),
+        Ok(())
+    );
     assert_eq!(core.semantic_store.read().space(), Some(&space));
 }
 

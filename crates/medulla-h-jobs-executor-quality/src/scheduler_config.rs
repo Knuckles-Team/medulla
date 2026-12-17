@@ -130,10 +130,10 @@ pub fn selection_page(
     limit: usize,
 ) -> medulla_work_types_orchestration::downtime::DowntimeSelections {
     use medulla_work_types_orchestration::downtime::{
-        DowntimeSelected, DowntimeSelectionRecord, DowntimeSelections, DowntimeSkipReason,
-        DowntimeSkipped,
+        selection_vocab, DowntimeSelected, DowntimeSelectionRecord, DowntimeSelections,
+        DowntimeSkipReason, DowntimeSkipped,
     };
-    let mut rows = core.get_nodes_by_label_page("dw:Selection", after, limit + 1);
+    let mut rows = core.get_nodes_by_label_page(selection_vocab::SELECTION, after, limit + 1);
     let more = rows.len() > limit;
     rows.truncate(limit);
     let next_after = if more {
@@ -145,9 +145,9 @@ pub fn selection_page(
         .into_iter()
         .map(|(selection_id, bytes)| {
             let props = node_json(&bytes);
-            let count = props["dw:entryCount"].as_u64().unwrap_or(0);
+            let count = props[selection_vocab::ENTRY_COUNT].as_u64().unwrap_or(0);
             let mut record = DowntimeSelectionRecord {
-                at_ms: props["dw:atMs"].as_i64().unwrap_or(0),
+                at_ms: props[selection_vocab::AT_MS].as_i64().unwrap_or(0),
                 selection_id: selection_id.clone(),
                 chosen: Vec::new(),
                 skipped: Vec::new(),
@@ -159,16 +159,18 @@ pub fn selection_page(
                 };
                 let entry = node_json(&entry);
                 let text = |key: &str| entry[key].as_str().unwrap_or_default().to_string();
-                if entry["dw:outcome"] == "chosen" {
+                if entry[selection_vocab::OUTCOME] == "chosen" {
                     record.chosen.push(DowntimeSelected {
-                        iri: text("dw:jobType"),
-                        intent: text("dw:intent"),
-                        job_id: text("dw:jobId"),
+                        iri: text(selection_vocab::JOB_TYPE),
+                        intent: text(selection_vocab::INTENT),
+                        job_id: text(selection_vocab::JOB_ID),
                         job: None,
                     });
-                } else if let Some(reason) = DowntimeSkipReason::from_name(&text("dw:skipReason")) {
+                } else if let Some(reason) =
+                    DowntimeSkipReason::from_name(&text(selection_vocab::SKIP_REASON))
+                {
                     record.skipped.push(DowntimeSkipped {
-                        iri: text("dw:jobType"),
+                        iri: text(selection_vocab::JOB_TYPE),
                         reason,
                     });
                 }

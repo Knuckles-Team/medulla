@@ -28,7 +28,11 @@ pub async fn check_derivation_count(
     let core = super::claims::participants_of(state, graph)
         .await
         .ok_or_else(|| format!("DERIVE_PAYLOAD_NOT_FOUND: no derive payload {payload_ref}"))?;
-    let input = derive_input(&core, tenant, payload_ref)?;
+    // Derive payloads are stored under the verified tenant's carrier scope
+    // (MEDULLA-DECISION-ENGINE-R154.1), the key every other read of them uses; the claim
+    // store below keys on the verified tenant itself.
+    let scope = medulla_types::tenant_identity::tenant_scope_of(tenant);
+    let input = derive_input(&core, &scope, payload_ref)?;
     if claims_written > input.max_conclusions {
         return Err(format!(
             "DERIVE_CONCLUSION_LIMIT: {claims_written} conclusions exceed memory.derive_max_conclusions"

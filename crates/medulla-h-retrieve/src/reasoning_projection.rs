@@ -1943,6 +1943,7 @@ mod tests {
         let schema_digest = Digest256::from_bytes([1_u8; 32]);
         let scope_sha256 = identity.identity_digest().to_hex();
         let mut batch = MutationBatch {
+            graph_owner_tenant: None,
             schema_version: MUTATION_BATCH_VERSION,
             batch_id: batch_id.clone(),
             envelope: MutationEnvelope::for_scope(

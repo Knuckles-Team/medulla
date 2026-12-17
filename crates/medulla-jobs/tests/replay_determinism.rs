@@ -147,6 +147,7 @@ fn submit_batch(batch_id: &str, committed_at_ms: u64, native_version: u64) -> Mu
         },
     };
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.to_string(),
         envelope: submit_envelope(batch_id),

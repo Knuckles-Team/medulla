@@ -813,46 +813,6 @@ async fn has_active_quality_rule(
     }
 }
 
-/// Seed the registered catalog stored queries into the graph when it holds none of that name
-/// (MEDULLA-TYPED-PACKS-R802.8): the first marking of a critical element in a graph registers
-/// them, written in the stored-query node shape `StoredQueryPut` publishes, authored by the
-/// marking principal and shared with the tenant. What is seeded is defined once, by
-/// `medulla_h_query::query::catalog_query_seed_nodes`, which the first-catalog-write hook
-/// (`seed_catalog_queries`) shares.
-async fn seed_catalog_queries(
-    state: &Arc<RwLock<ServerState>>,
-    target: &GraphTarget<'_>,
-    author: &str,
-    tenant: &str,
-) -> Result<(), String> {
-    let mut existing = std::collections::BTreeSet::new();
-    for head in medulla_h_query::query::catalog_query_head_nodes() {
-        if read_node(state, target, &head).await?.is_some() {
-            existing.insert(head);
-        }
-    }
-    for (node_id, value) in
-        medulla_h_query::query::catalog_query_seed_nodes(author, tenant, &existing)?
-    {
-        let mut properties = Properties::new();
-        if let serde_json::Value::Object(map) = value {
-            for (key, field) in map {
-                properties.insert(key, field);
-            }
-        }
-        write(
-            state,
-            target,
-            Method::AddNode {
-                node_id,
-                properties_msgpack: encode(&properties)?,
-            },
-        )
-        .await?;
-    }
-    Ok(())
-}
-
 /// Mark `element` critical and record what it misses (MEDULLA-TYPED-PACKS-R802.8). The marker
 /// must be an owner or steward of the element; the stored query `catalog.critical_gaps` lists
 /// every element whose `gaps` is not empty.
@@ -892,7 +852,6 @@ async fn mark_critical(
         gaps.push("quality_rule");
     }
     let tenant = target.verified.tenant();
-    seed_catalog_queries(state, target, principal, tenant).await?;
     let id = format!("critical_element:{tenant}:{element}");
     let mut properties = Properties::new();
     properties.insert("type".into(), CRITICAL_ELEMENT_LABEL.into());

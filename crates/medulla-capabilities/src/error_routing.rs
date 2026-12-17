@@ -596,6 +596,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-DECISION-ENGINE-R036: an empty or co-named template_key, a prompt slot
             // outside the assembled agents, or unusable definition or template inputs.
             "ASSEMBLY_INPUTS_INVALID",
+            // MEDULLA-DECISION-ENGINE-R065: the tenant candidate scope holds more
+            // components than one assembly record may, so the candidate scan
+            // refuses before a record exists.
+            "CANDIDATE_SCOPE_TOO_LARGE",
         ],
     ),
     // MEDULLA-PLACEMENT-R750.753: the job store's typed refusals

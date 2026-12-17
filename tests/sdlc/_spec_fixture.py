@@ -48,15 +48,22 @@ def tasks_text(tasks: int, ticked: int = 0) -> str:
     return "\n".join(lines) + "\n"
 
 
-def contract_text(provider_row: str, consumer_row: str) -> str:
+def contract_text(repo: str, provider_row: str, consumer_row: str) -> str:
+    """A hand-written contract of the repository ``repo``: it names the repository
+    that holds both rows, so every row it names resolves (MEDULLA-SDLC-R014.4)."""
     return (
-        f"# Seam {provider_row}\n\nProvider: demo {provider_row}\n"
-        f"Consumer: demo {consumer_row}\n\n## Wire shape\n\nA request and a receipt.\n"
+        f"# Seam {provider_row}\n\nProvider: {repo} {provider_row}\n"
+        f"Consumer: {repo} {consumer_row}\n\n"
+        "## Wire shape\n\nA request and a receipt.\n"
     )
 
 
 def repository_files(
-    rows: int = 2_000, tasks: int = 2_000, contracts: int = 10, ticked: int = 0
+    repo: str,
+    rows: int = 2_000,
+    tasks: int = 2_000,
+    contracts: int = 10,
+    ticked: int = 0,
 ) -> list[tuple[str, bytes]]:
     """2,000 rows, 2,000 task lines and 10 contracts by default.
 
@@ -74,7 +81,7 @@ def repository_files(
         files.append(
             (
                 f"specs/demo/contracts/seam-{k:02d}.md",
-                contract_text(provider, consumer).encode(),
+                contract_text(repo, provider, consumer).encode(),
             )
         )
     return files

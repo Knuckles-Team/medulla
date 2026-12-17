@@ -30,10 +30,11 @@ from _commons_generation import (
     connect,
     establish_commons_generation,
     publish_schema,
+    restartable_engine,
 )
 from _decision_resident_fixture import publish
 from _sparql_solutions import solution_values
-from conftest import TEST_TENANT, tenant_request_context
+from conftest import TEST_TENANT, request_context, tenant_request_context
 from ontology_pack_support import attach_pack, import_entries, ontology_entry
 from test_usage_guidance_served import STEPS, _guide, _import_pack, _schema_body
 
@@ -534,9 +535,37 @@ def _answer_params(tenant: str, kinds: list[str]) -> dict[str, Any]:
 
 _PARTS = ("steps", "staffing", "coverage", "guardrails", "bindings", "workflow", "dag")
 
+#: Every kind the solver needs to staff the composed agents: exactly one model
+#: profile and system prompt, at least one tool, skill and ontology. A
+#: tool-only candidate scope makes the programme infeasible, so the assembly
+#: abstains and its staffing, bindings and DAG parts cannot be answers.
+_STAFFABLE_KINDS = ["model_profile", "system_prompt", "tool", "skill", "ontology"]
+
+
+@pytest.fixture
+def isolated_library(tmp_path):
+    """A client of an engine of its own.
+
+    The tenant Agent Library is tenant-wide and no ``graph.clear()`` reaches it:
+    on the worker's shared engine the components earlier tests published (one
+    proof here publishes 65 tools) accumulate into every assembly's candidate
+    scan, and past ``MAX_ASSEMBLY_CANDIDATES`` (64) the scan refuses
+    ``CANDIDATE_SCOPE_TOO_LARGE`` (MEDULLA-DECISION-ENGINE-R065). On its own
+    engine the library holds only the components this proof publishes."""
+    with restartable_engine(tmp_path, "composed", bootstrap=True) as engine:
+        client = SyncMedullaClient.connect(
+            socket_path=engine.socket,
+            auth_secret=engine.secret,
+            verified_context=request_context(),
+        )
+        try:
+            yield client
+        finally:
+            client.close()
+
 
 @pytest.mark.spec("MEDULLA-CQ-ORCH-R008.5")
-def test_composed_answer_has_seven_parts_with_provenance(clean_graph) -> None:
+def test_composed_answer_has_seven_parts_with_provenance(isolated_library) -> None:
     from composed_support import (
         index_composed_repo,
         load_seed_into_request_graph,
@@ -544,23 +573,23 @@ def test_composed_answer_has_seven_parts_with_provenance(clean_graph) -> None:
     )
 
     suffix = f"-{uuid.uuid4().hex[:8]}"
-    assert load_seed_into_request_graph(clean_graph)["triples"] > 0
-    publish_composed_library(clean_graph, suffix)
-    index_composed_repo(clean_graph, f"composed-repo-{suffix[1:]}")
+    assert load_seed_into_request_graph(isolated_library)["triples"] > 0
+    publish_composed_library(isolated_library, suffix)
+    index_composed_repo(isolated_library, f"composed-repo-{suffix[1:]}")
     # The engine admits the plan's tool set against the caller's STORED
     # run-scope bound (MEDULLA-IDENTITY-R008.1): an unprovisioned principal
     # gets the empty bound and the assembly abstains by refusal, so the
     # bound names the tenant's tools before the first answer.
     from run_scope_support import provision_run_scope
 
-    provision_run_scope(clean_graph)
+    provision_run_scope(isolated_library)
 
-    params = _answer_params(TEST_TENANT, ["tool"])
-    first = clean_graph._send("AgentExecutionAnswer", params)
-    second = clean_graph._send("AgentExecutionAnswer", params)
+    params = _answer_params(TEST_TENANT, _STAFFABLE_KINDS)
+    first = isolated_library._send("AgentExecutionAnswer", params)
+    second = isolated_library._send("AgentExecutionAnswer", params)
     assert first["task_iri"] == "urn:task:xyz"
     assert first == second, "the answer is stable over two calls"
-    sealed = clean_graph._send(
+    sealed = isolated_library._send(
         "AgentAssemble", {"request": params["request"]["assembly"]}
     )
     assert first["certificate_digest"] == sealed["record"]["record_digest"], (

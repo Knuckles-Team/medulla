@@ -479,13 +479,24 @@ pub async fn ensure_internal_global_graph(
         b"eg/internal-graph-lifecycle/v1",
         &[idempotency_key.as_bytes(), graph_name.as_bytes()],
     )?;
-    let request = medulla_server_router_arms::dispatch::router::GraphLifecycleRequest::verified(
-        req_id,
-        Some(verified.agent_id().to_string()),
-        verified,
-        format!("internal-create:{}", create_identity.to_hex()),
-    )?
-    .with_own_attempt_nonce();
+    let mut request =
+        medulla_server_router_arms::dispatch::router::GraphLifecycleRequest::verified(
+            req_id,
+            Some(verified.agent_id().to_string()),
+            verified,
+            format!("internal-create:{}", create_identity.to_hex()),
+        )?
+        .with_own_attempt_nonce();
+    // MEDULLA-IDENTITY-R765.1: name the verified tenant as the owning tenant of
+    // the engine-owned graph this creates, so the durable `graph_meta` row
+    // records its owner in the same commit. The R765.6 owner upgrade step skips
+    // a row that already records its owner; refusing the engine's own
+    // `tenant__` storage-graph naming as malformed is what kept a restarted
+    // engine from opening its own store. An owner is never derived from the
+    // graph name here: it is the caller's verified tenant, or nothing.
+    if !verified.tenant().trim().is_empty() {
+        request = request.with_graph_owner_tenant(verified.tenant());
+    }
     let response = medulla_server_router_arms::dispatch::router::create_graph(
         state,
         request,

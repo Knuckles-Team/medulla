@@ -24,8 +24,11 @@ pub fn verifier_receipt_digest(
     digest_text(VERIFIER_RECEIPT_DIGEST_DOMAIN, receipt)
 }
 
-/// Domain of a v1 (assembly) decision record.
-pub const DECISION_RECORD_DIGEST_DOMAIN: &str = "eg/decision-record/v1";
+/// Domain of an assembly decision record. Revision 3: the digest no longer covers
+/// `created_at_ms` (revision 1 did), so a record digested under the earlier domain can
+/// never be mistaken for one digested under this one. (`v2` is the statistical record's
+/// domain below, so the assembly record's revision skips it.)
+pub const DECISION_RECORD_DIGEST_DOMAIN: &str = "eg/decision-record/v3";
 /// Domain of a v2 (statistical) decision record.
 pub const STATISTICAL_RECORD_DIGEST_DOMAIN: &str = "eg/decision-record/v2";
 /// Domain of a decision's input set.
@@ -54,12 +57,29 @@ struct CatalogMember<'a> {
 ///
 /// Computed over the record with its own `record_digest` AND `record_id`
 /// fields cleared: the id is minted from the digest, so both are derived from
-/// the rest of the record and neither can be an input to it.
+/// the rest of the record and neither can be an input to it. `created_at_ms` is
+/// cleared too: it is recorded and never read by the math (`record.rs`), so two
+/// assemblies of one request on one library digest alike whatever the clock said.
 pub fn record_digest(record: &DecisionRecord) -> String {
     let mut subject = record.clone();
     subject.record_digest = String::new();
     subject.record_id = String::new();
+    subject.created_at_ms = 0;
     digest_text(DECISION_RECORD_DIGEST_DOMAIN, &subject)
+}
+
+/// Domain of the assembly record digest before revision 3, which covered `created_at_ms`.
+/// Kept only to name the cause of a refusal: a record sealed under it is not verified.
+pub const RETIRED_DECISION_RECORD_DIGEST_DOMAIN: &str = "eg/decision-record/v1";
+
+/// Whether `stored` is the digest a pre-revision-3 engine sealed `record` with. A store
+/// written by such an engine holds records this engine does not verify; a reader that finds
+/// its digest does not re-check uses this to refuse with the cause, not as a verification.
+pub fn sealed_under_retired_domain(record: &DecisionRecord, stored: &str) -> bool {
+    let mut subject = record.clone();
+    subject.record_digest = String::new();
+    subject.record_id = String::new();
+    digest_text(RETIRED_DECISION_RECORD_DIGEST_DOMAIN, &subject) == stored
 }
 
 /// The durable component id a record with `record_digest` is committed as:

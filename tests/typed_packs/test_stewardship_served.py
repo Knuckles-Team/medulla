@@ -269,7 +269,7 @@ def test_critical_element_gaps_reported(served) -> None:
     # A steward is assigned; no owner and no active quality rule exist yet.
     assert node["gaps"] == "owner,quality_rule"
     assert node["element"] == ASSET
-    # The marking seeded the registered stored query, and it lists the element.
+    # The built-in registered stored query lists the element.
     called = _decode(
         client._send(
             "StoredQueryCall",

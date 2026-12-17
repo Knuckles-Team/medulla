@@ -76,6 +76,7 @@ pub fn drain_batch(
     );
     let identity = owner.identity().clone();
     let batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         envelope: MutationEnvelope::maintenance_for_scope(

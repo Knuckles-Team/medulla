@@ -71,6 +71,7 @@ fn authority_batch(
 ) -> medulla_protocol_types::mutation_batch::MutationBatch {
     let batch_id = format!("rbac:{target}:{digest}");
     medulla_protocol_types::mutation_batch::MutationBatch {
+        graph_owner_tenant: None,
         schema_version: medulla_mutation_types::mutation_scope::MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         // An RBAC authority write has no caller: it publishes the whole

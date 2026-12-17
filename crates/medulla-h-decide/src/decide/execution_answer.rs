@@ -448,12 +448,31 @@ async fn coverage_answer(
 }
 
 /// The guardrails part: the entailment answer, or no source when the read fails.
+/// A tenant whose Agent Library holds no component at all has no connected
+/// guardrail authority to consult: the part abstains with `ORCH_PART_NO_SOURCE`
+/// (MEDULLA-CQ-ORCH-R008.3). A tenant that holds components keeps answering --
+/// the empty entailment is the answer its published rule set states
+/// (MEDULLA-CQ-ORCH-R008.2) -- and the served GuardrailEntailment read is
+/// unchanged.
 #[cfg(feature = "decide")]
 async fn guardrails_answer(
     state: &SharedState,
     verified: &VerifiedRequestContext,
     request: &medulla_agent_types::agent_guardrail::GuardrailEntailmentRequest,
 ) -> Result<ExecutionAnswerPart, PartFault> {
+    let holds_component = {
+        use medulla_persistence_records::agent_library::AgentLibraryStateExt;
+        let mut guard = state.write().await;
+        let store = guard.ensure_agent_library().map_err(PartFault::NoSource)?;
+        store.holds_any_component(verified.tenant())
+    }
+    .map_err(PartFault::NoSource)?;
+    if !holds_component {
+        return Err(PartFault::NoSource(format!(
+            "the tenant '{}' publishes no Agent Library component: the guardrail read has no connected authority",
+            verified.tenant()
+        )));
+    }
     let guardrails = super::guardrail::entailment_for(state, verified, request)
         .await
         .map_err(PartFault::NoSource)?;

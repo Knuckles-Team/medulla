@@ -1,7 +1,7 @@
 //! Engine-held records reach the metadata catalog through the one emitter
 //! (MEDULLA-TYPED-PACKS-R108.3).
 //!
-//! An Agent Library publish, a workflow registration and a graph creation each hold a
+//! An Agent Library publish and a workflow registration each hold a
 //! record the engine owns. After the record is durable, `emit_asset` turns it into the
 //! catalog triples that describe it and the triples are committed as one served
 //! `AddTriples` on the graph the request was issued on, so the catalog write guard of

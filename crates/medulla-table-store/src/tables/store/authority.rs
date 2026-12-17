@@ -125,6 +125,7 @@ fn maintenance_batch(
         },
     };
     let batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         // See this function's own doc comment: a direct `TableStore` write has

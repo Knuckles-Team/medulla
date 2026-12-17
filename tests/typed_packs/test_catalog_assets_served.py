@@ -312,15 +312,16 @@ def test_publish_register_and_create_reach_the_one_emitter(catalog_graph):
     ]
     assert _rows(admin, workflow_node, SOURCE_RECORD) == [workflow_id]
 
-    # A graph creation catalogs the new graph, in that graph.
+    # A graph creation writes no catalog node: the registry is the record of the graph.
     created = f"medulla-r1083-{uuid.uuid4().hex}"
     admin.tenants.create(created, graph_type="Global")
     try:
         creator = _connect(created, None)
         try:
             graph_node = f"urn:medulla:asset:graph:{created}"
-            assert _rows(creator, graph_node, RDF_TYPE) == [f"{CATALOG}KnowledgeGraph"]
-            assert _rows(creator, graph_node, SOURCE_RECORD) == [f"graph:{created}"]
+            assert _rows(creator, graph_node, RDF_TYPE) == []
+            assert _rows(creator, graph_node, SOURCE_RECORD) == []
+            assert creator.nodes.count() == 0
         finally:
             creator.close()
     finally:
@@ -422,7 +423,7 @@ def test_one_query_returns_agents_business_workflows_graphs_and_connector_assets
     """Verifies MEDULLA-TYPED-PACKS-R108.6: one query on `cat:Asset` returns every family."""
     graph, admin = catalog_graph
 
-    # An agent publish, a workflow registration and a graph creation reach the one emitter.
+    # An agent publish, a workflow registration and a data product registration reach the one emitter.
     agent_id = f"agent:catalog-journey-{uuid.uuid4().hex[:8]}"
     _publish_agent(admin, graph, agent_id, 0, "1.0.0")
     identity = {
@@ -530,14 +531,11 @@ def test_one_query_returns_agents_business_workflows_graphs_and_connector_assets
         assert "urn:medulla:r1066:tool-list-orders" in all_assets
         assert "urn:medulla:r1066:resource-orders" in all_assets
 
-        # The graph the creator made is cataloged in that graph.
+        # The graph the creator made holds no catalog node of its own.
         creator = _connect(created, None)
         try:
             node = f"urn:medulla:asset:graph:{created}"
-            # The parent `cat:Asset` typing is materialised beside the concrete class.
-            assert sorted(_rows(creator, node, RDF_TYPE)) == sorted(
-                [f"{CATALOG}KnowledgeGraph", ASSET]
-            )
+            assert _rows(creator, node, RDF_TYPE) == []
         finally:
             creator.close()
     finally:

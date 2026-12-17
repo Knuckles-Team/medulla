@@ -181,7 +181,9 @@ impl MedullaStore {
             false
         } else {
             match medulla_server_mutation::mutation_batch::publish_change_envelope_projection(
-                core, envelope,
+                core,
+                envelope,
+                backend.shard_of(&req.graph_fname) as u32,
             ) {
                 Ok(()) => false,
                 Err(error) => {
