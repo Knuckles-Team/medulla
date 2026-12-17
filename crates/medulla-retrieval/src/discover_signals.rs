@@ -66,3 +66,48 @@ pub fn set_discover_signals(signals: Arc<dyn DiscoverSignals>) -> bool {
 pub fn discover_signals() -> Option<Arc<dyn DiscoverSignals>> {
     SIGNALS.get().cloned()
 }
+
+/// Where a committed embedding write landed: the tenant scope, the graph and the shard that
+/// stores it.
+#[derive(Debug, Clone, Copy)]
+pub struct EmbeddingScope<'a> {
+    /// The verified carrier's tenant scope.
+    pub tenant: &'a str,
+    /// The graph the vector was committed to.
+    pub graph: &'a str,
+    /// The shard that stores the graph.
+    pub shard: u32,
+}
+
+/// Report one committed embedding to the installed drift monitors
+/// (MEDULLA-DECISION-ENGINE-R174.8.3). The one reporting point: the single `AddEmbedding`
+/// commit and the ChangeEnvelope projection both pass through it, so a write path cannot
+/// reach the semantic store without the monitors seeing it. The node's text tokens are read
+/// from `core`, which therefore holds the node when this is called. With no signal source
+/// installed it does nothing.
+pub fn report_embedding_write(
+    core: &medulla_graph_core::graph::GraphCore,
+    scope: &EmbeddingScope<'_>,
+    node_id: &str,
+    vector: &[f32],
+    version: u64,
+) {
+    let Some(signals) = discover_signals() else {
+        return;
+    };
+    let (name, description, node_type) = crate::candidate_rank::node_text(core, node_id);
+    let tokens: Vec<String> = format!("{name} {description}")
+        .split_whitespace()
+        .map(str::to_lowercase)
+        .collect();
+    signals.observe_write(&WrittenVector {
+        tenant: scope.tenant,
+        graph: scope.graph,
+        shard: scope.shard,
+        node_id,
+        node_type: &node_type,
+        vector,
+        tokens: &tokens,
+        version,
+    });
+}

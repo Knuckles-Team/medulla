@@ -11494,6 +11494,7 @@ dependencies = [
  "medulla-rdf",
  "medulla-resource",
  "medulla-result-types",
+ "medulla-retrieval",
  "medulla-server-api",
  "medulla-server-api-knob-config",
  "medulla-server-auth",

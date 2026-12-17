@@ -30,9 +30,13 @@ fn millis(duration: Duration) -> u64 {
 /// Durable redb state remains authoritative; a failure here is repaired from the
 /// transactional `engine.projection.rebuild` outbox rather than rolling back or
 /// pretending the envelope did not commit.
+///
+/// `shard` is the durable shard that stores the envelope's graph: the drift monitors key
+/// the vectors the envelope carries by it (MEDULLA-DECISION-ENGINE-R174.8.3).
 pub fn publish_change_envelope_projection(
     core: &Arc<GraphCore>,
     envelope: &ChangeEnvelope,
+    shard: u32,
 ) -> Result<(), String> {
     // Project into an isolated copy first. A late CAS failure or missing edge
     // endpoint must never leave the live cache with only the earlier operations
@@ -59,7 +63,7 @@ pub fn publish_change_envelope_projection(
         .ok_or_else(|| "authoritative graph version overflow".to_string())?;
     core.install_committed_snapshot(staged.snapshot(), target_graph_version)?;
     let installed = started.elapsed();
-    let published = publish_vectors(core, vectors);
+    let published = publish_vectors(core, vectors, envelope, shard);
     let total = started.elapsed();
     if total >= SLOW_PROJECTION {
         tracing::warn!(
@@ -165,7 +169,12 @@ fn stage_cas(
 }
 
 /// Publish staged vectors after the snapshot swap; a removed node loses its vector.
-fn publish_vectors(core: &GraphCore, vectors: StagedVectors<'_>) -> Result<(), String> {
+fn publish_vectors(
+    core: &GraphCore,
+    vectors: StagedVectors<'_>,
+    envelope: &ChangeEnvelope,
+    shard: u32,
+) -> Result<(), String> {
     if vectors.added.is_empty() && vectors.removed.is_empty() && vectors.declared.is_empty() {
         return Ok(());
     }
@@ -180,10 +189,41 @@ fn publish_vectors(core: &GraphCore, vectors: StagedVectors<'_>) -> Result<(), S
     for node_id in vectors.removed {
         semantic.remove_embedding(node_id);
     }
-    for (node_id, embedding) in vectors.added {
+    for (node_id, embedding) in &vectors.added {
         semantic
             .add_embedding(node_id.to_string(), embedding.to_vec())
             .map_err(|error| format!("committed embedding for '{node_id}': {error}"))?;
     }
+    drop(semantic);
+    report_vectors(core, &vectors.added, envelope, shard);
     Ok(())
+}
+
+/// Report the vectors an envelope added to the one point the single `AddEmbedding` commit
+/// reports through, so the drift monitors see a batch the same as a single write.
+fn report_vectors(
+    core: &GraphCore,
+    added: &[(&str, &[f32])],
+    envelope: &ChangeEnvelope,
+    shard: u32,
+) {
+    if added.is_empty() {
+        return;
+    }
+    let identity = &envelope.mutation.identity;
+    let Some(graph) = identity.scope().graph_name() else {
+        return;
+    };
+    let tenant = medulla_types::tenant_identity::tenant_scope_of(identity.tenant().as_str());
+    let scope = medulla_retrieval::discover_signals::EmbeddingScope {
+        tenant: &tenant,
+        graph: graph.as_str(),
+        shard,
+    };
+    let version = core.version();
+    for (node_id, embedding) in added {
+        medulla_retrieval::discover_signals::report_embedding_write(
+            core, &scope, node_id, embedding, version,
+        );
+    }
 }
