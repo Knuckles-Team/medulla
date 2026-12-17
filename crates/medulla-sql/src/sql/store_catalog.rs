@@ -42,7 +42,7 @@ pub(crate) struct StoreCatalog {
     pub(crate) vector_advice: Option<Vec<ColumnVectorAdvice>>,
     /// The sessions `pg_stat_activity` and `pg_stat_database` answer from
     /// (MEDULLA-DURABLE-KERNEL-R035.3.1); the caller supplies them filtered.
-    pub(crate) sessions: Vec<super::catalog::PgStatActivityRow>,
+    pub(crate) sessions: Vec<medulla_sql_system_catalog::PgStatActivityRow>,
 }
 
 impl StoreCatalog {

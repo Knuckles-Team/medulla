@@ -24,17 +24,18 @@ use medulla_protocol_types_result_contract::support_01::QueryResult;
 use super::ann_pushdown::{
     ann_pushdown_decision, ann_pushdown_may_apply, maintained_top_k, AnnPushdown,
 };
-use super::catalog::{
-    reads_session_views, refuse_catalog_view_write, register_system_catalogs, PgStatActivityRow,
-    SystemCatalogInputs,
-};
 use super::providers::{infer_nodes, EdgesTableProvider, NodesTableProvider, SqlCache};
 use super::spill::CancellationToken;
 use super::store_catalog::{reads_index_status, reads_view_status, StoreCatalog};
 use super::vector_advice::{reads_vector_advice, record_text_search_usage};
+use medulla_sql_lang::sql::pg_qualifiers::strip_pg_catalog_fn_qualifier;
 use medulla_sql_lang::{
     sql::typed_result::PgColType, sql::typed_result::TypedColumn,
     sql::typed_result::TypedQueryResult,
+};
+use medulla_sql_system_catalog::{
+    reads_session_views, refuse_catalog_view_write, register_system_catalogs, PgStatActivityRow,
+    SystemCatalogInputs,
 };
 use medulla_sql_udfs::{
     tablefuncs::BetweennessFunc, tablefuncs::GenerateSeriesFunc, tablefuncs::PagerankFunc,
@@ -890,7 +891,7 @@ pub fn exec_sql_typed_with_tables_cached_cancellable(
     // Same pre-plan SQL-text transforms `run_typed` applies, in the same order —
     // strip the `pg_catalog.` function qualifier, expand stored SQL functions, then
     // desugar the pgvector operators. None of these depend on the epoch.
-    let sql_text = super::catalog::strip_pg_catalog_fn_qualifier(sql);
+    let sql_text = strip_pg_catalog_fn_qualifier(sql);
     let sql_text = medulla_sql_lang::sql::funcs::expand_functions(&sql_text, &functions)?;
     let sql_text = medulla_sql_lang::sql::classify::desugar_vector_ops(&sql_text);
     let snap = Arc::new(view.clone());
@@ -1194,7 +1195,7 @@ fn collect_sql_batches_with(
     // CONCEPT:MEDULLA-KG.query.route-create-view-create — strip the `pg_catalog.` qualifier off catalog FUNCTION calls
     // (psql `\d`/ORMs emit `pg_catalog.format_type(...)`) so the bare-name UDFs resolve;
     // schema-qualified TABLE refs (`pg_catalog.pg_class`) are untouched.
-    let sql = super::catalog::strip_pg_catalog_fn_qualifier(sql);
+    let sql = strip_pg_catalog_fn_qualifier(sql);
     // CONCEPT:MEDULLA-KG.query.create-drop-function — expand SQL stored-function calls into inline SQL (scalar subquery /
     // parameterized-view subquery) BEFORE the pgvector desugar + planning, so an inlined
     // body is itself desugared and planned. A no-op when there are no functions.

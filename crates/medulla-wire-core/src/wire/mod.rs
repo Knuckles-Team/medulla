@@ -1570,7 +1570,7 @@ impl WireSession {
 
     /// The registered rows this session's caller may read, as the catalog's session rows: the
     /// caller's tenant, and without `kg:admin` only the caller's own principal.
-    fn visible_sessions(&self) -> Vec<medulla_sql::sql::PgStatActivityRow> {
+    fn visible_sessions(&self) -> Vec<medulla_sql_system_catalog::PgStatActivityRow> {
         let Some(registry) = self.activity_registry.lock().clone() else {
             return Vec::new();
         };
@@ -1581,7 +1581,7 @@ impl WireSession {
         registry
             .visible_to(authority.tenant_scope(), &principal, authority.is_admin())
             .into_iter()
-            .map(|row| medulla_sql::sql::PgStatActivityRow {
+            .map(|row| medulla_sql_system_catalog::PgStatActivityRow {
                 pid: row.pid,
                 tenant: row.tenant,
                 principal: row.principal,
@@ -6130,7 +6130,7 @@ impl WireSession {
 
         // ── the session catalog views are read only (MEDULLA-DURABLE-KERNEL-R035.3.2) ─────────
         // The refusal keeps its `READ_ONLY_CATALOG_VIEW` prefix, which the SQLSTATE table maps to `42809`.
-        medulla_sql::sql::refuse_catalog_view_write(sql).map_err(user_err)?;
+        medulla_sql_system_catalog::refuse_catalog_view_write(sql).map_err(user_err)?;
 
         // ── aborted-transaction gate (CONCEPT:MEDULLA-KG.compute.kg-transaction-is-pinned) ──────────────────────────────
         // Once a statement inside an open txn has errored, every subsequent statement

@@ -763,6 +763,10 @@ mod tests {
             error.contains("does not match the serving projection"),
             "{error}"
         );
+        assert!(
+            error.starts_with("SERVING_PROJECTION_AHEAD: "),
+            "the refusal carries its typed code: {error}"
+        );
 
         let unpersisted = super::stamped_graph_version(None, "g", &core)
             .await

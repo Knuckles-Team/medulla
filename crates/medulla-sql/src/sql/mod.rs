@@ -56,9 +56,6 @@ mod ann_filter;
 /// The ANN pushdown decision: user tables narrow through the maintained ANN
 /// authority, `nodes` through its batch slice — RF-019.
 mod ann_pushdown;
-mod catalog;
-mod catalog_constraints;
-mod catalog_matviews;
 /// `medulla_embed(text)` — the server-side text→vector SQL scalar function (design
 /// `plans/semantic-indexing/DESIGN-embedding-bindings.md` §3.1, §9 phase 2). Returns the
 /// `List<Float32>` a `vector(n)` column materializes as, so it drops straight into the
@@ -107,7 +104,6 @@ pub use ann_pushdown::{user_ann_decision, UserAnnDecision, UserAnnPushdown};
 // the engine's existing `medulla_plan::TextEmbedder` through (`medulla-query` cannot name that
 // trait directly: `medulla-plan` depends on `medulla-query`, so the reverse edge is a package
 // cycle — see `embed_udf`'s module doc).
-pub use catalog::{refuse_catalog_view_write, ActivityEvent, ActivityState, PgStatActivityRow};
 pub use embed_udf::{bind_text_embedder, medulla_embed_udf, medulla_embed_udf_with, EmbedFn};
 pub use exec::{
     exec_graph_table_typed_with_tables, exec_graph_table_typed_with_tables_cancellable, exec_sql,

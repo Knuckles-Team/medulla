@@ -1,0 +1,28 @@
+[package]
+name = "medulla-sql-system-catalog"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: the synthetic pg_catalog and information_schema views and catalog functions of the SQL engine"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_sql_system_catalog"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-core = { path = "../medulla-core" }
+medulla-tables = { path = "../medulla-tables" }
+medulla-table-catalog = { path = "../medulla-table-catalog" }
+medulla-types-contract = { path = "../medulla-types-contract" }
+serde_json = "1.0"
+datafusion = { version = "54", default-features = false, optional = true, features = [
+    "nested_expressions",
+    "sql",
+] }
+arrow = { version = "58.4", optional = true }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+sql = ["dep:datafusion", "dep:arrow", "medulla-tables/sql", "medulla-table-catalog/sql"]

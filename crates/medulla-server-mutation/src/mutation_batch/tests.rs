@@ -1556,6 +1556,10 @@ async fn the_authoritative_version_accounts_a_durable_write_the_projection_misse
         error.contains("does not match the serving projection"),
         "{error}"
     );
+    assert!(
+        error.starts_with("SERVING_PROJECTION_AHEAD: "),
+        "the refusal carries its typed code: {error}"
+    );
     assert_eq!(core.version(), 7);
 }
 

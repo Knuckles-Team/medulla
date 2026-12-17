@@ -676,6 +676,6 @@ MEDULLA-TYPED-PACKS-R002.9: proving member ejected from the frozen train; reprov
 
 MEDULLA-TYPED-PACKS-R103.6: proving member ejected from the frozen train; reprove tracked in UNPROVEN.txt
 
-## Withdrawn verification evidence
+### Withdrawn verification evidence
 
 - `MEDULLA-TYPED-PACKS-R821`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
