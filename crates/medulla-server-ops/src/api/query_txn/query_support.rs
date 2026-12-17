@@ -566,7 +566,11 @@ pub fn plan_foreign_names(ops: &[medulla_query_types::wire::Op]) -> Vec<String> 
 pub fn canonical_plan_digest(
     plan: &medulla_query_types::wire::Plan,
 ) -> Result<medulla_types_contract::contract::Digest256, String> {
-    let plan_bytes = rmp_serde::to_vec_named(plan)
+    // A scan predicate carries `serde_json::Value` literals that keep their writer's key order
+    // under `preserve_order`; the canonical value sorts every depth so the pin follows the plan.
+    let canonical = medulla_types_contract::contract::canonical_value_of(plan)
+        .map_err(|error| format!("INTERNAL: plan digest serialization failed: {error}"))?;
+    let plan_bytes = rmp_serde::to_vec_named(&canonical)
         .map_err(|error| format!("INTERNAL: plan digest serialization failed: {error}"))?;
     Ok(medulla_types_contract::contract::Digest256::sha256(
         &plan_bytes,

@@ -365,18 +365,20 @@ pub async fn admit_catalog_write(
 }
 
 /// The identity of a registration's served configuration: its URL and its
-/// canonical resource map, as compact JSON with sorted keys.
+/// resource map, as compact JSON with keys sorted at every depth
+/// (`medulla_types_contract::contract::canonical_json`). The workspace builds
+/// `serde_json` with `preserve_order`, so a plain serialization would follow
+/// insertion order and no independent attester could reproduce the digest.
 #[cfg(feature = "redb")]
 pub fn registration_config_digest(
     registration: &medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerView,
-) -> Result<medulla_types_contract::contract::Digest256, String> {
-    Ok(medulla_types_contract::contract::Digest256::sha256(
-        &serde_json::to_vec(&serde_json::json!({
+) -> medulla_types_contract::contract::Digest256 {
+    medulla_types_contract::contract::Digest256::sha256(
+        &medulla_types_contract::contract::canonical_json_bytes(&serde_json::json!({
             "url": registration.url,
             "resources": registration.resources,
-        }))
-        .map_err(|_| "invalid MCP registration projection")?,
-    ))
+        })),
+    )
 }
 
 /// Require the live, enabled `__commons__` registration to be exactly the one
@@ -401,10 +403,16 @@ async fn verify_observed_registration(
         || registry_digest != observed.registry_digest
         || registration.desired != ServerDesiredState::Enabled
     {
-        return Err("stale or disabled MCP server registration".into());
+        return Err(format!(
+            "{}: stale or disabled MCP server registration",
+            medulla_catalog_types::connector_pack::PackWriteErrorCode::McpRegistrationStale.as_str()
+        ));
     }
-    if registration_config_digest(&registration)? != observed.registration_config_digest {
-        return Err("MCP registration configuration changed".into());
+    if registration_config_digest(&registration) != observed.registration_config_digest {
+        return Err(format!(
+            "{}: MCP registration configuration changed",
+            medulla_catalog_types::connector_pack::PackWriteErrorCode::McpRegistrationConfigChanged.as_str()
+        ));
     }
     Ok(())
 }
@@ -510,5 +518,70 @@ mod tests {
         assert!(require_catalog_owner_read(&request_reader, "tenant-a").is_err());
         assert!(require_catalog_attester(&request_reader, "tenant-a", true).is_err());
         assert!(require_catalog_request_read(&read, "tenant-a").is_err());
+    }
+
+    /// The two registration refusals carry registered codes, so the wire answer is the code and
+    /// not `INTERNAL: unclassified engine refusal`.
+    #[test]
+    fn the_registration_refusals_are_registered_codes() {
+        use medulla_catalog_types::connector_pack::PackWriteErrorCode;
+        for code in [
+            PackWriteErrorCode::McpRegistrationStale,
+            PackWriteErrorCode::McpRegistrationConfigChanged,
+        ] {
+            assert!(
+                medulla_protocol_types_result_contract::error_registry::declared_error_code(
+                    code.as_str()
+                ),
+                "{}",
+                code.as_str()
+            );
+        }
+        assert_eq!(
+            PackWriteErrorCode::McpRegistrationStale.as_str(),
+            "MCP_REGISTRATION_STALE"
+        );
+        assert_eq!(
+            PackWriteErrorCode::McpRegistrationConfigChanged.as_str(),
+            "MCP_REGISTRATION_CONFIG_CHANGED"
+        );
+    }
+
+    /// The digest is the one an independent attester computes over sorted keys. The literal below
+    /// was produced outside Rust: sha256 of
+    /// `json.dumps(v, sort_keys=True, separators=(",", ":"), ensure_ascii=False)` for
+    /// `{"url": "http://mcp.example/é", "resources": {...}}`. Both sides of the old test called
+    /// this same function, so it could not see an insertion-order digest.
+    #[cfg(feature = "redb")]
+    #[test]
+    fn registration_config_digest_equals_the_sorted_key_digest_of_an_independent_client() {
+        use medulla_protocol_types_result_contract::result_contract::cluster::{
+            RegisteredServerView, ServerDesiredState, ServerTransport,
+        };
+        let resources: serde_json::Value = serde_json::from_str(
+            r#"{"tools":{"zeta":["b","a",{"y":1,"x":"中"}],"alpha":null},"b":true,"a":[1,2]}"#,
+        )
+        .unwrap();
+        let view = RegisteredServerView {
+            name: "mcp".into(),
+            url: "http://mcp.example/é".into(),
+            transport: ServerTransport::Http,
+            desired: ServerDesiredState::Enabled,
+            resources,
+            ttl_secs: 60,
+            registered_at_ms: 1,
+            last_heartbeat_ms: 2,
+            lease_expires_at_ms: 3,
+        };
+        let expected =
+            "74f26b30000f6bc2210476e24e8a09f8ebed20921bb2b4d5e085fe05fe5bac09";
+        assert_eq!(registration_config_digest(&view).to_hex(), expected);
+        // The same configuration in another insertion order digests alike.
+        let mut reordered = view.clone();
+        reordered.resources = serde_json::from_str(
+            r#"{"a":[1,2],"b":true,"tools":{"alpha":null,"zeta":["b","a",{"x":"中","y":1}]}}"#,
+        )
+        .unwrap();
+        assert_eq!(registration_config_digest(&reordered).to_hex(), expected);
     }
 }

@@ -214,38 +214,6 @@ fn allocate_order(steps: &[LoweredStep], flows: &[LoweredFlow]) -> Result<Vec<us
     Ok(order)
 }
 
-/// Write `value` as canonical JSON: keys sorted, separators `,` and `:`,
-/// non-ASCII kept.
-pub fn canonical_json(value: &Value, out: &mut String) {
-    match value {
-        Value::Object(map) => {
-            let mut keys: Vec<&String> = map.keys().collect();
-            keys.sort();
-            out.push('{');
-            for (n, k) in keys.into_iter().enumerate() {
-                if n > 0 {
-                    out.push(',');
-                }
-                out.push_str(&Value::String(k.clone()).to_string());
-                out.push(':');
-                canonical_json(&map[k], out);
-            }
-            out.push('}');
-        }
-        Value::Array(items) => {
-            out.push('[');
-            for (n, item) in items.iter().enumerate() {
-                if n > 0 {
-                    out.push(',');
-                }
-                canonical_json(item, out);
-            }
-            out.push(']');
-        }
-        other => out.push_str(&other.to_string()),
-    }
-}
-
 /// Rule 5: `sha256:` and the SHA-256 hex of the canonical JSON of `schema`, `steps` and `flows`.
 pub fn workflow_digest(steps: &[CanonicalStep], flows: &[CanonicalFlow]) -> String {
     let value = serde_json::json!({
@@ -253,8 +221,7 @@ pub fn workflow_digest(steps: &[CanonicalStep], flows: &[CanonicalFlow]) -> Stri
         "steps": steps,
         "flows": flows,
     });
-    let mut text = String::new();
-    canonical_json(&value, &mut text);
+    let text = medulla_types_contract::contract::canonical_json(&value);
     workflow_digest_of_hex(&Digest256::sha256(text.as_bytes()).to_hex())
 }
 

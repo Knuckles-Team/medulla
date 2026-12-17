@@ -251,15 +251,57 @@ impl StatechartDef {
     /// The content-addressed definition id (CONCEPT:INT-P2-2), a pure function of the
     /// definition's bytes — so re-defining a byte-identical chart converges on the
     /// SAME id and its store write is idempotent (mirroring `medulla-jobs`' `result_ref`
-    /// determinism). Determinism note: `serde_json` serializes maps (our `meta` +
-    /// nested JSON objects) in sorted key order and preserves list order, so a given
-    /// `StatechartDef` value always serializes to identical bytes within a build.
+    /// determinism). Determinism note: the workspace builds `serde_json` with
+    /// `preserve_order`, so a `meta` value keeps the key order it was written in. The
+    /// digest therefore sorts every `meta` value first
+    /// (`medulla_types_contract::contract::sorted_value`); struct fields keep their
+    /// declared order and list order is preserved.
     pub fn def_id(&self) -> DefId {
+        use medulla_types_contract::contract::sorted_value;
+        let mut canonical = self.clone();
+        for value in canonical.meta.values_mut() {
+            *value = sorted_value(value);
+        }
+        for state in &mut canonical.states {
+            for value in state.meta.values_mut() {
+                *value = sorted_value(value);
+            }
+        }
         let mut framed = b"eg-statechart.def_id.v1\0".to_vec();
-        framed.extend(serde_json::to_vec(self).unwrap_or_default());
+        framed.extend(serde_json::to_vec(&canonical).unwrap_or_default());
         format!(
             "eg:statechart:{}",
             &Digest256::sha256(&framed).to_hex()[..32]
         )
+    }
+}
+
+#[cfg(test)]
+mod def_id_tests {
+    use super::*;
+
+    fn chart(meta: &str) -> StatechartDef {
+        serde_json::from_value(serde_json::json!({
+            "name": "p",
+            "schema_version": 1,
+            "states": [{"id": "a", "meta": serde_json::from_str::<serde_json::Value>(meta).unwrap()}, {"id": "b"}],
+            "alphabet": ["go"],
+            "transitions": [{"from": "a", "event": "go", "to": "b"}],
+            "initial": "a",
+            "finals": ["b"],
+            "meta": serde_json::from_str::<serde_json::Value>(meta).unwrap(),
+        }))
+        .expect("a minimal chart decodes")
+    }
+
+    /// The content-addressed id must not depend on the order a client wrote `meta` keys in
+    /// (3.3.5 sorted them; `preserve_order` keeps them).
+    #[test]
+    fn def_id_ignores_the_key_order_of_meta_values() {
+        let first = chart(r#"{"z":1,"a":{"y":1,"b":[{"q":2,"p":null}]}}"#);
+        let second = chart(r#"{"a":{"b":[{"p":null,"q":2}],"y":1},"z":1}"#);
+        assert_eq!(first.def_id(), second.def_id());
+        let other = chart(r#"{"z":2,"a":{"y":1,"b":[{"p":null,"q":2}]}}"#);
+        assert_ne!(first.def_id(), other.def_id());
     }
 }

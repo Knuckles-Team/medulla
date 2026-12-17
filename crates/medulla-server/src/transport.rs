@@ -45,7 +45,8 @@ use framing::{
     validate_msgpack_frame, FrameReadError, HARD_MAX_REQUEST_FRAME_BYTES,
 };
 use framing::{
-    encode_bounded_frame, encode_frame, next_request, write_responses, ConnectionLimits, IngressEnd,
+    encode_bounded_frame, encode_frame, next_request, write_responses, ConnectionLimits,
+    ConnectionWork, IngressEnd,
 };
 #[cfg(test)]
 use medulla_server_graph_request_boundary::dispatch::request_boundary::preflight::MAX_MSGPACK_NESTING_DEPTH;
@@ -571,14 +572,14 @@ where
     let qos = medulla_server_obs::qos::configured();
     let limits = ConnectionLimits::configured();
     let conn_limit = per_connection_inflight_limit();
-    let connection = Arc::new(Semaphore::new(conn_limit));
+    let work = ConnectionWork::new(conn_limit);
     let (mut reader, writer) = tokio::io::split(stream);
     let (tx, rx) = tokio::sync::mpsc::channel::<Vec<u8>>(conn_limit + 64);
     let writer = tokio::spawn(write_responses(writer, rx, limits.io_timeout));
     let peer_gone = RequestCancel::new();
 
     loop {
-        let req = match next_request(&mut reader, &tx, limits).await {
+        let req = match next_request(&mut reader, &tx, limits, &work).await {
             Ok(req) => req,
             Err(IngressEnd::PeerClosed) => {
                 // The client left: nothing it had in flight has a reader (EH-536).
@@ -589,7 +590,7 @@ where
         };
         let is_shutdown = matches!(req.method, Method::Shutdown);
         let reservation =
-            match reserve_request(&req, &state, &connection, &pools, qos.as_ref(), &tx).await {
+            match reserve_request(&req, &state, work.permits(), &pools, qos.as_ref(), &tx).await {
                 Ok(reservation) => reservation,
                 Err(AdmissionFailure::Rejected) => continue,
                 Err(AdmissionFailure::Closed) => break,

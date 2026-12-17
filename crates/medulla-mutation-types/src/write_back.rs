@@ -232,7 +232,7 @@ impl SourceChangeSet {
         let mut projection = self.clone();
         projection.change_set_digest = Digest256::from_bytes([0; 32]);
         for value in projection.desired_patch.values_mut() {
-            canonicalize_json(value);
+            *value = medulla_types_contract::contract::sorted_value(value);
         }
         let encoded = rmp_serde::to_vec_named(&projection).map_err(|error| error.to_string())?;
         Digest256::framed(b"eg/source-change-set/v1", &[encoded.as_slice()])
@@ -245,7 +245,7 @@ impl SourceChangeSet {
         scope.sort();
         let mut patch = self.desired_patch.clone();
         for value in patch.values_mut() {
-            canonicalize_json(value);
+            *value = medulla_types_contract::contract::sorted_value(value);
         }
         let encoded =
             rmp_serde::to_vec_named(&(scope, patch)).map_err(|error| error.to_string())?;
@@ -314,25 +314,6 @@ impl SourceChangeSet {
             return Err("write-back change-set digest does not match its contents".to_string());
         }
         Ok(())
-    }
-}
-
-fn canonicalize_json(value: &mut serde_json::Value) {
-    match value {
-        serde_json::Value::Array(values) => {
-            for value in values {
-                canonicalize_json(value);
-            }
-        }
-        serde_json::Value::Object(object) => {
-            let mut entries: Vec<_> = std::mem::take(object).into_iter().collect();
-            entries.sort_by(|left, right| left.0.cmp(&right.0));
-            for (key, mut value) in entries {
-                canonicalize_json(&mut value);
-                object.insert(key, value);
-            }
-        }
-        _ => {}
     }
 }
 

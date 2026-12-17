@@ -193,14 +193,33 @@ pub enum ManifestError {
 
 impl DomainPackManifest {
     /// Lowercase hex SHA-256 of the manifest body (every field but the digest).
+    ///
+    /// The body is the compact JSON of the struct fields in declared order. Every
+    /// `serde_json::Value` inside the cases is sorted at every depth first, because the
+    /// workspace builds `serde_json` with `preserve_order` and a Value keeps the order a
+    /// client wrote its keys in.
     pub fn compute_integrity(&self) -> String {
+        use medulla_types_contract::contract::sorted_value;
+        let mut cases = self.cases.clone();
+        for case in &mut cases {
+            for row in &mut case.rows {
+                for value in row.fields.values_mut() {
+                    *value = sorted_value(value);
+                }
+            }
+            for fact in &mut case.expected {
+                if let ProposedFact::Property { value, .. } = fact {
+                    *value = sorted_value(value);
+                }
+            }
+        }
         let body = IntegrityBody {
             schema_version: self.schema_version,
             pack_id: &self.pack_id,
             version: &self.version,
             classes: &self.classes,
             mappings: &self.mappings,
-            cases: &self.cases,
+            cases: &cases,
         };
         let bytes = serde_json::to_vec(&body).unwrap_or_default();
         hex_lower(&Sha256::digest(bytes))
@@ -500,5 +519,40 @@ mod tests {
             manifest.resolve(&composed),
             Err(ManifestError::ClassUnknown(_))
         ));
+    }
+}
+
+#[cfg(test)]
+mod integrity_form_tests {
+    use super::*;
+
+    /// Free-form JSON values in the cases digest the same whatever key order a client wrote.
+    #[test]
+    fn integrity_ignores_the_key_order_of_case_values() {
+        let mut first = super::tests::sample();
+        let mut second = first.clone();
+        let value = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+        first.cases = vec![ManifestCase {
+            name: "c".into(),
+            rows: vec![SourceRow {
+                row_id: "r".into(),
+                source_kind: SourceKind::Column,
+                fields: BTreeMap::from([("f".to_string(), value(r#"{"z":1,"a":{"y":2,"b":3}}"#))]),
+            }],
+            expected: vec![ProposedFact::Property {
+                entity_id: "e".into(),
+                property: "p".into(),
+                value: value(r#"{"z":1,"a":{"y":2,"b":3}}"#),
+            }],
+        }];
+        second.cases = first.cases.clone();
+        second.cases[0].rows[0].fields =
+            BTreeMap::from([("f".to_string(), value(r#"{"a":{"b":3,"y":2},"z":1}"#))]);
+        second.cases[0].expected = vec![ProposedFact::Property {
+            entity_id: "e".into(),
+            property: "p".into(),
+            value: value(r#"{"a":{"b":3,"y":2},"z":1}"#),
+        }];
+        assert_eq!(first.compute_integrity(), second.compute_integrity());
     }
 }

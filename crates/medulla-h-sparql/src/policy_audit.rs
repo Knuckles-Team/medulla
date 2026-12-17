@@ -45,7 +45,9 @@ pub fn append_policy_evaluation(
             counts.allowed, counts.filtered, counts.violation
         ),
         surface: "read".to_owned(),
-        params_sha256: hex::encode(Sha256::digest(line.to_string().as_bytes())),
+        params_sha256: hex::encode(Sha256::digest(
+            medulla_types_contract::contract::canonical_json(&line).as_bytes(),
+        )),
         status: medulla_store::redb_store::audit_status::AuditStatus::settled(
             medulla_store::redb_store::audit_machine::AuditEvent::Succeed,
         ),

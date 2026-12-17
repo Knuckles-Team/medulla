@@ -520,7 +520,13 @@ fn digest_operations(operations: &[MutationOperation]) -> Result<Digest256, Stri
     let mut folded = Digest256::framed(b"eg/canonical-payload-operations/v1", &[])?;
     for operation in operations {
         let normalized = identity_normalized_method(&operation.method);
-        let method = rmp_serde::to_vec_named(normalized.as_ref()).map_err(|e| e.to_string())?;
+        // A method embeds `serde_json::Value` fields that keep insertion order under
+        // `preserve_order`; the canonical value sorts them so a retry whose client wrote
+        // nested keys in another order is a replay, not a conflict.
+        let method = rmp_serde::to_vec_named(
+            &medulla_types_contract::contract::canonical_value_of(normalized.as_ref())?,
+        )
+        .map_err(|e| e.to_string())?;
         let ordinal = operation.ordinal.to_be_bytes();
         folded = Digest256::framed(
             b"eg/canonical-payload-operation/v1",
@@ -859,4 +865,49 @@ fn millis_to_nanos(millis: u64) -> Result<UtcUnixNanos, String> {
         .and_then(|millis| millis.checked_mul(1_000_000))
         .map(UtcUnixNanos::new)
         .ok_or_else(|| "authority timestamp exceeds the representable nanosecond range".to_string())
+}
+
+#[cfg(test)]
+mod operations_digest_tests {
+    use super::*;
+    use crate::protocol::Method;
+    use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
+
+    fn call(args_json: &str) -> Vec<MutationOperation> {
+        let args: std::collections::BTreeMap<String, serde_json::Value> =
+            serde_json::from_str(args_json).expect("args parse");
+        vec![MutationOperation {
+            ordinal: 0,
+            surface: MutationSurface::Query,
+            domain: DurabilityDomain::GraphRows,
+            method: Method::StoredQueryCall {
+                name: "q".to_string(),
+                version: None,
+                args,
+            },
+        }]
+    }
+
+    /// The workspace builds `serde_json` with `preserve_order`, so two clients that write the
+    /// same nested object with its keys in another order give two different `Value`s byte for
+    /// byte. They are one batch: a retry is a replay, not a conflict.
+    #[test]
+    fn batches_equal_except_for_key_order_have_one_operations_digest() {
+        let a = call(r#"{"p":{"x":1,"y":[{"b":2,"a":1}],"z":"é"},"q":3}"#);
+        let b = call(r#"{"q":3,"p":{"z":"é","y":[{"a":1,"b":2}],"x":1}}"#);
+        assert_eq!(
+            digest_operations(&a).unwrap(),
+            digest_operations(&b).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_changed_value_changes_the_operations_digest() {
+        let a = call(r#"{"p":{"x":1,"y":2}}"#);
+        let changed = call(r#"{"p":{"y":2,"x":9}}"#);
+        assert_ne!(
+            digest_operations(&a).unwrap(),
+            digest_operations(&changed).unwrap()
+        );
+    }
 }

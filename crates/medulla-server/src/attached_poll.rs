@@ -114,7 +114,7 @@ pub fn draft_for_poll(
             "position": position,
         });
         digest.update(node.as_bytes());
-        digest.update(properties.to_string().as_bytes());
+        digest.update(medulla_types_contract::contract::canonical_json(&properties).as_bytes());
         operations.push(MutationOperation {
             ordinal: ordinal as u32,
             surface: medulla_mutation_types::mutation_scope::MutationSurface::Graph,

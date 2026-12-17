@@ -44,9 +44,14 @@ async fn frame_decode_error_answers_its_id_and_preserves_next_request() {
     let mut reader = wire.as_slice();
     let (tx, mut rx) = tokio::sync::mpsc::channel(1);
 
-    let request = next_request(&mut reader, &tx, frame_test_limits())
-        .await
-        .expect("the next bounded request remains readable");
+    let request = next_request(
+        &mut reader,
+        &tx,
+        frame_test_limits(),
+        &ConnectionWork::new(1),
+    )
+    .await
+    .expect("the next bounded request remains readable");
     assert_eq!(request.id, 72);
     let frame = rx.recv().await.expect("malformed request receives a reply");
     let response: Response = rmp_serde::from_slice(&frame[4..]).expect("decode error reply");
@@ -64,10 +69,11 @@ async fn invalid_prefix_closes_without_consuming_its_body() {
     let mut wire = 4_097_u32.to_be_bytes().to_vec();
     wire.extend_from_slice(&[9, 8, 7, 6]);
     let mut reader = wire.as_slice();
-    let response = match read_request_frame(&mut reader, frame_test_limits()).await {
-        Err(FrameReadError::Closed(Some(response))) => response,
-        _ => panic!("an oversized prefix must terminate before its body is read"),
-    };
+    let response =
+        match read_request_frame(&mut reader, frame_test_limits(), &ConnectionWork::new(1)).await {
+            Err(FrameReadError::Closed(Some(response))) => response,
+            _ => panic!("an oversized prefix must terminate before its body is read"),
+        };
     assert_eq!(response.id, 0);
     assert_eq!(reader, &[9, 8, 7, 6]);
 }
@@ -84,7 +90,7 @@ async fn body_read_deadline_closes_without_dispatching() {
     client.write_all(&[0]).await.expect("write incomplete body");
     let start = tokio::time::Instant::now();
     assert!(matches!(
-        read_request_frame(&mut reader, frame_test_limits()).await,
+        read_request_frame(&mut reader, frame_test_limits(), &ConnectionWork::new(1)).await,
         Err(FrameReadError::Closed(None))
     ));
     assert!(start.elapsed() >= frame_test_limits().io_timeout);
@@ -716,14 +722,73 @@ async fn the_dispatch_deadline_cancels_the_request_scope() {
 async fn a_peer_close_between_frames_is_told_apart_from_an_idle_deadline() {
     let mut closed: &[u8] = &[];
     assert!(matches!(
-        read_request_frame(&mut closed, frame_test_limits()).await,
+        read_request_frame(&mut closed, frame_test_limits(), &ConnectionWork::new(1)).await,
         Err(FrameReadError::PeerClosed)
     ));
     let (_client, mut idle) = tokio::io::duplex(64);
     assert!(matches!(
-        read_request_frame(&mut idle, frame_test_limits()).await,
+        read_request_frame(&mut idle, frame_test_limits(), &ConnectionWork::new(1)).await,
         Err(FrameReadError::Closed(None))
     ));
+}
+
+/// MEDULLA-DURABLE-KERNEL-R006.8: a client waiting for a reply is not idle, and its
+/// idle clock starts only when that reply is queued.
+#[tokio::test(start_paused = true)]
+async fn a_request_in_flight_holds_the_idle_deadline_and_restarts_it() {
+    let limits = frame_test_limits();
+    let work = ConnectionWork::new(2);
+    let reply_after = limits.io_timeout * 10;
+    let permit = Arc::clone(work.permits())
+        .acquire_owned()
+        .await
+        .expect("the connection has a free permit");
+    tokio::spawn(async move {
+        tokio::time::sleep(reply_after).await;
+        drop(permit);
+    });
+    let (_client, mut silent) = tokio::io::duplex(64);
+    let start = tokio::time::Instant::now();
+    assert!(matches!(
+        read_request_frame(&mut silent, limits, &work).await,
+        Err(FrameReadError::Closed(None))
+    ));
+    let waited = start.elapsed();
+    assert!(
+        waited >= reply_after + limits.io_timeout,
+        "the connection closed {waited:?} after the last frame, before a full idle window"
+    );
+}
+
+/// MEDULLA-DURABLE-KERNEL-R006.8: the next request after a long one is still read.
+#[tokio::test(start_paused = true)]
+async fn a_request_sent_after_a_long_dispatch_is_served_on_the_same_connection() {
+    use tokio::io::AsyncWriteExt;
+
+    let limits = frame_test_limits();
+    let work = ConnectionWork::new(2);
+    let permit = Arc::clone(work.permits())
+        .acquire_owned()
+        .await
+        .expect("the connection has a free permit");
+    let payload = rmp_serde::to_vec_named(&frame_test_request(73)).expect("encode request");
+    let (mut client, mut server) = tokio::io::duplex(4_096);
+    let sender = tokio::spawn(async move {
+        tokio::time::sleep(limits.io_timeout * 10).await;
+        drop(permit);
+        tokio::time::sleep(limits.io_timeout / 2).await;
+        client
+            .write_all(&frame_test_payload(&payload))
+            .await
+            .expect("the server still reads this connection");
+        client
+    });
+    let (tx, _rx) = tokio::sync::mpsc::channel(1);
+    let request = next_request(&mut server, &tx, limits, &work)
+        .await
+        .expect("the request after the long one is read");
+    assert_eq!(request.id, 73);
+    drop(sender.await.expect("the client task ends"));
 }
 
 /// D-HYD-2 defect pin. THE livelock, reproduced in miniature.

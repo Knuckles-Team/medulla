@@ -55,6 +55,17 @@ pub enum DebeziumOp {
     Read,
 }
 
+/// SHA-256 hex of a captured row's canonical JSON (keys sorted at every depth). The row is the
+/// source's JSON object, so its key order is the source column order and must not reach a
+/// digest that keys a graph node or versions its content. The one function both the node key
+/// and the content digest use.
+fn row_digest_of(row: Option<&serde_json::Value>) -> String {
+    let text = row
+        .map(medulla_types_contract::contract::canonical_json)
+        .unwrap_or_default();
+    hex::encode(Sha256::digest(text.as_bytes()))
+}
+
 impl DebeziumOp {
     /// Parse Debezium's single-letter wire code. Refuses an unrecognized
     /// code rather than defaulting it to `Update`.
@@ -172,11 +183,7 @@ impl DebeziumChangeEvent {
         let key = match row.and_then(|value| value.get("id")) {
             Some(serde_json::Value::String(id)) => id.clone(),
             Some(other) => other.to_string(),
-            None => hex::encode(Sha256::digest(
-                row.map(serde_json::Value::to_string)
-                    .unwrap_or_default()
-                    .as_bytes(),
-            )),
+            None => row_digest_of(row),
         };
         format!("{}.{}:{key}", self.source.db, self.source.table)
     }
@@ -207,11 +214,7 @@ impl DebeziumChangeEvent {
                 .unwrap_or_default(),
             },
         };
-        let row_digest = hex::encode(Sha256::digest(
-            row.map(serde_json::Value::to_string)
-                .unwrap_or_default()
-                .as_bytes(),
-        ));
+        let row_digest = row_digest_of(row);
         Ok(ChangeEnvelopeDraft {
             schema_version: CHANGE_ENVELOPE_VERSION,
             envelope_id: envelope_id.into(),
@@ -474,5 +477,50 @@ mod tests {
             json!({"id": "p-2", "name": "Alan M. Turing"}),
         );
         assert_eq!(replayed, expected);
+    }
+}
+
+#[cfg(test)]
+mod row_digest_tests {
+    use super::*;
+
+    /// The literal is SHA-256 of Python
+    /// `json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`, computed
+    /// outside Rust; the same row in another column order digests alike.
+    #[test]
+    fn row_digest_is_the_sorted_key_digest_whatever_the_column_order() {
+        let first: serde_json::Value =
+            serde_json::from_str(r#"{"name":"é","id2":{"b":1,"a":2}}"#).unwrap();
+        let second: serde_json::Value =
+            serde_json::from_str(r#"{"id2":{"a":2,"b":1},"name":"é"}"#).unwrap();
+        let expected = "45186ee2ccb03f8b79e38a003ca0c89f73434263492e0e9602bb4efe81b97557";
+        assert_eq!(row_digest_of(Some(&first)), expected);
+        assert_eq!(row_digest_of(Some(&second)), expected);
+    }
+
+    /// The whole event path: a captured event whose row has no `id` column is keyed by the
+    /// digest of the row, and that key, the content version and the stored properties follow
+    /// from the row alone, whatever order the connector wrote its columns in.
+    #[test]
+    fn the_event_path_is_the_same_for_one_row_in_either_column_order() {
+        let event = |after: &str| -> DebeziumChangeEvent {
+            let wire = format!(
+                r#"{{"op":"create","source":{{"db":"gramps","table":"person","position":"0/1A2B3C","ts_ms":1000}},"before":null,"after":{after}}}"#
+            );
+            serde_json::from_str(&wire).unwrap()
+        };
+        let first = event(r#"{"name":"é","id2":{"b":1,"a":2}}"#);
+        let second = event(r#"{"id2":{"a":2,"b":1},"name":"é"}"#);
+        let key = "gramps.person:45186ee2ccb03f8b79e38a003ca0c89f73434263492e0e9602bb4efe81b97557";
+        assert_eq!(first.node_id(), key);
+        assert_eq!(second.node_id(), key);
+        let one = first.to_draft("envelope-1", "batch-1").unwrap();
+        let two = second.to_draft("envelope-1", "batch-1").unwrap();
+        assert_eq!(one.content_version.object_id, key);
+        assert_eq!(one.content_version.digest, two.content_version.digest);
+        assert_eq!(
+            one.content_version.digest,
+            "45186ee2ccb03f8b79e38a003ca0c89f73434263492e0e9602bb4efe81b97557"
+        );
     }
 }

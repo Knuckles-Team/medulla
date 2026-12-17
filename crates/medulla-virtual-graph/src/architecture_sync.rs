@@ -77,7 +77,8 @@ impl SyncAdapter for ArchitectureSyncAdapter {
             "properties": properties(record),
             "relationships": relationships(record),
         });
-        Digest256::sha256(canonical.to_string().as_bytes()).to_hex()
+        Digest256::sha256(medulla_types_contract::contract::canonical_json(&canonical).as_bytes())
+            .to_hex()
     }
 
     fn inbound_mutations(&self, key: &str, record: &Value) -> Vec<SyncMutation> {

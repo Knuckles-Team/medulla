@@ -7,11 +7,19 @@
 use crate::mutation_batch::MutationOperation;
 use sha2::{Digest, Sha256};
 
+/// The bytes `operations_sha256` covers: the operations as MessagePack of their canonical value
+/// (every object sorted at every depth, because the methods embed `serde_json::Value` fields that
+/// keep insertion order under `preserve_order`). The one encoding of both wake-up shapes.
+pub fn canonical_operations_bytes(operations: &[MutationOperation]) -> Result<Vec<u8>, String> {
+    let value = medulla_types_contract::contract::canonical_value_of(operations)?;
+    rmp_serde::to_vec_named(&value).map_err(|error| error.to_string())
+}
+
 /// Encode the ordinary digest-only projection notice.
 pub fn projection_summary_for_operations(
     operations: &[MutationOperation],
 ) -> Result<Vec<u8>, String> {
-    let encoded_operations = rmp_serde::to_vec_named(operations).map_err(|e| e.to_string())?;
+    let encoded_operations = canonical_operations_bytes(operations)?;
     rmp_serde::to_vec_named(&serde_json::json!({
         "schema": "epistemic.mutation.projection.v1",
         "operations": operations.len(),
@@ -27,8 +35,7 @@ pub fn projection_payload_for_operations(
 ) -> Result<Vec<u8>, String> {
     #[cfg(feature = "epistemic-tms")]
     {
-        let encoded_operations =
-            rmp_serde::to_vec_named(operations).map_err(|error| error.to_string())?;
+        let encoded_operations = canonical_operations_bytes(operations)?;
         let methods = operations
             .iter()
             .map(|operation| operation.method.clone())
@@ -54,7 +61,7 @@ mod tests {
     #[test]
     fn empty_operations_have_the_same_feature_selected_projection_contract() {
         let operations = Vec::<MutationOperation>::new();
-        let encoded = rmp_serde::to_vec_named(&operations).unwrap();
+        let encoded = canonical_operations_bytes(&operations).unwrap();
         let expected_digest = hex::encode(Sha256::digest(&encoded));
         let payload = projection_payload_for_operations(&operations).unwrap();
         #[cfg(feature = "epistemic-tms")]

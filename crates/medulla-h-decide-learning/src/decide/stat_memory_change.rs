@@ -230,9 +230,10 @@ pub async fn consolidate_candidate(
         Some(id) => id.to_string(),
         None => medulla_graph_core::graph::GraphTxn::derive_semantic_id(&cluster),
     };
-    // `serde_json::Map` keeps keys sorted, so the compact form is canonical.
+    // `serde_json::Map` keeps insertion order (`preserve_order`), so the sorted compact form is
+    // made explicitly: the form a client reproduces with sorted keys (MEDULLA-DECISION-ENGINE-R141.104).
     let canonical = serde_json::json!({"episodic_ids": cluster, "semantic_props": props});
-    let bytes = serde_json::to_vec(&canonical).map_err(|error| error.to_string())?;
+    let bytes = medulla_types_contract::contract::canonical_json_bytes(&canonical);
     let candidate_digest = format!("sha256:{}", hex::encode(Sha256::digest(bytes)));
     let core =
         medulla_h_decide_base::decide::topology_read::graph_core(state, graph, verified).await?;

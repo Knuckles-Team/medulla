@@ -13,9 +13,8 @@
 // below are the narrower ceilings a *maintained* coordinate space and a
 // *maintained ANN artifact* respectively may not exceed).
 
-use medulla_types_contract::contract::ServerErrorCode;
+use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 use serde::{Deserialize, Serialize};
-use std::hash::{Hash, Hasher};
 
 /// Upper bound on the dimensionality of a raw/native embedding compared via
 /// exact (brute-force) search — the "generic" ceiling every `SemanticStore`
@@ -264,13 +263,17 @@ impl EmbeddingSpaceRef {
     pub fn with_modalities(mut self, modalities: Vec<ModalityBinding>) -> Result<Self, String> {
         self.modalities = modalities;
         self.validate()?;
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        self.digest.hash(&mut hasher);
-        for binding in &self.modalities {
-            binding.modality.hash(&mut hasher);
-            binding.encoder.hash(&mut hasher);
+        let names: Vec<String> = self
+            .modalities
+            .iter()
+            .map(|binding| format!("{:?}", binding.modality))
+            .collect();
+        let mut fields: Vec<&[u8]> = vec![self.digest.as_bytes()];
+        for (binding, name) in self.modalities.iter().zip(&names) {
+            fields.push(name.as_bytes());
+            fields.push(binding.encoder.as_bytes());
         }
-        self.digest = format!("{:016x}", hasher.finish());
+        self.digest = Digest256::short_id(b"eg/embedding-space-modalities/v1", &fields);
         Ok(self)
     }
 
@@ -367,17 +370,20 @@ fn pinned_digest(
     dimensions: usize,
     normalize: bool,
 ) -> String {
-    // `str`'s std `Hash` impl already writes a length-disambiguating
-    // terminator byte after its contents, so four adjacent `&str` fields
-    // hash injectively here without any manual separator.
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    id.hash(&mut hasher);
-    revision.hash(&mut hasher);
-    model_hash.hash(&mut hasher);
-    preprocessing_hash.hash(&mut hasher);
-    dimensions.hash(&mut hasher);
-    normalize.hash(&mut hasher);
-    format!("{:016x}", hasher.finish())
+    // The space digest is persisted and sent, so it must not depend on the Rust version:
+    // `short_id` length-frames every field.
+    let dimensions = (dimensions as u64).to_be_bytes();
+    Digest256::short_id(
+        b"eg/embedding-space/v1",
+        &[
+            id.as_bytes(),
+            revision.as_bytes(),
+            model_hash.as_bytes(),
+            preprocessing_hash.as_bytes(),
+            &dimensions,
+            &[u8::from(normalize)],
+        ],
+    )
 }
 
 /// A vector paired with the coordinate-space identity of the model that
@@ -525,6 +531,14 @@ mod tests {
             true,
         )
         .unwrap()
+    }
+
+    /// The literal is the first 16 hex digits of the framed SHA-256 (`eg/framed-sha256/v1`
+    /// framing), computed with Python outside Rust: the digest is persisted and sent, so it must
+    /// not depend on the Rust version.
+    #[test]
+    fn the_pinned_digest_is_a_fixed_framed_sha256_digest() {
+        assert_eq!(space(8).digest, "fff7a790f12e3d9a");
     }
 
     #[test]

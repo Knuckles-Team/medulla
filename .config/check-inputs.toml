@@ -120,6 +120,9 @@ config = [".config/arch-lint.toml"]
 files = ["crates/**/*.rs", "src/**/*.rs", "tests/**/*.rs", "scripts/check_rust_arch_lint.py", "scripts/_*.py"]
 config = [".config/arch-lint.toml"]
 
+[checks.unsorted-json-digest]
+files = ["crates/**/*.rs", "scripts/check_unsorted_json_digest.py"]
+
 [checks.vulture]
 files = ["**/*.py"]
 config = ["pyproject.toml"]

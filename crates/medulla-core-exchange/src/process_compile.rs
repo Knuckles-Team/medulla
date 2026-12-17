@@ -21,7 +21,7 @@ use medulla_types::process_import::{
 };
 use medulla_types_contract::contract::Digest256;
 
-use crate::process_import::{canonical_json, compile_process};
+use crate::process_import::compile_process;
 
 /// One node of the tenant view that may belong to a process.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -128,8 +128,7 @@ pub fn process_revision(graph: &SourceGraph) -> String {
         "nodes": graph.nodes,
         "flows": graph.edges,
     });
-    let mut text = String::new();
-    canonical_json(&value, &mut text);
+    let text = medulla_types_contract::contract::canonical_json(&value);
     Digest256::sha256(text.as_bytes()).to_hex()
 }
 

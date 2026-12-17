@@ -986,9 +986,11 @@ pub struct SearchStateEnvelope {
     pub open_claims: Vec<serde_json::Value>,
 }
 
-/// SHA-256 of the canonical JSON of an array.
+/// SHA-256 of the canonical JSON of an array: object keys sorted at every depth, because the
+/// items are caller-opaque `serde_json::Value`s that keep insertion order.
 fn array_digest(values: &[serde_json::Value]) -> Digest256 {
-    let bytes = serde_json::to_vec(values).unwrap_or_default();
+    let array = serde_json::Value::Array(values.to_vec());
+    let bytes = medulla_types_contract::contract::canonical_json_bytes(&array);
     Digest256::from_bytes(Sha256::digest(bytes).into())
 }
 
@@ -1278,7 +1280,7 @@ impl Episode {
             "record_ids": record_ids,
             "schema_version": schema_version,
         });
-        let bytes = serde_json::to_vec(&body).unwrap_or_default();
+        let bytes = medulla_types_contract::contract::canonical_json_bytes(&body);
         Digest256::from_bytes(Sha256::digest(bytes).into()).to_hex()
     }
 }
@@ -1902,5 +1904,23 @@ mod tests {
         let mut extra: serde_json::Value = serde_json::from_str(&json).unwrap();
         extra["sealed"] = serde_json::json!(false);
         assert!(serde_json::from_value::<Episode>(extra).is_err());
+    }
+
+    /// The literal is the SHA-256 of Python
+    /// `json.dumps(v, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`, computed
+    /// outside Rust; the same items in another key order digest alike.
+    #[test]
+    fn array_digest_is_the_sorted_key_digest_whatever_the_item_key_order() {
+        let a: Vec<serde_json::Value> = serde_json::from_str(
+            r#"[{"b":1,"a":{"z":"é","y":[{"q":2,"p":null}]}},{"k":true}]"#,
+        )
+        .unwrap();
+        let b: Vec<serde_json::Value> = serde_json::from_str(
+            r#"[{"a":{"y":[{"p":null,"q":2}],"z":"é"},"b":1},{"k":true}]"#,
+        )
+        .unwrap();
+        let expected = "b50628d4466ce97b635f29c261ad1c66be0ad9385899663815854d807b100624";
+        assert_eq!(array_digest(&a).to_hex(), expected);
+        assert_eq!(array_digest(&b).to_hex(), expected);
     }
 }

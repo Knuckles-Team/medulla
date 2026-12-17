@@ -27,14 +27,39 @@ from medulla.generated import graph as graph_methods
 from medulla.generated import reasoning
 
 
+def _sorted_value(value: Any) -> Any:
+    """A JSON value with every object rebuilt in sorted key order, at every depth."""
+    if isinstance(value, dict):
+        return {key: _sorted_value(value[key]) for key in sorted(value)}
+    if isinstance(value, list):
+        return [_sorted_value(item) for item in value]
+    return value
+
+
 def _integrity(manifest: dict[str, Any]) -> str:
-    """The digest the engine takes over the manifest body: the serde field order,
-    compact separators, every field but the digest itself."""
+    """The digest the engine takes over the manifest body: compact JSON, every field
+    but the digest itself, the struct fields in the serde declaration order and every
+    free-form JSON value (a row field, a proposed property value) sorted by key at every
+    depth. Non-ASCII text is kept as UTF-8."""
     body = {
         key: manifest[key]
         for key in ("schema_version", "pack_id", "version", "classes", "mappings")
     }
-    body["cases"] = manifest["cases"]
+    body["cases"] = [
+        {
+            **case,
+            "rows": [
+                {**row, "fields": _sorted_value(row["fields"])} for row in case["rows"]
+            ],
+            "expected": [
+                {**fact, "value": _sorted_value(fact["value"])}
+                if "value" in fact
+                else fact
+                for fact in case["expected"]
+            ],
+        }
+        for case in manifest["cases"]
+    ]
     encoded = json.dumps(body, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 

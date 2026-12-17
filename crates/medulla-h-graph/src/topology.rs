@@ -98,7 +98,7 @@ fn signed_snapshot(
         return Err("cluster discovery has an invalid cluster identity".to_string());
     }
     let leader = leaders.first().copied();
-    let payload = serde_json::to_string(&serde_json::json!([
+    let payload = medulla_types_contract::contract::canonical_json(&serde_json::json!([
         "cluster-discovery-v1",
         cluster_id,
         membership_epoch,
@@ -107,8 +107,7 @@ fn signed_snapshot(
         context.principal(),
         context.agent_id(),
         canonical_groups,
-    ]))
-    .map_err(|_| "cluster discovery canonicalization failed".to_string())?;
+    ]));
     let mut mac = HmacSha256::new_from_slice(secret.as_bytes())
         .map_err(|_| "cluster discovery signing authority is invalid".to_string())?;
     mac.update(DISCOVERY_DOMAIN);

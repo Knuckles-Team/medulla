@@ -41,13 +41,17 @@ impl<'a> GraphTxn<'a> {
         sequence: usize,
         props: &serde_json::Map<String, serde_json::Value>,
     ) -> String {
-        use std::hash::{Hash, Hasher};
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        sequence.hash(&mut h);
-        serde_json::Value::Object(props.clone())
-            .to_string()
-            .hash(&mut h);
-        format!("trajectory:{:016x}", h.finish())
+        // SHA-256 over the sequence and the canonical JSON of the props: `DefaultHasher` is not
+        // stable across Rust versions (the id is persisted), and a props map keeps insertion
+        // order under `preserve_order`, so the canonical form sorts it.
+        let canonical = medulla_types_contract::contract::canonical_json(
+            &serde_json::Value::Object(props.clone()),
+        );
+        let mut framed = b"eg/trajectory-id/v1\0".to_vec();
+        framed.extend((sequence as u64).to_be_bytes());
+        framed.extend(canonical.as_bytes());
+        let digest = medulla_types_contract::contract::Digest256::sha256(&framed).to_hex();
+        format!("trajectory:{}", &digest[..16])
     }
 
     /// Deterministic id for the `step_index`-th step of trajectory `traj_id`
@@ -192,5 +196,31 @@ impl<'a> GraphTxn<'a> {
             upd.insert("head_step".to_string(), serde_json::json!(step_id));
         }
         self.merge_fields(traj_id, &upd);
+    }
+}
+
+#[cfg(test)]
+mod trajectory_id_tests {
+    use super::*;
+
+    /// The literal is the first 16 hex digits of SHA-256 over `eg/trajectory-id/v1\0`, the
+    /// sequence as 8 big-endian bytes and Python
+    /// `json.dumps(props, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`,
+    /// computed outside Rust. The id is persisted, so it must not depend on `DefaultHasher`
+    /// or on the order the props were written in.
+    #[test]
+    fn trajectory_id_is_a_sha256_of_the_sorted_key_props() {
+        let first: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(r#"{"z":1,"a":{"y":[{"d":1,"c":"中"}],"b":true}}"#).unwrap();
+        let second: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(r#"{"a":{"b":true,"y":[{"c":"中","d":1}]},"z":1}"#).unwrap();
+        assert_eq!(
+            GraphTxn::derive_trajectory_id(7, &first),
+            "trajectory:ac63a08eef8a8e1f"
+        );
+        assert_eq!(
+            GraphTxn::derive_trajectory_id(7, &second),
+            "trajectory:ac63a08eef8a8e1f"
+        );
     }
 }

@@ -1061,7 +1061,9 @@ mod foreign_query_digest_tests {
     #[test]
     fn plan_pin_is_available_without_federation() {
         let plan = medulla_uql::parse("MATCH (:Issue)").expect("valid plan");
-        let bytes = rmp_serde::to_vec_named(&plan).expect("serializable plan");
+        let canonical =
+            medulla_types_contract::contract::canonical_value_of(&plan).expect("canonical plan");
+        let bytes = rmp_serde::to_vec_named(&canonical).expect("serializable plan");
         assert_eq!(
             canonical_plan_digest(&plan).expect("canonical digest"),
             medulla_types_contract::contract::Digest256::sha256(&bytes)

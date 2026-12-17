@@ -5,6 +5,7 @@
 //! bounded collections without creating competing schemas or public aliases.
 
 mod bounded_writer;
+mod canonical_json;
 mod collections;
 mod crypto;
 mod engine_error_code;
@@ -14,6 +15,9 @@ mod server_error_code;
 mod uql_error_code;
 
 pub use bounded_writer::BoundedWriter;
+pub use canonical_json::{
+    canonical_json, canonical_json_bytes, canonical_value_of, sorted_value, write_canonical_json,
+};
 pub use collections::bounded_text_or;
 pub use collections::{BoundedVec, RecordBytes};
 pub use crypto::{Digest256, Ed25519Signature, Nonce};
