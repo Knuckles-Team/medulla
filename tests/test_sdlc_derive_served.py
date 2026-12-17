@@ -103,6 +103,7 @@ async def _submit(client, graph, branch, base, message, files: dict[str, bytes],
     )
 
 
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R822")
 @pytest.mark.spec("MEDULLA-SDLC-R001.3")
 def test_accept_writes_derived_edges(start_medulla_server) -> None:
     graph = f"derive-{uuid.uuid4().hex[:8]}"

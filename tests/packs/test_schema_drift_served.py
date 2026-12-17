@@ -422,7 +422,8 @@ async def test_breaking_delivery_is_quarantined() -> None:
             await submit_delivery(client, delivery_batch(connector, 3, 2, {"name": 7}))
         assert "breaking" in str(refused.value).lower()
         # The refusal is typed: the engine's per-stream DriftReports, so a runner keeps
-        # the report digest without parsing text (SCION-SOURCE-INGEST-R007.1).
+        # the report digest without parsing text.
+        # spec: SCION-SOURCE-INGEST-R007.1
         assert isinstance(refused.value, SchemaDriftQuarantinedError)
         assert refused.value.drift
         assert refused.value.drift[0].report.action is DriftAction.QUARANTINED

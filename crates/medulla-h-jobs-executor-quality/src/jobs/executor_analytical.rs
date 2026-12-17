@@ -350,6 +350,7 @@ mod tests {
     use super::{SNAPSHOT_ATTEMPTS, snapshot_at_a_version};
     use std::cell::Cell;
 
+    // spec: MEDULLA-FEDERATED-QUERY-R731.1
     #[test]
     fn a_quiet_graph_records_the_version_it_read() {
         let version = Cell::new(7_u64);
@@ -357,6 +358,7 @@ mod tests {
         assert_eq!((snapshot, read), (7, Some(7)));
     }
 
+    // spec: MEDULLA-FEDERATED-QUERY-R731.1
     #[test]
     fn a_write_between_the_two_reads_retakes_the_snapshot() {
         let version = Cell::new(7_u64);
@@ -377,6 +379,7 @@ mod tests {
         assert_eq!((snapshot, read), (8, Some(8)));
     }
 
+    // spec: MEDULLA-FEDERATED-QUERY-R731.1
     #[test]
     fn a_graph_written_during_every_attempt_records_no_version() {
         let version = Cell::new(7_u64);

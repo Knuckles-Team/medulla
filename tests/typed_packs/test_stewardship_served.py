@@ -256,6 +256,7 @@ def test_change_request_journey_is_tenant_scoped(served) -> None:
         foreign.close()
 
 
+@pytest.mark.spec("MEDULLA-TYPED-PACKS-R822")
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R802.8")
 def test_critical_element_gaps_reported(served) -> None:
     """Verifies MEDULLA-TYPED-PACKS-R802.8: a critical element lists what it misses."""

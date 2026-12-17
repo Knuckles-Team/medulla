@@ -371,6 +371,7 @@ fn content_digest(
 mod tests {
     use super::ReproducibilityManifest;
 
+    // spec: MEDULLA-FEDERATED-QUERY-R731.1
     #[test]
     fn read_snapshot_version_round_trips_and_defaults_absent() {
         let manifest = ReproducibilityManifest {

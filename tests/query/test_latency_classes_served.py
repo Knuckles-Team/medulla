@@ -103,6 +103,7 @@ def _wait_published(client, job_id: str) -> dict:
 
 
 # spec: MEDULLA-FEDERATED-QUERY-R731
+# spec: MEDULLA-FEDERATED-QUERY-R731.1
 def test_interactive_budget_refuses_and_analytical_runs_as_job(budgeted_engine):
     client, socket_path, secret = budgeted_engine
     client.graph.clear()
