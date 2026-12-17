@@ -32010,6 +32010,90 @@ class StatisticalDecisionRecord(BaseModel):
     trace_fidelity: TraceFidelity
 
 
+class MeasuredU64(BaseModel):
+    """`Measured<u64>`: a measured number, or the reason it is unknown."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    state: Literal["measured", "unknown"]
+    value: Annotated[int, Field(ge=0)] | str
+
+
+class MeasuredU32(BaseModel):
+    """`Measured<u32>`."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    state: Literal["measured", "unknown"]
+    value: Annotated[int, Field(ge=0, le=4294967295)] | str
+
+
+class MeasuredString(BaseModel):
+    """`Measured<String>`."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    state: Literal["measured", "unknown"]
+    value: str
+
+
+class MeasuredU64List(BaseModel):
+    """`Measured<Vec<u64>>`."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    state: Literal["measured", "unknown"]
+    value: list[Annotated[int, Field(ge=0)]] | str
+
+
+class WindowCost(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    amount_minor: int
+    currency: str
+    price_table_revision: str
+
+
+class MeasuredWindowCost(BaseModel):
+    """`Measured<WindowCost>`."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    state: Literal["measured", "unknown"]
+    value: WindowCost | str
+
+
+class WindowUsage(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    input_tokens: MeasuredU64
+    output_tokens: MeasuredU64
+    cache_read_tokens: MeasuredU64
+    cache_write_tokens: MeasuredU64
+
+
+class RunObservationWindow(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    run_id: str
+    run_revision: Annotated[int, Field(ge=0)]
+    window_id: str
+    window_revision: Annotated[int, Field(ge=0)]
+    start_ms: Annotated[int, Field(ge=0)]
+    end_ms: Annotated[int, Field(ge=0)]
+    latency_samples_ms: MeasuredU64List
+    error_count: MeasuredU64
+    eligible_attempts: MeasuredU64
+    usage: WindowUsage
+    cost: MeasuredWindowCost
+    model_ref: MeasuredString
+    profile_revision: MeasuredString
+    width: MeasuredU32
+    budget_consumed: MeasuredU64
+    budget_remaining: MeasuredU64
+    capacity_receipt_ref: MeasuredString
+
+
 class StatisticalInputs(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -32030,6 +32114,10 @@ class StatisticalInputs(BaseModel):
     evidence_streams: Annotated[list[EvidenceStreamRef], Field(max_length=16)] = Field(
         default_factory=list
     )
+    declared_options: BoundedVec_DeclaredOption_64 = Field(default_factory=list)
+    observation_windows: Annotated[
+        list[RunObservationWindow], Field(max_length=256)
+    ] = Field(default_factory=list)
 
 
 class StatisticalOutcomeActed(BaseModel):
@@ -54085,6 +54173,14 @@ __all__ = [
     "StatechartOpSendEventBody",
     "StatisticalDecisionRecord",
     "StatisticalInputs",
+    "MeasuredU64",
+    "MeasuredU32",
+    "MeasuredString",
+    "MeasuredU64List",
+    "WindowCost",
+    "MeasuredWindowCost",
+    "WindowUsage",
+    "RunObservationWindow",
     "StatisticalOutcome",
     "StatisticalOutcomeAbstained",
     "StatisticalOutcomeActed",

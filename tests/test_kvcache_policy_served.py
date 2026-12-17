@@ -71,7 +71,10 @@ def policy_engine(tmp_path_factory):
         MEDULLA_KVCACHE_TOKEN=KV_TOKEN,
         MEDULLA_KVCACHE_BACKEND="durable",
         MEDULLA_KVCACHE_ANSWER_MAX_BYTES=str(BUDGET_BYTES),
-        MEDULLA_KVCACHE_MIN_WORTH="0.001",
+        # The floor sits between the cheapest block the proofs admit (0.01) and the
+        # cold answer, whose worth is its rebuild milliseconds over its ~120 KB
+        # (0.001 to 0.002 at the 120 to 250 ms a served query takes on a slow host).
+        MEDULLA_KVCACHE_MIN_WORTH="0.005",
     )
     process = spawn_server(
         [binary, "--socket-path", socket_path], env=env, log_path=log_path
