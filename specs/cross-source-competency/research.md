@@ -8,6 +8,7 @@
 - Host terms: `crates/medulla-core/ontology/infrastructure-v1.ttl:486` declares the four host reading and limit terms on `kg:Machine`.
 - Image class: `crates/medulla-core/ontology/infrastructure-v1.ttl:42` makes `:ContainerImage` a subclass of `kg:SoftwareComponent`.
 - Source selection: `crates/medulla-virtual-graph/src/source_selection.rs:675` (`select_sources_with`) ranks the authority rows.
+- Join grounding: the approved-edge join of `MEDULLA-CQ-XSRC-R004.5` reads the edge `relationship` property via `blob_relation_type` (`crates/medulla-graph-core/src/graph/core_helpers.rs`); `MEDULLA-CQ-XSRC-R004.6` generalises that grounding check to every served answer that pairs two sources (`MEDULLA-CQ-XSRC-R008.4`, `MEDULLA-CQ-XSRC-R011`).
 - Served coverage: `crates/medulla-h-query/src/query/dispatch.rs:273` dispatches `Method::SourceCoverage` to `crates/medulla-h-query-read/src/query/source_coverage.rs:137`.
 - Method variants: `crates/medulla-protocol-types/src/protocol/method/method_10.rs:404` (`CrossSourceQuestion`) and `:417` (`SupplyChainImpact`).
 - Policy rows: `crates/medulla-capabilities/src/domains/query.rs:36` and `:37` classify both methods as reads with scope `federation:read`.
