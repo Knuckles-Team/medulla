@@ -246,7 +246,17 @@ const NUMERIC_KERNEL_ERRORS: &[&str] = &[
 const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-FEDERATED-QUERY-R706.3: a SPARQL read whose projection a mask policy covers is
     // refused, because SPARQL 1.1 cannot mask a projected value inline.
-    ("Sparql", &["POLICY_SPARQL_MASK_UNSUPPORTED"]),
+    // MEDULLA-FEDERATED-QUERY-R706.12: the shape policies judge the SPARQL rows through the
+    // one `judge_rows` evaluation, so its `refuse` refusal reaches the caller with its own
+    // code instead of being masked as INTERNAL (as `UnifiedQuery` and `Uql` already declare).
+    (
+        "Sparql",
+        &[
+            "POLICY_SPARQL_MASK_UNSUPPORTED",
+            "POLICY_SHAPE_INVALID",
+            "POLICY_VIOLATION",
+        ],
+    ),
     // MEDULLA-DURABLE-KERNEL-R871: a Batch over the operation cap is refused whole.
     ("Batch", &["BATCH_TOO_LARGE", "INVALID_ARGUMENT"]),
     // MEDULLA-FINANCE-PRIMITIVES-R002.9/R002.10: a state-space definition, and the
@@ -536,6 +546,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R077.6.4: a pinned read of `information_schema.vector_advice`.
+    // MEDULLA-FEDERATED-QUERY-R706.12: the shape policies judge the SQL rows through the
+    // one `judge_rows` evaluation, so its `refuse` refusal reaches the caller with its own
+    // code instead of being masked as INTERNAL (as `UnifiedQuery` and `Uql` already declare).
     (
         "Sql",
         &[
@@ -545,6 +558,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "COLUMN_NOT_BOUND",
             "SEARCH_PROBE_MODEL_MISMATCH",
             "QUERY_ENCODER_UNAVAILABLE",
+            "POLICY_SHAPE_INVALID",
+            "POLICY_VIOLATION",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R039.1.7: the served space declaration refuses an
