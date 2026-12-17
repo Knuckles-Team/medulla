@@ -1326,6 +1326,8 @@ closed_error_codes! {
         CheckpointMemoryRefMissing => "CHECKPOINT_MEMORY_REF_MISSING",
         CheckpointDigestMismatch => "CHECKPOINT_DIGEST_MISMATCH",
         WorkItemKindUnknown => "WORK_ITEM_KIND_UNKNOWN",
+        /// MEDULLA-ORCH-VOCAB-R812.2: a stored work item status no lifecycle state names.
+        WorkItemStatusUnknown => "WORK_ITEM_STATUS_UNKNOWN",
         MetastoreSpecInvalid => "METASTORE_SPEC_INVALID",
         /// MEDULLA-FEDERATED-QUERY-R077.2 and R077.6.4: a column that cannot be embedded.
         ColumnTypeUnsupported => "COLUMN_TYPE_UNSUPPORTED",

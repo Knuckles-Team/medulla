@@ -2196,6 +2196,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "REVISION_CONFLICT",
             // MEDULLA-UNIFIED-DATA-PLANE-R766: a kind outside the closed registry.
             "WORK_ITEM_KIND_UNKNOWN",
+            // MEDULLA-ORCH-VOCAB-R812.2: the open-turn and conversation checks decode the stored status.
+            "WORK_ITEM_STATUS_UNKNOWN",
             "WORK_QUEUE_FULL",
             // MEDULLA-TYPED-PACKS-R108.6: the workflow a work item names is read from the
             // workflow registry before the row is written.
@@ -2215,7 +2217,12 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-IDENTITY-R742: a reclaim of an item whose agent-run delegation has lapsed.
     (
         "ClaimWorkItem",
-        &["DELEGATION_INVALID", "REPLAY_NONCE_CONSUMED"],
+        &[
+            "DELEGATION_INVALID",
+            "REPLAY_NONCE_CONSUMED",
+            // MEDULLA-ORCH-VOCAB-R812.2: the lease edge decodes the stored status.
+            "WORK_ITEM_STATUS_UNKNOWN",
+        ],
     ),
     // MEDULLA-DURABLE-KERNEL-R028.1.2.2: a checkpoint names only existing memory revisions.
     (
@@ -2264,6 +2271,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "TRACE_INCOMPLETE_ANCESTRY",
             "TRACE_CYCLE",
             "TRACE_MISSING_DIGEST",
+            // MEDULLA-ORCH-VOCAB-R812.2: the commit edge decodes the stored status.
+            "WORK_ITEM_STATUS_UNKNOWN",
         ],
     ),
     // MEDULLA-DECISION-ENGINE-R133.7.3: the typed refusals of the authorized trace critique read.
@@ -3856,6 +3865,23 @@ mod tests {
             "PublishRunCheckpoint",
             "UNSUPPORTED_COALITION"
         ));
+    }
+
+    // spec: MEDULLA-ORCH-VOCAB-R812.2
+    #[test]
+    fn an_unrecognized_stored_work_item_status_is_declared_where_it_is_decoded() {
+        assert!(
+            medulla_protocol_types_result_contract::error_registry::declared_error_code(
+                "WORK_ITEM_STATUS_UNKNOWN"
+            )
+        );
+        for method in ["SubmitWorkItem", "ClaimWorkItem", "CommitWorkItemResult"] {
+            assert!(
+                method_allows_error(method, "WORK_ITEM_STATUS_UNKNOWN"),
+                "{method}"
+            );
+        }
+        assert!(!method_allows_error("GetNodes", "WORK_ITEM_STATUS_UNKNOWN"));
     }
 
     #[test]
