@@ -345,7 +345,7 @@ fn operations(
         writes
             .edges
             .iter()
-            .map(|edge| edge_operation(edge, verified)),
+            .flat_map(|edge| edge_operations(edge, verified)),
     );
     // A reference whose record is not ingested yet waits in its bucket.
     for reference in &writes.unresolved {
@@ -377,8 +377,13 @@ fn operations(
     operations
 }
 
-/// The `upsert_edge` operation of one derived edge between graph node ids.
-fn edge_operation(edge: &DerivedEdge, verified: &VerifiedRequestContext) -> Value {
+/// The operations that write one derived edge between graph node ids: drop the edge of the
+/// same relationship, then add it. `upsert_edge` replaces EVERY parallel edge of the ordered
+/// pair, so a derived `verifiedBy` written with it removed the `boundTest` edge the index
+/// wrote between the same row and test file, and the served status then counted no bound
+/// test. The typed removal leaves any other relationship of the pair in place, and the write
+/// stays idempotent.
+fn edge_operations(edge: &DerivedEdge, verified: &VerifiedRequestContext) -> [Value; 2] {
     let mut properties = Map::new();
     properties.insert("relationship".into(), edge.kind.name().into());
     properties.insert("rule".into(), edge.rule.clone().into());
@@ -386,12 +391,20 @@ fn edge_operation(edge: &DerivedEdge, verified: &VerifiedRequestContext) -> Valu
     properties.insert("input_digests".into(), edge.input_digests.join(",").into());
     properties.insert("tenant_id".into(), verified.tenant().into());
     properties.insert("_owner".into(), verified.agent_id().into());
-    json!({
-        "op": "upsert_edge",
-        "source": edge.from,
-        "target": edge.to,
-        "properties": properties,
-    })
+    [
+        json!({
+            "op": "remove_edge",
+            "source": edge.from,
+            "target": edge.to,
+            "relationship": edge.kind.name(),
+        }),
+        json!({
+            "op": "add_edge",
+            "source": edge.from,
+            "target": edge.to,
+            "properties": properties,
+        }),
+    ]
 }
 
 async fn apply(
@@ -474,7 +487,7 @@ pub async fn resolve_waiting(
                     .iter()
                     .all(|id| visible(&core, &authority, id).is_some());
                 if both {
-                    operations.push(edge_operation(&edge, verified));
+                    operations.extend(edge_operations(&edge, verified));
                 } else {
                     drained = false;
                 }
