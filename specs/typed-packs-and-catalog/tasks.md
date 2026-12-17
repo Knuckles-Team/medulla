@@ -372,3 +372,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T373 MEDULLA-TYPED-PACKS-R072.101 The engine holds the skill and tool enabled toggle
 - [ ] T374 MEDULLA-TYPED-PACKS-R650.8 Interface marker on the class rows of GraphSchemaClasses
 - [ ] T375 MEDULLA-TYPED-PACKS-R814.1 ConnectorPack catalog reconciliation receipt read
+- [ ] T376 [US7] MEDULLA-TYPED-PACKS-R801.8 Glossary reads come from the ontology: `ReadGlossary` returns label, definition, superclass, source ontology and the defined flag per term, and a term without a definition is reported undefined
