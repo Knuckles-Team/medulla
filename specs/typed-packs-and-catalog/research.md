@@ -168,7 +168,7 @@ Decision: a `UsageCluster` analytics job clusters the `asset_usage.reads` series
 - A-2: Import authority today is a per-connector importer binding. Status: resolved-by-fact `crates/medulla-h-admin/src/admin/connector_pack.rs:532`. Decision: D-1 replaces the binding with a pack-administration role grant.
 - A-3: The background projection commits as the importer named on the import record. Status: resolved-by-fact `crates/medulla-h-admin/src/connector_pack_projection.rs:657`. Decision: D-1 adds the role check on that originator.
 - A-4: Row status markers stay as written. Status: decided D-3. Decision: status is computed from evidence, so this pass changes no `(planned)` marker.
-- A-5: The core catalog size in rows follows the code assertion. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs`. Decision: MEDULLA-TYPED-PACKS-R105.10.4 states 74 sources.
+- A-5: The core catalog size in rows follows the code assertion. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:2024` (the assertion that `sources.core.len()` is 79). Decision: MEDULLA-TYPED-PACKS-R105.10.4 states 79 sources.
 
 ## Gap sweep
 

@@ -149,7 +149,7 @@ Each entry states a decision, its rationale and the alternatives considered. All
 ## Assumptions
 
 - A-1: The change ring and the graph version live in memory only. Status: resolved-by-fact `crates/medulla-graph-core/src/graph/core_cache.rs:47`. Decision: boot reseeds every plan view (D-5).
-- A-2: The wire refusal vocabulary is one closed enum. Status: resolved-by-fact `crates/medulla-types-contract/src/contract/server_error_code.rs`. Decision: every new code is a `ServerErrorCode` variant (D-9).
+- A-2: The wire refusal vocabulary is one closed enum. Status: resolved-by-fact `crates/medulla-types-contract/src/contract/server_error_code.rs:8`. Decision: every new code is a `ServerErrorCode` variant (D-9).
 - A-3: SQL row-change events exist for maintenance to read. Status: resolved-by-fact `crates/medulla-server-cdc/src/cdc.rs:383`. Decision: the parity spec owns them (D-2).
 - A-4: A float sum drifts from a recompute. Status: decided D-8. Decision: incremental `sum` and `avg` accept exact types only.
 - A-5: Arbora already serves `Sql` and `CdcRead`. Status: decided D-10. Decision: no new served method.

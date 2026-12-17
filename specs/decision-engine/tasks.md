@@ -906,6 +906,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T886 [US8] MEDULLA-DECISION-ENGINE-R814.6 Prompt selection served journey
 - [ ] T887 [US8] MEDULLA-DECISION-ENGINE-R814.7 System-prompt competency query
 - [ ] T888 [US8] MEDULLA-DECISION-ENGINE-R814.8 Packaged prompts validate against the canonical blueprint
+- [ ] T1066 [US8] MEDULLA-DECISION-ENGINE-R814.9 Pack prompt RDF projection: bound test `tests/decide/test_prompt_candidates_served.py::test_pack_import_projects_prompt_candidates` (planned)
 - [ ] T889 [US6] MEDULLA-DECISION-ENGINE-R815 Model media capability on the model selection answer
 - [x] T890 [US8] MEDULLA-DECISION-ENGINE-R816 Store run-bound observation state
 - [x] T891 [US4] MEDULLA-DECISION-ENGINE-R817 Serve revision proposals as a tenant-scoped list

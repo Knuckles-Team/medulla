@@ -117,7 +117,7 @@ so they are not specified. Each needs these answers before a row is filed.
 ## Assumptions
 
 - A-1: Core-foundation already names `:Place`, `:Event` and `:Observation`. Status: resolved-by-fact `tests/test_core_ontology_closed.py:100`. Decision: extend them; declare no parallel class.
-- A-2: Shape failures surface as one typed refusal. Status: resolved-by-fact `crates/medulla-types-contract/src/contract/server_error_code.rs`. Decision: `MEDULLA-GEOSPATIAL-R002` refuses `SHACL_VIOLATION`.
+- A-2: Shape failures surface as one typed refusal. Status: resolved-by-fact `crates/medulla-types-contract/src/contract/server_error_code.rs:937`. Decision: `MEDULLA-GEOSPATIAL-R002` refuses `SHACL_VIOLATION`.
 - A-2: Shape failures surface as a write-guard rejection. Status: resolved-by-fact `crates/medulla-server-api/src/icv_guard.rs:273`. Decision: `MEDULLA-GEOSPATIAL-R002` names no typed code, because `SHACL_VIOLATION` answers ontology import only (D-1).
 
 ## Gap sweep

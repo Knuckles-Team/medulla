@@ -23,7 +23,7 @@
 ## Assumptions
 
 - A-1: The `mv:` and `cv:` prefixes are documentation prefixes only. Status: resolved-by-fact `crates/medulla-core/ontology/media-v1.ttl:1`. Decision: every term stays in the one core namespace.
-- A-2: Production loads `content-v1.ttl`. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs`. Decision: rows cite the registered entry, and its shapes stay test-only.
+- A-2: Production loads `content-v1.ttl`. Status: resolved-by-fact `crates/medulla-graph-schema-sources/src/lib.rs:1510`. Decision: rows cite the registered entry, and its shapes stay test-only.
 - A-3: Citation edges need the cited paper ids from the connector side. Status: resolved-by-fact `crates/medulla-h-ingest/src/paper_ingest/cites.rs:37`. Decision: Medulla reads `citation_edges` from the paper payload and adds no second path.
 - A-4: The vision producer of media tags stays with its owner. Status: decided D-1. Decision: no row names the producer, and a tag carries only a producer id.
 - A-5: A row whose cited code differs from its text keeps its target. Status: decided D-2. Decision: the clauses state the current code, and the gap is listed under Contradictions.

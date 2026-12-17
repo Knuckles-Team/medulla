@@ -36,7 +36,7 @@ The plan found no unknown that blocks planning. This file records the grounding,
 
 ## Assumptions
 
-- A-1: The object store offers create-only puts and conditional puts on a version tag. Status: resolved-by-fact `crates/medulla-storage-recovery/src/object/commit.rs`. Decision: the `HEAD` update is the fence, with `PutMode::Update`.
+- A-1: The object store offers create-only puts and conditional puts on a version tag. Status: resolved-by-fact `crates/medulla-storage-recovery/src/object/commit.rs:421`. Decision: the `HEAD` update is the fence, with `PutMode::Update`.
 - A-2: Raft stays the only commit authority. Status: decided D-1. Decision: the store layer adds no second consensus.
 - A-3: Secrets arrive by reference only. Status: resolved-by-fact `crates/medulla-persistence/src/object_store_backend/client.rs:89`. Decision: each `SecretRef` names one environment variable.
 - A-4: Each object-store request has a deadline. Status: decided D-4. Decision: the client builder at `client.rs:112` sets no timeout, so the client default bounds each request.

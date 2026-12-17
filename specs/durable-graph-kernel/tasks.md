@@ -345,3 +345,6 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [x] T352 [US1] MEDULLA-DURABLE-KERNEL-R101.7.1 Add `JobStore::claim_next_declared` to `crates/medulla-jobs/src/store.rs` (the `claim_next` terms plus a non-empty `required_capabilities` fence in `job_ready_for_claim`) and claim through it from `downtime_worker_loop`. Bound test: `crates/medulla-jobs/src/store.rs::tests::downtime_worker_never_leases_an_undeclared_job`.
 - [ ] T352 [US2] MEDULLA-DURABLE-KERNEL-R031.4 Background committers hold the graph lane across a scope-advancing commit and account it
 - [ ] T353 [US2] MEDULLA-DURABLE-KERNEL-R031.5 An idle background sweep admits no batch
+- [ ] T354 [US3] MEDULLA-DURABLE-KERNEL-R006.6 The idle-shutdown clock runs from the last client disconnect, never from before the first served connection
+- [ ] T355 [US3] MEDULLA-DURABLE-KERNEL-R006.7 Every background loop ends before the durable writer is flushed
+- [ ] T356 [US3] MEDULLA-DURABLE-KERNEL-R006.8 A connection with a request in flight is not idle

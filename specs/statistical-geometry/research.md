@@ -5,10 +5,12 @@
 - Caller: the semantic index mutation surface, `crates/medulla-semantic-index/src/semantic_ann_mutation.rs:59` (`SemanticStore::add_embedding`).
 - Text stack: `crates/medulla-text/src/index.rs:40` (`TextIndex`), the CPU-only text surface the co-occurrence graph reads.
 - Promotion gate: `crates/medulla-ann-codes/src/semantic_ann_codes/promotion.rs` (`evaluate_promotion`), row MEDULLA-UNIFIED-DATA-PLANE-R040.2.
-- Recall oracle: `crates/medulla-ann/src/recall.rs:28` (`recall_at_k`) and `crates/medulla-ann/src/recall.rs:108` (`evaluate_recall`).
+- Recall oracle: `crates/medulla-ann/src/recall.rs:28` (`recall_at_k`) and `crates/medulla-ann/src/recall.rs:108` (`evaluate_recall`, ANN-versus-exact-flat fidelity over the same vectors).
 - Version seam: `crates/medulla-ann/src/version.rs:32` (`EmbeddingVersion`).
 - Epistemic surface: `crates/medulla-epistemic/src/evidence.rs:90` (`ResearchVerdict`) and `crates/medulla-epistemic/src/tms.rs:106` (belief-graph arguments).
-- Ontology shapes: `crates/medulla-core/ontology/calendar-v1.ttl:1` (cyclic time vocabulary), `crates/medulla-core/ontology/geospatial-v1.ttl:165` (`geoLatitude`), `crates/medulla-core/ontology/data_platform-v1.ttl:165` (`dp:EmbeddingSpace`).
+- Ontology vocabulary: `crates/medulla-core/ontology/data_platform-v1.ttl:165` (`dp:EmbeddingSpace`, the class the planned shape annotations attach to) and `crates/medulla-core/ontology/geospatial-v1.ttl:165` (`geoLatitude`, a latitude property, not a shape). `calendar-v1.ttl` models calendar events and attendees and holds no cyclic-time vocabulary.
+- Service: `crates/medulla-semantic-index-service/src/lib.rs:572` (`SemanticIndexService`).
+- Promotion path: `crates/medulla-ann-codes/src/semantic_ann_codes/promotion.rs:1` calls `evaluate_promotion`, defined at `crates/medulla-catalog-source-types/src/embedding_promotion.rs:334`; the gate fires at S6 activation of a generation whose model id, digest or version changed.
 - Spectral helpers: `crates/medulla-graph-algos/src/graph_algos/spectral.rs:1` (the spectral module the builder reuses).
 - Embedder posture: row MEDULLA-DECISION-ENGINE-R614 (capability-card enrichment classifies with the configured embedder; the engine runs no text model of its own) and row MEDULLA-UNIFIED-DATA-PLANE-R651.7 (the chunk embedder behind one configured space).
 - Pin: row MEDULLA-DECISION-ENGINE-R172.6 (embedding version pin and generation swap).
@@ -33,6 +35,9 @@
 - D-3: Modules land in existing crates while the split is in flight. Rejected: a new statistical-geometry crate, which the split would have to re-home.
 - D-4: The quantum pairing stays prose. Rejected: a Depends on uncommitted rows, which would not resolve.
 - D-5: The ship bar is relative — recall@10 at or above 90 percent of the configured embedder on the fixed public corpus. Rejected: an absolute recall floor, which a weak embedder would drag the bar down with it.
+
+- D-6: The shape annotation lives on `dp:EmbeddingSpace` terms and carries its own fit bar; the engine ships no default bar. Rejected: one global bar, which a circle, a line and a decodable coordinate cannot share.
+- D-7: The four missing thresholds are knobs with starting defaults, each replaced by measurement before any live use: `geometry.min_graph_nodes` = 1000 (below it the spectral coordinates are not stable, COCO_GRAPH_TOO_SMALL), `geometry.extension_error_bound` = 0.05 relative L2 error of an extended coordinate against a full recompute on the fixture (NYSTROM_EXTENSION_ERROR_ABOVE_BOUND), `geometry.min_anchors` = the larger of 8 and the coordinate dimension (PROCRUSTES_ANCHORS_TOO_FEW), and the determinism tolerance is an absolute coordinate delta of 0 for the same input and seed. The ledger record id of R001.5 derives from the content digest of hypothesis, method, controls and claim, so a retried write stores the same record. Rejected: leaving the values to the implementer (a tester could not write a boundary case).
 
 ## Gap sweep
 
@@ -65,4 +70,13 @@
 ## Review
 
 - Author: the sg-specs lane (Qwen4, opencode)
-- Reviewer: pending
+- Reviewer: independent review agent (not the author), 2026-12-17
+- R-1: R001.3 cited `crates/medulla-ann-codes/src/semantic_index_service.rs:524`; that file does not exist, and `SemanticIndexService` is at `crates/medulla-semantic-index-service/src/lib.rs:572`. The row now cites the real path. Closed by: MEDULLA-STATISTICAL-GEOMETRY-R001.3
+- R-2: The ship bar of R001.1 names `evaluate_recall`, which compares an ANN index to an exact flat index over the same vectors; it cannot measure recall@10 of one embedder against another, so COCO_BENCHMARK_BELOW_BAR had no instrument. The row now names a planned labelled-relevance harness. Closed by: MEDULLA-STATISTICAL-GEOMETRY-R001.1
+- R-3: R001.4 read shapes "from the core ontologies" and Grounding called `calendar-v1.ttl` the cyclic time vocabulary. That file models calendar events and attendees, `geoLatitude` is a latitude property, and no ontology declares an embedding shape, so GEOMETRY_SHAPE_UNSUPPORTED and the months-on-a-circle test had no data. The row now adds the shape annotation as planned work on `dp:EmbeddingSpace`. Closed by: MEDULLA-STATISTICAL-GEOMETRY-R001.4 and decided D-6
+- R-4: R001.4 triggered "when a space registers" through the promotion gate, but that gate fires only at activation of a generation with a changed model id, digest or version (`promotion.rs:1`). The Trigger now says so. Closed by: MEDULLA-STATISTICAL-GEOMETRY-R001.4
+- R-5: GEOMETRY_FIT_BELOW_BAR named no bar. Fixed by the per-shape declared bar. Closed by: decided D-6
+- R-6: Seven declared refusals (COCO_NONDETERMINISTIC_OUTPUT, COCO_BENCHMARK_BELOW_BAR, NYSTROM_SPACE_VERSION_MISMATCH, PROCRUSTES_ANCHORS_TOO_FEW, PROCRUSTES_DIM_MISMATCH, GEOMETRY_FIT_BELOW_BAR, LEDGER_CLAIM_UNLINKED) had no bound test. Each row now binds one more planned test. Closed by: MEDULLA-STATISTICAL-GEOMETRY-R001.5
+- R-7: The failure-mode matrix cited R001.2 as the cover for a build-versus-insert race in R001.1, and R001.3 as the cover for an upgrade of R001.1; neither row says anything about either. The R001.1 cells now state the true reasons (`add_embedding` takes `&mut self`; the modality is additive and off by default). Closed by: MEDULLA-STATISTICAL-GEOMETRY-R001.1
+- R-8: Four refusals have no threshold value anywhere: the minimum co-occurrence graph size (COCO_GRAPH_TOO_SMALL), the extension error bound (NYSTROM_EXTENSION_ERROR_ABOVE_BOUND), the minimum anchor count (PROCRUSTES_ANCHORS_TOO_FEW) and the determinism tolerance. A tester cannot write a boundary case without them. Closed by: decided D-7
+- R-9: In the matrix, the R001.2 to R001.5 cells for partial failure, retry, timeout and authz cite the row itself, but those rows state no partial-failure, retry or authz behaviour (R001.3 persists a mapping and R001.5 writes records through a served path, both writes). The citations are self-reference, not cover. Closed by: decided D-7

@@ -10,8 +10,9 @@ The served quantum method carries three operations (rank, optimize-QAOA
 and expectation) over a registered backend, gated by default-off
 features. Results are always proposals: the result contract offers
 `into_proposal` and reserves `into_hard_constraint` for exact results
-(it returns `NotExactError` today, and the h-compute handler documents
-the reservation). The planner selects a backend by rule (PlannerRule
+(it returns `NotExactError` for an inexact result and succeeds for the
+backend-exact statevector result, no production caller calls it, and the
+h-compute handler always marks an expectation as a proposal). The planner selects a backend by rule (PlannerRule
 R0-R5); the statevector simulator carries a hard ceiling of 24 qubits
 with a memory model of 16·2^n bytes; the stabilizer simulator covers
 Clifford circuits. The hardware crate carries three adapter modules, a
@@ -62,8 +63,9 @@ These limits are part of the spec's honesty contract, not caveats:
 
 - Sampling is not an oracle. A quantum run on hardware or simulator
   returns samples from a distribution; its statistical error grows with
-  circuit depth and noise. Only the analytic path (R009) is exact, and
-  a sampled result can never carry `exact: true`.
+  circuit depth and noise. Only the analytic path (R009) can be certified exact, and
+  a sampled expectation is never certified, although the statevector backend
+  flags its own result `is_exact` (D-5).
 - The classical simulation ceiling is real. Statevector simulation is
   bounded by 16·2^n bytes of memory (24 qubits today); the stabilizer
   simulator covers Clifford circuits. Above the ceiling the engine
@@ -81,13 +83,13 @@ These limits are part of the spec's honesty contract, not caveats:
 - Features: root `Cargo.toml:1353` (`quantum`, default-off), `:1356` (`quantum-hardware`), `:1362` (`quantum-sim`), `:1378` (`quantum-jobs`), `:1406` (`quantum-agent-api`).
 - Result contract: `crates/medulla-quantum-core/src/result.rs:66` (`QuantumResult`), `:185` (`is_exact`), `:192` (`into_hard_constraint`, `NotExactError`), `:204` (`into_proposal`).
 - Planner: `crates/medulla-quantum-core/src/planner.rs:55` (PlannerRule), `:116` (`select_backend`).
-- Simulation ceiling: `crates/medulla-quantum-sim/src/statevector.rs:366` (`STATEVECTOR_MAX_QUBITS: u32 = 24`); memory model: `crates/medulla-quantum-sim/src/estimate.rs:213`.
+- Simulation ceiling: `crates/medulla-quantum-sim/src/statevector.rs:366` (`STATEVECTOR_MAX_QUBITS: u32 = 24`); memory model: `crates/medulla-quantum-core/src/estimate.rs:204`.
 - Handler: `crates/medulla-h-compute/src/quantum.rs:119` (`handle`: rank, optimize-QAOA, expectation; proposal-only today).
 - Workload path: `crates/medulla-quantum-workloads/src/propose.rs:226` (`plan_maxcut_proposal`), `:338` (`commit_maxcut_proposal`: `:QuantumJob`, `:Claim`, `:Evidence` writes); `subgraph.rs:61` (`pull_candidate_subgraph`); `run.rs:99` (`run_qaoa_maxcut`).
 - Job path: `crates/medulla-quantum-jobs/src/job.rs:94` (`QuantumJobPayload`), `:182` (`submit_quantum_job`), `:266` (`claim_and_run_quantum_job`); claim state: `crates/medulla-jobs/src/claim.rs:59` (`CLAIM_VALIDATION_STATE`).
 - Epistemic edges: `crates/medulla-epistemic/src/model.rs:25` (`classify_relationship`).
 - Hardware crate: `crates/medulla-quantum-hardware/src/registry.rs:611` (`impl_hardware_backend`), plus `ibm.rs`, `braket.rs`, `azure.rs`, `credentials.rs`, `quota.rs`, `job_machine.rs` — no registration outside the crate.
-- Write guard (SHACL verification path): `crates/medulla-server-api/src/icv_guard.rs:273`.
+- Write guard (SHACL verification path): `crates/medulla-server-api/src/icv_guard.rs:286` (`CoreIcvGuard::check_graph`).
 - Cross-repo rows: CONN-LEAN-MCP-R001 (the proof-checking surface), SCION-SOURCE-INGEST-R001 (the source-adapter lifecycle).
 
 ## Assumptions
@@ -122,6 +124,11 @@ These limits are part of the spec's honesty contract, not caveats:
 - D-1: The code's statevector ceiling (`STATEVECTOR_MAX_QUBITS`, currently 24) governs the routing rule of R005; the direction's ">40 qubits" figure is recorded as owner intent, and the rule fires above whatever the constant says.
 - D-2: The verify gate of R002 names exactly three verifiers — SHACL shapes (the write guard), OWL consistency (the reasoner), Lean certificates (the proof-checking surface); the engine builds no fourth.
 - D-3: Molecule descriptors ride the source-adapter lifecycle until a periodic-table connector repo exists; the gap is recorded in the Gap sweep and no row waits on the missing repo.
+- D-5: `QuantumResult::is_exact` stays the backend's own claim (the statevector backend builds its result with `new_exact`, `crates/medulla-quantum-sim/src/statevector.rs:99`) and the response keeps surfacing it verbatim; the hard-constraint gate of R009 is the added exactness certificate, not a redefinition of the flag. Rejected: forcing `exact: false` on every sampled result — that changes the served wire field the public-engine-contract family owns.
+- D-6: R006 splits the budgets by what is knowable before submission. The cost check is the existing conservative shot-based reservation (`try_reserve`, `crates/medulla-quantum-hardware/src/quota.rs:235`; exact cost is unavailable before submission), the queue check at submission compares the stated queue-time budget to a per-backend cap, and QUEUE_TIME_EXPIRED cancels a job whose wait outlasts its budget. R004's BACKEND_QUOTA_EXHAUSTED is the backend's window quota, R006's COST_BUDGET_EXCEEDED is the per-run budget, both read the one ledger. Rejected: a pre-submission queue estimate, because no adapter exposes one.
+- D-7: R004 reads credentials from the named environment variable the deployment fills from the secret store, the only credential path in `credentials.rs`; the engine has no direct secret-store client. Rejected: a new in-engine secret-store client.
+- D-8: The molecule source supplies the qubit Hamiltonian as Pauli terms next to the descriptor (the source owns the fermion-to-qubit mapping, because it holds the chemistry); the engine owns the variational loop as a workload in `crates/medulla-quantum-workloads` with a derivative-free optimizer written there (planned), evaluating the expectation op of the served quantum method. Rejected: deriving the Hamiltonian in the engine (it would put chemistry data handling into a store-side crate the descriptor deliberately keeps free of it) and an optimizer owned by the caller (the 600 s budget could not be enforced).
+- D-9: A run record is keyed by the job id and the claim lease epoch (`claim.lease.epoch`, `crates/medulla-quantum-jobs/src/job.rs:278`); a lease-expired claim that reruns appends a record under its own epoch, and a result cites the epoch of the claim that completed it, so trace-to-run is unambiguous. Rejected: replacing the earlier record (it erases the evidence of the expired attempt).
 - D-4: Every benchmark is a new key in `crates/medulla-plan/benches/thresholds.json` with the baseline recorded on first run, the pattern the federated-query rows established.
 
 ## Alternatives
@@ -135,7 +142,17 @@ These limits are part of the spec's honesty contract, not caveats:
 ## Review
 
 - Author: the rq-specs lane authoring agent
-- Reviewer: pending
+- Reviewer: independent review agent (not the author), 2026-12-17
 - R-1: The first draft routed programs "above 40 qubits" per the direction; the code ceiling is 24, so the rule would never fire between the two numbers. Closed by: decided D-1
 - R-2: The first draft let a workload commit its result when the quantum side beat the baseline; the rule is never-by-default. Closed by: MEDULLA-QUANTUM-WISDOM-R008
 - R-3: The first draft had the chemistry workload depend on rows of the nonexistent molecule-source repo, which cannot resolve. Closed by: decided D-3
+- R-4: R009 and the research said `into_hard_constraint` returns `NotExactError` today and that a sampled result "can never carry `exact: true`". The code contradicts both: the statevector backend builds its result with `new_exact` (`statevector.rs:99`), so `into_hard_constraint` succeeds on it, and the h-compute handler surfaces `is_exact` verbatim next to an unconditional `proposal: true` (`quantum.rs:687`). The row now gates hard constraints on a recorded certificate and leaves the backend flag alone. Closed by: MEDULLA-QUANTUM-WISDOM-R009 and decided D-5
+- R-5: R005 and Grounding cited `crates/medulla-quantum-sim/src/estimate.rs:213`, which does not exist; the estimator is `crates/medulla-quantum-core/src/estimate.rs`. R002 and Grounding cited `icv_guard.rs:273` as the SHACL path; that line is an unrelated constructor and `check_graph` is at line 286. Cites corrected. Closed by: MEDULLA-QUANTUM-WISDOM-R005
+- R-6: R005 named the private constant `STATEVECTOR_MAX_QUBITS` as the planner's ceiling; the planner reads the descriptor capability `max_qubits_statevector` (`planner.rs:97`). The Clifford-to-stabilizer route and the no-backend refusal already exist (`R1CliffordStabilizer`, `NoBackendAvailable`), so the row overlapped existing behaviour without saying so. The row now names the real seam and the new part. Closed by: MEDULLA-QUANTUM-WISDOM-R005
+- R-7: R005 routes to hardware "within budget" but did not depend on R006, which owns the budgets. Depends now lists R006; R006 depends only on R004, so no cycle forms. Closed by: MEDULLA-QUANTUM-WISDOM-R005
+- R-8: R004 required a credential "in the secret store" and read "only from the secret store"; `credentials.rs` reads named environment variables the deployment fills from the secret store, and the engine cannot observe the store. Closed by: decided D-7
+- R-9: R006 demanded refusal of a submission over the queue-time budget, but no adapter exposes a queue estimate before submission, and the exact cost is "unavailable before submission" (`registry.rs:521`). QUEUE_TIME_EXPIRED had no behaviour or test. The row now separates the pre-submission checks from the cancel-on-wait check and binds a test. Closed by: decided D-6
+- R-10: R002 depends on R001's run record but its refusal list could not express a missing record; the matrix cell claimed a refusal no code carried. R002 now refuses with QUANTUM_PROVENANCE_INCOMPLETE. Closed by: MEDULLA-QUANTUM-WISDOM-R002
+- R-11: The R007 failure-mode cell for a missing dependency said the workload "adds no dependency", yet the row depends on R002 and on a molecule source path that does not exist. The cell now says so. Closed by: MEDULLA-QUANTUM-WISDOM-R007
+- R-12: R007 promises a VQE ground-state estimate, but the repository holds no variational loop, ansatz, optimizer or fermion-to-qubit mapping (no `vqe` or Jordan-Wigner code), and the descriptor carries "atoms, bonds, basis and nothing else", so no row says who builds the qubit Hamiltonian. The Outcome is unimplementable as written. Closed by: decided D-8
+- R-13: R001 FM cells mark retry and idempotency `n/a` while stating that a lease-expired claim reruns and "appends its own record", so one job can hold two run records; R001's trace-to-run test cannot tell which one a result belongs to. Closed by: decided D-9

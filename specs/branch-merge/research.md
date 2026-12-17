@@ -43,7 +43,7 @@
 - A-2: A merge into `main` never checks whether `main` moved. Status: resolved-by-fact `crates/medulla-h-graph/src/graph_ops/branch/publish.rs:780`. Decision: the trunk plan has no registry step, so `commit` skips the head check.
 - A-3: The merge publication writes the graph batch first and the registry transaction second. Status: resolved-by-fact `crates/medulla-h-graph/src/graph_ops/branch/publish.rs:354`. Decision: a rerun under the replay key finishes the head move.
 - A-4: The unreplayable payload refusal uses one registered code. Status: decided D-1. Decision: the code is `BRANCH_PAYLOAD_UNREPLAYABLE`.
-- A-5: The diff page bound is a served knob. Status: resolved-by-fact `crates/medulla-server-api-knob-config/src/knob_config.rs`. Decision: `branch.diff_page_size` defaults to 1000.
+- A-5: The diff page bound is a served knob. Status: resolved-by-fact `crates/medulla-server-api-knob-config/src/knob_config.rs:380`. Decision: `branch.diff_page_size` defaults to 1000.
 - A-6: The conflict outcome codes are open-conflict codes, not merge refusals. Status: resolved-by-fact `crates/medulla-h-graph/src/graph_ops/branch/conflict.rs:210`. Decision: only a seam failure refuses the merge.
 
 ## Gap sweep
