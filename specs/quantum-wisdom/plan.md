@@ -155,6 +155,10 @@ runs, and the provenance writer commits the run record before the result
 returns. The chain per row is named in its `Caller chain:` clause; the
 family adds no background worker and no scheduled path.
 
+### Withdrawn verification evidence
+
+- `MEDULLA-QUANTUM-WISDOM-R001`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
+
 ## Cross-repo seams
 
 - Lean certificate verification — a proposal's Lean certificate is checked by the proof-checking surface and its receipt recorded with the verdict — provider lean-mcp `CONN-LEAN-MCP-R001`; consumer medulla `MEDULLA-QUANTUM-WISDOM-R003` — [contracts/lean-certificate-verification.md](contracts/lean-certificate-verification.md)
@@ -164,7 +168,3 @@ Seam filing: the molecule-source connector repo the direction names does
 not exist in the organization (research.md, Gap sweep), so the descriptor
 contract rides the source-ingest lifecycle until an owner repo exists;
 the consumption rows are cited here, never duplicated.
-
-### Withdrawn verification evidence
-
-- `MEDULLA-QUANTUM-WISDOM-R001`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.

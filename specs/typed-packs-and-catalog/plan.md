@@ -656,6 +656,10 @@ none
 
 - 2026-12-14: MEDULLA-TYPED-PACKS-R100.101 extended. The admission re-check's "no skill admission of `<component>` at revision `<n>`" refusal keeps its text and gains the `COMPONENT_REVISION_UNKNOWN` code the `AgentComponent` contract already declares for "no such revision of the component", so the served refusal is no longer an uncoded text the method boundary masks as INTERNAL; the row's served evidence `test_changed_consumer_contract_invalidates_admission` matches the refusal text.
 
+### Withdrawn verification evidence
+
+- `MEDULLA-TYPED-PACKS-R821`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
+
 ## Cross-repo seams
 
 - Skill graph packs: `SCION-CONNECTOR-CONTROL-R071.1` provides, `MEDULLA-TYPED-PACKS-R700.8` consumes. Contract: [skill-graph-pack.md](contracts/skill-graph-pack.md).
@@ -675,7 +679,3 @@ The row keeps its acceptance requirements. This declaration records the evidence
 MEDULLA-TYPED-PACKS-R002.9: proving member ejected from the frozen train; reprove tracked in UNPROVEN.txt
 
 MEDULLA-TYPED-PACKS-R103.6: proving member ejected from the frozen train; reprove tracked in UNPROVEN.txt
-
-### Withdrawn verification evidence
-
-- `MEDULLA-TYPED-PACKS-R821`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.

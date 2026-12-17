@@ -64,10 +64,10 @@ The change must pass: the spec gate (`PIPELINES_READINESS_BLOCKING=1 pipelines-h
 
 Planned: the `formal-proofs` CI job (planned, `.github/workflows/ci.yml`) is the entry point; the served engine has no caller — this family adds no served method and the engine spawns no toolchain at runtime.
 
-## Cross-repo seams
-
-none
-
 ### Withdrawn verification evidence
 
 - `MEDULLA-FORMAL-VERIFICATION-R001`: The row was named by a commit that filed or progressed it without landing the proof its tests name; acceptance stays open until those planned tests are written and bound.
+
+## Cross-repo seams
+
+none
