@@ -199,6 +199,7 @@ impl MutationBatch {
             operations,
             outbox,
             created_at_ms,
+            graph_owner_tenant: None,
         }
     }
 
