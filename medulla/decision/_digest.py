@@ -15,6 +15,7 @@ from typing import Any
 
 DIGEST_TEXT_PREFIX = "sha256:"
 DECISION_RECORD_DIGEST_DOMAIN = "eg/decision-record/v3"
+RETIRED_DECISION_RECORD_DIGEST_DOMAIN = "eg/decision-record/v1"
 DECISION_INPUTS_DIGEST_DOMAIN = "eg/decision-inputs/v1"
 DECISION_CATALOG_DIGEST_DOMAIN = "eg/decision-catalog/v1"
 DECISION_POLICY_DIGEST_DOMAIN = "eg/decision-policy/v1"
@@ -48,6 +49,15 @@ def record_digest(record: dict[str, Any]) -> str:
     subject["record_id"] = ""
     subject["created_at_ms"] = 0
     return digest_text(DECISION_RECORD_DIGEST_DOMAIN, subject)
+
+
+def sealed_under_retired_domain(record: dict[str, Any]) -> bool:
+    """Whether the stored digest is the one an earlier engine sealed the record with."""
+    subject = copy.deepcopy(record)
+    subject["record_digest"] = ""
+    subject["record_id"] = ""
+    stored = record["record_digest"]
+    return digest_text(RETIRED_DECISION_RECORD_DIGEST_DOMAIN, subject) == stored
 
 
 def record_id(digest: str) -> str:

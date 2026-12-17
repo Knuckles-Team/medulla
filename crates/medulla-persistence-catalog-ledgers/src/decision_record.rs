@@ -299,6 +299,12 @@ impl DecisionRecordExt for AgentLibraryStore {
         let record: DecisionRecord = serde_json::from_slice(&body)
             .map_err(|error| format!("COMPONENT_BODY_UNAVAILABLE: {error}"))?;
         if digest::record_digest(&record) != entry.content_digest {
+            if digest::sealed_under_retired_domain(&record, &entry.content_digest) {
+                return Err(format!(
+                    "DECISION_RECORD_RETIRED_DIGEST: the record was sealed under the digest domain {} that this engine no longer verifies; the store predates it",
+                    digest::RETIRED_DECISION_RECORD_DIGEST_DOMAIN
+                ));
+            }
             return Err(
                 "COMPONENT_BODY_UNAVAILABLE: the record body does not match its digest".into(),
             );

@@ -68,6 +68,20 @@ pub fn record_digest(record: &DecisionRecord) -> String {
     digest_text(DECISION_RECORD_DIGEST_DOMAIN, &subject)
 }
 
+/// Domain of the assembly record digest before revision 3, which covered `created_at_ms`.
+/// Kept only to name the cause of a refusal: a record sealed under it is not verified.
+pub const RETIRED_DECISION_RECORD_DIGEST_DOMAIN: &str = "eg/decision-record/v1";
+
+/// Whether `stored` is the digest a pre-revision-3 engine sealed `record` with. A store
+/// written by such an engine holds records this engine does not verify; a reader that finds
+/// its digest does not re-check uses this to refuse with the cause, not as a verification.
+pub fn sealed_under_retired_domain(record: &DecisionRecord, stored: &str) -> bool {
+    let mut subject = record.clone();
+    subject.record_digest = String::new();
+    subject.record_id = String::new();
+    digest_text(RETIRED_DECISION_RECORD_DIGEST_DOMAIN, &subject) == stored
+}
+
 /// The durable component id a record with `record_digest` is committed as:
 /// `"decision:" + hex`.
 pub fn record_id(record_digest: &str) -> String {

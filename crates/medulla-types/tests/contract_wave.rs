@@ -409,6 +409,21 @@ fn the_decision_digest_is_domain_separated_and_excludes_itself() {
         "the record digest must not depend on the clock the record was stamped with"
     );
 
+    // A record sealed by an earlier engine is not verified; a reader names the cause.
+    let mut sealed_earlier = record.clone();
+    sealed_earlier.record_digest = String::new();
+    sealed_earlier.record_id = String::new();
+    let retired = medulla_query_types::solve_scalar::digest_text(
+        digest::RETIRED_DECISION_RECORD_DIGEST_DOMAIN,
+        &sealed_earlier,
+    );
+    assert_ne!(
+        retired, first,
+        "the two domains digest one record differently"
+    );
+    assert!(digest::sealed_under_retired_domain(&record, &retired));
+    assert!(!digest::sealed_under_retired_domain(&record, &first));
+
     let policy_under_record_domain = medulla_query_types::solve_scalar::digest_text(
         digest::DECISION_RECORD_DIGEST_DOMAIN,
         &decision::policy(),

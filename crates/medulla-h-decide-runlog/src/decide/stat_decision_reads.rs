@@ -457,6 +457,15 @@ pub fn why_not(
         }
         _ => error.to_string(),
     })?;
+    if medulla_decision_types::decision::digest::sealed_under_retired_domain(
+        &replayed.record,
+        &record.record_digest,
+    ) {
+        return Err(format!(
+            "DECISION_RECORD_RETIRED_DIGEST: the record was sealed under the digest domain {} that this engine no longer verifies; the store predates it",
+            medulla_decision_types::decision::digest::RETIRED_DECISION_RECORD_DIGEST_DOMAIN
+        ));
+    }
     if replayed.record.record_digest != record.record_digest {
         return Err(format!(
             "{}: re-deriving the record from its stored inputs reached a different record",
