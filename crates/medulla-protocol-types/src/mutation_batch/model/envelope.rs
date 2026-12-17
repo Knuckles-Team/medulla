@@ -58,6 +58,16 @@ use {
 /// store lands and can name a real generation.
 pub const POLICY_EPOCH: u64 = 0;
 
+/// The two kinds of durable batch: a caller's operation, or an owner-maintenance
+/// write that has no caller and so no request number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum BatchKind {
+    Operation,
+    Maintenance,
+}
+
 /// The admission header of one durable batch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -762,6 +772,15 @@ impl MutationEnvelope {
         match self {
             Self::Operation(envelope) => Some(envelope),
             Self::Maintenance(_) => None,
+        }
+    }
+
+    /// What kind of batch this header admits, as a closed type: the certification
+    /// fault selector names a batch by this, never by a spelling.
+    pub fn kind(&self) -> BatchKind {
+        match self {
+            Self::Operation(_) => BatchKind::Operation,
+            Self::Maintenance(_) => BatchKind::Maintenance,
         }
     }
 
