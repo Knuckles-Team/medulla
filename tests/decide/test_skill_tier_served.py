@@ -26,11 +26,13 @@ import json
 import os
 import re
 import sys
+import time
 import uuid
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "typed_packs"))
 
 import pytest
 from _commons_generation import (
@@ -42,9 +44,12 @@ from _commons_generation import (
     connect as commons_connect,
 )
 from conftest import TEST_AGENT_ID, TEST_SIGNER_KEY, TEST_TENANT, request_context
+from ontology_pack_support import import_entries
 
+from medulla import ConnectorPackEntryContent
 from medulla import decision_client as dc
-from medulla.client import MedullaClient, SyncMedullaClient
+from medulla.client import EngineResponseError, MedullaClient, SyncMedullaClient
+from medulla.generated.connector_pack import PackAnnotations, PackEntryKind
 
 TRAJECTORY = [{"kind": "tool", "name": "search"}]
 ROLLOUTS = 60
@@ -340,11 +345,47 @@ async def _journey(prefix: str) -> dict[str, Any]:
             "graph": graph,
             "persona": persona,
         }
+        # The load set fills from the designation index, and an index with no
+        # visible component abstains (LOAD_SET_NO_DESIGNATED_COMPONENT, R176.4):
+        # the job needs one tool in the library before the persona's skills are
+        # listed beside it. The pack is imported through the one import path and
+        # the feed indexes it asynchronously.
+        connector = f"tier-pack-{prefix}"
+        imported = await import_entries(
+            client,
+            connector,
+            [
+                ConnectorPackEntryContent(
+                    kind=PackEntryKind.TOOL,
+                    uri=f"tool://{connector}/lookup_order",
+                    name="lookup_order",
+                    media_type="application/json",
+                    body=json.dumps(
+                        {
+                            "name": "lookup_order",
+                            "description": "look up an order and close the ticket",
+                        }
+                    ).encode(),
+                    input_schema=b'{"properties":{"q":{"type":"string"}},"type":"object"}',
+                    annotations=PackAnnotations(provides=["cap:order-lookup"]),
+                )
+            ],
+        )
+        assert imported["result"] == "imported", imported
         request = dc.load_set_request(
             TEST_TENANT, f"tier-load-{prefix}", question, schema
         )
-        loaded = (await decisions.decide(request))["records"][0]
-        assert "answer" in loaded, loaded["outcome"]
+        deadline = time.monotonic() + 240
+        while True:
+            try:
+                loaded = (await decisions.decide(request))["records"][0]
+            except EngineResponseError as error:  # the feed has not indexed yet
+                assert time.monotonic() < deadline, error
+            else:
+                if "answer" in loaded:
+                    break
+                assert time.monotonic() < deadline, loaded["outcome"]
+            await asyncio.sleep(0.5)
         out["tiered"] = [
             (entry["skill_ref"], entry.get("tier"))
             for entry in loaded["answer"]["value"]["tiered_skills"]
