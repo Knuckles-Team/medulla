@@ -643,6 +643,16 @@ fn walk(
     Ok(())
 }
 
+/// What one graph's pass writes, and what it leaves as stored.
+#[derive(Debug, Default)]
+pub struct GraphPlan {
+    /// The writes, in apply order.
+    pub writes: Vec<Method>,
+    /// Relationships whose endpoints stay and whose own properties hold a retired
+    /// address; they are kept as stored.
+    pub kept_in_place: usize,
+}
+
 /// The writes that move one graph's nodes and edges off the retired namespace, in
 /// apply order. Everything that adds comes first: the renamed nodes (and the nodes
 /// whose properties hold a retired IRI), then the edges re-pointed at the renamed
@@ -653,15 +663,16 @@ fn walk(
 /// already there (same content) is not added again, and one that is there with
 /// different content is kept as it is and counted in a warning.
 ///
-/// The one exception is an edge whose endpoints stay put and whose own properties
-/// hold a retired IRI: the edge pair cannot hold the old and the new copy at once
-/// (`RemoveEdge` drops every parallel edge of the pair), so these are the last writes,
-/// each pair removed and re-added back to back. Empty when nothing is stored under
-/// the retired namespace.
+/// An edge whose endpoints stay put and whose own properties hold a retired IRI is the
+/// one thing the plan does not rewrite: the pair cannot hold the old and the new copy at
+/// once (`RemoveEdge` drops every parallel edge of the pair), so rewriting it would open a
+/// window in which a crash loses the edge. Whatever cannot be rewritten without a window
+/// of loss is kept as stored and counted in [`GraphPlan::kept_in_place`]. The writes are
+/// empty when nothing else is stored under the retired namespace.
 pub fn plan_graph(
     nodes: &[(String, Vec<u8>)],
     edges: &[(String, String, Vec<u8>)],
-) -> Result<Vec<Method>, String> {
+) -> Result<GraphPlan, String> {
     let stored_nodes: BTreeMap<&str, &[u8]> = nodes
         .iter()
         .map(|(id, properties)| (id.as_str(), properties.as_slice()))
@@ -714,20 +725,20 @@ pub fn plan_graph(
     };
     let mut edge_adds = Vec::new();
     let mut moved_pairs: BTreeSet<(&str, &str)> = BTreeSet::new();
-    let mut in_place_pairs: BTreeSet<(&str, &str)> = BTreeSet::new();
+    let mut kept_in_place = 0_usize;
     for (source, target, properties) in edges {
         let (new_source, new_target) = (endpoint(source), endpoint(target));
         let moved = new_source != *source || new_target != *target;
         if !moved && !holds_retired(properties) {
             continue;
         }
+        if !moved {
+            kept_in_place += 1;
+            continue;
+        }
         let properties_msgpack = rewrite_msgpack(properties)
             .map_err(|error| format!("edge {source}->{target}: {error}"))?
             .unwrap_or_else(|| properties.clone());
-        if !moved {
-            in_place_pairs.insert((source.as_str(), target.as_str()));
-            continue;
-        }
         moved_pairs.insert((source.as_str(), target.as_str()));
         let there = stored_edges.get(&(new_source.as_str(), new_target.as_str()));
         match there {
@@ -754,26 +765,10 @@ pub fn plan_graph(
         relationship: None,
     }));
     writes.extend(node_removals);
-    for (source, target) in &in_place_pairs {
-        writes.push(Method::RemoveEdge {
-            source_id: (*source).to_string(),
-            target_id: (*target).to_string(),
-            relationship: None,
-        });
-        for (edge_source, edge_target, properties) in edges {
-            if edge_source == source && edge_target == target {
-                let properties_msgpack = rewrite_msgpack(properties)
-                    .map_err(|error| format!("edge {source}->{target}: {error}"))?
-                    .unwrap_or_else(|| properties.clone());
-                writes.push(Method::AddEdge {
-                    source_id: edge_source.clone(),
-                    target_id: edge_target.clone(),
-                    properties_msgpack,
-                });
-            }
-        }
-    }
-    Ok(writes)
+    Ok(GraphPlan {
+        writes,
+        kept_in_place,
+    })
 }
 
 /// The name the migration registers under in the task registry (MEDULLA-OBSERVE-R003.5).
@@ -800,11 +795,18 @@ pub fn spawn(state: Arc<RwLock<ServerState>>) {
                 graphs = report.graphs,
                 writes = report.writes,
                 refusals = report.refusals.len(),
+                kept_in_place = report.kept_in_place,
                 namespaces = ?report.namespaces,
                 "post-bind maintenance: ontology namespace migration finished in {:.3}s \
                  (retired namespaces rewritten onto the one ontology base)",
                 started.elapsed().as_secs_f64()
             );
+            if report.kept_in_place > 0 {
+                tracing::info!(
+                    "{} relationships keep a retired address in their properties; nothing was lost",
+                    report.kept_in_place
+                );
+            }
             for refusal in &report.refusals {
                 tracing::warn!(
                     graph = %refusal.graph,
@@ -843,6 +845,9 @@ pub struct MigrationReport {
     pub graphs: usize,
     /// Writes the pass submitted.
     pub writes: usize,
+    /// Relationships that keep a retired address in their own properties because they
+    /// cannot be rewritten without a window of loss; nothing was lost.
+    pub kept_in_place: usize,
     /// The graphs the pass refused, in the order it met them.
     pub refusals: Vec<MigrationRefusal>,
     /// Every retired namespace found stored and rewritten, in the spelling of
@@ -878,7 +883,11 @@ pub async fn run(state: &Arc<RwLock<ServerState>>) -> MigrationReport {
         // other state has no such edge and the refusal is the machine's answer.
         let _ = medulla_observe::readiness().apply(&graph, ReadinessEvent::BeginMigrate, None);
         let writes_before = report.writes;
+        let kept_before = report.kept_in_place;
         match migrate_graph(state, &graph, &mut report).await {
+            Ok(()) if report.writes == writes_before && report.kept_in_place > kept_before => {
+                step.skipped("relationships keep a retired address in their properties")
+            }
             Ok(()) if report.writes == writes_before => step.skipped("no retired namespace stored"),
             Ok(()) => step.ok(),
             Err(error) => {
@@ -923,7 +932,11 @@ async fn migrate_graph(
     // IRI that appears again later is planned, keyed and rewritten again.
     let plan_version = core.version();
     let (nodes, edges) = (core.get_nodes(), core.get_edges());
-    let writes = plan_graph(&nodes, &edges)?;
+    let GraphPlan {
+        writes,
+        kept_in_place,
+    } = plan_graph(&nodes, &edges)?;
+    report.kept_in_place += kept_in_place;
     if !writes.is_empty() {
         for (id, properties) in &nodes {
             namespaces_in(id.as_bytes(), &mut report.namespaces);
@@ -1131,7 +1144,7 @@ mod tests {
                 props(&serde_json::json!({})),
             ),
         ];
-        let writes = plan_graph(&nodes, &edges).unwrap();
+        let writes = plan_graph(&nodes, &edges).unwrap().writes;
         let names: Vec<&'static str> = writes.iter().map(|m| m.into()).collect();
         // Adds first (the renamed node, the node holding a retired IRI, the re-pointed
         // edge), removals last (the old edge, then the old node).
@@ -1237,7 +1250,7 @@ mod tests {
     #[test]
     fn every_add_comes_before_the_first_removal() {
         let (nodes, edges, _) = crash_graph();
-        let writes = plan_graph(&nodes, &edges).unwrap();
+        let writes = plan_graph(&nodes, &edges).unwrap().writes;
         let first_removal = writes
             .iter()
             .position(|write| matches!(write, Method::RemoveEdge { .. } | Method::RemoveNode { .. }))
@@ -1261,14 +1274,14 @@ mod tests {
     #[test]
     fn a_crash_after_any_write_is_finished_by_the_next_pass_without_loss_or_duplicates() {
         let (start_nodes, start_edges, new) = crash_graph();
-        let full = plan_graph(&start_nodes, &start_edges).unwrap();
+        let full = plan_graph(&start_nodes, &start_edges).unwrap().writes;
         for crash_after in 0..=full.len() {
             let (mut nodes, mut edges) = (start_nodes.clone(), start_edges.clone());
             for write in &full[..crash_after] {
                 apply(&mut nodes, &mut edges, write);
             }
             // The next pass plans from the stored state and finishes the rewrite.
-            for write in plan_graph(&nodes, &edges).unwrap() {
+            for write in plan_graph(&nodes, &edges).unwrap().writes {
                 apply(&mut nodes, &mut edges, &write);
             }
             let ids: BTreeSet<&str> = nodes.iter().map(|(id, _)| id.as_str()).collect();
@@ -1285,7 +1298,7 @@ mod tests {
             assert!(pairs.contains(&("plain", new.as_str())), "{crash_after}");
             assert!(pairs.contains(&("untouched", "plain")), "{crash_after}");
             // The second pass has nothing left to do.
-            assert!(plan_graph(&nodes, &edges).unwrap().is_empty());
+            assert!(plan_graph(&nodes, &edges).unwrap().writes.is_empty());
         }
     }
 
@@ -1298,7 +1311,7 @@ mod tests {
             (old.clone(), props(&serde_json::json!({"label": "old"}))),
             (new.clone(), props(&serde_json::json!({"label": "newer"}))),
         ];
-        let writes = plan_graph(&nodes, &[]).unwrap();
+        let writes = plan_graph(&nodes, &[]).unwrap().writes;
         let names: Vec<&'static str> = writes.iter().map(|m| m.into()).collect();
         // The existing node under the new id is not overwritten; only the old copy goes.
         assert_eq!(names, ["RemoveNode"]);
@@ -1306,7 +1319,7 @@ mod tests {
 
     // spec: MEDULLA-PLACEMENT-R790.3
     #[test]
-    fn an_edge_whose_endpoints_stay_is_removed_and_re_added_last() {
+    fn an_edge_whose_endpoints_stay_is_kept_as_stored_and_counted() {
         let old = "http://epistemic-graph/owl#Agent".to_string();
         let nodes = vec![
             ("a".to_string(), props(&serde_json::json!({}))),
@@ -1317,9 +1330,11 @@ mod tests {
             "b".to_string(),
             props(&serde_json::json!({"rel": old})),
         )];
-        let writes = plan_graph(&nodes, &edges).unwrap();
-        let names: Vec<&'static str> = writes.iter().map(|m| m.into()).collect();
-        assert_eq!(names, ["RemoveEdge", "AddEdge"]);
+        let plan = plan_graph(&nodes, &edges).unwrap();
+        // Rewriting it would open a window in which a crash loses the edge, so the plan
+        // writes nothing for it and reports it.
+        assert!(plan.writes.is_empty());
+        assert_eq!(plan.kept_in_place, 1);
     }
 
     #[test]
@@ -1343,7 +1358,7 @@ mod tests {
             medulla_types::ontology_iri!("reasoning#Agent").to_string(),
             props(&serde_json::json!({"t": "x"})),
         )];
-        assert!(plan_graph(&nodes, &[]).unwrap().is_empty());
+        assert!(plan_graph(&nodes, &[]).unwrap().writes.is_empty());
     }
 
     #[test]
