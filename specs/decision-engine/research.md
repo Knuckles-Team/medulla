@@ -1637,3 +1637,8 @@ A run request may name a plan, and the plan it selects (instructions and tool na
 
 - Author: the ecosystem-fixes lane
 - Reviewer: pending
+
+## Grounding
+
+- Revision lifecycle: `RevisionSubject`, `DefinitionKind` and the champion keys live in `crates/medulla-decision-policy-types/src/decision/held_out.rs:18`; the champion pointer read is the `pointer` arm of `MEDULLA-DECISION-ENGINE-R805.13` (`crates/medulla-h-decide-base/src/decide/stat_pointer.rs`). `MEDULLA-DECISION-ENGINE-R805.16` adds the Concept, Shape and Mapping meaning subjects and the `history` read over the same store.
+- Proposal evidence and review: `MEDULLA-DECISION-ENGINE-R817.1` stores evidence beside a row under `revision-keys:<revision_id>` (`record_revision_keys`, `crates/medulla-h-decide-base/src/decide/stat_proposals.rs`); the human review is `MEDULLA-DECISION-ENGINE-R805.15`; the evaluation jobs are `MEDULLA-DECISION-ENGINE-R060` (`crates/medulla-h-decide/src/decide/jobs.rs::handle_decision_eval`); feedback events are `MEDULLA-DECISION-ENGINE-R100.1`. `MEDULLA-DECISION-ENGINE-R817.2` closes the interpretation loop across these four.
