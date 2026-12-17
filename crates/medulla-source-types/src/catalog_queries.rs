@@ -92,6 +92,7 @@ SELECT ?asset ?kind ?name ?score WHERE {{\n\
 /// `catalog.asset_detail` (R108.17): param `asset_id`. One row per fact, named by `facet`
 /// (`kind`, `name`, `owner`, `term`, `upstream`, `downstream`, `rating`, `comment`).
 fn asset_detail_text() -> String {
+    let kinds = kinds_in_list();
     format!(
         "PREFIX cat: <{CAT}>\n\
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>\n\
@@ -99,7 +100,7 @@ SELECT ?facet ?value ?extra ?at ?who WHERE {{\n\
   ?asset a ?t .\n\
   FILTER(STR(?asset) = $asset_id)\n\
   FILTER(STRSTARTS(STR(?t), \"{CAT}\"))\n\
-  {{ BIND(\"kind\" AS ?facet) BIND(STRAFTER(STR(?t), \"{CAT}\") AS ?value) }}\n\
+  {{ ?asset a ?t . BIND(STRAFTER(STR(?t), \"{CAT}\") AS ?value) FILTER(?value IN ({kinds})) BIND(\"kind\" AS ?facet) }}\n\
   UNION {{ ?asset cat:hasOwner ?o . BIND(\"owner\" AS ?facet) BIND(STR(?o) AS ?value) }}\n\
   UNION {{ ?asset skos:prefLabel ?n . BIND(\"name\" AS ?facet) BIND(STR(?n) AS ?value) }}\n\
   UNION {{ ?term <{CORE}definesAsset> ?asset . OPTIONAL {{ ?term skos:prefLabel ?tl }}\n\
