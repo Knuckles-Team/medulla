@@ -59,6 +59,8 @@ pub mod pipeline_batch;
 pub mod retention_cleanup;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod retention_policy;
+// MEDULLA-IDENTITY-R760.8 — governance record kinds only the System identity writes.
+pub mod governance_record;
 // EH-558 — sealed record classes: content-addressed rows generic writes may not change.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod sealed_record;

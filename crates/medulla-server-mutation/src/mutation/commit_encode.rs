@@ -45,6 +45,15 @@ pub(super) fn diff_and_serialize_staged_mutation(
             )));
         }
     };
+    // MEDULLA-IDENTITY-R760.8: the one place every staged write (query, RDF, ingest, import,
+    // handler-applied) is a set of row operations, judged against the base image.
+    if let Err(refused) = super::row_write_guard::refuse_staged_governance_writes(
+        ctx,
+        base_snapshot_for_delta,
+        row_delta.operations(),
+    ) {
+        return Err(Box::new(Response::err(ctx.req_id, refused)));
+    }
     let state_msgpack = match row_delta.to_msgpack() {
         Ok(bytes) => bytes,
         Err(error) => {
