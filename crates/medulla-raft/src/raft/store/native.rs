@@ -262,11 +262,9 @@ impl MedullaStore {
         }
         let (core, persistence) = self.resolve_replicated_graph(req).await?;
         let backend = persistence.ok_or("replicated enrichment park requires graph persistence")?;
-        // The park admits a maintenance batch in the graph's scope: it commits and publishes
-        // under that graph's lane, at the version the batch made authoritative.
-        let _lane =
-            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&req.graph_name)
-                .await;
+        // Applied by the replicated state machine, which never takes a graph lane (a proposer
+        // may hold it while it awaits this very apply): the version is published at the
+        // version read back, like the ordinary raft commit.
         let outcome = backend
             .park_enrichment_budget(&req.graph_fname, park)
             .await
