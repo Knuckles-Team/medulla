@@ -29,16 +29,13 @@ use medulla_decision_run_types::decision::jobs::{
 use medulla_decision_run_types::{
     decision::statistical::log::DecisionLogCommitted, decision::statistical::log::DecisionLogEntry,
     decision::statistical::log::DecisionLogOp,
-    decision::statistical::log::DecisionOutcomeEvaluation, decision::statistical::log::EntryInputs,
-    decision::statistical::log::OutcomeAggregate,
-    decision::statistical::log::OutcomeAggregateRequest,
-    decision::statistical::log::StoredEvaluation,
 };
 use medulla_decision_statistical_types::decision::numeric::{
     QuantScaleTag, QuantisedValue, UnitRationalWire,
 };
 use medulla_decision_statistical_types::decision::policy::{ColdStart, ExplorationBudget};
 use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
+#[cfg(test)]
 use medulla_decision_types::decision::request::LibraryCandidateScope;
 use medulla_decision_types::decision::statistical::head::HeadKind;
 use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
@@ -51,6 +48,7 @@ use medulla_types_contract::contract::BoundedVec;
 
 use medulla_h_decide::decide::stat_test_support::*;
 use medulla_persistence_records::agent_component::test_component_draft;
+#[cfg(test)]
 use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;

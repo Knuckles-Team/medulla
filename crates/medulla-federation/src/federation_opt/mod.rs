@@ -44,39 +44,26 @@ mod tests;
 // accel stayed a private module of the moved partition; the stay modules name
 // CopyKnobs from the engine crate's federation_opt root through this module's
 // private import (MEDULLA-SDLC-R021.8: no re-export second path).
-use medulla_federation_engine::federation_opt::CopyKnobs;
 // columns stayed a private module of the moved partition like accel; the stay
 // modules resolve the federation_opt root's columns items through this private
 // import (MEDULLA-SDLC-R021.8).
-use medulla_federation_engine::federation_opt::{
-    sql_filter_support, ColumnPlan, ColumnPredicate, Comparison, ForeignRow, ForeignRows,
-    PushdownSupport,
-};
 // MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): budget, cache, session,
 // snapshot, stats and trace moved down into medulla-federation-engine; the stay
 // modules resolve them through these private imports and external callers name
 // the engine crate directly (MEDULLA-SDLC-R021.8).
-use medulla_federation_engine::federation_opt::budget::{
-    BUDGET_EXCEEDED, EMBEDDING_SPACE_MISMATCH, REMOTE_SCORE_MISSING, REPLICA_LAG_EXCEEDED,
-    REQUIRES_KEYS, RESULT_INCOMPLETE, SNAPSHOT_UNAVAILABLE, SOURCE_QUOTA_EXCEEDED,
-    SOURCE_UNAVAILABLE, SOURCE_WRITE_FORBIDDEN,
-};
-use medulla_federation_engine::federation_opt::cache::{FragmentCacheScope, SourceWatermark};
+#[cfg(test)]
+use medulla_federation_engine::federation_opt::budget::BUDGET_EXCEEDED;
+use medulla_federation_engine::federation_opt::budget::REQUIRES_KEYS;
+use medulla_federation_engine::federation_opt::cache::SourceWatermark;
+#[cfg(test)]
+use medulla_federation_engine::federation_opt::capability::PUSHDOWN_NOT_IN_MATRIX;
 use medulla_federation_engine::federation_opt::capability::{
-    connection_protocol_row, in_matrix, require_in_matrix, ConnectionProtocol,
-    ForeignSourceCapability, FullFetch, KeyLookup, LimitPushdown, PageRequest, Paging,
-    ProtocolPushdownRow, ProtocolTransfer, PushdownKind, RemoteRequest, SearchPush,
-    SourceCapabilities, SourceCostModel, SourceRate, CONNECTION_PROTOCOL_MATRIX,
-    PUSHDOWN_NOT_IN_MATRIX,
+    ConnectionProtocol, FullFetch, PageRequest, RemoteRequest,
 };
+#[cfg(test)]
 use medulla_federation_engine::federation_opt::session::FederationSession;
-use medulla_federation_engine::federation_opt::snapshot::{
-    Consistency, SnapshotBound, SnapshotConn, SnapshotHandle,
-};
-use medulla_federation_engine::federation_opt::stats::{stats_snapshot, SourceStats};
-use medulla_federation_engine::federation_opt::trace::{
-    render_trace, EstimateProvenance, FetchStrategy, FragmentTrace, RawScanReceipt, SearchReceipt,
-};
+#[cfg(test)]
+use medulla_federation_engine::federation_opt::trace::{EstimateProvenance, FetchStrategy};
 #[cfg(feature = "federation-sql")]
 pub use obda_snapshot::ObdaSnapshotReader;
 pub use search::{
