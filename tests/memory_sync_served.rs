@@ -713,10 +713,16 @@ async fn a_storage_failure_refuses_before_commit_and_a_holder_failure_warns() {
 
 const CLIENT_ALPHA: &str = "client-alpha";
 const CLIENT_BETA: &str = "client-beta";
+/// A third registered client of the tenant that belongs to no sync group.
+const CLIENT_OUTSIDE: &str = "client-outside";
+/// The sync group alpha and beta declare: both list it as their team, so the rows either writes
+/// are the group's rows (MEDULLA-DURABLE-KERNEL-R085.8).
+const SYNC_GROUP: &str = "memory-sync-group";
 
-/// The fixture caller plus two registered clients of the tenant, each granted read and write on
+/// The fixture caller plus three registered clients of the tenant, each granted read and write on
 /// the memory-sync graph: a caller the engine has not registered is refused before any graph is
-/// resolved, so independent clients are registered ones.
+/// resolved, so independent clients are registered ones. Alpha and beta are members of one sync
+/// group; the outside client holds the same graph grants and no group.
 #[cfg(feature = "security")]
 fn journey_isolation() -> medulla_isolation::isolation::IsolationLayer {
     use medulla_identity_core_types::acl::{
@@ -733,11 +739,15 @@ fn journey_isolation() -> medulla_isolation::isolation::IsolationLayer {
             effect: GrantEffect::Allow,
         });
     }
-    for client in [CLIENT_ALPHA, CLIENT_BETA] {
+    for (client, teams) in [
+        (CLIENT_ALPHA, vec![SYNC_GROUP.to_string()]),
+        (CLIENT_BETA, vec![SYNC_GROUP.to_string()]),
+        (CLIENT_OUTSIDE, Vec::new()),
+    ] {
         isolation.register_agent(AgentIdentity {
             agent_id: client.to_string(),
             role: AgentRole::Agent,
-            teams: Vec::new(),
+            teams,
             roles: vec![CLIENT_ROLE.to_string()],
         });
     }
@@ -906,8 +916,44 @@ async fn complete_memory_sync_journey() {
     .await;
     assert!(denied.error.is_some(), "{denied:?}");
 
+    // A client outside the sync group reads nothing of the group's history: the read refuses with
+    // the code an absent document gets, and the listing holds no head.
+    let outside_read = send_as(
+        &state,
+        CLIENT_OUTSIDE,
+        15,
+        GRAPH,
+        Method::ReadMemorySnapshot {
+            doc_id: DOC.to_string(),
+            revision: None,
+        },
+    )
+    .await;
+    assert!(
+        error_of(&outside_read).contains("MEMSYNC_NOT_AVAILABLE"),
+        "{outside_read:?}"
+    );
+    let outside_list: medulla_mutation_types::memory_sync::MemorySnapshotList =
+        json_of(send_as(&state, CLIENT_OUTSIDE, 16, GRAPH, list(None)).await);
+    assert!(outside_list.heads.is_empty(), "{outside_list:?}");
+
     // Restart, then each client reads back the same history independently.
     let state = restart_with(&dir, backend, state, journey_isolation()).await;
+    let outside_after = send_as(
+        &state,
+        CLIENT_OUTSIDE,
+        22,
+        GRAPH,
+        Method::ReadMemorySnapshot {
+            doc_id: DOC.to_string(),
+            revision: None,
+        },
+    )
+    .await;
+    assert!(
+        error_of(&outside_after).contains("MEMSYNC_NOT_AVAILABLE"),
+        "the outside client still reads nothing after the restart: {outside_after:?}"
+    );
     for (id, agent) in [(20, alpha), (21, beta)] {
         let read = send_as(
             &state,

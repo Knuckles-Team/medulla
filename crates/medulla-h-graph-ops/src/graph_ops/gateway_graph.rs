@@ -86,13 +86,30 @@ pub fn stamp_owner_id_if_applicable(
     // keeps the durable row and the replayed row byte-identical, exactly as
     // the `AddNode` stamp does. A row that already carries an owner key (or
     // an unstampable blob) is left byte-for-byte as the plan built it.
+    //
+    // MEDULLA-DURABLE-KERNEL-R085.8: a writer that belongs to a team declares its sync group by
+    // that membership. Its rows are private to the group: `_shared_scope: private` and a
+    // `team:<name>` grant per team of the writer's registered identity, so every client of a team
+    // reads the group's rows (before and after a restart, as the identity registry holds the
+    // membership) and a client outside every team reads nothing. A writer with no team declares
+    // no group and its rows keep the owner stamp alone.
     if let Method::SyncMemorySnapshotStore { plan, .. } = &mut method {
+        let teams = isolation
+            .get_identity(caller_id)
+            .map(|identity| identity.teams)
+            .unwrap_or_default();
         for write in &mut plan.writes {
             if let Some(stamped) = medulla_isolation::isolation::stamp_owner_id_if_absent(
                 &write.properties_msgpack,
                 caller_id,
             ) {
                 write.properties_msgpack = stamped;
+            }
+            if let Some(grouped) = medulla_isolation::isolation::stamp_team_grants_if_absent(
+                &write.properties_msgpack,
+                &teams,
+            ) {
+                write.properties_msgpack = grouped;
             }
         }
         return method;
