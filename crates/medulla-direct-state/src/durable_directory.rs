@@ -66,6 +66,53 @@ fn lock_target(directory: &Path) -> io::Result<File> {
         .open(directory.join(".startup.lock"))
 }
 
+/// Make a directory or file private to its owner: Unix mode 0700 (directory) or 0600
+/// (file); Windows an ACL that grants only the current user, SYSTEM and Administrators.
+pub fn restrict_to_owner(path: &Path, directory: bool) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = if directory { 0o700 } else { 0o600 };
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+    }
+    #[cfg(windows)]
+    {
+        crate::direct_state::windows_fs::restrict_to_owner(path, directory)
+            .map_err(io::Error::other)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (path, directory);
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    }
+}
+
+/// Refuse an open file (or directory) that other principals can reach: Unix any group or other
+/// permission bit; Windows any allow entry for someone but the current user, SYSTEM and
+/// Administrators.
+pub fn require_private(file: &File, path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = path;
+        if file.metadata()?.permissions().mode() & 0o077 != 0 {
+            return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        }
+        Ok(())
+    }
+    #[cfg(windows)]
+    {
+        let _ = file;
+        crate::direct_state::windows_fs::validate_private_directory(path)
+            .map_err(|error| io::Error::new(io::ErrorKind::PermissionDenied, error))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (file, path);
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

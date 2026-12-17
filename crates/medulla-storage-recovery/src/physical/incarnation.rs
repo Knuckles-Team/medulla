@@ -192,7 +192,26 @@ fn physical_root_id(path: &Path) -> Result<IncarnationId, String> {
     IncarnationId::new(format!("physical:sha256:{}", lower_hex(hasher.finalize())))
 }
 
-#[cfg(not(unix))]
+/// The same identity on Windows: the volume serial number and the file index of the file.
+#[cfg(windows)]
+fn physical_root_id(path: &Path) -> Result<IncarnationId, String> {
+    let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+    if !file
+        .metadata()
+        .map_err(|error| error.to_string())?
+        .is_file()
+    {
+        return Err("mutation store physical root is not a regular file".to_string());
+    }
+    let information = winapi_util::file::information(&file).map_err(|error| error.to_string())?;
+    let mut hasher = Sha256::new();
+    hasher.update(PHYSICAL_ROOT_DOMAIN);
+    hasher.update(information.volume_serial_number().to_be_bytes());
+    hasher.update(information.file_index().to_be_bytes());
+    IncarnationId::new(format!("physical:sha256:{}", lower_hex(hasher.finalize())))
+}
+
+#[cfg(not(any(unix, windows)))]
 fn physical_root_id(_path: &Path) -> Result<IncarnationId, String> {
     Err("physical mutation-store identity is unsupported on this platform".to_string())
 }

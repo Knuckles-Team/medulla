@@ -181,12 +181,8 @@ fn open_or_get(path: &Path, tenant_scope: &str) -> Result<TableStore, String> {
             return Err("owner-scoped SQL catalog file is unavailable".to_string());
         }
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))
-            .map_err(|_| "owner-scoped SQL catalog permissions could not be applied".to_string())?;
-    }
+    medulla_direct_state::durable_directory::restrict_to_owner(parent, true)
+        .map_err(|_| "owner-scoped SQL catalog permissions could not be applied".to_string())?;
 
     let mut stores = registry()
         .lock()
@@ -218,12 +214,8 @@ fn open_or_get(path: &Path, tenant_scope: &str) -> Result<TableStore, String> {
     medulla_table_store::tables::install_trigger_depth_max(
         medulla_server_api_knob_config::knob_config::knobs().tables_trigger_depth_max,
     );
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
-            .map_err(|_| "owner-scoped SQL catalog permissions could not be applied".to_string())?;
-    }
+    medulla_direct_state::durable_directory::restrict_to_owner(path, false)
+        .map_err(|_| "owner-scoped SQL catalog permissions could not be applied".to_string())?;
     stores.insert(key, store.clone());
     Ok(store)
 }

@@ -57,26 +57,13 @@ fn load_server_private_key(path: &str) -> std::io::Result<PrivateKeyDer<'static>
             "server TLS private key unavailable",
         )
     })?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = file
-            .metadata()
-            .map_err(|_| {
-                Error::new(
-                    ErrorKind::InvalidInput,
-                    "server TLS private key unavailable",
-                )
-            })?
-            .permissions()
-            .mode();
-        if mode & 0o077 != 0 {
-            return Err(Error::new(
+    medulla_direct_state::durable_directory::require_private(&file, std::path::Path::new(path))
+        .map_err(|_| {
+            Error::new(
                 ErrorKind::PermissionDenied,
                 "server TLS private key permissions are too broad",
-            ));
-        }
-    }
+            )
+        })?;
     PrivateKeyDer::from_pem_reader(BufReader::new(file))
         .map_err(|_| Error::new(ErrorKind::InvalidInput, "server TLS private key invalid"))
 }

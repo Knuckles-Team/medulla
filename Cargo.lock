@@ -5210,6 +5210,7 @@ dependencies = [
  "medulla-catalog-types",
  "medulla-core-lifecycle",
  "medulla-core-vocabulary",
+ "medulla-direct-state",
  "medulla-graph-core",
  "medulla-graph-durable-tier",
  "medulla-graph-schema-sources",
@@ -5663,6 +5664,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "winapi-util",
 ]
 
 [[package]]
@@ -10940,6 +10942,7 @@ dependencies = [
  "medulla-capabilities",
  "medulla-catalog-types",
  "medulla-cypher",
+ "medulla-direct-state",
  "medulla-edge-index",
  "medulla-epistemic",
  "medulla-exec",
@@ -12639,6 +12642,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tokio",
+ "winapi-util",
 ]
 
 [[package]]

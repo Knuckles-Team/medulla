@@ -27,6 +27,9 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
 test-support = ["medulla-types/test-support", "medulla-query-types/test-support"]
+[target.'cfg(windows)'.dependencies]
+winapi-util = "0.1"
+
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 tokio = { version = "1.53", features = ["sync", "macros", "rt", "time"] }

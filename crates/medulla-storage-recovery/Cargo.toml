@@ -40,3 +40,6 @@ tokio = { version = "1.53", features = ["macros", "rt"] }
 # Archive/object-store seams ride the same opt-in gate as the origin crate's
 # object module: the product bundles link no object-store SDK by default.
 object-archive = ["dep:object_store", "dep:async-trait", "dep:futures-util"]
+
+[target.'cfg(windows)'.dependencies]
+winapi-util = "0.1"
