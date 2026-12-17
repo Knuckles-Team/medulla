@@ -50,6 +50,10 @@ pub struct InternalGraphCommitRequest<'a> {
     attempt_nonce: Option<Nonce>,
     strict_promotion: bool,
     expected_source_version: Option<u64>,
+    /// Whether the writer may write a governance record (MEDULLA-IDENTITY-R760.8). An
+    /// internal commit is judged as any other write is: it writes one only when its
+    /// request says the System identity is the writer, so the default writes none.
+    governance_system: bool,
 }
 
 impl<'a> InternalGraphCommitRequest<'a> {
@@ -76,7 +80,17 @@ impl<'a> InternalGraphCommitRequest<'a> {
             strict_promotion: false,
             tenant,
             expected_source_version: None,
+            governance_system: false,
         }
+    }
+
+    /// Name the writer of this commit as a System identity, which alone may write a
+    /// governance record (MEDULLA-IDENTITY-R760.8). Left unset, the commit writes none:
+    /// engine work (a job result, a stat log, a sweep) never writes one, and a commit that
+    /// carries a caller's content is judged by the caller's identity.
+    pub fn with_governance_writer(mut self, system: bool) -> Self {
+        self.governance_system = system;
+        self
     }
 
     /// Commit only when the graph is still at `version`, the version the write-set was planned
@@ -114,6 +128,7 @@ struct InternalGraphCommit<'a> {
     attempt_nonce: Option<Nonce>,
     strict_promotion: bool,
     expected_source_version: Option<u64>,
+    governance_system: bool,
     graph_fname: String,
 }
 
@@ -171,6 +186,7 @@ pub(super) async fn commit_internal_graph_methods_with_nonce_mode(
         attempt_nonce: request.attempt_nonce,
         strict_promotion: request.strict_promotion,
         expected_source_version: request.expected_source_version,
+        governance_system: request.governance_system,
         graph_fname,
     };
     match record {
@@ -278,6 +294,7 @@ fn stage_internal_graph(
     source_version: u64,
     methods: Vec<Method>,
     strict_promotion: bool,
+    governance_system: bool,
     writer: Option<&medulla_server_api_knob_config::mutation_batch::node_stamp::NodeWriter<'_>>,
 ) -> Result<
     (
@@ -322,6 +339,13 @@ fn stage_internal_graph(
     let row_delta = medulla_kernel::graph_delta::GraphRowDelta::between(
         &base_snapshot_for_delta,
         &staged_snapshot,
+    )?;
+    // MEDULLA-IDENTITY-R760.8: the one place an internal commit's rows are known, judged
+    // against the base image the commit diffs from.
+    medulla_kernel::governance_guard::refuse_governance_delta(
+        &base_snapshot_for_delta,
+        row_delta.operations(),
+        governance_system,
     )?;
     let state_msgpack = row_delta.to_msgpack()?;
     let target_graph_version = source_version
@@ -370,6 +394,7 @@ async fn commit_fresh_internal_graph(
         attempt_nonce,
         strict_promotion,
         expected_source_version,
+        governance_system,
         graph_fname,
     } = input;
     let (base_snapshot, source_version) = match persistence
@@ -406,6 +431,7 @@ async fn commit_fresh_internal_graph(
         source_version,
         methods,
         strict_promotion,
+        governance_system,
         staged_writer.as_ref(),
     )?;
     commit_prepared_internal_graph(PreparedInternalGraphCommit {
@@ -719,6 +745,11 @@ pub struct StagedGraphCommitRequest<'a> {
     pub clustered: bool,
     /// The knob `graph.staged_commit_max_bytes`.
     pub max_total_bytes: u64,
+    /// Whether the writer is a System identity, which alone may write a governance record
+    /// (MEDULLA-IDENTITY-R760.8). Every segment of a commit by any other writer is judged.
+    pub governance_system: bool,
+    /// The stored rows the segments are judged against.
+    pub base_rows: &'a (dyn medulla_kernel::sealed_guard::StoredNodeRows + Send + Sync),
 }
 
 /// Stored nodes read per page of the base read, and so the most base rows resident at once.
@@ -824,6 +855,7 @@ async fn spill_base_removals(
     digest: &mut medulla_kernel::graph_delta::SegmentDigest,
     batch_id: &str,
     max_total_bytes: u64,
+    governance_system: bool,
 ) -> Result<Option<RemovalSpill>, String> {
     use std::io::Write;
     std::fs::create_dir_all(staging).map_err(|error| error.to_string())?;
@@ -847,6 +879,15 @@ async fn spill_base_removals(
         .await
         .map_err(|error| error.to_string())??;
         let Some(page) = page else { break };
+        // MEDULLA-IDENTITY-R760.8: a replace removes every stored row, so each stored
+        // governance record it would remove is judged as a removal.
+        for (id, blob) in &page.nodes {
+            medulla_kernel::governance_guard::refuse_governance_removal(
+                id,
+                blob,
+                governance_system,
+            )?;
+        }
         let ids: Vec<String> = page.nodes.into_iter().map(|(id, _)| id).collect();
         if !ids.is_empty() {
             let segment = removal_segment(&ids)?;
@@ -982,6 +1023,7 @@ pub async fn commit_staged_graph_delta(
             &mut digest,
             request.batch_id,
             request.max_total_bytes,
+            request.governance_system,
         )
         .await?
     } else {
@@ -990,6 +1032,13 @@ pub async fn commit_staged_graph_delta(
     let mut counted = request.segments.open()?;
     while let Some(segment) = counted.next_segment()? {
         digest.push(&segment)?;
+        // MEDULLA-IDENTITY-R760.8: the digest binds these bytes to what commits, so judging
+        // each segment here judges the commit.
+        medulla_kernel::governance_guard::refuse_governance_segment(
+            &segment,
+            request.base_rows,
+            request.governance_system,
+        )?;
         if digest.bytes() > request.max_total_bytes {
             return Err(staged_refusal(
                 medulla_types_contract::contract::ServerErrorCode::StagedCommitTooLarge,
@@ -1328,6 +1377,8 @@ mod tests {
             replace,
             clustered,
             max_total_bytes,
+            governance_system: false,
+            base_rows: &GraphCore::new(),
         })
         .await
     }
@@ -1393,6 +1444,104 @@ mod tests {
         .unwrap();
         assert_eq!(append.page_reads.load(Ordering::SeqCst), 0);
         assert_eq!(append.drained.lock().unwrap().len(), 1);
+    }
+
+    fn governance_segment(node_id: &str, label: &str) -> Vec<u8> {
+        let mut after = GraphCore::new().snapshot();
+        after.nodes.push((
+            node_id.to_string(),
+            std::sync::Arc::new(
+                rmp_serde::to_vec_named(&serde_json::json!({"type": label, "status": "ready"}))
+                    .unwrap(),
+            ),
+        ));
+        GraphRowDelta::between(&GraphCore::new().snapshot(), &after)
+            .unwrap()
+            .to_msgpack()
+            .unwrap()
+    }
+
+    async fn run_as(
+        backend: &Arc<StagedProbe>,
+        state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
+        segments: &Segments,
+        replace: bool,
+        system: bool,
+    ) -> Result<MutationBatchCommit, String> {
+        let persistence: Arc<dyn PersistenceBackend> = backend.clone();
+        commit_staged_graph_delta(StagedGraphCommitRequest {
+            persistence: Some(&persistence),
+            state,
+            origin: super::super::CommitOrigin {
+                request_id: 1,
+                principal: Some("agent:staged-test"),
+            },
+            graph: "staged-graph",
+            tenant: "tenant-staged",
+            batch_id: "staged-batch-governance",
+            result: &ResultPayload::Bool(true),
+            segments,
+            replace,
+            clustered: false,
+            max_total_bytes: u64::MAX,
+            governance_system: system,
+            base_rows: &GraphCore::new(),
+        })
+        .await
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.8
+    #[tokio::test]
+    async fn a_staged_commit_of_a_governance_record_is_refused_unless_system_writes_it() {
+        let state = serving_state();
+        let forged = set(vec![
+            staged_segment(0),
+            governance_segment("receipts:any-id", "ApprovalReceipt"),
+        ]);
+        let backend = StagedProbe::new(Vec::new());
+        let error = run_as(&backend, &state, &forged, false, false)
+            .await
+            .unwrap_err();
+        assert!(
+            error.contains("POLICY_DENIED") && error.contains("ApprovalReceipt"),
+            "{error}"
+        );
+        assert_eq!(
+            backend.commits.load(Ordering::SeqCst),
+            0,
+            "nothing was written"
+        );
+        // By id alone, with no label at all.
+        let by_id = set(vec![governance_segment("approval-rule:forged", "Note")]);
+        let error = run_as(&backend, &state, &by_id, false, false)
+            .await
+            .unwrap_err();
+        assert!(
+            error.contains("POLICY_DENIED") && error.contains("ApprovalRule"),
+            "{error}"
+        );
+        // The System identity commits the same segments.
+        run_as(&backend, &state, &forged, false, true)
+            .await
+            .unwrap();
+        assert_eq!(backend.commits.load(Ordering::SeqCst), 1);
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.8
+    #[tokio::test]
+    async fn a_staged_replace_that_would_remove_a_governance_record_is_refused() {
+        let state = serving_state();
+        let ordinary = set(vec![staged_segment(0)]);
+        let backend = StagedProbe::new(vec![vec!["approval-spent:lease-1".to_string()]]);
+        let error = run_as(&backend, &state, &ordinary, true, false)
+            .await
+            .unwrap_err();
+        assert!(
+            error.contains("POLICY_DENIED") && error.contains("ApprovalSpend"),
+            "{error}"
+        );
+        assert_eq!(backend.commits.load(Ordering::SeqCst), 0);
+        assert_eq!(spills(&backend), 0, "a refusal leaves no spill file");
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R879.1

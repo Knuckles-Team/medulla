@@ -714,6 +714,68 @@ pub(super) async fn authorize_txn_plan(
             AccessLevel::Write,
         )?;
     }
+    refuse_governance_txn(&s, caller, txn)
+}
+
+/// Judge every write a transaction staged (the default graph's write set, its lowered axioms,
+/// constructs and planner writeback, and each other graph's writes) as the writes it will
+/// commit, so a transaction cannot carry a governance record a generic write may not
+/// (MEDULLA-IDENTITY-R760.8). Both the native commit and the cross-modal commit ask this.
+pub(super) fn refuse_governance_txn(
+    s: &ServerState,
+    caller: Option<&str>,
+    txn: &GraphTxnState,
+) -> Result<(), String> {
+    let default_graph = [(
+        txn.graph.as_str(),
+        [
+            &txn.write_set,
+            &txn.axioms,
+            &txn.constructs,
+            &txn.plan_writeback,
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>(),
+    )];
+    let extra = txn
+        .extra_writes
+        .iter()
+        .map(|(graph, methods)| (graph.as_str(), methods.iter().collect::<Vec<_>>()));
+    refuse_governance_plan(s, caller, default_graph.into_iter().chain(extra))
+}
+
+/// Refuse a transaction or coordinated plan that writes a governance record, unless the
+/// caller is a System identity (MEDULLA-IDENTITY-R760.8). The one judgement of every plan a
+/// client stages: the single-graph and multi-graph transaction commit and the coordinated
+/// SPARQL update. Each graph's writes are judged against that graph's stored rows. A write
+/// with no verified caller is judged as a writer that is not System.
+pub(super) fn refuse_governance_plan<'a>(
+    s: &ServerState,
+    caller: Option<&str>,
+    writes: impl IntoIterator<Item = (&'a str, Vec<&'a Method>)>,
+) -> Result<(), String> {
+    let system = medulla_server_mutation::mutation::writer_is_system(
+        &s.isolation,
+        caller,
+        s.local_anonymous,
+    );
+    if system {
+        return Ok(());
+    }
+    for (graph, methods) in writes {
+        let entry = s
+            .registry
+            .get(graph)
+            .ok_or_else(|| format!("Graph '{}' not found", graph))?;
+        for method in methods {
+            medulla_kernel::governance_guard::refuse_governance_write(
+                method,
+                entry.core.as_ref(),
+                false,
+            )?;
+        }
+    }
     Ok(())
 }
 

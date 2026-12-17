@@ -391,6 +391,16 @@ async fn commit_sealed(
     };
     #[cfg(not(feature = "security"))]
     let owner = medulla_server_api_knob_config::mutation_batch::node_stamp::OwnerStamp::Always;
+    // MEDULLA-IDENTITY-R760.8: a governance record is committed by a System identity only;
+    // the staged commit judges every segment it writes by this answer.
+    let governance_system = {
+        let current = timed_read(state).await;
+        medulla_server_mutation::mutation::writer_is_system(
+            &current.isolation,
+            Some(context.agent_id()),
+            current.local_anonymous,
+        )
+    };
     let rows = {
         let (base, batches, graph) = (base.clone(), sealed.batches.clone(), graph.to_string());
         let stamps = RowStamps {
@@ -433,6 +443,8 @@ async fn commit_sealed(
         clustered,
         max_total_bytes: medulla_server_api_knob_config::knob_config::knobs()
             .graph_staged_commit_max_bytes,
+        governance_system,
+        base_rows: base.as_ref(),
     })
     .await?;
     Ok(payload)

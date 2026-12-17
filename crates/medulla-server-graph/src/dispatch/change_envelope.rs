@@ -598,6 +598,40 @@ fn harness_boundary_envelope(
     state.check_envelope(envelope, core)
 }
 
+/// Refuse an envelope whose mutation writes a governance record, unless a System identity
+/// applies it (MEDULLA-IDENTITY-R760.8). The mutation is judged operation by operation
+/// against the stored rows, exactly as a routed row write is. A replicated apply was judged
+/// on the leader that accepted the request.
+async fn refuse_governance_envelope(
+    state: &Arc<RwLock<ServerState>>,
+    caller: Option<&str>,
+    state_machine_authorized: bool,
+    core: &Arc<medulla_graph_core::graph::GraphCore>,
+    envelopes: &[medulla_protocol_types::change_envelope::ChangeEnvelope],
+) -> Result<(), String> {
+    if state_machine_authorized {
+        return Ok(());
+    }
+    let system = {
+        let current = state.read().await;
+        medulla_server_mutation::mutation::writer_is_system(
+            &current.isolation,
+            caller,
+            current.local_anonymous,
+        )
+    };
+    for envelope in envelopes {
+        for operation in &envelope.mutation.operations {
+            medulla_kernel::governance_guard::refuse_governance_write(
+                &operation.method,
+                core.as_ref(),
+                system,
+            )?;
+        }
+    }
+    Ok(())
+}
+
 pub async fn apply_one_change_envelope(
     ctx: GraphOpRouting<'_>,
     envelope: medulla_protocol_types::change_envelope::ChangeEnvelope,
@@ -709,6 +743,19 @@ async fn apply_one_change_envelope_inner(
     // published version must not mutate), so they are verified under the
     // write lock, before any durable work.
     if let Err(error) = harness_boundary_envelope(&envelope, core) {
+        return Response::err(req_id, error);
+    }
+    // MEDULLA-IDENTITY-R760.8: the envelope's mutation is a client-supplied batch of row
+    // writes, so it is judged as the writes it commits.
+    if let Err(error) = refuse_governance_envelope(
+        ctx.state,
+        ctx.caller,
+        ctx.state_machine_authorized,
+        core,
+        std::slice::from_ref(&envelope),
+    )
+    .await
+    {
         return Response::err(req_id, error);
     }
     // MEDULLA-REPO-INGEST-R002.651.2: a supersession edge and its mark come as a
@@ -1122,6 +1169,18 @@ async fn apply_change_envelope_batch(
                 format!("{error} (envelope {index}: {})", envelope.envelope_id),
             );
         }
+    }
+    // MEDULLA-IDENTITY-R760.8: every envelope's row writes are judged before any commits.
+    if let Err(error) = refuse_governance_envelope(
+        ctx.state,
+        ctx.caller,
+        ctx.state_machine_authorized,
+        &core,
+        &envelopes,
+    )
+    .await
+    {
+        return Response::err(req_id, error);
     }
     let committed_at_ms = envelopes.iter().fold(
         medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),

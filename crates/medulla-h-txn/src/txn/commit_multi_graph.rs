@@ -182,6 +182,22 @@ pub(super) async fn commit_recoverable_slices(
     slices: Vec<CommitSlice>,
     attempt_nonce: Option<Nonce>,
 ) -> Response {
+    // MEDULLA-IDENTITY-R760.8: the one judgement of every multi-graph plan, whether a
+    // transaction or a coordinated SPARQL update staged it, before any slice is written
+    // by the single-group or the cross-shard route. A replicated apply was judged by the
+    // coordinator that proposed it.
+    if !consensus_apply_is_authorized() {
+        let s = state.read().await;
+        let writes = slices.iter().map(|slice| {
+            (
+                slice.graph_name.as_str(),
+                slice.methods.iter().collect::<Vec<_>>(),
+            )
+        });
+        if let Err(refused) = super::receipts::refuse_governance_plan(&s, caller, writes) {
+            return Response::err(req_id, refused);
+        }
+    }
     // ── CROSS-SHARD: a multi-graph span over ≥2 Raft groups routes through 2PC ──
     #[cfg(feature = "raft")]
     {
@@ -368,7 +384,9 @@ async fn apply_authorized_slices(
                     &ResultPayload::Bool(true),
                 )
                 .with_attempt_nonce(attempt_nonce)
-                .with_expected_source_version(slice.expected_version),
+                .with_expected_source_version(slice.expected_version)
+                // Judged in `commit_recoverable_slices`, the only route here.
+                .with_governance_writer(true),
             )
             .await
         {

@@ -37,7 +37,111 @@ pub fn refuse_governance_write(
         let stored = rows.stored(write.node_id())?;
         judge(&write, create_only, stored.as_deref())?;
     }
+    for endpoint in edge_endpoints(method)? {
+        judge_endpoint(&endpoint, rows)?;
+    }
     Ok(())
+}
+
+/// Refuse `ClearGraph` of a graph that holds a governance record, unless `system` clears it.
+///
+/// Clearing removes every row, so it removes every receipt, spent mark and rule in one call:
+/// the removal of a record, by a writer that never names it. Every row of the graph is read
+/// (a clear is rare and destructive), so a record by id, by label or by any label form the
+/// guard recognises stops it.
+pub fn refuse_governance_clear(
+    method: &Method,
+    core: &crate::graph::GraphCore,
+    system: bool,
+) -> Result<(), String> {
+    if system || !matches!(method, Method::ClearGraph) {
+        return Ok(());
+    }
+    for (node_id, blob) in core.get_nodes_by_label_page("", None, 0) {
+        refuse_governance_removal(&node_id, &blob, false)?;
+    }
+    Ok(())
+}
+
+/// Refuse one segment of a staged delta committed in ordered pieces (a large RDF load),
+/// judged against the stored rows, unless `system` commits it. Each segment is an encoded
+/// row delta, so what it writes is judged exactly as a routed row method is.
+pub fn refuse_governance_segment(
+    segment: &[u8],
+    rows: &dyn StoredNodeRows,
+    system: bool,
+) -> Result<(), String> {
+    if system {
+        return Ok(());
+    }
+    let delta = crate::graph_delta::GraphRowDelta::from_msgpack(segment)?;
+    for operation in delta.operations() {
+        refuse_governance_write(operation, rows, false)?;
+    }
+    Ok(())
+}
+
+/// Refuse the removal of a stored governance row (a staged replace removes every stored
+/// row, so each one it removes is judged), unless `system` commits it.
+pub fn refuse_governance_removal(node_id: &str, stored: &[u8], system: bool) -> Result<(), String> {
+    if system {
+        return Ok(());
+    }
+    let kind = governance_kind_of_id(node_id)
+        .or_else(|| decode_row(stored).as_ref().and_then(governance_kind_of_row));
+    match kind {
+        Some(kind) => Err(governance_refusal(kind, node_id)),
+        None => Ok(()),
+    }
+}
+
+/// The node ids an edge write names. A node an edge points to is part of what a governance
+/// record means (who approved, which step ran), so an edge that attaches to, redirects
+/// from or removes from a governance record is judged like a write of the record.
+fn edge_endpoints(method: &Method) -> Result<Vec<String>, String> {
+    Ok(match method {
+        Method::AddEdge {
+            source_id,
+            target_id,
+            ..
+        }
+        | Method::RemoveEdge {
+            source_id,
+            target_id,
+            ..
+        } => vec![source_id.clone(), target_id.clone()],
+        Method::BatchUpdate { operations_msgpack } => {
+            use crate::algorithms::BatchOperation;
+            crate::algorithms::decode_batch_operations(operations_msgpack)?
+                .into_iter()
+                .filter_map(|operation| match operation {
+                    BatchOperation::AddEdge { source, target, .. }
+                    | BatchOperation::RemoveEdge { source, target, .. } => {
+                        Some(vec![source, target])
+                    }
+                    _ => None,
+                })
+                .flatten()
+                .collect()
+        }
+        _ => Vec::new(),
+    })
+}
+
+fn judge_endpoint(node_id: &str, rows: &dyn StoredNodeRows) -> Result<(), String> {
+    // A stored row that cannot be read is not proof that it is no record: the write fails.
+    let kind = match governance_kind_of_id(node_id) {
+        Some(kind) => Some(kind),
+        None => rows
+            .stored(node_id)?
+            .and_then(|blob| decode_row(&blob))
+            .as_ref()
+            .and_then(governance_kind_of_row),
+    };
+    match kind {
+        Some(kind) => Err(governance_refusal(kind, node_id)),
+        None => Ok(()),
+    }
 }
 
 /// The base snapshot's rows for the ids a staged delta touches.
@@ -67,10 +171,21 @@ pub fn refuse_governance_delta(
         .iter()
         .filter_map(|operation| match operation {
             Method::AddNode { node_id, .. } | Method::RemoveNode { node_id } => {
-                Some(node_id.as_str())
+                Some(vec![node_id.as_str()])
             }
+            Method::AddEdge {
+                source_id,
+                target_id,
+                ..
+            }
+            | Method::RemoveEdge {
+                source_id,
+                target_id,
+                ..
+            } => Some(vec![source_id.as_str(), target_id.as_str()]),
             _ => None,
         })
+        .flatten()
         .collect();
     let rows = BaseRows(
         base.nodes

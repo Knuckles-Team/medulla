@@ -206,6 +206,8 @@ async fn resolve_cross_modal_target(
             importing.as_deref(),
             AccessLevel::Write,
         )?;
+        // MEDULLA-IDENTITY-R760.8: the cross-modal commit judges what the plan writes.
+        super::receipts::refuse_governance_txn(&s, caller, txn)?;
     }
     Ok((core, persistence))
 }

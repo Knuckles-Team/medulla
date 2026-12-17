@@ -285,3 +285,90 @@ async fn ordinary_rows_and_free_text_naming_a_kind_are_written_as_before() {
     .await;
     assert!(note.error.is_none(), "{:?}", note.error);
 }
+
+// spec: MEDULLA-IDENTITY-R760.8
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_cannot_redirect_an_edge_of_a_record_or_clear_the_graph_that_holds_one() {
+    let state = served().await;
+    let made = call(
+        &state,
+        SYSTEM,
+        add(
+            "playbook-run:t:p:r1",
+            serde_json::json!({"type": "PlaybookRun", "state": "running"}),
+        ),
+    )
+    .await;
+    assert!(made.error.is_none(), "{:?}", made.error);
+    let note = call(
+        &state,
+        AGENT,
+        add("note-1", serde_json::json!({"type": "Note"})),
+    )
+    .await;
+    assert!(note.error.is_none(), "{:?}", note.error);
+
+    // An edge into or out of the record, and its removal, by an agent.
+    for (source, target) in [
+        ("note-1", "playbook-run:t:p:r1"),
+        ("playbook-run:t:p:r1", "note-1"),
+    ] {
+        refused_naming(
+            &call(
+                &state,
+                AGENT,
+                Method::AddEdge {
+                    source_id: source.into(),
+                    target_id: target.into(),
+                    properties_msgpack: encode(serde_json::json!({"relationship": "approvedBy"})),
+                },
+            )
+            .await,
+            "PlaybookRun",
+        );
+    }
+    // Clearing the graph would remove every record at once.
+    refused_naming(
+        &call(&state, AGENT, Method::ClearGraph).await,
+        "PlaybookRun",
+    );
+    assert!(row(&state, "playbook-run:t:p:r1").await.is_some(), "kept");
+    // The System identity attaches the edge.
+    let edge = call(
+        &state,
+        SYSTEM,
+        Method::AddEdge {
+            source_id: "playbook-run:t:p:r1".into(),
+            target_id: "note-1".into(),
+            properties_msgpack: encode(serde_json::json!({"relationship": "ranStep"})),
+        },
+    )
+    .await;
+    assert!(edge.error.is_none(), "{:?}", edge.error);
+}
+
+// spec: MEDULLA-IDENTITY-R760.8
+#[tokio::test(flavor = "multi_thread")]
+async fn a_label_the_readers_could_resolve_is_governed_as_the_label_is() {
+    let state = served().await;
+    for (id, row_value) in [
+        (
+            "iri-1",
+            serde_json::json!({"type": "http://example.org/schema#ApprovalRule"}),
+        ),
+        ("case-1", serde_json::json!({"node_type": "approvalrule"})),
+        ("space-1", serde_json::json!({"label": "  ApprovalRule \t"})),
+        (
+            "list-1",
+            serde_json::json!({"type": "Note", "labels": ["x", " ApprovalReceipt"]}),
+        ),
+    ] {
+        let kind = if id == "list-1" {
+            "ApprovalReceipt"
+        } else {
+            "ApprovalRule"
+        };
+        refused_naming(&call(&state, AGENT, add(id, row_value)).await, kind);
+        assert!(row(&state, id).await.is_none(), "{id} was written");
+    }
+}
