@@ -77,7 +77,7 @@ mod activation {
     use medulla_decision_statistical_types::decision::DecisionPolicy;
     use medulla_numeric::cluster::{Progress, ProgressSink};
     use medulla_server_graph::semantic_activation::{
-        activate_one, cancel_all_builds, cluster_config, sweep_resident_graphs_with,
+        activate_one, cluster_config, graph_build_running, sweep_resident_graphs_with,
     };
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
@@ -283,13 +283,14 @@ mod activation {
         let hits = core.semantic_store.read().semantic_search(&probe, 3);
         assert_eq!(hits.first().map(|h| h.0.as_str()), Some("late"));
 
-        // Release the build; it ends and installs the index, and shutdown has nothing left.
+        // Release the build; it ends and installs the index, and this graph's build is no longer
+        // registered. The proof reads this graph's build only: the registry of running builds is
+        // process-wide, and the other served tests of this binary build indexes of their own.
         hold.release.store(true, Ordering::SeqCst);
         let deadline = Instant::now() + Duration::from_secs(120);
-        while !core.semantic_store.read().is_ready() {
+        while !core.semantic_store.read().is_ready() || graph_build_running("boot") {
             assert!(Instant::now() < deadline, "the build never finished");
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        assert_eq!(cancel_all_builds(), 0);
     }
 }

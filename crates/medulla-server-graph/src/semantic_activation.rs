@@ -175,6 +175,14 @@ mod builds {
         }
     }
 
+    /// Whether a build of the graph `name` is registered as running.
+    pub(super) fn is_running(name: &str) -> bool {
+        RUNNING
+            .lock()
+            .map(|running| running.iter().any(|(n, _)| n == name))
+            .unwrap_or(false)
+    }
+
     /// Cancel every running build. Returns how many tokens fired.
     pub(super) fn cancel_all() -> usize {
         let Ok(running) = RUNNING.lock() else {
@@ -247,6 +255,13 @@ impl ProgressSink for TaskSink {
             step,
         );
     }
+}
+
+/// Whether an index build of the graph `name` is still running. Unlike [`cancel_all_builds`] it
+/// reads one graph's build and cancels nothing, so a caller that waits for its own build does
+/// not cancel or count the builds of other graphs.
+pub fn graph_build_running(name: &str) -> bool {
+    builds::is_running(name)
 }
 
 /// Cancel every running index build, so shutdown does not wait for training.
