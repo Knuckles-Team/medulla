@@ -53,6 +53,21 @@ pub async fn read_authoritative_graph_version(
     }
 }
 
+/// [`authoritative_graph_version`] for a caller that does not already hold the graph lane: a
+/// background worker stamping a write from the authoritative version. The accounting read
+/// writes the projection, so it takes the lane first and never runs between a writer's
+/// durable commit and its publication. The lane is released before this returns; the caller
+/// stamps with the value and commits through the ordinary path, which takes the lane itself.
+/// `graph` is the logical name (the lane's key); the durable read uses its sanitized file name.
+pub async fn locked_authoritative_graph_version(
+    persistence: &Arc<dyn PersistenceBackend>,
+    graph: &str,
+    core: &GraphCore,
+) -> Result<u64, String> {
+    let _lane = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
+    authoritative_graph_version(persistence, &medulla_kernel::persist::sanitize(graph), core).await
+}
+
 /// Publish a durable commit made WITHOUT a receipt (a maintenance batch whose writer returns
 /// none) at the version it made authoritative. THE CALLER HOLDS THE GRAPH LOCK and has just
 /// committed: the durable version is re-read and the serving projection is brought to exactly
@@ -1300,6 +1315,52 @@ mod interleaving_tests {
         backend.proceed.notify_one();
         writer.await.unwrap().expect("the commit succeeds");
         assert_eq!(reader.await.unwrap().expect("the read agrees"), 1);
+        assert_eq!(core.version(), 1, "counted once, at the commit's version");
+    }
+
+    /// A background worker stamps a write from the authoritative version while a writer
+    /// holds the graph lane between its durable commit and its publication. The worker's
+    /// accounting read must wait for the lane: it must not advance the serving projection
+    /// during the held commit, and the commit is counted once, at its own version, when the
+    /// writer publishes. Without the lane the read accounts the durable commit at once, the
+    /// projection moves while the writer still holds the lane, and a writer that then counts
+    /// "next" lands one version past the authority.
+    // spec: MEDULLA-DURABLE-KERNEL-R031.4
+    #[tokio::test]
+    async fn a_workers_version_read_during_a_held_commit_does_not_advance_the_projection() {
+        let backend = fake(true);
+        let persistence: Arc<dyn PersistenceBackend> = backend.clone();
+        let core = Arc::new(GraphCore::new());
+        let writer = {
+            let (persistence, core) = (persistence.clone(), core.clone());
+            tokio::spawn(async move {
+                commit_capacity_lease_publishing(&persistence, "g", Some(&*core), remove()).await
+            })
+        };
+        backend.committed.notified().await;
+        assert_eq!(backend.durable.load(Ordering::SeqCst), 1);
+        assert_eq!(core.version(), 0, "the commit is durable and unpublished");
+        let worker = {
+            let (persistence, core) = (persistence.clone(), core.clone());
+            tokio::spawn(async move {
+                locked_authoritative_graph_version(&persistence, "g", &core).await
+            })
+        };
+        for _ in 0..64 {
+            tokio::task::yield_now().await;
+        }
+        assert!(
+            !worker.is_finished(),
+            "the worker's read ran while a writer held the lane"
+        );
+        assert_eq!(
+            core.version(),
+            0,
+            "the worker's read advanced the projection during the held commit"
+        );
+        backend.proceed.notify_one();
+        writer.await.unwrap().expect("the commit succeeds");
+        assert_eq!(worker.await.unwrap().expect("the read agrees"), 1);
         assert_eq!(core.version(), 1, "counted once, at the commit's version");
     }
 
