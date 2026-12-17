@@ -80,9 +80,16 @@ def _send(client, op):
 
 
 def _connect(scopes):
+    # A delegation chain is set exactly when principal != agent_id (conftest
+    # request_context), and ConfigOp::Initialize is FirstRun/direct_only: it
+    # refuses a delegated actor (identity_view reports delegated, authority
+    # refuses). Both clients below therefore leave principal to its agent_id
+    # default -- no delegation -- so the config client can seed the store; the
+    # reader still declares only identity:read, so the transition's
+    # OpAuthority::Admin (exact direct identity:admin) stays refused for it.
     return SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
-        verified_context=request_context(principal="mode-reader", scopes=scopes),
+        verified_context=request_context(scopes=scopes),
     )
 
 
