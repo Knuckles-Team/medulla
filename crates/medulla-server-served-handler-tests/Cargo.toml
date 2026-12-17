@@ -76,6 +76,11 @@ medulla-served-test-harness = { path = "../medulla-served-test-harness" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
+# The served handler tests exercise security-only behaviour (assistant profile
+# references, access refusals), and every production build runs with `security`.
+# A pull request runs each package with its default features, so `security` is a
+# default here: these tests can never run in a build that lacks it.
+default = ["security"]
 numeric = ["query", "medulla-server/numeric", "medulla-h-query-read/numeric", "medulla-exec/numeric", "medulla-served-test-harness/numeric"]
 obs = ["medulla-server-router/obs", "tsdb", "medulla-served-test-harness/obs"]
 promql = ["medulla-server-router/promql", "obs", "medulla-served-test-harness/promql"]
