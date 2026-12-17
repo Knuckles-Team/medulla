@@ -3065,6 +3065,11 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     if matches!(id, "AddTriples" | "RemoveTriples" | "DropNamedGraph") {
         codes.insert("SHACL_VIOLATION");
     }
+    // MEDULLA-FEDERATED-QUERY-R740.1: the body of RemoveTriples is parsed like AddTriples' turtle
+    // and ntriples routes, so an unreadable one refuses with the parse code and the parser's text.
+    if id == "RemoveTriples" {
+        codes.insert("RDF_PARSE_FAILED");
+    }
     // MEDULLA-TYPED-PACKS-R106.4, R108.13: the catalog shape codes, the batch bound and the
     // article version rule on the RDF write route.
     if id == "AddTriples" {
@@ -3774,6 +3779,15 @@ mod tests {
             assert!(method_allows_error("GraphSchema", code), "{code}");
         }
         assert!(!method_allows_error("GraphSchemaList", "IMPORTER_MISMATCH"));
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R740.1
+    #[test]
+    fn the_rdf_write_routes_that_parse_a_body_answer_the_parse_refusal() {
+        for method in ["AddTriples", "RemoveTriples"] {
+            assert!(method_allows_error(method, "RDF_PARSE_FAILED"), "{method}");
+        }
+        assert!(!method_allows_error("DropNamedGraph", "RDF_PARSE_FAILED"));
     }
 
     #[test]
