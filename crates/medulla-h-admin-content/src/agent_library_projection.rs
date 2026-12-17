@@ -347,6 +347,7 @@ pub mod worker {
         }
     }
     /// The service the worker signs its graph writes as.
+    #[cfg(feature = "jobs")]
     const PROJECTION_SERVICE: &str = "agent-library-projection";
     /// How long a claimed row stays leased.
     const LEASE_MS: u64 = 60_000;

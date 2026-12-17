@@ -8,6 +8,7 @@
 
 #[cfg(feature = "redb")]
 use medulla_persistence::AsRedb;
+#[cfg(feature = "matview")]
 use medulla_server_cdc::cdc::CdcStateExt;
 use std::sync::Arc;
 use tokio::sync::RwLock;

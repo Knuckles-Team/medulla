@@ -1,5 +1,6 @@
 //! `AgentComponent.content`: serve one component revision's verified bytes.
 
+#[cfg(feature = "blob")]
 use medulla_server_blob::blob::BlobStateExt;
 use std::sync::Arc;
 

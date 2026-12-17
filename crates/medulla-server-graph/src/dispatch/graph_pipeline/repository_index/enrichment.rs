@@ -5,6 +5,7 @@
 //! grant themselves budget or name a model. This module does not drain a queue
 //! or run a worker; the outbox intent is committed with the source rows.
 
+#[cfg(feature = "blob")]
 use medulla_server_blob::blob::BlobStateExt;
 use std::collections::{BTreeMap, BTreeSet};
 

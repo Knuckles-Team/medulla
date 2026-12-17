@@ -16,13 +16,13 @@ use {
     medulla_catalog_source_types::attached_catalog::CatalogTable,
     medulla_catalog_source_types::lineage::LineageCatalogTable,
     medulla_catalog_source_types::lineage::LineageDialect,
+    medulla_catalog_source_types::lineage::LineageError,
 };
 use {
     medulla_catalog_source_types::lineage::ColumnLineageEdge,
     medulla_catalog_source_types::lineage::ColumnLineageOp,
     medulla_catalog_source_types::lineage::ColumnTransform,
     medulla_catalog_source_types::lineage::ImpactDirection,
-    medulla_catalog_source_types::lineage::LineageError,
     medulla_catalog_source_types::lineage::LineageResult,
     medulla_catalog_source_types::lineage::COLUMN_DERIVES_FROM,
     medulla_catalog_source_types::lineage::LINEAGE_IMPACT_MAX_DEPTH_DEFAULT,

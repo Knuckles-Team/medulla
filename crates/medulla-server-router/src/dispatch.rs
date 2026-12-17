@@ -8,6 +8,14 @@ use tokio::sync::RwLock;
 use tracing::info;
 
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+#[cfg(any(
+    feature = "redb",
+    feature = "blob",
+    feature = "kv",
+    feature = "sqlite-file",
+    feature = "streaming",
+    all(feature = "knowledge-batch", feature = "security"),
+))]
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;

@@ -3,18 +3,25 @@
 //! `RunRules` and `CausalVerify` each close one span per request, named
 //! `medulla.reasoning.rules` and `medulla.reasoning.causal_verify`, carrying the counts the
 //! response itself returns. Every request goes through the real dispatch entry.
+//! Each proof is compiled with the feature of the method it drives: `RunRules` needs
+//! `rdf`, `CausalVerify` needs `epistemic-causal`.
+
+#![cfg(any(feature = "rdf", feature = "epistemic-causal"))]
 
 use crate::common;
 use crate::span_capture;
 use crate::test_support;
 
 use medulla_protocol_types::protocol::Method;
+#[cfg(feature = "epistemic-causal")]
 use medulla_protocol_types_result_contract::support_03::StructuralEquationWire;
 
 const SECRET: &str = "reasoning-evidence-served-secret";
 const GRAPH: &str = "__commons__";
+#[cfg(feature = "rdf")]
 const CHAIN: usize = 6;
 
+#[cfg(feature = "rdf")]
 fn chain_ttl() -> String {
     let mut ttl = String::from("@prefix ex: <http://ex/> .\n");
     for i in 0..CHAIN {
@@ -23,6 +30,7 @@ fn chain_ttl() -> String {
     ttl
 }
 
+#[cfg(feature = "rdf")]
 fn run_rules(max_steps: Option<u64>) -> Method {
     Method::RunRules {
         ontology_ttl: chain_ttl(),
@@ -51,6 +59,7 @@ fn state() -> test_support::SharedState {
 /// Verifies MEDULLA-FEDERATED-QUERY-R608.5: the `RunRules` span carries the response's
 /// own `steps`, `rules_fired` and `complete`, for a converged and a bounded run.
 // spec: MEDULLA-FEDERATED-QUERY-R608.5
+#[cfg(feature = "rdf")]
 #[tokio::test]
 async fn rules_span_carries_the_response_counters() {
     span_capture::install();
@@ -85,6 +94,7 @@ async fn rules_span_carries_the_response_counters() {
 /// Verifies MEDULLA-FEDERATED-QUERY-R608.5: the `CausalVerify` span counts the model's
 /// variables, the observations and the variables over the limit.
 // spec: MEDULLA-FEDERATED-QUERY-R608.5
+#[cfg(feature = "epistemic-causal")]
 #[tokio::test]
 async fn causal_verify_span_counts_variables_and_observations() {
     span_capture::install();

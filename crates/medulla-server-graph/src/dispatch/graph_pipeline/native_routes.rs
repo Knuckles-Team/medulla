@@ -882,6 +882,7 @@ async fn route_source_ingestion_request(
     // (MEDULLA-DECISION-ENGINE-R617.3). The projection is read before the request moves; an
     // error in it surfaces only after the thread commit, so a malformed batch keeps the refusal
     // `prepare` gives it.
+    #[cfg(feature = "query")]
     let conversation =
         medulla_h_ingest_transcript::source_ingestion::conversation_of(ctx.tenant_scope, &request);
     let mut prepared = match medulla_h_ingest::source_ingestion::prepare(
@@ -976,15 +977,20 @@ async fn route_source_ingestion_request(
         return response;
     }
     extract_on_ingest(&ctx, &new_chunks).await;
-    let conversation = match conversation {
-        Ok(Some(conversation)) => conversation,
-        Ok(None) => return response,
-        Err(error) => return Response::err(ctx.req_id, error),
+    // Memory is a `query` surface (`memory_ingest` embeds through the query-gated embedder).
+    #[cfg(feature = "query")]
+    let response = {
+        let conversation = match conversation {
+            Ok(Some(conversation)) => conversation,
+            Ok(None) => return response,
+            Err(error) => return Response::err(ctx.req_id, error),
+        };
+        match remember_thread_of(&ctx, &conversation).await {
+            Ok(()) => response,
+            Err(error) => Response::err(ctx.req_id, error),
+        }
     };
-    match remember_thread_of(&ctx, &conversation).await {
-        Ok(()) => response,
-        Err(error) => Response::err(ctx.req_id, error),
-    }
+    response
 }
 
 /// Extraction on ingest (MEDULLA-INGEST-WORKER-R921.4): after a document-class commit, enqueue the
@@ -1024,6 +1030,7 @@ async fn extract_on_ingest(ctx: &GraphOpRouting<'_>, new_chunks: &[String]) {
 /// Write the memory of a committed transcript thread through the memory surface
 /// (MEDULLA-DECISION-ENGINE-R617.3). The writes are their own commits under the request's
 /// tenant and principal; replaying the batch writes nothing new.
+#[cfg(feature = "query")]
 async fn remember_thread_of(
     ctx: &GraphOpRouting<'_>,
     conversation: &medulla_work_types::memory::ConversationRecord,
