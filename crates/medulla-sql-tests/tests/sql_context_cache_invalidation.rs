@@ -105,6 +105,7 @@ fn commit(store: &TableStore, tenant: &str, graph: &str, seq: &mut u64, txn: Tab
     )
     .expect("sql-catalog native scope identity is valid");
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         envelope: fixture_envelope(&identity, *seq, &format!("idem-{batch_id}")),

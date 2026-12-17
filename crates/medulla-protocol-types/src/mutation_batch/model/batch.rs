@@ -75,6 +75,15 @@ pub struct MutationBatch {
     pub outbox: Vec<MutationOutboxIntent>,
     /// Creation time supplied by the request boundary.
     pub created_at_ms: u64,
+    /// The owning tenant named by an engine-internal graph create (MEDULLA-IDENTITY-R765.1):
+    /// the durable `graph_meta` row of a tenant's storage graph records this tenant as its
+    /// owner at creation, so the R765.6 owner upgrade step never has to refuse the engine's
+    /// own `tenant__` naming. `None` for every other batch: the row's owner stays the
+    /// `GraphType::Tenant` rule of the lifecycle row writer. Never read at runtime for a
+    /// graph whose type is not `Tenant` -- an owner on another graph type is a record, not
+    /// an access grant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graph_owner_tenant: Option<String>,
 }
 
 fn valid_top_up_subject(subject: &str) -> bool {
@@ -133,6 +142,7 @@ impl MutationBatch {
             operations: Vec::new(),
             outbox: vec![input.replacement_intent],
             created_at_ms: input.created_at_ms,
+            graph_owner_tenant: None,
         };
         batch.validate()?;
         Ok(batch)

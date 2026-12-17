@@ -3193,6 +3193,7 @@ fn maintenance_batch(
 ) -> Result<MutationBatch> {
     let batch_id = format!("analytics-job-{kind}:v{expected_version}");
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         // See this function's own doc comment: an index rebuild, an idempotency
@@ -3273,6 +3274,7 @@ fn internal_job_batch(
         },
     };
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         // A job transition HAS a caller -- the worker or the job's own policy

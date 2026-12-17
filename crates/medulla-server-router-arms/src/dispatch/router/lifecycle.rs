@@ -81,6 +81,11 @@ pub struct GraphLifecycleRequest {
     /// The knowledge-bundle import this creation belongs to (MEDULLA-DURABLE-KERNEL-R877.3): the
     /// new graph's registry row and entry carry the id until the import marks it ready.
     importing: Option<String>,
+    /// The owning tenant an engine-internal create names for the new graph's
+    /// durable `graph_meta` row (MEDULLA-IDENTITY-R765.1), set by
+    /// [`Self::with_graph_owner_tenant`]. `None` leaves the row's owner to the
+    /// `GraphType::Tenant` rule of the lifecycle row writer.
+    graph_owner_tenant: Option<String>,
 }
 
 impl GraphLifecycleRequest {
@@ -102,6 +107,7 @@ impl GraphLifecycleRequest {
             tenant_scope: carrier.tenant_scope().to_string(),
             principal: verified.principal().to_string(),
             importing: None,
+            graph_owner_tenant: None,
         })
     }
 }
@@ -112,6 +118,20 @@ impl GraphLifecycleRequest {
     /// step records none and replays under its own idempotency key.
     pub fn without_attempt_nonce(mut self) -> Self {
         self.attempt_nonce = None;
+        self
+    }
+}
+
+impl GraphLifecycleRequest {
+    /// Name the owning tenant an engine-internal create of a tenant's storage
+    /// graph records on the new graph's durable `graph_meta` row
+    /// (MEDULLA-IDENTITY-R765.1): the R765.6 owner upgrade step skips a row
+    /// that already records its owner, so the engine's own `tenant__` naming
+    /// never has to be refused as malformed. Only internal creates set this;
+    /// a public create leaves the row's owner to the `GraphType::Tenant`
+    /// rule of the lifecycle row writer.
+    pub fn with_graph_owner_tenant(mut self, tenant: &str) -> Self {
+        self.graph_owner_tenant = Some(tenant.to_string());
         self
     }
 }
@@ -205,6 +225,7 @@ async fn create_declared_graph(
         tenant_scope,
         principal,
         importing,
+        graph_owner_tenant,
     } = request;
     // MEDULLA-IDENTITY-R765.1: a tenant graph records the caller's verified
     // tenant as its owning tenant in the registry entry, written here at the
@@ -263,26 +284,32 @@ async fn create_declared_graph(
         )
         .await;
     }
-    if let Err(e) = medulla_server_mutation::mutation_batch::commit_lifecycle(
-        medulla_server_mutation::mutation_batch::LifecycleCommitRequest::new(
-            &backend,
-            "create",
-            medulla_server_mutation::mutation_batch::CommitOrigin {
-                request_id: req_id,
-                principal: req_agent_id.as_deref(),
-            },
-            &idempotency_key,
-            &graph_name,
-            Method::CreateGraph {
-                graph_name: graph_name.clone(),
-                graph_type,
-            },
-            &created_result,
-        )
-        .with_attempt_nonce(attempt_nonce)
-        .with_tenant_scope(&tenant_scope),
-    )
-    .await
+    let mut lifecycle = medulla_server_mutation::mutation_batch::LifecycleCommitRequest::new(
+        &backend,
+        "create",
+        medulla_server_mutation::mutation_batch::CommitOrigin {
+            request_id: req_id,
+            principal: req_agent_id.as_deref(),
+        },
+        &idempotency_key,
+        &graph_name,
+        Method::CreateGraph {
+            graph_name: graph_name.clone(),
+            graph_type,
+        },
+        &created_result,
+    );
+    lifecycle = lifecycle.with_attempt_nonce(attempt_nonce);
+    lifecycle = lifecycle.with_tenant_scope(&tenant_scope);
+    // MEDULLA-IDENTITY-R765.1: an engine-internal create of a tenant's storage
+    // graph names its owning tenant, so the durable `graph_meta` row records
+    // the owner at creation instead of leaving the R765.6 upgrade step to
+    // refuse the engine's own `tenant__` naming as malformed.
+    if let Some(owner) = graph_owner_tenant.as_deref() {
+        lifecycle = lifecycle.with_graph_owner_tenant(owner);
+    }
+    if let Err(e) = medulla_server_mutation::mutation_batch::commit_lifecycle(lifecycle)
+        .await
     {
         return Response::err(
             req_id,
@@ -463,6 +490,7 @@ async fn delete_declared_graph(
         tenant_scope,
         principal: _,
         importing: _,
+        graph_owner_tenant: _,
     } = request;
     // Fence gateway/txn writes for this graph across durable purge and RAM
     // teardown.  A retry after a crash at that boundary reconciles from the

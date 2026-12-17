@@ -52,6 +52,7 @@ fn graph_identity() -> MutationScopeIdentity {
 
 fn batch() -> MutationBatch {
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: "batch-1".into(),
         envelope: test_envelope(&graph_identity(), 7, "idem-1"),

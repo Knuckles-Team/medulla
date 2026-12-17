@@ -79,6 +79,7 @@ pub(super) fn instance_batch(
         },
     };
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         // A firing transition HAS a caller -- the instance's own actor -- so it
@@ -194,6 +195,7 @@ pub(super) fn definition_batch(
         },
     };
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         // See this function's own doc comment: a definition write is
@@ -272,6 +274,7 @@ pub(super) fn creation_batch(
         },
     };
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.clone(),
         // See `instance_batch`: creation has the instance's own actor as its

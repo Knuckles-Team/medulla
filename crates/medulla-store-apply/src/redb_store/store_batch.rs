@@ -636,9 +636,18 @@ pub(crate) fn write_mutation_batch_graph_meta_row(
             // MEDULLA-IDENTITY-R765.1: the durable row of a tenant graph's
             // create records the owning tenant — the batch's verified tenant,
             // the caller's — so a restart reads the record back instead of
-            // re-deriving an owner from a graph name.
-            let owner = (graph_type == GraphType::Tenant)
-                .then(|| batch.identity.tenant().as_str().to_string());
+            // re-deriving an owner from a graph name. An engine-internal
+            // create names its owning tenant on the batch
+            // (`graph_owner_tenant`); the R765.6 owner upgrade step then skips
+            // the row instead of refusing the engine's own `tenant__` storage
+            // naming as malformed.
+            let owner = batch
+                .graph_owner_tenant
+                .clone()
+                .or_else(|| {
+                    (graph_type == GraphType::Tenant)
+                        .then(|| batch.identity.tenant().as_str().to_string())
+                });
             let encoded = encode_meta_record(
                 &graph_name,
                 graph_type,

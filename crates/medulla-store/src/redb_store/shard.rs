@@ -1676,6 +1676,7 @@ mod tests {
         .unwrap();
         let actor = format!("principal:sha256:{}", "a".repeat(64));
         let mut batch = MutationBatch {
+            graph_owner_tenant: None,
             schema_version: MUTATION_BATCH_VERSION,
             batch_id: "reserved-caller-batch".to_string(),
             envelope: super::super::fixture_operation_envelope(
@@ -1735,6 +1736,7 @@ mod tests {
         let handle = shard.graph(&physical_graph).unwrap();
         let actor = format!("principal:sha256:{}", "a".repeat(64));
         let mut batch = MutationBatch {
+            graph_owner_tenant: None,
             schema_version: MUTATION_BATCH_VERSION,
             batch_id: "physical-caller-batch".to_string(),
             envelope: super::super::fixture_operation_envelope(

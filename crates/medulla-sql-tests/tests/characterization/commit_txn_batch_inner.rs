@@ -79,6 +79,7 @@ fn batch(store: &TableStore, batch_id: &str, idempotency_key: &str) -> MutationB
     )
     .expect("sql-catalog native scope identity is valid");
     let mut batch = MutationBatch {
+        graph_owner_tenant: None,
         schema_version: MUTATION_BATCH_VERSION,
         batch_id: batch_id.to_string(),
         envelope: fixture_envelope(&identity, 1, idempotency_key),
