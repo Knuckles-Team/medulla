@@ -463,7 +463,12 @@ async fn publish_committed_work_item(
             wrote_trace_edges |= is_trace_receipt(&props);
             core.add_node(node_id, props);
         }
-        core.mark_dirty();
+        match committed.record.committed_version.graph_target() {
+            Some(version) => {
+                core.mark_dirty_at(version);
+            }
+            None => core.mark_dirty(),
+        }
         // A terminal commit's trace receipts also wrote the `produced` and
         // `child_of` edges in the same transaction (R133.8). Edge rows have no
         // per-row read, so the projection is re-installed from the committed

@@ -410,7 +410,14 @@ pub(super) async fn commit_prepared_durable(args: CommitPreparedDurableArgs<'_>)
             apply_staged(&mut gtxn, m);
         }
     }
-    core.mark_dirty();
+    // Publish at the version this commit made authoritative, so a reader that accounted
+    // the commit first does not make it count twice.
+    match committed.record.committed_version.graph_target() {
+        Some(version) => {
+            core.mark_dirty_at(version);
+        }
+        None => core.mark_dirty(),
+    }
 
     #[cfg(feature = "metrics")]
     {

@@ -272,7 +272,14 @@ pub(crate) async fn commit_cross_modal_txn_with_nonce(
     }
     #[cfg(feature = "tsdb")]
     project_committed_measurements(state, &measurements).await?;
-    core.mark_dirty();
+    // The graph lock is held (above): the scope version now is this commit's. Publish at
+    // exactly it, so a reader that accounted the commit first does not count it twice.
+    match authority.read_mutation_graph_version(&fname).await {
+        Ok(Some(version)) => {
+            core.mark_dirty_at(version);
+        }
+        _ => core.mark_dirty(),
+    }
     Ok(true)
 }
 

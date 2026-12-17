@@ -349,6 +349,10 @@ pub async fn dispatch_op_audit_append(
     event: medulla_store::redb_store::OperationAuditEvent,
 ) -> Response {
     let fname = medulla_kernel::persist::sanitize(graph_name);
+    // The append commits a batch in the graph's scope: it runs under the graph lock with
+    // its publication, so no locked writer reads the scope version between the two.
+    let _held =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
     match persistence.as_ref().and_then(|p| p.as_redb()) {
         Some(redb) => match redb.audit_append(&fname, event).await {
             Ok(receipt) => {
@@ -896,6 +900,54 @@ mod tests {
             ))
             .expect("reseal");
         envelope
+    }
+
+    /// The audit append commits a maintenance batch in the graph's scope, so it runs with
+    /// its publication under the graph lock: while another writer holds the lock between
+    /// its version read and its commit, the append does not start.
+    // spec: MEDULLA-DURABLE-KERNEL-R031.4
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_audit_append_waits_for_the_graph_lock_a_writer_holds() {
+        let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let backend = Arc::new(seeded(&dir.path().to_string_lossy(), GRAPH).await);
+        let core = Arc::new(GraphCore::new());
+        core.adopt_materialized_version(1)
+            .expect("adopt the watermark");
+
+        let writer =
+            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(GRAPH).await;
+        let append = tokio::spawn(dispatch_op_audit_append(
+            1,
+            GRAPH,
+            core.clone(),
+            Some(backend.clone()),
+            event("serialized-request", "reserved"),
+        ));
+        for _ in 0..64 {
+            tokio::task::yield_now().await;
+        }
+        assert!(
+            !append.is_finished(),
+            "the append committed while a writer held the graph lock"
+        );
+        let before = backend
+            .read_mutation_graph_version(GRAPH)
+            .await
+            .expect("read the authoritative version");
+        drop(writer);
+        let response = append.await.expect("the append task ends");
+        assert!(response.error.is_none(), "{:?}", response.error);
+        let after = backend
+            .read_mutation_graph_version(GRAPH)
+            .await
+            .expect("read the authoritative version");
+        assert_ne!(
+            before, after,
+            "the append advanced the scope after the lock was free"
+        );
+        assert_eq!(Some(core.version()), after);
+        backend.shutdown();
     }
 
     /// Every successful `AuditAppend` — a replayed reservation included,
