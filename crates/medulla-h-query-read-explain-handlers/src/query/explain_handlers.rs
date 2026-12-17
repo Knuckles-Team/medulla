@@ -356,7 +356,7 @@ pub async fn handle_recompute_materialization(
         };
         let graph_fname = medulla_kernel::persist::sanitize(graph_name);
         let authoritative_graph_version =
-            match medulla_server_api::batch_compile::authoritative_graph_version(
+            match medulla_server_api::batch_compile::read_authoritative_graph_version(
                 &persistence,
                 &graph_fname,
                 &core,
@@ -383,8 +383,9 @@ pub async fn handle_recompute_materialization(
                 id: medulla_epistemic::projection_identity(&derived_id),
                 depends_on: Vec::new(),
                 generating_activity: None,
-                outcome: medulla_protocol_types_result_contract::support_03::RECOMPUTE_QUEUED_STATUS
-                    .to_string(),
+                outcome:
+                    medulla_protocol_types_result_contract::support_03::RECOMPUTE_QUEUED_STATUS
+                        .to_string(),
                 source_graph_version: target_graph_version,
                 fence_epoch: 0,
                 projection_pending: true,

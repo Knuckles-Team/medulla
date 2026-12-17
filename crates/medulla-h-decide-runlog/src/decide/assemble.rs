@@ -634,8 +634,27 @@ async fn audit_scope_refusal(
 /// its next authoritative read reconciles (R031.2).
 #[cfg(all(feature = "decide", feature = "security"))]
 async fn account_append(state: &SharedState, graph: &str) {
-    if let Some(entry) = state.read().await.registry.get(graph) {
-        entry.core.mark_dirty();
+    let (core, persistence) = {
+        let guard = state.read().await;
+        match guard.registry.get(graph) {
+            Some(entry) => (entry.core.clone(), guard.persistence.clone()),
+            None => return,
+        }
+    };
+    // Publish at the version the append made authoritative (see `dispatch_op_audit_append`).
+    let durable = match persistence.as_ref() {
+        Some(persistence) => {
+            persistence
+                .read_mutation_graph_version(&medulla_kernel::persist::sanitize(graph))
+                .await
+        }
+        None => Ok(None),
+    };
+    match durable {
+        Ok(Some(version)) => {
+            core.mark_dirty_at(version);
+        }
+        _ => core.mark_dirty(),
     }
 }
 

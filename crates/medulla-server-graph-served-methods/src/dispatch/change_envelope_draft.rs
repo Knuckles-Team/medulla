@@ -105,6 +105,10 @@ async fn current_graph_version(
             .ok_or_else(|| "change envelopes require durable persistence".to_string())?;
         (core, persistence)
     };
+    // Accounting a durable commit the projection missed writes the projection, so it runs
+    // under the graph lock, never between a writer's durable commit and its publication.
+    // The guard is released before the draft is dispatched.
+    let _held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
     medulla_server_api::batch_compile::authoritative_graph_version(
         &persistence,
         &medulla_kernel::persist::sanitize(graph),

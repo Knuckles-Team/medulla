@@ -2160,3 +2160,62 @@ mod defect_transition_tests {
         assert_eq!(verified.defect.symptoms, fixed.defect.symptoms);
     }
 }
+
+/// Rewrite every `upsert_edge` operation that names its `relationship` as a typed
+/// `remove_edge` of that relationship followed by an `add_edge`.
+///
+/// `upsert_edge` replaces EVERY parallel edge of the ordered pair, so a row-to-test pair
+/// holding `boundTest` and `verifiedBy` lost one of them to the other. The typed removal
+/// replaces only the edge of the same relationship, and the write stays idempotent. An
+/// operation without a relationship, and every other operation, passes through unchanged.
+pub fn typed_edge_operations(operations: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+    let mut written = Vec::with_capacity(operations.len());
+    for operation in operations {
+        let relationship = (operation["op"] == "upsert_edge")
+            .then(|| operation["properties"]["relationship"].as_str())
+            .flatten()
+            .filter(|relationship| !relationship.trim().is_empty())
+            .map(str::to_owned);
+        let Some(relationship) = relationship else {
+            written.push(operation);
+            continue;
+        };
+        written.push(serde_json::json!({
+            "op": "remove_edge",
+            "source": operation["source"],
+            "target": operation["target"],
+            "relationship": relationship,
+        }));
+        let mut add = operation;
+        add["op"] = "add_edge".into();
+        written.push(add);
+    }
+    written
+}
+
+#[cfg(test)]
+mod typed_edge_tests {
+    use super::typed_edge_operations;
+    use serde_json::json;
+
+    // spec: MEDULLA-SDLC-R001.3
+    #[test]
+    fn an_upsert_with_a_relationship_becomes_a_typed_remove_and_an_add() {
+        let upsert = json!({"op": "upsert_edge", "source": "a", "target": "b",
+            "properties": {"relationship": "verifiedBy", "rule": "r"}});
+        let node = json!({"op": "upsert_node", "id": "a", "properties": {"type": "T"}});
+        let bare = json!({"op": "upsert_edge", "source": "a", "target": "c", "properties": {}});
+        let written = typed_edge_operations(vec![node.clone(), upsert.clone(), bare.clone()]);
+        assert_eq!(
+            written,
+            vec![
+                node,
+                json!({"op": "remove_edge", "source": "a", "target": "b",
+                    "relationship": "verifiedBy"}),
+                json!({"op": "add_edge", "source": "a", "target": "b",
+                    "properties": {"relationship": "verifiedBy", "rule": "r"}}),
+                bare,
+            ]
+        );
+    }
+}

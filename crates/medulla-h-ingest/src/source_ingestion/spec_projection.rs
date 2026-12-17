@@ -2320,7 +2320,9 @@ pub async fn commit_requirements(
     ctx: &MutationCtx<'_>,
     projection: &RequirementProjection,
 ) -> Response {
-    let operations_msgpack = match rmp_serde::to_vec_named(&projection.operations) {
+    let operations_msgpack = match rmp_serde::to_vec_named(
+        &medulla_source_types::lifecycle::typed_edge_operations(projection.operations.clone()),
+    ) {
         Ok(bytes) => bytes,
         Err(error) => {
             return Response::err(

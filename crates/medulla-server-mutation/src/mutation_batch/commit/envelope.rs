@@ -39,7 +39,25 @@ pub fn publish_change_envelope_projection(
     // applied after the authoritative redb transaction committed atomically.
     // The final snapshot swap is the one publication point observed by readers.
     let started = Instant::now();
+    // The version this commit made authoritative: the envelope committed against the
+    // graph version it expected, so its commit is the next one. The serving counter is
+    // published at exactly that version, never counted from wherever it stands now: a
+    // reader that accounted the durable commit before this publication (the counter is
+    // already at the target) must not make the same commit count twice.
+    let medulla_protocol_types::mutation_batch::VersionExpectation::Graph(expected) =
+        envelope.mutation.version_expectation
+    else {
+        return Err("ChangeEnvelope projection requires a graph version expectation".to_string());
+    };
+    let target_graph_version = expected
+        .checked_add(1)
+        .ok_or_else(|| "authoritative graph version overflow".to_string())?;
     let source_version = core.version();
+    if source_version != expected && source_version != target_graph_version {
+        return Err(format!(
+            "ChangeEnvelope projection raced another write: expected version {expected}, current {source_version}"
+        ));
+    }
     let staged = Arc::new(GraphCore::new());
     staged.install_committed_snapshot(core.snapshot(), source_version)?;
     let copied = started.elapsed();
@@ -54,9 +72,6 @@ pub fn publish_change_envelope_projection(
             core.version()
         ));
     }
-    let target_graph_version = source_version
-        .checked_add(1)
-        .ok_or_else(|| "authoritative graph version overflow".to_string())?;
     core.install_committed_snapshot(staged.snapshot(), target_graph_version)?;
     let installed = started.elapsed();
     let published = publish_vectors(core, vectors);

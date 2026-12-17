@@ -31,8 +31,32 @@ use finish_helpers::{
     memory_snapshot_intents, trust_flag_intents,
 };
 
+/// The scope's authoritative version, read without touching the serving projection.
+///
+/// [`authoritative_graph_version`] accounts a durable commit the projection missed, which
+/// WRITES the projection: a caller that does not hold the graph lock may run it between a
+/// writer's durable commit and its publication, and a reader then sees the version of a
+/// commit with the content of the one before. A caller that only compares or reports the
+/// version, and holds no lock, reads it here.
+pub async fn read_authoritative_graph_version(
+    persistence: &Arc<dyn PersistenceBackend>,
+    graph_fname: &str,
+    core: &GraphCore,
+) -> Result<u64, String> {
+    let projected_version = core.version();
+    match persistence.read_mutation_graph_version(graph_fname).await? {
+        Some(version) => Ok(version),
+        None if projected_version == 0 => Ok(0),
+        None => Err(format!(
+            "authoritative graph version is missing while the serving projection is at {projected_version}"
+        )),
+    }
+}
+
 /// Resolve the current graph version without treating RAM as a substitute for a
-/// missing durable authority. Version zero is the sole implicit bootstrap state;
+/// missing durable authority. THE CALLER HOLDS THE GRAPH LOCK: accounting a durable
+/// commit writes the projection (see [`read_authoritative_graph_version`] for the read
+/// that does not). Version zero is the sole implicit bootstrap state;
 /// once RAM has advanced, the durable version row must exist. A durable version
 /// ahead of RAM is accounted into the serving projection; RAM ahead of the
 /// durable version is refused.

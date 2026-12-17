@@ -208,6 +208,7 @@ pub(super) async fn commit_staged_with_receipt(
         CommitFinalizeOptions {
             durability_already_committed: true,
             preserve_node_indexes: row_delta.preserves_node_derived_indexes(),
+            committed_version: source_version.checked_add(1),
         },
     )
     .await

@@ -270,6 +270,7 @@ where
             CommitFinalizeOptions {
                 durability_already_committed: true,
                 preserve_node_indexes: false,
+                committed_version: None,
             },
         )
         .await;

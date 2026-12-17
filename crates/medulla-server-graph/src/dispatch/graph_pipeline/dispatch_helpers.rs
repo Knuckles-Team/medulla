@@ -365,7 +365,19 @@ pub async fn dispatch_op_audit_append(
                 // authoritative one by one, and the next write stamped from it
                 // (a source ingest's graph version expectation) meets
                 // `STALE_VERSION` at the kernel.
-                core.mark_dirty();
+                // Publish at the version the append made authoritative, read back
+                // from the scope: counting one more would count the append twice
+                // once a reader has accounted it (the 7-vs-8 skew).
+                let durable = match persistence.as_ref() {
+                    Some(persistence) => persistence.read_mutation_graph_version(&fname).await,
+                    None => Ok(None),
+                };
+                match durable {
+                    Ok(Some(version)) => {
+                        core.mark_dirty_at(version);
+                    }
+                    _ => core.mark_dirty(),
+                }
                 Response::ok(
                     req_id,
                     ResultPayload::of::<

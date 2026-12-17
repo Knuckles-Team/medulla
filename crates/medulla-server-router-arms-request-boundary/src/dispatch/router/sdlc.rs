@@ -2181,7 +2181,10 @@ fn bounded(operations: Vec<Value>) -> Result<Vec<Value>, String> {
     if operations.len() > MAX_BATCH_OPERATIONS {
         return Err("INVALID_ARGUMENT: the release exceeds one BatchUpdate".to_string());
     }
-    Ok(operations)
+    // An edge replaces only the edge of its own relationship, never the rest of the pair.
+    Ok(medulla_source_types::lifecycle::typed_edge_operations(
+        operations,
+    ))
 }
 
 /// Commit `operations` as ONE `BatchUpdate` through the ordinary graph gateway.
