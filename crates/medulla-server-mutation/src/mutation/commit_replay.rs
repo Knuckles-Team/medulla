@@ -3,7 +3,7 @@ use std::sync::Arc;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api::api::persistence::PersistenceBackend;
+use medulla_server_api::api::persistence::{PersistenceBackend, StagedStateCommit};
 
 use super::{idempotency_store, CommitPrep, MutationCtx, MutationPlan};
 
@@ -145,16 +145,16 @@ async fn commit_staged_replay_found(
         Err(response) => return Some(*response),
     };
     let committed = persistence
-        .commit_mutation_batch_state(
-            fname,
-            &batch,
-            Vec::new(),
-            None,
-            created_at_ms,
-            plan.audited,
+        .commit_mutation_batch_state(StagedStateCommit {
+            graph_fname: fname,
+            batch: &batch,
+            authoritative_state_msgpack: Vec::new(),
+            result_msgpack: None,
+            committed_at_ms: created_at_ms,
+            audited: plan.audited,
             // A replay-repair probe commits no fresh rows: no origin.
-            None,
-        )
+            origin_method: None,
+        })
         .await;
     replay_commit_result(ctx, persistence, fname, prep, committed).await
 }

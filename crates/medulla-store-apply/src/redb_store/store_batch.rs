@@ -204,14 +204,16 @@ pub(crate) fn apply_state_dispatch_rows(
         Some(AuthoritativeGraphState::RowDelta(delta)) => {
             apply_row_delta_state(
                 write,
-                graph_fname,
-                delta,
-                batch,
+                crate::redb_store::store_state::RowDeltaApply {
+                    graph_fname,
+                    delta,
+                    batch,
+                    audited,
+                    origin_method,
+                },
                 crypto,
                 #[cfg(feature = "security")]
                 staged_audit_tail,
-                audited,
-                origin_method,
             )?;
         }
         Some(AuthoritativeGraphState::Segmented(segments)) => {

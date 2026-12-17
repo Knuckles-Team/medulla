@@ -92,17 +92,17 @@ impl MedullaStore {
         )?;
         batch.validate()?;
         persistence
-            .commit_mutation_batch_state(
-                &req.graph_fname,
-                &batch,
-                state_msgpack,
-                Some(&result),
-                created_at_ms,
+            .commit_mutation_batch_state(medulla_server_api::api::persistence::StagedStateCommit {
+                graph_fname: &req.graph_fname,
+                batch: &batch,
+                authoritative_state_msgpack: state_msgpack,
+                result_msgpack: Some(&result),
+                committed_at_ms: created_at_ms,
                 audited,
                 // The replicated state is a full staged snapshot, applied without a
                 // row-delta origin (MEDULLA-UNIFIED-DATA-PLANE-R030.4).
-                None,
-            )
+                origin_method: None,
+            })
             .await
     }
 

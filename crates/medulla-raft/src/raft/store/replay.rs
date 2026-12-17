@@ -138,16 +138,16 @@ impl MedullaStore {
         )?;
         probe.validate()?;
         let committed = persistence
-            .commit_mutation_batch_state(
-                &req.graph_fname,
-                &probe,
-                Vec::new(),
-                None,
-                authority.created_at_ms,
+            .commit_mutation_batch_state(medulla_server_api::api::persistence::StagedStateCommit {
+                graph_fname: &req.graph_fname,
+                batch: &probe,
+                authoritative_state_msgpack: Vec::new(),
+                result_msgpack: None,
+                committed_at_ms: authority.created_at_ms,
                 audited,
                 // A replicated replay probe commits no fresh rows: no origin.
-                None,
-            )
+                origin_method: None,
+            })
             .await?;
         if !committed.replayed {
             return Err("replicated replay probe unexpectedly committed fresh work".to_string());

@@ -295,7 +295,7 @@ pub trait PersistenceBackend: Send + Sync {
     /// in one transaction. Implementations must verify the descriptor digest before
     /// replacing or updating any row; the default fails closed.
     ///
-    /// `audited`: the caller's already-resolved `MutationPlan::audited` (or
+    /// `StagedStateCommit::audited`: the caller's already-resolved `MutationPlan::audited` (or
     /// equivalent `medulla_capabilities::policy(method).audited`) for the ORIGINAL
     /// method, captured BEFORE it was compiled into this batch's operations.
     /// State-backed operations are compiled into an opaque digest receipt that no
@@ -304,7 +304,7 @@ pub trait PersistenceBackend: Send + Sync {
     /// a tamper-evident audit-chain entry (e.g. `TouchNodes` is durable but
     /// intentionally unaudited).
     ///
-    /// `origin_method`: the ORIGIN method of the staged rows, for the same reason --
+    /// `StagedStateCommit::origin_method`: the ORIGIN method of the staged rows, for the same reason --
     /// the durable row applier judges the same-as guard (MEDULLA-UNIFIED-DATA-PLANE-
     /// R030.4) against it, because the staged delta re-expresses the commit's graph
     /// writes as row operations and the compiled receipt names no method. Pass the
@@ -312,13 +312,7 @@ pub trait PersistenceBackend: Send + Sync {
     /// or `None` when the commit is not one method's staged delta.
     async fn commit_mutation_batch_state(
         &self,
-        _graph_fname: &str,
-        _batch: &MutationBatch,
-        _authoritative_state_msgpack: Vec<u8>,
-        _result_msgpack: Option<&[u8]>,
-        _committed_at_ms: u64,
-        _audited: bool,
-        _origin_method: Option<&'static str>,
+        _commit: StagedStateCommit<'_>,
     ) -> Result<MutationBatchCommit, String> {
         Err("persistence backend does not support atomic staged-state commits".to_string())
     }
@@ -891,6 +885,22 @@ pub trait PersistenceBackend: Send + Sync {
     > {
         Err("audit verification is not supported by this backend".to_string())
     }
+}
+
+/// Carrier for [`PersistenceBackend::commit_mutation_batch_state`]'s arguments, bundled so
+/// the trait method (and every implementation of it) stays under the clippy
+/// argument-count ceiling. The fields keep the meaning the method's documentation gives
+/// them: `audited` is the caller's already-resolved policy answer for the ORIGINAL method,
+/// and `origin_method` is the origin of the staged rows (`None` when the commit is not one
+/// method's staged delta).
+pub struct StagedStateCommit<'a> {
+    pub graph_fname: &'a str,
+    pub batch: &'a MutationBatch,
+    pub authoritative_state_msgpack: Vec<u8>,
+    pub result_msgpack: Option<&'a [u8]>,
+    pub committed_at_ms: u64,
+    pub audited: bool,
+    pub origin_method: Option<&'static str>,
 }
 
 /// Borrowed carrier for [`PersistenceBackend::commit_mutation_batch_crossmodal`]'s

@@ -92,8 +92,10 @@ pub(super) async fn commit_job_methods(
                 request_id: 0,
                 principal: Some(&job.policy.actor),
             },
-            medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
-            &graph,
+            medulla_server_mutation::mutation_batch::CommitScope {
+                tenant: medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
+                graph: &graph,
+            },
             &batch_id,
             methods,
             &result,

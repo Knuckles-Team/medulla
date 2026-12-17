@@ -640,8 +640,10 @@ pub async fn apply_consensus_participant_commit(
                     request_id,
                     principal: Some(&principal),
                 },
-                &authority.tenant_scope,
-                &plan.graph_name,
+                medulla_server_mutation::mutation_batch::CommitScope {
+                    tenant: &authority.tenant_scope,
+                    graph: &plan.graph_name,
+                },
                 &child_id,
                 participant.write_set,
                 &ResultPayload::Bool(true),

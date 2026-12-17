@@ -408,8 +408,10 @@ pub async fn handle_recompute_materialization(
                     request_id: req_id,
                     principal: Some(caller),
                 },
-                medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
-                graph_name,
+                medulla_server_mutation::mutation_batch::CommitScope {
+                    tenant: medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
+                    graph: graph_name,
+                },
                 &batch_id,
                 vec![method],
                 &payload,

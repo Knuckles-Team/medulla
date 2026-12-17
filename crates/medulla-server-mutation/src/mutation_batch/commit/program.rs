@@ -140,8 +140,10 @@ pub async fn commit_program_promotion(
                 request_id,
                 principal,
             },
-            super::SYSTEM_TENANT,
-            graph,
+            super::CommitScope {
+                tenant: super::SYSTEM_TENANT,
+                graph,
+            },
             batch_id,
             methods,
             result,

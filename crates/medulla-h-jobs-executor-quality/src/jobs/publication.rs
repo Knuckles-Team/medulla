@@ -103,8 +103,10 @@ pub async fn commit_publication_write(
             write.persistence,
             write.core,
             write.origin,
-            medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
-            write.target_graph,
+            medulla_server_mutation::mutation_batch::CommitScope {
+                tenant: medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
+                graph: write.target_graph,
+            },
             write.batch_id,
             write.methods,
             write.result,

@@ -13,7 +13,7 @@ pub use commit::commit_internal_graph_methods;
 pub use commit::{
     commit_internal_graph_methods_with_nonce, commit_lifecycle, commit_staged_graph_delta,
     commit_work_item, lifecycle_identity_matches, lifecycle_was_committed, lock_txn_coordinator,
-    publish_change_envelope_projection, CommitOrigin, InternalGraphCommitRequest,
+    publish_change_envelope_projection, CommitOrigin, CommitScope, InternalGraphCommitRequest,
     LifecycleCommitRequest, StagedGraphCommitRequest, StagedSegmentSet, WorkItemCommitRequest,
     STAGED_BASE_PAGE_ROWS, SYSTEM_TENANT,
 };
