@@ -900,7 +900,7 @@ def _run_modality_fault_case(
             client.close()
         if returned:
             _fail("faulted_modality_mutation_returned")
-        engine.wait_for_abort(1)
+        engine.wait_for_abort("request_id=1")
         engine.start(modality_source_limit=MODALITY_SOURCE_LIMIT)
         client = engine.connect(MODALITY_GRAPH)
         try:

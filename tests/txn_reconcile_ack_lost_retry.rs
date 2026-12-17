@@ -211,9 +211,9 @@ fn signed_fixed_request(
 
 fn certification_fault_spec(request_id: u64, phase: &str) -> String {
     serde_json::json!({
-        "schema_version": 1,
+        "schema_version": 2,
         "nonce": "0000000000000000000000000000000000000000000000000000000000000000",
-        "request_id": request_id,
+        "target": {"batch_kind": "operation", "request_id": request_id},
         "domain": "cross_modal",
         "phase": phase,
     })

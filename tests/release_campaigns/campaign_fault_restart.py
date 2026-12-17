@@ -48,6 +48,8 @@ sys.path.insert(0, str(REPOSITORY_ROOT))
 SyncMedullaClient = importlib.import_module("medulla.client").SyncMedullaClient
 
 SCHEMA_VERSION = 1
+# The armed-fault configuration is its own contract (it gained a batch kind).
+FAULT_SCHEMA_VERSION = 2
 AGENT_ID = "service:exact-certifier"
 # RBAC role names this sandbox's signer may place on an identity it registers
 # (NE-065 scoping; see the registry construction in `Engine.start`). Explicit
@@ -505,7 +507,7 @@ class ExactEngine:
         finally:
             client.close()
 
-    def wait_for_abort(self, request_id: int) -> None:
+    def wait_for_abort(self, request_marker: str) -> None:
         process = self.process
         if process is None:
             _fail("fault_engine_missing")
@@ -527,7 +529,6 @@ class ExactEngine:
         except OSError:
             _fail("fault_marker_unavailable")
         marker = "MEDULLA_CERTIFICATION_FAULT"
-        request_marker = f"request_id={request_id}"
         if marker not in log or request_marker not in log:
             _fail("fault_marker_missing")
         self.process = None
@@ -579,6 +580,12 @@ class Scenario:
     observe: Observe
     retry_after_restart: bool = False
     warm_graphs: tuple[str, ...] = ()
+    # An owner-maintenance write has no caller and so no request number: it is
+    # selected by its graph (or None for any) and its ordinal among the
+    # maintenance writes of this domain at the armed phase.
+    maintenance: bool = False
+    maintenance_graph: str | None = None
+    maintenance_ordinal: int = 1
 
 
 def _with_client(
@@ -1119,6 +1126,7 @@ def _scenarios() -> tuple[Scenario, ...]:
             lambda engine, state: None,
             _kv_mutation,
             _kv_present,
+            maintenance=True,
         ),
         Scenario(
             "time_series_mutation",
@@ -1128,6 +1136,7 @@ def _scenarios() -> tuple[Scenario, ...]:
             _timeseries_mutation,
             _timeseries_present,
             warm_graphs=(GRAPH,),
+            maintenance=True,
         ),
         Scenario(
             "analytics_job_mutation",
@@ -1137,6 +1146,7 @@ def _scenarios() -> tuple[Scenario, ...]:
             _job_mutation,
             _job_present,
             warm_graphs=(GRAPH,),
+            maintenance=True,
         ),
         Scenario(
             "broker_mutation",
@@ -1165,6 +1175,7 @@ def _scenarios() -> tuple[Scenario, ...]:
             _multi_graph_present,
             retry_after_restart=True,
             warm_graphs=MULTI_GRAPHS,
+            maintenance=True,
         ),
         Scenario(
             "graph_lifecycle_mutation",
@@ -1182,15 +1193,34 @@ def _scenarios() -> tuple[Scenario, ...]:
             _work_item_mutation,
             _work_item_present,
             warm_graphs=(GRAPH,),
+            maintenance=True,
         ),
     )
 
 
+def _abort_marker(scenario: Scenario) -> str:
+    if scenario.maintenance:
+        return f"maintenance_ordinal={scenario.maintenance_ordinal}"
+    return f"request_id={scenario.request_id}"
+
+
+def _fault_target(scenario: Scenario) -> dict[str, object]:
+    if scenario.maintenance:
+        target: dict[str, object] = {
+            "batch_kind": "maintenance",
+            "ordinal": scenario.maintenance_ordinal,
+        }
+        if scenario.maintenance_graph is not None:
+            target["graph"] = scenario.maintenance_graph
+        return target
+    return {"batch_kind": "operation", "request_id": scenario.request_id}
+
+
 def _fault_spec(scenario: Scenario, phase: str) -> dict[str, object]:
     return {
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": FAULT_SCHEMA_VERSION,
         "nonce": os.urandom(32).hex(),
-        "request_id": scenario.request_id,
+        "target": _fault_target(scenario),
         "domain": scenario.domain,
         "phase": phase,
     }
@@ -1221,7 +1251,7 @@ def _run_fault_case(
             pass
         if returned:
             _fail("faulted_mutation_returned")
-        engine.wait_for_abort(scenario.request_id)
+        engine.wait_for_abort(_abort_marker(scenario))
 
         engine.start()
         if scenario.retry_after_restart:
