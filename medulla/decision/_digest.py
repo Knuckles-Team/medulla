@@ -14,7 +14,7 @@ import json
 from typing import Any
 
 DIGEST_TEXT_PREFIX = "sha256:"
-DECISION_RECORD_DIGEST_DOMAIN = "eg/decision-record/v1"
+DECISION_RECORD_DIGEST_DOMAIN = "eg/decision-record/v3"
 DECISION_INPUTS_DIGEST_DOMAIN = "eg/decision-inputs/v1"
 DECISION_CATALOG_DIGEST_DOMAIN = "eg/decision-catalog/v1"
 DECISION_POLICY_DIGEST_DOMAIN = "eg/decision-policy/v1"
@@ -41,10 +41,12 @@ def digest_text(domain: str, value: Any) -> str:
 
 
 def record_digest(record: dict[str, Any]) -> str:
-    """A record's digest: computed with ``record_digest`` and ``record_id`` cleared."""
+    """A record's digest: computed with ``record_digest``, ``record_id`` and
+    ``created_at_ms`` cleared (the clock is recorded, never read by the math)."""
     subject = copy.deepcopy(record)
     subject["record_digest"] = ""
     subject["record_id"] = ""
+    subject["created_at_ms"] = 0
     return digest_text(DECISION_RECORD_DIGEST_DOMAIN, subject)
 
 

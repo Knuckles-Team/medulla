@@ -400,6 +400,15 @@ fn the_decision_digest_is_domain_separated_and_excludes_itself() {
     );
     assert!(first.starts_with(medulla_query_types::solve_scalar::DIGEST_TEXT_PREFIX));
 
+    // MEDULLA-CQ-ORCH-R008.5: two clocks, one digest. The clock is recorded and never read
+    // by the math, so an assembly repeated a moment later digests alike.
+    record.created_at_ms = record.created_at_ms.wrapping_add(52);
+    assert_eq!(
+        first,
+        digest::record_digest(&record),
+        "the record digest must not depend on the clock the record was stamped with"
+    );
+
     let policy_under_record_domain = medulla_query_types::solve_scalar::digest_text(
         digest::DECISION_RECORD_DIGEST_DOMAIN,
         &decision::policy(),
