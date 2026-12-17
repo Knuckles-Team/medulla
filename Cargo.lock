@@ -7885,6 +7885,7 @@ dependencies = [
  "medulla-index-types",
  "medulla-ingestion-types",
  "medulla-isolation",
+ "medulla-jobs",
  "medulla-kernel",
  "medulla-modality",
  "medulla-mutation-types",

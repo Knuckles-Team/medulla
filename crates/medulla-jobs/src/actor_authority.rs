@@ -51,6 +51,13 @@ pub const IMPACT_WATCH_SCOPES: &[&str] = &["mining:write"];
 /// write and read on the capture graph, and nothing else.
 pub const ATTACHED_POLL_SCOPES: &[&str] = &["ingest:write", "ingest:read"];
 
+/// The scopes the repository enrich index follow-on needs (the Repository
+/// enrich index follow-on row): the three scopes its envelope apply needs, and
+/// nothing else. The originator is the principal that ran the `IndexRepository`
+/// whose follow-on work item the consumer claims; the work item names it.
+pub const REPOSITORY_ENRICH_SCOPES: &[&str] =
+    &["graph:write", "ingest:write", "repository:enrich:commit"];
+
 /// The scopes the connector-pack projection needs (the Connector-pack row):
 /// read and write on the `pack__<connector>` graph the pack projects to.
 pub const CONNECTOR_PACK_PROJECTION_SCOPES: &[&str] = &["kg:read", "kg:write"];
@@ -158,6 +165,10 @@ mod tests {
         assert_eq!(BUNDLE_IMPORT_RECOVERY_SCOPES, &["kg:write", "graph:admin"]);
         assert_eq!(IMPACT_WATCH_SCOPES, &["mining:write"]);
         assert_eq!(ATTACHED_POLL_SCOPES, &["ingest:write", "ingest:read"]);
+        assert_eq!(
+            REPOSITORY_ENRICH_SCOPES,
+            &["graph:write", "ingest:write", "repository:enrich:commit"]
+        );
         assert_eq!(CONNECTOR_PACK_PROJECTION_SCOPES, &["kg:read", "kg:write"]);
         assert_eq!(
             AGENT_LIBRARY_PROJECTION_SCOPES,

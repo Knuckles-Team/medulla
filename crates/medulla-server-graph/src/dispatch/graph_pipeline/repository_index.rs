@@ -550,10 +550,13 @@ pub async fn route_repository_index(
         Err(error) => return Response::err(ctx.req_id, error),
     };
     // MEDULLA-REPO-INGEST-R600.3: the durable follow-on work item commits in
-    // this batch's own outbox and is claimed after the index commits.
+    // this batch's own outbox and is claimed after the index commits. The item
+    // names the index commit's principal as its originator: the consumer
+    // commits the enrichment as that principal (MEDULLA-PLACEMENT-R790.3).
     let follow_on = match medulla_h_ingest_repository::repository_index::enrich::follow_on_intent(
         &envelope_id,
         follow_on_scope,
+        ctx.verified_context.principal(),
     ) {
         Ok(intent) => intent,
         Err(error) => return Response::err(ctx.req_id, error),

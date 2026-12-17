@@ -152,6 +152,7 @@ fn enrich_served(c: &mut Criterion) {
             graph: "graph-a".into(),
             repository_id: "repo".into(),
         },
+        originator: "agent:indexer".into(),
     };
     let history = HistoryConfig::default();
     let run = || run_after_commit(black_box(&envelope), &item, &|_| None, &|_| None, &history);

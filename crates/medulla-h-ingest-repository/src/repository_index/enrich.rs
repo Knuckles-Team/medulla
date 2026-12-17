@@ -49,7 +49,10 @@ pub const ENVELOPE_PREFIX: &str = "repository-enrich:";
 pub const TOPIC: &str = "repository.enrich.code";
 /// The durable consumer that claims the follow-on work item.
 pub const CONSUMER: &str = "repository-enrich-code-v1";
-/// The fixed service actor the consumer commits under.
+/// The enrichment service's name: the acting host of the originator mints the
+/// consumer issues, and the first delegation link of those mints
+/// (MEDULLA-PLACEMENT-R790.3). The consumer commits as the work item's
+/// originator, never as a service actor.
 pub const SERVICE: &str = "repository-enrich-code-v1";
 /// Node type of one enrichment run (one per index envelope).
 pub const RUN_TYPE: &str = "RepositoryEnrichmentRun";
@@ -70,13 +73,21 @@ pub struct FollowOnScope {
     pub repository_id: String,
 }
 
-/// The follow-on work item: the index digest and its scope, nothing else.
+/// The follow-on work item: the index digest, its scope, and the originator
+/// the index commit ran under. The originator is action provenance the
+/// consumer mints under (MEDULLA-PLACEMENT-R790.3): the follow-on commits as
+/// the principal that ran the index, never as a service actor.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FollowOn {
     pub schema_version: u16,
     pub index_digest: String,
     pub scope: FollowOnScope,
+    /// The principal that ran the `IndexRepository` this item enriches.
+    /// `default` so a row written before the field existed decodes (and is
+    /// then refused by [`decode_follow_on`]) instead of corrupting the stream.
+    #[serde(default)]
+    pub originator: String,
 }
 
 impl FollowOn {
@@ -108,15 +119,24 @@ fn digest_of(index_envelope_id: &str) -> Result<&str, String> {
         .ok_or_else(|| "CONFLICT: repository enrichment needs a repository-index envelope".into())
 }
 
-/// The follow-on work item the index commit carries in its own outbox.
+/// The follow-on work item the index commit carries in its own outbox. The
+/// originator is the principal the index commit ran under; the consumer mints
+/// the enrichment commit as that principal (MEDULLA-PLACEMENT-R790.3).
 pub fn follow_on_intent(
     index_envelope_id: &str,
     scope: FollowOnScope,
+    originator: &str,
 ) -> Result<MutationOutboxIntent, String> {
+    if originator.trim().is_empty() {
+        return Err(
+            "REPOSITORY_ENRICH_NO_ORIGINATOR: the index commit names no performing actor; its follow-on is refused".to_string(),
+        );
+    }
     let item = FollowOn {
         schema_version: FOLLOW_ON_SCHEMA,
         index_digest: digest_of(index_envelope_id)?.to_string(),
         scope,
+        originator: originator.to_string(),
     };
     let payload = rmp_serde::to_vec_named(&item)
         .map_err(|error| format!("repository enrichment work item encoding failed: {error}"))?;
@@ -128,7 +148,9 @@ pub fn follow_on_intent(
     })
 }
 
-/// Decode a claimed follow-on work item.
+/// Decode a claimed follow-on work item. A row that names no originator — a
+/// row written before the field existed — is refused with the typed code
+/// instead of being run as a service actor (MEDULLA-PLACEMENT-R790.3).
 pub fn decode_follow_on(intent: &MutationOutboxIntent) -> Result<FollowOn, String> {
     if intent.topic != TOPIC || intent.payload.len() > MAX_FOLLOW_ON_BYTES {
         return Err("CONFLICT: repository enrichment work item is invalid".into());
@@ -140,6 +162,12 @@ pub fn decode_follow_on(intent: &MutationOutboxIntent) -> Result<FollowOn, Strin
         || digest_of(&item.index_envelope_id()).is_err()
     {
         return Err("CONFLICT: repository enrichment work item is invalid".into());
+    }
+    if item.originator.trim().is_empty() {
+        return Err(
+            "REPOSITORY_ENRICH_NO_ORIGINATOR: the work item names no performing actor; its enrichment is refused"
+                .to_string(),
+        );
     }
     Ok(item)
 }
@@ -881,28 +909,53 @@ mod worker {
         item: &FollowOn,
     ) -> Result<VerifiedRequestContext, String> {
         let key = item.enrich_envelope_id();
-        let (anonymous, server) = {
+        let anonymous = {
             let state = state.read().await;
-            (state.local_anonymous, state.context.clone())
+            state.local_anonymous
         };
-        let verified = if anonymous {
-            VerifiedRequestContext::anonymous_local(Some(key))
-        } else {
-            let service = VerifiedRequestContext::authenticated_fixed_service_actor(
-                &server,
-                SERVICE,
-                // `ApplyChangeEnvelope` authorizes `ingest:write`.
-                &["graph:write", "ingest:write", "repository:enrich:commit"],
-            )?;
-            VerifiedRequestContext::from_verified_claims_with_nonce(
-                service.claims().clone(),
-                key,
-                Some(medulla_types_contract::contract::Nonce::minted()),
-            )
-        };
-        // The envelope apply boundary binds the compiled tenant scope to this
-        // caller's own verified scope and refuses a mismatch.
-        Ok(verified)
+        if anonymous {
+            return Ok(VerifiedRequestContext::anonymous_local(Some(key)));
+        }
+        // MEDULLA-PLACEMENT-R790.3, the Repository enrich index follow-on row:
+        // the follow-on commits as the originator the index commit recorded on
+        // the work item, holding exactly the row's scope set — minted the way
+        // the job runner mints a job's context. MEDULLA-IDENTITY-R762 removed
+        // the standing service grant, so an unregistered service principal can
+        // never pass the MEDULLA-IDENTITY-R765.3 chokepoint; a work item that
+        // names no originator is refused with a typed code, never run as a
+        // service actor.
+        originator_context(item)
+    }
+
+    /// The context one follow-on's enrichment commits under: the originator the
+    /// work item names, with the row's scope set, the enrichment service as the
+    /// acting host and first delegation link.
+    #[cfg(feature = "jobs")]
+    fn originator_context(item: &FollowOn) -> Result<VerifiedRequestContext, String> {
+        let authority = medulla_jobs::actor_authority::actor_authority(
+            &item.originator,
+            &item.scope.tenant,
+            medulla_jobs::actor_authority::REPOSITORY_ENRICH_SCOPES,
+        )
+        .map_err(|error| {
+            format!("the repository enrichment authority was not captured: {error:?}")
+        })?;
+        Ok(VerifiedRequestContext::acting_for_job(
+            &authority,
+            &format!("service:{SERVICE}"),
+        ))
+    }
+
+    /// The fail-closed answer of a build that carries no job authority: without
+    /// the `jobs` feature there is no captured originator record to mint from,
+    /// and a follow-on never falls back to a service actor (MEDULLA-
+    /// PLACEMENT-R790.3), so every commit is refused with a typed code.
+    #[cfg(not(feature = "jobs"))]
+    fn originator_context(_item: &FollowOn) -> Result<VerifiedRequestContext, String> {
+        Err(
+            "REPOSITORY_ENRICH_NO_JOB_AUTHORITY: this build carries no job authority (the \"jobs\" feature is off); the follow-on is refused"
+                .to_string(),
+        )
     }
 
     /// Commit the enrichment envelope through the public envelope authority,
@@ -1007,9 +1060,10 @@ mod tests {
     /// Verifies MEDULLA-REPO-INGEST-R600.3: Wiring
     // spec: MEDULLA-REPO-INGEST-R600.3
     #[test]
-    fn follow_on_carries_only_the_digest_and_scope_and_names_one_envelope() {
+    fn follow_on_carries_the_digest_scope_and_originator_and_names_one_envelope() {
         let index_id = format!("{INDEX_PREFIX}{}", "a".repeat(64));
-        let intent = follow_on_intent(&index_id, scope()).expect("intent");
+        let intent = follow_on_intent(&index_id, scope(), "agent:indexer")
+            .expect("the index commit names its originator");
         assert_eq!(intent.topic, TOPIC);
         let item = decode_follow_on(&intent).expect("decodes");
         assert_eq!(item.index_envelope_id(), index_id);
@@ -1017,9 +1071,95 @@ mod tests {
             item.enrich_envelope_id(),
             format!("{ENVELOPE_PREFIX}{}", "a".repeat(64))
         );
-        assert!(follow_on_intent("source-ingest:x", scope()).is_err());
+        // The originator round-trips: the consumer mints under it.
+        assert_eq!(item.originator, "agent:indexer");
+        assert!(follow_on_intent("source-ingest:x", scope(), "agent:indexer").is_err());
+        // An index commit that names no originator cannot carry a follow-on.
+        assert!(follow_on_intent(&index_id, scope(), "").is_err());
+        assert!(follow_on_intent(&index_id, scope(), "  ").is_err());
         let mut forged = intent.clone();
         forged.key = format!("{ENVELOPE_PREFIX}{}", "b".repeat(64));
         assert!(decode_follow_on(&forged).is_err());
+    }
+
+    /// A row written before the originator field existed decodes to no
+    /// originator and is refused with the typed code — never run as a service
+    /// actor (MEDULLA-PLACEMENT-R790.3).
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[test]
+    fn a_work_item_that_names_no_originator_is_refused_not_run_as_a_service_actor() {
+        let index_id = format!("{INDEX_PREFIX}{}", "a".repeat(64));
+        let mut unnamed = FollowOn {
+            schema_version: FOLLOW_ON_SCHEMA,
+            index_digest: digest_of(&index_id).expect("a digest").to_string(),
+            scope: scope(),
+            originator: String::new(),
+        };
+        let mut intent = follow_on_intent(&index_id, scope(), "agent:indexer")
+            .expect("the named intent encodes");
+        intent.payload = rmp_serde::to_vec_named(&unnamed).expect("the unnamed row encodes");
+        intent.key = unnamed.enrich_envelope_id();
+        let error = decode_follow_on(&intent).expect_err("the unnamed row is refused");
+        assert!(
+            error.starts_with("REPOSITORY_ENRICH_NO_ORIGINATOR"),
+            "the refusal names the typed code, got {error}"
+        );
+        unnamed.originator = "agent:indexer".into();
+        intent.payload = rmp_serde::to_vec_named(&unnamed).expect("the named row encodes");
+        intent.key = unnamed.enrich_envelope_id();
+        assert!(decode_follow_on(&intent).expect("the named row decodes"));
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[cfg(feature = "jobs")]
+    #[test]
+    fn the_follow_on_mints_its_originator_with_the_rows_scope_set() {
+        use medulla_jobs::actor_authority::{actor_authority, REPOSITORY_ENRICH_SCOPES};
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+
+        // The registry set is the classification table's Repository enrich
+        // index follow-on row.
+        assert_eq!(
+            REPOSITORY_ENRICH_SCOPES,
+            &["graph:write", "ingest:write", "repository:enrich:commit"]
+        );
+
+        // The originator record is the work item's `originator` — the principal
+        // that ran the index commit, bound to the work item's tenant.
+        let authority = actor_authority("agent:indexer", "tenant-a", REPOSITORY_ENRICH_SCOPES)
+            .expect("the originator's record captures");
+        assert_eq!(authority.originator, "agent:indexer");
+        assert_eq!(authority.tenant, "tenant-a");
+        let mut row_scopes: Vec<String> = REPOSITORY_ENRICH_SCOPES
+            .iter()
+            .map(|scope| (*scope).to_string())
+            .collect();
+        row_scopes.sort();
+        assert_eq!(
+            authority.scopes, row_scopes,
+            "the record holds the row's set"
+        );
+
+        // The runner's mint gives the originator its own context: principal and
+        // agent id the originator, the record's tenant and scopes, the
+        // enrichment service as acting host and first delegation link.
+        let runner = format!("service:{SERVICE}");
+        let context = VerifiedRequestContext::acting_for_job(&authority, &runner);
+        assert_eq!(context.agent_id(), context.principal());
+        assert_eq!(context.agent_id(), "agent:indexer");
+        assert_eq!(context.tenant(), "tenant-a");
+        assert_eq!(context.claims().scopes, authority.scopes);
+        assert_eq!(
+            context.claims().delegation,
+            vec![runner.clone(), "agent:indexer".to_string()]
+        );
+        assert_eq!(
+            context.acting_host().map(|host| host.principal.as_str()),
+            Some(runner.as_str())
+        );
+
+        // An empty originator is refused, never fabricated into an actor.
+        assert!(actor_authority("", "tenant-a", REPOSITORY_ENRICH_SCOPES).is_err());
+        assert!(actor_authority("agent:indexer", "", REPOSITORY_ENRICH_SCOPES).is_err());
     }
 }
