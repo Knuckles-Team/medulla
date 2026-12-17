@@ -6,36 +6,21 @@
 // `use super::*`, and no module re-exports another crate's items.
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_agent_types::{
-    agent_component::AgentComponentKind, agent_component::AgentComponentPublishRequest,
-    agent_component::ComponentDependency,
+    agent_component::AgentComponentKind, agent_component::ComponentDependency,
 };
-use medulla_decision_policy_types::decision::statistical::dataset::{
-    ItemLabel, LabelSource, LabelledDataset, LabelledItem, OutcomeFidelity,
-    LABELLED_DATASET_SCHEMA_VERSION,
-};
-use medulla_decision_program_types::decision::statistical::body::encode_body;
+use medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset;
 use medulla_decision_program_types::decision::statistical::features::{
     FeatureKind, FeatureSchemaBody, FeatureSpec, MissingValue, FEATURE_SCHEMA_VERSION,
 };
 use medulla_decision_run_types::decision::jobs::{
-    DatasetSource, DecisionEvalOp, DecisionEvalRequest, DecisionFitOp, DecisionFitRequest,
-    DecisionJobOutcome, DecisionJobOutput, DecisionJobRecord, EvalCandidate, LabelRegime,
-    OpeEstimatorKind, OptimiserSpec, RecordWindow,
+    DecisionEvalOp, DecisionFitOp, DecisionFitRequest, DecisionJobOutcome, DecisionJobOutput,
+    DecisionJobRecord,
 };
 use medulla_decision_run_types::{
     decision::statistical::log::DecisionLogCommitted, decision::statistical::log::DecisionLogEntry,
-    decision::statistical::log::DecisionLogOp,
-    decision::statistical::log::DecisionOutcomeEvaluation, decision::statistical::log::EntryInputs,
-    decision::statistical::log::OutcomeAggregate,
-    decision::statistical::log::OutcomeAggregateRequest,
-    decision::statistical::log::StoredEvaluation,
+    decision::statistical::log::DecisionLogOp, decision::statistical::log::OutcomeAggregate,
 };
-use medulla_decision_statistical_types::decision::numeric::{
-    QuantScaleTag, QuantisedValue, UnitRationalWire,
-};
-use medulla_decision_statistical_types::decision::policy::{ColdStart, ExplorationBudget};
 use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
-use medulla_decision_types::decision::request::LibraryCandidateScope;
 use medulla_decision_types::decision::statistical::head::HeadKind;
 use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
 use medulla_decision_types::decision::statistical::{
@@ -47,9 +32,8 @@ use medulla_types_contract::contract::BoundedVec;
 
 use super::*;
 use medulla_h_decide::decide::stat_test_support::*;
-use medulla_h_decide_execution_answer_tests::decide::stat_tests::{delegation_tests, log_tests};
+use medulla_h_decide_execution_answer_tests::decide::stat_tests::log_tests;
 use medulla_persistence_records::agent_component::test_component_draft;
-use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
