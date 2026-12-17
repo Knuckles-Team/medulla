@@ -124,7 +124,9 @@ fn no_graph_name_parser_remains() {
                 None
             };
             if let Some(home) = home.filter(|home| rel != *home) {
-                refuse("a tenant__ name-prefix constant outside its one home ({home})");
+                refuse(&format!(
+                    "a tenant__ name-prefix constant outside its one home ({home})"
+                ));
             }
         }
     }

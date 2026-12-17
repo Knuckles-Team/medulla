@@ -100,8 +100,7 @@ pub(crate) fn text_search_columns(plan: &LogicalPlan) -> Vec<(String, String)> {
             let named = column
                 .relation
                 .as_ref()
-                .map(|qualifier| tables.get(&qualifier.to_string()).cloned())
-                .flatten();
+                .and_then(|qualifier| tables.get(&qualifier.to_string()).cloned());
             named.or(single.clone()).map(|table| (table, column.name))
         })
         .collect();

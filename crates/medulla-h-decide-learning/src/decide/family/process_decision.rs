@@ -456,7 +456,7 @@ impl DecisionFamily for ProcessDecisionFamily {
 
     fn conclude(
         &self,
-        ctx: &ExecutionContext,
+        _ctx: &ExecutionContext,
         request: &DecideRequest,
         _policy: &DecisionPolicy,
         graph_view: Option<&GraphView>,

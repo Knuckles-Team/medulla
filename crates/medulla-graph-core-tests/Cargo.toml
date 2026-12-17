@@ -30,6 +30,7 @@ cold-tier = ["medulla-graph-core/cold-tier", "medulla-graph-durable-tier/cold-ti
 security = ["medulla-graph-core/security"]
 
 [dev-dependencies]
+medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }

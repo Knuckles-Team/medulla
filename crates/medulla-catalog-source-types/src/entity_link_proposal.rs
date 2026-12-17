@@ -146,11 +146,11 @@ impl SameAsComponents {
             }
         }
         let mut smallest: std::collections::HashMap<usize, &'a str> = Default::default();
-        for i in 0..names.len() {
+        for (i, &name) in names.iter().enumerate() {
             let root = find(&mut parent, i);
-            let slot = smallest.entry(root).or_insert(names[i]);
-            if names[i] < *slot {
-                *slot = names[i];
+            let slot = smallest.entry(root).or_insert(name);
+            if name < *slot {
+                *slot = name;
             }
         }
         let canonical = (0..names.len())

@@ -493,7 +493,7 @@ pub(crate) fn load_set_outcome(
                     component.kind == EntityKind::Tool
                         && job_text_relevance(&job_tokens, component) > 0
                 };
-                if components.iter().any(|component| job_tool(component)) {
+                if components.iter().any(&job_tool) {
                     components.retain(|component| {
                         component.kind != EntityKind::Tool || job_tool(component)
                     });

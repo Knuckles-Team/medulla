@@ -2113,7 +2113,7 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
     // Registered once: inside the System bootstrap request, or now when the engine already
     // holds its System identity. No periodic pass writes it again.
     #[cfg(feature = "jobs")]
-    server_startup::install_paper_intake_registration(&state);
+    server_startup::install_paper_intake_registration(state);
 
     // ── Capacity-lease sweep (MEDULLA-PLACEMENT-R786.4) ─────────────────────────────
     // Every `capacity.sweep_secs` seconds expire the leases whose heartbeat deadline passed and

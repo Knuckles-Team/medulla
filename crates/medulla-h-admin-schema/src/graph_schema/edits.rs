@@ -46,9 +46,7 @@ fn read(core: &GraphCore, node_id: &str) -> Option<Value> {
 }
 
 fn decode_edit(mut value: Value) -> Option<OntologyEdit> {
-    let Some(map) = value.as_object_mut() else {
-        return None;
-    };
+    let map = value.as_object_mut()?;
     map.remove("label");
     // The write chokepoint stamps the tenant (and, under `security`, the
     // owner) on every node a verified writer creates

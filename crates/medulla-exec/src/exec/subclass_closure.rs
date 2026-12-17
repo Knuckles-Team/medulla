@@ -8,10 +8,11 @@
 //! request (MEDULLA-FEDERATED-QUERY-R040.1).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphView;
 use medulla_types_contract::contract::Digest256;
+use parking_lot::Mutex;
 
 /// Transitive ancestors of a class, keyed by the class's local name.
 pub(super) type Ancestors = BTreeMap<String, BTreeSet<String>>;
@@ -26,17 +27,13 @@ static CLOSURES: Mutex<BTreeMap<Digest256, Arc<Ancestors>>> = Mutex::new(BTreeMa
 /// composition, else built now and kept.
 pub(super) fn closure_of(view: &GraphView) -> Arc<Ancestors> {
     let key = view.schema_sources.composed_digest();
-    let cached = CLOSURES
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(&key)
-        .cloned();
+    let cached = CLOSURES.lock().get(&key).cloned();
     if let Some(found) = cached {
         return found;
     }
     // Built outside the lock: a concurrent miss builds the same value twice, once.
     let built = Arc::new(subclass_ancestors(view));
-    let mut kept = CLOSURES.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut kept = CLOSURES.lock();
     if kept.len() >= MAX_CACHED_COMPOSITIONS {
         kept.clear();
     }

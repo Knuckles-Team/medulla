@@ -9,8 +9,10 @@
 //! engine reports its readiness.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
+
+use parking_lot::{Condvar, Mutex};
 
 /// The longest a call waits for a fill in progress. A fill that is slower than this does not
 /// hold the call back: it computes its own answer, which is correct, only slower.
@@ -130,14 +132,14 @@ impl CoreFill {
     pub(super) fn finish(&self, outcome: Result<u64, String>) {
         let _ = self.outcome.set(outcome);
         // Taking the gate orders this after a waiter's check, so its wake-up cannot be lost.
-        drop(self.gate.lock().unwrap_or_else(PoisonError::into_inner));
+        drop(self.gate.lock());
         self.done.notify_all();
     }
 
     /// Wait for a fill in progress, at most `limit`; returns at once when none is running.
     pub(super) fn wait_for_fill(&self, limit: Duration) {
         let started = Instant::now();
-        let mut gate = self.gate.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut gate = self.gate.lock();
         if !self.filling() {
             return;
         }
@@ -150,11 +152,7 @@ impl CoreFill {
                 self.gave_up.fetch_add(1, Ordering::Relaxed);
                 break;
             };
-            gate = self
-                .done
-                .wait_timeout(gate, left)
-                .unwrap_or_else(PoisonError::into_inner)
-                .0;
+            self.done.wait_for(&mut gate, left);
         }
         drop(gate);
         self.waiting.fetch_sub(1, Ordering::Relaxed);
@@ -221,17 +219,20 @@ mod tests {
     #[test]
     fn a_call_waits_for_the_one_fill_and_the_wait_is_counted() {
         let fill = filling();
-        let waiter = {
+        let (returned, back) = std::sync::mpsc::sync_channel(1);
+        {
             let fill = Arc::clone(&fill);
-            std::thread::spawn(move || fill.wait_for_fill(Duration::from_secs(60)))
-        };
+            std::thread::spawn(move || {
+                fill.wait_for_fill(Duration::from_secs(60));
+                let _ = returned.send(());
+            });
+        }
         while fill.status().waiting == 0 {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert!(matches!(fill.status().state, CoreFillState::Filling { .. }));
         fill.finish(Ok(1));
-        waiter
-            .join()
+        back.recv_timeout(Duration::from_secs(30))
             .expect("the waiter returns once the fill ends");
         let status = fill.status();
         assert_eq!(

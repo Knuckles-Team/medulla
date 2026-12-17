@@ -799,6 +799,9 @@ pub fn read_all_dumps(shard: &Shard, crypto: DurableCrypto<'_>) -> Result<Vec<Gr
     Ok(dumps)
 }
 
+/// One graph-catalog row of [`read_all_graph_meta`], in the order that function documents.
+pub type GraphMetaRow = (String, String, GraphType, String, Option<String>);
+
 /// Cheap CATALOG-ONLY scan: every graph's identity row `(fname, name, graph_type)`
 /// (CONCEPT:MEDULLA-KG.sharding.lazy-graph-catalog, DIST-P2-3) — NO node/edge/ledger/semantic table is
 /// touched, and no graph scope is bound. Booting with millions of persisted graphs costs
@@ -810,9 +813,7 @@ pub fn read_all_dumps(shard: &Shard, crypto: DurableCrypto<'_>) -> Result<Vec<Gr
 /// The fifth element is the recorded owning tenant of a tenant graph
 /// (MEDULLA-IDENTITY-R765.1): the catalog load registers it into the registry
 /// entry, so a restart never re-derives an owner from a graph name.
-pub fn read_all_graph_meta(
-    shard: &Shard,
-) -> Result<Vec<(String, String, GraphType, String, Option<String>)>, String> {
+pub fn read_all_graph_meta(shard: &Shard) -> Result<Vec<GraphMetaRow>, String> {
     Ok(read_graph_catalog(shard)?
         .into_iter()
         .map(|(fname, record)| {

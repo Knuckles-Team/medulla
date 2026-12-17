@@ -187,7 +187,8 @@ fn staged_delta(
 // spec: MEDULLA-IDENTITY-R760.8
 #[test]
 fn a_staged_write_of_any_syntax_is_judged_as_the_rows_it_changes() {
-    let forgeries: [(&str, Box<dyn FnOnce(&crate::graph::GraphCore)>); 4] = [
+    type Forgery = (&'static str, Box<dyn FnOnce(&crate::graph::GraphCore)>);
+    let forgeries: [Forgery; 4] = [
         (
             "ApprovalReceipt",
             Box::new(|c| {

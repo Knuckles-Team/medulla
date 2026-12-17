@@ -85,7 +85,8 @@ fn assert_same(label: &str, shared: &WeightedReasonResult, fresh: &WeightedReaso
             right.2
         );
     }
-    let facts = |result: &WeightedReasonResult| -> BTreeSet<(String, String, String, bool)> {
+    type Fact = (String, String, String, bool);
+    let facts = |result: &WeightedReasonResult| -> BTreeSet<Fact> {
         result
             .property_facts
             .iter()
@@ -102,8 +103,11 @@ fn assert_same(label: &str, shared: &WeightedReasonResult, fresh: &WeightedReaso
     assert_eq!(facts(shared), facts(fresh), "{label}: property facts");
 }
 
+/// Two ordered name pairs.
+type NamePairs = Vec<(String, String)>;
+
 /// A named subclass pair and a named disjoint pair of the shipped core.
-fn core_vocabulary() -> (Vec<(String, String)>, Vec<(String, String)>) {
+fn core_vocabulary() -> (NamePairs, NamePairs) {
     let triples = tbox_triples_from_view(&view(&[]));
     let named = |term: &NamedOrBlankNode| match term {
         NamedOrBlankNode::NamedNode(node) => Some(node.as_str().to_string()),

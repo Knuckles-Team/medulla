@@ -6,7 +6,9 @@
 //! the server state held.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
+
+use parking_lot::Mutex;
 
 use medulla_types_contract::readiness_report::Warmup;
 
@@ -27,22 +29,13 @@ impl WarmupRegistry {
 
     /// Register `provider` under `name`, replacing an earlier one of that name.
     pub fn register(&self, name: &str, provider: WarmupProvider) {
-        self.providers
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(name.to_string(), provider);
+        self.providers.lock().insert(name.to_string(), provider);
     }
 
     /// Every warm-up as it is now, ascending by name.
     pub fn snapshot(&self) -> Vec<Warmup> {
         // The providers are cloned out so none runs under this registry's lock.
-        let providers: Vec<WarmupProvider> = self
-            .providers
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .values()
-            .cloned()
-            .collect();
+        let providers: Vec<WarmupProvider> = self.providers.lock().values().cloned().collect();
         providers.iter().map(|provider| provider()).collect()
     }
 }
@@ -70,10 +63,7 @@ mod tests {
         let registry = WarmupRegistry::new();
         let state = Arc::new(Mutex::new("filling".to_string()));
         let live = Arc::clone(&state);
-        registry.register(
-            "b",
-            Arc::new(move || warmup("b", &live.lock().expect("state"))),
-        );
+        registry.register("b", Arc::new(move || warmup("b", &live.lock())));
         registry.register("a", Arc::new(|| warmup("a", "ready")));
         let first = registry.snapshot();
         assert_eq!(
@@ -81,7 +71,7 @@ mod tests {
             ["a", "b"]
         );
         assert_eq!(first[1].state_text, "filling");
-        *state.lock().expect("state") = "ready".to_string();
+        *state.lock() = "ready".to_string();
         assert_eq!(registry.snapshot()[1].state_text, "ready");
     }
 

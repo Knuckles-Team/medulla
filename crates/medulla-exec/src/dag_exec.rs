@@ -197,7 +197,7 @@ fn unmatched_join(first: RowSet, kind: JoinKind, sides: &[(String, HashSet<&str>
     let keep: HashSet<&str> = ids
         .iter()
         .map(String::as_str)
-        .filter(|id| kind != JoinKind::Anti || lacks(*id))
+        .filter(|id| kind != JoinKind::Anti || lacks(id))
         .collect();
     let mut out = first.intersect_keep_order(&keep);
     match kind {
@@ -349,7 +349,8 @@ mod tests {
             "d1".into(),
             "d2".into(),
             blob(json!({ "relationship": "CITES", "valid_from": 300 })),
-        );
+        )
+        .expect("the CITES edge is added");
         let (view, semantic) = (core.analysis_snapshot(), SemanticStore::new());
         let ctx = PlanCtx::new(&view, &semantic);
         let pin = medulla_exec_incremental::exec::AsOfPin {

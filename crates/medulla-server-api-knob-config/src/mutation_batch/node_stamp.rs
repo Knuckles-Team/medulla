@@ -255,7 +255,7 @@ fn stamp_method(
                         operation
                             .get("id")
                             .and_then(Value::as_str)
-                            .is_some_and(|id| probe(id))
+                            .is_some_and(probe)
                     });
                     if stamp_properties(&mut map, writer, principal, exists) {
                         changed = true;

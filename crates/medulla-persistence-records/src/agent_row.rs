@@ -79,18 +79,11 @@ pub(super) fn decode<T: serde::de::DeserializeOwned>(
 /// The longest decode reason a refusal carries.
 const MAX_DECODE_REASON_BYTES: usize = 256;
 
-/// Decode one agent-hierarchy row, bounded, keeping why it failed.
+/// Decode one connector-pack row, bounded by the pack bound (R023.1), keeping why it failed.
 ///
 /// For a refusal that must say what changed shape (a removed field, an
 /// unknown variant): the reason is the decoder's message, cut to
 /// [`MAX_DECODE_REASON_BYTES`] on a character boundary.
-pub(super) fn decode_with_reason<T: serde::de::DeserializeOwned>(
-    bytes: &[u8],
-) -> Result<T, String> {
-    decode_with_reason_under(bytes, AGENT_ROW_LIMITS)
-}
-
-/// [`decode_with_reason`] for a connector-pack row, under the pack bound (R023.1).
 pub(super) fn decode_pack_with_reason<T: serde::de::DeserializeOwned>(
     bytes: &[u8],
 ) -> Result<T, String> {
@@ -171,7 +164,7 @@ mod pack_row_bound_tests {
         // MessagePack items than any agent row may.
         let items: Vec<u32> = (0..(MAX_AGENT_ROW_ITEMS as u32 + 1_000)).collect();
         let bytes = rmp_serde::to_vec(&items).expect("encode");
-        assert!(decode_with_reason::<Vec<u32>>(&bytes).is_err());
+        assert!(decode_with_reason_under::<Vec<u32>>(&bytes, AGENT_ROW_LIMITS).is_err());
         assert_eq!(
             decode_pack_with_reason::<Vec<u32>>(&bytes).expect("pack bound"),
             items

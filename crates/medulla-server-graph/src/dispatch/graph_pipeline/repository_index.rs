@@ -457,10 +457,9 @@ pub async fn commit_context<'a>(
     ctx: &GraphOpRouting<'a>,
     placement_epoch: u64,
     fencing_token: Option<u64>,
-) -> Result<medulla_h_ingest_repository::repository_index::IndexCommitContext<'a>, Response> {
-    let graph_version = stamped_graph_version(ctx.persistence.as_ref(), ctx.graph_name, ctx.core)
-        .await
-        .map_err(|error| Response::err(ctx.req_id, error))?;
+) -> Result<medulla_h_ingest_repository::repository_index::IndexCommitContext<'a>, String> {
+    let graph_version =
+        stamped_graph_version(ctx.persistence.as_ref(), ctx.graph_name, ctx.core).await?;
     Ok(
         medulla_h_ingest_repository::repository_index::IndexCommitContext {
             request_id: ctx.req_id,
@@ -491,7 +490,7 @@ pub async fn commit_labelled_write_set(
     let held = crate::dispatch::change_envelope::lock_graph_for_lowering(ctx.graph_name).await;
     let commit_ctx = match commit_context(&ctx, placement_epoch, fencing_token).await {
         Ok(commit_ctx) => commit_ctx,
-        Err(response) => return response,
+        Err(error) => return Response::err(ctx.req_id, error),
     };
     let envelope = match medulla_h_ingest_repository::repository_index::build_labelled_envelope(
         &commit_ctx,
@@ -577,7 +576,7 @@ pub async fn route_repository_index(
     let held = crate::dispatch::change_envelope::lock_graph_for_lowering(ctx.graph_name).await;
     let commit_ctx = match commit_context(&ctx, placement_epoch, fencing_token).await {
         Ok(commit_ctx) => commit_ctx,
-        Err(response) => return response,
+        Err(error) => return Response::err(ctx.req_id, error),
     };
     let envelope = match medulla_h_ingest_repository::repository_index::build_envelope_with_outbox(
         &commit_ctx,
