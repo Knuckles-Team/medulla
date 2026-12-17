@@ -124,6 +124,7 @@ def _bootstrap(socket_path: str) -> None:
         client.close()
 
 
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R006.6")
 @pytest.mark.concept("CONCEPT:MEDULLA-KG.backend.tiny-shared")
 def test_idle_shutdown_self_terminates_and_checkpoints(tmp_path):
     binary = _build_full()
