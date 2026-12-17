@@ -464,5 +464,11 @@ closed_error_codes! {
         /// imports and projects nothing until an administrator rebinds it
         /// (MEDULLA-TYPED-PACKS-R074.2).
         ConnectorPackImporterUnresolved => "CONNECTOR_PACK_IMPORTER_UNRESOLVED",
+        /// The live MCP server registration is not the one the catalog attester observed: its
+        /// registry revision or digest moved, or it is no longer enabled.
+        McpRegistrationStale => "MCP_REGISTRATION_STALE",
+        /// The live MCP server registration's URL or resources differ from the configuration
+        /// the attester digested.
+        McpRegistrationConfigChanged => "MCP_REGISTRATION_CONFIG_CHANGED",
     }
 }
