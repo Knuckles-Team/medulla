@@ -143,11 +143,11 @@ impl SameAsComponents {
             }
         }
         let mut smallest: std::collections::HashMap<usize, &'a str> = Default::default();
-        for i in 0..names.len() {
+        for (i, &name) in names.iter().enumerate() {
             let root = find(&mut parent, i);
-            let slot = smallest.entry(root).or_insert(names[i]);
-            if names[i] < *slot {
-                *slot = names[i];
+            let slot = smallest.entry(root).or_insert(name);
+            if name < *slot {
+                *slot = name;
             }
         }
         let canonical = (0..names.len())
@@ -398,7 +398,8 @@ mod tests {
     // spec: MEDULLA-CQ-XSRC-R004.4
     #[test]
     fn service_kinds_refuse_unapproved() {
-        let (uptime_app, container_manager, service_now) = ("uptime", "container_manager", "servicenow");
+        let (uptime_app, container_manager, service_now) =
+            ("uptime", "container_manager", "servicenow");
         // The three records of one service block together on name and host.
         let uptime = service_blocking_key("Grafana ", "Grafana.example.com");
         let workload = service_blocking_key("grafana", "grafana.EXAMPLE.com");
@@ -470,7 +471,11 @@ mod tests {
     // spec: MEDULLA-CQ-XSRC-R004.5
     #[test]
     fn approved_links_canonicalize_row_ids_to_the_smallest_node() {
-        let edges = [("caddy:c1", "dns:d1"), ("dns:d1", "uptime:u1"), ("a:x", "b:y")];
+        let edges = [
+            ("caddy:c1", "dns:d1"),
+            ("dns:d1", "uptime:u1"),
+            ("a:x", "b:y"),
+        ];
         let components = SameAsComponents::from_edges(edges);
         // A linked pair joins on one id.
         assert_eq!(components.canonical_row_id("a", "x"), "a:x");

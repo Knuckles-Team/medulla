@@ -830,9 +830,8 @@ pub fn decide_blocking(
     // as its best 64; the Advisory reports how many were ranked
     // (MEDULLA-DECISION-ENGINE-R829.1).
     let ranked_total = candidates.views.len();
-    let truncated_catalog =
-        matches!(request.candidates, CandidateSource::RankCatalog { .. })
-            && ranked_total > MAX_DECLARED_OPTIONS;
+    let truncated_catalog = matches!(request.candidates, CandidateSource::RankCatalog { .. })
+        && ranked_total > MAX_DECLARED_OPTIONS;
     if truncated_catalog {
         let best = medulla_h_decide_base::decide::stat_executor::best_candidate_ids(
             ctx,
@@ -1066,8 +1065,10 @@ fn feature_matrix(
 /// other question.
 fn declared_numbers(
     request: &medulla_decision_types::decision::statistical::DecideRequest,
-) -> BoundedVec<medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption, 64>
-{
+) -> BoundedVec<
+    medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,
+    64,
+> {
     match &request.candidates {
         CandidateSource::Declared { options }
             if request.question.kind == QuestionKind::RunAdjustment =>
@@ -1554,8 +1555,14 @@ fn seal(
         belief_slices: bounded(sealing.slices.inputs.clone())?,
         evidence_streams: sealing.request.evidence_streams.clone(),
         graph_rows: bounded(sealing.candidates.graph_rows.clone())?,
-        declared_options: declared_numbers(&sealing.request),
-        observation_windows: bounded(sealing.ctx.observation_windows.map(<[_]>::to_vec).unwrap_or_default())?,
+        declared_options: declared_numbers(sealing.request),
+        observation_windows: bounded(
+            sealing
+                .ctx
+                .observation_windows
+                .map(<[_]>::to_vec)
+                .unwrap_or_default(),
+        )?,
     };
     let inputs_digest = digest_text(
         STATISTICAL_INPUTS_DOMAIN,

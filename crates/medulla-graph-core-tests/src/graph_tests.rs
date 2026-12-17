@@ -2949,7 +2949,7 @@ fn concurrent_accounting_of_one_commit_never_exceeds_it() {
             })
             .collect();
         for handle in handles {
-            handle.join().expect("the accounting thread ends");
+            medulla_kernel::test_rendezvous::join_bounded(handle, "the accounting thread");
         }
         assert_eq!(core.version(), 7);
     }

@@ -360,9 +360,7 @@ fn table_answer(view: Option<&GraphView>, request: &DecideRequest) -> Result<Exe
 /// the digest of its own body, so a caller cannot cite a digest for a body it altered.
 fn plan_branch(plan: &TaskPlan, branch_task_id: &str) -> Result<Option<BranchSpec>, String> {
     if compute_plan_digest(plan) != plan.plan_digest {
-        return Err(invalid(
-            "the plan's digest is not the digest of its body",
-        ));
+        return Err(invalid("the plan's digest is not the digest of its body"));
     }
     Ok(plan
         .tasks
@@ -371,10 +369,7 @@ fn plan_branch(plan: &TaskPlan, branch_task_id: &str) -> Result<Option<BranchSpe
         .and_then(|task| task.branch.clone()))
 }
 
-fn branch_answer(
-    view: Option<&GraphView>,
-    request: &DecideRequest,
-) -> Result<Executed, String> {
+fn branch_answer(view: Option<&GraphView>, request: &DecideRequest) -> Result<Executed, String> {
     let ask: BranchSelectRequest = json_param(request, PARAM_REQUEST)?;
     let kind = QuestionKind::BranchSelect;
     let Some(branch) = plan_branch(&ask.plan, &ask.branch_task_id)? else {
@@ -461,7 +456,7 @@ impl DecisionFamily for ProcessDecisionFamily {
 
     fn conclude(
         &self,
-        ctx: &ExecutionContext,
+        _ctx: &ExecutionContext,
         request: &DecideRequest,
         _policy: &DecisionPolicy,
         graph_view: Option<&GraphView>,

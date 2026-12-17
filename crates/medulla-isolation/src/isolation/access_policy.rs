@@ -626,7 +626,7 @@ mod source_gate_blob_tests {
 }
 
 /// MEDULLA-IDENTITY-R765.3: the tenant-role leg of the one access decision.
-#[cfg(feature = "security")]
+#[cfg(all(test, feature = "security"))]
 mod tests {
     use super::*;
     use medulla_identity_core_types::acl::{

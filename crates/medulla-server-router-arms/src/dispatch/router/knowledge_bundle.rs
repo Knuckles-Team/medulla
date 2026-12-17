@@ -297,11 +297,7 @@ async fn commit_plan(
                     format!("PARAMETER_INVALID: the embedding space is malformed: {error}")
                 })?,
             };
-            if let Err(refusal) =
-                medulla_server_graph::dispatch::graph_client::write(state, &target, method).await
-            {
-                return Err(refusal);
-            }
+            medulla_server_graph::dispatch::graph_client::write(state, &target, method).await?;
         }
         if !graph.ntriples.is_empty() {
             let method = Method::AddTriples {
@@ -310,26 +306,19 @@ async fn commit_plan(
                 nquads: String::new(),
                 trig: String::new(),
             };
-            if let Err(refusal) =
-                medulla_server_graph::dispatch::graph_client::write(state, &target, method).await
-            {
-                return Err(refusal);
-            }
+            medulla_server_graph::dispatch::graph_client::write(state, &target, method).await?;
         }
         if !graph.operations.is_empty() {
             let operations_msgpack =
                 rmp_serde::to_vec_named(&graph.operations).map_err(|error| {
                     format!("PARAMETER_INVALID: the import batch is not encodable: {error}")
                 })?;
-            if let Err(refusal) = medulla_server_graph::dispatch::graph_client::write(
+            medulla_server_graph::dispatch::graph_client::write(
                 state,
                 &target,
                 Method::BatchUpdate { operations_msgpack },
             )
-            .await
-            {
-                return Err(refusal);
-            }
+            .await?;
         }
     }
     Ok(())

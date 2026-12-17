@@ -51,9 +51,7 @@ pub(super) fn catalog_text_refusal(p: &GraphPattern) -> Option<String> {
             | Expression::UnaryMinus(inner)
             | Expression::Not(inner) => expression_refusal(inner),
             Expression::If(a, b, c) => [&**a, &**b, &**c].into_iter().find_map(expression_refusal),
-            Expression::Coalesce(alternatives) => {
-                alternatives.iter().find_map(|e| expression_refusal(e))
-            }
+            Expression::Coalesce(alternatives) => alternatives.iter().find_map(expression_refusal),
             Expression::Exists(inner) => catalog_text_refusal(inner),
             Expression::NamedNode(_)
             | Expression::Literal(_)

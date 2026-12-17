@@ -987,7 +987,7 @@ mod tests {
         .unwrap();
         let mut writer = container_writer(&schema).unwrap();
         writer
-            .append(AvroValue::Record(vec![("a".into(), AvroValue::Int(7))]))
+            .append_value(AvroValue::Record(vec![("a".into(), AvroValue::Int(7))]))
             .unwrap();
         let bytes = writer.into_inner().unwrap();
         let header = &bytes[..bytes.len().min(256)];

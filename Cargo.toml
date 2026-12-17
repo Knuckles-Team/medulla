@@ -347,7 +347,9 @@ kv = ["medulla-server/kv", "medulla-wire/kv", "medulla-wire-msg/kv", "medulla-h-
 # The comparative cost bench of the object-store backend (MEDULLA-OBJECT-STORAGE-BACKEND-R005).
 # Offline `store-upgrade graph-copy` to an object root (MEDULLA-OBJECT-STORAGE-BACKEND-R003.2).
 graph-copy = ["medulla-persistence-ops/graph-copy"]
-object-store-bench = ["dep:object_store", "dep:medulla-storage-backend-spec", "medulla-persistence/object-store"]
+# The restore-drill bench writes through the shared replay fixture, which self-gates on `test-support`.
+test-support = ["medulla-persistence/test-support"]
+object-store-bench = ["dep:object_store", "dep:medulla-storage-backend-spec", "medulla-persistence/object-store", "test-support"]
 # The archiver of committed batch records into object-store archive segments (MEDULLA-ENGINE-PARITY-R016.1).
 object-store = ["redb", "medulla-server/object-store", "medulla-persistence/object-store"]
 blob-s3 = ["medulla-server/blob-s3", "medulla-server-api/blob-s3", "medulla-server-blob/blob-s3", "blob", "dep:object_store"]

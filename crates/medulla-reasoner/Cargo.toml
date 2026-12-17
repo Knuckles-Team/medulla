@@ -30,6 +30,7 @@ medulla-semantic-index = { path = "../medulla-semantic-index" }
 
 rand = "0.8"
 tracing = "0.1"
+parking_lot = "0.12"
 rand_chacha = "0.3"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 

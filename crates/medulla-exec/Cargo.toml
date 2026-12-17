@@ -14,6 +14,7 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-types-contract = { path = "../medulla-types-contract" }
+parking_lot = "0.12"
 medulla-types = { path = "../medulla-types", features = ["query", "geo"] }
 medulla-query-types = { path = "../medulla-query-types", features = ["query", "geo"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
