@@ -28,7 +28,8 @@ jobs:
   work-item-budgets:
     # A dispatch may run a branch, so a sizing or budget fix is proven before it lands.
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-    timeout-minutes: 180
+    # Two memory-bound jobs build a cold release tree for longer than three hours.
+    timeout-minutes: 360
     # A full medulla build exhausts a hosted runner (shutdown signal mid-compile); use the warm build runners.
     runs-on:
       group: medulla-warm

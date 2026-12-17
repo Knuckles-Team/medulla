@@ -6,15 +6,15 @@
 #
 # The per-job figure is the measured peak resident memory of the heaviest rustc unit of the
 # nightly release build, link included, plus a margin; the measurement and its run are
-# recorded in the row. Amended 2026-12-13 (R074.10): the landed figure has never been
-# measured — the `measure-rustc-memory` dispatch of
-# .github/workflows/nightly-decide-budgets.yml and
-# .github/workflows/nightly-work-item-budgets.yml is what measures it; when that run
-# completes, the run that measured the figure is recorded here. The memory limit is the cgroup memory.max, or host memory when that
+# recorded in the row. The figure comes from the kernel's records of the nightly budget
+# builds of 2026-12-17: at 4 jobs in a 32 GiB cgroup, rustc units were killed while still
+# growing at up to 10.1 GiB resident. 11 GiB plus the 25 percent margin (3 GiB) is 14 GiB.
+# The `measure-rustc-memory` dispatch of the nightly budget workflows refines it.
+# The memory limit is the cgroup memory.max, or host memory when that
 # is unbounded. MEDULLA_CGROUP_ROOT and MEDULLA_MEMINFO name the files to read (the test
 # points them at fixtures).
 set -eu
-MEDULLA_RELEASE_GIB_PER_JOB=8
+MEDULLA_RELEASE_GIB_PER_JOB=14
 root=${MEDULLA_CGROUP_ROOT:-/sys/fs/cgroup}
 meminfo=${MEDULLA_MEMINFO:-/proc/meminfo}
 read -r quota period < "$root/cpu.max" 2>/dev/null || exit 0

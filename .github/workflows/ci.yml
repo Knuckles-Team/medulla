@@ -1434,17 +1434,16 @@ jobs:
     timeout-minutes: 360
     name: Incremental views budget benches
     if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
+    # A release bench build exhausts a hosted runner's memory (shutdown signal mid-compile).
+    runs-on:
+      group: medulla-warm
+      labels: [self-hosted, medulla-warm]
     continue-on-error: true
     steps:
       - *medulla-gates-checkout
       - *ci-cargo-registry
       - *medulla-gates-toolchain
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          key: incremental-budget-benches
-          workspaces: ". -> target-isolated"
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/cgroup-build-jobs
       - name: Plan view delta cost (R001.10)
         run: cargo bench -p medulla-plan --features query --bench incremental_delta
       - name: SQL view commit cost (R009.8)
@@ -1457,7 +1456,7 @@ jobs:
   # rendition read each write one receipt under `benches/receipts/` and exit non-zero on a
   # missed budget, which fails this job. Never runs on a pull request.
   kvcache-promotion-benches:
-    timeout-minutes: 180
+    timeout-minutes: 360
     name: KV-cache promotion benches
     if: github.event_name == 'schedule'
     # The facade bench links the full engine, which exhausts a hosted runner.
