@@ -13,9 +13,10 @@
 //! ends the job failed at the runner's re-check (MEDULLA-IDENTITY-R761.1).
 
 /// The scopes the schedule tick's fired job needs (MEDULLA-PLACEMENT-R790.3, the
-/// Schedule-tick row): the tick submits and writes the window's nodes as the
+/// Schedule-tick row): the tick submits the fired window's `AnalyticsJob` Submit —
+/// whose ledger row requires `jobs:write` — and writes the window's nodes as the
 /// schedule owner, the `_owner` of the `Schedule` node the table names.
-pub const SCHEDULE_TICK_SCOPES: &[&str] = &["work:submit", "analytics:submit", "node:write"];
+pub const SCHEDULE_TICK_SCOPES: &[&str] = &["work:submit", "jobs:write", "node:write"];
 
 /// The scopes the paper intake registration needs (the Paper-intake row): read
 /// and write on the commons graph, and nothing else.
@@ -49,6 +50,13 @@ pub const IMPACT_WATCH_SCOPES: &[&str] = &["mining:write"];
 /// The scopes the attached poll's commit needs (the Attached-poll row): ingest
 /// write and read on the capture graph, and nothing else.
 pub const ATTACHED_POLL_SCOPES: &[&str] = &["ingest:write", "ingest:read"];
+
+/// The scopes the repository enrich index follow-on needs (the Repository
+/// enrich index follow-on row): the three scopes its envelope apply needs, and
+/// nothing else. The originator is the principal that ran the `IndexRepository`
+/// whose follow-on work item the consumer claims; the work item names it.
+pub const REPOSITORY_ENRICH_SCOPES: &[&str] =
+    &["graph:write", "ingest:write", "repository:enrich:commit"];
 
 /// The scopes the connector-pack projection needs (the Connector-pack row):
 /// read and write on the `pack__<connector>` graph the pack projects to.
@@ -150,13 +158,17 @@ mod tests {
     fn the_actor_scope_sets_are_the_classification_tables_and_nothing_else() {
         assert_eq!(
             SCHEDULE_TICK_SCOPES,
-            &["work:submit", "analytics:submit", "node:write"]
+            &["work:submit", "jobs:write", "node:write"]
         );
         assert_eq!(PAPER_INTAKE_SCOPES, &["node:read", "node:write"]);
         assert_eq!(PLANNER_PROMOTION_SCOPES.len(), 6);
         assert_eq!(BUNDLE_IMPORT_RECOVERY_SCOPES, &["kg:write", "graph:admin"]);
         assert_eq!(IMPACT_WATCH_SCOPES, &["mining:write"]);
         assert_eq!(ATTACHED_POLL_SCOPES, &["ingest:write", "ingest:read"]);
+        assert_eq!(
+            REPOSITORY_ENRICH_SCOPES,
+            &["graph:write", "ingest:write", "repository:enrich:commit"]
+        );
         assert_eq!(CONNECTOR_PACK_PROJECTION_SCOPES, &["kg:read", "kg:write"]);
         assert_eq!(
             AGENT_LIBRARY_PROJECTION_SCOPES,

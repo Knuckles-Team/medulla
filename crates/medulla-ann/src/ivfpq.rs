@@ -27,6 +27,9 @@ use medulla_numeric::cluster::{
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering as AtomicOrdering};
+use std::sync::OnceLock;
 
 mod search;
 
@@ -133,6 +136,26 @@ pub struct IvfPq {
     /// Live posting lists, rebuilt from `list_of` on load (never serialized).
     #[serde(skip)]
     pub postings: Vec<Vec<u32>>,
+    /// Derived row directory and tombstone count (never serialized, cold after a
+    /// load or a compaction).
+    #[serde(skip, default)]
+    pub lookup: RowLookup,
+}
+
+/// What an insert, an overwrite or a tombstone check needs to know about the
+/// stored rows without reading all of them (MEDULLA-CLUSTER-R009.3).
+///
+/// The directory maps an external id to its row ordinals, and the count holds the
+/// tombstoned rows. Each is derived by one pass over the rows on first use, then
+/// kept current by [`IvfPq::add`] and [`IvfPq::delete`], so the cost of one of
+/// those calls does not depend on how many rows the index holds.
+#[derive(Default)]
+pub struct RowLookup {
+    rows_by_id: OnceLock<HashMap<u64, Vec<u32>>>,
+    /// Tombstoned rows plus one; zero while they have not been counted.
+    dead_plus_one: AtomicUsize,
+    /// Whole-index passes made to derive the two values above.
+    passes: AtomicU64,
 }
 
 impl IvfPq {
@@ -249,6 +272,7 @@ impl IvfPq {
             list_of: Vec::new(),
             deleted: Vec::new(),
             postings: vec![Vec::new(); nlist],
+            lookup: RowLookup::default(),
         })
     }
 
@@ -288,20 +312,62 @@ impl IvfPq {
             self.sq_min.push(mn);
             self.sq_scale.push(sc);
             self.postings[cell as usize].push(row);
+            if let Some(directory) = self.lookup.rows_by_id.get_mut() {
+                directory.entry(id).or_default().push(row);
+            }
         }
     }
 
     /// Tombstone every row carrying `id` (an overwrite re-adds then deletes the old
-    /// row). Returns the number tombstoned.
+    /// row). Returns the number tombstoned. The rows are read from the id directory,
+    /// so the call costs the rows of `id`, not the rows of the index.
     pub fn delete(&mut self, id: u64) -> usize {
+        let Self {
+            ids,
+            deleted,
+            lookup,
+            ..
+        } = self;
+        let directory = lookup.rows_by_id.get_or_init(|| {
+            lookup.passes.fetch_add(1, AtomicOrdering::Relaxed);
+            let mut directory: HashMap<u64, Vec<u32>> = HashMap::with_capacity(ids.len());
+            for (row, &stored) in ids.iter().enumerate() {
+                directory.entry(stored).or_default().push(row as u32);
+            }
+            directory
+        });
         let mut n = 0;
-        for (row, &x) in self.ids.iter().enumerate() {
-            if x == id && self.deleted[row] == 0 {
-                self.deleted[row] = 1;
+        for &row in directory.get(&id).into_iter().flatten() {
+            if deleted[row as usize] == 0 {
+                deleted[row as usize] = 1;
                 n += 1;
             }
         }
+        if n > 0 && lookup.dead_plus_one.load(AtomicOrdering::Relaxed) != 0 {
+            lookup.dead_plus_one.fetch_add(n, AtomicOrdering::Relaxed);
+        }
         n
+    }
+
+    /// Tombstoned rows. Counted by one pass on first use, then kept by `delete`.
+    fn dead_rows(&self) -> usize {
+        let known = self.lookup.dead_plus_one.load(AtomicOrdering::Relaxed);
+        if known != 0 {
+            return known - 1;
+        }
+        self.lookup.passes.fetch_add(1, AtomicOrdering::Relaxed);
+        let dead = self.deleted.iter().filter(|&&d| d == 1).count();
+        self.lookup
+            .dead_plus_one
+            .store(dead + 1, AtomicOrdering::Relaxed);
+        dead
+    }
+
+    /// Whole-index passes made so far to derive the id directory and the tombstone
+    /// count: at most one of each per loaded or compacted index, however many rows
+    /// are added or tombstoned afterwards.
+    pub fn lookup_passes(&self) -> u64 {
+        self.lookup.passes.load(AtomicOrdering::Relaxed)
     }
 
     /// Rebuild in-RAM posting lists from `list_of` (after a no-rebuild mmap load).
@@ -357,15 +423,14 @@ impl IvfPq {
     }
     /// Count of live (non-tombstoned) rows.
     pub fn live_len(&self) -> usize {
-        self.deleted.iter().filter(|&&d| d == 0).count()
+        self.ids.len() - self.dead_rows()
     }
     /// Tombstone fraction in `[0,1]` (drives compaction).
     pub fn tombstone_ratio(&self) -> f32 {
         if self.ids.is_empty() {
             return 0.0;
         }
-        let dead = self.deleted.iter().filter(|&&d| d == 1).count();
-        dead as f32 / self.ids.len() as f32
+        self.dead_rows() as f32 / self.ids.len() as f32
     }
 }
 
@@ -751,6 +816,7 @@ mod selection_tests {
             list_of: vec![0; 5],
             deleted: vec![0; 5],
             postings: vec![vec![0, 1, 2, 3, 4]],
+            lookup: RowLookup::default(),
         }
     }
 

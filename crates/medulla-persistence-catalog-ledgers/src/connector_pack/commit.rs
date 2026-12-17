@@ -10,7 +10,7 @@ use medulla_catalog_types::{
     connector_pack::PackHeadRef, connector_pack::PackHeadView, connector_pack::PackImportReceipt,
     connector_pack::PackImportRecord, connector_pack::PackImportResult,
     connector_pack::PackProjectionState, connector_pack::CONNECTOR_PACK_IMPORT_TOPIC,
-    connector_pack::CONNECTOR_PACK_RESULT_SCHEMA_ID,
+    connector_pack::CONNECTOR_PACK_RESULT_SCHEMA_ID, connector_pack::MAX_PACK_ARCHIVE_BYTES,
 };
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
@@ -181,17 +181,12 @@ fn validate_plan(store: &AgentLibraryStore, plan: &ConnectorPackCommitPlan) -> R
                 "CORRUPT_CONNECTOR_PACK: connector pack component has no engine body reference"
                     .to_string()
             })?;
-        let matching_holders = plan
-            .holders
-            .iter()
-            .filter(|holder| {
-                holder.component_id == component.entry.component_id
-                    && holder.entry_revision == component.entry.entry_revision
-                    && holder.body_sha256.to_hex() == body
-                    && holder.row.length
-                        <= medulla_agent_types::agent_component::MAX_COMPONENT_BODY_BYTES as u64
-            })
-            .count();
+        let matching_holders = matching_body_holders(
+            &plan.holders,
+            &component.entry.component_id,
+            component.entry.entry_revision,
+            body,
+        );
         if matching_holders != 1 {
             return Err(
                 "CORRUPT_CONNECTOR_PACK: connector pack component must have exactly one matching body holder".to_string(),
@@ -199,6 +194,32 @@ fn validate_plan(store: &AgentLibraryStore, plan: &ConnectorPackCommitPlan) -> R
         }
     }
     Ok(())
+}
+
+/// The body holders that pin one component revision's engine body
+/// (MEDULLA-TYPED-PACKS-R023.2).
+///
+/// The holder's recorded length is the stored engine body's length, bounded by the
+/// pack's own body bound and not by the agent-component content-read bound: a
+/// chunked section joins into one body past the per-chunk bound, and the engine
+/// body store admits such a body up to the archive total
+/// (`MAX_PACK_ARCHIVE_BYTES`) — the bound the holder row's length came from. The
+/// read-side bound stays what it is; this filter answers the pack question.
+fn matching_body_holders(
+    holders: &[ConnectorPackHolderCommit],
+    component_id: &str,
+    entry_revision: u64,
+    body: &str,
+) -> usize {
+    holders
+        .iter()
+        .filter(|holder| {
+            holder.component_id == component_id
+                && holder.entry_revision == entry_revision
+                && holder.body_sha256.to_hex() == body
+                && holder.row.length <= MAX_PACK_ARCHIVE_BYTES
+        })
+        .count()
 }
 
 fn pack_effects(
@@ -510,4 +531,52 @@ fn compare_head(
         return Err("PACK_HEAD_CONFLICT: connector pack head changed".to_string());
     }
     Ok(actual.and_then(|row| row.head.visible_record_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::matching_body_holders;
+    use medulla_persistence_records::connector_pack_rows::{
+        ConnectorPackBodyHolderRow, ConnectorPackHolderCommit,
+    };
+    use medulla_types_contract::contract::Digest256;
+
+    // spec: MEDULLA-TYPED-PACKS-R023.2
+    #[test]
+    fn a_joined_chunked_section_holder_past_two_mib_is_the_one_matching_holder() {
+        let digest = Digest256::from_bytes([7; 32]);
+        let body = digest.to_hex();
+        let holder = |length: u64| ConnectorPackHolderCommit {
+            body_sha256: digest,
+            component_id: "component:ontology-large".to_string(),
+            entry_revision: 1,
+            row: ConnectorPackBodyHolderRow {
+                engine_manifest_digest: "manifest-digest".to_string(),
+                length,
+            },
+        };
+        // The agent-component read bound (2 MiB) is not the pack body bound: the
+        // served section of tests/test_connector_pack_paged.py is 2.5 MiB, one
+        // joined body past the per-chunk bound and under the archive total.
+        let joined = 2 * 1024 * 1024 + 512 * 1024;
+        assert_eq!(
+            matching_body_holders(&[holder(joined)], "component:ontology-large", 1, &body),
+            1
+        );
+        // The bound stays real: a holder past the archive total matches nothing.
+        assert_eq!(
+            matching_body_holders(
+                &[holder((16 << 20) + 1)],
+                "component:ontology-large",
+                1,
+                &body
+            ),
+            0
+        );
+        // The other criteria still bind: a different revision matches nothing.
+        assert_eq!(
+            matching_body_holders(&[holder(joined)], "component:ontology-large", 2, &body),
+            0
+        );
+    }
 }

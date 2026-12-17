@@ -35,7 +35,7 @@ def _draft(table: str, column: str) -> dict:
             "rbac_policy_digest": "sha256:rbac",
             "row_policy_revision": 1,
             "row_policy_digest": "sha256:row-policy",
-            "source_acl_revision": 0,
+            "source_acl_revision": 1,
             "source_acl_digest": "sha256:acl",
         },
         "source_selector": {

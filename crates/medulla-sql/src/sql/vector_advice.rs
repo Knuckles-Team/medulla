@@ -42,9 +42,25 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+/// The schemas of the tables the tenant owns that `store` holds.
+///
+/// A statement that names `information_schema` or a `pg_` catalog is read over a
+/// projection that also carries the served read-only relations (the decision
+/// record views) as tables; a plain `SELECT` is read over one that does not.
+/// Those relations belong to no tenant catalog: counting them would give the
+/// recording statement and the advice read two different schema revisions over
+/// one unchanged catalog, and every observed column would rank as
+/// `SCHEMA_REVISION_STALE`. They are reserved names no user table can take
+/// (`READ_ONLY_RELATION_NAMES`), so leaving them out is exact.
 fn table_schemas(store: &TableStore) -> Result<Vec<TableSchema>, String> {
     let mut tables = Vec::new();
     for name in store.list_tables()? {
+        if medulla_sql_lang::sql::classify::READ_ONLY_RELATION_NAMES
+            .iter()
+            .any(|reserved| name.eq_ignore_ascii_case(reserved))
+        {
+            continue;
+        }
         if let Some(schema) = store.get_schema(&name)? {
             tables.push(schema);
         }

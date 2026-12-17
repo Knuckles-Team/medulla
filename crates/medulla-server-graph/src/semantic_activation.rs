@@ -148,9 +148,13 @@ pub fn activate_with(
             return false;
         }
     }
-    // 3. Activate it durably so a future restart reopens it without rebuilding.
-    #[cfg(feature = "ann-redb")]
-    activate_generation(name, &core.semantic_store.read(), persist_dir);
+    // The built generation serves from the resident index; it is NOT published
+    // here. Durable publication is ONE admitted S6 activation transition (the
+    // binding lifecycle's sole publication entry point), and the direct
+    // publication door on the code store is deliberately closed: a second
+    // writer of "which generation is live" would race that transition. A
+    // restart reopens a generation only where an admitted transition published
+    // one; otherwise it rebuilds.
     true
 }
 
@@ -300,62 +304,6 @@ fn try_adopt_live_generation(
         .adopt_generation(&image)
         .map_err(|error| error.to_string())?;
     Ok(store.index_matches_len().then_some(generation))
-}
-
-/// Make the resident index the binding's new live generation.
-#[cfg(feature = "ann-redb")]
-fn activate_generation(name: &str, store: &SemanticStore, persist_dir: Option<&str>) {
-    let Some(dir) = persist_dir else {
-        return;
-    };
-    if let Err(error) = try_activate_generation(name, store, dir) {
-        tracing::warn!("semantic ANN index persist failed for graph '{name}': {error}");
-    }
-}
-
-/// Export the resident generation, activate it as `live + 1`, then retire the
-/// generation it superseded.
-///
-/// The retirement is not housekeeping bolted on: `activate` flips the live
-/// pointer inside its own transaction, so the superseded generation is already
-/// unreachable through `read_live`, and `retire` takes its ledger authority and
-/// its owner rows together or not at all. It keeps one binding's durable
-/// footprint at one generation, which is the footprint the retired file format
-/// had — the difference is that the new generation is written and made live
-/// before the old one is dropped, instead of the old one being overwritten in
-/// place while it was still serving.
-///
-/// A failed retirement is therefore warned, not returned: the activation it
-/// follows has already committed, and reporting "persist failed" for a
-/// generation that IS live and serving would be the wrong answer. What it leaves
-/// behind is one unreachable generation's rows, not a lost index.
-#[cfg(feature = "ann-redb")]
-fn try_activate_generation(name: &str, store: &SemanticStore, dir: &str) -> Result<(), String> {
-    let image = store
-        .export_generation()
-        .map_err(|error| error.to_string())?;
-    let codes = open_code_store(dir, name)?;
-    let superseded = codes.live_generation().map_err(|error| error.to_string())?;
-    let generation = superseded
-        .unwrap_or(0)
-        .checked_add(1)
-        .ok_or_else(|| "semantic index generation counter overflowed".to_string())?;
-    codes
-        .activate(generation, &image)
-        .map_err(|error| error.to_string())?;
-    if let Some(superseded) = superseded {
-        if let Err(error) = codes.retire(superseded) {
-            tracing::warn!(
-                "semantic ANN index generation {} for graph '{}' was superseded by {} but \
-                 could not be retired: {}",
-                superseded,
-                name,
-                generation,
-                error
-            );
-        }
-    }
-    Ok(())
 }
 
 /// Open one binding's kernel-owned semantic-index file under the composition

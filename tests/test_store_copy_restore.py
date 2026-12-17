@@ -56,9 +56,33 @@ def _binary() -> str:
     return binary
 
 
-def _run(*argv: str) -> subprocess.CompletedProcess:
+def writer_env() -> dict[str, str]:
+    """The environment of an offline command: the key posture of the writer.
+
+    The engines these tests start run on `_env`, which drops every inherited
+    `MEDULLA_*` and `GRAPH_SERVICE_*` variable, so the bundles they take carry
+    no encryption key reference. The session engine fixture exports its own
+    server environment (including `MEDULLA_ENCRYPTION_KEY`) into the process
+    that runs the tests: a restore that inherited it would hold a key the
+    bundle never had, and the engine refuses that as an ambiguous restore
+    ("restore bundle has no encryption key reference but the current
+    deployment supplied an encryption key"). The restore therefore runs with
+    the same key posture as the engine that took the bundle."""
+
+    return {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("GRAPH_SERVICE_", "MEDULLA_"))
+    }
+
+
+def _run(*argv: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
     completed = subprocess.run(
-        list(argv), capture_output=True, text=True, timeout=server_timeout()
+        list(argv),
+        capture_output=True,
+        text=True,
+        timeout=server_timeout(),
+        env=env,
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
     return completed
@@ -180,6 +204,7 @@ def test_copied_bundle_restores_and_serves(tmp_path):
         str(restored_dir),
         "--shards",
         str(shards),
+        env=writer_env(),
     )
 
     restored = _store_on(tmp_path / "restored", restored_dir, store.state)

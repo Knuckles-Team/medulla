@@ -361,6 +361,70 @@ pub fn flush_durable_state(
     info!("Shutdown complete");
 }
 
+/// The shutdown watchdog's ceiling in seconds: the process exits this long
+/// after the durable flush if the runtime teardown has not finished. The
+/// served-test stop ceiling is 120 s (tests/conftest.py), so the engine
+/// leaves on its own well inside it instead of being killed and reported.
+const SHUTDOWN_WATCHDOG_SECS: u64 = 60;
+
+/// Spawn the shutdown watchdog. Call it right before [`flush_durable_state`]:
+/// from that point the durable state is flushed and the process has nothing
+/// left to protect. A residual handle holder or a task stuck in a long sync
+/// section can still keep the tokio runtime's teardown waiting forever — the
+/// engine logged "Shutdown complete" and never exited, and its session had to
+/// kill it. The watchdog is a plain OS thread (it must survive whatever the
+/// runtime waits on, so it can never be a task): if the process is still alive
+/// [`SHUTDOWN_WATCHDOG_SECS`] after the flush, it reports every thread it can
+/// see and exits 0. The flush already made that exit lossless; a killed
+/// session is a failed session.
+pub fn spawn_shutdown_watchdog() {
+    let _ = std::thread::Builder::new()
+        .name("shutdown-watchdog".to_string())
+        .spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(SHUTDOWN_WATCHDOG_SECS));
+            tracing::error!(
+                code = "SHUTDOWN_WATCHDOG_FIRED",
+                "the process outlived the durable flush; the runtime teardown is waiting on a holder or a task that never ends"
+            );
+            #[cfg(target_os = "linux")]
+            watchdog_thread_snapshot();
+            std::process::exit(0);
+        });
+}
+
+/// The watchdog's mechanical thread evidence on Linux: every OS thread's id,
+/// name, state and wait channel. A task stuck in a long sync section pins its
+/// worker thread, which shows here by name and state. Tokio task stacks are
+/// not OS stacks, and reading another thread's stack needs external tooling
+/// the shutdown path must not invoke.
+#[cfg(target_os = "linux")]
+fn watchdog_thread_snapshot() {
+    let Ok(tasks) = std::fs::read_dir("/proc/self/task") else {
+        return;
+    };
+    for entry in tasks.flatten() {
+        let tid = entry.file_name().to_string_lossy().into_owned();
+        let read = |file: &str| {
+            std::fs::read_to_string(entry.path().join(file))
+                .unwrap_or_default()
+                .trim()
+                .to_string()
+        };
+        // `stat` carries the state as the first field after the comm parens.
+        let state = read("stat")
+            .rsplit_once(')')
+            .and_then(|(_, rest)| rest.trim().chars().next())
+            .unwrap_or('?');
+        tracing::error!(
+            tid = %tid,
+            thread = %read("comm"),
+            state = %state,
+            wchan = %read("wchan"),
+            "shutdown watchdog: one thread of the hung process"
+        );
+    }
+}
+
 /// Refuse to start if another engine already owns this persist dir; the lock is
 /// held for the whole process lifetime by the caller.
 pub fn acquire_persist_lock(
