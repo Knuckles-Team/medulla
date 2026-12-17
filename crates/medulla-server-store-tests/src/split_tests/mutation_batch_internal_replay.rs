@@ -77,8 +77,10 @@ async fn internal_replay_rejects_a_conflicting_terminal_result_after_kernel_admi
                 request_id: 1,
                 principal: Some("internal-caller"),
             },
-            medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
-            "internal-result-graph",
+            medulla_server_mutation::mutation_batch::CommitScope {
+                tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+                graph: "internal-result-graph",
+            },
             "internal-result-key",
             vec![method.clone()],
             &ResultPayload::String("first-result".to_string()),
@@ -97,8 +99,10 @@ async fn internal_replay_rejects_a_conflicting_terminal_result_after_kernel_admi
                 request_id: 2,
                 principal: Some("internal-caller"),
             },
-            medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
-            "internal-result-graph",
+            medulla_server_mutation::mutation_batch::CommitScope {
+                tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+                graph: "internal-result-graph",
+            },
             "internal-result-key",
             vec![method],
             &ResultPayload::String("contradictory-result".to_string()),
@@ -136,8 +140,10 @@ async fn an_internal_commit_on_an_iri_graph_carries_the_given_tenant() {
             request_id: 1,
             principal: Some("internal-caller"),
         },
-        tenant,
-        "https://example.test/g/iri-tenant#frag%20one",
+        medulla_server_mutation::mutation_batch::CommitScope {
+            tenant,
+            graph: "https://example.test/g/iri-tenant#frag%20one",
+        },
         "iri-tenant-key",
         vec![Method::AddNode {
             node_id: "node-a".to_string(),
@@ -530,8 +536,10 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             request_id: 900,
             principal: Some("promotion-binding-seeder"),
         },
-        medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
-        "program-graph",
+        medulla_server_mutation::mutation_batch::CommitScope {
+            tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+            graph: "program-graph",
+        },
         "program-binding-seed",
         vec![
             Method::AddNode {
@@ -877,8 +885,10 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
             request_id: 901,
             principal: Some("promotion-binding-seeder"),
         },
-        medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
-        "program-graph",
+        medulla_server_mutation::mutation_batch::CommitScope {
+            tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+            graph: "program-graph",
+        },
         "program-binding-wrong-type",
         vec![Method::AddNode {
             node_id: wrong_tool_policy_ref.as_str().to_string(),

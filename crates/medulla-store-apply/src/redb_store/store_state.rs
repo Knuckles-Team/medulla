@@ -804,16 +804,30 @@ pub(crate) fn apply_segmented_delta_state(
     Ok(())
 }
 
+/// What one staged row-delta apply carries besides the shard write, the crypto and the
+/// audit tail: the graph, the delta, the batch it belongs to, whether the ORIGINAL method
+/// is policy-audited, and the origin method of the staged rows.
+pub(crate) struct RowDeltaApply<'a> {
+    pub(crate) graph_fname: &'a str,
+    pub(crate) delta: &'a medulla_kernel::graph_delta::GraphRowDelta,
+    pub(crate) batch: &'a MutationBatch,
+    pub(crate) audited: bool,
+    pub(crate) origin_method: Option<&'static str>,
+}
+
 pub(crate) fn apply_row_delta_state(
     write: &ShardWrite<'_>,
-    graph_fname: &str,
-    delta: &medulla_kernel::graph_delta::GraphRowDelta,
-    batch: &MutationBatch,
+    input: RowDeltaApply<'_>,
     crypto: DurableCrypto<'_>,
     #[cfg(feature = "security")] staged_audit_tail: &mut AuditTailCache,
-    audited: bool,
-    origin_method: Option<&'static str>,
 ) -> Result<(), String> {
+    let RowDeltaApply {
+        graph_fname,
+        delta,
+        batch,
+        audited,
+        origin_method,
+    } = input;
     // Non-`security` builds have no audit rows, so the audit-only inputs are
     // intentionally unused while the shared call shape remains feature-stable.
     #[cfg(not(feature = "security"))]

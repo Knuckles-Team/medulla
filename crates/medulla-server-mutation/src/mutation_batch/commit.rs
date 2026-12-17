@@ -19,6 +19,15 @@ pub struct CommitOrigin<'a> {
     pub principal: Option<&'a str>,
 }
 
+/// The tenant a durable commit belongs to and the graph it writes. The tenant is always
+/// stated by the caller (the verified tenant scope of the request, or `RESERVED_SYSTEM_TENANT`
+/// for engine work no tenant owns); it is never inferred from the graph name.
+#[derive(Clone, Copy)]
+pub struct CommitScope<'a> {
+    pub tenant: &'a str,
+    pub graph: &'a str,
+}
+
 #[cfg(any(
     all(test, feature = "redb", feature = "program-optimization"),
     feature = "jobs",

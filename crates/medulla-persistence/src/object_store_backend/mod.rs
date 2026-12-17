@@ -499,7 +499,9 @@ impl ObjectStoreBackend {
         graph_fname: &str,
         entry: &medulla_store::redb_store::commit_publish::BatchSegmentEntry,
     ) -> Result<(), String> {
-        use medulla_server_api::api::persistence::{CrossModalCommitArgs, PersistenceBackend};
+        use medulla_server_api::api::persistence::{
+            CrossModalCommitArgs, PersistenceBackend, StagedStateCommit,
+        };
         use medulla_store::redb_store::commit_publish::CommitMaterial;
 
         let record = &entry.record;
@@ -518,15 +520,17 @@ impl ObjectStoreBackend {
                 audited,
                 origin_method,
             } => {
-                redb.commit_mutation_batch_state(
+                redb.commit_mutation_batch_state(StagedStateCommit {
                     graph_fname,
-                    &record.batch,
-                    authoritative_state_msgpack.clone(),
-                    record.result_msgpack.as_deref(),
-                    record.committed_at_ms,
-                    *audited,
-                    medulla_kernel::same_as_guard::stored_approval_origin(origin_method.as_deref()),
-                )
+                    batch: &record.batch,
+                    authoritative_state_msgpack: authoritative_state_msgpack.clone(),
+                    result_msgpack: record.result_msgpack.as_deref(),
+                    committed_at_ms: record.committed_at_ms,
+                    audited: *audited,
+                    origin_method: medulla_kernel::same_as_guard::stored_approval_origin(
+                        origin_method.as_deref(),
+                    ),
+                })
                 .await?;
             }
             CommitMaterial::Segmented => {

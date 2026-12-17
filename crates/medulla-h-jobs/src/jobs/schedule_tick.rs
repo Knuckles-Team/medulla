@@ -779,8 +779,10 @@ async fn commit(
                 request_id: 0,
                 principal: Some("engine:schedule-tick"),
             },
-            medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
-            graph,
+            medulla_server_mutation::mutation_batch::CommitScope {
+                tenant: medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
+                graph,
+            },
             &batch_id,
             vec![Method::BatchUpdate { operations_msgpack }],
             &result,

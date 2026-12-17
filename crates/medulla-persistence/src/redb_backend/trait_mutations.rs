@@ -83,14 +83,17 @@ macro_rules! persistence_mutations {
 
         async fn commit_mutation_batch_state(
             &self,
-            graph_fname: &str,
-            batch: &MutationBatch,
-            authoritative_state_msgpack: Vec<u8>,
-            result_msgpack: Option<&[u8]>,
-            committed_at_ms: u64,
-            audited: bool,
-            origin_method: Option<&'static str>,
+            commit: medulla_server_api::api::persistence::StagedStateCommit<'_>,
         ) -> Result<MutationBatchCommit, String> {
+            let medulla_server_api::api::persistence::StagedStateCommit {
+                graph_fname,
+                batch,
+                authoritative_state_msgpack,
+                result_msgpack,
+                committed_at_ms,
+                audited,
+                origin_method,
+            } = commit;
             let (done, rx) = oneshot::channel();
             let cmd = Cmd::MutationBatchCommit {
                 payload: Box::new(MutationBatchPayload {

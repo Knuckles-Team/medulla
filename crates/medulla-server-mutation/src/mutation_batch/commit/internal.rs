@@ -12,7 +12,7 @@ use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationStateDescriptor;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api::api::persistence::PersistenceBackend;
+use medulla_server_api::api::persistence::{PersistenceBackend, StagedStateCommit};
 use medulla_types_contract::contract::Nonce;
 
 use medulla_server_api::{
@@ -61,8 +61,7 @@ impl<'a> InternalGraphCommitRequest<'a> {
         persistence: Option<&'a Arc<dyn PersistenceBackend>>,
         core: &'a Arc<GraphCore>,
         origin: super::CommitOrigin<'a>,
-        tenant: &'a str,
-        graph: &'a str,
+        scope: super::CommitScope<'a>,
         batch_id: &'a str,
         methods: Vec<Method>,
         result: &'a ResultPayload,
@@ -72,13 +71,13 @@ impl<'a> InternalGraphCommitRequest<'a> {
             core,
             request_id: origin.request_id,
             principal: origin.principal,
-            graph,
+            graph: scope.graph,
             batch_id,
             methods,
             result,
             attempt_nonce: None,
             strict_promotion: false,
-            tenant,
+            tenant: scope.tenant,
             expected_source_version: None,
             governance_system: false,
         }
@@ -251,16 +250,16 @@ async fn replay_internal_graph(
         SourceDirtyBasis::Recorded(recorded_source_dirty_input(&record.batch)),
     )?;
     let committed = persistence
-        .commit_mutation_batch_state(
-            &graph_fname,
-            &probe,
-            Vec::new(),
-            None,
-            created_at_ms,
-            true,
+        .commit_mutation_batch_state(StagedStateCommit {
+            graph_fname: &graph_fname,
+            batch: &probe,
+            authoritative_state_msgpack: Vec::new(),
+            result_msgpack: None,
+            committed_at_ms: created_at_ms,
+            audited: true,
             // A replay-repair probe commits no fresh rows: no origin.
-            None,
-        )
+            origin_method: None,
+        })
         .await?;
     if !committed.replayed {
         return Err("internal child replay probe unexpectedly committed fresh work".to_string());
@@ -501,19 +500,19 @@ async fn commit_prepared_internal_graph(
     )?;
     let result_msgpack = rmp_serde::to_vec_named(result).map_err(|error| error.to_string())?;
     let committed = persistence
-        .commit_mutation_batch_state(
-            &graph_fname,
-            &batch,
-            state_msgpack,
-            Some(&result_msgpack),
-            created_at_ms,
+        .commit_mutation_batch_state(StagedStateCommit {
+            graph_fname: &graph_fname,
+            batch: &batch,
+            authoritative_state_msgpack: state_msgpack,
+            result_msgpack: Some(&result_msgpack),
+            committed_at_ms: created_at_ms,
             // Preserves this function's existing behavior: internal coordinator
             // write-sets are policy-audited.
-            true,
+            audited: true,
             // Internal coordinator write-sets carry no served-method origin: their
             // rows are judged without one (MEDULLA-UNIFIED-DATA-PLANE-R030.4).
-            None,
-        )
+            origin_method: None,
+        })
         .await?;
     committed.validate()?;
     if committed.replayed {
