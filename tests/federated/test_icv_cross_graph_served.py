@@ -28,6 +28,12 @@ VIOLATING = f"""
 <{EX}a> a <{EX}Person> ; <{EX}manager> <{EX}m1> , <{EX}m2> .
 """
 
+# A core Tool with no classification violates the immutable core shapes every graph
+# enforces by default.
+CORE_VIOLATING = """
+<http://example.org/tool> a <https://knuckles-team.github.io/ontology/core#Tool> .
+"""
+
 
 async def _connect(graph: str, **context: object) -> MedullaClient:
     return await MedullaClient.connect(
@@ -113,9 +119,12 @@ async def test_graph_admin_configures_another_graph_and_others_are_refused() -> 
     )
     try:
         assert await admin.rdf.icv_configure(SHAPES, graph=graph_b)
-        # A has no policy: the write refuses for the missing policy.
-        with pytest.raises(EngineResponseError, match="policy"):
-            await admin.rdf.add_triples(turtle=VIOLATING)
+        # A has no operator policy, so it enforces the immutable core shapes: the write
+        # that violates only B's shape lands on A (B's policy leaves A untouched) ...
+        await admin.rdf.add_triples(turtle=VIOLATING)
+        # ... and a write that violates a core shape is refused on A.
+        with pytest.raises(EngineResponseError, match="SHACL_VIOLATION"):
+            await admin.rdf.add_triples(turtle=CORE_VIOLATING)
     finally:
         await admin.close()
 
