@@ -3,6 +3,41 @@
 
 use serde::{Deserialize, Serialize};
 
+/// The terms a recorded selection is stored under (MEDULLA-DURABLE-KERNEL-R101.5): the
+/// absolute IRIs the downtime-work ontology declares, so the stored facts read under the RDF
+/// mapping with no prefix to expand. The one definition the tick that writes them and the
+/// served read share.
+pub mod selection_vocab {
+    /// The class of one deciding tick's record.
+    pub const SELECTION: &str = medulla_types::ontology_iri!("downtime-work#Selection");
+    /// The class of one job type a tick chose or skipped.
+    pub const SELECTION_ENTRY: &str = medulla_types::ontology_iri!("downtime-work#SelectionEntry");
+    /// Engine time of the tick, in milliseconds.
+    pub const AT_MS: &str = medulla_types::ontology_iri!("downtime-work#atMs");
+    /// How many entries the record holds.
+    pub const ENTRY_COUNT: &str = medulla_types::ontology_iri!("downtime-work#entryCount");
+    /// The job type an entry names.
+    pub const JOB_TYPE: &str = medulla_types::ontology_iri!("downtime-work#jobType");
+    /// The priority the job type held.
+    pub const PRIORITY: &str = medulla_types::ontology_iri!("downtime-work#priority");
+    /// The CPU budget of the job type, in milliseconds.
+    pub const CPU_MS: &str = medulla_types::ontology_iri!("downtime-work#cpuMs");
+    /// The memory budget of the job type, in bytes.
+    pub const MEMORY_BYTES: &str = medulla_types::ontology_iri!("downtime-work#memoryBytes");
+    /// `chosen` or `skipped`.
+    pub const OUTCOME: &str = medulla_types::ontology_iri!("downtime-work#outcome");
+    /// Why a skipped entry was skipped.
+    pub const SKIP_REASON: &str = medulla_types::ontology_iri!("downtime-work#skipReason");
+    /// The job a chosen entry submitted.
+    pub const JOB_ID: &str = medulla_types::ontology_iri!("downtime-work#jobId");
+    /// The intent whose job a chosen entry submitted.
+    pub const INTENT: &str = medulla_types::ontology_iri!("downtime-work#intent");
+    /// The edge from a record to each chosen entry.
+    pub const CHOSEN: &str = medulla_types::ontology_iri!("downtime-work#chosen");
+    /// The edge from a record to each skipped entry.
+    pub const SKIPPED: &str = medulla_types::ontology_iri!("downtime-work#skipped");
+}
+
 /// One downtime job type a tick submitted a job for.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

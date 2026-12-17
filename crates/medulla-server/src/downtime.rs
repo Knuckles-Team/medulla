@@ -32,7 +32,7 @@ use medulla_server_api::downtime::FOREGROUND_ACTIVITY;
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::ingest::DowntimeJobRequest;
 use medulla_work_types_orchestration::downtime::{
-    DowntimeSelected, DowntimeSelectionRecord, DowntimeSkipReason, DowntimeSkipped,
+    selection_vocab, DowntimeSelected, DowntimeSelectionRecord, DowntimeSkipReason, DowntimeSkipped,
 };
 use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityAcquireResult, CapacityDecision, CapacityDemand,
@@ -467,11 +467,11 @@ fn entry_methods(
             )
         })
         .unwrap_or((0, 0, 0));
-    properties.insert("type".into(), "dw:SelectionEntry".into());
-    properties.insert("dw:jobType".into(), iri.into());
-    properties.insert("dw:priority".into(), priority.into());
-    properties.insert("dw:cpuMs".into(), cpu_ms.into());
-    properties.insert("dw:memoryBytes".into(), memory_bytes.into());
+    properties.insert("type".into(), selection_vocab::SELECTION_ENTRY.into());
+    properties.insert(selection_vocab::JOB_TYPE.into(), iri.into());
+    properties.insert(selection_vocab::PRIORITY.into(), priority.into());
+    properties.insert(selection_vocab::CPU_MS.into(), cpu_ms.into());
+    properties.insert(selection_vocab::MEMORY_BYTES.into(), memory_bytes.into());
     let node_id = format!("{selection_id}/{index}");
     [
         Method::AddNode {
@@ -494,48 +494,51 @@ pub fn selection_methods(
     existing: &[(String, Vec<u8>)],
 ) -> Vec<Method> {
     let count = record.chosen.len() + record.skipped.len();
+    let mut selection = serde_json::Map::new();
+    selection.insert("type".into(), selection_vocab::SELECTION.into());
+    selection.insert(selection_vocab::AT_MS.into(), record.at_ms.into());
+    selection.insert(selection_vocab::ENTRY_COUNT.into(), count.into());
     let mut methods = vec![Method::AddNode {
         node_id: record.selection_id.clone(),
-        properties_msgpack: encode(serde_json::json!({
-            "type": "dw:Selection",
-            "dw:atMs": record.at_ms,
-            "dw:entryCount": count,
-        })),
+        properties_msgpack: encode(serde_json::Value::Object(selection)),
     }];
     let mut index = 0;
     for chosen in &record.chosen {
         let mut properties = serde_json::Map::new();
-        properties.insert("dw:outcome".into(), "chosen".into());
-        properties.insert("dw:jobId".into(), chosen.job_id.clone().into());
-        properties.insert("dw:intent".into(), chosen.intent.clone().into());
+        properties.insert(selection_vocab::OUTCOME.into(), "chosen".into());
+        properties.insert(selection_vocab::JOB_ID.into(), chosen.job_id.clone().into());
+        properties.insert(selection_vocab::INTENT.into(), chosen.intent.clone().into());
         methods.extend(entry_methods(
             &record.selection_id,
             index,
             &chosen.iri,
             catalog,
             properties,
-            "dw:chosen",
+            selection_vocab::CHOSEN,
         ));
         index += 1;
     }
     for skipped in &record.skipped {
         let mut properties = serde_json::Map::new();
-        properties.insert("dw:outcome".into(), "skipped".into());
-        properties.insert("dw:skipReason".into(), skipped.reason.as_str().into());
+        properties.insert(selection_vocab::OUTCOME.into(), "skipped".into());
+        properties.insert(
+            selection_vocab::SKIP_REASON.into(),
+            skipped.reason.as_str().into(),
+        );
         methods.extend(entry_methods(
             &record.selection_id,
             index,
             &skipped.iri,
             catalog,
             properties,
-            "dw:skipped",
+            selection_vocab::SKIPPED,
         ));
         index += 1;
     }
     for (id, bytes) in existing.iter().skip(SELECTIONS_KEPT - 1) {
         let entries = rmp_serde::from_slice::<serde_json::Value>(bytes)
             .ok()
-            .and_then(|props| props["dw:entryCount"].as_u64())
+            .and_then(|props| props[selection_vocab::ENTRY_COUNT].as_u64())
             .unwrap_or(0);
         for entry in 0..entries {
             methods.push(Method::RemoveNode {
@@ -560,7 +563,7 @@ async fn record_selection(
     if record.chosen.is_empty() && record.skipped.is_empty() {
         return;
     }
-    let existing = core.get_nodes_by_label_page("dw:Selection", None, PRUNE_READ);
+    let existing = core.get_nodes_by_label_page(selection_vocab::SELECTION, None, PRUNE_READ);
     let methods = selection_methods(record, catalog, &existing);
     let batch_id = medulla_server_api::batch_compile::opaque_coordinator_key(
         "downtime-selection",
@@ -971,7 +974,7 @@ mod tests {
             record_selection(&core, &backend, &record, &catalog).await;
         }
         assert_eq!(
-            core.get_nodes_by_label_page("dw:Selection", None, 2_000)
+            core.get_nodes_by_label_page(selection_vocab::SELECTION, None, 2_000)
                 .len(),
             SELECTIONS_KEPT
         );
