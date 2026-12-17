@@ -1331,7 +1331,7 @@ pub fn validate_verified_context_startup(
 /// enumerate which signer ids are configured by probing candidates. The
 /// specific reason is always available to an operator via the
 /// `tracing::warn!` calls below (audit log only, never the return value).
-const SIGNER_TRUST_DENIED: &str = "signer is not authorized for this identity registration";
+const SIGNER_TRUST_DENIED: &str = "SIGNER_TRUST_DENIED: signer trust denied";
 
 /// One namespace-or-exact entry in a signer's `allowed_roles` allowance.
 /// Parsed once, at registry-load time (`parse`), never re-parsed per
