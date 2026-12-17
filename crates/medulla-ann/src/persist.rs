@@ -15,7 +15,7 @@
 //! persistence authority. The same buffers are carried by
 //! `crate::durable_codes` and stored by the owner of a mutation capability.
 
-use crate::ivfpq::{IvfPq, PQ_KSUB};
+use crate::ivfpq::{IvfPq, RowLookup, PQ_KSUB};
 use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::fmt;
@@ -200,6 +200,7 @@ impl Meta {
             list_of: self.list_of,
             deleted: self.deleted,
             postings: Vec::new(),
+            lookup: RowLookup::default(),
         };
         validate_index(&idx)?;
         Ok(idx)
@@ -384,6 +385,7 @@ pub fn compact(idx: &IvfPq) -> IvfPq {
         list_of,
         deleted,
         postings: Vec::new(),
+        lookup: RowLookup::default(),
     };
     out.rebuild_postings();
     out
