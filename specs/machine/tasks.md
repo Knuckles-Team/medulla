@@ -37,3 +37,4 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. Tasks run p
 - [ ] T031 [US2] MEDULLA-MACHINE-R002.4 Key anchor id.
 - [ ] T032 [US1] MEDULLA-MACHINE-R004.3 Machine key anchor.
 - [ ] T033 MEDULLA-MACHINE-R010 Machine pressure observations
+- [ ] T034 [US1] MEDULLA-MACHINE-R004.4 Map the monitoring records onto the probe snapshot shape through :observes. Bound to crates/medulla-core/tests/machine_vocab.rs::monitoring_records_satisfy_the_probe_snapshot_shape.

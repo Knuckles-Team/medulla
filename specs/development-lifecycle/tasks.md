@@ -161,3 +161,7 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T143 [US1] MEDULLA-SDLC-R002.7 Deploy record write: one durable record per applied plan.
 - [ ] T144 [US1] MEDULLA-SDLC-R002.8 Deploy record reads: by plan digest and by cursor.
 - [ ] T150 [US1] MEDULLA-SDLC-R031 The Python profile mirrors the defect, triage, spec-status and lifecycle-trace request shapes.
+- [ ] T152 [US1] MEDULLA-SDLC-R012.10 Add the changeset export receipt and the approved export path. Bound to crates/medulla-types/tests/lifecycle_records.rs::a_changeset_export_receipt_records_the_commit_digest.
+- [ ] T153 [US1] MEDULLA-SDLC-R012.11 Require the four validations in the landing policy of an agent-authored changeset. Bound to tests/sdlc/test_graph_native_development_served.py::test_an_engine_authored_changeset_lands_only_with_its_four_validations.
+- [ ] T154 [US2] MEDULLA-SDLC-R018.3 Serve the dependents of a Release record from the package dependency graph.
+- [ ] T155 [US2] MEDULLA-SDLC-R018.4 Store release job records linked to the Release and accept a publish only with its validation and build records.

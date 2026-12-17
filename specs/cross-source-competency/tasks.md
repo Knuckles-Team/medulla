@@ -67,3 +67,8 @@ One task per leaf row of `requirements.md`, producers first: vocabulary and seed
 - [ ] T062 [US1] MEDULLA-CQ-XSRC-R026 Declare `tracksTable` with its domain, range and chain axiom in link-keys-v1.ttl (ledger M-15, contract cdc-table-link)
 - [ ] T063 [US1] MEDULLA-CQ-XSRC-R027 Add the coversService and aliasOf chain axioms; document the requiresNutrient no-chain deviation (ledger M-4, M-9, M-16)
 - [ ] T064 [US1] MEDULLA-CQ-XSRC-R028 Add the census test over the pinned scion-sdk contract property list (Python and Rust)
+- [ ] T065 [US1] MEDULLA-CQ-XSRC-R029.1 Add the incident-to-projects question fixture, its mapping fixture and the served acceptance. Bound to tests/federated/test_cross_source_questions_served.py::test_incident_to_code_hosting_projects.
+- [ ] T066 [US1] MEDULLA-CQ-XSRC-R029.2 Add the shopping-list-to-recipe-items question fixture, its mapping fixture and the served acceptance. Bound to tests/federated/test_cross_source_questions_served.py::test_shopping_list_to_recipe_items.
+- [ ] T067 [US1] MEDULLA-CQ-XSRC-R005.7 Plan joins only through a shared link key node of the link-keys module; no second key declaration. Bound to crates/medulla-virtual-graph/src/source_selection.rs::tests::a_join_plans_only_through_a_shared_link_key_node.
+- [ ] T068 [US1] MEDULLA-CQ-XSRC-R029.3 Add the incident-to-symbols question fixture, its mapping fixture and the served acceptance. Bound to tests/federated/test_cross_source_questions_served.py::test_incident_to_code_symbols.
+- [ ] T069 [US1] MEDULLA-CQ-XSRC-R030 Add the meals-against-nutrition-targets question fixture and served acceptance over the shared `meal-nutrition-link` key nodes. Bound to tests/federated/test_cross_source_questions_served.py::test_meals_against_nutrition_targets.

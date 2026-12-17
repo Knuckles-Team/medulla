@@ -43,6 +43,7 @@ implementation of their row.
 ## Door
 
 - `MEDULLA-CQ-RESEARCH-R010`: `crates/medulla-h-sparql/tests/research_method_surface.rs::the_method_body_returns_a_report_matching_the_typed_model` (planned) (L1): proves the method body matches the typed model.
+- `MEDULLA-CQ-RESEARCH-R012`: `tests/research_competency/test_competency_served.py::test_a_general_request_runs_the_loop` and `tests/research_competency/test_competency_served.py::test_any_admitted_connector_is_a_source_and_its_result_keeps_provenance` (planned) — an admitted general request runs the search-fetch-store-cite loop through the admitted connectors.
 
 ## Failure modes
 
@@ -62,6 +63,7 @@ implementation of their row.
 | `MEDULLA-CQ-RESEARCH-R009` | MEDULLA-CQ-RESEARCH-R009 | MEDULLA-CQ-RESEARCH-R009 | n/a: the journey is sequential | n/a: each step is asserted on its own | n/a: the harness starts a fresh engine | n/a: a bounded fixture | MEDULLA-CQ-RESEARCH-R009 | n/a: no stored format changes |
 | `MEDULLA-CQ-RESEARCH-R010` | n/a: the door passes the typed question through | n/a: the engine method is MEDULLA-CQ-RESEARCH-R003 | n/a: the door holds no state | n/a: the door returns the engine report as is | n/a: a read has no side effect | n/a: the door applies its own request limits | n/a: the door admits the caller before the engine call | n/a: no stored format changes |
 | `MEDULLA-CQ-RESEARCH-R011` | MEDULLA-CQ-RESEARCH-R001.2 | n/a: promotion needs the claims path of the decision engine | n/a: the claims handler is the single writer of claim state | n/a: a refused fact writes nothing | n/a: re-admitting the same fact writes nothing new | n/a: the existing commit budget applies | n/a: promotion authority stays with the claims path | n/a: statuses are a closed set |
+| `MEDULLA-CQ-RESEARCH-R012` | n/a: a request outside the admitted set refuses at intake. | MEDULLA-CQ-RESEARCH-R010 (the served door) and MEDULLA-CQ-RESEARCH-R011 (the status gates). | n/a: one request runs one loop at a time. | MEDULLA-CQ-RESEARCH-R004 (typed abstentions carry every missing thing). | n/a: a re-run re-derives the report from ingested facts. | n/a: the run stays within the capacity budget of the fleet. | MEDULLA-CQ-RESEARCH-R010 (the door is the tenant's served tool). | n/a: a request-kind rename ships with the intake. |
 
 ## Quality gates
 
