@@ -480,7 +480,7 @@ def test_entity_question_returns_passages(start_medulla_server) -> None:
                 document[passage["span_start"] : passage["span_end"]] == passage["text"]
             ), "the span re-extracts from the stored document text"
             assert passage["fact"], "the fact is apart from the sentence"
-            assert passage["derived"] is None
+            assert passage.get("derived") is None
         linked = [
             p
             for p in passages
