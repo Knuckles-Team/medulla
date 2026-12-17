@@ -12,12 +12,16 @@
 //! before it is returned. Nothing here writes.
 
 use super::*;
+#[cfg(feature = "tsdb")]
 use medulla_decision_stats::viewport as kernel;
+#[cfg(feature = "tsdb")]
 use medulla_protocol_types::result_contract::query::{ResolveViewportSelection, ViewportQuery};
+#[cfg(feature = "tsdb")]
 use medulla_types::viewport::{
-    ResolvedPoint, ResolvedSelection, SelectionToken, ViewportBins, ViewportError, ViewportKind,
-    ViewportRequest, ViewportResult, ViewportSpec, BINNING_REVISION, MAX_RESOLVED_POINTS,
+    ResolvedPoint, ResolvedSelection, ViewportBins, ViewportKind, ViewportResult, ViewportSpec,
+    BINNING_REVISION, MAX_RESOLVED_POINTS,
 };
+use medulla_types::viewport::{SelectionToken, ViewportError, ViewportRequest};
 
 fn refusal(req_id: u64, error: ViewportError) -> Response {
     Response::err(req_id, error.to_string())

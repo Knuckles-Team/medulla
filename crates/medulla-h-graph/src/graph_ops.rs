@@ -14,8 +14,6 @@ use medulla_server_api::state::{ServerState, MAX_BATCH_IDS};
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;
 
-use medulla_h_graph_gateway::graph_ops::*;
-
 mod algorithms;
 mod atom_context;
 #[cfg(test)]
@@ -64,5 +62,5 @@ mod wallet_trust;
     feature = "graphql",
     feature = "rdf"
 ))]
-pub use finance_records::precheck_replicated_put;
+pub use medulla_h_graph_gateway::graph_ops::precheck_replicated_put;
 pub use terminal::try_handle;

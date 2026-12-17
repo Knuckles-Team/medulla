@@ -24,10 +24,9 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
-use {
-    medulla_h_graph_gateway::graph_ops::retention_cleanup::configured_policy,
-    medulla_h_graph_gateway::graph_ops::retention_cleanup::RETENTION_ACTOR,
-};
+use medulla_h_graph_gateway::graph_ops::retention_cleanup::configured_policy;
+#[cfg(feature = "jobs")]
+use medulla_h_graph_gateway::graph_ops::retention_cleanup::RETENTION_ACTOR;
 
 /// Whether a valid `MEDULLA_RETENTION_CLEANUP` policy is configured.
 pub fn is_configured() -> bool {

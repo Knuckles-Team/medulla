@@ -24,11 +24,15 @@ use medulla_types::spec_report::{
 
 const REQUIREMENT_TYPE: &str = "Requirement";
 const TERM_TYPE: &str = "GlossaryTerm";
+#[cfg(feature = "shacl")]
 const SHAPES_SOURCE: &str = "core:sdd-row-shapes@1";
+#[cfg(any(feature = "shacl", test))]
 const SPEC_IRI_PREFIX: &str = "urn:medulla:spec:";
+#[cfg(any(feature = "shacl", test))]
 const CORE_PREFIX: &str = "https://knuckles-team.github.io/ontology/core#";
 
 /// The relationships a row renders to Turtle, each the `:`-prefixed predicate of the same name.
+#[cfg(any(feature = "shacl", test))]
 const ROW_RELATIONSHIPS: [&str; 8] = [
     "dependsOnRow",
     "boundTest",
@@ -47,6 +51,7 @@ struct Row {
     repo: String,
     /// The `rowStatus` property as stored text: the projection reads it from
     /// the graph, it is never a state of this crate (MEDULLA-CONTRACT-R063).
+    #[cfg(any(feature = "shacl", test))]
     row_status: String,
     edges: Vec<(String, String)>,
     terms: BTreeSet<String>,
@@ -76,6 +81,7 @@ fn rows_of(view: &GraphView) -> BTreeMap<String, Row> {
                 id: id.clone(),
                 row_id: text(&props, "rowId").to_string(),
                 repo: text(&props, "repo").to_string(),
+                #[cfg(any(feature = "shacl", test))]
                 row_status: text(&props, "rowStatus").to_string(),
                 edges,
                 terms,
@@ -218,6 +224,7 @@ fn overlaps(
 }
 
 /// The IRI of a node id: characters an IRI refuses are percent-encoded.
+#[cfg(any(feature = "shacl", test))]
 fn iri(node_id: &str) -> String {
     let mut out = String::from(SPEC_IRI_PREFIX);
     for byte in node_id.bytes() {
@@ -240,6 +247,7 @@ fn iri(node_id: &str) -> String {
     out
 }
 
+#[cfg(any(feature = "shacl", test))]
 fn literal(value: &str) -> String {
     let mut out = String::from("\"");
     for c in value.chars() {
@@ -257,6 +265,7 @@ fn literal(value: &str) -> String {
 
 /// The row-level facts of the snapshot as Turtle: one subject per row with a triple per
 /// property or edge R014.10 names, the predicate being the property's `:`-prefixed name.
+#[cfg(any(feature = "shacl", test))]
 fn turtle(rows: &BTreeMap<String, Row>) -> String {
     let mut out = format!("@prefix : <{CORE_PREFIX}> .\n");
     let status_class = |status: &str| match status {
@@ -291,6 +300,7 @@ fn turtle(rows: &BTreeMap<String, Row>) -> String {
 
 /// The refusal code a shape's message starts with: the text before the first `:` when it is
 /// upper-case words joined by underscores.
+#[cfg(any(feature = "shacl", test))]
 fn code_of(message: &str) -> Option<&str> {
     let code = message.split(':').next()?.trim();
     (!code.is_empty() && code.bytes().all(|b| b.is_ascii_uppercase() || b == b'_')).then_some(code)

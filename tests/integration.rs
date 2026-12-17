@@ -3,11 +3,25 @@
 #![recursion_limit = "256"]
 
 // Helpers shared by several modules below: each file is declared once, here.
+#[cfg(feature = "bolt-wire")]
 #[path = "common/bolt_client.rs"]
 mod bolt_client;
 mod common;
+#[cfg(all(
+    feature = "program-optimization",
+    feature = "jobs",
+    feature = "redb",
+    feature = "security"
+))]
 #[path = "common/program_job_support.rs"]
 mod program_job_support;
+#[cfg(all(
+    feature = "server",
+    feature = "security",
+    feature = "redb",
+    feature = "kv",
+    feature = "tsdb"
+))]
 #[path = "common/sole_envelope.rs"]
 mod sole_envelope;
 #[path = "common/span_capture.rs"]

@@ -12,7 +12,7 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::compute::compute_off_lock;
 use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
-#[cfg(feature = "query")]
+#[cfg(all(feature = "query", feature = "security"))]
 use medulla_server_ops::api::query_txn::query_support::bind_sql_text_embedder;
 use medulla_server_ops::api::query_txn::query_support::uql_text_embedder;
 

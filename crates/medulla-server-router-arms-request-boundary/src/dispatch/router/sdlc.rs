@@ -1472,6 +1472,7 @@ async fn visible_proposals(
 /// `Proposal:` trailers, approved proposals of its repository that the caller can see in the
 /// repository graph. Whether the submitter is the loop comes from the verified claims only.
 /// A person's changeset, and one that touches no spec file, are not read against the graph.
+#[cfg(all(feature = "redb", feature = "blob"))]
 pub(super) async fn check_spec_edit_provenance(
     state: &Arc<RwLock<ServerState>>,
     verified: &VerifiedRequestContext,

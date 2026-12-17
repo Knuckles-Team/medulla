@@ -1,7 +1,7 @@
 //! Re-drive the graph projection of a connector's current committed pack head.
 
-use medulla_catalog_types::{connector_pack::PackEntryKind, connector_pack::PackProjectionState};
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
+use medulla_catalog_types::{connector_pack::PackEntryKind, connector_pack::PackProjectionState};
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
 use medulla_h_admin_schema::admin::connector_pack::reproject::surface;
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]

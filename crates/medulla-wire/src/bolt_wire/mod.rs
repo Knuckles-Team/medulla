@@ -28,6 +28,7 @@
 //! Bolt routing / cluster discovery (`ROUTE`) and the full Bolt 5.x feature set
 //! (notifications config, element-id, etc.) are not implemented.
 
+#[cfg(feature = "streaming")]
 use medulla_server_cdc::cdc::CdcStateExt;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};

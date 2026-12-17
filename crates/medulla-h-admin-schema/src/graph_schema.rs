@@ -23,6 +23,7 @@ pub mod ontology_diff_serve;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod ontology_import;
 
+#[cfg(feature = "streaming")]
 use medulla_server_cdc::cdc::CdcStateExt;
 use std::sync::Arc;
 use tokio::sync::RwLock;

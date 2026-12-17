@@ -1,4 +1,5 @@
 use super::*;
+#[cfg(all(feature = "evidence-graph", feature = "alignment"))]
 use medulla_server_blob::blob::BlobStateExt;
 
 // ── EXPLAIN surfaces (CONCEPT:MEDULLA-KG.query.plan-dag, E5 phase 4) ──────────────
@@ -8,6 +9,7 @@ pub async fn handle_explain_plan(
     plan: medulla_query_types::wire::Plan,
 ) -> Result<Response, Method> {
     let req_id = ctx.req_id;
+    #[cfg(feature = "security")]
     let caller = ctx.caller;
     let core = ctx.core.clone();
     #[cfg(feature = "security")]
@@ -52,6 +54,7 @@ pub async fn handle_explain_provenance(
     plan: medulla_query_types::wire::Plan,
 ) -> Result<Response, Method> {
     let req_id = ctx.req_id;
+    #[cfg(feature = "security")]
     let caller = ctx.caller;
     let core = ctx.core.clone();
     #[cfg(feature = "security")]
@@ -95,6 +98,7 @@ pub async fn handle_explain_provenance_by_ids(
     ids: Vec<String>,
 ) -> Result<Response, Method> {
     let req_id = ctx.req_id;
+    #[cfg(feature = "security")]
     let caller = ctx.caller;
     let core = ctx.core.clone();
     #[cfg(feature = "security")]
@@ -133,6 +137,7 @@ pub async fn handle_explain_policy(
     plan: medulla_query_types::wire::Plan,
 ) -> Result<Response, Method> {
     let req_id = ctx.req_id;
+    #[cfg(feature = "security")]
     let caller = ctx.caller;
     let core = ctx.core.clone();
     #[cfg(feature = "security")]
