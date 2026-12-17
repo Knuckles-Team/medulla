@@ -239,6 +239,11 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T222 MEDULLA-CONTRACT-R079.4 The lean-build recipe for a modest device is written once
 - [ ] T223 MEDULLA-CONTRACT-R079 The compiler cache scales with the device (rollup)
 - [ ] T214 MEDULLA-CONTRACT-R070.4 The release fails when its artifact set is incomplete, and the Windows server link is memory-bounded.
+- [ ] T245 [US1] MEDULLA-CONTRACT-R070.5 Build the Windows release set on a Linux builder in a clean offline container.
+- [ ] T246 [US1] MEDULLA-CONTRACT-R070.6 Split release symbols by the target, not by the host.
+- [ ] T247 [US1] MEDULLA-CONTRACT-R070.7 Reach every compiler with the path remap in the form its driver honours.
+- [ ] T248 [US1] MEDULLA-CONTRACT-R070.8 Test the Windows wheel on a Windows VM from a fresh overlay.
+- [ ] T249 [US1] MEDULLA-CONTRACT-R070.9 Build builder artifacts twice and compare the receipts.
 - [ ] T228 MEDULLA-CONTRACT-R078.1 The pin is an exact stable the accelerator supports, and every referencing surface moves with it
 - [ ] T229 MEDULLA-CONTRACT-R078.2 The migration lands with every build surface green
 - [ ] T230 MEDULLA-CONTRACT-R078 The tracked Rust toolchain is one reviewed standard channel every build surface reads (rollup)

@@ -165,3 +165,7 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T153 [US1] MEDULLA-SDLC-R012.11 Require the four validations in the landing policy of an agent-authored changeset. Bound to tests/sdlc/test_graph_native_development_served.py::test_an_engine_authored_changeset_lands_only_with_its_four_validations.
 - [ ] T154 [US2] MEDULLA-SDLC-R018.3 Serve the dependents of a Release record from the package dependency graph.
 - [ ] T155 [US2] MEDULLA-SDLC-R018.4 Store release job records linked to the Release and accept a publish only with its validation and build records.
+- [ ] T156 [US2] MEDULLA-SDLC-R018.5 Hold builder records and answer the builders that may build a target.
+- [ ] T157 [US2] MEDULLA-SDLC-R018.6 Extend the build job record with builder, target, digests and artifact members.
+- [ ] T158 [US2] MEDULLA-SDLC-R018.7 Compute the Release artifact set and refuse a publish for an incomplete set.
+- [ ] T159 [US2] MEDULLA-SDLC-R018.8 Prove the two-target and one-optional-target journey through the served operations.
