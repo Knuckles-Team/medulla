@@ -87,12 +87,11 @@ pub fn stamp_owner_id_if_applicable(
     // the `AddNode` stamp does. A row that already carries an owner key (or
     // an unstampable blob) is left byte-for-byte as the plan built it.
     //
-    // MEDULLA-DURABLE-KERNEL-R085.8: a writer that belongs to a team declares its sync group by
-    // that membership. Its rows are private to the group: `_shared_scope: private` and a
-    // `team:<name>` grant per team of the writer's registered identity, so every client of a team
-    // reads the group's rows (before and after a restart, as the identity registry holds the
-    // membership) and a client outside every team reads nothing. A writer with no team declares
-    // no group and its rows keep the owner stamp alone.
+    // MEDULLA-DURABLE-KERNEL-R085.8: a writer that belongs to exactly one team declares its sync
+    // group by that membership. Its rows are private to the group: `_shared_scope: private` and a
+    // `team:<name>` grant, so every client of the team reads the group's rows (before and after a
+    // restart, as the identity registry holds the membership) and a client outside it reads
+    // nothing. A writer with no team, or with several, keeps its rows private to itself.
     if let Method::SyncMemorySnapshotStore { plan, .. } = &mut method {
         let teams = isolation
             .get_identity(caller_id)
@@ -2118,8 +2117,16 @@ mod tests {
             medulla_types::msgpack::decode_property_value(&plan.writes[0].properties_msgpack)
                 .unwrap();
         assert_eq!(first["_owner_id"], serde_json::json!("client-alpha"));
-        // An already-owned row keeps its owner byte-for-byte.
-        assert_eq!(plan.writes[1].properties_msgpack, owned);
+        // MEDULLA-DURABLE-KERNEL-R085.8: the writer names no sync group, so its rows are private.
+        assert_eq!(first["_shared_scope"], serde_json::json!("private"));
+        assert!(first.get("_grants").is_none());
+        // An already-owned row keeps its owner and is private as well.
+        let second =
+            medulla_types::msgpack::decode_property_value(&plan.writes[1].properties_msgpack)
+                .unwrap();
+        let before = medulla_types::msgpack::decode_property_value(&owned).unwrap();
+        assert_eq!(second["_owner_id"], before["_owner_id"]);
+        assert_eq!(second["_shared_scope"], serde_json::json!("private"));
 
         // An absent caller (state-machine-authorized replicated apply) has no
         // identity to stamp with: the plan stays byte-for-byte as built.

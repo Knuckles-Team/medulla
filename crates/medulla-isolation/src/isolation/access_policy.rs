@@ -576,8 +576,17 @@ mod source_gate_blob_tests {
         assert!(!layer.can_see_row("gamma", &visibility));
         assert!(!layer.can_see_row("delta", &visibility));
         assert!(!layer.can_see_row("stranger", &visibility));
-        // A writer with no team declares no group: the blob is left as it is.
-        assert!(crate::isolation::stamp_team_grants_if_absent(&written, &[]).is_none());
+        // A writer with no team, or with several, declares no group: the row stays its own.
+        let several = ["sync-a".to_string(), "sync-b".to_string()];
+        for undeclared in [&[][..], &several[..]] {
+            let own = crate::isolation::stamp_team_grants_if_absent(&written, undeclared)
+                .expect("the row is stamped private");
+            let visibility = medulla_graph_core::rls::row_visibility(&own);
+            assert!(layer.can_see_row("alpha", &visibility));
+            for other in ["beta", "gamma", "delta", "stranger"] {
+                assert!(!layer.can_see_row(other, &visibility), "{other}");
+            }
+        }
         // A row that already carries a scope is never regrouped.
         assert!(crate::isolation::stamp_team_grants_if_absent(&grouped, &teams).is_none());
     }

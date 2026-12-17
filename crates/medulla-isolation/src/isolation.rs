@@ -98,15 +98,13 @@ pub fn grant_admits(grant: &str, agent_id: &str, teams: &[String]) -> bool {
 
 /// Mark a memory-sync row as the private row of its writer's sync group: `_shared_scope: private`
 /// and `_grants` naming each team of the writer (MEDULLA-DURABLE-KERNEL-R085.8). The owner stays
-/// readable through `_owner_id`, every other member of a named team reads through the grant, and a
-/// client outside every team reads nothing. `None` leaves the blob byte for byte as it is: the
-/// writer has no team (no sync group is declared), the row already carries a scope or grants, or
-/// the blob does not decode as a string-keyed map.
+/// readable through `_owner_id`, every other member of the team reads through the grant, and a
+/// client outside the team reads nothing. The group is declared only by membership in exactly one
+/// team: a writer with no team, or with several (which one is meant is unknown), keeps the row
+/// private to itself. `None` leaves the blob byte for byte as it is: the row already carries a
+/// scope or grants, or the blob does not decode as a string-keyed map.
 #[cfg(feature = "security")]
 pub fn stamp_team_grants_if_absent(blob: &[u8], teams: &[String]) -> Option<Vec<u8>> {
-    if teams.is_empty() {
-        return None;
-    }
     let mut map: std::collections::BTreeMap<String, serde_json::Value> =
         medulla_types::msgpack::decode_property_object(blob)
             .ok()?
@@ -115,19 +113,16 @@ pub fn stamp_team_grants_if_absent(blob: &[u8], teams: &[String]) -> Option<Vec<
     if map.contains_key(RLS_GRANTS_KEY) || map.contains_key(RLS_SHARED_SCOPE_KEY) {
         return None;
     }
-    let grants = teams
-        .iter()
-        .map(|team| format!("{TEAM_GRANT_PREFIX}{team}"))
-        .collect::<Vec<_>>()
-        .join(",");
     map.insert(
         RLS_SHARED_SCOPE_KEY.to_string(),
         serde_json::Value::String("private".to_string()),
     );
-    map.insert(
-        RLS_GRANTS_KEY.to_string(),
-        serde_json::Value::String(grants),
-    );
+    if let [team] = teams {
+        map.insert(
+            RLS_GRANTS_KEY.to_string(),
+            serde_json::Value::String(format!("{TEAM_GRANT_PREFIX}{team}")),
+        );
+    }
     rmp_serde::to_vec_named(&map).ok()
 }
 
