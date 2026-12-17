@@ -79,41 +79,9 @@ impl RefusalCode {
     }
 }
 
-/// Canonical JSON: object keys sorted at every level, no whitespace.
-fn canonical(value: &Value, out: &mut Vec<u8>) {
-    match value {
-        Value::Object(map) => {
-            let sorted: BTreeMap<&String, &Value> = map.iter().collect();
-            out.push(b'{');
-            for (index, (key, item)) in sorted.into_iter().enumerate() {
-                if index > 0 {
-                    out.push(b',');
-                }
-                canonical(&Value::String(key.clone()), out);
-                out.push(b':');
-                canonical(item, out);
-            }
-            out.push(b'}');
-        }
-        Value::Array(items) => {
-            out.push(b'[');
-            for (index, item) in items.iter().enumerate() {
-                if index > 0 {
-                    out.push(b',');
-                }
-                canonical(item, out);
-            }
-            out.push(b']');
-        }
-        scalar => out.extend_from_slice(scalar.to_string().as_bytes()),
-    }
-}
-
 /// Canonical JSON bytes of one value (keys sorted at every level, no whitespace).
 pub fn canonical_bytes(value: &Value) -> Vec<u8> {
-    let mut out = Vec::new();
-    canonical(value, &mut out);
-    out
+    medulla_types_contract::contract::canonical_json_bytes(value)
 }
 
 /// Render one validated prompt revision with its variable values.

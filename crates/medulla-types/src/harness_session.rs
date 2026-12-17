@@ -29,36 +29,6 @@ const DIGEST_EXCLUDED: [&str; 3] = [
     "run_revision",
 ];
 
-fn canonical_json(value: &Value, out: &mut String) {
-    match value {
-        Value::Object(map) => {
-            let mut keys: Vec<&String> = map.keys().collect();
-            keys.sort();
-            out.push('{');
-            for (index, key) in keys.into_iter().enumerate() {
-                if index > 0 {
-                    out.push(',');
-                }
-                out.push_str(&Value::String(key.clone()).to_string());
-                out.push(':');
-                canonical_json(&map[key], out);
-            }
-            out.push('}');
-        }
-        Value::Array(items) => {
-            out.push('[');
-            for (index, item) in items.iter().enumerate() {
-                if index > 0 {
-                    out.push(',');
-                }
-                canonical_json(item, out);
-            }
-            out.push(']');
-        }
-        other => out.push_str(&other.to_string()),
-    }
-}
-
 /// The digest of a stored run trace: the lowercase hex SHA-256 of the canonical JSON (object
 /// keys sorted at every depth, no whitespace) of the node's property map with `node_type`,
 /// `tenant` and `run_revision` removed. A connector computes the same function over the same
@@ -69,8 +39,7 @@ pub fn run_trace_digest(properties: &Map<String, Value>) -> String {
         .filter(|(key, _)| !DIGEST_EXCLUDED.contains(&key.as_str()))
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
-    let mut text = String::new();
-    canonical_json(&Value::Object(kept), &mut text);
+    let text = medulla_types_contract::contract::canonical_json(&Value::Object(kept));
     hex::encode(Sha256::digest(text.as_bytes()))
 }
 
