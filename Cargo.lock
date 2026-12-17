@@ -5726,7 +5726,7 @@ dependencies = [
 
 [[package]]
 name = "medulla-engine"
-version = "3.3.5"
+version = "3.3.6"
 dependencies = [
  "ahash",
  "anyhow",
@@ -9885,7 +9885,7 @@ dependencies = [
 
 [[package]]
 name = "medulla-pyengine"
-version = "3.3.5"
+version = "3.3.6"
 dependencies = [
  "medulla-capabilities",
  "medulla-compute",
@@ -13176,7 +13176,7 @@ dependencies = [
 
 [[package]]
 name = "medulla-version"
-version = "3.3.5"
+version = "3.3.6"
 dependencies = [
  "medulla-workspace-hack",
 ]
