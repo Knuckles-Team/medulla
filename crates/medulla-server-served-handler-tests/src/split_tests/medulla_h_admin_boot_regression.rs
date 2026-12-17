@@ -76,9 +76,11 @@ const SERIES: &str = "g9-boot-series";
 const MV_NAME: &str = "g9-boot-critical-mv";
 /// Rows seeded onto the import outbox.
 const PENDING_ROWS: usize = 8;
-/// The listener must be up within this of the worker spawning.
+/// The listener must be up within this of the worker spawning. A hang guard, not a speed
+/// claim: the test fails on a boot that never binds, and says nothing about how fast it binds.
 const BIND_BUDGET: Duration = Duration::from_secs(30);
-/// The post-bind work (drain + reconcile + reload) must finish within this.
+/// The post-bind work (drain + reconcile + reload) must finish within this. A hang guard, not
+/// a speed claim: it separates "finishes" from "never finishes" on a slow runner.
 const DRAIN_BUDGET: Duration = Duration::from_secs(120);
 const BUCKET_NS: u64 = 3_600_000_000_000; // 1h — matches DEFAULT_MEASUREMENT_BUCKET_NS.
 
