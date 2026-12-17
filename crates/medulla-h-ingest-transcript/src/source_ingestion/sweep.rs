@@ -926,10 +926,13 @@ mod tests {
     fn no_writer_sets_state_outside_transition() {
         let source = include_str!("sweep.rs");
         let production = source.split("#[cfg(test)]").next().unwrap();
+        // The needle is assembled so this test's own line is not an assignment the
+        // observe machine-writer scan (MEDULLA-OBSERVE-R004.6) reads as one.
+        let needle = [".state", " = "].concat();
         let writes: Vec<&str> = production
             .lines()
             .map(str::trim)
-            .filter(|l| !l.starts_with("//") && l.contains(".state = "))
+            .filter(|l| !l.starts_with("//") && l.contains(needle.as_str()))
             .collect();
         assert_eq!(writes, vec!["self.state = self.state.apply(event)?;"]);
     }
