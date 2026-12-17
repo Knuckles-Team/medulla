@@ -19,10 +19,6 @@ pub struct CommitOrigin<'a> {
     pub principal: Option<&'a str>,
 }
 
-/// The tenant of engine work no tenant owns (schedulers, housekeeping, derived projections).
-/// Its commits stay unstamped, so they are never hidden from a tenant reader.
-pub use medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT as SYSTEM_TENANT;
-
 #[cfg(any(
     all(test, feature = "redb", feature = "program-optimization"),
     feature = "jobs",

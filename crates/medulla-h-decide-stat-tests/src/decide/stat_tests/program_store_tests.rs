@@ -211,7 +211,7 @@ impl Fixture {
                     request_id: sequence,
                     principal: Some(owner),
                 },
-                medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
+                medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
                 GRAPH,
                 &batch_id,
                 vec![medulla_protocol_types::protocol::Method::AddNode {

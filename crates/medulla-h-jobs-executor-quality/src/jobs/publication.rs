@@ -103,7 +103,7 @@ pub async fn commit_publication_write(
             write.persistence,
             write.core,
             write.origin,
-            medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
+            medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
             write.target_graph,
             write.batch_id,
             write.methods,
