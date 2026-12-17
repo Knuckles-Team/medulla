@@ -46,13 +46,8 @@ def test_resource_stats_reports_accurate_counts():
         )
     try:
         c.tenants.create(graph)
-        # A created graph is cataloged by the engine's one emitter (MEDULLA-
-        # TYPED-PACKS-R108.3): the catalog nodes of the graph record — its asset
-        # node, the ontology and named-graph markers, and the seeded catalog
-        # stored queries — commit in the new graph itself. The counts below are
-        # therefore exact against the graph's state BEFORE this test's writes,
-        # which is what "accurate counts" means for a graph the engine also
-        # materializes into.
+        # A created graph is empty (MEDULLA-TYPED-PACKS-R108.3); the counts below are
+        # taken against its state BEFORE this test's writes.
         base = _graph_and_tenant_counts(c, graph)
 
         for i in range(7):

@@ -57,11 +57,7 @@ async def test_create_add_get_has_count_round_trip(
     assert got_properties == expected_properties
 
     count = await assert_parity(pair, "NodeCount", None, graph=parity_graph)
-    # A fresh graph is never pristine: CreateGraph seeds the 11 engine-created
-    # nodes (2 catalog asset + 8 catalog stored-query + 1 named-graph marker)
-    # on BOTH transports — the embedded create_graph replicates the served
-    # lifecycle seeding — so the count is `n1` plus those 11.
-    assert count == 12
+    assert count == 1
 
 
 @pytest.mark.asyncio

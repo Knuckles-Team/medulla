@@ -110,6 +110,9 @@ def test_probe_1(planner_engine) -> None:
     try:
         # An empty graph answers zero rows, never an invented count.
         assert client.query.nl_query(question, graph=graph, dialect="uql") == []
+        # A new graph holds no node the engine wrote: the count is zero for every caller.
+        assert client.nodes.count() == 0
+        assert client.query.uql(NODE_COUNT_UQL)["rows"] == []
 
         total = 0
         for label, count in LABELS.items():

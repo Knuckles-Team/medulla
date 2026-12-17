@@ -101,20 +101,6 @@ pub struct WorkflowRunRecord<'a> {
     pub definition: Option<&'a WorkflowIdentity>,
 }
 
-/// One registered graph with the ontology revision, pack contract and sources it
-/// is built from.
-#[derive(Debug, Clone, Copy)]
-pub struct GraphRegistration<'a> {
-    /// The graph id.
-    pub graph_id: &'a str,
-    /// The composed ontology revision digest the graph is described by.
-    pub ontology_revision: Option<&'a str>,
-    /// The pack release digest (R107) the graph serves.
-    pub contract_digest: Option<&'a str>,
-    /// Source ids the graph is built from.
-    pub sources: &'a [&'a str],
-}
-
 /// One registered data product (MEDULLA-TYPED-PACKS-R108.6): the id, its declared owner and the
 /// version it was registered at. Datasets, terms and ports stay on the product record.
 #[derive(Debug, Clone, Copy)]
@@ -138,8 +124,6 @@ pub enum AssetRecord<'a> {
     WorkflowDefinition(&'a WorkflowRegistrationEntry),
     /// One run of a workflow definition.
     WorkflowRun(WorkflowRunRecord<'a>),
-    /// A registered graph.
-    Graph(GraphRegistration<'a>),
     /// One published version of a stored query (MEDULLA-TYPED-PACKS-R108.14). The query text
     /// stays on its `stored_query:<name>:<version>` node and is never copied here.
     StoredQuery(&'a StoredQuery),
@@ -416,41 +400,6 @@ pub fn emit_asset(
                 None,
             )?;
             out.push(literal(&node_id, SKOS_PREF_LABEL, product.product_id));
-        }
-        AssetRecord::Graph(graph) => {
-            let graph_node = node(
-                &mut out,
-                "KnowledgeGraph",
-                "graph",
-                graph.graph_id,
-                &format!("graph:{}", graph.graph_id),
-                links,
-                None,
-            )?;
-            if let Some(ontology) = graph.ontology_revision {
-                require_id("ontology", ontology)?;
-                out.push(iri(
-                    &graph_node,
-                    &format!("{CAT}hasOntology"),
-                    &asset_node("ontology", ontology),
-                ));
-            }
-            if let Some(contract) = graph.contract_digest {
-                require_id("contract", contract)?;
-                out.push(iri(
-                    &graph_node,
-                    &format!("{CAT}hasContract"),
-                    &asset_node("contract", contract),
-                ));
-            }
-            for source in graph.sources {
-                require_id("source", source)?;
-                out.push(iri(
-                    &graph_node,
-                    &format!("{CAT}hasSource"),
-                    &asset_node("source", source),
-                ));
-            }
         }
     }
     Ok(out)
@@ -777,38 +726,6 @@ mod tests {
             PROV_USED,
             &Object::Iri(asset_node("workflow", &flow_id))
         ));
-
-        let sources = ["crm", "erp"];
-        let graph = emit_asset(
-            AssetRecord::Graph(GraphRegistration {
-                graph_id: "g1",
-                ontology_revision: Some("rev-4"),
-                contract_digest: Some("release-2"),
-                sources: &sources,
-            }),
-            &links,
-        )
-        .unwrap();
-        let graph_node = asset_node("graph", "g1");
-        assert!(has(
-            &graph,
-            &graph_node,
-            &format!("{CAT}hasOntology"),
-            &Object::Iri(asset_node("ontology", "rev-4"))
-        ));
-        assert!(has(
-            &graph,
-            &graph_node,
-            &format!("{CAT}hasContract"),
-            &Object::Iri(asset_node("contract", "release-2"))
-        ));
-        assert_eq!(
-            graph
-                .iter()
-                .filter(|t| t.predicate == format!("{CAT}hasSource"))
-                .count(),
-            2
-        );
 
         // No owner resolved: the node commits flagged, never ownerless-and-silent.
         let flagged =

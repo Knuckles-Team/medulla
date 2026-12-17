@@ -9,13 +9,10 @@ which the Python client surfaces as a catchable :class:`ResultTooLargeError`.
 
 This spins up a DEDICATED server with a low cap on its own socket so the
 threshold is reachable — the session-wide server in ``conftest.py`` keeps the
-production default (50_000). The cap must sit ABOVE the graph-creation
-materialization of MEDULLA-TYPED-PACKS-R108.3 (a created graph carries the
-catalog nodes of its own record — asset, ontology and named-graph markers plus
-the seeded catalog stored queries), so the cap is a value comfortably above
-that baseline rather than a bare handful; both tests count the engine-
-materialized baseline with the cap-UNAFFECTED bounded read and assert the exact
-boundary against it.
+production default (50_000). A created graph is empty (MEDULLA-TYPED-PACKS-R108.3), so
+the cap is a value comfortably above a bare handful; both tests count the
+engine-materialized baseline with the cap-UNAFFECTED bounded read and assert the
+exact boundary against it.
 """
 
 from __future__ import annotations
@@ -37,8 +34,7 @@ from conftest import (
 from medulla.client import ResultTooLargeError, SyncMedullaClient
 
 _SECRET = "test-medulla-secret"
-# Comfortably above the R108.3 graph-creation materialization (currently 11
-# catalog nodes per graph) so an almost-empty graph is still "under the cap".
+# A created graph is empty (R108.3), so an almost-empty graph is "under the cap".
 _CAP = 64
 
 

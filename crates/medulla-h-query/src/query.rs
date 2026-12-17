@@ -100,7 +100,6 @@ mod viewport;
 
 pub use dispatch::try_handle;
 pub use dispatch::{try_handle_with_policy, PolicyAwareQuery};
-pub use stored_query::{catalog_query_head_nodes, catalog_query_seed_nodes, seed_catalog_queries};
 
 #[cfg(feature = "query")]
 pub(crate) use context_compile::handle_context_compile;
