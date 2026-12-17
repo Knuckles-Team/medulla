@@ -580,7 +580,7 @@ async fn record_selection(
                 request_id: 0,
                 principal: Some(&principal),
             },
-            medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
+            medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
             COMMONS,
             &batch_id,
             methods,

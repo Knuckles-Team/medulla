@@ -14384,8 +14384,8 @@ class QueryClient:
 
         Returns the typed ``MaterializationStatusResult``:
 
-        * ``status`` -- ``"Fresh"``, ``"Stale"`` or ``"Retracted"``, or ``None``
-          when the materialization is absent.
+        * ``outcome`` (wire key ``status``) -- ``"Fresh"``, ``"Stale"`` or
+          ``"Retracted"``, or ``None`` when the materialization is absent.
         * ``source_graph_version`` -- the non-negative source graph version the
           status was read at.
 

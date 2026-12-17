@@ -30,8 +30,13 @@ fn is_mysql(dsn: &str) -> bool {
     dsn.starts_with("mysql://") || dsn.starts_with("mariadb://")
 }
 
-fn unavailable<E>(_: E) -> String {
-    "PROFILE_UNSUPPORTED: the source cannot be read".to_string()
+/// The refusal of a source that could not be read, naming the cause the driver reported
+/// (bounded, so a long driver text never reaches a caller whole). The driver's errors name
+/// the failed step, never the connection string.
+fn unavailable<E: std::fmt::Display>(cause: E) -> String {
+    const CAUSE_CHARS: usize = 200;
+    let cause: String = cause.to_string().chars().take(CAUSE_CHARS).collect();
+    format!("PROFILE_UNSUPPORTED: the source cannot be read: {cause}")
 }
 
 fn count(value: i64) -> u64 {

@@ -109,10 +109,12 @@ async fn live_catalog_hash(
     };
     match read {
         Ok(graph) => Ok(catalog_content_hash(&graph)),
-        Err(_) => Err(DiscoveryRefusal {
+        // The catalog readers word their refusals without the connection string, so the
+        // reason travels with the refusal instead of being discarded.
+        Err(refusal) => Err(DiscoveryRefusal {
             code: ServerErrorCode::DiscoveryUnreachable,
             source: name.to_string(),
-            detail: "catalog could not be read".to_string(),
+            detail: format!("catalog could not be read: {}", refusal.detail),
         }),
     }
 }

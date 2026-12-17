@@ -30,7 +30,7 @@ def _wait_for_status(
     last = None
     while time.monotonic() < deadline:
         last = client.query.materialization_status(node_id)
-        if last.status == expected:
+        if last.outcome == expected:
             return last
         time.sleep(0.5)
     raise AssertionError(f"materialization never reached {expected}: {last}")
@@ -60,7 +60,7 @@ def test_stale_provenance_and_shacl_results_are_typed_over_the_wire(
     assert client.nodes.compare_and_set("base-input", {"revision": 0}, {"revision": 1})
     stale = _wait_for_status(client, "derived-result", "Stale")
     assert isinstance(stale, MaterializationStatusResult)
-    assert stale.status == "Stale"
+    assert stale.outcome == "Stale"
     assert stale.source_graph_version > fresh.source_graph_version
 
     bundle = client.query.explain_provenance_by_ids(["derived-result"])

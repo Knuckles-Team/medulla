@@ -275,6 +275,9 @@ mod served {
             .find_map(|key| row.get(*key).and_then(Value::as_str))
     }
 
+    /// Whether the row's stamped tenant is the caller's. The write chokepoint stamps the opaque
+    /// scope form while the caller's tenant is the raw claims spelling, so the two compare by
+    /// canonical identity.
     fn owned_by(row: &Map<String, Value>, tenant: &str) -> bool {
         [
             medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
@@ -282,7 +285,7 @@ mod served {
         ]
         .iter()
         .filter_map(|key| row.get(*key).and_then(Value::as_str))
-        .all(|owner| owner == tenant)
+        .all(|owner| medulla_types::tenant_identity::same_tenant(owner, tenant))
     }
 
     /// The nodes of one class the caller sees, in id order.

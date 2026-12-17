@@ -1216,6 +1216,10 @@ fn read_session_note(
     let digest = props.remove("record_digest")?.as_str()?.to_string();
     props.remove("type");
     props.remove("_owner");
+    // The write chokepoint stamps the writer's tenant and owner on every node it creates
+    // (MEDULLA-IDENTITY-R760.6); the body refuses unknown fields, so those stamps come off
+    // before it decodes, or every stored note would read as absent.
+    medulla_server_api_knob_config::mutation_batch::node_stamp::remove_writer_stamps(&mut props);
     let body: SessionNoteBody = serde_json::from_value(serde_json::Value::Object(props)).ok()?;
     let embedding = core
         .semantic_store

@@ -140,7 +140,7 @@ pub async fn commit_program_promotion(
                 request_id,
                 principal,
             },
-            super::SYSTEM_TENANT,
+            medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
             graph,
             batch_id,
             methods,

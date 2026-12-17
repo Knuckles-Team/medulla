@@ -338,11 +338,38 @@ impl VerifiedRequestContext {
     /// Raw identity-provider subjects remain inside the verified request context
     /// and are never copied into graph persistence.
     pub fn principal_persistence_id(&self) -> String {
+        Self::persistence_id_of(&self.claims.principal)
+    }
+
+    /// The persistence id of `principal`: what [`Self::principal_persistence_id`] stores for a
+    /// context whose verified principal is `principal`.
+    pub fn persistence_id_of(principal: &str) -> String {
         use sha2::{Digest, Sha256};
         format!(
             "principal:sha256:{}",
-            hex::encode(Sha256::digest(self.claims.principal.as_bytes()))
+            hex::encode(Sha256::digest(principal.as_bytes()))
         )
+    }
+
+    /// The registered agent id whose persistence id is `persistence_id`, among `registered`.
+    ///
+    /// A durable row names its acting principal by persistence id only (raw subjects never
+    /// reach persistence). A background projection that must act as that principal looks the
+    /// id up among the agents the engine has registered, because the access chokepoint decides
+    /// only for a registered agent id. A value that is not a persistence id is already an agent
+    /// id and answers itself; a persistence id no registered agent maps to answers `None`, so
+    /// the caller refuses instead of acting as an identity the engine does not know.
+    pub fn agent_id_for_persistence_id<'a>(
+        persistence_id: &str,
+        registered: impl IntoIterator<Item = &'a str>,
+    ) -> Option<String> {
+        if !persistence_id.starts_with("principal:sha256:") {
+            return (!persistence_id.trim().is_empty()).then(|| persistence_id.to_string());
+        }
+        registered
+            .into_iter()
+            .find(|agent| Self::persistence_id_of(agent) == persistence_id)
+            .map(str::to_string)
     }
 
     /// Scope gate for capability-ledger actions. A verified context must carry an exact scope,

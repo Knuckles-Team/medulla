@@ -550,9 +550,28 @@ pub mod worker {
             (None, Some(component)) => component.component_id.clone(),
             (None, None) => return Ok(Some(OutboxRejectReason::InvalidEvent)),
         };
-        let (anonymous, server) = {
+        let (anonymous, server, registered) = {
             let state = state.read().await;
-            (state.local_anonymous, state.context.clone())
+            (
+                state.local_anonymous,
+                state.context.clone(),
+                state.isolation.registered_agent_ids(),
+            )
+        };
+        // The row names its actor by persistence id; the projection acts as the registered
+        // agent that persistence id belongs to, because the access chokepoint decides only
+        // for a registered agent id. A row whose actor is no registered agent is refused.
+        let originator = if anonymous {
+            originator
+        } else {
+            VerifiedRequestContext::agent_id_for_persistence_id(
+                &originator,
+                registered.iter().map(String::as_str),
+            )
+            .ok_or_else(|| {
+                "AGENT_LIBRARY_ORIGINATOR_UNKNOWN: the outbox event's performing actor is no registered agent; its projection is refused"
+                    .to_string()
+            })?
         };
         let graph = medulla_identity_core_types_relations::tenancy::tenant_graph(
             &medulla_identity_core_types_relations::tenancy::TenantId::new(tenant)

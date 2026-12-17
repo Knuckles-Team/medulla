@@ -78,7 +78,7 @@ async fn commit(
             request_id: 0,
             principal: Some("bench:retention-scan"),
         },
-        medulla_server_mutation::mutation_batch::SYSTEM_TENANT,
+        medulla_mutation_types::mutation_scope::RESERVED_SYSTEM_TENANT,
         GRAPH,
         batch_id,
         vec![method],

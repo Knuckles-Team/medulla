@@ -62,6 +62,11 @@ pub const REPOSITORY_ENRICH_SCOPES: &[&str] =
 /// read and write on the `pack__<connector>` graph the pack projects to.
 pub const CONNECTOR_PACK_PROJECTION_SCOPES: &[&str] = &["kg:read", "kg:write"];
 
+/// The scopes the native-component projection needs: it writes the tenant's `component__<digest>`
+/// graph through the same gateway commit as the connector-pack projection, so it holds the same
+/// read and write set, as the principal that published the component revision.
+pub const NATIVE_COMPONENT_PROJECTION_SCOPES: &[&str] = &["kg:read", "kg:write"];
+
 /// The scopes the Agent Library projection needs (the Agent Library row):
 /// ingest write and read, and nothing else.
 pub const AGENT_LIBRARY_PROJECTION_SCOPES: &[&str] = &["ingest:write", "ingest:read"];
@@ -170,6 +175,7 @@ mod tests {
             &["graph:write", "ingest:write", "repository:enrich:commit"]
         );
         assert_eq!(CONNECTOR_PACK_PROJECTION_SCOPES, &["kg:read", "kg:write"]);
+        assert_eq!(NATIVE_COMPONENT_PROJECTION_SCOPES, &["kg:read", "kg:write"]);
         assert_eq!(
             AGENT_LIBRARY_PROJECTION_SCOPES,
             &["ingest:write", "ingest:read"]

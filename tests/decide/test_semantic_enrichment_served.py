@@ -33,12 +33,17 @@ from medulla.decision import policy_digest
 
 Q32 = 1 << 32
 QUESTION = "q:semantic-enrich"
+# The decision engine learns per tenant and question: a decision whose context matches
+# five committed records of the same question no longer explores, it abstains (the cold
+# start is over). Every test therefore asks its own question, named by the policy it
+# pins.
+_QUESTION_OF_POLICY: dict[str, str] = {}
 TAXONOMY = "subjects"
 EXPECTED_VALUE_KEY = "enrichment.expected_value_q32"
 COST_KEY = "enrichment.cost_q32"
 
 
-def _policy_body() -> dict[str, Any]:
+def _policy_body(question: str) -> dict[str, Any]:
     """The engine default policy, except that exploration is permitted for the
     scheduling question: with one candidate the explored option is that one."""
     return {
@@ -65,7 +70,7 @@ def _policy_body() -> dict[str, Any]:
             "budget": {
                 "fraction": {"numerator": 1, "denominator": 1},
                 "spend_at_risk_micros": 0,
-                "questions": [QUESTION],
+                "questions": [question],
             },
         },
         "statistical": None,
@@ -73,7 +78,8 @@ def _policy_body() -> dict[str, Any]:
 
 
 def _publish_policy(client: Any) -> dict[str, Any]:
-    body = _policy_body()
+    question = f"{QUESTION}:{uuid.uuid4().hex[:8]}"
+    body = _policy_body(question)
     # The Agent Library head is a tenant-level CAS keyed by component id, and
     # every test in this module pins a policy: each pin carries its own id so
     # expected_revision 0 is always this component's own first head.
@@ -83,6 +89,7 @@ def _publish_policy(client: Any) -> dict[str, Any]:
     component["content_digest"] = policy_digest(body)
     component["attributes"] = {"decision.policy": json.dumps(body)}
     entry = client._send("AgentComponent", request)["component"]
+    _QUESTION_OF_POLICY[policy_id] = question
     return {
         "component_id": policy_id,
         "kind": "decision_policy",
@@ -124,7 +131,11 @@ async def _schedule(
         )
         request = dc.decide_request(
             TEST_TENANT,
-            (QUESTION, "enrichment_schedule", "ordinary"),
+            (
+                _QUESTION_OF_POLICY[policy["component_id"]],
+                "enrichment_schedule",
+                "ordinary",
+            ),
             dc.declared([option]),
             schema,
             policy={"policy": "pinned", "component": policy},
