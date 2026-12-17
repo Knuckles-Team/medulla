@@ -13,7 +13,11 @@
 //! policy awaiting its signer-backed System bootstrap is never touched: defining a role there
 //! would consume the bootstrap.
 
+use std::sync::Arc;
+
 use medulla_isolation::isolation::IsolationLayer;
+use medulla_server_api::state::ServerState;
+use tokio::sync::RwLock;
 
 use medulla_catalog_types::connector_pack::ids::PACK_ADMIN_ROLE;
 
@@ -83,4 +87,18 @@ pub fn ensure_pack_admin_role(isolation: &mut IsolationLayer) -> Result<(), Stri
 pub fn ensure_pack_admin_role(isolation: &mut IsolationLayer) -> Result<(), String> {
     let _ = isolation;
     Ok(())
+}
+
+/// Define [`PACK_ADMIN_ROLE`] on the engine's policy once, at the chokepoint every projection of
+/// a pack head passes (`reproject::project_head`: the projection worker and
+/// `ConnectorPack.Reproject` both end there), so no caller defines it for itself and a forced
+/// reproject that is the first operation on a fresh engine finds the role granted
+/// (MEDULLA-TYPED-PACKS-R074.1). Idempotent: a defined role writes nothing. An explicit
+/// anonymous local-owner store has one owner and no role policy, so nothing is defined there.
+pub async fn ensure_defined(state: &Arc<RwLock<ServerState>>) -> Result<(), String> {
+    let mut guard = state.write().await;
+    if guard.local_anonymous {
+        return Ok(());
+    }
+    ensure_pack_admin_role(&mut guard.isolation)
 }

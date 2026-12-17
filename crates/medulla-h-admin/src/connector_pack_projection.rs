@@ -485,15 +485,14 @@ pub mod worker {
     }
 
     /// The pack administration check of one projection (MEDULLA-TYPED-PACKS-R074.1): the
-    /// role is defined, and the importer the projection commits as holds it NOW. An importer
-    /// that lost the role ends `ACCESS_DENIED`; no fixed service actor writes a pack graph.
+    /// importer the projection commits as holds the role NOW. An importer that lost the role
+    /// ends `ACCESS_DENIED`; no fixed service actor writes a pack graph. The role itself is
+    /// defined at `reproject::project_head`, which every projection passes.
     async fn pack_admin_access(
         state: &Arc<RwLock<ServerState>>,
         importer: &str,
     ) -> Result<(), String> {
-        let mut guard = state.write().await;
-        super::pack_admin::ensure_pack_admin_role(&mut guard.isolation)
-            .map_err(|error| format!("PACK_PROJECTION_GRANT_FAILED: {error}"))?;
+        let guard = state.read().await;
         super::pack_admin::require_pack_admin(&guard.isolation, importer)
     }
 

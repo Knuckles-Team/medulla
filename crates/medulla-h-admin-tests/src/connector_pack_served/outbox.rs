@@ -1185,3 +1185,96 @@ async fn a_pack_projection_commits_as_an_importer_holding_the_pack_admin_role() 
         );
     }
 }
+
+/// The grants the pack administration role holds on the engine's policy, as the pair of the
+/// resource a grant names and whether it is an unconditional allow of read or write.
+#[cfg(feature = "security")]
+async fn pack_admin_grants(served: &Served) -> Vec<(String, bool)> {
+    use medulla_catalog_types::connector_pack::ids::PACK_ADMIN_ROLE;
+    use medulla_identity_core_types::acl::{GrantEffect, RbacAction, ResourceSelector};
+
+    let state = served.state.read().await;
+    state
+        .isolation
+        .rbac()
+        .grants()
+        .iter()
+        .filter(|grant| grant.role == PACK_ADMIN_ROLE)
+        .map(|grant| {
+            let resource = match &grant.resource {
+                ResourceSelector::Pattern(pattern) => pattern.clone(),
+                ResourceSelector::Graph(graph) => graph.clone(),
+                _ => "other".to_string(),
+            };
+            let plain = grant.effect == GrantEffect::Allow
+                && matches!(grant.action, RbacAction::Read | RbacAction::Write);
+            (resource, plain)
+        })
+        .collect()
+}
+
+// spec: MEDULLA-TYPED-PACKS-R074.1
+/// The pack administration role is defined where every projection passes, not by the worker
+/// alone: a forced `ConnectorPack.Reproject` that is the first operation on a fresh engine
+/// (no sweep has run, so no role grant exists yet) projects the head, and the role then holds
+/// exactly Read and Write on the pack graphs and the commons graph, nothing more.
+#[cfg(feature = "security")]
+#[tokio::test]
+async fn a_forced_reproject_first_on_a_fresh_engine_defines_the_pack_admin_role_and_nothing_more() {
+    use medulla_catalog_types::connector_pack::PackProjectionState;
+
+    let served = Served::new();
+    let _env = served.with_graph_persistence().await;
+    let schema = "pack-admin-first-reproject";
+    let connector = ResourceId::new(schema).unwrap();
+    bind(&served, schema, ADMIN).await;
+    imported(
+        &served,
+        &build_pack(
+            schema,
+            &[tool(schema, "a", "Tool a."), schema_ontology(schema)],
+        ),
+        None,
+    )
+    .await;
+    assert!(
+        pack_admin_grants(&served).await.is_empty(),
+        "no worker has run, so the role is not yet defined"
+    );
+    let key = "reproject:pack-admin-first-reproject";
+    let _: medulla_catalog_types::connector_pack::PackImportReceipt = ok(
+        "Reproject",
+        served
+            .pack(
+                key,
+                medulla_catalog_types::connector_pack::ConnectorPackOp::Reproject {
+                    request: medulla_catalog_types::connector_pack::ConnectorPackReprojectRequest {
+                        context: super::context(key),
+                        connector: connector.clone(),
+                    },
+                },
+            )
+            .await,
+    );
+    let store = served.state.write().await.ensure_agent_library().unwrap();
+    let projection = store
+        .connector_pack_status(TENANT, &connector)
+        .unwrap()
+        .projection;
+    assert!(
+        matches!(projection, PackProjectionState::Applied { .. }),
+        "the forced reproject projects the head"
+    );
+    let mut grants = pack_admin_grants(&served).await;
+    grants.sort();
+    assert_eq!(
+        grants,
+        vec![
+            ("__commons__".to_string(), true),
+            ("__commons__".to_string(), true),
+            ("pack__*".to_string(), true),
+            ("pack__*".to_string(), true),
+        ],
+        "the role holds Read and Write on the pack graphs and the commons graph only"
+    );
+}
