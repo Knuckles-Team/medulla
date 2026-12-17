@@ -34,7 +34,10 @@ _BUDGET = 1_000
 _NODES = 5_000
 _BATCH = 200
 _PLAN = [{"Scan": {"label": "Wide"}}]
-_SPARQL = "SELECT ?s WHERE { ?s ?p ?o }"
+# Only the fixture's own triples. An analytical job reads the live graph, which by then
+# holds the sibling job's published claims, and `?s ?p ?o` over those exceeds the typed
+# result's row limit.
+_SPARQL = 'SELECT ?s WHERE { ?s ?p ?o . FILTER(STRSTARTS(STR(?o), "wide-")) }'
 
 
 @pytest.fixture(scope="module")

@@ -102,9 +102,21 @@ pub(super) async fn execute_analytical_claim(
         )
         .map_err(|error| error.to_string())?;
     tracing::info!(job_id = %job.job_id, query_kind, "analytics job computed");
-    let result = typed_analytical_result(job, found)?;
+    // RCA-federated F13: a result the typed contract refuses (for example more rows than its
+    // collection limit) leaves the job `Failed` as `worker_execution_failed`; the refusal
+    // names its reason here, which is never the query text.
+    let refused = |error: &dyn std::fmt::Display| {
+        tracing::warn!(
+            job_id = %job.job_id,
+            query_kind,
+            error = %error,
+            "analytics job result refused"
+        );
+    };
+    let result = typed_analytical_result(job, found).inspect_err(|error| refused(error))?;
     let staged = store
         .stage_result_fenced(&job.job_id, worker_ref, epoch, result, unix_ms())
+        .inspect_err(|error| refused(error))
         .map_err(|error| error.to_string())?;
     publish_staged_result(state, store, staged, worker_ref, epoch).await
 }
