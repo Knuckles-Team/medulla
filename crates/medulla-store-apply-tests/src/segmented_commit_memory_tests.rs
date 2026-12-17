@@ -284,9 +284,48 @@ fn reset_peak() {
     std::fs::write("/proc/self/clear_refs", "5").expect("the peak resident set resets");
 }
 
+/// The environment variable that marks the process that takes the measurement.
+const PEAK_CHILD: &str = "MEDULLA_SEGMENTED_PEAK_CHILD";
+
+/// The peak resident set is a property of the whole process, so a sibling test running on
+/// another thread of the same binary would move it. The test therefore runs its measurement in
+/// a process of its own: it starts this test binary again for this one test, and the child
+/// takes the reading. Under a runner that already gives each test a process the child is the
+/// only test of its process either way. The parent proves the child ran exactly one test.
+fn run_peak_measurement_in_own_process(test_name: &str) {
+    let name = format!(
+        "{}::{test_name}",
+        module_path!()
+            .split_once("::")
+            .map(|(_, module)| module)
+            .expect("the test module has a crate prefix")
+    );
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .env(PEAK_CHILD, "1")
+        .args(["--exact", &name, "--test-threads", "1", "--nocapture"])
+        .output()
+        .expect("the measurement process starts");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "the measurement process failed:\n{stdout}\n{stderr}"
+    );
+    assert!(
+        stdout.contains("1 passed"),
+        "the measurement process did not run {name}:\n{stdout}"
+    );
+}
+
 // spec: MEDULLA-DURABLE-KERNEL-R879.6
 #[test]
 fn a_delta_of_three_hundred_mib_commits_inside_a_bounded_cache() {
+    if std::env::var_os(PEAK_CHILD).is_none() {
+        run_peak_measurement_in_own_process(
+            "a_delta_of_three_hundred_mib_commits_inside_a_bounded_cache",
+        );
+        return;
+    }
     const SEGMENTS: u32 = 75;
     const NODES: u32 = 64;
     // 64 nodes of 64 KiB make segments of about 4 MiB: 75 of them are 300 MiB.
