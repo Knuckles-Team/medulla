@@ -158,10 +158,22 @@ fn export_node_triples(id: &str, props: &[u8], out: &mut Vec<Triple>) -> Result<
     Ok(false)
 }
 
+/// Whether a node property key is a write-time identity stamp (the tenant placement key and,
+/// in a `security` build, the RLS owner keys, MEDULLA-IDENTITY-R727.1). A stamp is engine
+/// bookkeeping of the row, never an RDF statement: neither the export nor a query shows it.
+pub fn is_identity_stamp_key(key: &str) -> bool {
+    let stamp = key == medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
+    #[cfg(feature = "security")]
+    let stamp = stamp
+        || key == medulla_graph_core::rls::RLS_OWNER_KEY
+        || key == medulla_graph_core::rls::RLS_OWNER_ID_KEY;
+    stamp
+}
+
 /// One property cell of a node's blob → 0+ triples: the reserved multivalue cell
 /// expands to one triple per collided value; `type` (emitted as an explicit rdf:type
-/// edge already) and `graph_name` (marker bookkeeping) are skipped; anything else is a
-/// plain literal cell. Extracted from [`export_node_triples`]'s per-key loop.
+/// edge already), `graph_name` (marker bookkeeping) and the identity stamps are skipped;
+/// anything else is a plain literal cell. Extracted from [`export_node_triples`]'s per-key loop.
 fn export_node_cell(
     id: &str,
     k: &str,
@@ -171,7 +183,7 @@ fn export_node_cell(
     if k == RDF_MULTI_VALUE_KEY {
         return export_multivalue_cell(id, cell, out);
     }
-    if k == "type" || k == "graph_name" {
+    if k == "type" || k == "graph_name" || is_identity_stamp_key(k) {
         return Ok(());
     }
     if let Some(lit) = cell_to_literal(cell) {

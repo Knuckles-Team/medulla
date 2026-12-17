@@ -15,9 +15,13 @@ use medulla_graph_core::rls::row_visibility;
 #[cfg(feature = "security")]
 use medulla_graph_core::rls::RowVisibility;
 #[cfg(feature = "security")]
+use medulla_graph_core::rls::RLS_GRANTS_KEY;
+#[cfg(feature = "security")]
 use medulla_graph_core::rls::RLS_OWNER_ID_KEY;
 #[cfg(feature = "security")]
 use medulla_graph_core::rls::RLS_OWNER_KEY;
+#[cfg(feature = "security")]
+use medulla_graph_core::rls::RLS_SHARED_SCOPE_KEY;
 
 /// Access level for a graph operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +76,53 @@ pub fn stamp_owner_id_if_absent(blob: &[u8], caller_agent_id: &str) -> Option<Ve
         RLS_OWNER_ID_KEY.to_string(),
         serde_json::Value::String(caller_agent_id.to_string()),
     );
+    rmp_serde::to_vec_named(&map).ok()
+}
+
+/// The prefix of a `_grants` entry that names a team instead of one agent: the row is readable by
+/// every agent whose registered identity lists that team (MEDULLA-DURABLE-KERNEL-R085.8).
+#[cfg(feature = "security")]
+pub const TEAM_GRANT_PREFIX: &str = "team:";
+
+/// Whether one `_grants` entry admits `agent_id`, whose registered identity lists `teams`: the entry
+/// names the agent itself, or names (as `team:<name>`) a team the identity belongs to. Membership is
+/// the registered identity's team list, so it is as durable as the identity registry and changes
+/// for every row of the team when it changes.
+#[cfg(feature = "security")]
+pub fn grant_admits(grant: &str, agent_id: &str, teams: &[String]) -> bool {
+    grant == agent_id
+        || grant
+            .strip_prefix(TEAM_GRANT_PREFIX)
+            .is_some_and(|team| teams.iter().any(|member| member == team))
+}
+
+/// Mark a memory-sync row as the private row of its writer's sync group: `_shared_scope: private`
+/// and `_grants` naming each team of the writer (MEDULLA-DURABLE-KERNEL-R085.8). The owner stays
+/// readable through `_owner_id`, every other member of the team reads through the grant, and a
+/// client outside the team reads nothing. The group is declared only by membership in exactly one
+/// team: a writer with no team, or with several (which one is meant is unknown), keeps the row
+/// private to itself. `None` leaves the blob byte for byte as it is: the row already carries a
+/// scope or grants, or the blob does not decode as a string-keyed map.
+#[cfg(feature = "security")]
+pub fn stamp_team_grants_if_absent(blob: &[u8], teams: &[String]) -> Option<Vec<u8>> {
+    let mut map: std::collections::BTreeMap<String, serde_json::Value> =
+        medulla_types::msgpack::decode_property_object(blob)
+            .ok()?
+            .into_iter()
+            .collect();
+    if map.contains_key(RLS_GRANTS_KEY) || map.contains_key(RLS_SHARED_SCOPE_KEY) {
+        return None;
+    }
+    map.insert(
+        RLS_SHARED_SCOPE_KEY.to_string(),
+        serde_json::Value::String("private".to_string()),
+    );
+    if let [team] = teams {
+        map.insert(
+            RLS_GRANTS_KEY.to_string(),
+            serde_json::Value::String(format!("{TEAM_GRANT_PREFIX}{team}")),
+        );
+    }
     rmp_serde::to_vec_named(&map).ok()
 }
 

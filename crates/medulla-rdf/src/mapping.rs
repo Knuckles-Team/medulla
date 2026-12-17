@@ -217,8 +217,8 @@ pub use serialization::to_jsonld;
 #[cfg(feature = "rdf-xml")]
 pub use serialization::to_rdfxml;
 pub use serialization::{
-    expand_focus, export_focus_triples, export_triples, export_view_triples, is_rdf_term, to_nquads, to_ntriples,
-    to_trig, to_turtle,
+    expand_focus, export_focus_triples, export_triples, export_view_triples, is_identity_stamp_key,
+    is_rdf_term, to_nquads, to_ntriples, to_trig, to_turtle,
 };
 
 #[cfg(feature = "sparql")]
@@ -286,6 +286,38 @@ _:anon  ex:name "Anon" ;
         let nt = to_ntriples(&exported).expect("to nt");
         let reparsed = parse_ntriples(&nt).expect("reparse nt");
         assert_eq!(triple_set_key(&reparsed), out_key);
+    }
+
+    /// MEDULLA-IDENTITY-R727.1: the write-time identity stamps a node carries are engine
+    /// bookkeeping, not statements. The export of a stamped graph neither refuses (a stamp key
+    /// is not an IRI) nor adds a triple, so it equals the triple set that was loaded.
+    #[test]
+    fn identity_stamps_are_not_exported_as_triples() {
+        let parsed = parse_turtle(TTL).unwrap();
+        let core = GraphCore::new();
+        let mut iris = IriStore::default();
+        load_triples(&core, &mut iris, "g", parsed.clone()).unwrap();
+        for (id, _) in core.get_nodes() {
+            if !is_rdf_term(&id) {
+                continue;
+            }
+            let blob = core.get_node_properties(&id).expect("loaded node");
+            let mut props = medulla_types::msgpack::decode_property_object(&blob)
+                .expect("decode node")
+                .into_iter()
+                .collect::<std::collections::BTreeMap<_, _>>();
+            props.insert(
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY.to_string(),
+                serde_json::json!("tenant-a"),
+            );
+            core.put_node(id, rmp_serde::to_vec_named(&props).expect("encode node"));
+        }
+        let exported = export_triples(&core, "g").expect("a stamped graph exports");
+        assert_eq!(triple_set_key(&parsed), triple_set_key(&exported));
+        assert!(is_identity_stamp_key(
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY
+        ));
+        assert!(!is_identity_stamp_key("http://example.org/name"));
     }
 
     /// W1: the xsd:integer datatype and @en language tag survive the property blob.

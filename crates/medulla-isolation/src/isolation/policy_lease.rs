@@ -134,7 +134,12 @@ fn can_see_row_for_identities(
         || vis.schema
         || vis.public
         || owner == agent_id
-        || vis.grants.iter().any(|grant| grant == agent_id)
+        || vis.grants.iter().any(|grant| {
+            let teams = identities
+                .get(agent_id)
+                .map_or(&[][..], |identity| identity.teams.as_slice());
+            super::grant_admits(grant, agent_id, teams)
+        })
         || is_manager_of_for_identities(identities, agent_id, owner)
 }
 

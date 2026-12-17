@@ -289,6 +289,19 @@ impl IsolationLayer {
         }
     }
 
+    /// Whether any `_grants` entry of a row admits `agent_id`: the entry names the agent, or names
+    /// a team its registered identity lists (MEDULLA-DURABLE-KERNEL-R085.8).
+    #[cfg(feature = "security")]
+    fn grants_admit(&self, agent_id: &str, grants: &[String]) -> bool {
+        let teams = self
+            .agents
+            .get(agent_id)
+            .map_or(&[][..], |identity| identity.teams.as_slice());
+        grants
+            .iter()
+            .any(|grant| super::grant_admits(grant, agent_id, teams))
+    }
+
     fn is_manager_of(&self, agent_id: &str, subordinate_id: &str) -> bool {
         self.agents.get(agent_id).is_some_and(|identity| {
             matches!(
@@ -348,7 +361,7 @@ impl IsolationLayer {
             || visibility.schema
             || visibility.public
             || owner == agent_id
-            || visibility.grants.iter().any(|grant| grant == agent_id)
+            || self.grants_admit(agent_id, &visibility.grants)
             || self.is_manager_of(agent_id, owner)
     }
 
@@ -527,6 +540,55 @@ mod source_gate_blob_tests {
 
     fn no_groups() -> std::sync::Arc<medulla_graph_core::rls::SourceGroups> {
         std::sync::Arc::new(medulla_graph_core::rls::SourceGroups::default())
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R085.8
+    #[test]
+    fn a_team_grant_admits_every_member_of_the_team_and_no_one_else() {
+        let mut layer = IsolationLayer::new();
+        for (id, teams) in [
+            ("alpha", vec!["sync-a"]),
+            ("beta", vec!["sync-a"]),
+            ("gamma", vec!["sync-b"]),
+            ("delta", vec![]),
+        ] {
+            layer.register_agent(AgentIdentity {
+                agent_id: id.to_string(),
+                role: AgentRole::Agent,
+                teams: teams.into_iter().map(str::to_string).collect(),
+                roles: vec![],
+            });
+        }
+        // The row alpha wrote as a member of `sync-a`: owner stamp, then the group stamp.
+        let written = crate::isolation::stamp_owner_id_if_absent(
+            &blob(json!({"doc_id": "notes/a.md"})),
+            "alpha",
+        )
+        .expect("the owner is stamped");
+        let teams = ["sync-a".to_string()];
+        let grouped = crate::isolation::stamp_team_grants_if_absent(&written, &teams)
+            .expect("the group is stamped");
+        let visibility = medulla_graph_core::rls::row_visibility(&grouped);
+        // The owner and the other member of the team read it; a member of another team, a client
+        // with no team and an unregistered client read nothing.
+        assert!(layer.can_see_row("alpha", &visibility));
+        assert!(layer.can_see_row("beta", &visibility));
+        assert!(!layer.can_see_row("gamma", &visibility));
+        assert!(!layer.can_see_row("delta", &visibility));
+        assert!(!layer.can_see_row("stranger", &visibility));
+        // A writer with no team, or with several, declares no group: the row stays its own.
+        let several = ["sync-a".to_string(), "sync-b".to_string()];
+        for undeclared in [&[][..], &several[..]] {
+            let own = crate::isolation::stamp_team_grants_if_absent(&written, undeclared)
+                .expect("the row is stamped private");
+            let visibility = medulla_graph_core::rls::row_visibility(&own);
+            assert!(layer.can_see_row("alpha", &visibility));
+            for other in ["beta", "gamma", "delta", "stranger"] {
+                assert!(!layer.can_see_row(other, &visibility), "{other}");
+            }
+        }
+        // A row that already carries a scope is never regrouped.
+        assert!(crate::isolation::stamp_team_grants_if_absent(&grouped, &teams).is_none());
     }
 
     // spec: MEDULLA-IDENTITY-R706
