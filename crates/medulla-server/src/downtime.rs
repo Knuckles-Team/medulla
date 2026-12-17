@@ -636,7 +636,9 @@ impl TickEffects for StateEffects {
             let receipt = tokio::time::timeout(bound, commit)
                 .await
                 .map_err(|_| retry())?
-                .map_err(|error| format!("INTERNAL: the capacity lease commit stopped: {error}"))??;
+                .map_err(|error| {
+                    format!("INTERNAL: the capacity lease commit stopped: {error}")
+                })??;
             let result: CapacityAcquireResult = rmp_serde::from_slice(&receipt)
                 .map_err(|error| format!("capacity receipt is unreadable: {error}"))?;
             Ok(matches!(
