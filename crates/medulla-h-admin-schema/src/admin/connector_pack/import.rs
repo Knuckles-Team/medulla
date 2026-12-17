@@ -194,10 +194,7 @@ fn check_target_vocabulary(
     if listed.is_empty() && !target_vocabulary::names_absolute_terms(&mappings) {
         return Ok(());
     }
-    let tenant = usage.tenant_ontologies(
-        &request.context.tenant_id,
-        &request.context.caller_principal,
-    )?;
+    let tenant = usage.tenant_ontologies(&request.context.tenant_id)?;
     target_vocabulary::check(listed, &mappings, &tenant)
 }
 
