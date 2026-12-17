@@ -3239,6 +3239,13 @@ pub fn mapped_properties(
         .ok_or_else(|| "source record payload must be an object".to_string())?;
     let mut mapped = serde_json::Map::new();
     mapped.insert("type".into(), normalize_label(ontology_class).into());
+    // MEDULLA-INGEST-WORKER-R606.2 (amendment 2026-12-17): the label above is the node's class
+    // name; a mapped class that is an absolute IRI is also kept whole as the node's asserted
+    // class (`node_type`), which served SPARQL types the node with under the identity
+    // projection (`?x a <class>`), where a bare label names no class.
+    if ontology_class.contains("://") || ontology_class.starts_with("urn:") {
+        mapped.insert("node_type".into(), ontology_class.into());
+    }
     let mut targets: BTreeSet<String> = [
         "type",
         SOURCE_RECORD_ID,
@@ -3712,6 +3719,35 @@ mod tests {
         assert_eq!(properties.get("source_id").unwrap(), "item-1");
         assert_eq!(properties.get("ingest_time_ms").unwrap(), 42);
         assert_eq!(properties.get("type").unwrap(), "Document");
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R606.2
+    #[test]
+    fn a_mapped_iri_class_is_kept_whole_as_the_asserted_node_type() {
+        let class = "https://knuckles-team.github.io/ontology/core#Position";
+        let properties = mapped_properties(
+            &record(),
+            class,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            "connector:demo#mappings/item",
+            &"a".repeat(64),
+            false,
+        )
+        .unwrap();
+        assert_eq!(properties.get("type").unwrap(), "Position");
+        assert_eq!(properties.get("node_type").unwrap(), class);
+        let bare = mapped_properties(
+            &record(),
+            "Document",
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            "connector:demo#mappings/item",
+            &"a".repeat(64),
+            false,
+        )
+        .unwrap();
+        assert!(bare.get("node_type").is_none());
     }
 
     #[test]
